@@ -8,10 +8,12 @@ const evidence = join(root, 'evidence')
 const implementer = process.argv[2] ?? 'codex'
 assert.ok(['codex', 'claude'].includes(implementer))
 const auditor = implementer === 'codex' ? 'claude' : 'codex'
+const base = process.env.ORCHESTOR_BASE_URL ?? 'http://127.0.0.1:5173'
+const task = process.env.ORCHESTOR_TASK ?? 'Create a simple JavaScript task manager with add, edit, complete and delete operations, plus automated tests.'
 mkdirSync(evidence, { recursive: true })
 const started = Date.now()
 const browser = await chromium.launch({ headless: true })
-const report = { requested_url: 'http://127.0.0.1:5173/workspace', implementer, auditor, screenshots: [], events: [], cli_invocations: [] }
+const report = { requested_url: `${base}/workspace`, implementer, auditor, screenshots: [], events: [], cli_invocations: [] }
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
   const errors = []
@@ -48,7 +50,7 @@ try {
   assert.match(report.repository_root ?? '', /\.data\/live-projects\/project-/)
 
   await page.getByLabel('Implementer').selectOption(implementer)
-  report.task = 'Create a simple JavaScript task manager with add, edit, complete and delete operations, plus automated tests.'
+  report.task = task
   await page.getByLabel('Mensaje para ORCHESTOR').fill(report.task)
   await page.getByRole('button', { name: 'Enviar mensaje' }).click()
   const progress = page.locator('[aria-live="polite"]').filter({ hasText: 'provider_started' })
