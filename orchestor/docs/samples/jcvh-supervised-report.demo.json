@@ -1,0 +1,14 @@
+{
+  "DEMO_NOT_A_PROVIDER_RECEIPT": true,
+  "task_id": "jcvh-data",
+  "report": {
+    "provider": "codex",
+    "model": "operator-declared-model",
+    "base_sha": "0000000000000000000000000000000000000000",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "changed_paths": ["src/data/jcvh.fixture.ts"],
+    "test_output": "Synthetic offline example only.",
+    "notes": "Operator-supplied synthetic evidence.",
+    "synthetic": true
+  }
+}

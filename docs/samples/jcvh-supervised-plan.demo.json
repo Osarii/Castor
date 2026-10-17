@@ -1,0 +1,25 @@
+{
+  "schema": "orchestor.plan/v2",
+  "objective": "DEMO_NOT_A_PROVIDER_RECEIPT: preparar una primera vista JCVH supervisada.",
+  "disposable_only": true,
+  "tasks": [
+      {
+        "id": "jcvh-visual",
+        "owner": "claude-code",
+        "write_scope": ["src/components/**", "src/styles/**", "src/assets/**"],
+        "depends_on": [],
+        "acceptance_criteria": ["Los componentes visuales responden sin cambiar entrypoints compartidos."],
+        "provider": { "name": "claude", "model": "operator-must-verify", "budget": { "timeout_ms": 60000, "context_bytes": 12000, "output_bytes": 4000 } },
+        "verification_commands": [["npm", "test"]]
+      },
+      {
+        "id": "jcvh-data",
+        "owner": "codex-cli",
+        "write_scope": ["src/data/**", "src/services/**", "src/types/**"],
+        "depends_on": [],
+        "acceptance_criteria": ["Los fixtures y contratos locales se validan sin cambiar la presentación."],
+        "provider": { "name": "codex", "model": "operator-must-verify", "budget": { "timeout_ms": 60000, "context_bytes": 12000, "output_bytes": 4000 } },
+        "verification_commands": [["npm", "test"]]
+      }
+  ]
+}

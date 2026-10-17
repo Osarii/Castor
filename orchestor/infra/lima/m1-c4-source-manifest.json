@@ -1,0 +1,20 @@
+{
+  "schema": "orchestor.m1-c4-source-manifest/v1",
+  "files": {
+    "bin/m1-c4-one-shot-launcher.mjs": "db3d842c3ca5128004e64cf4f45bb02b23c9d57fb9a581eea5c91acc3162f079",
+    "src/m1-c4-one-shot-launcher.mjs": "7ac5daa66ff7109d909f89807fe72b27c2381d29a073968f629982a63e032ad9",
+    "src/safe-git.mjs": "39a93050081a37332adc9a017e50d6b93128242b808d37dc46c93d874b14472c",
+    "src/contracts.mjs": "463108bc8c45e4cf398f0a0d6bc26ce5f45d22c1a0b4ee75d848cef8bce9598f",
+    "src/trusted-runner.mjs": "f330b00e2d7c49392a8dac563530d400c74105b1d6486822cc2be6c5292379d1",
+    "src/m0-dag-scheduler.mjs": "c6f8bdeed32c5bf56b758a38feb7d50a26e4c9e5e278179d325b734a9a0899f1",
+    "src/dag.mjs": "0d10061ea8c526477d5430d3a9a4b7df7f28d8ff710d7fa63e5d7265dfaf2cb7",
+    "infra/lima/runner-controller.mjs": "9791286f8b3a85982d8334a9c3619ebd0080c6bcd6e2f1fd78d45dd2ce2731bf",
+    "infra/lima/runner-transport.mjs": "96a76dc6a9586100997f91b5a5d4065505cc3cdb65411f37558a8ddedf39c3d1",
+    "infra/lima/runner-contract.mjs": "d60d060d8da80edbeb83bd8af5be15970301ac7546a0afbf5f413b1ed7a366a8",
+    "infra/lima/canary-adapter.mjs": "3823e7fcced1d4fa683703d593c75aa1ea9cbe860a6a214a4874cc3acb67c8b8",
+    "infra/lima/workspace-transfer.mjs": "1bd629dbaa2d0b3cda1375a67fdb6cec48bba4811c2a7b4b1a3eb20caa8e6d61",
+    "infra/lima/canary-fixture.js": "c467b4a04eb8647e94128881ce11b53a0f17639c7b85bfce3403db843e587710",
+    "infra/lima/guest-supervisor.sh": "0018c3eab8696020667e02e6238ff2856636411125caabaa26632e4e1384ac71",
+    "infra/lima/orchestor-runner.yaml": "2a7483ff59e20f72bcf34d81571e304ddb82ff750d6e5a99e81c6292768d11d7"
+  }
+}
