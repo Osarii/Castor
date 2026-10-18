@@ -165,3 +165,33 @@ test('an Auditor BLOCK, an Antigravity ERROR and an overlapping Supervisor plan 
   const three = planning.start(); assert.equal((await finished(three, 60_000)).status, 'FAILED'); assert.equal(three.result.error, 'SUPERVISOR_PLAN_OVERLAP');
   assert.deepEqual(three.cliReceipts.map(r => r.role), ['supervisor']);
 });
+
+test('API: mission readiness is read-only and a mission cannot start without the operator code', { timeout: 60_000 }, async t => {
+  const { createApi } = await import('./app.mjs');
+  const { ProviderRegistry } = await import('./engine-view.mjs');
+  const { request } = await import('node:http');
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-mission-api-')));
+  const ORIGIN = 'http://orchestor.test:4317', HOST = 'orchestor.test:4317';
+  const api = createApi({ dataDir: dir, allowedOrigins: [ORIGIN], pairingCode: 'ABCD-EFGH', liveRunnerOptions: { evidenceDir: join(dir, 'evidence'), mission: { enabled: true, implementers: ['codex'], codexHome: join(dir, 'codex-home') } },
+    providers: new ProviderRegistry({ dataDir: dir, pathEnv: '', discover: async () => ({ status: 'NOT_FOUND' }) }) });
+  await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await api.shutdown(); rmSync(dir, { recursive: true, force: true }); });
+  const port = api.server.address().port;
+  const call = (method, path, { body, headers = {} } = {}) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = request({ host: '127.0.0.1', port, method, path, agent: false, headers: { host: HOST, ...(payload ? { 'content-type': 'application/json' } : {}), ...headers } }, res => {
+      let text = ''; res.on('data', chunk => (text += chunk)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, json: JSON.parse(text || 'null') }));
+    });
+    req.on('error', reject); if (payload) req.write(payload); req.end();
+  });
+  const boot = await call('GET', '/api/bootstrap'); const cookie = boot.headers['set-cookie'][0].split(';')[0];
+  const readiness = await call('GET', '/api/mission/readiness', { headers: { cookie } });
+  assert.equal(readiness.status, 200); assert.equal(readiness.json.enabled, true); assert.equal(readiness.json.codex_home_isolated, true); assert.equal(readiness.json.provider_invocations, 0);
+  const mutate = (path, body = {}) => call('POST', path, { body, headers: { cookie, origin: ORIGIN, 'x-orchestor-csrf': boot.json.csrf } });
+  const project = (await mutate('/api/live-projects', { name: 'api' })).json.project;
+  const opened = (await mutate('/api/sessions/open')).json; const sessionId = opened.session?.id ?? opened.id;
+  const refused = await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'mission' });
+  assert.equal(refused.status, 403); assert.equal(refused.json.code ?? refused.json.error?.code ?? refused.json.error, 'PAIRING_REQUIRED');
+  assert.equal((await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'swarm' })).status, 400);
+  assert.equal(api.liveRunner.providerInvocations, 0); assert.equal(api.liveRunner.runs.size, 0);
+});

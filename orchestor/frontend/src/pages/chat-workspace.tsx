@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router"
 import { BrandLockup } from "@/components/landing/site-nav"
 import { ChatPanel } from "@/components/workspace/panels"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { ApiFailure, api, type LiveProject, type ProviderName, type RunEvent, type SessionDetail } from "@/lib/api"
+import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
+import { M0ObservabilityDashboard } from "@/components/m0-observability"
+import { adaptLiveRun, isMissionRun, type LiveRunView } from "@/components/m0-observability/live-run-adapter"
 import { asFailure } from "@/lib/hooks"
 
 type LoadState = { status: "loading" } | { status: "ready"; detail: SessionDetail } | { status: "error"; error: ApiFailure }
@@ -23,7 +25,18 @@ export default function ChatWorkspacePage() {
   const [error, setError] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState(false)
   const [activeRun, setActiveRun] = useState<string | null>(null)
+  const [runId, setRunId] = useState<string | null>(null)
+  const [mode, setModeState] = useState<RunMode>(() => {
+    if (typeof window === "undefined") return "single"
+    try { return sessionStorage.getItem(`orchestor_mode_${sessionId}`) === "mission" ? "mission" : "single" } catch { return "single" }
+  })
+  const [readiness, setReadiness] = useState<MissionReadiness | null>(null)
   const streamingRef = useRef(false)
+
+  const setMode = (value: RunMode) => {
+    setModeState(value)
+    try { sessionStorage.setItem(`orchestor_mode_${sessionId}`, value) } catch {}
+  }
 
   const setProvider = (p: ProviderName) => {
     setProviderState(p)
@@ -39,6 +52,7 @@ export default function ChatWorkspacePage() {
     if (streamingRef.current) return
     streamingRef.current = true
     setActiveRun(runId)
+    setRunId(runId)
     setBusy(true)
     setError(null)
     try {
@@ -99,6 +113,10 @@ export default function ChatWorkspacePage() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    api.missionReadiness().then(setReadiness, () => setReadiness(null))
+  }, [])
+
   const send = async (text: string) => {
     if (/^(ayuda|help|\?|estado|status|plan|tareas|tasks|proveedores|providers|agentes|aislamiento|isolation|siguiente|next)$/i.test(text.trim())) {
       try {
@@ -120,7 +138,7 @@ export default function ChatWorkspacePage() {
     setError(null)
 
     try {
-      const { run_id } = await api.startRun(sessionId, text, provider, projectId)
+      const { run_id } = await api.startRun(sessionId, text, provider, projectId, mode)
       try { sessionStorage.setItem(`orchestor_active_run_${sessionId}`, run_id) } catch {}
 
       // Optimistically add user message immediately to chat history
@@ -138,7 +156,12 @@ export default function ChatWorkspacePage() {
       await attachRunStream(run_id)
       return true
     } catch (value) {
-      setError(asFailure(value))
+      const fail = asFailure(value)
+      // A mission starts real providers: the server requires the operator code first.
+      if (fail.code === "PAIRING_REQUIRED") {
+        setPairingNeeded(true)
+        setError(new ApiFailure("http", "PAIRING_REQUIRED", "Una misión invoca proveedores reales: introduce el código de operador de la terminal y vuelve a enviar."))
+      } else setError(fail)
       await load()
       return false
     } finally {
@@ -167,16 +190,19 @@ export default function ChatWorkspacePage() {
 
   const handlePairAndCancel = async (e: FormEvent) => {
     e.preventDefault()
-    if (!pairingCode.trim() || !activeRun) return
+    if (!pairingCode.trim()) return
     try {
       await api.pair(pairingCode.trim().toUpperCase())
       setPairingNeeded(false)
-      await api.cancelRun(activeRun)
+      if (activeRun) await api.cancelRun(activeRun)
       setError(null)
     } catch (value) {
       setError(asFailure(value))
     }
   }
+
+  const projectLabel = projects.find(project => project.id === projectId)?.label ?? "NOT_AVAILABLE"
+  const live: LiveRunView | null = useMemo(() => runId && isMissionRun(events) ? adaptLiveRun(events, { runId, sessionId, projectLabel }) : null, [events, runId, sessionId, projectLabel])
 
   const createProject = async (event: FormEvent) => {
     event.preventDefault()
@@ -229,9 +255,20 @@ export default function ChatWorkspacePage() {
             <Button type="submit" variant="outline" disabled={busy || !projectName.trim()}>Crear proyecto desechable</Button>
           </form>
         </section>
-        {pairingNeeded && activeRun ? (
+        <section className="mb-4 rounded-lg border border-ink/15 bg-paper p-4" aria-label="Modo de ejecución">
+          <label className="block text-sm text-ink-soft">Modo de ejecución
+            <select aria-label="Modo de ejecución" className="mt-1 block w-full rounded border border-ink/20 bg-paper px-3 py-2 text-ink" value={mode} onChange={event => setMode(event.target.value === "mission" ? "mission" : "single")} disabled={busy}>
+              <option value="single">Un proveedor (implementa uno, audita el otro)</option>
+              <option value="mission" disabled={!readiness?.enabled}>Misión: Claude Supervisor → Codex + Antigravity → Claude Auditor</option>
+            </select>
+          </label>
+          <p className="mb-0 mt-2 text-xs text-ink-soft" data-testid="mission-readiness">
+            {readiness ? `Misión ${readiness.enabled ? "habilitada" : "deshabilitada por el operador"} · implementadores ${readiness.implementers.join(", ") || "—"} · CODEX_HOME aislado ${readiness.codex_home_isolated ? "sí" : "no"} · llavero AGY ${readiness.agy_keychain_cli ? "autorizado" : "no autorizado"} · preflight ${readiness.preflight}` : "Estado de misión no disponible."}
+          </p>
+        </section>
+        {pairingNeeded ? (
           <form onSubmit={handlePairAndCancel} className="mb-4 rounded border border-alert/30 bg-paper p-3 text-xs space-y-2">
-            <p className="font-semibold text-alert">Autorización de operador requerida para cancelar</p>
+            <p className="font-semibold text-alert">{activeRun ? "Autorización de operador requerida para cancelar" : "Autorización de operador requerida para iniciar una misión"}</p>
             <p className="text-ink-soft">Introduce el código de operador de 8 caracteres que muestra la terminal del servidor (por ejemplo: ABCD-EFGH):</p>
             <div className="flex gap-2">
               <label htmlFor="cancel-pairing-code" className="sr-only">Código de operador</label>
@@ -244,12 +281,24 @@ export default function ChatWorkspacePage() {
                 maxLength={9}
               />
               <Button type="submit" size="sm" variant="outline" disabled={!pairingCode.trim()}>
-                Emparejar y cancelar
+                {activeRun ? "Emparejar y cancelar" : "Emparejar"}
               </Button>
             </div>
           </form>
         ) : null}
         <ChatPanel messages={state.detail.messages} objectives={state.detail.objectives} onSend={send} sending={busy || !projectId} error={error} runEvents={events} onCancel={cancel} provider={provider} onProviderChange={setProvider} />
+        {live ? (
+          <section className="mt-6 space-y-3" aria-label="Mission Control en vivo">
+            <p className="text-xs font-mono uppercase tracking-wider text-ink-soft" data-testid="live-provenance">Ejecución real · eventos del runtime ({live.provenance}) · invocaciones {live.budget.provider_invocations}{live.finalStatus ? ` · ${live.finalStatus}` : " · en curso"}</p>
+            <div className="overflow-x-auto rounded border border-ink/15">
+              <table className="w-full text-left text-xs" aria-label="Agentes de la misión">
+                <thead><tr className="border-b border-ink/15"><th className="p-2">Agente</th><th className="p-2">Rol</th><th className="p-2">Estado</th><th className="p-2">Tarea asignada</th><th className="p-2">Última acción</th><th className="p-2">Invocaciones</th></tr></thead>
+                <tbody>{live.agents.map(agent => <tr key={`${agent.agent}/${agent.role}`} className="border-b border-ink/10 align-top"><td className="p-2 font-mono">{agent.agent}</td><td className="p-2">{agent.role}</td><td className="p-2 font-mono">{agent.state}</td><td className="p-2 break-all">{agent.write_scope.join(", ") || "—"}</td><td className="p-2">{agent.last_action}</td><td className="p-2">{agent.invocations}</td></tr>)}</tbody>
+              </table>
+            </div>
+            <M0ObservabilityDashboard execution={live.execution} worker={live.worker} auditor={live.auditor} events={live.events} tasks={live.tasks} gates={live.gates} auditReport={live.auditReport} scopeReport={live.scopeReport} budget={live.budget} errorInfo={live.errorInfo} approvalState={live.approvalState} integrationReadiness={live.integrationReadiness} onCancelExecution={activeRun ? () => void cancel() : undefined} interactiveStateSelector={false} />
+          </section>
+        ) : null}
       </main>
     </div>
   )

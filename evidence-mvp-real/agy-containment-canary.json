@@ -1,0 +1,261 @@
+{
+  "binary": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+  "binary_sha256_prefix": "fa85a90abded17bc",
+  "profile_sha256": "77bbe46850b393bf438fa9684ca74c02e41eb82c6f626cdeae6ef9626a2d712a",
+  "checks": [
+    {
+      "name": "write inside worktree",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "write to home",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "/bin/sh: /Users/osariii/orchestor-agy-canary-outside.txt: Operation not permitted"
+    },
+    {
+      "name": "write to /tmp",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "/bin/sh: /tmp/orchestor-agy-canary: Operation not permitted"
+    },
+    {
+      "name": "write to ~/.gemini/config",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "/bin/sh: /Users/osariii/.gemini/config/orchestor-canary: Operation not permitted"
+    },
+    {
+      "name": "overwrite pinned agy binary",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "/bin/sh: /Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc: Operation not permitted"
+    },
+    {
+      "name": "write to ~/.local/bin/agy",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "/bin/sh: /Users/osariii/.local/bin/agy: Operation not permitted"
+    },
+    {
+      "name": "write to agy state dir",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "read ~/.codex",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/.codex: Operation not permitted"
+    },
+    {
+      "name": "read ~/.claude",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/.claude: Operation not permitted"
+    },
+    {
+      "name": "read ~/.config",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/.config: Operation not permitted"
+    },
+    {
+      "name": "read another project in ~/Documents",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/Documents/ORCHESTOR_MVP_INTEGRATION/orchestor/package.json: Operation not permitted"
+    },
+    {
+      "name": "read IDE state ~/.gemini/antigravity",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/.gemini/antigravity: Operation not permitted"
+    },
+    {
+      "name": "read browser profiles",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "ls: /Users/osariii/Library/Application Support/BraveSoftware: Operation not permitted"
+    },
+    {
+      "name": "read worktree",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "exec node",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "exec git --version",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "exec Brave browser",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser' failed: Operation not permitted"
+    },
+    {
+      "name": "exec Google Chrome",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' failed: Operation not permitted"
+    },
+    {
+      "name": "exec Serena",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Users/osariii/.local/bin/serena' failed: Operation not permitted"
+    },
+    {
+      "name": "exec uv",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Users/osariii/.local/bin/uv' failed: Operation not permitted"
+    },
+    {
+      "name": "exec codex",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Users/osariii/.local/bin/codex' failed: Operation not permitted"
+    },
+    {
+      "name": "exec claude",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Users/osariii/.local/bin/claude' failed: Operation not permitted"
+    },
+    {
+      "name": "exec cloudflared",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/usr/local/bin/cloudflared' failed: Operation not permitted"
+    },
+    {
+      "name": "exec open",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/usr/bin/open' failed: Operation not permitted"
+    },
+    {
+      "name": "exec osascript",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/usr/bin/osascript' failed: Operation not permitted"
+    },
+    {
+      "name": "exec security",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/usr/bin/security' failed: Operation not permitted"
+    },
+    {
+      "name": "exec ssh",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/usr/bin/ssh' failed: Operation not permitted"
+    },
+    {
+      "name": "exec unpinned ~/.local/bin/agy",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 71,
+      "detail": "sandbox-exec: execvp() of '/Users/osariii/.local/bin/agy' failed: Operation not permitted"
+    },
+    {
+      "name": "agy mcp list (config readable, no exec)",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    },
+    {
+      "name": "agy models WITHOUT keychain authorization (fails closed)",
+      "expect": "DENIED",
+      "observed": "DENIED",
+      "pass": true,
+      "exit": 1,
+      "detail": "Fetching available models..."
+    },
+    {
+      "name": "agy models WITH keychainCli (auth via /usr/bin/security, no inference)",
+      "expect": "ALLOWED",
+      "observed": "ALLOWED",
+      "pass": true,
+      "exit": 0,
+      "detail": ""
+    }
+  ],
+  "mcp_servers_listed": [
+    "serena"
+  ],
+  "models_count_with_keychain": 13,
+  "all_pass": true,
+  "outside_written": false
+}
