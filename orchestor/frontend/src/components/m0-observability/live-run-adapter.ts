@@ -16,6 +16,13 @@ const num = (value: unknown): number | null => typeof value === "number" && Numb
 const arr = <T>(value: unknown): T[] => Array.isArray(value) ? value as T[] : []
 const obj = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
+/** Engine refusal as "CODE — REASON — property path(s)", e.g. SUPERVISOR_PLAN_INVALID — UNEXPECTED_KEYS — assignments[0].write_scope_note */
+export function refusalText(error: unknown, detail: unknown): string | null {
+  const code = str(error); if (!code) return null
+  const d = obj(detail); const keys = arr<unknown>(d.keys).filter((key): key is string => typeof key === "string")
+  return [code, str(d.reason), keys.length ? keys.join(", ") : str(d.path)].filter(Boolean).join(" — ")
+}
+
 const VENDOR: Record<string, { provider: string; harness: string }> = {
   claude: { provider: "anthropic", harness: "claude-code" },
   codex: { provider: "openai", harness: "codex-cli" },
@@ -38,7 +45,7 @@ function identity(agent: string, role: "worker" | "auditor" | "supervisor", runt
 
 const LABELS: Record<string, string> = {
   run_started: "RUN_STARTED", plan_created: "PLAN_SEALED", mission_planned: "PLAN_SEALED", mission_plan_rejected: "PLAN_REJECTED", worktree_created: "WORKTREE_CREATED",
-  provider_started: "EXECUTION_STARTED", provider_completed: "EXECUTION_COMPLETED", provider_failed: "EXECUTION_FAILED", provider_state: "AGENT_STATE", sandbox_applied: "SANDBOX_APPLIED",
+  provider_started: "EXECUTION_STARTED", provider_completed: "EXECUTION_COMPLETED", provider_failed: "EXECUTION_FAILED", audit_reply_rejected: "AUDIT_REPLY_REJECTED", provider_state: "AGENT_STATE", sandbox_applied: "SANDBOX_APPLIED",
   scope_checked: "SCOPE_AUDITED", candidate_created: "SNAPSHOT_COMMITTED", tests_started: "GATE_STARTED", tests_completed: "GATE_COMPLETED", audit_completed: "AUDIT_COMPLETED",
   repair_requested: "FIX_REQUESTED", scheduler_state: "TASK_STATUS_CHANGED", run_finished: "RUN_FINISHED",
 }
@@ -57,6 +64,8 @@ function summarize(event: RunEvent): { summary: string; severity: TimelineEvent[
     case "candidate_created": return { summary: `Candidate ${str(event.candidate_sha)?.slice(0, 12) ?? "?"} (cycle ${num(event.cycle) ?? 0}) · ${arr(event.files).length} files`, severity: event.scope_ok ? "success" : "warning", actor }
     case "tests_completed": return { summary: `npm test ${str(event.phase) ?? ""}: exit ${num(event.exit_code) ?? "?"} · ${num(event.passed) ?? "?"}/${num(event.total) ?? "?"} passed`, severity: event.exit_code === 0 ? "success" : "error", actor }
     case "audit_completed": return { summary: `Audit ${str(event.verdict) ?? "?"} by ${str(event.provider) ?? "?"} on ${str(event.candidate_sha)?.slice(0, 12) ?? "?"}${event.immutable === false ? " · CANDIDATE CHANGED" : ""}`, severity: event.verdict === "PASS" ? "success" : event.verdict === "REPAIR" ? "warning" : "error", actor: "agent:claude/auditor" }
+    case "mission_plan_rejected": return { summary: refusalText(event.error, event.detail) ?? "Plan rejected", severity: "error", actor: "agent:claude/supervisor" }
+    case "audit_reply_rejected": return { summary: refusalText(event.error, event.detail) ?? "Audit reply rejected", severity: "error", actor: "agent:claude/auditor" }
     case "repair_requested": return { summary: `Repair cycle ${num(event.cycle) ?? "?"}: ${Object.entries(obj(event.routes)).map(([a, n]) => `${a} (${n})`).join(", ")}`, severity: "warning", actor }
     case "run_finished": return { summary: `Run ${str(event.status) ?? "?"}${str(obj(event.result).mission_reason) ? ` · ${obj(event.result).mission_reason}` : ""}`, severity: event.status === "VERIFIED" ? "success" : event.status === "CANCELLED" ? "warning" : "error", actor }
     default: return { summary: event.type, severity: "neutral", actor }
@@ -156,11 +165,12 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
   const result = obj(finished?.result)
   const failure = sorted.findLast(event => event.type === "provider_failed")
   const errorText = str(result.error) ?? str(failure?.error)
+  const refusal = refusalText(result.error, result.error_detail) ?? (() => { const rejected = sorted.findLast(event => event.type === "mission_plan_rejected" || event.type === "audit_reply_rejected"); return rejected ? refusalText(rejected.error, rejected.detail) : null })()
   const reason = str(result.mission_reason)
   const errorInfo = (finished && finished.status !== "VERIFIED") || failure ? {
     code: reason ?? errorText ?? str(finished?.status) ?? "PROVIDER_FAILED",
-    reason: reason === "SCOPE_VIOLATION" ? "scope_violation" : reason?.startsWith("AUDIT") ? "audit_rejected" : reason === "TESTS_FAILED" ? "gate_failed" : errorText?.includes("BUDGET") ? "budget_exhausted" : "infra_failure",
-    message: errorText ?? reason ?? "Run did not verify.", occurred_at: at(finished) ?? at(failure) ?? updatedAt, exit_code: num(failure?.exit_code) ?? undefined, stderr_snippet: str(failure?.output_tail) ?? undefined, recovery_options: [],
+    reason: reason === "SCOPE_VIOLATION" ? "scope_violation" : reason?.startsWith("AUDIT") || errorText?.startsWith("AUDIT") ? "audit_rejected" : errorText?.startsWith("SUPERVISOR_PLAN") || errorText?.startsWith("MISSION_JSON") ? "plan_rejected" : reason === "TESTS_FAILED" ? "gate_failed" : errorText?.includes("BUDGET") ? "budget_exhausted" : "infra_failure",
+    message: refusal ?? errorText ?? reason ?? "Run did not verify.", occurred_at: at(finished) ?? at(failure) ?? updatedAt, exit_code: num(failure?.exit_code) ?? undefined, stderr_snippet: str(failure?.output_tail) ?? undefined, recovery_options: [],
   } : null
 
   const timeline: TimelineEvent[] = sorted.map(event => { const { summary, severity, actor } = summarize(event); return { event_id: `${runId}:${event.id}`, seq: event.id, ts: at(event) ?? updatedAt, type: LABELS[event.type] ?? event.type.toUpperCase(), actor, severity, summary, payload: event as Record<string, unknown> } })
@@ -176,6 +186,6 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
     approvalState: { required: false, phase: verified ? "INTEGRATION_APPROVAL" : "NONE", target_id: runId, base_sha: baseSha, operator_code_required: true, status: verified ? "PENDING" : "APPROVED" },
     integrationReadiness: { target_branch: "NOT_AVAILABLE", integration_branch: str(candidate?.branch) ?? "NOT_AVAILABLE", base_matches_current: false, base_sha: baseSha, current_sha: str(candidate?.candidate_sha) ?? "NOT_AVAILABLE", clean_worktree: candidate?.scope_ok === true,
       gates_passed: gates.length > 0 && gates.at(-1)!.status === "pass", audit_approved: lastAudit?.verdict === "PASS" && lastAudit.immutable === true, scope_intact: candidate?.scope_ok === true, no_merge_conflicts: false, dry_run_success: false,
-      verdict: verified ? "PENDING_VERIFICATION" : finished ? "BLOCKED" : "PENDING_VERIFICATION", blockers: ["Automatic integration is disabled: the candidate stays on its branch for human review", ...(verified ? [] : [reason ?? errorText ?? "Run not finished"])] },
+      verdict: verified ? "PENDING_VERIFICATION" : finished ? "BLOCKED" : "PENDING_VERIFICATION", blockers: ["Automatic integration is disabled: the candidate stays on its branch for human review", ...(verified ? [] : [refusal ?? reason ?? errorText ?? "Run not finished"])] },
   }
 }

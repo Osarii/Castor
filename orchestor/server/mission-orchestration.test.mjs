@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LiveRunner, claudeFinalText, diagnosticText } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { extractJsonObject, extractJsonObjectWithShape, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath } from './mission-orchestration.mjs';
+import { extractJsonObject, extractJsonObjectWithShape, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
 const PLAN = { assignments: [
@@ -242,7 +242,7 @@ test('extraction refuses incomplete, trailing, multiple, unclosed, ambiguous and
 test('a correctly extracted plan still has to satisfy the full contract (keys, scopes, overlap, agents)', () => {
   const wrap = value => 'Plan:\n' + JSON.stringify(value);
   const implementers = ['codex', 'antigravity'];
-  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, approved: true }), { implementers })), 'SUPERVISOR_PLAN_INVALID:');
+  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, approved: true }), { implementers })), 'SUPERVISOR_PLAN_INVALID:UNEXPECTED_KEYS');
   assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [PLAN.assignments[0], { ...PLAN.assignments[1], write_scope: ['src/sum.js'] }] }), { implementers })), /SUPERVISOR_PLAN_OVERLAP/);
   assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [{ ...PLAN.assignments[0], write_scope: ['package.json'] }, PLAN.assignments[1]] }), { implementers })), /SUPERVISOR_PLAN_PATH/);
   assert.match(reason(() => parseSupervisorPlan(wrap(CODEX_PLAN), { implementers })), /SUPERVISOR_PLAN_ASSIGNMENTS/);
@@ -277,4 +277,58 @@ test('diagnostics are sanitized and bounded, with separate hashes for the full c
   assert.deepEqual([long.length, long.persisted_length, long.truncated], [25_000, 20_000, true]);
   assert.notEqual(long.persisted_sha256, long.content_sha256);
   assert.equal(long.persisted_sha256, createHash('sha256').update('x'.repeat(20_000)).digest('hex'));
+});
+
+// ---- SUPERVISOR_CONTRACT_REPAIR (run 7d958fb2): exact keys with precise causes. No providers involved.
+/** Real Supervisor reply of run 7d958fb2-0d8b-42e0-8b5e-165e56277015 (persisted, sanitized: 0 redactions, sha256 5bbeb5d81702d71e109c6cf280887bd7f170470a295bf18d474cd4c1e42f4ec1). */
+const RUN2_SUPERVISOR_REPLY = "{\"assignments\":[{\"agent\":\"codex\",\"write_scope\":[\"src/agent-history.js\",\"tests/agent-history.test.js\"],\"instructions\":\"Create two new files in this ESM project. package.json has \\\"type\\\":\\\"module\\\" and runs `node --test`, so use `export` and `import` syntax and add no dependencies.\\n\\n(1) src/agent-history.js must export two named functions: `agentHistory(events, agent)` and `summarizeAgent(events, agent)`.\\n\\nEvent contract: each event is a plain object `{ type, agent, at, phase?, state?, summary? }`. `at` is an ISO-8601 timestamp string. The only known ORCHESTOR run event types are \\\"run.started\\\", \\\"run.progress\\\", \\\"run.completed\\\" and \\\"run.failed\\\". Any other type is unknown and must be ignored.\\n\\nagentHistory: if `events` is not an array, return []. Otherwise keep only events where `event.agent === agent` and the type is known; skip null or non-object entries and events whose `at` does not parse with Date.parse. Sort the kept events by Date.parse(at), oldest first. The sort must be stable, so events with equal timestamps keep their input order, and the input array must not be mutated. Map each event to exactly `{ at, phase, state, summary }`:\\n- `at` is the original string.\\n- `phase` is `event.phase ?? null`.\\n- `state` is `event.state ?? a default for the type`: run.started\u2192\\\"running\\\", run.progress\u2192\\\"running\\\", run.completed\u2192\\\"completed\\\", run.failed\u2192\\\"failed\\\".\\n- `summary` is `event.summary ?? \\\"\\\"`.\\n\\nsummarizeAgent: build on agentHistory's filtering and ordering and return `{ invocations, completed, failed, last_state }`:\\n- `invocations` is the number of run.started events.\\n- `completed` is the number of run.completed events.\\n- `failed` is the number of run.failed events.\\n- `last_state` is the `state` of the last chronological entry, or null if there are none.\\nEmpty or non-array input returns `{ invocations: 0, completed: 0, failed: 0, last_state: null }`.\\n\\n(2) tests/agent-history.test.js must use `node:test` (`test`) and `node:assert/strict`, and import `{ agentHistory, summarizeAgent }` from '../src/agent-history.js'. Cover these cases:\\n- Ordering: out-of-order input comes back in chronological order; ties keep input order; the input array is not mutated.\\n- Filtering: other agents' events and unknown types such as \\\"chat.message\\\" are excluded; the output entries have exactly the keys at, phase, state and summary, with the defaults applied.\\n- Failures: a started\u2192failed sequence gives failed:1, completed:0 and last_state \\\"failed\\\"; a mixed sequence of several runs is counted correctly.\\n- Empty input: [] and undefined give [] and the zeroed summary; an agent with no matching events gives the same.\\n\\nRun `npm test` and make sure it passes. Do not touch any other files.\",\"write_scope_note\":\"single implementer owns both files\"}],\"integration_notes\":\"There is only one implementer (codex), and it owns both src/agent-history.js and tests/agent-history.test.js, so the two files cannot get out of step. The repository has no existing event schema, so the instructions define one: the known types are run.started, run.progress, run.completed and run.failed; `at` is ISO-8601; state defaults come from the event type. To verify, run `npm test` (node --test) from the repository root. It should find tests/agent-history.test.js and pass. Also check that agentHistory never mutates its input and that summarizeAgent.last_state equals the state of the last agentHistory entry.\"}";
+const cause = fn => { try { fn(); return null; } catch (error) { return { code: error.message, ...error.detail }; } };
+
+test('the real plan of the second E2E is still rejected for its extra key, and passes unchanged without it', () => {
+  const real = cause(() => parseSupervisorPlan(RUN2_SUPERVISOR_REPLY, { implementers: ['codex'] }));
+  assert.deepEqual(real, { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].write_scope_note'], missing: [] });
+  const value = JSON.parse(RUN2_SUPERVISOR_REPLY); delete value.assignments[0].write_scope_note;
+  const plan = parseSupervisorPlan(JSON.stringify(value), { implementers: ['codex'] });
+  assert.deepEqual(plan.assignments.map(a => [a.agent, a.write_scope]), [['codex', ['src/agent-history.js', 'tests/agent-history.test.js']]]);
+});
+
+test('unknown or missing keys are never ignored, at any level, and every cause names its property path', () => {
+  const plan = value => () => parseSupervisorPlan(JSON.stringify(value), { implementers: ['codex'] });
+  const one = { agent: 'codex', write_scope: ['src/a.js'], instructions: 'Do it.' };
+  const cases = [
+    [plan({ assignments: [one], integration_notes: 'n', version: 2 }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['version'], missing: [] }],
+    [plan({ assignments: [one] }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'MISSING_KEYS', path: '$', keys: ['integration_notes'] }],
+    [plan({ assignments: [{ agent: 'codex', write_scope: ['src/a.js'] }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'MISSING_KEYS', path: 'assignments[0]', keys: ['assignments[0].instructions'] }],
+    [plan({ assignments: [{ ...one, owner: 'x' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].owner'], missing: [] }],
+    [plan({ assignments: { 0: one }, integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'NOT_AN_ARRAY', path: 'assignments' }],
+    [plan({ assignments: [{ ...one, write_scope: 'src/a.js' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_SCOPE', reason: 'NOT_AN_ARRAY', path: 'assignments[0].write_scope' }],
+    [plan({ assignments: [one], integration_notes: 'n'.repeat(4001) }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'TOO_LONG', path: 'integration_notes', limit: 4000, length: 4001 }],
+    [plan({ assignments: [{ ...one, instructions: 'i'.repeat(6001) }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INSTRUCTIONS', reason: 'TOO_LONG', path: 'assignments[0].instructions', limit: 6000, length: 6001 }],
+    [plan({ assignments: [{ ...one, write_scope: ['src/a.js', 'package.json'] }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_PATH', reason: 'INVALID_PATH', path: 'assignments[0].write_scope[1]', value: 'package.json' }],
+    [plan({ assignments: [{ ...one, agent: 'claude' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_AGENT', reason: 'INVALID_VALUE', path: 'assignments[0].agent', value: 'claude', allowed: ['codex'] }],
+    [() => parseAuditVerdict('{"verdict":"PASS","findings":[],"summary":"ok"}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['summary'], missing: [] }],
+    [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: 'findings[0]', keys: ['findings[0].severity'], missing: [] }],
+    [() => parseAuditVerdict('{"verdict":"APPROVE","findings":[]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'verdict', value: 'APPROVE', allowed: ['PASS', 'REPAIR', 'BLOCK'] }],
+    [() => parseAuditVerdict('{"verdict":"PASS","findings":{}}'), { code: 'AUDIT_JSON_INVALID', reason: 'NOT_AN_ARRAY', path: 'findings' }],
+  ];
+  for (const [fn, expected] of cases) assert.deepEqual(cause(fn), expected, JSON.stringify(expected));
+  // Exact plans and verdicts still pass; the PASS/REPAIR/BLOCK rules are unchanged.
+  assert.equal(cause(plan({ assignments: [one], integration_notes: 'n' })), null);
+  assert.equal(parseAuditVerdict('{"verdict":"BLOCK","findings":[]}').verdict, 'BLOCK');
+  assert.match(cause(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/a.js","problem":"p","fix":"f"}]}')).code, /AUDIT_PASS_WITH_FINDINGS/);
+});
+
+test('prompts state the exact keys, forbid any other property, and carry examples the validator itself accepts', () => {
+  for (const implementers of [['codex'], ['codex', 'antigravity']]) {
+    const prompt = supervisorPrompt({ objective: 'x', implementers, files: [] });
+    for (const phrase of ['exactly the keys "assignments" (array) and "integration_notes"', 'exactly the keys "agent"', '"write_scope"', '"instructions"', 'no other property anywhere', 'inside "integration_notes"', 'Minimal valid example'])
+      assert.ok(prompt.includes(phrase), phrase);
+    const example = JSON.parse(prompt.split('Minimal valid example (shape only; use the files your plan needs): ')[1].split('\n')[0]);
+    assert.deepEqual(example, supervisorExample(implementers));
+    assert.equal(parseSupervisorPlan(JSON.stringify(example), { implementers }).assignments.length, implementers.length);
+  }
+  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { implementers: ['codex', 'antigravity'] });
+  const audit = auditorPrompt({ objective: 'x', plan, candidate: { candidate_sha: 'b'.repeat(40), base_sha: 'a'.repeat(40), files: [], scope_ok: true, scope_violations: [], diff: '', diff_sha256: 'c'.repeat(64) }, tests: { exit_code: 0, passed: 1, total: 1 } });
+  for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS requires an empty findings array']) assert.ok(audit.includes(phrase), phrase);
+  for (const example of audit.split('Minimal valid examples (shape only): ')[1].split('\n')[0].split(' and ')) assert.ok(['PASS', 'REPAIR'].includes(parseAuditVerdict(example).verdict));
 });

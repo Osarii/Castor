@@ -17,6 +17,23 @@ const sha256 = value => createHash('sha256').update(value).digest('hex');
 const fail = (code, detail) => { const error = new Error(code); if (detail !== undefined) error.detail = detail; throw error; };
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const exactKeys = (value, keys) => object(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
+const at = (path, key) => path ? `${path}.${key}` : key;
+/**
+ * Exact-key rule with a precise cause. Unknown keys are never dropped: they reject the reply with
+ * UNEXPECTED_KEYS and their full property paths (e.g. assignments[0].write_scope_note).
+ */
+function requireExactKeys(code, value, keys, path) {
+  if (!object(value)) fail(code, { reason: 'NOT_AN_OBJECT', path: path || '$' });
+  const present = Object.keys(value);
+  const unexpected = present.filter(key => !keys.includes(key)).sort(), missing = keys.filter(key => !present.includes(key));
+  if (unexpected.length) fail(code, { reason: 'UNEXPECTED_KEYS', path: path || '$', keys: unexpected.map(key => at(path, key)), missing: missing.map(key => at(path, key)) });
+  if (missing.length) fail(code, { reason: 'MISSING_KEYS', path: path || '$', keys: missing.map(key => at(path, key)) });
+}
+const requireString = (code, value, path, limit) => {
+  if (typeof value !== 'string') fail(code, { reason: 'WRONG_TYPE', path, expected: 'string' });
+  if (!value.trim()) fail(code, { reason: 'EMPTY', path });
+  if (value.length > limit) fail(code, { reason: 'TOO_LONG', path, limit, length: value.length });
+};
 
 /** Upper bound of provider invocations: supervisor + implementers + audit, plus per repair cycle every implementer and one audit. */
 export function invocationBudget(implementers, maxRepairs = MAX_REPAIRS) {
@@ -93,6 +110,12 @@ export function validMissionPath(path) {
     && !/[\x00-\x1f*?[\]{}\\"'`$]/.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..' && !part.startsWith('.'));
 }
 
+/** Shape-only example embedded in the Supervisor prompt; it is itself a valid plan for the given implementers. */
+export function supervisorExample(implementers) {
+  const paths = implementers.length === 1 ? [['src/module.js', 'tests/module.test.js']] : implementers.map((_, index) => [index ? `tests/module-${index}.test.js` : 'src/module.js']);
+  return { assignments: implementers.map((agent, index) => ({ agent, write_scope: paths[index], instructions: 'What this implementer must build, including the exports other files rely on.' })), integration_notes: 'Any explanation, rationale or note about the plan.' };
+}
+
 export function supervisorPrompt({ objective, implementers, files }) {
   return [
     'You are Claude Supervisor for ORCHESTOR. Plan one small programming mission; do not edit anything.',
@@ -100,26 +123,36 @@ export function supervisorPrompt({ objective, implementers, files }) {
     `Implementers available: ${implementers.join(', ')}. Assign each implementer exactly one disjoint set of files.`,
     `Existing repository files: ${JSON.stringify(files.slice(0, 200))}.`,
     'Rules: every path is an explicit relative file under src/ or tests/ (no globs, no directories); no file may appear twice; each implementer must receive a self-contained instruction that names the exports or behaviour the other implementer relies on; the project test command is `npm test` (node --test).',
-    'Return ONLY one JSON object: {"assignments":[{"agent":"codex"|"antigravity","write_scope":["src/..."],"instructions":"..."}],"integration_notes":"..."}',
+    'Output contract (strict: ORCHESTOR rejects the plan if any key is missing or any other key appears, at any level):',
+    '- top level: exactly the keys "assignments" (array) and "integration_notes" (string, at most 4000 characters);',
+    `- each element of "assignments": exactly the keys "agent" (one of: ${implementers.map(agent => JSON.stringify(agent)).join(', ')}), "write_scope" (array of 1 to 12 explicit file paths) and "instructions" (string, at most 6000 characters);`,
+    '- no other property anywhere (no notes, comments, rationale, ids or metadata fields): write every explanation inside "integration_notes".',
+    `Minimal valid example (shape only; use the files your plan needs): ${JSON.stringify(supervisorExample(implementers))}`,
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
-/** Validates the Supervisor plan against the enabled implementers. Returns a frozen plan or throws. */
+/** Validates the Supervisor plan against the enabled implementers. Returns a frozen plan or throws with a precise cause. */
 export function parseSupervisorPlan(text, { implementers }) {
   const value = extractJsonObject(text);
-  if (!exactKeys(value, ['assignments', 'integration_notes']) || !Array.isArray(value.assignments) || typeof value.integration_notes !== 'string' || value.integration_notes.length > 4000) fail('SUPERVISOR_PLAN_INVALID');
-  if (value.assignments.length !== implementers.length) fail('SUPERVISOR_PLAN_ASSIGNMENTS', { expected: implementers, got: value.assignments.length });
+  requireExactKeys('SUPERVISOR_PLAN_INVALID', value, ['assignments', 'integration_notes'], '');
+  if (!Array.isArray(value.assignments)) fail('SUPERVISOR_PLAN_INVALID', { reason: 'NOT_AN_ARRAY', path: 'assignments' });
+  if (typeof value.integration_notes !== 'string') fail('SUPERVISOR_PLAN_INVALID', { reason: 'WRONG_TYPE', path: 'integration_notes', expected: 'string' });
+  if (value.integration_notes.length > 4000) fail('SUPERVISOR_PLAN_INVALID', { reason: 'TOO_LONG', path: 'integration_notes', limit: 4000, length: value.integration_notes.length });
+  if (value.assignments.length !== implementers.length) fail('SUPERVISOR_PLAN_ASSIGNMENTS', { reason: 'COUNT', path: 'assignments', expected: implementers, got: value.assignments.length });
   const seenAgents = new Set(), seenPaths = new Set();
-  const assignments = value.assignments.map(entry => {
-    if (!exactKeys(entry, ['agent', 'write_scope', 'instructions'])) fail('SUPERVISOR_PLAN_INVALID');
-    if (!implementers.includes(entry.agent) || seenAgents.has(entry.agent)) fail('SUPERVISOR_PLAN_AGENT', entry.agent); seenAgents.add(entry.agent);
-    if (typeof entry.instructions !== 'string' || !entry.instructions.trim() || entry.instructions.length > 6000) fail('SUPERVISOR_PLAN_INSTRUCTIONS', entry.agent);
-    if (!Array.isArray(entry.write_scope) || entry.write_scope.length < 1 || entry.write_scope.length > 12) fail('SUPERVISOR_PLAN_SCOPE', entry.agent);
-    for (const path of entry.write_scope) {
-      if (!validMissionPath(path)) fail('SUPERVISOR_PLAN_PATH', path);
-      if (seenPaths.has(path)) fail('SUPERVISOR_PLAN_OVERLAP', path); seenPaths.add(path);
-    }
+  const assignments = value.assignments.map((entry, index) => {
+    const path = `assignments[${index}]`;
+    requireExactKeys('SUPERVISOR_PLAN_INVALID', entry, ['agent', 'write_scope', 'instructions'], path);
+    if (!implementers.includes(entry.agent)) fail('SUPERVISOR_PLAN_AGENT', { reason: 'INVALID_VALUE', path: `${path}.agent`, value: entry.agent, allowed: implementers });
+    if (seenAgents.has(entry.agent)) fail('SUPERVISOR_PLAN_AGENT', { reason: 'DUPLICATE', path: `${path}.agent`, value: entry.agent }); seenAgents.add(entry.agent);
+    requireString('SUPERVISOR_PLAN_INSTRUCTIONS', entry.instructions, `${path}.instructions`, 6000);
+    if (!Array.isArray(entry.write_scope)) fail('SUPERVISOR_PLAN_SCOPE', { reason: 'NOT_AN_ARRAY', path: `${path}.write_scope` });
+    if (entry.write_scope.length < 1 || entry.write_scope.length > 12) fail('SUPERVISOR_PLAN_SCOPE', { reason: 'COUNT', path: `${path}.write_scope`, min: 1, max: 12, got: entry.write_scope.length });
+    entry.write_scope.forEach((file, position) => {
+      if (!validMissionPath(file)) fail('SUPERVISOR_PLAN_PATH', { reason: 'INVALID_PATH', path: `${path}.write_scope[${position}]`, value: file });
+      if (seenPaths.has(file)) fail('SUPERVISOR_PLAN_OVERLAP', { reason: 'OVERLAP', path: `${path}.write_scope[${position}]`, value: file }); seenPaths.add(file);
+    });
     return Object.freeze({ agent: entry.agent, write_scope: Object.freeze([...entry.write_scope].sort()), instructions: entry.instructions.trim() });
   });
   return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)) });
@@ -154,20 +187,29 @@ export function auditorPrompt({ objective, plan, candidate, tests }) {
     `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
     `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
-    'Return ONLY one JSON object: {"verdict":"PASS"|"REPAIR"|"BLOCK","findings":[{"file":"src/...","problem":"...","fix":"..."}]}. PASS requires an empty findings array; REPAIR requires findings that name files of the contract; BLOCK means the work cannot be accepted safely.',
+    'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
+    '- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);',
+    '- each finding: exactly the keys "file" (a file of the contract), "problem" (string) and "fix" (string);',
+    '- PASS requires an empty findings array; REPAIR requires at least one finding naming a contract file; BLOCK means the work cannot be accepted safely;',
+    '- no other property anywhere (no summary, score, notes or metadata fields).',
+    'Minimal valid examples (shape only): {"verdict":"PASS","findings":[]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"What is wrong.","fix":"What to change."}]}',
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
 export function parseAuditVerdict(text) {
   const value = extractJsonObject(text);
-  if (!exactKeys(value, ['verdict', 'findings']) || !AUDIT_VERDICTS.includes(value.verdict) || !Array.isArray(value.findings) || value.findings.length > 50) fail('AUDIT_JSON_INVALID');
-  const findings = value.findings.map(entry => {
-    if (!object(entry) || typeof entry.file !== 'string' || typeof entry.problem !== 'string' || typeof entry.fix !== 'string') fail('AUDIT_JSON_INVALID');
+  requireExactKeys('AUDIT_JSON_INVALID', value, ['verdict', 'findings'], '');
+  if (!AUDIT_VERDICTS.includes(value.verdict)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: 'verdict', value: value.verdict, allowed: AUDIT_VERDICTS });
+  if (!Array.isArray(value.findings)) fail('AUDIT_JSON_INVALID', { reason: 'NOT_AN_ARRAY', path: 'findings' });
+  if (value.findings.length > 50) fail('AUDIT_JSON_INVALID', { reason: 'TOO_LONG', path: 'findings', limit: 50, length: value.findings.length });
+  const findings = value.findings.map((entry, index) => {
+    requireExactKeys('AUDIT_JSON_INVALID', entry, ['file', 'problem', 'fix'], `findings[${index}]`);
+    for (const key of ['file', 'problem', 'fix']) if (typeof entry[key] !== 'string') fail('AUDIT_JSON_INVALID', { reason: 'WRONG_TYPE', path: `findings[${index}].${key}`, expected: 'string' });
     return { file: entry.file.slice(0, 200), problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000) };
   });
-  if (value.verdict === 'PASS' && findings.length) fail('AUDIT_PASS_WITH_FINDINGS');
-  if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS');
+  if (value.verdict === 'PASS' && findings.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
+  if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
   return Object.freeze({ verdict: value.verdict, findings });
 }
 

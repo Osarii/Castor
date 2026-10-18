@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import type { RunEvent } from "@/lib/api"
 import { M0ObservabilityDashboard } from "./index"
-import { adaptLiveRun, isMissionRun } from "./live-run-adapter"
+import { adaptLiveRun, isMissionRun, refusalText } from "./live-run-adapter"
 
 // Event shapes exactly as server/live-runner.mjs emits them for a mission run.
 const at = (second: number) => `2026-10-18T12:00:${String(second).padStart(2, "0")}.000Z`
@@ -103,5 +103,35 @@ describe("live run adapter (real runtime events → Mission Control)", () => {
       scopeReport: view.scopeReport, budget: view.budget, errorInfo: view.errorInfo, approvalState: view.approvalState, integrationReadiness: view.integrationReadiness }))
     expect(screen.queryByText(/SIMULATED EXECUTION/)).toBeNull()
     expect(screen.getAllByText(/antigravity/i).length).toBeGreaterThan(0)
+  })
+
+  it("a rejected Supervisor plan shows the exact engine cause in the timeline, the error and the blockers (run 7d958fb2 shape)", () => {
+    const detail = { reason: "UNEXPECTED_KEYS", path: "assignments[0]", keys: ["assignments[0].write_scope_note"], missing: [] }
+    const events = finish(missionEvents().slice(0, 5), [
+      { type: "mission_plan_rejected", error: "SUPERVISOR_PLAN_INVALID", reason: "UNEXPECTED_KEYS", detail, reply: { response_type: "json", extracted_from: "result", length: 3446, content_sha256: "5".repeat(64), head: "{", tail: "}" } },
+      { type: "run_finished", status: "FAILED", result: { error: "SUPERVISOR_PLAN_INVALID", error_detail: detail, mission_status: "FAILED" }, provider_invocations: 1 },
+    ])
+    const view = adaptLiveRun(events, options)
+    const expected = "SUPERVISOR_PLAN_INVALID — UNEXPECTED_KEYS — assignments[0].write_scope_note"
+    expect(view.events.find(event => event.type === "PLAN_REJECTED")?.summary).toBe(expected)
+    expect(view.errorInfo).toMatchObject({ code: "SUPERVISOR_PLAN_INVALID", reason: "plan_rejected", message: expected })
+    expect(view.integrationReadiness.blockers).toContain(expected)
+    expect(view.execution.status).toBe("FAILED")
+    expect(view.budget.provider_invocations).toBe(1)
+    expect(refusalText("AUDIT_JSON_INVALID", { reason: "TOO_LONG", path: "findings" })).toBe("AUDIT_JSON_INVALID — TOO_LONG — findings")
+    expect(refusalText(null, {})).toBeNull()
+  })
+
+  it("the dashboard footer states RUNTIME provenance and the real invocation count; fixture wording only for simulated data", () => {
+    const view = adaptLiveRun(missionEvents(), options)
+    const props = { execution: view.execution, worker: view.worker, auditor: view.auditor, events: view.events, tasks: view.tasks, gates: view.gates, auditReport: view.auditReport,
+      scopeReport: view.scopeReport, budget: view.budget, errorInfo: view.errorInfo, approvalState: view.approvalState, integrationReadiness: view.integrationReadiness }
+    const real = render(createElement(M0ObservabilityDashboard, props))
+    expect(screen.getByTestId("dashboard-provenance").textContent).toBe("Provenance RUNTIME · 4 real provider invocations")
+    expect(screen.queryByText(/Fixture Mode/)).toBeNull()
+    expect(screen.queryByText(/Local Engine Checkpoint/)).toBeNull()
+    real.unmount()
+    render(createElement(M0ObservabilityDashboard, { ...props, execution: { ...view.execution, is_simulated: true }, budget: { ...view.budget, provider_invocations: 0, is_simulated: true } }))
+    expect(screen.getByTestId("dashboard-provenance").textContent).toBe("Zero Real Invocations In Fixture Mode")
   })
 })

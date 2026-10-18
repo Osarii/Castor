@@ -320,10 +320,15 @@ export const M0ObservabilityDashboard: React.FC<M0ObservabilityDashboardProps> =
           <span>•</span>
           <span>Phase M0 Live Operations Telemetry</span>
           <span>•</span>
-          <span className="text-[#8c94a4]">Zero Real Invocations In Fixture Mode</span>
+          {/* A real run never shows fixture wording: its provenance is the runtime and its count is the runner's own. */}
+          {effectiveExecution.is_simulated ? (
+            <span className="text-[#8c94a4]" data-testid="dashboard-provenance">Zero Real Invocations In Fixture Mode</span>
+          ) : (
+            <span className="text-[#8c94a4]" data-testid="dashboard-provenance">Provenance RUNTIME · {budget.provider_invocations} real provider invocation{budget.provider_invocations === 1 ? "" : "s"}</span>
+          )}
         </div>
         <div>
-          <span>Local Engine Checkpoint: 399378b2</span>
+          {effectiveExecution.is_simulated ? <span>Local Engine Checkpoint: 399378b2</span> : <span>Execution {effectiveExecution.execution_id}</span>}
         </div>
       </footer>
     </div>
