@@ -29,6 +29,18 @@ function text(value, field, max) {
   if (!trimmed || trimmed.length > max || /[\x00-\x09\x0b-\x1f\x7f]/.test(trimmed)) throw new ApiError(400, 'FIELD_INVALID', `Campo ${field} inválido.`);
   return trimmed;
 }
+/**
+ * Mission mode is configured only by the operator's environment at start-up, never by an API request:
+ * ORCHESTOR_MISSION_ENABLED=1, ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity, ORCHESTOR_MISSION_CODEX_HOME=<isolated dir>,
+ * ORCHESTOR_AGY_KEYCHAIN_CLI=1 (explicit authorization for agy's keychain read), ORCHESTOR_AGY_MODEL, ORCHESTOR_AGY_EFFORT.
+ */
+export function missionOptionsFromEnv(env = process.env) {
+  if (env.ORCHESTOR_MISSION_ENABLED !== '1') return { enabled: false };
+  return { enabled: true, implementers: (env.ORCHESTOR_MISSION_IMPLEMENTERS ?? 'codex,antigravity').split(',').map(value => value.trim()).filter(Boolean),
+    codexHome: env.ORCHESTOR_MISSION_CODEX_HOME || null,
+    agy: { keychainCli: env.ORCHESTOR_AGY_KEYCHAIN_CLI === '1', model: env.ORCHESTOR_AGY_MODEL || null, effort: env.ORCHESTOR_AGY_EFFORT || null } };
+}
+
 const only = (body, keys) => { for (const key of Object.keys(body)) if (!keys.includes(key)) throw new ApiError(400, 'FIELD_UNEXPECTED', `Campo no admitido: ${key}.`); };
 
 export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = null, providers, guard, liveRunnerOptions } = {}) {
@@ -36,7 +48,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
   const store = new WorkspaceStore(data);
   const drafts = new DraftStore(data, store.db.constructor);
   const supervised = new SupervisedStore(data, store.db.constructor);
-  const liveRunner = new LiveRunner(data, liveRunnerOptions);
+  const liveRunner = new LiveRunner(data, liveRunnerOptions ?? { mission: missionOptionsFromEnv() });
   const security = guard ?? new Guard({ allowedOrigins, pairingCode });
   const registry = providers ?? new ProviderRegistry({ dataDir: realpathSync(data) });
   const dist = staticDir && existsSync(staticDir) ? realpathSync(staticDir) : null;
@@ -102,7 +114,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
           res.write(`data: ${JSON.stringify(event)}\n\n`);
         };
         for (const event of run.events) sendEvent(event);
-        if (['VERIFIED', 'FAILED', 'CANCELLED'].includes(run.status)) return res.end();
+        if (['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED'].includes(run.status)) return res.end();
         const listener = event => event ? sendEvent(event) : res.end(); run.listeners.add(listener);
         req.on('close', () => run.listeners.delete(listener));
         return;
@@ -110,6 +122,11 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
       if (path === '/api/bridge/receipts') return send(res, 200, readBridgeInbox(data));
       if (path === '/api/providers') return send(res, 200, { providers: registry.view() });
       if (path === '/api/live-projects') return send(res, 200, { projects: liveRunner.listProjects() });
+      if (path === '/api/mission/readiness') {
+        const cfg = liveRunner.mission; let preflight = null;
+        try { liveRunner.missionPreflight(); preflight = 'READY'; } catch (error) { preflight = error.message; }
+        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, max_repairs: cfg.maxRepairs, preflight, provider_invocations: 0 });
+      }
       if ((m = /^\/api\/sessions\/([^/]+)$/.exec(path))) { const detail = store.detail(m[1], owner); if (!detail) throw new ApiError(404, 'SESSION_NOT_FOUND', 'La sesión no existe.'); return send(res, 200, { ...detail, project: sessionProject(detail.session) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { drafts: drafts.list(m[1], owner) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts\/([^/]+)$/.exec(path))) { sessionOr404(m[1], owner); const draft = drafts.get(m[2], m[1], owner); if (!draft) throw new ApiError(404, 'DRAFT_NOT_FOUND', 'Borrador no encontrado.'); return send(res, 200, { draft }); }
@@ -231,13 +248,20 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
       return send(res, 201, { ...reply, provider_invocations: 0 });
     }
     if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/runs$/.exec(path))) {
-      only(body, ['text', 'project_id', 'provider']); const session = sessionOr404(m[1], owner); const prompt = text(body.text, 'text', 2000);
-      const projectId = body.project_id; const provider = body.provider ?? 'codex';
+      only(body, ['text', 'project_id', 'provider', 'mode']); const session = sessionOr404(m[1], owner); const prompt = text(body.text, 'text', 2000);
+      const projectId = body.project_id; const provider = body.provider ?? 'codex'; const mode = body.mode ?? 'single';
+      if (!['single', 'mission'].includes(mode)) throw new ApiError(400, 'FIELD_INVALID', 'Campo mode inválido.');
+      // A mission starts several real provider invocations: it needs the operator code shown in the server terminal.
+      if (mode === 'mission') security.requireOperator(cid);
       if (typeof projectId !== 'string') throw new ApiError(400, 'PROJECT_REQUIRED', 'Selecciona un proyecto desechable.');
       store.addMessage(session.id, owner, 'user', prompt); store.addObjective(session.id, owner, prompt);
       try {
-        const run = liveRunner.start({ projectId, provider, text: prompt, owner, sessionId: session.id, onFinish: event => {
+        const run = liveRunner.start({ projectId, provider, mode, text: prompt, owner, sessionId: session.id, onFinish: event => {
           const result = event.result ?? {};
+          if (result.mode === 'mission' || mode === 'mission') {
+            store.addMessage(session.id, owner, 'orchestor', `Misión ${event.status}${result.mission_reason ? ` (${result.mission_reason})` : ''}. Supervisor: Claude. Implementadores: ${(result.implementers ?? []).join(', ') || '—'}. Auditor independiente: Claude. Candidato: ${result.candidate?.candidate_sha?.slice(0, 12) ?? '—'}. Archivos: ${(result.changed_files ?? []).join(', ') || 'ninguno'}. Pruebas finales: ${result.tests?.final ? `${result.tests.final.passed}/${result.tests.final.total}` : '—'}. Auditoría: ${result.audit?.verdict ?? '—'}. Invocaciones: ${event.provider_invocations}.${result.error ? ` Error: ${result.error}` : ''}`);
+            return;
+          }
           store.addMessage(session.id, owner, 'orchestor', `Ejecución ${event.status}. Proveedores: ${result.implementer ?? '—'} → ${result.auditor ?? '—'}. Cambios aprobados por alcance: ${(result.changed_files ?? []).join(', ') || 'ninguno'}. Pruebas finales: ${result.tests?.final?.exit_code === 0 ? 'PASS' : 'FAIL'}. Auditoría independiente: ${result.audit_passed ? 'PASS' : 'FAIL'}.${result.scope_violations?.length ? ` Violaciones de alcance: ${JSON.stringify(result.scope_violations)}.` : ''}`);
         } });
         return send(res, 202, { run_id: run.id, status: run.status, project_id: run.projectId, provider_invocations: liveRunner.providerInvocations });
