@@ -1,0 +1,33 @@
+{
+  "checked_at": "2026-10-18T19:35:42.294Z",
+  "codex_version": "codex-cli 0.162.1",
+  "codex_home": "~/Library/Application Support/ORCHESTOR/mvp-real-001/codex-home",
+  "codex_home_mode": "0700 (all three ORCHESTOR levels 0700), outside any Git repository",
+  "isolation_method": "every check ran under sandbox-exec (deny file-read*/file-write* on ~/.codex); ls ~/.codex under the profile: Operation not permitted",
+  "global_codex_auth_json_mtime": "2026-10-18 09:07:36 (unchanged by the 13:34:07 login)",
+  "isolated_auth_json": {
+    "mode": "0600",
+    "created": "2026-10-18 13:34:07"
+  },
+  "login_status": "Logged in using ChatGPT",
+  "doctor": {
+    "auth": "✓ auth         auth is configured",
+    "storage": "auth storage mode        File",
+    "stored_mode": "stored auth mode         chatgpt",
+    "mcp": "✓ mcp          no MCP servers configured",
+    "websocket": "✓ websocket    connected (HTTP 101 Switching Protocols) · 15s timeout",
+    "handshake": "handshake result         HTTP 101 Switching Protocols",
+    "reachability": "✓ reachability active provider endpoints are reachable over HTTP",
+    "routing_mentions": 0
+  },
+  "model_catalog": {
+    "count": 9,
+    "first": [
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+      "gpt-6-sol"
+    ]
+  },
+  "previous_failure": "M1 run (2026-10-18 06:37): every request failed (Connection failed: error sending request) while Codex ran inside the bridge sandbox-exec profile; routing discovery error was a symptom. LiveRunner does not wrap the codex process.",
+  "residual": "routing discovery happens per turn; final confirmation only during the real E2E (stop condition if it reappears)"
+}
