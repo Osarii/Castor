@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { accessSync, constants as fsConstants, mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants as fsConstants, mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,37 @@ import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditorPrompt, implementerPrompt, in
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
+const replyError = (code, detail) => Object.assign(new Error(code), { detail });
+
+/**
+ * Final text of a Claude CLI reply, taken only from its `result` field: the `--output-format json` object,
+ * a JSON array of messages, or the last `type:"result"` line of NDJSON output. Errors and missing results fail closed.
+ */
+export function claudeFinalText(output) {
+  const trimmed = String(output ?? '').trim();
+  const accept = (value, responseType) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || value.type !== 'result') return null;
+    if (value.is_error === true || (value.subtype !== undefined && value.subtype !== 'success')) throw replyError('CLAUDE_RESULT_ERROR', { response_type: responseType, subtype: value.subtype ?? null });
+    if (typeof value.result !== 'string') throw replyError('CLAUDE_RESULT_MISSING', { response_type: responseType });
+    return { text: value.result, response_type: responseType, extracted_from: 'result' };
+  };
+  let whole; try { whole = JSON.parse(trimmed); } catch {}
+  if (Array.isArray(whole)) { for (const value of [...whole].reverse()) { const reply = accept(value, 'json_array'); if (reply) return reply; } throw replyError('CLAUDE_RESULT_MISSING', { response_type: 'json_array' }); }
+  if (whole !== undefined) { const reply = accept(whole, 'json'); if (reply) return reply; throw replyError('CLAUDE_RESULT_MISSING', { response_type: 'json' }); }
+  for (const line of trimmed.split('\n').reverse()) { let value; try { value = JSON.parse(line); } catch { continue; } const reply = accept(value, 'ndjson'); if (reply) return reply; }
+  throw replyError('CLAUDE_RESULT_MISSING', { response_type: trimmed ? 'unparsed' : 'empty' });
+}
+
+const SENSITIVE = [[/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]'], [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [redacted]'], [/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}/g, '[api-key]'],
+  [/\b(?:gh[pousr]|xox[abprs])[-_][A-Za-z0-9_-]{16,}/g, '[token]'], [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[jwt]'], [/\bya29\.[\w.-]{20,}/g, '[google-token]']];
+/** Bounded, sanitized diagnostic copy. content_sha256 covers the full original text; persisted_sha256 only the stored fragment. */
+export function diagnosticText(text, limit = 20_000) {
+  const original = String(text ?? ''); let clean = original, redactions = 0;
+  for (const [pattern, replacement] of SENSITIVE) clean = clean.replace(pattern, () => { redactions++; return replacement; });
+  const persisted = clean.slice(0, limit);
+  return { length: original.length, content_sha256: sha256(original), persisted, persisted_length: persisted.length, persisted_sha256: sha256(persisted), truncated: clean.length > limit, redactions };
+}
+const sanitized = text => diagnosticText(text, Infinity).persisted;
 /** Resolves a CLI on PATH to its canonical file and digest, so every receipt names the exact executable. */
 export function resolveExecutable(name, pathValue = process.env.PATH ?? '') {
   for (const dir of pathValue.split(delimiter)) {
@@ -334,7 +365,7 @@ export class LiveRunner {
         if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change }); return; }
         for (const value of text.split(/\r?\n/).filter(Boolean).slice(-4)) this.emit(run, 'provider_output', { provider, role, agent, phase, stream: channel, bytes: Buffer.byteLength(value) });
       } });
-    Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants, stdout_sha256: sha256(result.stdout), output_tail: result.output.slice(-1500) });
+    Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants, stdout_bytes: Buffer.byteLength(result.stdout), stdout_sha256: sha256(result.stdout), output_tail: sanitized(result.output.slice(-1500)) });
     let outcome = null;
     if (stream) {
       const { response, ...summary } = stream.finish({ exitCode: result.code, stopReason: result.reason });
@@ -344,7 +375,7 @@ export class LiveRunner {
     const failure = result.error ? `SPAWN_ERROR:${result.error.code ?? result.error.message}` : terminal.has(run.status) ? run.status : result.termination === 'UNCONFIRMED' ? 'PROCESS_TERMINATION_UNCONFIRMED'
       : result.reason === 'OUTPUT_LIMIT' ? 'PROVIDER_OUTPUT_LIMIT' : result.reason === 'TIMEOUT' ? `${provider} ${phase} timed out`
       : outcome && outcome.state !== 'COMPLETED' ? `${provider} ${phase} ${outcome.state}` : result.code !== 0 ? `${provider} ${phase} exited ${result.code ?? result.signal}` : null;
-    if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, error: failure, exit_code: result.code, output_tail: result.output.slice(-600) }); throw new Error(failure); }
+    if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, error: failure, exit_code: result.code, output_tail: sanitized(result.output.slice(-600)) }); throw new Error(failure); }
     this.emit(run, 'provider_completed', { provider, role, agent, phase, exit_code: result.code });
     return { stdout: result.stdout, outcome };
   }
@@ -356,7 +387,24 @@ export class LiveRunner {
     const args = ['-p', profile, run.executables.claude.path, '-p', prompt, ...CLAUDE_READ_ONLY];
     this.emit(run, 'sandbox_applied', { agent: 'claude', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
     const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: SANDBOX_EXEC, args, promptIndex: 4, cwd, env: { ...baseEnv(), TMPDIR: realpathSync(tmpDir) }, executable: run.executables.claude, sandboxProfile: profile });
-    return finalText('claude', stdout);
+    // Invocations are sequential, so the last receipt is this one.
+    const receipt = run.cliReceipts.at(-1); const output = { bytes: Buffer.byteLength(stdout), sha256: sha256(stdout) };
+    try {
+      const reply = claudeFinalText(stdout);
+      receipt.reply = { output, response_type: reply.response_type, extracted_from: reply.extracted_from, text: diagnosticText(reply.text) };
+      return { text: reply.text, receipt };
+    } catch (error) {
+      receipt.reply = { output, response_type: error.detail?.response_type ?? 'unknown', extracted_from: null, error: error.message, raw: diagnosticText(stdout) };
+      throw error;
+    }
+  }
+
+  /** Records why a Claude reply was refused, on its receipt and as a bounded event (head/tail only). */
+  rejectReply(run, receipt, error, eventType, extra = {}) {
+    const reason = error.detail?.reason ?? null; const text = receipt?.reply?.text ?? receipt?.reply?.raw ?? null;
+    if (receipt?.reply) receipt.reply.rejection = { error: error.message, reason, detail: error.detail ?? null };
+    this.emit(run, eventType, { error: error.message, reason, detail: error.detail ?? null, ...extra,
+      reply: text ? { response_type: receipt.reply.response_type, extracted_from: receipt.reply.extracted_from, length: text.length, content_sha256: text.content_sha256, head: text.persisted.slice(0, 300), tail: text.persisted.slice(-300) } : null });
   }
 
   /** Runs one implementer in its own worktree under its own contract. */
@@ -423,8 +471,10 @@ export class LiveRunner {
     const baseGit = createSafeGit(run.gitIdentity);
     const files = baseGit.run(['ls-files', '-z']).split('\0').filter(Boolean);
     const summary = run.missionSummary = { implementers, cycles: [], plan: null };
-    const supervisorText = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, implementers, files }) });
-    let plan; try { plan = parseSupervisorPlan(supervisorText, { implementers }); } catch (error) { this.emit(run, 'mission_plan_rejected', { error: error.message, detail: error.detail ?? null }); throw error; }
+    let supervisor;
+    try { supervisor = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, implementers, files }) }); }
+    catch (error) { if (error.message.startsWith('CLAUDE_RESULT')) this.rejectReply(run, run.cliReceipts.at(-1), error, 'mission_plan_rejected'); throw error; }
+    let plan; try { plan = parseSupervisorPlan(supervisor.text, { implementers }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected'); throw error; }
     summary.plan = { plan_sha256: plan.plan_sha256, assignments: plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })), integration_notes: plan.integration_notes };
     this.emit(run, 'mission_planned', { role: 'supervisor', ...summary.plan });
     const slots = {};
@@ -455,8 +505,11 @@ export class LiveRunner {
         findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.` , agent: violation.agent }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
       } else {
-        const text = await this.claudeReadOnly(run, { role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests }) });
-        try { audit = { ...parseAuditVerdict(text) }; } catch (error) { audit = { verdict: 'BLOCK', findings: [], engine_reason: error.message }; }
+        let auditor = null, refusal = null;
+        try { auditor = await this.claudeReadOnly(run, { role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests }) }); }
+        catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle }); }
+        if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle }); } }
+        if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
@@ -495,8 +548,10 @@ export class LiveRunner {
 
   writeEvidence(run) {
     const result = run.result;
-    mkdirSync(this.evidenceDir, { recursive: true });
-    writeFileSync(join(this.evidenceDir, `${run.id}.json`), JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2));
+    mkdirSync(this.evidenceDir, { recursive: true, mode: 0o700 });
+    const file = join(this.evidenceDir, `${run.id}.json`);
+    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
+    chmodSync(file, 0o600);
   }
 
   /** Ends a run at once; its process groups are reaped in the background (see run.terminated). */

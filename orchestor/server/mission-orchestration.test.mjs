@@ -4,12 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createSafeGit, registeredWorktreeIdentity } from '../src/safe-git.mjs';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LiveRunner } from './live-runner.mjs';
+import { LiveRunner, claudeFinalText, diagnosticText } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { extractJsonObject, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath } from './mission-orchestration.mjs';
+import { extractJsonObject, extractJsonObjectWithShape, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
 const PLAN = { assignments: [
@@ -61,11 +61,12 @@ function missionLab(t, scenario, missionOptions = {}) {
   const node = `#!${process.execPath}\n`;
   const common = `const fs = require('fs'), path = require('path'); const sc = JSON.parse(fs.readFileSync(${JSON.stringify(scenarioPath)}, 'utf8')); const args = process.argv.slice(2);
 const write = (dir, files) => { for (const [file, text] of Object.entries(files || {})) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); } };\n`;
+  // The claude double runs under the real write-deny profile: it may only write its own TMPDIR (<run>-<phase>).
   writeFileSync(join(bin, 'claude'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const role = prompt.includes('Claude Supervisor') ? 'supervisor' : 'auditor';
-fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'claude', role, args: args.filter(a => a !== prompt), cwd: process.cwd() }) + '\\n');
-const audits = fs.readFileSync(${JSON.stringify(logPath)}, 'utf8').split('\\n').filter(l => l.includes('"auditor"')).length;
-const result = role === 'supervisor' ? (typeof sc.plan === 'string' ? sc.plan : JSON.stringify(sc.plan)) : JSON.stringify(sc.audits[Math.min(audits - 1, sc.audits.length - 1)]);
-process.stdout.write(JSON.stringify({ type: 'result', result }));\n`);
+fs.appendFileSync(path.join(process.env.TMPDIR, 'fake-claude.jsonl'), JSON.stringify({ tool: 'claude', role, args: args.filter(a => a !== prompt), cwd: process.cwd() }) + '\\n');
+const cycle = Number((path.basename(process.env.TMPDIR).match(/audit-(\\d+)$/) || [0, 0])[1]);
+const result = role === 'supervisor' ? (typeof sc.plan === 'string' ? sc.plan : JSON.stringify(sc.plan)) : JSON.stringify(sc.audits[Math.min(cycle, sc.audits.length - 1)]);
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result }));\n`);
   writeFileSync(join(bin, 'codex'), `${node}${common}const prompt = args.at(-1); const dir = args[args.indexOf('--cd') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation';
 fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
 write(dir, sc.codex?.[phase]?.files); process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');\n`);
@@ -85,7 +86,9 @@ out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response: esc
     mission: { enabled: true, codexHome, agy: { source: join(fakes, 'agy'), expectedSha256: agySha }, ...missionOptions } });
   const project = runner.createProject('mission');
   t.after(() => { for (const run of runner.runs.values()) if (run.status === 'RUNNING') runner.cancel(run.id); Object.assign(process.env, saved); if (saved.NODE_TEST_CONTEXT === undefined) delete process.env.NODE_TEST_CONTEXT; rmSync(root, { recursive: true, force: true }); });
-  const log = () => readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  const claudeTmp = join(root, 'data', 'claude-tmp');
+  const lines = file => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  const log = () => [...lines(logPath), ...(existsSync(claudeTmp) ? readdirSync(claudeTmp).sort().flatMap(dir => lines(join(claudeTmp, dir, 'fake-claude.jsonl'))) : [])];
   const start = (text = 'Add a sum(a, b) function with tests.') => runner.start({ projectId: project.id, text, owner: 'owner-a', sessionId: 'session-a', mode: 'mission' });
   return { root, runner, project, log, start, codexHome, escaped: () => existsSync(join(root, 'escape-canary.txt')) };
 }
@@ -112,6 +115,12 @@ test('full mission: Supervisor plans, Codex and Antigravity implement in separat
   assert.equal(result.mission_status, 'VERIFIED'); assert.equal(result.provider_invocations, 4); assert.equal(result.invocation_budget, 10);
   assert.deepEqual(run.cliReceipts.map(r => `${r.role}:${r.agent}`), ['supervisor:claude', 'implementer:codex', 'implementer:antigravity', 'auditor:claude']);
   for (const receipt of run.cliReceipts) { assert.match(receipt.executable_sha256, /^[0-9a-f]{64}$/); assert.equal(receipt.exit_code, 0); assert.equal(receipt.termination, 'CONFIRMED'); assert.ok(receipt.arguments.includes('[PROMPT]')); }
+  for (const receipt of [run.cliReceipts[0], run.cliReceipts[3]]) {
+    // `command` names the agent executable; the receipt's argv shows it wrapped by sandbox-exec -p <profile>.
+    assert.deepEqual([receipt.arguments[0], receipt.arguments[2]], ['-p', receipt.command], `${receipt.role} runs under the write-deny profile`); assert.match(receipt.sandbox_profile_sha256, /^[0-9a-f]{64}$/); assert.ok(receipt.arguments[1].includes(receipt.sandbox_profile_sha256));
+    assert.deepEqual([receipt.reply.response_type, receipt.reply.extracted_from, receipt.reply.text.truncated], ['json', 'result', false]);
+    assert.match(receipt.reply.output.sha256, /^[0-9a-f]{64}$/); assert.equal(receipt.reply.output.sha256, receipt.stdout_sha256); assert.match(receipt.reply.text.content_sha256, /^[0-9a-f]{64}$/);
+  }
   const agyReceipt = run.cliReceipts[2];
   assert.match(agyReceipt.command, /\/data\/tools\/agy\/agy-[0-9a-f]{16}$/, 'the pinned copy, not ~/.local/bin/agy, is executed');
   assert.match(agyReceipt.sandbox_profile_sha256, /^[0-9a-f]{64}$/); assert.equal(agyReceipt.agent_outcome.state, 'COMPLETED'); assert.equal(agyReceipt.agent_outcome.conversation_id, 'conv-implementation');
@@ -194,4 +203,78 @@ test('API: mission readiness is read-only and a mission cannot start without the
   assert.equal(refused.status, 403); assert.equal(refused.json.code ?? refused.json.error?.code ?? refused.json.error, 'PAIRING_REQUIRED');
   assert.equal((await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'swarm' })).status, 400);
   assert.equal(api.liveRunner.providerInvocations, 0); assert.equal(api.liveRunner.runs.size, 0);
+});
+
+// ---- JSON_REPAIR (run 9c0af7c9): extraction shapes, Claude CLI wrapper and diagnostics. No providers involved.
+const CODEX_PLAN = { assignments: [{ agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'], instructions: 'Entries { at, phase, state, summary }; counts {2,1,1} for invoked -> failed -> invoked -> completed.' }], integration_notes: 'Only one implementer (codex).' };
+const reason = fn => { try { fn(); return 'ACCEPTED'; } catch (error) { return `${error.message}:${error.detail?.reason ?? ''}`; } };
+/** The `--output-format json` wrapper as Claude CLI 2.1.302 printed it in run 9c0af7c9 (key order kept, ids replaced). */
+const claudeWrapper = (result, extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, duration_ms: 20432, num_turns: 1, result, session_id: '[id]', total_cost_usd: 0, ttft_ms: 2927, uuid: '[id]', result_index: 0, ...extra });
+
+test('extraction accepts pure JSON, one complete fenced block and a preamble ending in one object — and names the shape', () => {
+  const plan = JSON.stringify(CODEX_PLAN);
+  const shape = text => extractJsonObjectWithShape(text).shape;
+  assert.equal(shape(plan), 'json');
+  assert.equal(shape(`\n  ${plan}\n`), 'json');
+  assert.equal(shape('```json\n' + plan + '\n```'), 'fenced_json');
+  assert.equal(shape('Here is the plan:\n```json\n' + plan + '\n```\n'), 'fenced_json');
+  assert.equal(shape('Here is the plan:\n\n' + plan), 'preamble_json');
+  // The defect of run 9c0af7c9: a preamble restating the objective with braces made the old fallback start at the wrong '{'.
+  assert.equal(shape('Each entry is { at, phase, state, summary } and summarizeAgent returns {2,1,1}-style counts. Plan:\n\n' + plan), 'preamble_json');
+  assert.equal(shape('Empty input returns {} and [].\n' + plan), 'preamble_json');
+  assert.deepEqual(parseSupervisorPlan('Each entry is { at, phase, state, summary }. Plan:\n' + plan, { implementers: ['codex'] }).assignments[0].write_scope, ['src/agent-history.js', 'tests/agent-history.test.js']);
+});
+
+test('extraction refuses incomplete, trailing, multiple, unclosed, ambiguous and non-object replies with a precise reason', () => {
+  const plan = JSON.stringify(CODEX_PLAN), other = JSON.stringify({ ...CODEX_PLAN, integration_notes: 'other plan' });
+  const cases = {
+    '': 'EMPTY', '   ': 'EMPTY', 'no json at all': 'NO_JSON', [plan.slice(0, -1)]: 'INCOMPLETE_JSON', [`Plan: ${plan.slice(0, -2)}}`]: 'INCOMPLETE_JSON',
+    '{"assignments": {"agent":"codex"}': 'INCOMPLETE_JSON', [`${plan}\nLet me know if you want changes.`]: 'TRAILING_TEXT',
+    ['```json\n' + plan + '\n```\nDone.']: 'TRAILING_TEXT', ['```json\n' + plan + '\n```\n```json\n' + other + '\n```']: 'MULTIPLE_FENCED_BLOCKS',
+    ['```json\n' + plan]: 'UNCLOSED_FENCE', [`First option ${plan}\nSecond option ${other}`]: 'AMBIGUOUS_OBJECTS',
+    [`Example {"agent":"antigravity"} then\n${plan}`]: 'AMBIGUOUS_OBJECTS', ['Draft:\n' + plan + '\n```json\n' + other + '\n```']: 'AMBIGUOUS_OBJECTS',
+    [`[${plan}]`]: 'NOT_AN_OBJECT', ['```json\n[1,2]\n```']: 'NOT_AN_OBJECT',
+  };
+  for (const [text, expected] of Object.entries(cases)) assert.equal(reason(() => extractJsonObject(text)), `MISSION_JSON_INVALID:${expected}`, JSON.stringify(text).slice(0, 80));
+  assert.equal(reason(() => extractJsonObject('x'.repeat(200_001))), 'MISSION_JSON_INVALID:TOO_LARGE');
+});
+
+test('a correctly extracted plan still has to satisfy the full contract (keys, scopes, overlap, agents)', () => {
+  const wrap = value => 'Plan:\n' + JSON.stringify(value);
+  const implementers = ['codex', 'antigravity'];
+  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, approved: true }), { implementers })), 'SUPERVISOR_PLAN_INVALID:');
+  assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [PLAN.assignments[0], { ...PLAN.assignments[1], write_scope: ['src/sum.js'] }] }), { implementers })), /SUPERVISOR_PLAN_OVERLAP/);
+  assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [{ ...PLAN.assignments[0], write_scope: ['package.json'] }, PLAN.assignments[1]] }), { implementers })), /SUPERVISOR_PLAN_PATH/);
+  assert.match(reason(() => parseSupervisorPlan(wrap(CODEX_PLAN), { implementers })), /SUPERVISOR_PLAN_ASSIGNMENTS/);
+  assert.equal(reason(() => parseAuditVerdict('Verdict:\n{"verdict":"PASS","findings":[]}')), 'ACCEPTED');
+  assert.equal(reason(() => parseAuditVerdict('{"verdict":"PASS","findings":[]}\nLooks good.')), 'MISSION_JSON_INVALID:TRAILING_TEXT');
+});
+
+test('Claude CLI replies are read only from `result`: JSON wrapper, JSON array and NDJSON; errors and missing results fail closed', () => {
+  const text = 'Plan:\n' + JSON.stringify(CODEX_PLAN);
+  assert.deepEqual(claudeFinalText(claudeWrapper(text) + '\n'), { text, response_type: 'json', extracted_from: 'result' });
+  assert.deepEqual(claudeFinalText(JSON.stringify([{ type: 'system', subtype: 'init' }, { type: 'assistant', message: {} }, JSON.parse(claudeWrapper(text))])), { text, response_type: 'json_array', extracted_from: 'result' });
+  const ndjson = [{ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: [{ type: 'text', text: '{"decoy":true}' }] } }, JSON.parse(claudeWrapper(text))].map(v => JSON.stringify(v)).join('\n');
+  assert.deepEqual(claudeFinalText(ndjson), { text, response_type: 'ndjson', extracted_from: 'result' });
+  assert.equal(reason(() => claudeFinalText(claudeWrapper(text, { is_error: true, subtype: 'error_max_turns' }))), 'CLAUDE_RESULT_ERROR:');
+  assert.equal(reason(() => claudeFinalText(JSON.stringify({ type: 'result', subtype: 'success' }))), 'CLAUDE_RESULT_MISSING:');
+  assert.equal(reason(() => claudeFinalText('plain text, not the CLI wrapper')), 'CLAUDE_RESULT_MISSING:');
+  assert.equal(reason(() => claudeFinalText('')), 'CLAUDE_RESULT_MISSING:');
+  assert.equal(claudeFinalText(ndjson).text.includes('decoy'), false, 'assistant message text is never used');
+  // End to end at the parser level: the 9c0af7c9 shape (wrapper + preamble with braces) now yields a valid plan.
+  const wrapped = claudeWrapper('Each entry is { at, phase, state, summary }.\n\n' + JSON.stringify(CODEX_PLAN));
+  assert.equal(parseSupervisorPlan(claudeFinalText(wrapped).text, { implementers: ['codex'] }).assignments[0].agent, 'codex');
+});
+
+test('diagnostics are sanitized and bounded, with separate hashes for the full content and the persisted fragment', () => {
+  const secret = 'contact ops@example.com with Bearer abcdefghijklmnop and sk-ABCDEFGHIJKLMNOPQRST and ghp_ABCDEFGHIJKLMNOPQRST1234';
+  const short = diagnosticText(secret);
+  assert.equal(short.truncated, false); assert.equal(short.redactions, 4);
+  for (const leaked of ['ops@example.com', 'abcdefghijklmnop', 'sk-ABCDEF', 'ghp_ABCDEF']) assert.ok(!short.persisted.includes(leaked), leaked);
+  assert.equal(short.content_sha256, createHash('sha256').update(secret).digest('hex'));
+  assert.notEqual(short.persisted_sha256, short.content_sha256, 'redaction changes the persisted fragment');
+  const long = diagnosticText('x'.repeat(25_000));
+  assert.deepEqual([long.length, long.persisted_length, long.truncated], [25_000, 20_000, true]);
+  assert.notEqual(long.persisted_sha256, long.content_sha256);
+  assert.equal(long.persisted_sha256, createHash('sha256').update('x'.repeat(20_000)).digest('hex'));
 });

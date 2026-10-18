@@ -24,14 +24,68 @@ export function invocationBudget(implementers, maxRepairs = MAX_REPAIRS) {
   return 1 + implementers + 1 + maxRepairs * (implementers + 1);
 }
 
-/** One JSON object: the whole text, a single ```json block, or the last top-level object at the end of the text. */
-export function extractJsonObject(text) {
-  if (typeof text !== 'string' || text.length > 200_000) fail('MISSION_JSON_INVALID');
-  const trimmed = text.trim(); const fences = [...trimmed.matchAll(/```json\s*\n([\s\S]*?)\n```/g)];
-  const candidates = trimmed.startsWith('{') ? [trimmed] : fences.length === 1 ? [fences[0][1]] : [trimmed.match(/\{[\s\S]*\}\s*$/)?.[0]].filter(Boolean);
-  for (const candidate of candidates) { try { const value = JSON.parse(candidate); if (object(value)) return value; } catch {} }
-  fail('MISSION_JSON_INVALID');
+const JSON_FENCE = /```json[ \t]*\n([\s\S]*?)\n```/g;
+const invalidJson = (reason, extra = {}) => fail('MISSION_JSON_INVALID', { reason, ...extra });
+/** A '{' right after `":`, `[`, `{` or `,` is a value inside an outer JSON, never the start of a reply object. */
+const inValuePosition = (body, start) => /("\s*:|[[{,])$/.test(body.slice(0, start).trimEnd());
+const parseObject = text => { try { const value = JSON.parse(text); return object(value) ? value : null; } catch { return null; } };
+/** True when `text` contains a complete, non-empty JSON object (brace-balanced segment that parses), e.g. a second plan in a preamble. */
+function containsJsonObject(text) {
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    let depth = 0;
+    for (let index = start; index < text.length; index++) {
+      if (text[index] === '{') depth++;
+      else if (text[index] === '}' && --depth === 0) { const value = parseObject(text.slice(start, index + 1)); if (value && Object.keys(value).length) return true; break; }
+    }
+  }
+  return false;
 }
+
+/**
+ * Extracts exactly one JSON object from a model reply and names the shape it had:
+ *  - `json`          the whole reply is one JSON object;
+ *  - `fenced_json`   exactly one complete ```json block, optionally after a preamble, with nothing after it;
+ *  - `preamble_json` a preamble followed by one JSON object that ends the reply.
+ * Everything else is refused with a precise reason: EMPTY, TOO_LARGE, NO_JSON, INCOMPLETE_JSON, NOT_AN_OBJECT,
+ * TRAILING_TEXT, MULTIPLE_FENCED_BLOCKS, UNCLOSED_FENCE, AMBIGUOUS_OBJECTS. A preamble may contain prose with braces
+ * but never another complete JSON object: the parser never picks one plan among several.
+ */
+export function extractJsonObjectWithShape(text) {
+  if (typeof text !== 'string' || !text.trim()) invalidJson('EMPTY');
+  if (text.length > 200_000) invalidJson('TOO_LARGE', { length: text.length });
+  const body = text.replace(/\r\n?/g, '\n').trim();
+  const fences = [...body.matchAll(JSON_FENCE)];
+  if (fences.length > 1) invalidJson('MULTIPLE_FENCED_BLOCKS', { blocks: fences.length });
+  if (fences.length === 1) {
+    const fence = fences[0], preamble = body.slice(0, fence.index), after = body.slice(fence.index + fence[0].length);
+    if (after.trim()) invalidJson('TRAILING_TEXT', { after_length: after.trim().length });
+    if (containsJsonObject(preamble)) invalidJson('AMBIGUOUS_OBJECTS');
+    const value = parseObject(fence[1]);
+    if (!value) invalidJson(/^\s*\[/.test(fence[1]) ? 'NOT_AN_OBJECT' : 'INCOMPLETE_JSON');
+    return { value, shape: 'fenced_json' };
+  }
+  if (/```/.test(body)) invalidJson('UNCLOSED_FENCE');
+  if (body.startsWith('[')) invalidJson(parseObject(`{"v":${body}}`) ? 'NOT_AN_OBJECT' : 'INCOMPLETE_JSON');
+  if (!body.includes('{')) invalidJson('NO_JSON');
+  const whole = parseObject(body);
+  if (whole) return { value: whole, shape: 'json' };
+  if (!body.endsWith('}')) {
+    const last = body.lastIndexOf('}');
+    for (let start = body.indexOf('{'); last !== -1 && start !== -1 && start < last; start = body.indexOf('{', start + 1)) if (!inValuePosition(body, start) && parseObject(body.slice(start, last + 1))) invalidJson('TRAILING_TEXT', { after_length: body.length - last - 1 });
+    invalidJson('INCOMPLETE_JSON');
+  }
+  // The leftmost '{' whose remainder is one complete object is the final object; the rest is preamble.
+  for (let start = body.indexOf('{'); start !== -1; start = body.indexOf('{', start + 1)) {
+    const value = parseObject(body.slice(start));
+    if (!value) continue;
+    // An object in a JSON value position belongs to an unfinished outer JSON, not to a prose preamble.
+    if (inValuePosition(body, start)) invalidJson('INCOMPLETE_JSON');
+    if (containsJsonObject(body.slice(0, start))) invalidJson('AMBIGUOUS_OBJECTS');
+    return { value, shape: start === 0 ? 'json' : 'preamble_json' };
+  }
+  invalidJson('INCOMPLETE_JSON');
+}
+export const extractJsonObject = text => extractJsonObjectWithShape(text).value;
 
 /** A Supervisor scope entry: one explicit relative file under src/ or tests/; no globs, no traversal. */
 export function validMissionPath(path) {
@@ -47,6 +101,7 @@ export function supervisorPrompt({ objective, implementers, files }) {
     `Existing repository files: ${JSON.stringify(files.slice(0, 200))}.`,
     'Rules: every path is an explicit relative file under src/ or tests/ (no globs, no directories); no file may appear twice; each implementer must receive a self-contained instruction that names the exports or behaviour the other implementer relies on; the project test command is `npm test` (node --test).',
     'Return ONLY one JSON object: {"assignments":[{"agent":"codex"|"antigravity","write_scope":["src/..."],"instructions":"..."}],"integration_notes":"..."}',
+    'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
@@ -100,6 +155,7 @@ export function auditorPrompt({ objective, plan, candidate, tests }) {
     `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
     'Return ONLY one JSON object: {"verdict":"PASS"|"REPAIR"|"BLOCK","findings":[{"file":"src/...","problem":"...","fix":"..."}]}. PASS requires an empty findings array; REPAIR requires findings that name files of the contract; BLOCK means the work cannot be accepted safely.',
+    'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
