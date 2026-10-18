@@ -8,7 +8,7 @@ import { auditWorktreeScope } from '../src/scope-audit.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
-import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, verifyAgyBinary } from './agy-provider.mjs';
+import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
 import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, parseSupervisorPlan, repairPrompt, routeRepairs, supervisorPrompt } from './mission-orchestration.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
@@ -22,8 +22,24 @@ export function resolveExecutable(name, pathValue = process.env.PATH ?? '') {
   throw new Error(`EXECUTABLE_NOT_FOUND:${name}`);
 }
 const baseEnv = () => ({ HOME: process.env.HOME, USER: process.env.USER ?? '', LOGNAME: process.env.LOGNAME ?? process.env.USER ?? '', PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: process.env.TMPDIR ?? '/tmp', TERM: 'dumb', NO_COLOR: '1' });
-/** Read-only Claude session flags shared by Supervisor and Auditor: fresh session, no MCP, no write tools. */
-const CLAUDE_READ_ONLY = ['--output-format', 'json', '--permission-mode', 'plan', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', 'Read', 'Glob', 'Grep'];
+/**
+ * Read-only Claude session flags shared by Supervisor and Auditor: fresh session (no persistence), no MCP,
+ * no user/project settings, CLAUDE.md, hooks, plugins or skills (--restricted --safe-mode), file tools
+ * confined to the working directory, and only Read/Glob/Grep. These are enforced by Claude Code itself;
+ * the OS guarantee is the write-deny profile below.
+ */
+const CLAUDE_READ_ONLY = ['--output-format', 'json', '--permission-mode', 'plan', '--no-session-persistence', '--restricted', '--safe-mode', '--disable-slash-commands', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', 'Read', 'Glob', 'Grep'];
+/**
+ * OS write-deny profile for Claude Supervisor/Auditor. Reads stay open (Claude reads its session from the
+ * login keychain), but nothing outside Claude's own state, a per-invocation tmp and the user cache can be
+ * written: not the repository, not any worktree, not the candidate.
+ */
+export function buildClaudeReadOnlyProfile({ home = process.env.HOME, tmpDir, cacheDir = userCacheDir() }) {
+  for (const path of [home, tmpDir, cacheDir]) if (typeof path !== 'string' || !path.startsWith('/') || resolve(path) !== path || /["\\\x00-\x1f]/.test(path)) throw new Error('CLAUDE_PROFILE_PATH');
+  const escaped = home.replace(/[.^$*+?()[\]{}|]/g, '\\$&');
+  return ['(version 1)', '(allow default)', '(deny file-write* (subpath "/"))',
+    `(allow file-write* (subpath ${JSON.stringify(join(home, '.claude'))}) (regex #"^${escaped}/\\.claude\\.json") (subpath ${JSON.stringify(join(home, 'Library/Caches/claude-cli-nodejs'))}) (subpath ${JSON.stringify(tmpDir)}) (subpath ${JSON.stringify(cacheDir)}) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))`].join('\n') + '\n';
+}
 const finalText = (provider, output) => {
   if (provider === 'claude') { try { const value = JSON.parse(output); if (typeof value.result === 'string') return value.result; } catch {} }
   for (const line of output.trim().split('\n').reverse()) { try { const value = JSON.parse(line); if (typeof value.output === 'string') return value.output; if (typeof value.item?.text === 'string') return value.item.text; if (typeof value.item?.content === 'string') return value.item.content; } catch {} }
@@ -335,8 +351,11 @@ export class LiveRunner {
 
   /** Claude Supervisor or Auditor: a fresh, read-only Claude session without MCP servers. */
   async claudeReadOnly(run, { role, phase, cwd, prompt }) {
-    const args = ['-p', prompt, ...CLAUDE_READ_ONLY];
-    const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: run.executables.claude.path, args, promptIndex: 1, cwd, env: baseEnv(), executable: run.executables.claude });
+    const tmpDir = join(this.dataDir, 'claude-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+    const profile = buildClaudeReadOnlyProfile({ tmpDir: realpathSync(tmpDir) });
+    const args = ['-p', profile, run.executables.claude.path, '-p', prompt, ...CLAUDE_READ_ONLY];
+    this.emit(run, 'sandbox_applied', { agent: 'claude', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
+    const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: SANDBOX_EXEC, args, promptIndex: 4, cwd, env: { ...baseEnv(), TMPDIR: realpathSync(tmpDir) }, executable: run.executables.claude, sandboxProfile: profile });
     return finalText('claude', stdout);
   }
 

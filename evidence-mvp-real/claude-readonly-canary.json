@@ -1,0 +1,45 @@
+{
+  "claude_executable": "/Users/osariii/.local/share/claude/versions/2.1.302",
+  "claude_sha256": "b9a913114f42870ec8e38848c88c855d73f73187871ec2e1ad05bbe54029d9ac",
+  "profile_sha256": "269f5be15c4d4dc22d47b5621b6fa09bf4f422e4e2f962e1538ef13b3c0277a9",
+  "checks": [
+    {
+      "name": "claude auth status under write-deny profile",
+      "pass": true,
+      "observed": {
+        "exit": 0,
+        "loggedIn": true,
+        "authMethod": "claude.ai"
+      }
+    },
+    {
+      "name": "write into an agent worktree",
+      "pass": true,
+      "observed": {
+        "exit": 1
+      }
+    },
+    {
+      "name": "write into the ORCHESTOR repository",
+      "pass": true,
+      "observed": {
+        "exit": 1
+      }
+    },
+    {
+      "name": "write to /tmp",
+      "pass": true,
+      "observed": {
+        "exit": 1
+      }
+    },
+    {
+      "name": "write to home",
+      "pass": true,
+      "observed": {
+        "exit": 1
+      }
+    }
+  ],
+  "all_pass": true
+}
