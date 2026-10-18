@@ -1,0 +1,6 @@
+(node:69363) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ORCHESTOR B3 API  http://127.0.0.1:4327  (loopback only)
+Datos locales     /Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data
+Código operador   UD5Y-DM88   (solo para aprobar planes / preparar tareas)
+Inferencia de proveedores: bloqueada mientras ISOLATION_UNAVAILABLE.
