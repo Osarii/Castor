@@ -1,0 +1,51 @@
+{
+  "started_at": "2026-10-19T03:39:02.000Z",
+  "steps": [
+    {
+      "at": "2026-10-19T03:39:06.492Z",
+      "name": "chat_open",
+      "session_id": "22bcb662-a893-4610-9d79-6430efe83542"
+    },
+    {
+      "at": "2026-10-19T03:39:06.546Z",
+      "name": "mission_mode",
+      "readiness": "Misión habilitada · implementadores codex, antigravity · CODEX_HOME aislado sí · llavero AGY autorizado · preflight READY",
+      "notice": "Código de operador DESACTIVADO en este servidor local (ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1, solo loopback). Cualquier pestaña de este equipo puede iniciar o cancelar misiones sin código. La autenticación de Claude, Codex y Antigravity y los límites de la misión no cambian."
+    },
+    {
+      "at": "2026-10-19T03:39:09.083Z",
+      "name": "mission_started",
+      "run_id": "b6df0927-d747-4649-9854-bbe912d04698",
+      "responses": [
+        {
+          "status": 202,
+          "code": null,
+          "run_id": "b6df0927-d747-4649-9854-bbe912d04698"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-19T03:42:18.730Z",
+      "name": "mission_finished",
+      "provenance": "Ejecución real · eventos del runtime (RUNTIME) · invocaciones 4 · VERIFIED"
+    }
+  ],
+  "run_id": "b6df0927-d747-4649-9854-bbe912d04698",
+  "start_responses": [
+    {
+      "status": 202,
+      "code": null,
+      "run_id": "b6df0927-d747-4649-9854-bbe912d04698"
+    }
+  ],
+  "page_errors": [],
+  "session_id": "22bcb662-a893-4610-9d79-6430efe83542",
+  "final_provenance": "Ejecución real · eventos del runtime (RUNTIME) · invocaciones 4 · VERIFIED",
+  "agents_table": "AgenteRolEstadoTarea asignadaÚltima acciónInvocacionesclaudesupervisorCOMPLETED—claude planning completed (exit 0)1codeximplementerCOMPLETEDsrc/mission-control-events.js, tests/mission-control-events.test.jscodex implementation completed (exit 0)1antigravityimplementerCOMPLETEDsrc/run-insights.js, tests/run-insights.test.jsantigravity implementation completed (exit 0)1claudeauditorPASS—Audit PASS by claude on 8fefc04692cf1",
+  "insights": {
+    "durations": "AgenteFaseResultadoDuraciónclaude/supervisorplanningcompleted60.3 scodex/implementerimplementationcompleted34.1 santigravity/implementerimplementationcompleted78.5 sclaude/auditoraudit-0completed10.3 s",
+    "markdown": "| agent | invoked | completed | failed | last |\n| --- | --- | --- | --- | --- |\n| claude/supervisor | 1 | 1 | 0 | completed |\n| codex/implementer | 1 | 1 | 0 | completed |\n| antigravity/implementer | 1 | 1 | 0 | completed |\n| claude/auditor | 1 | 1 | 0 | completed |"
+  },
+  "final_chat": "<role>', or '<agent>' without a role, with agent falling back to provider; phase is null unless a string; completed adds summary 'exit <exit_code>' ('completed' without an integer code); failed adds error (the event error, else 'failed'); skip other types, malformed events and events without an agent or a string/number at; keep order; [] for non-arrays. (2) src/run-insights.js exports runInsights(events): { agents, durations, markdown } where agents are the distinct agents of agent.* events in first-appearance order, durations is phaseDurations(events) and markdown is renderRunMarkdown(events, agents); empty or non-array input gives { agents: [], durations: [], markdown: '' }. tests/mission-control-events.test.js and tests/run-insights.test.js use node:test and cover these cases, a failed turn and a still-running agent.ORCHESTOR: Misión VERIFIED (TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED). Supervisor: Claude. Implementadores: codex, antigravity. Auditor independiente: Claude. Candidato: 8fefc04692cf. Archivos: src/mission-control-events.js, tests/mission-control-events.test.js, src/run-insights.js, tests/run-insights.test.js. Pruebas finales: 31/31. Auditoría: PASS. Invocaciones: 4.",
+  "finished_at": "2026-10-19T03:42:19.255Z"
+}
