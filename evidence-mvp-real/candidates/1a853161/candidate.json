@@ -1,0 +1,29 @@
+{
+  "schema": "orchestor.candidate-export/v1",
+  "run_id": "1a853161-3930-4e5d-a699-446c09744fe3",
+  "run_status": "VERIFIED",
+  "evidence": "evidence/1a853161-3930-4e5d-a699-446c09744fe3.json",
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "candidate_commit": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+  "parent_commit": "57e91769028abe784b520b27db2029c2c68be046",
+  "candidate_task_branch": "task/task-7381538daf2e49faa2bf62f996547f6f-candidate-0",
+  "local_project_branch": "mvp-integration-001",
+  "files": [
+    {
+      "path": "src/agent-history.js",
+      "agent": "codex",
+      "sha256": "0b384098dd675f0672e85382bf5abbed35dfcac167990679c5ff3d6a93106f63"
+    },
+    {
+      "path": "tests/agent-history.test.js",
+      "agent": "codex",
+      "sha256": "adf201b173a8a83f4092562ad026a34709c6ff463d4b5c85dd059feb94661e7d"
+    }
+  ],
+  "patch": {
+    "path": "candidate-09b8df4.patch",
+    "format": "git format-patch -1 --no-signature --full-index --binary",
+    "sha256": "5e923206887ff3ed23b85e92083b8f532d7307ad1c13dd1ef3f25ebcb3000c2b"
+  },
+  "reconstruct": "git checkout --detach 57e91769028abe784b520b27db2029c2c68be046 && GIT_COMMITTER_NAME=\"ORCHESTOR Engine\" GIT_COMMITTER_EMAIL=engine@orchestor.invalid git am --committer-date-is-author-date candidate-09b8df4.patch  (yields commit 09b8df4ee08dcca81b1eafd9e34093bb1ee184e4)"
+}

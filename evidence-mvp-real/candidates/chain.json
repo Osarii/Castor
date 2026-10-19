@@ -1,0 +1,74 @@
+{
+  "schema": "orchestor.candidate-chain/v1",
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "note": "Rebuilds the disposable project history from an empty repository using only these tracked patches (no .data): node evidence-mvp-real/candidates/rebuild-chain.mjs",
+  "order": [
+    {
+      "export": "base-57e9176",
+      "kind": "project init",
+      "commit": "57e91769028abe784b520b27db2029c2c68be046",
+      "parent": null,
+      "patch": "base-57e9176/candidate-57e9176.patch",
+      "patch_sha256": "9dbb88616ffb60e326b716251dc8b268e19a17674326836b1f566b3299f75ab2",
+      "committer": {
+        "name": "ORCHESTOR",
+        "email": "orchestor@localhost"
+      }
+    },
+    {
+      "export": "1a853161",
+      "kind": "VERIFIED run 1a853161",
+      "commit": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+      "parent": "57e91769028abe784b520b27db2029c2c68be046",
+      "patch": "1a853161/candidate-09b8df4.patch",
+      "patch_sha256": "5e923206887ff3ed23b85e92083b8f532d7307ad1c13dd1ef3f25ebcb3000c2b",
+      "committer": {
+        "name": "ORCHESTOR Engine",
+        "email": "engine@orchestor.invalid"
+      }
+    },
+    {
+      "export": "7674515b",
+      "kind": "VERIFIED run 7674515b",
+      "commit": "50c963c25ec5381450249b9d6bf0508ced925810",
+      "parent": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+      "patch": "7674515b/candidate-50c963c.patch",
+      "patch_sha256": "0d3a8ac5cfeaf91d077cfde5184468bdf9f0b36bb9ac8755639bf22db46a475f",
+      "committer": {
+        "name": "ORCHESTOR Engine",
+        "email": "engine@orchestor.invalid"
+      }
+    },
+    {
+      "export": "737c543a",
+      "kind": "VERIFIED run 737c543a",
+      "commit": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "parent": "50c963c25ec5381450249b9d6bf0508ced925810",
+      "patch": "737c543a/candidate-caec839.patch",
+      "patch_sha256": "5f00e49feb9ac4ec0b7e0f37f07681461a44076a087f422bb01ebd6b5ccca7d3",
+      "committer": {
+        "name": "ORCHESTOR Engine",
+        "email": "engine@orchestor.invalid"
+      }
+    },
+    {
+      "export": "mc-insights-001",
+      "kind": "operator increment (not E2E-verified)",
+      "commit": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0",
+      "parent": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "patch": "mc-insights-001/candidate-2ebf605.patch",
+      "patch_sha256": "a527bdf5fb862b11772c74e6a6fccbcc57687211b8a8d5353a79f7ecb332f032",
+      "committer": {
+        "name": "ORCHESTOR Integration",
+        "email": "integration@localhost"
+      }
+    }
+  ],
+  "branches": {
+    "main": "57e91769028abe784b520b27db2029c2c68be046",
+    "mvp-integration-001": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+    "mvp-integration-002": "50c963c25ec5381450249b9d6bf0508ced925810",
+    "mvp-integration-003": "caec839121f9b42d26e71f454929ef7ea3673f12",
+    "mvp-mc-insights-001": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0"
+  }
+}

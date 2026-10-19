@@ -1,0 +1,46 @@
+{
+  "schema": "orchestor.vendored-project-modules/v1",
+  "note": "Byte-identical copies of the disposable project modules used by Mission Control. Do not edit here: change them in the project and copy again.",
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "source_branch": "mvp-mc-insights-001",
+  "source_commit": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0",
+  "rebuild": "evidence-mvp-real/candidates/chain.json",
+  "files": [
+    {
+      "file": "agent-history.js",
+      "source": "src/agent-history.js",
+      "sha256": "0b384098dd675f0672e85382bf5abbed35dfcac167990679c5ff3d6a93106f63",
+      "origin": "run 1a853161 (codex), candidate 09b8df4"
+    },
+    {
+      "file": "run-timeline.js",
+      "source": "src/run-timeline.js",
+      "sha256": "ad4aa73d341ebfeef872d7463af2d40f2a8ee1ff32f4e50344d799febd10fb9f",
+      "origin": "run 7674515b (codex), candidate 50c963c"
+    },
+    {
+      "file": "run-phases.js",
+      "source": "src/run-phases.js",
+      "sha256": "ed8b18642a8da086feebc825bbab98af36c4fc4afdb72673605c571c594be291",
+      "origin": "run 737c543a (codex), candidate caec839"
+    },
+    {
+      "file": "run-markdown.js",
+      "source": "src/run-markdown.js",
+      "sha256": "93bacfaa5bb7cc6ab8a6f3bc7f873c4eefaa83be56104b23816acc49c5abfc8e",
+      "origin": "run 737c543a (antigravity), candidate caec839"
+    },
+    {
+      "file": "mission-control-events.js",
+      "source": "src/mission-control-events.js",
+      "sha256": "d2826adf36f449a1dff5bea535e283ea30ad9f929682362eb05f6522b0e23232",
+      "origin": "operator increment 2ebf605"
+    },
+    {
+      "file": "run-insights.js",
+      "source": "src/run-insights.js",
+      "sha256": "17a84111e1a809c46024e9fd986e1a293acf978fec268bc8bd14ce3878fdf1aa",
+      "origin": "operator increment 2ebf605"
+    }
+  ]
+}

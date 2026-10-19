@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router"
 import { BrandLockup } from "@/components/landing/site-nav"
 import { ChatPanel } from "@/components/workspace/panels"
 import { MissionS0Panel } from "@/components/workspace/mission-s0-panel"
+import { RunInsightsPanel } from "@/components/workspace/run-insights-panel"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
 import { M0ObservabilityDashboard } from "@/components/m0-observability"
@@ -314,6 +315,7 @@ export default function ChatWorkspacePage() {
                 <tbody>{live.agents.map(agent => <tr key={`${agent.agent}/${agent.role}`} className="border-b border-ink/10 align-top"><td className="p-2 font-mono">{agent.agent}</td><td className="p-2">{agent.role}</td><td className="p-2 font-mono">{agent.state}</td><td className="p-2 break-all">{agent.write_scope.join(", ") || "—"}</td><td className="p-2">{agent.last_action}</td><td className="p-2">{agent.invocations}</td></tr>)}</tbody>
               </table>
             </div>
+            <RunInsightsPanel insights={live.insights} />
             <M0ObservabilityDashboard execution={live.execution} worker={live.worker} auditor={live.auditor} events={live.events} tasks={live.tasks} gates={live.gates} auditReport={live.auditReport} scopeReport={live.scopeReport} budget={live.budget} errorInfo={live.errorInfo} approvalState={live.approvalState} integrationReadiness={live.integrationReadiness} onCancelExecution={activeRun ? () => void cancel() : undefined} interactiveStateSelector={false} />
           </section>
         ) : null}

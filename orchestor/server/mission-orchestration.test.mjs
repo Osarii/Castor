@@ -836,6 +836,46 @@ test('E2E_MANIFEST_004 is pinned to the exported VERIFIED 7674515b candidate, wh
   assert.deepEqual(Object.keys(manifest), Object.keys(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8'))), 'same manifest convention as 003');
 });
 
+test('E2E_MANIFEST_005 is pinned to caec839, the tip of a patch chain that rebuilds the project from an empty repository', () => {
+  const candidates = join(EVIDENCE_DIR, 'candidates');
+  const chain = JSON.parse(readFileSync(join(candidates, 'chain.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_005.json'), 'utf8'));
+  // Chain: a root commit, then each export's parent is the previous commit; patches and metadata agree.
+  assert.equal(chain.order[0].parent, null);
+  chain.order.forEach((step, index) => {
+    if (index) assert.equal(step.parent, chain.order[index - 1].commit, step.export);
+    const meta = JSON.parse(readFileSync(join(candidates, step.export, 'candidate.json'), 'utf8'));
+    assert.deepEqual([meta.candidate_commit, meta.parent_commit, `${step.export}/${meta.patch.path}`, meta.patch.sha256], [step.commit, step.parent, step.patch, step.patch_sha256], step.export);
+    assert.equal(createHash('sha256').update(readFileSync(join(candidates, step.patch))).digest('hex'), step.patch_sha256, step.patch);
+    if (meta.run_id) assert.equal(JSON.parse(readFileSync(join(EVIDENCE_DIR, '..', meta.evidence), 'utf8')).result.candidate.candidate_sha, step.commit, meta.run_id);
+  });
+  assert.deepEqual(chain.order.map(step => step.commit.slice(0, 7)), ['57e9176', '09b8df4', '50c963c', 'caec839', '2ebf605']);
+  const verification = JSON.parse(readFileSync(join(candidates, 'chain-verification.json'), 'utf8'));
+  assert.equal(verification.ok, true); assert.deepEqual(verification.steps.map(step => [step.rebuilt, step.exact]), chain.order.map(step => [step.commit, true]));
+  // Manifest 005: the VERIFIED 737c543a candidate as base, Codex and Antigravity on disjoint new files.
+  const s0 = s0FromManifest(manifest, { implementers: ['codex', 'antigravity'] });
+  assert.equal(s0.base_commit, chain.branches['mvp-integration-003']);
+  assert.equal(s0.base_commit, JSON.parse(readFileSync(join(candidates, '737c543a', 'candidate.json'), 'utf8')).candidate_commit);
+  assert.deepEqual(s0.assignments, [
+    { id: 'codex-events', agent: 'codex', write_scope: ['src/mission-control-events.js', 'tests/mission-control-events.test.js'] },
+    { id: 'antigravity-insights', agent: 'antigravity', write_scope: ['src/run-insights.js', 'tests/run-insights.test.js'] },
+  ]);
+  assert.deepEqual(s0.limits, { max_provider_invocations: invocationBudget(2, 2), max_repairs: 2, timeout_per_invocation_ms: 900_000 });
+  assert.deepEqual(s0.test, DEFAULT_TEST_CONTRACT);
+  const verified = chain.order.slice(0, 4).flatMap(step => JSON.parse(readFileSync(join(candidates, step.export, 'candidate.json'), 'utf8')).files.map(file => file.path));
+  assert.equal(s0.assignments.some(entry => entry.write_scope.some(file => verified.includes(file))), false, 'every file up to caec839 stays read-only');
+  assert.deepEqual(Object.keys(manifest), Object.keys(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_004.json'), 'utf8'))), 'same manifest convention');
+});
+
+test('Mission Control vendors byte-identical copies of the exported project files', () => {
+  const candidates = join(EVIDENCE_DIR, 'candidates');
+  const provenance = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'src', 'lib', 'project-insights', 'PROVENANCE.json'), 'utf8'));
+  const chain = JSON.parse(readFileSync(join(candidates, 'chain.json'), 'utf8'));
+  assert.equal(provenance.source_commit, chain.branches['mvp-mc-insights-001']);
+  const exported = new Map(chain.order.flatMap(step => JSON.parse(readFileSync(join(candidates, step.export, 'candidate.json'), 'utf8')).files.map(file => [file.path, file.sha256])));
+  for (const file of provenance.files) assert.equal(file.sha256, exported.get(file.source), file.source);
+});
+
 test('E2E_MANIFEST_002 (inactive) names its isolated contract everywhere it instructs or accepts, and never npm test', () => {
   const contract = 'node --test --experimental-test-isolation=none', MANIFEST = MANIFEST_002;
   assert.equal(MANIFEST.project.test_command, contract);

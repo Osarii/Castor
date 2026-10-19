@@ -122,6 +122,36 @@ describe("live run adapter (real runtime events → Mission Control)", () => {
     expect(refusalText(null, {})).toBeNull()
   })
 
+  it("derives phase durations and the per-agent Markdown summary from the same runtime events (vendored project modules)", () => {
+    const running = adaptLiveRun(missionEvents(), options).insights
+    expect(running.agents).toEqual(["claude/supervisor", "codex/implementer", "antigravity/implementer", "claude/auditor"])
+    // The auditor turn is still open: no duration yet, but it is in the summary as running.
+    expect(running.durations).toEqual([
+      { agent: "claude/supervisor", phase: "planning", state: "completed", ms: 1000 },
+      { agent: "codex/implementer", phase: "implementation", state: "completed", ms: 1000 },
+      { agent: "antigravity/implementer", phase: "implementation", state: "completed", ms: 3000 },
+    ])
+    expect(running.markdown.split("\n").at(-1)).toBe("| claude/auditor | 1 | 0 | 0 | running |")
+    const done = adaptLiveRun(finish(missionEvents(), [
+      { type: "provider_completed", provider: "claude", role: "auditor", agent: "claude", phase: "audit-0", exit_code: 0 },
+      { type: "run_finished", status: "VERIFIED", result: { mission_status: "VERIFIED" }, provider_invocations: 4 },
+    ]), options).insights
+    expect(done.durations.at(-1)).toEqual({ agent: "claude/auditor", phase: "audit-0", state: "completed", ms: 1000 })
+    expect(done.markdown).toBe([
+      "| agent | invoked | completed | failed | last |",
+      "| --- | --- | --- | --- | --- |",
+      "| claude/supervisor | 1 | 1 | 0 | completed |",
+      "| codex/implementer | 1 | 1 | 0 | completed |",
+      "| antigravity/implementer | 1 | 1 | 0 | completed |",
+      "| claude/auditor | 1 | 1 | 0 | completed |",
+    ].join("\n"))
+    const failed = adaptLiveRun(finish(missionEvents().slice(0, 13), [
+      { type: "provider_failed", provider: "antigravity", role: "implementer", agent: "antigravity", phase: "implementation", error: "antigravity implementation ERROR", exit_code: 1 },
+    ]), options).insights
+    expect(failed.durations.at(-1)).toEqual({ agent: "antigravity/implementer", phase: "implementation", state: "failed", ms: 1000 })
+    expect(failed.markdown).toContain("| antigravity/implementer | 1 | 0 | 1 | failed |")
+  })
+
   it("the dashboard footer states RUNTIME provenance and the real invocation count; fixture wording only for simulated data", () => {
     const view = adaptLiveRun(missionEvents(), options)
     const props = { execution: view.execution, worker: view.worker, auditor: view.auditor, events: view.events, tasks: view.tasks, gates: view.gates, auditReport: view.auditReport,

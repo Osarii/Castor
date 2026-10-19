@@ -1,0 +1,39 @@
+{
+  "schema": "orchestor.candidate-export/v1",
+  "run_id": null,
+  "run_status": "OPERATOR_INCREMENT (not produced or verified by a real E2E; project tests 26/26 in the ORCHESTOR test sandbox; E2E_MANIFEST_005 assigns the same files)",
+  "evidence": null,
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "candidate_commit": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0",
+  "parent_commit": "caec839121f9b42d26e71f454929ef7ea3673f12",
+  "candidate_task_branch": null,
+  "local_project_branch": "mvp-mc-insights-001",
+  "files": [
+    {
+      "path": "src/mission-control-events.js",
+      "agent": "operator",
+      "sha256": "d2826adf36f449a1dff5bea535e283ea30ad9f929682362eb05f6522b0e23232"
+    },
+    {
+      "path": "src/run-insights.js",
+      "agent": "operator",
+      "sha256": "17a84111e1a809c46024e9fd986e1a293acf978fec268bc8bd14ce3878fdf1aa"
+    },
+    {
+      "path": "tests/mission-control-events.test.js",
+      "agent": "operator",
+      "sha256": "e845a667fa87e4c6f72992417d109ec488f8a45ac0f95d620d9300a4dc6c0f85"
+    },
+    {
+      "path": "tests/run-insights.test.js",
+      "agent": "operator",
+      "sha256": "a45e469d1b640a9d6a47dad33fc8a5283c79823b62a590bae855f64359a94e31"
+    }
+  ],
+  "patch": {
+    "path": "candidate-2ebf605.patch",
+    "format": "git format-patch -1 --no-signature --full-index --binary",
+    "sha256": "a527bdf5fb862b11772c74e6a6fccbcc57687211b8a8d5353a79f7ecb332f032"
+  },
+  "reconstruct": "git checkout --detach caec839121f9b42d26e71f454929ef7ea3673f12 && GIT_COMMITTER_NAME=\"ORCHESTOR Integration\" GIT_COMMITTER_EMAIL=integration@localhost git am --committer-date-is-author-date candidate-2ebf605.patch  (yields commit 2ebf605e6059f4d68509aa0ba6d165b06abf17f0)"
+}

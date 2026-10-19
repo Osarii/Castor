@@ -1,4 +1,6 @@
 import type { RunEvent } from "@/lib/api"
+import { toAgentEvents } from "@/lib/project-insights/mission-control-events.js"
+import { runInsights, type RunInsights } from "@/lib/project-insights/run-insights.js"
 import type { M0DashboardData } from "./m0-api-adapter"
 import type { AgentCapabilities, AgentIdentity, AuditReport, GateCheck, M0OperationState, ScopeFileChange, TaskNode, TimelineEvent } from "./types"
 
@@ -9,7 +11,8 @@ import type { AgentCapabilities, AgentIdentity, AuditReport, GateCheck, M0Operat
 type Assignment = { agent: string; write_scope: string[] }
 type Executable = { path: string; sha256: string }
 export type LiveAgentRow = { agent: string; role: string; provider: string; state: string; phase: string | null; last_action: string; last_at: string | null; invocations: number; write_scope: string[]; worktree: string | null }
-export type LiveRunView = M0DashboardData & { auditor: AgentIdentity | null; auditReport: AuditReport | null; agents: LiveAgentRow[]; mode: string; provenance: "RUNTIME"; finalStatus: string | null }
+/** `insights`: phase durations and the per-agent Markdown summary, computed by the vendored project modules from the same runtime events. */
+export type LiveRunView = M0DashboardData & { auditor: AgentIdentity | null; auditReport: AuditReport | null; agents: LiveAgentRow[]; mode: string; provenance: "RUNTIME"; finalStatus: string | null; insights: RunInsights }
 
 const str = (value: unknown): string | null => typeof value === "string" ? value : null
 const num = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null
@@ -179,7 +182,7 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
     mode: str(started?.mode) ?? "single", provenance: "RUNTIME", finalStatus: str(finished?.status),
     execution: { execution_id: runId, session_id: sessionId, project_label: projectLabel, status, active_phase: running ? `${str(lastStart?.agent) ?? "?"} · ${str(lastStart?.phase) ?? "?"}` : status, active_task_id: running ? `${str(lastStart?.agent)}-${str(lastStart?.role)}` : null,
       attempt: Math.max(1, audits.length), max_attempts: 1 + maxRepairs, worker, auditor, started_at: startedAt, updated_at: updatedAt, elapsed_ms: elapsed, is_simulated: false },
-    worker, auditor, auditReport, agents: [...rows.values()], events: timeline, tasks, gates,
+    worker, auditor, auditReport, agents: [...rows.values()], insights: runInsights(toAgentEvents(sorted)), events: timeline, tasks, gates,
     scopeReport: { worktree_path: str(candidate?.worktree_path) ?? "NOT_AVAILABLE", branch: str(candidate?.branch) ?? "NOT_AVAILABLE", base_sha: baseSha, head_sha: str(candidate?.candidate_sha) ?? "NOT_AVAILABLE", allowed_scopes: allowed, files, scope_violation_count: violations.length, total_additions: null, total_deletions: null },
     budget: { timeout_ms: 900_000, elapsed_ms: elapsed, context_bytes_limit: 0, context_bytes_used: 0, output_bytes_limit: 8_000_000, output_bytes_used: 0, provider_invocations: providerStarts.length, is_simulated: false },
     errorInfo,

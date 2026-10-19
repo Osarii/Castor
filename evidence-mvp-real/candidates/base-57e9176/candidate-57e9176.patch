@@ -1,0 +1,53 @@
+From 57e91769028abe784b520b27db2029c2c68be046 Mon Sep 17 00:00:00 2001
+From: ORCHESTOR <orchestor@localhost>
+Date: Sun, 18 Oct 2026 13:30:50 -0600
+Subject: [PATCH] Initialize disposable task project
+
+---
+ .gitignore            | 1 +
+ .orchestor-disposable | 1 +
+ README.md             | 3 +++
+ package.json          | 8 ++++++++
+ 4 files changed, 13 insertions(+)
+ create mode 100644 .gitignore
+ create mode 100644 .orchestor-disposable
+ create mode 100644 README.md
+ create mode 100644 package.json
+
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2658d7d1b31848c3b71960543cb0368e56cd4c7
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1 @@
++node_modules/
+diff --git a/.orchestor-disposable b/.orchestor-disposable
+new file mode 100644
+index 0000000000000000000000000000000000000000..4db4f8ea6629801dc9cd7e4a99a6a2ce1bc96146
+--- /dev/null
++++ b/.orchestor-disposable
+@@ -0,0 +1 @@
++orchestor-disposable-v1
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b008cb1444eca5218351a3ccb4d98568117a8250
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,3 @@
++# agent-history
++
++Disposable ORCHESTOR task project. Tests run with `npm test`.
+diff --git a/package.json b/package.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..31b671977ccf33976f0363bf39d819cdcf67f7d4
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,8 @@
++{
++  "name": "orchestor-disposable-task",
++  "private": true,
++  "type": "module",
++  "scripts": {
++    "test": "node --test"
++  }
++}

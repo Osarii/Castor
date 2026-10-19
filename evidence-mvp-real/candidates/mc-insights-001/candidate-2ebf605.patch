@@ -1,0 +1,184 @@
+From 2ebf605e6059f4d68509aa0ba6d165b06abf17f0 Mon Sep 17 00:00:00 2001
+From: ORCHESTOR Integration <integration@localhost>
+Date: Sun, 18 Oct 2026 20:24:35 -0600
+Subject: [PATCH] Mission Control run insights: map run events to agent events
+ (mission-control-events) and derive phase durations and the per-agent
+ Markdown summary (run-insights)
+
+Operator-written increment on the VERIFIED candidate caec839 (run 737c543a). Verified files unchanged; tests run in the ORCHESTOR test sandbox: 26/26.
+---
+ src/mission-control-events.js        | 35 ++++++++++++++++++++++
+ src/run-insights.js                  | 20 +++++++++++++
+ tests/mission-control-events.test.js | 44 ++++++++++++++++++++++++++++
+ tests/run-insights.test.js           | 42 ++++++++++++++++++++++++++
+ 4 files changed, 141 insertions(+)
+ create mode 100644 src/mission-control-events.js
+ create mode 100644 src/run-insights.js
+ create mode 100644 tests/mission-control-events.test.js
+ create mode 100644 tests/run-insights.test.js
+
+diff --git a/src/mission-control-events.js b/src/mission-control-events.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..15aa4af1472738bbc75fbc0212d8863e3624fc15
+--- /dev/null
++++ b/src/mission-control-events.js
+@@ -0,0 +1,35 @@
++const AGENT_EVENT_TYPES = Object.freeze({
++  provider_started: 'agent.invoked',
++  provider_completed: 'agent.completed',
++  provider_failed: 'agent.failed',
++});
++
++const nonEmpty = value => typeof value === 'string' && value.length > 0;
++
++/**
++ * Maps ORCHESTOR Mission Control run events (provider_started, provider_completed, provider_failed) to
++ * agent-history events. The agent is '<agent>/<role>' so one provider in two roles (Claude Supervisor and
++ * Claude Auditor) stays two agents; it is '<agent>' when the event has no role. Other event types, events
++ * without an agent or a time, and malformed events are ignored; order is preserved.
++ */
++export function toAgentEvents(runEvents) {
++  if (!Array.isArray(runEvents)) return [];
++
++  const agentEvents = [];
++  for (const event of runEvents) {
++    if (event === null || typeof event !== 'object' || !Object.hasOwn(AGENT_EVENT_TYPES, event.type)) continue;
++    const name = nonEmpty(event.agent) ? event.agent : nonEmpty(event.provider) ? event.provider : null;
++    if (!name || (typeof event.at !== 'string' && typeof event.at !== 'number')) continue;
++
++    const agentEvent = {
++      type: AGENT_EVENT_TYPES[event.type],
++      agent: nonEmpty(event.role) ? `${name}/${event.role}` : name,
++      at: event.at,
++      phase: typeof event.phase === 'string' ? event.phase : null,
++    };
++    if (event.type === 'provider_completed') agentEvent.summary = Number.isInteger(event.exit_code) ? `exit ${event.exit_code}` : 'completed';
++    if (event.type === 'provider_failed') agentEvent.error = typeof event.error === 'string' ? event.error : 'failed';
++    agentEvents.push(agentEvent);
++  }
++  return agentEvents;
++}
+diff --git a/src/run-insights.js b/src/run-insights.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..96ae57482abc6d0363c4ea38120ddcbf30e9a585
+--- /dev/null
++++ b/src/run-insights.js
+@@ -0,0 +1,20 @@
++import { phaseDurations } from './run-phases.js';
++import { renderRunMarkdown } from './run-markdown.js';
++
++const AGENT_EVENT_TYPES = new Set(['agent.invoked', 'agent.completed', 'agent.failed']);
++
++/**
++ * Run insights from agent-history events: the agents in order of first appearance, the duration of every
++ * closed agent turn (phaseDurations) and the per-agent Markdown summary (renderRunMarkdown).
++ */
++export function runInsights(events) {
++  const list = Array.isArray(events) ? events : [];
++
++  const agents = [];
++  for (const event of list) {
++    if (event === null || typeof event !== 'object' || !AGENT_EVENT_TYPES.has(event.type)) continue;
++    if (typeof event.agent === 'string' && !agents.includes(event.agent)) agents.push(event.agent);
++  }
++
++  return { agents, durations: phaseDurations(list), markdown: renderRunMarkdown(list, agents) };
++}
+diff --git a/tests/mission-control-events.test.js b/tests/mission-control-events.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8cd7f543b69cf46399f8bdfdfee25be4a343af7
+--- /dev/null
++++ b/tests/mission-control-events.test.js
+@@ -0,0 +1,44 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { toAgentEvents } from '../src/mission-control-events.js';
++
++test('maps provider events to agent events, keeping one agent per provider and role', () => {
++  assert.deepStrictEqual(toAgentEvents([
++    { id: 1, type: 'run_started', at: '2026-10-18T12:00:00.000Z' },
++    { id: 2, type: 'provider_started', provider: 'claude', role: 'supervisor', agent: 'claude', phase: 'planning', at: '2026-10-18T12:00:01.000Z' },
++    { id: 3, type: 'provider_completed', provider: 'claude', role: 'supervisor', agent: 'claude', phase: 'planning', exit_code: 0, at: '2026-10-18T12:00:03.000Z' },
++    { id: 4, type: 'provider_started', provider: 'codex', role: 'implementer', agent: 'codex', phase: 'implementation', at: '2026-10-18T12:00:04.000Z' },
++    { id: 5, type: 'provider_failed', provider: 'codex', role: 'implementer', agent: 'codex', phase: 'implementation', error: 'codex implementation exited 1', at: '2026-10-18T12:00:09.000Z' },
++    { id: 6, type: 'provider_started', provider: 'claude', role: 'auditor', agent: 'claude', phase: 'audit-0', at: '2026-10-18T12:00:10.000Z' },
++  ]), [
++    { type: 'agent.invoked', agent: 'claude/supervisor', at: '2026-10-18T12:00:01.000Z', phase: 'planning' },
++    { type: 'agent.completed', agent: 'claude/supervisor', at: '2026-10-18T12:00:03.000Z', phase: 'planning', summary: 'exit 0' },
++    { type: 'agent.invoked', agent: 'codex/implementer', at: '2026-10-18T12:00:04.000Z', phase: 'implementation' },
++    { type: 'agent.failed', agent: 'codex/implementer', at: '2026-10-18T12:00:09.000Z', phase: 'implementation', error: 'codex implementation exited 1' },
++    { type: 'agent.invoked', agent: 'claude/auditor', at: '2026-10-18T12:00:10.000Z', phase: 'audit-0' },
++  ]);
++});
++
++test('uses the provider when there is no agent and the bare name when there is no role', () => {
++  assert.deepStrictEqual(toAgentEvents([
++    { type: 'provider_started', provider: 'codex', phase: 'implementation', at: 1000 },
++    { type: 'provider_completed', provider: 'codex', phase: 'implementation', at: 2500 },
++  ]), [
++    { type: 'agent.invoked', agent: 'codex', at: 1000, phase: 'implementation' },
++    { type: 'agent.completed', agent: 'codex', at: 2500, phase: 'implementation', summary: 'completed' },
++  ]);
++});
++
++test('ignores other event types, malformed events and events without an agent or time', () => {
++  assert.deepStrictEqual(toAgentEvents([
++    null, 7, 'provider_started', [],
++    { type: 'provider_state', agent: 'antigravity', role: 'implementer', at: '2026-10-18T12:00:01.000Z' },
++    { type: 'provider_started', role: 'implementer', at: '2026-10-18T12:00:01.000Z' },
++    { type: 'provider_started', agent: 'codex', role: 'implementer' },
++    { type: 'provider_failed', agent: 'codex', role: 'implementer', at: '2026-10-18T12:00:02.000Z' },
++  ]), [{ type: 'agent.failed', agent: 'codex/implementer', at: '2026-10-18T12:00:02.000Z', phase: null, error: 'failed' }]);
++});
++
++test('returns an empty array for empty or non-array input', () => {
++  for (const value of [[], undefined, null, {}, 'events']) assert.deepStrictEqual(toAgentEvents(value), []);
++});
+diff --git a/tests/run-insights.test.js b/tests/run-insights.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd3c76fd21d1a4d7f0124fb5ef8655b3cb181a57
+--- /dev/null
++++ b/tests/run-insights.test.js
+@@ -0,0 +1,42 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { runInsights } from '../src/run-insights.js';
++
++const events = [
++  { type: 'agent.invoked', agent: 'claude/supervisor', phase: 'planning', at: '2026-10-18T12:00:01.000Z' },
++  { type: 'agent.completed', agent: 'claude/supervisor', phase: 'planning', at: '2026-10-18T12:00:03.000Z', summary: 'exit 0' },
++  { type: 'agent.invoked', agent: 'codex/implementer', phase: 'implementation', at: '2026-10-18T12:00:04.000Z' },
++  { type: 'agent.invoked', agent: 'antigravity/implementer', phase: 'implementation', at: '2026-10-18T12:00:04.000Z' },
++  { type: 'agent.completed', agent: 'codex/implementer', phase: 'implementation', at: '2026-10-18T12:00:09.000Z', summary: 'exit 0' },
++  { type: 'agent.failed', agent: 'antigravity/implementer', phase: 'implementation', at: '2026-10-18T12:00:10.500Z', error: 'Please sign in' },
++];
++
++test('lists agents by first appearance with their closed-turn durations and Markdown summary', () => {
++  assert.deepStrictEqual(runInsights(events), {
++    agents: ['claude/supervisor', 'codex/implementer', 'antigravity/implementer'],
++    durations: [
++      { agent: 'claude/supervisor', phase: 'planning', state: 'completed', ms: 2000 },
++      { agent: 'codex/implementer', phase: 'implementation', state: 'completed', ms: 5000 },
++      { agent: 'antigravity/implementer', phase: 'implementation', state: 'failed', ms: 6500 },
++    ],
++    markdown: [
++      '| agent | invoked | completed | failed | last |',
++      '| --- | --- | --- | --- | --- |',
++      '| claude/supervisor | 1 | 1 | 0 | completed |',
++      '| codex/implementer | 1 | 1 | 0 | completed |',
++      '| antigravity/implementer | 1 | 0 | 1 | failed |',
++    ].join('\n'),
++  });
++});
++
++test('an agent still running has no duration yet but appears in the summary', () => {
++  const insights = runInsights([{ type: 'agent.invoked', agent: 'claude/auditor', phase: 'audit-0', at: 5 }]);
++  assert.deepStrictEqual(insights.agents, ['claude/auditor']);
++  assert.deepStrictEqual(insights.durations, []);
++  assert.equal(insights.markdown.split('\n')[2], '| claude/auditor | 1 | 0 | 0 | running |');
++});
++
++test('ignores unknown types and malformed events, and is empty for empty or non-array input', () => {
++  assert.deepStrictEqual(runInsights([null, { type: 'run_started', agent: 'x', at: 1 }, { type: 'agent.invoked', at: 1 }]), { agents: [], durations: [], markdown: '' });
++  for (const value of [[], undefined, null, 'events']) assert.deepStrictEqual(runInsights(value), { agents: [], durations: [], markdown: '' });
++});

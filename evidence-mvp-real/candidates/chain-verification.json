@@ -1,0 +1,57 @@
+{
+  "schema": "orchestor.candidate-chain-verification/v1",
+  "verified_at": "2026-10-19T03:13:27.897Z",
+  "command": "node evidence-mvp-real/candidates/rebuild-chain.mjs",
+  "git": "git version 2.39.3 (Apple Git-146)",
+  "source": "tracked patches only (empty repository, neutral git config; .data not read)",
+  "ok": true,
+  "steps": [
+    {
+      "export": "base-57e9176",
+      "expected": "57e91769028abe784b520b27db2029c2c68be046",
+      "rebuilt": "57e91769028abe784b520b27db2029c2c68be046",
+      "parent_ok": true,
+      "tree": "c0d327870668bb2b39224a4f99336d17dae313a2",
+      "exact": true
+    },
+    {
+      "export": "1a853161",
+      "expected": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+      "rebuilt": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+      "parent_ok": true,
+      "tree": "3e8929ddeb3f15124781eeaba49c0d356295318b",
+      "exact": true
+    },
+    {
+      "export": "7674515b",
+      "expected": "50c963c25ec5381450249b9d6bf0508ced925810",
+      "rebuilt": "50c963c25ec5381450249b9d6bf0508ced925810",
+      "parent_ok": true,
+      "tree": "4108ac49f60a2ecd74735053586c3be8adf2bc94",
+      "exact": true
+    },
+    {
+      "export": "737c543a",
+      "expected": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "rebuilt": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "parent_ok": true,
+      "tree": "82a7efd61c1a777fac9bf758055f22fe4421bb34",
+      "exact": true
+    },
+    {
+      "export": "mc-insights-001",
+      "expected": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0",
+      "rebuilt": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0",
+      "parent_ok": true,
+      "tree": "331d65845b64f9f41b98558db78f1e25504f1d65",
+      "exact": true
+    }
+  ],
+  "branches": {
+    "main": "57e91769028abe784b520b27db2029c2c68be046",
+    "mvp-integration-001": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+    "mvp-integration-002": "50c963c25ec5381450249b9d6bf0508ced925810",
+    "mvp-integration-003": "caec839121f9b42d26e71f454929ef7ea3673f12",
+    "mvp-mc-insights-001": "2ebf605e6059f4d68509aa0ba6d165b06abf17f0"
+  }
+}

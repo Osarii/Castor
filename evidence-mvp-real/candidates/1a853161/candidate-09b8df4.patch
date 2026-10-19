@@ -1,0 +1,166 @@
+From 09b8df4ee08dcca81b1eafd9e34093bb1ee184e4 Mon Sep 17 00:00:00 2001
+From: ORCHESTOR Engine <engine@orchestor.invalid>
+Date: Sun, 18 Oct 2026 18:29:47 -0600
+Subject: [PATCH] ORCHESTOR mission candidate
+ 1a853161-3930-4e5d-a699-446c09744fe3 cycle 0
+
+---
+ src/agent-history.js        | 49 ++++++++++++++++++++
+ tests/agent-history.test.js | 92 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 141 insertions(+)
+ create mode 100644 src/agent-history.js
+ create mode 100644 tests/agent-history.test.js
+
+diff --git a/src/agent-history.js b/src/agent-history.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9ab885e02a31e857226368b3dfe75d4733914b4
+--- /dev/null
++++ b/src/agent-history.js
+@@ -0,0 +1,49 @@
++const EVENT_STATES = Object.freeze({
++  'agent.invoked': 'running',
++  'agent.completed': 'completed',
++  'agent.failed': 'failed',
++});
++
++function eventTime(at) {
++  if (typeof at === 'number' && Number.isFinite(at)) return at;
++  if (typeof at === 'string') return Date.parse(at);
++  return NaN;
++}
++
++export function agentHistory(events, agent) {
++  if (!Array.isArray(events)) return [];
++
++  return events
++    .map((event, index) => ({ event, index }))
++    .filter(({ event }) => event !== null
++      && typeof event === 'object'
++      && event.agent === agent
++      && Object.hasOwn(EVENT_STATES, event.type))
++    .map(({ event, index }) => ({ event, index, time: eventTime(event.at) }))
++    .filter(({ time }) => !Number.isNaN(time))
++    .sort((a, b) => a.time - b.time || a.index - b.index)
++    .map(({ event }) => ({
++      at: event.at,
++      phase: typeof event.phase === 'string' ? event.phase : null,
++      state: EVENT_STATES[event.type],
++      summary: typeof event.summary === 'string'
++        ? event.summary
++        : event.type === 'agent.failed' && typeof event.error === 'string'
++          ? event.error
++          : '',
++    }));
++}
++
++export function summarizeAgent(events, agent) {
++  const history = agentHistory(events, agent);
++  const summary = { invocations: 0, completed: 0, failed: 0, last_state: null };
++
++  for (const entry of history) {
++    if (entry.state === 'running') summary.invocations += 1;
++    else if (entry.state === 'completed') summary.completed += 1;
++    else if (entry.state === 'failed') summary.failed += 1;
++    summary.last_state = entry.state;
++  }
++
++  return summary;
++}
+diff --git a/tests/agent-history.test.js b/tests/agent-history.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..6dcf8bd6944c9e67983ab9a7525f7f21d3134346
+--- /dev/null
++++ b/tests/agent-history.test.js
+@@ -0,0 +1,92 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { agentHistory, summarizeAgent } from '../src/agent-history.js';
++
++test('orders mixed timestamps chronologically and preserves equal-time order', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: '2026-01-01T00:00:02Z' },
++    { type: 'agent.invoked', agent: 'codex', at: 1767225601000, summary: 'first tie' },
++    { type: 'agent.invoked', agent: 'codex', at: '2026-01-01T00:00:00Z' },
++    { type: 'agent.completed', agent: 'codex', at: 1767225601000, summary: 'second tie' },
++  ];
++
++  assert.deepEqual(agentHistory(events, 'codex'), [
++    { at: '2026-01-01T00:00:00Z', phase: null, state: 'running', summary: '' },
++    { at: 1767225601000, phase: null, state: 'running', summary: 'first tie' },
++    { at: 1767225601000, phase: null, state: 'completed', summary: 'second tie' },
++    { at: '2026-01-01T00:00:02Z', phase: null, state: 'completed', summary: '' },
++  ]);
++});
++
++test('filters agents, unknown types, malformed events and invalid times', () => {
++  const events = [
++    null, undefined, 'event', 7,
++    { type: 'agent.invoked', agent: 'other', at: 0 },
++    ...['agent.heartbeat', 'task.created', 'toString', '__proto__'].map(type => (
++      { type, agent: 'codex', at: 0 }
++    )),
++    ...['invalid', undefined, null, NaN, Infinity, -Infinity, {}].map(at => (
++      { type: 'agent.invoked', agent: 'codex', at }
++    )),
++    { type: 'agent.invoked', agent: 'codex', at: 0, phase: 42, summary: false },
++    { type: 'agent.completed', agent: 'codex', at: 1, phase: 'build', summary: 'done', extra: true },
++  ];
++
++  const history = agentHistory(events, 'codex');
++  assert.deepEqual(history, [
++    { at: 0, phase: null, state: 'running', summary: '' },
++    { at: 1, phase: 'build', state: 'completed', summary: 'done' },
++  ]);
++  for (const entry of history) {
++    assert.deepEqual(Object.keys(entry), ['at', 'phase', 'state', 'summary']);
++  }
++});
++
++test('uses failure errors as summaries and determines the latest state by time', () => {
++  const events = [
++    { type: 'agent.failed', agent: 'codex', at: 30, error: 'Build failed' },
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++    { type: 'agent.completed', agent: 'codex', at: 20 },
++  ];
++
++  assert.deepEqual(agentHistory(events, 'codex')[2], {
++    at: 30, phase: null, state: 'failed', summary: 'Build failed',
++  });
++  assert.deepEqual(summarizeAgent(events, 'codex'), {
++    invocations: 1, completed: 1, failed: 1, last_state: 'failed',
++  });
++  assert.strictEqual(agentHistory([
++    { type: 'agent.failed', agent: 'codex', at: 0, summary: '', error: 'fallback' },
++  ], 'codex')[0].summary, '');
++});
++
++test('counts a full history without mutating the array or its events', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: 40, phase: 'finish' },
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++    { type: 'agent.failed', agent: 'codex', at: 20, error: 'retry' },
++    { type: 'agent.invoked', agent: 'codex', at: 30 },
++  ];
++  const original = structuredClone(events);
++  const history = agentHistory(events, 'codex');
++
++  assert.deepEqual(summarizeAgent(events, 'codex'), {
++    invocations: 2, completed: 1, failed: 1, last_state: 'completed',
++  });
++  assert.deepEqual(events, original);
++  assert.strictEqual(history === events, false);
++  for (const entry of history) {
++    assert.strictEqual(events.includes(entry), false);
++  }
++});
++
++test('handles empty input, absent agents and non-array input', () => {
++  const zero = { invocations: 0, completed: 0, failed: 0, last_state: null };
++  for (const events of [[], undefined, null, {}, 'events']) {
++    assert.deepEqual(agentHistory(events, 'codex'), []);
++    assert.deepEqual(summarizeAgent(events, 'codex'), zero);
++  }
++  const events = [{ type: 'agent.invoked', agent: 'other', at: 0 }];
++  assert.deepEqual(agentHistory(events, 'codex'), []);
++  assert.deepEqual(summarizeAgent(events, 'codex'), zero);
++});

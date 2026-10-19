@@ -1,0 +1,39 @@
+{
+  "schema": "orchestor.candidate-export/v1",
+  "run_id": null,
+  "run_status": "PROJECT_INIT (root commit of the disposable project, created by ORCHESTOR LiveProjects)",
+  "evidence": null,
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "candidate_commit": "57e91769028abe784b520b27db2029c2c68be046",
+  "parent_commit": null,
+  "candidate_task_branch": null,
+  "local_project_branch": "main",
+  "files": [
+    {
+      "path": ".gitignore",
+      "agent": "orchestor",
+      "sha256": "4d56952b0fb13bf8f9b6c13a6d4c34a075bac3af447636a1df4335d7576e2f97"
+    },
+    {
+      "path": ".orchestor-disposable",
+      "agent": "orchestor",
+      "sha256": "4741d56d15de893ee1eaad3cad300ad30dfb84a384d4f8a235834cd850cdddee"
+    },
+    {
+      "path": "README.md",
+      "agent": "orchestor",
+      "sha256": "4ac34255bdd363575b5218d83945bcdaaae69c14eba355d029d68fa4aa03e6ae"
+    },
+    {
+      "path": "package.json",
+      "agent": "orchestor",
+      "sha256": "3dfbf47f417eca38050be9e16babfa9230b974d716f922e0cfc2acc116a1ca84"
+    }
+  ],
+  "patch": {
+    "path": "candidate-57e9176.patch",
+    "format": "git format-patch -1 --no-signature --full-index --binary",
+    "sha256": "9dbb88616ffb60e326b716251dc8b268e19a17674326836b1f566b3299f75ab2"
+  },
+  "reconstruct": "git init (empty repository, unborn branch) && GIT_COMMITTER_NAME=\"ORCHESTOR\" GIT_COMMITTER_EMAIL=orchestor@localhost git am --committer-date-is-author-date candidate-57e9176.patch  (yields commit 57e91769028abe784b520b27db2029c2c68be046)"
+}
