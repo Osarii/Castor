@@ -1,0 +1,475 @@
+{
+  "run_id": "845c7770-5096-4e6f-8a97-d216c75afc3b",
+  "mode": "mission",
+  "provenance": "RUNTIME",
+  "runtime": {
+    "root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001",
+    "head": "5e8887bedc86296ce797fcaefaf54f131b79f5a6",
+    "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diff_bytes": 0,
+    "dirty": false,
+    "changed_files": []
+  },
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "repo": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+  "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838",
+  "plan": {
+    "schema": "orchestor.plan/v2",
+    "mode": "mission",
+    "objective": "Build on the existing src/agent-history.js (agentHistory, summarizeAgent), which must not be modified. (1) src/run-timeline.js exports runTimeline(events): the entries of every agent that appears in events, as { at, agent, phase, state, summary } (each agentHistory entry plus its agent), merged in chronological order with ties broken by agent name and then by original order; tests/run-timeline.test.js covers merging two agents, ties, unknown event types and empty or non-array input. (2) src/run-report.js exports formatAgentReport(events, agents): one line per agent in the given order, '<agent>: <invocations> invoked, <completed> completed, <failed> failed, last <last_state or none>' from summarizeAgent, joined with '\\n' ('' for an empty agent list); tests/run-report.test.js covers counts, an agent without events and an empty agent list. Tests use node:test.",
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+    "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838",
+    "allowed_paths": [
+      "src/run-timeline.js",
+      "tests/run-timeline.test.js",
+      "src/run-report.js",
+      "tests/run-report.test.js"
+    ],
+    "s0": {
+      "assignments": [
+        {
+          "id": "codex-timeline",
+          "agent": "codex",
+          "write_scope": [
+            "src/run-timeline.js",
+            "tests/run-timeline.test.js"
+          ]
+        },
+        {
+          "id": "antigravity-report",
+          "agent": "antigravity",
+          "write_scope": [
+            "src/run-report.js",
+            "tests/run-report.test.js"
+          ]
+        }
+      ],
+      "manifest_sha256": "ddca9306a1352843ef39c2164b6cb65f6a22cbe98d56ac580b86a39f8f5ea082",
+      "objective_sha256": "84de1e872ec379e4d36000a3ba4a6d1edd01873e2eda216921c816be6d2f5752",
+      "limits": {
+        "max_provider_invocations": 10,
+        "max_repairs": 2,
+        "timeout_per_invocation_ms": 900000
+      },
+      "test_command": "npm test (node --test)",
+      "test_script": "node --test"
+    },
+    "test_command": "npm test (node --test)",
+    "supervisor": "claude",
+    "implementers": [
+      "codex",
+      "antigravity"
+    ],
+    "auditor": "claude",
+    "max_repairs": 2,
+    "invocation_budget": 10,
+    "executables": {
+      "claude": {
+        "path": "/Users/osariii/.local/share/claude/versions/2.1.303",
+        "sha256": "6c5d63b43568c5d60963d40f05b0087cb03ba44a90740d27adc505f4157806db"
+      },
+      "codex": {
+        "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+        "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+      },
+      "antigravity": {
+        "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+      }
+    }
+  },
+  "provider_invocations": 1,
+  "invocation_budget": 10,
+  "cli_receipts": [
+    {
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "command": "/Users/osariii/.local/share/claude/versions/2.1.303",
+      "executable_sha256": "6c5d63b43568c5d60963d40f05b0087cb03ba44a90740d27adc505f4157806db",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838",
+      "arguments": [
+        "-p",
+        "[484 chars, sha256 d15e4ba2ace25e2dd8f06f608e6a480f95b7b65487627ccf8b0bef1f0e43e645]",
+        "/Users/osariii/.local/share/claude/versions/2.1.303",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "json",
+        "--permission-mode",
+        "plan",
+        "--no-session-persistence",
+        "--restricted",
+        "--safe-mode",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--tools",
+        "Read",
+        "Glob",
+        "Grep"
+      ],
+      "prompt_sha256": "1905b2f6cac52e68305865ba5916cf6827aa92e2dae2cbc284530e632ae6dae0",
+      "sandbox_profile_sha256": "d15e4ba2ace25e2dd8f06f608e6a480f95b7b65487627ccf8b0bef1f0e43e645",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "5e8887bedc86296ce797fcaefaf54f131b79f5a6",
+        "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "dirty": false
+      },
+      "started_at": "2026-10-19T01:27:04.252Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-10-19T01:27:28.872Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 5468,
+      "stdout_sha256": "1aa353cd46fdac12933f48c40ce4009a49911565b42ad3f532de6ff06d6a0133",
+      "output_tail": " ms and ISO strings (for example 1767225600000 and '2026-01-01T00:00:01Z'). Include a phase on one event, a summary on another, and an agent.failed event with `error` so the summary falls back to the error. assert.deepEqual against the full expected array, and check that Object.keys(entry) equals ['at','agent','phase','state','summary'] for every entry.\\\\n- Test 'breaks ties by agent name then original order': at the same time, put a 'zeta' event before an 'alpha' event in the input; alpha must come first. Also add two events for the same agent at the same time (one numeric, one equivalent ISO string) and check that they keep their input order.\\\\n- Test 'ignores unknown event types and malformed events': include types such as 'agent.heartbeat', 'task.created' and 'toString', plus null, a string, a number, an event with an invalid `at` and an event whose agent is not a string. Only valid entries appear, and an agent that has only unknown-type events produces no entries.\\\\n- Test 'handles empty and non-array input': for each of [], undefined, null, {} and 'events', runTimeline returns [].\\\\n- Test 'does not mutate its input': compare against a structuredClone of the input array after the call.\\\",\\\"instructions_placeholder_removed\\\":null}],\\\"integration_notes\\\":\\\"\\\"}\",\"ttft_ms\":2670,\"type\":\"result\",\"duration_ms\":23079,\"uuid\":\"599040e9-5802-4409-a575-b8f3a30e6ef1\",\"ttft_stream_ms\":1583,\"time_to_request_ms\":164,\"first_content_frame_ms\":1583,\"queued_turn_count\":0,\"result_index\":0}\n",
+      "reply": {
+        "output": {
+          "bytes": 5468,
+          "sha256": "1aa353cd46fdac12933f48c40ce4009a49911565b42ad3f532de6ff06d6a0133"
+        },
+        "response_type": "json",
+        "extracted_from": "result",
+        "text": {
+          "length": 3615,
+          "content_sha256": "43c19fb116de7f9ea391a824597f8c50eb312d91d1bd365f515e6bb38053febd",
+          "persisted": "{\"assignments\":[{\"assignment_id\":\"codex-timeline\",\"instructions\":\"Files you may write: src/run-timeline.js and tests/run-timeline.test.js only. Do not modify src/agent-history.js or any other file. Do not run tests, npm, package.json scripts or any other command. The package is ESM (\\\"type\\\": \\\"module\\\"), so use import/export syntax.\\n\\n(1) src/run-timeline.js\\n- Add `import { agentHistory } from './agent-history.js';` and export a named function `runTimeline(events)`. Other code depends on this exact export name.\\n- If `events` is not an array (Array.isArray is false), return [].\\n- Collect the distinct agents: go through `events` in order, skip anything that is not a non-null object, and keep each `event.agent` that is a string (typeof === 'string'), in order of first appearance and without duplicates (use a Set). Do not filter by event type here. agentHistory already drops unknown types, malformed events and invalid timestamps, so an agent whose only events are unknown types adds no entries.\\n- For each agent, call `agentHistory(events, agent)` and turn every history entry into a new object whose keys are in exactly this order: `{ at: entry.at, agent, phase: entry.phase, state: entry.state, summary: entry.summary }`.\\n- Merge all of these entries into one array and sort it in chronological order. Compute a numeric time from `at` the same way agent-history.js does: if it is a finite number, use it; if it is a string, use Date.parse(at). Entries that reach this point always have a valid time. Comparator: (a) time ascending; (b) if the times are equal, agent name ascending by plain code-unit comparison (a < b ? -1 : a > b ? 1 : 0), not localeCompare; (c) otherwise return 0. Array.prototype.sort is stable, and each agent's history already keeps equal-time entries in original event order, so (c) preserves original order. You may also carry an explicit sequence index as the final tie-breaker.\\n- Never mutate `events` or its event objects, and always return a new array.\\n\\n(2) tests/run-timeline.test.js (node:test only)\\n- Imports: `import test from 'node:test'; import assert from 'node:assert/strict'; import { runTimeline } from '../src/run-timeline.js';`\\n- Test 'merges two agents chronologically': interleave events for 'codex' and 'gemini' with different times, deliberately out of order, mixing numeric ms and ISO strings (for example 1767225600000 and '2026-01-01T00:00:01Z'). Include a phase on one event, a summary on another, and an agent.failed event with `error` so the summary falls back to the error. assert.deepEqual against the full expected array, and check that Object.keys(entry) equals ['at','agent','phase','state','summary'] for every entry.\\n- Test 'breaks ties by agent name then original order': at the same time, put a 'zeta' event before an 'alpha' event in the input; alpha must come first. Also add two events for the same agent at the same time (one numeric, one equivalent ISO string) and check that they keep their input order.\\n- Test 'ignores unknown event types and malformed events': include types such as 'agent.heartbeat', 'task.created' and 'toString', plus null, a string, a number, an event with an invalid `at` and an event whose agent is not a string. Only valid entries appear, and an agent that has only unknown-type events produces no entries.\\n- Test 'handles empty and non-array input': for each of [], undefined, null, {} and 'events', runTimeline returns [].\\n- Test 'does not mutate its input': compare against a structuredClone of the input array after the call.\",\"instructions_placeholder_removed\":null}],\"integration_notes\":\"\"}",
+          "persisted_length": 3615,
+          "persisted_sha256": "43c19fb116de7f9ea391a824597f8c50eb312d91d1bd365f515e6bb38053febd",
+          "truncated": false,
+          "redactions": 0
+        },
+        "rejection": {
+          "error": "SUPERVISOR_PLAN_INVALID",
+          "reason": "UNEXPECTED_KEYS",
+          "detail": {
+            "reason": "UNEXPECTED_KEYS",
+            "path": "assignments[0]",
+            "keys": [
+              "assignments[0].instructions_placeholder_removed"
+            ],
+            "missing": []
+          }
+        }
+      }
+    }
+  ],
+  "result": {
+    "error": "SUPERVISOR_PLAN_INVALID",
+    "error_detail": {
+      "reason": "UNEXPECTED_KEYS",
+      "path": "assignments[0]",
+      "keys": [
+        "assignments[0].instructions_placeholder_removed"
+      ],
+      "missing": []
+    },
+    "mission_status": "FAILED",
+    "mission": {
+      "implementers": [
+        "codex",
+        "antigravity"
+      ],
+      "cycles": [],
+      "plan": null
+    },
+    "scheduler_status": "BLOCKED",
+    "provider_invocations": 1
+  },
+  "started_at": "2026-10-19T01:27:04.219Z",
+  "finished_at": "2026-10-19T01:27:28.875Z",
+  "chat_message_persisted": true,
+  "events": [
+    {
+      "id": 1,
+      "type": "run_started",
+      "at": "2026-10-19T01:27:04.219Z",
+      "run_id": "845c7770-5096-4e6f-8a97-d216c75afc3b",
+      "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+      "provider": "mission",
+      "mode": "mission",
+      "provenance": "RUNTIME",
+      "invocation_budget": 10
+    },
+    {
+      "id": 2,
+      "type": "plan_created",
+      "at": "2026-10-19T01:27:04.219Z",
+      "schema": "orchestor.plan/v2",
+      "mode": "mission",
+      "objective": "Build on the existing src/agent-history.js (agentHistory, summarizeAgent), which must not be modified. (1) src/run-timeline.js exports runTimeline(events): the entries of every agent that appears in events, as { at, agent, phase, state, summary } (each agentHistory entry plus its agent), merged in chronological order with ties broken by agent name and then by original order; tests/run-timeline.test.js covers merging two agents, ties, unknown event types and empty or non-array input. (2) src/run-report.js exports formatAgentReport(events, agents): one line per agent in the given order, '<agent>: <invocations> invoked, <completed> completed, <failed> failed, last <last_state or none>' from summarizeAgent, joined with '\\n' ('' for an empty agent list); tests/run-report.test.js covers counts, an agent without events and an empty agent list. Tests use node:test.",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838",
+      "allowed_paths": [
+        "src/run-timeline.js",
+        "tests/run-timeline.test.js",
+        "src/run-report.js",
+        "tests/run-report.test.js"
+      ],
+      "s0": {
+        "assignments": [
+          {
+            "id": "codex-timeline",
+            "agent": "codex",
+            "write_scope": [
+              "src/run-timeline.js",
+              "tests/run-timeline.test.js"
+            ]
+          },
+          {
+            "id": "antigravity-report",
+            "agent": "antigravity",
+            "write_scope": [
+              "src/run-report.js",
+              "tests/run-report.test.js"
+            ]
+          }
+        ],
+        "manifest_sha256": "ddca9306a1352843ef39c2164b6cb65f6a22cbe98d56ac580b86a39f8f5ea082",
+        "objective_sha256": "84de1e872ec379e4d36000a3ba4a6d1edd01873e2eda216921c816be6d2f5752",
+        "limits": {
+          "max_provider_invocations": 10,
+          "max_repairs": 2,
+          "timeout_per_invocation_ms": 900000
+        },
+        "test_command": "npm test (node --test)",
+        "test_script": "node --test"
+      },
+      "test_command": "npm test (node --test)",
+      "supervisor": "claude",
+      "implementers": [
+        "codex",
+        "antigravity"
+      ],
+      "auditor": "claude",
+      "max_repairs": 2,
+      "invocation_budget": 10,
+      "executables": {
+        "claude": {
+          "path": "/Users/osariii/.local/share/claude/versions/2.1.303",
+          "sha256": "6c5d63b43568c5d60963d40f05b0087cb03ba44a90740d27adc505f4157806db"
+        },
+        "codex": {
+          "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+          "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+        },
+        "antigravity": {
+          "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+          "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "worktree_created",
+      "at": "2026-10-19T01:27:04.219Z",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838",
+      "base_sha": "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4",
+      "branch": "task/task-7bb39a40c5814ca4843bc13e910fd838"
+    },
+    {
+      "id": 4,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.222Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "PENDING"
+      }
+    },
+    {
+      "id": 5,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.222Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "PENDING"
+      }
+    },
+    {
+      "id": 6,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.222Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 7,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.222Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 8,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.223Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "PENDING"
+      }
+    },
+    {
+      "id": 9,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.223Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "PENDING"
+      }
+    },
+    {
+      "id": 10,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.223Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "READY"
+      }
+    },
+    {
+      "id": 11,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.223Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "DISPATCHED"
+      }
+    },
+    {
+      "id": 12,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:04.223Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "RUNNING"
+      }
+    },
+    {
+      "id": 13,
+      "type": "sandbox_applied",
+      "at": "2026-10-19T01:27:04.252Z",
+      "agent": "claude",
+      "role": "supervisor",
+      "phase": "planning",
+      "profile_sha256": "d15e4ba2ace25e2dd8f06f608e6a480f95b7b65487627ccf8b0bef1f0e43e645",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7bb39a40c5814ca4843bc13e910fd838"
+    },
+    {
+      "id": 14,
+      "type": "provider_started",
+      "at": "2026-10-19T01:27:04.252Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "command": "claude",
+      "provider_invocations": 1,
+      "invocation": 1,
+      "invocation_budget": 10
+    },
+    {
+      "id": 15,
+      "type": "provider_output",
+      "at": "2026-10-19T01:27:28.594Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "stream": "stdout",
+      "bytes": 5467
+    },
+    {
+      "id": 16,
+      "type": "provider_completed",
+      "at": "2026-10-19T01:27:28.873Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "exit_code": 0
+    },
+    {
+      "id": 17,
+      "type": "mission_plan_rejected",
+      "at": "2026-10-19T01:27:28.875Z",
+      "error": "SUPERVISOR_PLAN_INVALID",
+      "reason": "UNEXPECTED_KEYS",
+      "detail": {
+        "reason": "UNEXPECTED_KEYS",
+        "path": "assignments[0]",
+        "keys": [
+          "assignments[0].instructions_placeholder_removed"
+        ],
+        "missing": []
+      },
+      "reply": {
+        "response_type": "json",
+        "extracted_from": "result",
+        "length": 3615,
+        "content_sha256": "43c19fb116de7f9ea391a824597f8c50eb312d91d1bd365f515e6bb38053febd",
+        "head": "{\"assignments\":[{\"assignment_id\":\"codex-timeline\",\"instructions\":\"Files you may write: src/run-timeline.js and tests/run-timeline.test.js only. Do not modify src/agent-history.js or any other file. Do not run tests, npm, package.json scripts or any other command. The package is ESM (\\\"type\\\": \\\"modu",
+        "tail": "entries.\\n- Test 'handles empty and non-array input': for each of [], undefined, null, {} and 'events', runTimeline returns [].\\n- Test 'does not mutate its input': compare against a structuredClone of the input array after the call.\",\"instructions_placeholder_removed\":null}],\"integration_notes\":\"\"}"
+      }
+    },
+    {
+      "id": 18,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:28.875Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "ESCALATED"
+      }
+    },
+    {
+      "id": 19,
+      "type": "scheduler_state",
+      "at": "2026-10-19T01:27:28.875Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-7bb39a40c5814ca4843bc13e910fd838": "ESCALATED"
+      }
+    },
+    {
+      "id": 20,
+      "type": "run_finished",
+      "at": "2026-10-19T01:27:28.875Z",
+      "status": "FAILED",
+      "result": {
+        "error": "SUPERVISOR_PLAN_INVALID",
+        "error_detail": {
+          "reason": "UNEXPECTED_KEYS",
+          "path": "assignments[0]",
+          "keys": [
+            "assignments[0].instructions_placeholder_removed"
+          ],
+          "missing": []
+        },
+        "mission_status": "FAILED",
+        "mission": {
+          "implementers": [
+            "codex",
+            "antigravity"
+          ],
+          "cycles": [],
+          "plan": null
+        },
+        "scheduler_status": "BLOCKED",
+        "provider_invocations": 1
+      },
+      "provider_invocations": 1
+    }
+  ]
+}
