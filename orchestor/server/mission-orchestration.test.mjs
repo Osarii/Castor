@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
+import { validatePlan } from '../src/contracts.mjs';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -836,10 +837,10 @@ test('E2E_MANIFEST_004 is pinned to the exported VERIFIED 7674515b candidate, wh
   assert.deepEqual(Object.keys(manifest), Object.keys(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8'))), 'same manifest convention as 003');
 });
 
-test('E2E_MANIFEST_005 is pinned to caec839, the tip of a patch chain that rebuilds the project from an empty repository', () => {
+test('E2E_MANIFEST_006 is pinned to caec839, the tip of a patch chain that rebuilds the project from an empty repository', () => {
   const candidates = join(EVIDENCE_DIR, 'candidates');
   const chain = JSON.parse(readFileSync(join(candidates, 'chain.json'), 'utf8'));
-  const manifest = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_005.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_006.json'), 'utf8'));
   // Chain: a root commit, then each export's parent is the previous commit; patches and metadata agree.
   assert.equal(chain.order[0].parent, null);
   chain.order.forEach((step, index) => {
@@ -852,7 +853,7 @@ test('E2E_MANIFEST_005 is pinned to caec839, the tip of a patch chain that rebui
   assert.deepEqual(chain.order.map(step => step.commit.slice(0, 7)), ['57e9176', '09b8df4', '50c963c', 'caec839', '2ebf605']);
   const verification = JSON.parse(readFileSync(join(candidates, 'chain-verification.json'), 'utf8'));
   assert.equal(verification.ok, true); assert.deepEqual(verification.steps.map(step => [step.rebuilt, step.exact]), chain.order.map(step => [step.commit, true]));
-  // Manifest 005: the VERIFIED 737c543a candidate as base, Codex and Antigravity on disjoint new files.
+  // Manifest 006: the VERIFIED 737c543a candidate as base, Codex and Antigravity on disjoint new files.
   const s0 = s0FromManifest(manifest, { implementers: ['codex', 'antigravity'] });
   assert.equal(s0.base_commit, chain.branches['mvp-integration-003']);
   assert.equal(s0.base_commit, JSON.parse(readFileSync(join(candidates, '737c543a', 'candidate.json'), 'utf8')).candidate_commit);
@@ -865,6 +866,34 @@ test('E2E_MANIFEST_005 is pinned to caec839, the tip of a patch chain that rebui
   const verified = chain.order.slice(0, 4).flatMap(step => JSON.parse(readFileSync(join(candidates, step.export, 'candidate.json'), 'utf8')).files.map(file => file.path));
   assert.equal(s0.assignments.some(entry => entry.write_scope.some(file => verified.includes(file))), false, 'every file up to caec839 stays read-only');
   assert.deepEqual(Object.keys(manifest), Object.keys(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_004.json'), 'utf8'))), 'same manifest convention');
+});
+
+test('a manifest objective must satisfy the scheduler plan contract (12–1200 characters, trimmed, no control characters), boundaries included', () => {
+  const objective = length => `Objective ${'x'.repeat(length - 10)}`;
+  const s0Of = value => cause(() => s0FromManifest({ ...MANIFEST, objective: value }, { implementers: ['codex'] }));
+  const planOf = value => { try { validatePlan({ schema: 'orchestor.plan/v2', objective: value, disposable_only: true, tasks: [] }); return null; } catch (error) { return error.message; } };
+  for (const [value, accepted] of [[objective(1200), true], [objective(1201), false], [objective(12), true], [objective(11), false], [` ${objective(1199)}`, false], [`${objective(600)}\nmore`, false], [objective(1406), false]]) {
+    assert.equal(s0Of(value) === null, accepted, `length ${value.length}`);
+    if (!accepted) assert.deepEqual(s0Of(value), { code: 'MISSION_MANIFEST_INVALID', reason: 'OBJECTIVE', path: 'objective', length: value.length, rule: 'plan contract (validatePlan): 12-1200 characters, trimmed, no control characters' });
+    // Same rule as the scheduler: the plan contract refuses exactly the objectives the manifest validator refuses.
+    assert.equal(planOf(value) === 'ORCH_M05B1_OBJECTIVE', !accepted, `plan contract, length ${value.length}`);
+  }
+  assert.equal(s0Of(undefined).reason, 'OBJECTIVE');
+});
+
+test('manifest 005 (1406-character objective, run c3f99e01) is now refused at preflight, before any worktree or provider; 006 passes', t => {
+  const manifest005 = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_005.json'), 'utf8'));
+  assert.equal(manifest005.objective.length, 1406);
+  const refused = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => ({ ...value, objective: manifest005.objective }));
+  assert.deepEqual(cause(() => refused.runner.missionPreflight()), { code: 'MISSION_MANIFEST_INVALID', reason: 'OBJECTIVE', path: 'objective', length: 1406, rule: 'plan contract (validatePlan): 12-1200 characters, trimmed, no control characters' });
+  assert.equal(refused.runner.runs.size, 0); assert.equal(refused.runner.providerInvocations, 0); assert.deepEqual(refused.log(), []);
+  const manifest006 = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_006.json'), 'utf8'));
+  assert.ok(manifest006.objective.length <= 1200);
+  const accepted = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => ({ ...value, objective: manifest006.objective }));
+  assert.equal(cause(() => accepted.runner.missionPreflight()), null);
+  const s0 = s0FromManifest(manifest006, { implementers: ['codex', 'antigravity'] });
+  assert.deepEqual(supervisorSchema(s0.assignments).properties.assignments.items.properties.assignment_id.enum, ['codex-events', 'antigravity-insights']);
+  assert.deepEqual(cause(() => parseSupervisorPlan(JSON.stringify({ assignments: [{ assignment_id: 'codex-events', instructions: 'x' }], integration_notes: '' }), { assignments: s0.assignments })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['antigravity-insights'] });
 });
 
 test('Mission Control vendors byte-identical copies of the exported project files', () => {

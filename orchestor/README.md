@@ -21,7 +21,7 @@ Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + An
    node ../evidence-mvp-real/candidates/rebuild-chain.mjs --keep /path/to/new-empty-dir   # prints ok: true when every commit SHA matches
    ```
    `candidates/chain.json` lists the order, and each export's `candidate.json` records its patch SHA-256.
-2. **Manifest.** `evidence-mvp-real/E2E_MANIFEST_005.json` is pinned to `caec839` (Codex → `src/mission-control-events.js`, Antigravity → `src/run-insights.js`, each with its test). Run it only with a Director GO. Manifests 001–004 are historical: their bases no longer match.
+2. **Manifest.** `evidence-mvp-real/E2E_MANIFEST_006.json` is pinned to `caec839` (Codex → `src/mission-control-events.js`, Antigravity → `src/run-insights.js`, each with its test). Run it only with a Director GO. Manifests 001–005 are historical: 001–004 have older bases, and 005's objective exceeds the 1200-character plan limit, so preflight refuses it.
 3. **Build the UI** (needed after a fresh checkout, since `frontend/dist` is not tracked): `npm --prefix frontend run build`.
 4. **Start the API** from this directory. Choose your own operator code (format `ABCD-EFGH`, at least 4 distinct characters). It is set only for this process: it is not exported, not stored, and the server never prints it.
    ```sh
@@ -29,7 +29,7 @@ Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + An
    ORCHESTOR_OPERATOR_CODE="$code" ORCHESTOR_API_PORT=4327 ORCHESTOR_DATA_DIR="$PWD/.data" \
    ORCHESTOR_MISSION_ENABLED=1 ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity \
    ORCHESTOR_MISSION_CODEX_HOME="$HOME/Library/Application Support/ORCHESTOR/mvp-real-001/codex-home" \
-   ORCHESTOR_MISSION_MANIFEST="$PWD/../evidence-mvp-real/E2E_MANIFEST_005.json" \
+   ORCHESTOR_MISSION_MANIFEST="$PWD/../evidence-mvp-real/E2E_MANIFEST_006.json" \
    node bin/orchestor-api.mjs; unset code
    ```
    Codex uses only the isolated, already authenticated `CODEX_HOME` above.

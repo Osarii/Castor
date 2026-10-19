@@ -6,6 +6,7 @@
 //  - the Auditor judges one immutable candidate commit and answers PASS, REPAIR or BLOCK;
 //  - the engine, never the Supervisor, decides VERIFIED.
 import { createHash } from 'node:crypto';
+import { PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
 
 export const MISSION_SCHEMA = 'orchestor.mission/v1';
 export const MISSION_IMPLEMENTERS = Object.freeze(['codex', 'antigravity']);
@@ -168,6 +169,15 @@ export function validateS0Assignments(assignments, { implementers }) {
  * S0 from an E2E manifest (the authority for a mission). Explicit `assignments` are used as given; a single
  * implementer receives exactly `authorized_files`. The manifest's implementers must equal the enabled ones.
  */
+/**
+ * True when the scheduler's plan contract accepts `objective`. validatePlan checks the objective before the tasks,
+ * so with an empty task list an accepted objective fails only with TASK_COUNT; any other outcome fails closed.
+ */
+function planAcceptsObjective(objective) {
+  try { validatePlan({ schema: PLAN_SCHEMA, objective, disposable_only: true, tasks: [] }); } catch (error) { return error.message === 'ORCH_M05B1_TASK_COUNT'; }
+  return false;
+}
+
 export function s0FromManifest(manifest, { implementers }) {
   if (!object(manifest) || manifest.schema !== E2E_MANIFEST_SCHEMA || manifest.mode !== 'mission') fail('MISSION_MANIFEST_INVALID', { reason: 'SCHEMA' });
   if (!Array.isArray(manifest.implementers) || [...manifest.implementers].sort().join(',') !== [...implementers].sort().join(',')) fail('MISSION_MANIFEST_INVALID', { reason: 'IMPLEMENTERS_MISMATCH', manifest: manifest.implementers ?? null, enabled: implementers });
@@ -178,7 +188,8 @@ export function s0FromManifest(manifest, { implementers }) {
   const s0 = validateS0Assignments(assignments, { implementers });
   if (Array.isArray(manifest.authorized_files) && [...manifest.authorized_files].sort().join('\n') !== s0.flatMap(entry => entry.write_scope).sort().join('\n')) fail('MISSION_MANIFEST_INVALID', { reason: 'AUTHORIZED_FILES_MISMATCH' });
   // The objective, the execution limits and the test command are part of S0 too.
-  if (typeof manifest.objective !== 'string' || !normalizeObjective(manifest.objective) || manifest.objective.length > 2000) fail('MISSION_MANIFEST_INVALID', { reason: 'OBJECTIVE', path: 'objective' });
+  // The objective becomes the plan objective, so the scheduler's own plan contract judges it here, at preflight.
+  if (!planAcceptsObjective(manifest.objective)) fail('MISSION_MANIFEST_INVALID', { reason: 'OBJECTIVE', path: 'objective', length: typeof manifest.objective === 'string' ? manifest.objective.length : null, rule: 'plan contract (validatePlan): 12-1200 characters, trimmed, no control characters' });
   const budget = manifest.budget;
   if (!object(budget) || !Number.isInteger(budget.max_repairs) || budget.max_repairs < 0 || budget.max_repairs > MAX_REPAIRS) fail('MISSION_MANIFEST_INVALID', { reason: 'MAX_REPAIRS', path: 'budget.max_repairs', value: budget?.max_repairs ?? null, max: MAX_REPAIRS });
   // At least one Supervisor, one call per implementer and one audit; never more than the structure can use.
