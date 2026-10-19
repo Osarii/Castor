@@ -1,0 +1,168 @@
+{
+  "schema": "orchestor.e2e-manifest/v1",
+  "name": "MVP-REAL-001 E2E 004 (Codex + Antigravity on the VERIFIED 7674515b candidate)",
+  "go_required": "a separate Director GO for one real E2E (prepared only; not run)",
+  "engine": {
+    "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001",
+    "branch": "mvp-functional-001",
+    "commit": "the commit recording this manifest",
+    "api": "http://127.0.0.1:4327",
+    "data_dir": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data"
+  },
+  "project": {
+    "id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+    "repo": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+    "base_commit": "50c963c25ec5381450249b9d6bf0508ced925810",
+    "test_command": "npm test (node --test)",
+    "base_branch": "mvp-integration-002 (created at the VERIFIED candidate of run 7674515b; reproducible from 09b8df4 with evidence-mvp-real/candidates/7674515b/candidate-50c963c.patch; main unchanged at 57e9176)"
+  },
+  "identifiers": {
+    "run_id": "assigned by the API at start (randomUUID), returned to the operator and used as evidence file name",
+    "task_id": "task-<32 hex> assigned at start; worktrees task-<id>-codex, task-<id>-antigravity and task-<id>-candidate-<cycle>",
+    "execution_id": "<run_id>:<task_id>:1 (scheduler approval)"
+  },
+  "mode": "mission",
+  "implementers": [
+    "codex",
+    "antigravity"
+  ],
+  "roles": {
+    "supervisor": {
+      "agent": "claude",
+      "executable": "/Users/osariii/.local/share/claude/versions/2.1.302",
+      "sha256": "b9a913114f42870ec8e38848c88c855d73f73187871ec2e1ad05bbe54029d9ac",
+      "session": "new, --no-session-persistence",
+      "os_sandbox": "sandbox-exec write-deny (writes only ~/.claude*, per-invocation tmp, user cache)",
+      "flags": [
+        "--permission-mode plan",
+        "--restricted",
+        "--safe-mode",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config {\"mcpServers\":{}}",
+        "--tools Read Glob Grep",
+        "--output-format json"
+      ],
+      "cwd": "base worktree (read only)",
+      "mcp": "none",
+      "commands": "none (no Bash, no code-running tools)"
+    },
+    "implementers": {
+      "codex": {
+        "agent": "codex",
+        "executable": "resolved from PATH at preflight, SHA-256 recorded per receipt",
+        "argv": [
+          "exec",
+          "--json",
+          "--ignore-user-config",
+          "--sandbox",
+          "workspace-write",
+          "--cd",
+          "<task-<id>-codex worktree>",
+          "--ephemeral",
+          "--skip-git-repo-check",
+          "[PROMPT]"
+        ],
+        "env": {
+          "CODEX_HOME": "/Users/osariii/Library/Application Support/ORCHESTOR/mvp-real-001/codex-home",
+          "HOME": "/Users/osariii",
+          "PATH": "<operator PATH>",
+          "note": "no other inherited variables"
+        },
+        "os_sandbox": "Codex seatbelt workspace-write (writes confined to its worktree, network restricted for commands); the codex process itself is not wrapped by ORCHESTOR"
+      },
+      "antigravity": {
+        "agent": "antigravity",
+        "executable": "pinned copy of ~/.local/bin/agy 1.4.2, SHA-256 fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c, verified before every invocation",
+        "argv": [
+          "-p",
+          "[PROMPT]",
+          "--output-format",
+          "stream-json",
+          "--mode",
+          "accept-edits",
+          "--sandbox",
+          "--disable-slash-commands",
+          "--print-timeout",
+          "<timeout>s"
+        ],
+        "os_sandbox": "sandbox-exec profile of agy-provider.mjs: writes only its worktree, agy CLI state, per-run tmp and user cache; exec allowlist; credentials of other tools and other projects unreadable",
+        "auth": "existing agy session in the login keychain, read through /usr/bin/security only when the API runs with ORCHESTOR_AGY_KEYCHAIN_CLI=1 (AGY-KEYCHAIN risk, explicit Director authorization)"
+      }
+    },
+    "auditor": {
+      "agent": "claude",
+      "session": "new and separate from the Supervisor",
+      "os_sandbox": "same write-deny profile",
+      "cwd": "immutable candidate worktree",
+      "input": "contract scopes, diff, file SHA-256, scope audit, node --test result from the isolated runner",
+      "verdicts": [
+        "PASS",
+        "REPAIR",
+        "BLOCK"
+      ]
+    },
+    "engine": "S0 assignments and limits from this manifest, one worktree per implementer, scope audit per worktree, candidate commit by the engine, immutability fingerprint before/after tests and audit, node --test run by ORCHESTOR in the deny-by-default test sandbox (never npm or package scripts), final decision"
+  },
+  "objective": "Build on the existing src/agent-history.js, src/run-timeline.js and src/run-report.js, which must not be modified. (1) src/run-phases.js exports phaseDurations(events): using runTimeline, one entry per completed or failed agent turn as { agent, phase, state, ms }, where ms is the time from that agent's latest earlier 'running' entry in the same phase to the 'completed' or 'failed' entry (turns without a running entry are skipped), in timeline order; tests/run-phases.test.js covers two agents, a failed turn, a turn without a running entry and empty or non-array input. (2) src/run-markdown.js exports renderRunMarkdown(events, agents): a Markdown table with the header '| agent | invoked | completed | failed | last |', its separator row, and one row per agent in the given order from summarizeAgent ('none' when there is no last state), joined with '\\n' ('' for an empty agent list); tests/run-markdown.test.js covers counts, an agent without events and an empty agent list. Tests use node:test.",
+  "assignments": [
+    {
+      "id": "codex-phases",
+      "agent": "codex",
+      "write_scope": [
+        "src/run-phases.js",
+        "tests/run-phases.test.js"
+      ]
+    },
+    {
+      "id": "antigravity-markdown",
+      "agent": "antigravity",
+      "write_scope": [
+        "src/run-markdown.js",
+        "tests/run-markdown.test.js"
+      ]
+    }
+  ],
+  "authorized_files": [
+    "src/run-markdown.js",
+    "src/run-phases.js",
+    "tests/run-markdown.test.js",
+    "tests/run-phases.test.js"
+  ],
+  "authorized_files_note": "fixed S0 assignments; the Supervisor only writes instructions for them (schema-bound reply); every existing file stays read-only",
+  "budget": {
+    "max_provider_invocations": 10,
+    "expected_invocations": 4,
+    "max_repairs": 2,
+    "timeout_per_invocation_ms": 900000,
+    "operator_cancel_after_minutes": 30,
+    "automatic_retries": 0,
+    "missions": 1
+  },
+  "acceptance": [
+    "mission started from Mission Control (chat workspace, Misión S0) by a paired operator",
+    "run status VERIFIED",
+    "receipts for every real invocation (Claude Supervisor, Codex, Antigravity, Claude Auditor): executable + SHA-256, exit 0, termination CONFIRMED",
+    "engine scope audit clean; candidate contains only the authorized files, each changed only by its owner",
+    "npm test (node --test) contract: node --test run by ORCHESTOR in the isolated test sandbox on the immutable candidate, >=1 test, 0 failures",
+    "Claude Auditor PASS in a separate session on the same candidate SHA",
+    "Mission Control shows the run with provenance RUNTIME"
+  ],
+  "repair": "REPAIR findings routed only to the owner of each file (codex or antigravity); new candidate and new audit each cycle; at most 2 cycles",
+  "block": [
+    "Auditor BLOCK",
+    "finding on a file outside every scope",
+    "candidate changed during tests or audit",
+    "scope violation not removed within the repair limit",
+    "unparseable Supervisor plan or audit (plan → FAILED, audit → BLOCK)",
+    "budget exhausted",
+    "any provider timeout/termination UNCONFIRMED (FAILED)"
+  ],
+  "out_of_scope": [
+    "merge/push/deploy",
+    "Project_Osari",
+    "Supabase",
+    "RA",
+    "single mode"
+  ]
+}

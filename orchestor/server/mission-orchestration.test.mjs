@@ -810,6 +810,32 @@ test('E2E_MANIFEST_003 fixes Codex and Antigravity to disjoint files on the inte
   assert.match(cause(() => parseSupervisorPlan(JSON.stringify({ assignments: instructions.slice(0, 1), integration_notes: "" }), { assignments: s0.assignments })).reason, /MISSING_ID|COUNT/);
 });
 
+test('E2E_MANIFEST_004 is pinned to the exported VERIFIED 7674515b candidate, whose patch, metadata and evidence agree', () => {
+  const manifest = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_004.json'), 'utf8'));
+  const exported = join(EVIDENCE_DIR, 'candidates', '7674515b');
+  const meta = JSON.parse(readFileSync(join(exported, 'candidate.json'), 'utf8'));
+  const patch = readFileSync(join(exported, meta.patch.path));
+  const evidence = JSON.parse(readFileSync(join(EVIDENCE_DIR, '..', 'evidence', `${meta.run_id}.json`), 'utf8'));
+  assert.equal(evidence.result.mission_status, 'VERIFIED');
+  assert.deepEqual([meta.candidate_commit, meta.parent_commit], [evidence.result.candidate.candidate_sha, evidence.result.candidate.base_sha]);
+  assert.deepEqual(meta.files, evidence.result.candidate.files.map(({ path, agent, sha256 }) => ({ path, agent, sha256 })));
+  assert.equal(createHash('sha256').update(patch).digest('hex'), meta.patch.sha256);
+  const text = patch.toString('utf8');
+  assert.ok(text.startsWith(`From ${meta.candidate_commit} `));
+  assert.deepEqual([...text.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(m => m[1]).sort(), meta.files.map(f => f.path).sort(), 'the patch touches exactly the candidate files');
+  const s0 = s0FromManifest(manifest, { implementers: ['codex', 'antigravity'] });
+  assert.equal(s0.base_commit, meta.candidate_commit, 'manifest 004 starts from the exported candidate');
+  assert.deepEqual(s0.assignments, [
+    { id: 'codex-phases', agent: 'codex', write_scope: ['src/run-phases.js', 'tests/run-phases.test.js'] },
+    { id: 'antigravity-markdown', agent: 'antigravity', write_scope: ['src/run-markdown.js', 'tests/run-markdown.test.js'] },
+  ]);
+  assert.deepEqual(s0.limits, { max_provider_invocations: invocationBudget(2, 2), max_repairs: 2, timeout_per_invocation_ms: 900_000 });
+  assert.deepEqual(s0.test, DEFAULT_TEST_CONTRACT);
+  const existing = ['src/agent-history.js', ...meta.files.map(f => f.path)];
+  assert.equal(s0.assignments.some(entry => entry.write_scope.some(file => existing.includes(file))), false, 'verified files stay read-only');
+  assert.deepEqual(Object.keys(manifest), Object.keys(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8'))), 'same manifest convention as 003');
+});
+
 test('E2E_MANIFEST_002 (inactive) names its isolated contract everywhere it instructs or accepts, and never npm test', () => {
   const contract = 'node --test --experimental-test-isolation=none', MANIFEST = MANIFEST_002;
   assert.equal(MANIFEST.project.test_command, contract);

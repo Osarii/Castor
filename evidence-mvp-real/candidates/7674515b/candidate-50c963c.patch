@@ -1,0 +1,207 @@
+From 50c963c25ec5381450249b9d6bf0508ced925810 Mon Sep 17 00:00:00 2001
+From: ORCHESTOR Engine <engine@orchestor.invalid>
+Date: Sun, 18 Oct 2026 19:44:53 -0600
+Subject: [PATCH] ORCHESTOR mission candidate
+ 7674515b-b9fc-4f53-821c-b8bafe867d28 cycle 0
+
+---
+ src/run-report.js          | 14 +++++++++
+ src/run-timeline.js        | 37 ++++++++++++++++++++++
+ tests/run-report.test.js   | 51 ++++++++++++++++++++++++++++++
+ tests/run-timeline.test.js | 64 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 166 insertions(+)
+ create mode 100644 src/run-report.js
+ create mode 100644 src/run-timeline.js
+ create mode 100644 tests/run-report.test.js
+ create mode 100644 tests/run-timeline.test.js
+
+diff --git a/src/run-report.js b/src/run-report.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d7580a79c84c4da6e788459090ea8bac04a91c8
+--- /dev/null
++++ b/src/run-report.js
+@@ -0,0 +1,14 @@
++import { summarizeAgent } from './agent-history.js';
++
++export function formatAgentReport(events, agents) {
++  if (!Array.isArray(agents) || agents.length === 0) {
++    return '';
++  }
++
++  return agents
++    .map((agent) => {
++      const s = summarizeAgent(events, agent);
++      return `${agent}: ${s.invocations} invoked, ${s.completed} completed, ${s.failed} failed, last ${s.last_state ?? 'none'}`;
++    })
++    .join('\n');
++}
+diff --git a/src/run-timeline.js b/src/run-timeline.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..defe900ab16100a0f47a1a69b5b791347963115a
+--- /dev/null
++++ b/src/run-timeline.js
+@@ -0,0 +1,37 @@
++import { agentHistory } from './agent-history.js';
++
++export function runTimeline(events) {
++  if (!Array.isArray(events)) return [];
++
++  const agents = new Set();
++  for (const event of events) {
++    if (event !== null && typeof event === 'object' && typeof event.agent === 'string') {
++      agents.add(event.agent);
++    }
++  }
++
++  const entries = [];
++  for (const agent of agents) {
++    agentHistory(events, agent).forEach((entry, sequence) => {
++      entries.push({
++        entry: {
++          at: entry.at,
++          agent,
++          phase: entry.phase,
++          state: entry.state,
++          summary: entry.summary,
++        },
++        sequence,
++      });
++    });
++  }
++
++  entries.sort((a, b) => {
++    const aTime = typeof a.entry.at === 'number' ? a.entry.at : Date.parse(a.entry.at);
++    const bTime = typeof b.entry.at === 'number' ? b.entry.at : Date.parse(b.entry.at);
++    const agentOrder = a.entry.agent < b.entry.agent ? -1 : a.entry.agent > b.entry.agent ? 1 : 0;
++    return aTime - bTime || agentOrder || a.sequence - b.sequence;
++  });
++
++  return entries.map(({ entry }) => entry);
++}
+diff --git a/tests/run-report.test.js b/tests/run-report.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b9fd02307e950fb7489b16291ec7daa824204a4
+--- /dev/null
++++ b/tests/run-report.test.js
+@@ -0,0 +1,51 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { formatAgentReport } from '../src/run-report.js';
++
++test('formats counts per agent in the given order', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: 40, summary: 'done' },
++    { type: 'agent.invoked', agent: 'codex', at: 10, phase: 'build' },
++    { type: 'agent.invoked', agent: 'antigravity', at: 5, phase: 'plan' },
++    { type: 'agent.heartbeat', agent: 'codex', at: 50 },
++    { type: 'agent.invoked', agent: 'codex', at: 30, phase: 'retry' },
++    { type: 'agent.failed', agent: 'codex', at: 20, error: 'timeout' },
++  ];
++
++  assert.strictEqual(
++    formatAgentReport(events, ['codex', 'antigravity']),
++    'codex: 2 invoked, 1 completed, 1 failed, last completed\nantigravity: 1 invoked, 0 completed, 0 failed, last running'
++  );
++
++  assert.strictEqual(
++    formatAgentReport(events, ['antigravity', 'codex']),
++    'antigravity: 1 invoked, 0 completed, 0 failed, last running\ncodex: 2 invoked, 1 completed, 1 failed, last completed'
++  );
++});
++
++test('reports an agent without events', () => {
++  const events = [
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++  ];
++
++  assert.strictEqual(
++    formatAgentReport(events, ['claude']),
++    'claude: 0 invoked, 0 completed, 0 failed, last none'
++  );
++
++  assert.strictEqual(
++    formatAgentReport(undefined, ['claude']),
++    'claude: 0 invoked, 0 completed, 0 failed, last none'
++  );
++});
++
++test('returns empty string for an empty agent list', () => {
++  const events = [
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++  ];
++
++  assert.strictEqual(formatAgentReport(events, []), '');
++  assert.strictEqual(formatAgentReport([], []), '');
++  assert.strictEqual(formatAgentReport(events, null), '');
++  assert.strictEqual(formatAgentReport(events, undefined), '');
++});
+diff --git a/tests/run-timeline.test.js b/tests/run-timeline.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed28c2a72895eecfc13264da978ce903d3c1d59f
+--- /dev/null
++++ b/tests/run-timeline.test.js
+@@ -0,0 +1,64 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { runTimeline } from '../src/run-timeline.js';
++
++test('merges two agents chronologically', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: '2026-01-01T00:00:03Z', summary: 'done' },
++    { type: 'agent.invoked', agent: 'antigravity', at: '2026-01-01T00:00:01Z', phase: 'plan' },
++    { type: 'agent.invoked', agent: 'codex', at: 1767225600000 },
++    { type: 'agent.failed', agent: 'antigravity', at: 1767225602000, error: 'connection lost' },
++  ];
++  const before = structuredClone(events);
++  const result = runTimeline(events);
++
++  assert.deepEqual(result, [
++    { at: 1767225600000, agent: 'codex', phase: null, state: 'running', summary: '' },
++    { at: '2026-01-01T00:00:01Z', agent: 'antigravity', phase: 'plan', state: 'running', summary: '' },
++    { at: 1767225602000, agent: 'antigravity', phase: null, state: 'failed', summary: 'connection lost' },
++    { at: '2026-01-01T00:00:03Z', agent: 'codex', phase: null, state: 'completed', summary: 'done' },
++  ]);
++  for (const entry of result) {
++    assert.deepEqual(Object.keys(entry), ['at', 'agent', 'phase', 'state', 'summary']);
++  }
++  assert.deepEqual(events, before);
++});
++
++test('breaks ties by agent name then original order', () => {
++  const at = 1767225600000;
++  const events = [
++    { type: 'agent.invoked', agent: 'zeta', at, summary: 'zeta' },
++    { type: 'agent.invoked', agent: 'alpha', at, summary: 'first' },
++    { type: 'agent.completed', agent: 'alpha', at: '2026-01-01T00:00:00Z', summary: 'second' },
++  ];
++
++  assert.deepEqual(runTimeline(events), [
++    { at, agent: 'alpha', phase: null, state: 'running', summary: 'first' },
++    { at: '2026-01-01T00:00:00Z', agent: 'alpha', phase: null, state: 'completed', summary: 'second' },
++    { at, agent: 'zeta', phase: null, state: 'running', summary: 'zeta' },
++  ]);
++});
++
++test('ignores unknown event types and malformed events', () => {
++  const at = 1767225600000;
++  const events = [
++    { type: 'agent.heartbeat', agent: 'unknown-only', at },
++    { type: 'task.created', agent: 'codex', at },
++    null,
++    'x',
++    7,
++    { type: 'agent.invoked', agent: 'codex', at: 'invalid' },
++    { type: 'agent.invoked', agent: 42, at },
++    { type: 'agent.completed', agent: 'codex', at },
++  ];
++
++  assert.deepEqual(runTimeline(events), [
++    { at, agent: 'codex', phase: null, state: 'completed', summary: '' },
++  ]);
++});
++
++test('handles empty and non-array input', () => {
++  for (const events of [[], undefined, null, {}, 'events']) {
++    assert.deepEqual(runTimeline(events), []);
++  }
++});
