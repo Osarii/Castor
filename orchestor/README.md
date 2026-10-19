@@ -14,17 +14,14 @@ On this macOS host, `verifyRuntimeIsolation()` returns `ISOLATION_UNAVAILABLE`: 
 
 ## Local MVP quick-start (Mission Control, verified multi-agent flow)
 
-Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + Antigravity → Claude Auditor. ORCHESTOR fixes the S0 (agents, files, limits) from a manifest and runs acceptance itself (`node --test` in its test sandbox). The verified reference run is `7674515b-b9fc-4f53-821c-b8bafe867d28` (`evidence/7674515b-….json`).
+Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + Antigravity → Claude Auditor. ORCHESTOR fixes the S0 (agents, files, limits) from a manifest and runs acceptance itself (`node --test` in its test sandbox). Use the ORCHESTOR branch `mvp-mc-insights-001`: its live run view also shows phase durations and the per-agent Markdown summary. The latest verified run is `737c543a-f142-4e3f-9f98-410bee24d295` (`evidence/737c543a-….json`).
 
-1. **Project branch.** In the disposable project repository `.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo`, check out `mvp-integration-002` (candidate `50c963c` of that run; `main` stays at `57e9176`). The working tree must be clean, because a manifest binds the mission to that exact base. To rebuild the branch from `09b8df4`:
+1. **Project branch.** In the disposable project repository `.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo`, check out `mvp-integration-003` (candidate `caec839` of that run; `main` stays at `57e9176`). The working tree must be clean, because a manifest binds the mission to that exact base. If the repository is lost, rebuild its whole history (`57e9176 → 09b8df4 → 50c963c → caec839`, plus `mvp-mc-insights-001`) from the tracked patches alone, running this from this directory (`orchestor/`):
    ```sh
-   git switch -c mvp-integration-002 09b8df4ee08dcca81b1eafd9e34093bb1ee184e4
-   GIT_COMMITTER_NAME="ORCHESTOR Engine" GIT_COMMITTER_EMAIL=engine@orchestor.invalid \
-     git am --committer-date-is-author-date ../../../../../evidence-mvp-real/candidates/7674515b/candidate-50c963c.patch
-   git rev-parse HEAD   # must print 50c963c25ec5381450249b9d6bf0508ced925810
+   node ../evidence-mvp-real/candidates/rebuild-chain.mjs --keep /path/to/new-empty-dir   # prints ok: true when every commit SHA matches
    ```
-   Check the patch first against `candidates/7674515b/candidate.json`, which records its SHA-256.
-2. **Manifest.** `evidence-mvp-real/E2E_MANIFEST_004.json` is pinned to that base. It is prepared only: run it only with a Director GO.
+   `candidates/chain.json` lists the order, and each export's `candidate.json` records its patch SHA-256.
+2. **Manifest.** `evidence-mvp-real/E2E_MANIFEST_005.json` is pinned to `caec839` (Codex → `src/mission-control-events.js`, Antigravity → `src/run-insights.js`, each with its test). Run it only with a Director GO. Manifests 001–004 are historical: their bases no longer match.
 3. **Build the UI** (needed after a fresh checkout, since `frontend/dist` is not tracked): `npm --prefix frontend run build`.
 4. **Start the API** from this directory. Choose your own operator code (format `ABCD-EFGH`, at least 4 distinct characters). It is set only for this process: it is not exported, not stored, and the server never prints it.
    ```sh
@@ -32,7 +29,7 @@ Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + An
    ORCHESTOR_OPERATOR_CODE="$code" ORCHESTOR_API_PORT=4327 ORCHESTOR_DATA_DIR="$PWD/.data" \
    ORCHESTOR_MISSION_ENABLED=1 ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity \
    ORCHESTOR_MISSION_CODEX_HOME="$HOME/Library/Application Support/ORCHESTOR/mvp-real-001/codex-home" \
-   ORCHESTOR_MISSION_MANIFEST="$PWD/../evidence-mvp-real/E2E_MANIFEST_004.json" \
+   ORCHESTOR_MISSION_MANIFEST="$PWD/../evidence-mvp-real/E2E_MANIFEST_005.json" \
    node bin/orchestor-api.mjs; unset code
    ```
    Codex uses only the isolated, already authenticated `CODEX_HOME` above.
