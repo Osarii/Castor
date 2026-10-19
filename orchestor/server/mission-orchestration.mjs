@@ -110,71 +110,165 @@ export function validMissionPath(path) {
     && !/[\x00-\x1f*?[\]{}\\"'`$]/.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..' && !part.startsWith('.'));
 }
 
-/** Shape-only example embedded in the Supervisor prompt; it is itself a valid plan for the given implementers. */
-export function supervisorExample(implementers) {
-  const paths = implementers.length === 1 ? [['src/module.js', 'tests/module.test.js']] : implementers.map((_, index) => [index ? `tests/module-${index}.test.js` : 'src/module.js']);
-  return { assignments: implementers.map((agent, index) => ({ agent, write_scope: paths[index], instructions: 'What this implementer must build, including the exports other files rely on.' })), integration_notes: 'Any explanation, rationale or note about the plan.' };
+export const E2E_MANIFEST_SCHEMA = 'orchestor.e2e-manifest/v1';
+/**
+ * The only acceptance contracts S0 may name, mapped to the exact arguments the engine passes to the pinned runtime
+ * Node binary (never npm, never package.json scripts or lifecycle hooks). The engine adds no flag of its own.
+ *  - `npm test (node --test)` (E2E_MANIFEST_001, the active MVP contract): the engine runs `node --test` directly. The
+ *    Node test runner starts one child process per test file; only the same pinned Node binary may be started, and every
+ *    child inherits the same deny-by-default test sandbox (no shells, npm or other executables, no credentials, no
+ *    writes outside the private tmp, no network).
+ *  - `node --test --experimental-test-isolation=none` (E2E_MANIFEST_002): approved single-process variant, kept inactive.
+ */
+export const MISSION_TEST_CONTRACTS = Object.freeze({
+  'npm test (node --test)': Object.freeze({ command: 'npm test (node --test)', runner: 'node-test', script: 'node --test', args: Object.freeze(['--test']), child_processes: true }),
+  'node --test --experimental-test-isolation=none': Object.freeze({ command: 'node --test --experimental-test-isolation=none', runner: 'node-test', script: 'node --test', args: Object.freeze(['--test', '--experimental-test-isolation=none']), child_processes: false }),
+});
+export const DEFAULT_TEST_CONTRACT = MISSION_TEST_CONTRACTS['npm test (node --test)'];
+/** A contract the test sandbox can host exactly as written: an allowlisted Node test-runner contract. */
+export const isolatableTestContract = contract => contract?.runner === 'node-test' && Object.values(MISSION_TEST_CONTRACTS).some(entry => entry.command === contract.command && entry.args.join('\0') === contract.args?.join('\0') && entry.child_processes === contract.child_processes);
+/** Provider timeout bounds a manifest may set (1 to 60 minutes per invocation). */
+export const TIMEOUT_BOUNDS = Object.freeze({ min: 60_000, max: 3_600_000 });
+/** Whitespace-insensitive form used to compare a run request with the manifest objective. */
+export const normalizeObjective = text => String(text ?? '').replace(/\s+/g, ' ').trim();
+
+const ASSIGNMENT_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
+
+/** `project.test_command` must be one exact allowlisted contract; variants, extra arguments and other commands are refused. */
+export function parseManifestTestCommand(value) {
+  if (typeof value !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, value)) fail('MISSION_MANIFEST_INVALID', { reason: 'TEST_COMMAND', path: 'project.test_command', value: value ?? null, allowed: Object.keys(MISSION_TEST_CONTRACTS) });
+  return MISSION_TEST_CONTRACTS[value];
 }
 
-export function supervisorPrompt({ objective, implementers, files }) {
+/**
+ * Validates the operator's S0 assignments: each has an engine-defined id, one enabled implementer (each at most once)
+ * and an exact list of explicit files under src/ or tests/ (no globs, no directories), disjoint across assignments.
+ * These, not the Supervisor, decide who may write what.
+ */
+export function validateS0Assignments(assignments, { implementers }) {
+  if (!Array.isArray(assignments) || assignments.length < 1 || assignments.length > MISSION_IMPLEMENTERS.length) fail('MISSION_S0_INVALID', { reason: 'COUNT', path: 's0' });
+  const ids = new Set(), agents = new Set(), files = new Set();
+  const result = assignments.map((entry, index) => {
+    const path = `s0[${index}]`;
+    requireExactKeys('MISSION_S0_INVALID', entry, ['id', 'agent', 'write_scope'], path);
+    if (typeof entry.id !== 'string' || !ASSIGNMENT_ID.test(entry.id) || ids.has(entry.id)) fail('MISSION_S0_INVALID', { reason: ids.has(entry.id) ? 'DUPLICATE_ID' : 'INVALID_ID', path: `${path}.id`, value: entry.id }); ids.add(entry.id);
+    if (!implementers.includes(entry.agent) || agents.has(entry.agent)) fail('MISSION_S0_INVALID', { reason: agents.has(entry.agent) ? 'DUPLICATE_AGENT' : 'INVALID_AGENT', path: `${path}.agent`, value: entry.agent, allowed: implementers }); agents.add(entry.agent);
+    if (!Array.isArray(entry.write_scope) || entry.write_scope.length < 1 || entry.write_scope.length > 12) fail('MISSION_S0_INVALID', { reason: 'COUNT', path: `${path}.write_scope` });
+    entry.write_scope.forEach((file, position) => {
+      if (!validMissionPath(file)) fail('MISSION_S0_INVALID', { reason: 'INVALID_PATH', path: `${path}.write_scope[${position}]`, value: file });
+      if (files.has(file)) fail('MISSION_S0_INVALID', { reason: 'OVERLAP', path: `${path}.write_scope[${position}]`, value: file }); files.add(file);
+    });
+    return Object.freeze({ id: entry.id, agent: entry.agent, write_scope: Object.freeze([...entry.write_scope].sort()) });
+  });
+  if (agents.size !== implementers.length) fail('MISSION_S0_INVALID', { reason: 'IMPLEMENTER_WITHOUT_ASSIGNMENT', path: 's0', missing: implementers.filter(agent => !agents.has(agent)) });
+  return Object.freeze(result);
+}
+
+/**
+ * S0 from an E2E manifest (the authority for a mission). Explicit `assignments` are used as given; a single
+ * implementer receives exactly `authorized_files`. The manifest's implementers must equal the enabled ones.
+ */
+export function s0FromManifest(manifest, { implementers }) {
+  if (!object(manifest) || manifest.schema !== E2E_MANIFEST_SCHEMA || manifest.mode !== 'mission') fail('MISSION_MANIFEST_INVALID', { reason: 'SCHEMA' });
+  if (!Array.isArray(manifest.implementers) || [...manifest.implementers].sort().join(',') !== [...implementers].sort().join(',')) fail('MISSION_MANIFEST_INVALID', { reason: 'IMPLEMENTERS_MISMATCH', manifest: manifest.implementers ?? null, enabled: implementers });
+  if (!object(manifest.project) || typeof manifest.project.id !== 'string' || !/^[0-9a-f]{40}$/.test(manifest.project.base_commit ?? '')) fail('MISSION_MANIFEST_INVALID', { reason: 'PROJECT' });
+  const assignments = manifest.assignments !== undefined ? manifest.assignments
+    : implementers.length === 1 ? [{ id: `${implementers[0]}-implementation`, agent: implementers[0], write_scope: manifest.authorized_files }]
+    : fail('MISSION_MANIFEST_INVALID', { reason: 'ASSIGNMENTS_REQUIRED_FOR_SEVERAL_IMPLEMENTERS' });
+  const s0 = validateS0Assignments(assignments, { implementers });
+  if (Array.isArray(manifest.authorized_files) && [...manifest.authorized_files].sort().join('\n') !== s0.flatMap(entry => entry.write_scope).sort().join('\n')) fail('MISSION_MANIFEST_INVALID', { reason: 'AUTHORIZED_FILES_MISMATCH' });
+  // The objective, the execution limits and the test command are part of S0 too.
+  if (typeof manifest.objective !== 'string' || !normalizeObjective(manifest.objective) || manifest.objective.length > 2000) fail('MISSION_MANIFEST_INVALID', { reason: 'OBJECTIVE', path: 'objective' });
+  const budget = manifest.budget;
+  if (!object(budget) || !Number.isInteger(budget.max_repairs) || budget.max_repairs < 0 || budget.max_repairs > MAX_REPAIRS) fail('MISSION_MANIFEST_INVALID', { reason: 'MAX_REPAIRS', path: 'budget.max_repairs', value: budget?.max_repairs ?? null, max: MAX_REPAIRS });
+  // At least one Supervisor, one call per implementer and one audit; never more than the structure can use.
+  const minimum = invocationBudget(implementers.length, 0), maximum = invocationBudget(implementers.length, budget.max_repairs);
+  if (!Number.isInteger(budget.max_provider_invocations) || budget.max_provider_invocations < minimum || budget.max_provider_invocations > maximum) fail('MISSION_MANIFEST_INVALID', { reason: 'MAX_PROVIDER_INVOCATIONS', path: 'budget.max_provider_invocations', value: budget.max_provider_invocations ?? null, min: minimum, max: maximum });
+  if (!Number.isInteger(budget.timeout_per_invocation_ms) || budget.timeout_per_invocation_ms < TIMEOUT_BOUNDS.min || budget.timeout_per_invocation_ms > TIMEOUT_BOUNDS.max) fail('MISSION_MANIFEST_INVALID', { reason: 'TIMEOUT', path: 'budget.timeout_per_invocation_ms', value: budget.timeout_per_invocation_ms ?? null, ...TIMEOUT_BOUNDS });
+  const test = parseManifestTestCommand(manifest.project.test_command);
+  return Object.freeze({ assignments: s0, project_id: manifest.project.id, base_commit: manifest.project.base_commit, objective: manifest.objective,
+    limits: Object.freeze({ max_provider_invocations: budget.max_provider_invocations, max_repairs: budget.max_repairs, timeout_per_invocation_ms: budget.timeout_per_invocation_ms }), test });
+}
+
+/** Shape-only example embedded in the Supervisor prompt, built from the real S0 ids; the validator accepts it. */
+export function supervisorExample(s0) {
+  return { assignments: s0.map(entry => ({ assignment_id: entry.id, instructions: 'Technical instructions for this assignment, limited to its files, naming the exports other files rely on.' })), integration_notes: 'Any explanation, rationale or note about the plan.' };
+}
+
+/** The provider-facing statement of the S0 acceptance: ORCHESTOR runs the exact command; agents never run tests or commands. */
+export function acceptanceInstruction(acceptance) {
+  if (typeof acceptance !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, acceptance)) fail('MISSION_ACCEPTANCE_REQUIRED', { value: acceptance ?? null });
+  const contract = MISSION_TEST_CONTRACTS[acceptance];
+  return `Acceptance (S0 contract "${contract.command}", fixed): ORCHESTOR itself runs \`node ${contract.args.join(' ')}\` on the integrated candidate, directly with the Node binary and never through npm, in its isolated test sandbox. Agents must not run tests, npm, package.json scripts or any other command; write tests as node:test files only.`;
+}
+
+export function supervisorPrompt({ objective, assignments: s0, files, acceptance }) {
+  const accepted = acceptanceInstruction(acceptance);
   return [
-    'You are Claude Supervisor for ORCHESTOR. Plan one small programming mission; do not edit anything.',
+    'You are Claude Supervisor for ORCHESTOR. Write the technical instructions of one small programming mission; do not edit anything.',
+    'The operator has already fixed (S0) which agent works on which files. You cannot choose agents, split or add files, or change permissions: you only write instructions for the pre-authorized assignments below.',
     `Objective: ${objective}`,
-    `Implementers available: ${implementers.join(', ')}. Assign each implementer exactly one disjoint set of files.`,
+    `Pre-authorized assignments (fixed by ORCHESTOR): ${JSON.stringify(s0.map(entry => ({ assignment_id: entry.id, agent: entry.agent, files: entry.write_scope })))}`,
     `Existing repository files: ${JSON.stringify(files.slice(0, 200))}.`,
-    'Rules: every path is an explicit relative file under src/ or tests/ (no globs, no directories); no file may appear twice; each implementer must receive a self-contained instruction that names the exports or behaviour the other implementer relies on; the project test command is `npm test` (node --test).',
-    'Output contract (strict: ORCHESTOR rejects the plan if any key is missing or any other key appears, at any level):',
-    '- top level: exactly the keys "assignments" (array) and "integration_notes" (string, at most 4000 characters);',
-    `- each element of "assignments": exactly the keys "agent" (one of: ${implementers.map(agent => JSON.stringify(agent)).join(', ')}), "write_scope" (array of 1 to 12 explicit file paths) and "instructions" (string, at most 6000 characters);`,
-    '- no other property anywhere (no notes, comments, rationale, ids or metadata fields): write every explanation inside "integration_notes".',
-    `Minimal valid example (shape only; use the files your plan needs): ${JSON.stringify(supervisorExample(implementers))}`,
+    'For each assignment, give self-contained technical instructions limited to its files, naming the exports or behaviour other files rely on.',
+    accepted,
+    'Output contract (strict: ORCHESTOR rejects the reply if any key is missing or any other key appears, at any level):',
+    `- top level: exactly the keys "assignments" (array with exactly one entry per pre-authorized assignment, ${s0.length} in total) and "integration_notes" (string, at most 4000 characters);`,
+    `- each entry: exactly the keys "assignment_id" (one of: ${s0.map(entry => JSON.stringify(entry.id)).join(', ')}, each used once) and "instructions" (string, at most 6000 characters);`,
+    '- no other property anywhere (no agent, write_scope, files, notes, ids or metadata fields): write every explanation inside "integration_notes".',
+    `Minimal valid example (shape only): ${JSON.stringify(supervisorExample(s0))}`,
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
-/** Validates the Supervisor plan against the enabled implementers. Returns a frozen plan or throws with a precise cause. */
-export function parseSupervisorPlan(text, { implementers }) {
+/**
+ * Validates the Supervisor reply against S0 and builds the final plan: agent and write_scope come from S0,
+ * only `instructions` come from Claude. Unknown, duplicate or missing assignment ids are refused.
+ */
+export function parseSupervisorPlan(text, { assignments: s0 }) {
+  if (!Array.isArray(s0) || !s0.length) fail('MISSION_S0_REQUIRED');
   const value = extractJsonObject(text);
   requireExactKeys('SUPERVISOR_PLAN_INVALID', value, ['assignments', 'integration_notes'], '');
   if (!Array.isArray(value.assignments)) fail('SUPERVISOR_PLAN_INVALID', { reason: 'NOT_AN_ARRAY', path: 'assignments' });
+  if (value.assignments.length > 12) fail('SUPERVISOR_PLAN_INVALID', { reason: 'TOO_LONG', path: 'assignments', limit: 12, length: value.assignments.length });
   if (typeof value.integration_notes !== 'string') fail('SUPERVISOR_PLAN_INVALID', { reason: 'WRONG_TYPE', path: 'integration_notes', expected: 'string' });
   if (value.integration_notes.length > 4000) fail('SUPERVISOR_PLAN_INVALID', { reason: 'TOO_LONG', path: 'integration_notes', limit: 4000, length: value.integration_notes.length });
-  if (value.assignments.length !== implementers.length) fail('SUPERVISOR_PLAN_ASSIGNMENTS', { reason: 'COUNT', path: 'assignments', expected: implementers, got: value.assignments.length });
-  const seenAgents = new Set(), seenPaths = new Set();
-  const assignments = value.assignments.map((entry, index) => {
+  const byId = new Map(s0.map(entry => [entry.id, entry])), instructions = new Map();
+  value.assignments.forEach((entry, index) => {
     const path = `assignments[${index}]`;
-    requireExactKeys('SUPERVISOR_PLAN_INVALID', entry, ['agent', 'write_scope', 'instructions'], path);
-    if (!implementers.includes(entry.agent)) fail('SUPERVISOR_PLAN_AGENT', { reason: 'INVALID_VALUE', path: `${path}.agent`, value: entry.agent, allowed: implementers });
-    if (seenAgents.has(entry.agent)) fail('SUPERVISOR_PLAN_AGENT', { reason: 'DUPLICATE', path: `${path}.agent`, value: entry.agent }); seenAgents.add(entry.agent);
+    requireExactKeys('SUPERVISOR_PLAN_INVALID', entry, ['assignment_id', 'instructions'], path);
+    if (!byId.has(entry.assignment_id)) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'UNKNOWN_ID', path: `${path}.assignment_id`, value: entry.assignment_id, allowed: [...byId.keys()] });
+    if (instructions.has(entry.assignment_id)) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'DUPLICATE_ID', path: `${path}.assignment_id`, value: entry.assignment_id });
     requireString('SUPERVISOR_PLAN_INSTRUCTIONS', entry.instructions, `${path}.instructions`, 6000);
-    if (!Array.isArray(entry.write_scope)) fail('SUPERVISOR_PLAN_SCOPE', { reason: 'NOT_AN_ARRAY', path: `${path}.write_scope` });
-    if (entry.write_scope.length < 1 || entry.write_scope.length > 12) fail('SUPERVISOR_PLAN_SCOPE', { reason: 'COUNT', path: `${path}.write_scope`, min: 1, max: 12, got: entry.write_scope.length });
-    entry.write_scope.forEach((file, position) => {
-      if (!validMissionPath(file)) fail('SUPERVISOR_PLAN_PATH', { reason: 'INVALID_PATH', path: `${path}.write_scope[${position}]`, value: file });
-      if (seenPaths.has(file)) fail('SUPERVISOR_PLAN_OVERLAP', { reason: 'OVERLAP', path: `${path}.write_scope[${position}]`, value: file }); seenPaths.add(file);
-    });
-    return Object.freeze({ agent: entry.agent, write_scope: Object.freeze([...entry.write_scope].sort()), instructions: entry.instructions.trim() });
+    instructions.set(entry.assignment_id, entry.instructions.trim());
   });
+  const missing = s0.filter(entry => !instructions.has(entry.id)).map(entry => entry.id);
+  if (missing.length) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'MISSING_ID', path: 'assignments', keys: missing });
+  const assignments = s0.map(entry => Object.freeze({ id: entry.id, agent: entry.agent, write_scope: entry.write_scope, instructions: instructions.get(entry.id) }));
   return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)) });
 }
 
-export function implementerPrompt({ objective, assignment, worktree }) {
+export function implementerPrompt({ objective, assignment, worktree, acceptance }) {
+  const accepted = acceptanceInstruction(acceptance);
   return [
     `You are the ${assignment.agent} implementer of an ORCHESTOR mission, working in the isolated Git worktree ${worktree}.`,
     `Mission objective: ${objective}`,
     `Your instructions from the Supervisor: ${assignment.instructions}`,
     `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}. Do not touch any other path, do not delete files, do not commit, do not install packages.`,
     'Other files of the mission are written by another implementer in a separate worktree; rely only on the interfaces named in your instructions.',
+    accepted,
   ].join('\n');
 }
 
-export function repairPrompt({ objective, assignment, findings, testReport }) {
+export function repairPrompt({ objective, assignment, findings, testReport, acceptance }) {
+  const accepted = acceptanceInstruction(acceptance);
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
     `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
     `Independent audit findings for your files: ${JSON.stringify(findings)}`,
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
+    accepted,
   ].filter(Boolean).join('\n');
 }
 
@@ -215,6 +309,7 @@ export function parseAuditVerdict(text) {
 
 /** Routes REPAIR findings to the implementer that owns each file; a finding outside every scope forces BLOCK. */
 export function routeRepairs(findings, plan) {
+  // S0 scopes are exact files, so ownership is an exact lookup.
   const owner = new Map(plan.assignments.flatMap(assignment => assignment.write_scope.map(path => [path, assignment.agent])));
   const routes = new Map(); const unroutable = [];
   for (const finding of findings) {

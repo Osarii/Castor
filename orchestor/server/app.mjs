@@ -32,12 +32,16 @@ function text(value, field, max) {
 /**
  * Mission mode is configured only by the operator's environment at start-up, never by an API request:
  * ORCHESTOR_MISSION_ENABLED=1, ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity, ORCHESTOR_MISSION_CODEX_HOME=<isolated dir>,
+ * ORCHESTOR_MISSION_MANIFEST=<E2E manifest: the S0 authority for agents, exact files, objective, limits, test command, project and base>,
+ * optional ORCHESTOR_MISSION_MAX_REPAIRS / ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS (must agree with the manifest when both are set),
  * ORCHESTOR_AGY_KEYCHAIN_CLI=1 (explicit authorization for agy's keychain read), ORCHESTOR_AGY_MODEL, ORCHESTOR_AGY_EFFORT.
  */
 export function missionOptionsFromEnv(env = process.env) {
   if (env.ORCHESTOR_MISSION_ENABLED !== '1') return { enabled: false };
   return { enabled: true, implementers: (env.ORCHESTOR_MISSION_IMPLEMENTERS ?? 'codex,antigravity').split(',').map(value => value.trim()).filter(Boolean),
-    codexHome: env.ORCHESTOR_MISSION_CODEX_HOME || null,
+    codexHome: env.ORCHESTOR_MISSION_CODEX_HOME || null, manifest: env.ORCHESTOR_MISSION_MANIFEST || null,
+    ...(env.ORCHESTOR_MISSION_MAX_REPAIRS ? { maxRepairs: Number(env.ORCHESTOR_MISSION_MAX_REPAIRS) } : {}),
+    ...(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS ? { maxProviderInvocations: Number(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS) } : {}),
     agy: { keychainCli: env.ORCHESTOR_AGY_KEYCHAIN_CLI === '1', model: env.ORCHESTOR_AGY_MODEL || null, effort: env.ORCHESTOR_AGY_EFFORT || null } };
 }
 
@@ -124,8 +128,9 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
       if (path === '/api/live-projects') return send(res, 200, { projects: liveRunner.listProjects() });
       if (path === '/api/mission/readiness') {
         const cfg = liveRunner.mission; let preflight = null;
-        try { liveRunner.missionPreflight(); preflight = 'READY'; } catch (error) { preflight = error.message; }
-        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, max_repairs: cfg.maxRepairs, preflight, provider_invocations: 0 });
+        let s0 = null; try { liveRunner.missionPreflight(); preflight = 'READY'; } catch (error) { preflight = error.message; }
+        try { const value = liveRunner.missionS0(); s0 = { assignments: value.assignments, project_id: value.project_id, base_commit: value.base_commit, manifest_sha256: value.manifest_sha256, objective: value.objective, limits: value.limits, test_command: value.test.command, test_script: value.test.script }; } catch {}
+        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, max_repairs: cfg.maxRepairs, preflight, s0, provider_invocations: 0 });
       }
       if ((m = /^\/api\/sessions\/([^/]+)$/.exec(path))) { const detail = store.detail(m[1], owner); if (!detail) throw new ApiError(404, 'SESSION_NOT_FOUND', 'La sesión no existe.'); return send(res, 200, { ...detail, project: sessionProject(detail.session) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { drafts: drafts.list(m[1], owner) }); }

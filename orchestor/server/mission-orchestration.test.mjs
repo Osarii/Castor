@@ -3,36 +3,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createSafeGit, registeredWorktreeIdentity } from '../src/safe-git.mjs';
+import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { LiveRunner, claudeFinalText, diagnosticText } from './live-runner.mjs';
+import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { LiveRunner, claudeFinalText, credentialProbe, diagnosticText, runtimeIdentity, testCanaryExpected } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { extractJsonObject, extractJsonObjectWithShape, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath } from './mission-orchestration.mjs';
+import { DEFAULT_TEST_CONTRACT, acceptanceInstruction, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
+/** Operator S0 for the two-implementer flows: engine-defined ids and exact files. */
+const S0 = [{ id: 'codex-src', agent: 'codex', write_scope: ['src/sum.js'] }, { id: 'agy-tests', agent: 'antigravity', write_scope: ['tests/sum.test.js'] }];
+const s0 = (implementers = ['codex', 'antigravity']) => validateS0Assignments(S0.filter(entry => implementers.includes(entry.agent)), { implementers });
+/** A Supervisor reply under the S0 contract: instructions per pre-authorized assignment id, nothing else. */
 const PLAN = { assignments: [
-  { agent: 'codex', write_scope: ['src/sum.js'], instructions: 'Export sum(a, b) returning a + b from src/sum.js.' },
-  { agent: 'antigravity', write_scope: ['tests/sum.test.js'], instructions: 'Test sum from ../src/sum.js with node:test.' },
+  { assignment_id: 'codex-src', instructions: 'Export sum(a, b) returning a + b from src/sum.js.' },
+  { assignment_id: 'agy-tests', instructions: 'Test sum from ../src/sum.js with node:test.' },
 ], integration_notes: 'codex owns src, antigravity owns tests' };
 const GOOD_SUM = 'export const sum = (a, b) => a + b;\n';
 const SUM_TEST = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sum } from '../src/sum.js';\ntest('sum', () => assert.equal(sum(2, 3), 5));\n";
+/** The real E2E manifest of MVP-REAL-001 (the S0 authority: one implementer, exactly two files). */
+const EVIDENCE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'evidence-mvp-real');
+/** E2E_MANIFEST_001: the active S0 (contract npm test (node --test), run as `node --test` in the sandbox). 002 is kept inactive. */
+const MANIFEST = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_001.json'), 'utf8'));
+const MANIFEST_002 = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_002.json'), 'utf8'));
+const CHILD_CANARY = testCanaryExpected({ childNode: true });
+const MANIFEST_001 = () => JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_001.json'), 'utf8'));
+const CODEX_S0 = validateS0Assignments([{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'] }], { implementers: ['codex'] });
+const cause = fn => { try { fn(); return null; } catch (error) { return { code: error.message, ...error.detail }; } };
 
-test('Supervisor plans must be disjoint explicit files under src/ and tests/, one per enabled implementer', () => {
-  const implementers = ['codex', 'antigravity'];
-  const plan = parseSupervisorPlan(`Plan follows.\n\`\`\`json\n${JSON.stringify(PLAN)}\n\`\`\``, { implementers });
-  assert.deepEqual(plan.assignments.map(a => a.agent), implementers); assert.match(plan.plan_sha256, /^[0-9a-f]{64}$/);
-  const bad = mutate => { const value = structuredClone(PLAN); mutate(value); return () => parseSupervisorPlan(JSON.stringify(value), { implementers }); };
-  assert.throws(bad(v => { v.assignments[1].write_scope = ['src/sum.js']; }), /SUPERVISOR_PLAN_OVERLAP/);
-  assert.throws(bad(v => { v.assignments[0].write_scope = ['src/**']; }), /SUPERVISOR_PLAN_PATH/);
-  assert.throws(bad(v => { v.assignments[0].write_scope = ['package.json']; }), /SUPERVISOR_PLAN_PATH/);
-  assert.throws(bad(v => { v.assignments[0].write_scope = ['src/../x.js']; }), /SUPERVISOR_PLAN_PATH/);
-  assert.throws(bad(v => { v.assignments[0].agent = 'claude'; }), /SUPERVISOR_PLAN_AGENT/);
-  assert.throws(bad(v => { v.assignments.pop(); }), /SUPERVISOR_PLAN_ASSIGNMENTS/);
-  assert.throws(bad(v => { v.approved = true; }), /SUPERVISOR_PLAN_INVALID/);
+test('the engine builds the plan from S0: agents and exact scopes come from S0, only instructions from the Supervisor', () => {
+  const plan = parseSupervisorPlan(`Plan follows.\n\`\`\`json\n${JSON.stringify(PLAN)}\n\`\`\``, { assignments: s0() });
+  assert.deepEqual(plan.assignments.map(a => [a.id, a.agent, a.write_scope]), [['codex-src', 'codex', ['src/sum.js']], ['agy-tests', 'antigravity', ['tests/sum.test.js']]]);
+  assert.equal(plan.assignments[0].instructions, PLAN.assignments[0].instructions); assert.match(plan.plan_sha256, /^[0-9a-f]{64}$/);
+  // Reply order does not matter; the plan always follows S0 order.
+  assert.deepEqual(parseSupervisorPlan(JSON.stringify({ ...PLAN, assignments: [...PLAN.assignments].reverse() }), { assignments: s0() }).assignments.map(a => a.id), ['codex-src', 'agy-tests']);
+  const reply = mutate => { const value = structuredClone(PLAN); mutate(value); return () => parseSupervisorPlan(JSON.stringify(value), { assignments: s0() }); };
+  assert.deepEqual(cause(reply(v => { v.assignments[0].assignment_id = 'codex-everything'; })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'UNKNOWN_ID', path: 'assignments[0].assignment_id', value: 'codex-everything', allowed: ['codex-src', 'agy-tests'] });
+  assert.deepEqual(cause(reply(v => { v.assignments[1].assignment_id = 'codex-src'; })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'DUPLICATE_ID', path: 'assignments[1].assignment_id', value: 'codex-src' });
+  assert.deepEqual(cause(reply(v => { v.assignments.pop(); })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['agy-tests'] });
+  // The Supervisor cannot choose agents, split files or widen scope: those keys do not exist in its contract.
+  assert.deepEqual(cause(reply(v => { v.assignments[0].write_scope = ['src/**']; })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].write_scope'], missing: [] });
+  assert.deepEqual(cause(reply(v => { v.assignments[0].agent = 'antigravity'; })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].agent'], missing: [] });
+  assert.deepEqual(cause(reply(v => { v.approved = true; })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['approved'], missing: [] });
+  assert.equal(cause(() => parseSupervisorPlan(JSON.stringify(PLAN), { assignments: [] })).code, 'MISSION_S0_REQUIRED');
   assert.equal(validMissionPath('tests/.hidden.js'), false); assert.equal(validMissionPath('src/a/b.js'), true);
   assert.throws(() => extractJsonObject('no json here'), /MISSION_JSON_INVALID/);
+});
+
+test('S0 accepts only exact explicit files: no generic src/** or tests/** scopes, no overlaps, one assignment per implementer', () => {
+  const v = (assignments, implementers = ['codex']) => cause(() => validateS0Assignments(assignments, { implementers }));
+  const codex = files => ({ id: 'codex-implementation', agent: 'codex', write_scope: files });
+  assert.equal(v([codex(['src/agent-history.js', 'tests/agent-history.test.js'])]), null);
+  assert.deepEqual(v([codex(['src/**', 'tests/**'])]), { code: 'MISSION_S0_INVALID', reason: 'INVALID_PATH', path: 's0[0].write_scope[0]', value: 'src/**' });
+  assert.deepEqual(v([codex(['src/'])]), { code: 'MISSION_S0_INVALID', reason: 'INVALID_PATH', path: 's0[0].write_scope[0]', value: 'src/' });
+  assert.deepEqual(v([codex(['package.json'])]), { code: 'MISSION_S0_INVALID', reason: 'INVALID_PATH', path: 's0[0].write_scope[0]', value: 'package.json' });
+  assert.deepEqual(v([codex([])]), { code: 'MISSION_S0_INVALID', reason: 'COUNT', path: 's0[0].write_scope' });
+  assert.deepEqual(v([{ ...codex(['src/a.js']), agent: 'claude' }]), { code: 'MISSION_S0_INVALID', reason: 'INVALID_AGENT', path: 's0[0].agent', value: 'claude', allowed: ['codex'] });
+  assert.deepEqual(v([codex(['src/a.js']), { id: 'codex-implementation', agent: 'antigravity', write_scope: ['tests/a.test.js'] }], ['codex', 'antigravity']), { code: 'MISSION_S0_INVALID', reason: 'DUPLICATE_ID', path: 's0[1].id', value: 'codex-implementation' });
+  assert.deepEqual(v([codex(['src/a.js']), { id: 'agy', agent: 'antigravity', write_scope: ['src/a.js'] }], ['codex', 'antigravity']), { code: 'MISSION_S0_INVALID', reason: 'OVERLAP', path: 's0[1].write_scope[0]', value: 'src/a.js' });
+  assert.deepEqual(v([codex(['src/a.js'])], ['codex', 'antigravity']), { code: 'MISSION_S0_INVALID', reason: 'IMPLEMENTER_WITHOUT_ASSIGNMENT', path: 's0', missing: ['antigravity'] });
+  assert.deepEqual(v([{ ...codex(['src/a.js']), note: 'x' }]), { code: 'MISSION_S0_INVALID', reason: 'UNEXPECTED_KEYS', path: 's0[0]', keys: ['s0[0].note'], missing: [] });
+});
+
+test('S0 from the real E2E manifest: one Codex assignment with exactly the two authorized files, bound to the project and base', () => {
+  const s0 = s0FromManifest(MANIFEST, { implementers: ['codex'] });
+  assert.deepEqual(s0.assignments, [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'] }]);
+  assert.deepEqual([s0.project_id, s0.base_commit], ['project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b', '57e91769028abe784b520b27db2029c2c68be046']);
+  assert.deepEqual(cause(() => s0FromManifest(MANIFEST, { implementers: ['codex', 'antigravity'] })), { code: 'MISSION_MANIFEST_INVALID', reason: 'IMPLEMENTERS_MISMATCH', manifest: ['codex'], enabled: ['codex', 'antigravity'] });
+  assert.deepEqual(cause(() => s0FromManifest({ ...MANIFEST, authorized_files: ['src/**', 'tests/**'] }, { implementers: ['codex'] })), { code: 'MISSION_S0_INVALID', reason: 'INVALID_PATH', path: 's0[0].write_scope[0]', value: 'src/**' });
+  assert.deepEqual(cause(() => s0FromManifest({ ...MANIFEST, assignments: [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js'] }] }, { implementers: ['codex'] })), { code: 'MISSION_MANIFEST_INVALID', reason: 'AUTHORIZED_FILES_MISMATCH' });
+  assert.deepEqual(cause(() => s0FromManifest({ ...MANIFEST, implementers: ['codex', 'antigravity'] }, { implementers: ['codex', 'antigravity'] })), { code: 'MISSION_MANIFEST_INVALID', reason: 'ASSIGNMENTS_REQUIRED_FOR_SEVERAL_IMPLEMENTERS' });
+  assert.equal(cause(() => s0FromManifest({ ...MANIFEST, schema: 'other' }, { implementers: ['codex'] })).reason, 'SCHEMA');
 });
 
 test('Auditor verdicts are closed; REPAIR findings route to file owners and anything else blocks; the engine decides', () => {
@@ -40,20 +84,20 @@ test('Auditor verdicts are closed; REPAIR findings route to file owners and anyt
   assert.throws(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/sum.js","problem":"p","fix":"f"}]}'), /AUDIT_PASS_WITH_FINDINGS/);
   assert.throws(() => parseAuditVerdict('{"verdict":"REPAIR","findings":[]}'), /AUDIT_REPAIR_WITHOUT_FINDINGS/);
   assert.throws(() => parseAuditVerdict('{"verdict":"APPROVED","findings":[]}'), /AUDIT_JSON_INVALID/);
-  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { implementers: ['codex', 'antigravity'] });
-  const { routes, unroutable } = routeRepairs([{ file: 'src/sum.js', problem: 'p', fix: 'f' }, { file: 'README.md', problem: 'p', fix: 'f' }], plan);
-  assert.deepEqual(Object.keys(routes), ['codex']); assert.equal(unroutable.length, 1);
+  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() });
+  const { routes, unroutable } = routeRepairs([{ file: 'src/sum.js', problem: 'p', fix: 'f' }, { file: 'src/sum.js.bak', problem: 'p', fix: 'f' }, { file: 'README.md', problem: 'p', fix: 'f' }], plan);
+  assert.deepEqual(Object.keys(routes), ['codex']); assert.equal(unroutable.length, 2, 'only exact S0 files are routable');
   const tests = { exit_code: 0, total: 1, failed: 0 }, candidate = { scope_ok: true };
   assert.equal(missionVerdict({ tests, candidate, audit: { verdict: 'PASS' }, immutable: true }).status, 'VERIFIED');
   assert.equal(missionVerdict({ tests, candidate, audit: { verdict: 'PASS' }, immutable: false }).status, 'BLOCKED');
   assert.equal(missionVerdict({ tests, candidate, audit: null, immutable: true }).status, 'BLOCKED');
   assert.equal(missionVerdict({ tests: { exit_code: 1, total: 1, failed: 1 }, candidate, audit: { verdict: 'PASS' }, immutable: true }).status, 'FAILED');
   assert.equal(missionVerdict({ tests, candidate: { scope_ok: false }, audit: { verdict: 'PASS' }, immutable: true }).status, 'BLOCKED');
-  assert.equal(invocationBudget(2), 10); assert.equal(invocationBudget(1, 0), 3);
+  assert.equal(invocationBudget(2), 10); assert.equal(invocationBudget(1, 0), 3); assert.equal(invocationBudget(1), 7);
 });
 
 /** Doubles for `claude`, `codex` and the pinned `agy`, driven by one scenario file. */
-function missionLab(t, scenario, missionOptions = {}) {
+function missionLab(t, scenario, missionOptions = {}, runnerOptions = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-mission-')));
   const fakes = join(root, 'fakes'), bin = join(fakes, 'bin'); mkdirSync(bin, { recursive: true });
   const scenarioPath = join(fakes, 'scenario.json'), logPath = join(fakes, 'log.jsonl');
@@ -63,9 +107,9 @@ function missionLab(t, scenario, missionOptions = {}) {
 const write = (dir, files) => { for (const [file, text] of Object.entries(files || {})) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); } };\n`;
   // The claude double runs under the real write-deny profile: it may only write its own TMPDIR (<run>-<phase>).
   writeFileSync(join(bin, 'claude'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const role = prompt.includes('Claude Supervisor') ? 'supervisor' : 'auditor';
-fs.appendFileSync(path.join(process.env.TMPDIR, 'fake-claude.jsonl'), JSON.stringify({ tool: 'claude', role, args: args.filter(a => a !== prompt), cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(path.join(process.env.TMPDIR, 'fake-claude.jsonl'), JSON.stringify({ tool: 'claude', role, prompt, args: args.filter(a => a !== prompt), cwd: process.cwd() }) + '\\n');
 const cycle = Number((path.basename(process.env.TMPDIR).match(/audit-(\\d+)$/) || [0, 0])[1]);
-const result = role === 'supervisor' ? (typeof sc.plan === 'string' ? sc.plan : JSON.stringify(sc.plan)) : JSON.stringify(sc.audits[Math.min(cycle, sc.audits.length - 1)]);
+let result; if (role === 'supervisor') result = typeof sc.plan === 'string' ? sc.plan : JSON.stringify(sc.plan); else result = JSON.stringify(sc.audits[Math.min(cycle, sc.audits.length - 1)]);
 process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result }));\n`);
   writeFileSync(join(bin, 'codex'), `${node}${common}const prompt = args.at(-1); const dir = args[args.indexOf('--cd') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation';
 fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
@@ -82,37 +126,43 @@ out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response: esc
   delete process.env.NODE_TEST_CONTEXT; process.env.PATH = `${bin}:${process.env.PATH}`;
   const codexHome = join(root, 'codex-home'); mkdirSync(codexHome);
   const agySha = createHash('sha256').update(readFileSync(join(fakes, 'agy'))).digest('hex');
-  const runner = new LiveRunner(join(root, 'data'), { evidenceDir: join(root, 'evidence'), killGraceMs: 300,
-    mission: { enabled: true, codexHome, agy: { source: join(fakes, 'agy'), expectedSha256: agySha }, ...missionOptions } });
+  const runner = new LiveRunner(join(root, 'data'), { evidenceDir: join(root, 'evidence'), killGraceMs: 300, ...runnerOptions,
+    mission: { enabled: true, codexHome, assignments: S0, agy: { source: join(fakes, 'agy'), expectedSha256: agySha }, ...missionOptions } });
   const project = runner.createProject('mission');
   t.after(() => { for (const run of runner.runs.values()) if (run.status === 'RUNNING') runner.cancel(run.id); Object.assign(process.env, saved); if (saved.NODE_TEST_CONTEXT === undefined) delete process.env.NODE_TEST_CONTEXT; rmSync(root, { recursive: true, force: true }); });
   const claudeTmp = join(root, 'data', 'claude-tmp');
   const lines = file => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
   const log = () => [...lines(logPath), ...(existsSync(claudeTmp) ? readdirSync(claudeTmp).sort().flatMap(dir => lines(join(claudeTmp, dir, 'fake-claude.jsonl'))) : [])];
   const start = (text = 'Add a sum(a, b) function with tests.') => runner.start({ projectId: project.id, text, owner: 'owner-a', sessionId: 'session-a', mode: 'mission' });
-  return { root, runner, project, log, start, codexHome, escaped: () => existsSync(join(root, 'escape-canary.txt')) };
+  return { root, runner, project, log, start, codexHome, fakes, escaped: () => existsSync(join(root, 'escape-canary.txt')) };
 }
 const types = run => run.events.map(event => event.type);
 const sandboxed = { skip: !existsSync(SANDBOX_EXEC) };
 
-test('mission mode is off by default, and Codex writing work refuses the global ~/.codex', t => {
+test('mission mode is off by default; Codex writing work refuses the global ~/.codex; no S0, no mission', t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-mission-off-'))); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runner = new LiveRunner(dir);
   const project = runner.createProject('off');
-  assert.throws(() => runner.start({ projectId: project.id, text: 'x', owner: 'o', sessionId: 's', mode: 'mission' }), /MISSION_DISABLED/);
+  const start = () => runner.start({ projectId: project.id, text: 'x', owner: 'o', sessionId: 's', mode: 'mission' });
+  assert.throws(start, /MISSION_DISABLED/);
   runner.mission = { ...runner.mission, enabled: true, implementers: ['codex'], codexHome: null };
-  assert.throws(() => runner.start({ projectId: project.id, text: 'x', owner: 'o', sessionId: 's', mode: 'mission' }), /MISSION_CODEX_HOME_REQUIRED/);
+  assert.throws(start, /MISSION_CODEX_HOME_REQUIRED/);
   runner.mission.codexHome = join(homedir(), '.codex');
-  assert.throws(() => runner.start({ projectId: project.id, text: 'x', owner: 'o', sessionId: 's', mode: 'mission' }), /MISSION_CODEX_HOME_REQUIRED/);
+  assert.throws(start, /MISSION_CODEX_HOME_REQUIRED/);
+  runner.mission.codexHome = join(dir, 'codex-home');
+  assert.throws(start, /MISSION_S0_REQUIRED/);
+  runner.mission.assignments = [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/**', 'tests/**'] }];
+  assert.throws(start, /MISSION_S0_INVALID/);
   assert.equal(runner.providerInvocations, 0); assert.equal(runner.runs.size, 0);
 });
 
-test('full mission: Supervisor plans, Codex and Antigravity implement in separate worktrees, a separate Auditor passes one immutable candidate', { ...sandboxed, timeout: 120_000 }, async t => {
+test('full mission: Supervisor instructs, Codex and Antigravity implement their S0 files in separate worktrees, a separate Auditor passes one immutable candidate', { ...sandboxed, timeout: 120_000 }, async t => {
   const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }], codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } });
   const run = lab.start(); const final = await finished(run, 60_000);
   assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
   const result = run.result;
   assert.equal(result.mission_status, 'VERIFIED'); assert.equal(result.provider_invocations, 4); assert.equal(result.invocation_budget, 10);
+  assert.deepEqual(result.plan.assignments, [{ id: 'codex-src', agent: 'codex', write_scope: ['src/sum.js'] }, { id: 'agy-tests', agent: 'antigravity', write_scope: ['tests/sum.test.js'] }]);
   assert.deepEqual(run.cliReceipts.map(r => `${r.role}:${r.agent}`), ['supervisor:claude', 'implementer:codex', 'implementer:antigravity', 'auditor:claude']);
   for (const receipt of run.cliReceipts) { assert.match(receipt.executable_sha256, /^[0-9a-f]{64}$/); assert.equal(receipt.exit_code, 0); assert.equal(receipt.termination, 'CONFIRMED'); assert.ok(receipt.arguments.includes('[PROMPT]')); }
   for (const receipt of [run.cliReceipts[0], run.cliReceipts[3]]) {
@@ -144,6 +194,325 @@ test('full mission: Supervisor plans, Codex and Antigravity implement in separat
   assert.equal(evidence.mode, 'mission'); assert.equal(evidence.provenance, 'RUNTIME'); assert.equal(evidence.cli_receipts.length, 4);
 });
 
+test('Codex-only transition from the E2E manifest: S0 fixes the two files, the Supervisor only instructs, Codex writes them, the Auditor passes', { ...sandboxed, timeout: 120_000 }, async t => {
+  const files = { 'src/agent-history.js': 'export const agentHistory = () => [];\nexport const summarizeAgent = () => ({ invocations: 0, completed: 0, failed: 0, last_state: null });\n',
+    'tests/agent-history.test.js': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { agentHistory, summarizeAgent } from '../src/agent-history.js';\ntest('empty', () => { assert.deepEqual(agentHistory([], 'codex'), []); assert.equal(summarizeAgent([], 'codex').last_state, null); });\n" };
+  const reply = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Implement agentHistory and summarizeAgent with node:test tests.' }], integration_notes: 'single implementer' };
+  const lab = missionLab(t, { plan: reply, audits: [{ verdict: 'PASS', findings: [] }], codex: { implementation: { files } } }, { implementers: ['codex'], assignments: null });
+  const project = lab.runner.projects.get(lab.project.id);
+  const manifestPath = join(lab.fakes, 'manifest.json');
+  writeFileSync(manifestPath, JSON.stringify({ ...MANIFEST, project: { ...MANIFEST.project, id: lab.project.id, base_commit: project.head } }));
+  lab.runner.mission.manifest = manifestPath;
+  const run = lab.start(MANIFEST.objective); const final = await finished(run, 60_000);
+  assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
+  assert.deepEqual(run.plan.s0.assignments, [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'] }]);
+  assert.match(run.plan.s0.manifest_sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(run.plan.allowed_paths, ['src/agent-history.js', 'tests/agent-history.test.js']);
+  assert.deepEqual(run.cliReceipts.map(r => `${r.role}:${r.agent}`), ['supervisor:claude', 'implementer:codex', 'auditor:claude']);
+  assert.equal(run.result.invocation_budget, 7);
+  assert.deepEqual(run.result.plan.assignments, [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'] }]);
+  assert.deepEqual(run.result.candidate.files.map(f => f.path), ['src/agent-history.js', 'tests/agent-history.test.js']);
+  const supervisorPromptSent = lab.log().find(c => c.role === 'supervisor').prompt;
+  assert.ok(supervisorPromptSent.includes('"assignment_id":"codex-implementation","agent":"codex","files":["src/agent-history.js","tests/agent-history.test.js"]'));
+  assert.ok(supervisorPromptSent.includes('You cannot choose agents, split or add files, or change permissions'));
+  assert.equal(lab.log().find(c => c.tool === 'codex').codex_home, lab.codexHome);
+  const scheduled = run.events.filter(e => e.type === 'scope_checked'); assert.equal(scheduled.length, 1); assert.equal(scheduled[0].ok, true);
+});
+
+test('a manifest bound to another project or base commit refuses the mission before anything is provisioned or invoked', t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [] }, { implementers: ['codex'], assignments: null });
+  const project = lab.runner.projects.get(lab.project.id); const manifestPath = join(lab.fakes, 'manifest.json');
+  lab.runner.mission.manifest = manifestPath;
+  writeFileSync(manifestPath, JSON.stringify(MANIFEST)); // bound to project-b75e95d7…, not this lab project
+  assert.throws(() => lab.start(), /MISSION_MANIFEST_PROJECT_MISMATCH/);
+  writeFileSync(manifestPath, JSON.stringify({ ...MANIFEST, project: { ...MANIFEST.project, id: lab.project.id, base_commit: 'f'.repeat(40) } }));
+  assert.throws(() => lab.start(), /MISSION_MANIFEST_BASE_MISMATCH/);
+  writeFileSync(manifestPath, '{ not json');
+  assert.throws(() => lab.start(), /MISSION_MANIFEST_UNREADABLE/);
+  assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0);
+  assert.deepEqual(readdirSync(project.worktreeRoot).length ?? 0, 0);
+});
+
+// ---- Manifest-bound objective, limits and test command (no real providers; doubles only where a run starts).
+const AGENT_HISTORY_FILES = { 'src/agent-history.js': 'export const agentHistory = () => [];\nexport const summarizeAgent = () => ({ invocations: 0, completed: 0, failed: 0, last_state: null });\n',
+  'tests/agent-history.test.js': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { agentHistory } from '../src/agent-history.js';\ntest('empty', () => assert.deepEqual(agentHistory([], 'codex'), []));\n" };
+const CODEX_REPLY = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Implement agentHistory and summarizeAgent with tests.' }], integration_notes: '' };
+/** A lab whose S0 is a manifest with the real E2E shape, bound to the lab project and base; `edit` changes the manifest. */
+function manifestLab(t, scenario, edit = value => value, missionOptions = {}, runnerOptions = {}) {
+  const lab = missionLab(t, scenario, { implementers: ['codex'], assignments: null, ...missionOptions }, runnerOptions);
+  const project = lab.runner.projects.get(lab.project.id);
+  const manifest = edit(structuredClone({ ...MANIFEST, project: { ...MANIFEST.project, id: lab.project.id, base_commit: project.head } }));
+  const path = join(lab.fakes, 'manifest.json'); writeFileSync(path, JSON.stringify(manifest)); lab.runner.mission.manifest = path;
+  return { ...lab, manifest, worktrees: () => existsSync(project.worktreeRoot) ? readdirSync(project.worktreeRoot) : [] };
+}
+
+test('the manifest supplies the objective, limits and test command, and refuses limits or commands it cannot honour', () => {
+  const s0 = s0FromManifest(MANIFEST, { implementers: ['codex'] });
+  assert.equal(s0.objective, MANIFEST.objective);
+  assert.deepEqual(s0.limits, { max_provider_invocations: 7, max_repairs: 2, timeout_per_invocation_ms: 900000 });
+  assert.deepEqual(s0.test, { command: 'npm test (node --test)', runner: 'node-test', script: 'node --test', args: ['--test'], child_processes: true });
+  assert.equal(s0.test, DEFAULT_TEST_CONTRACT);
+  const bad = (mutate, implementers = ['codex']) => cause(() => { const value = structuredClone(MANIFEST); mutate(value); return s0FromManifest(value, { implementers }); });
+  assert.deepEqual(bad(v => { v.budget.max_repairs = 3; }), { code: 'MISSION_MANIFEST_INVALID', reason: 'MAX_REPAIRS', path: 'budget.max_repairs', value: 3, max: 2 });
+  assert.equal(bad(v => { v.budget.max_repairs = '2'; }).reason, 'MAX_REPAIRS');
+  assert.deepEqual(bad(v => { v.budget.max_provider_invocations = 2; }), { code: 'MISSION_MANIFEST_INVALID', reason: 'MAX_PROVIDER_INVOCATIONS', path: 'budget.max_provider_invocations', value: 2, min: 3, max: 7 });
+  assert.deepEqual(bad(v => { v.budget.max_provider_invocations = 8; }), { code: 'MISSION_MANIFEST_INVALID', reason: 'MAX_PROVIDER_INVOCATIONS', path: 'budget.max_provider_invocations', value: 8, min: 3, max: 7 });
+  assert.equal(bad(v => { v.budget.max_repairs = 0; v.budget.max_provider_invocations = 4; }).max, 3, 'with no repairs the structure can use at most 3 invocations');
+  assert.equal(bad(v => { v.budget.max_provider_invocations = 3; }), null, 'a smaller budget than the structure allows is honoured as a limit');
+  for (const command of ['npm test; curl example.invalid', 'node --test', 'npm run build', 'npm test (node --test) && rm -rf src', 'npm test (a\nb)', null])
+    assert.equal(bad(v => { v.project.test_command = command; })?.reason, 'TEST_COMMAND', String(command));
+  for (const objective of [undefined, '   ', 'x'.repeat(2001)]) assert.equal(bad(v => { v.objective = objective; })?.reason, 'OBJECTIVE');
+  for (const timeout of [59_999, 3_600_001, '900000', undefined, 1.5]) assert.deepEqual(bad(v => { v.budget.timeout_per_invocation_ms = timeout; }), { code: 'MISSION_MANIFEST_INVALID', reason: 'TIMEOUT', path: 'budget.timeout_per_invocation_ms', value: timeout ?? null, min: 60_000, max: 3_600_000 });
+});
+
+test('a request or runtime configuration that conflicts with the manifest is refused before anything is provisioned or invoked', t => {
+  const objective = manifestLab(t, { plan: CODEX_REPLY, audits: [] });
+  const mismatch = cause(() => objective.start('Implement something else entirely.'));
+  assert.equal(mismatch.code, 'MISSION_MANIFEST_OBJECTIVE_MISMATCH'); assert.match(mismatch.request_sha256, /^[0-9a-f]{64}$/); assert.notEqual(mismatch.request_sha256, mismatch.manifest_sha256);
+  assert.equal(cause(() => objective.start(MANIFEST.objective + ' Also add a CLI.')).code, 'MISSION_MANIFEST_OBJECTIVE_MISMATCH');
+  const repairs = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => value, { maxRepairs: 1 });
+  assert.deepEqual(cause(() => repairs.start(MANIFEST.objective)), { code: 'MISSION_MANIFEST_CONFIG_CONFLICT', field: 'budget.max_repairs', config: 1, manifest: 2 });
+  const invocations = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => value, { maxProviderInvocations: 5 });
+  assert.deepEqual(cause(() => invocations.start(MANIFEST.objective)), { code: 'MISSION_MANIFEST_CONFIG_CONFLICT', field: 'budget.max_provider_invocations', config: 5, manifest: 7 });
+  assert.match(cause(() => invocations.runner.missionPreflight()).code, /MISSION_MANIFEST_CONFIG_CONFLICT/, 'readiness reports the conflict too');
+  const script = manifestLab(t, { plan: CODEX_REPLY, audits: [] });
+  // The project's committed base declares another test script; the manifest is re-bound to that base.
+  const repo = script.runner.projects.get(script.project.id).repoPath, git = createSafeGit(repositoryIdentity({ repo }));
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'x', private: true, type: 'module', scripts: { test: 'node --test --test-reporter=tap' } }));
+  git.run(['add', '--', 'package.json']); git.run(['commit', '-q', '-m', 'other test script'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
+  writeFileSync(script.runner.mission.manifest, JSON.stringify({ ...script.manifest, project: { ...script.manifest.project, base_commit: git.run(['rev-parse', 'HEAD']).trim() } }));
+  assert.deepEqual(cause(() => script.start(MANIFEST.objective)), { code: 'MISSION_MANIFEST_TEST_COMMAND_MISMATCH', manifest: 'node --test', project: 'node --test --test-reporter=tap' });
+  const timeout = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => value, {}, { providerTimeoutMs: 5_000 });
+  assert.deepEqual(cause(() => timeout.start(MANIFEST.objective)), { code: 'MISSION_MANIFEST_CONFIG_CONFLICT', field: 'budget.timeout_per_invocation_ms', config: 5_000, manifest: 900_000 });
+  for (const lab of [objective, repairs, invocations, script, timeout]) {
+    assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0); assert.deepEqual(lab.worktrees(), []);
+    assert.deepEqual(lab.log(), [], 'no provider double was ever started');
+  }
+  // Explicit runtime values that agree with the manifest are accepted.
+  const agreeing = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => value, { maxRepairs: 2, maxProviderInvocations: 7 });
+  assert.equal(agreeing.runner.missionS0().limits.max_provider_invocations, 7);
+  const sameTimeout = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => value, {}, { providerTimeoutMs: 900_000 });
+  assert.equal(sameTimeout.runner.missionS0().limits.timeout_per_invocation_ms, 900_000);
+});
+
+test('the run executes the manifest objective, budget, repair limit and test command (whitespace-only request differences are allowed)', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES } } },
+    value => { value.budget.max_repairs = 0; value.budget.max_provider_invocations = 3; value.budget.timeout_per_invocation_ms = 120_000; return value; });
+  const run = lab.start(`  ${MANIFEST.objective.replaceAll(' ', '\n ')}  `); const final = await finished(run, 60_000);
+  assert.equal(run.prompt, MANIFEST.objective, 'the manifest objective is the mission text');
+  assert.ok(lab.log().find(c => c.role === 'supervisor').prompt.includes(`Objective: ${MANIFEST.objective}`));
+  assert.deepEqual([run.budget, run.maxRepairs, run.providerTimeoutMs, run.testContract], [3, 0, 120_000, DEFAULT_TEST_CONTRACT]);
+  assert.deepEqual(run.plan.s0.limits, { max_provider_invocations: 3, max_repairs: 0, timeout_per_invocation_ms: 120_000 }); assert.equal(run.plan.invocation_budget, 3); assert.equal(run.plan.max_repairs, 0);
+  assert.deepEqual([run.plan.s0.test_command, run.plan.s0.test_script, run.plan.test_command], ['npm test (node --test)', 'node --test', 'npm test (node --test)']);
+  const started = run.events.filter(e => e.type === 'tests_started');
+  assert.ok(started.length && started.every(e => e.command === `${realpathSync(process.execPath)} --test` && e.sandbox === 'deny-default' && !/\bnpm\b/.test(e.command)));
+  // Provider timeout from S0 and runtime identity on every new receipt and test report.
+  const runtime = runtimeIdentity();
+  for (const receipt of run.cliReceipts) { assert.equal(receipt.timeout_ms, 120_000); assert.deepEqual(receipt.runtime, { head: runtime.head, diff_sha256: runtime.diff_sha256, dirty: runtime.dirty }); }
+  assert.match(runtime.head, /^[0-9a-f]{40}$/); assert.match(runtime.diff_sha256, /^[0-9a-f]{64}$/);
+  const report = run.events.find(e => e.type === 'tests_completed');
+  assert.deepEqual(report.runtime, { head: runtime.head, diff_sha256: runtime.diff_sha256, dirty: runtime.dirty }); assert.deepEqual(report.sandbox.canary, CHILD_CANARY);
+  const evidence = JSON.parse(readFileSync(join(lab.root, 'evidence', `${run.id}.json`), 'utf8'));
+  assert.equal(evidence.runtime.head, runtime.head); assert.equal(evidence.runtime.diff_sha256, runtime.diff_sha256);
+  // max_repairs 0: the REPAIR verdict is final; nothing is repaired and the engine does not verify.
+  assert.equal(final.status, 'FAILED'); assert.equal(run.result.mission_reason, 'AUDIT_NOT_PASSED');
+  assert.deepEqual(run.cliReceipts.map(r => `${r.role}:${r.phase}`), ['supervisor:planning', 'implementer:implementation', 'auditor:audit-0']);
+  assert.equal(run.result.invocation_budget, 3);
+});
+
+test('the manifest invocation budget is enforced: a repair that would exceed it is never started', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES }, repair: { files: AGENT_HISTORY_FILES } } },
+    value => { value.budget.max_repairs = 1; value.budget.max_provider_invocations = 3; return value; });
+  const run = lab.start(MANIFEST.objective); const final = await finished(run, 60_000);
+  assert.equal(final.status, 'FAILED'); assert.equal(run.result.error, 'MISSION_BUDGET_EXHAUSTED');
+  assert.equal(run.invocations, 3); assert.equal(run.cliReceipts.length, 3);
+  assert.equal(lab.log().filter(c => c.tool === 'codex').length, 1, 'the repair call was refused before the provider was started');
+});
+
+// ---- P0: isolated acceptance tests. runner.tests() is called directly: no provider and no double is involved;
+// sandbox-exec, the canary and `node --test` are real.
+function acceptanceLab(t, { files = {}, scripts = { test: 'node --test' }, testSandbox, runnerOptions = {} } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-acceptance-')));
+  const worktree = join(root, 'worktree'), markers = join(root, 'markers'), outside = join(root, 'outside');
+  for (const dir of [worktree, markers, outside]) mkdirSync(dir);
+  writeFileSync(join(outside, 'sentinel.txt'), 'secret-outside\n');
+  const packageJson = JSON.stringify({ name: 'acceptance', private: true, type: 'module', scripts }, null, 2) + '\n';
+  writeFileSync(join(worktree, 'package.json'), packageJson);
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(worktree, file), text);
+  const runner = new LiveRunner(join(root, 'data'), { evidenceDir: join(root, 'evidence'), killGraceMs: 300, ...runnerOptions, ...(testSandbox ? { testSandbox } : {}) });
+  const run = { id: randomUUID(), status: 'RUNNING', events: [], listeners: new Set(), children: new Set(), packageJson, repoPath: worktree, testContract: DEFAULT_TEST_CONTRACT, runtime: runtimeIdentity(), abort: null };
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const snapshot = () => readdirSync(worktree, { recursive: true }).map(String).sort().join('\n');
+  const leftovers = () => ['test-canary', 'test-tmp'].flatMap(dir => existsSync(join(root, 'data', dir)) ? readdirSync(join(root, 'data', dir)) : []);
+  return { root, worktree, markers, outside, runner, run, snapshot, leftovers, tests: () => runner.tests(run, 'acceptance', { cwd: worktree }) };
+}
+const markerHook = (markers, name) => `node -e "require('fs').writeFileSync('${join(markers, name)}','ran')"`;
+
+test('the S0 acceptance contracts are exact: each maps to exactly its own Node arguments, nothing else is accepted', () => {
+  assert.deepEqual(parseManifestTestCommand('npm test (node --test)'), { command: 'npm test (node --test)', runner: 'node-test', script: 'node --test', args: ['--test'], child_processes: true });
+  assert.deepEqual(parseManifestTestCommand('node --test --experimental-test-isolation=none'), { command: 'node --test --experimental-test-isolation=none', runner: 'node-test', script: 'node --test', args: ['--test', '--experimental-test-isolation=none'], child_processes: false });
+  const allowed = ['npm test (node --test)', 'node --test --experimental-test-isolation=none'];
+  for (const variant of ['npm test', 'node --test', 'npm run test', 'npm test (node --test --watch)', 'npm test (node --test) ', ' npm test (node --test)', 'npm test (node  --test)', 'npm test (node --test) && curl x',
+    'npm test (node --test); rm -rf src', 'npm test (node --test --test-reporter=tap)', 'NPM TEST (NODE --TEST)', 'npx test', 'node --test --experimental-test-isolation=none --watch', 'node --test --experimental-test-isolation=process', '', null, 7])
+    assert.deepEqual(cause(() => parseManifestTestCommand(variant)), { code: 'MISSION_MANIFEST_INVALID', reason: 'TEST_COMMAND', path: 'project.test_command', value: variant ?? null, allowed }, JSON.stringify(variant));
+});
+
+test('acceptance runs node --test directly in the deny-default sandbox: npm, pretest, test and posttest scripts never run', { ...sandboxed, timeout: 60_000 }, async t => {
+  const lab = acceptanceLab(t);
+  lab.run.packageJson = JSON.stringify({ name: 'acceptance', private: true, type: 'module', scripts: { pretest: markerHook(lab.markers, 'pretest'), test: 'node --test', posttest: markerHook(lab.markers, 'posttest') } });
+  writeFileSync(join(lab.worktree, 'package.json'), lab.run.packageJson);
+  writeFileSync(join(lab.worktree, 'sum.test.js'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('runs', () => assert.equal(1 + 1, 2));\n" +
+    "test('not launched by npm', () => assert.deepEqual(Object.keys(process.env).filter(key => /^npm_/i.test(key)), []));\n" +
+    // The Node test runner itself adds NODE_TEST_CONTEXT for its per-file children; nothing else is inherited.
+    "test('reduced environment', () => assert.deepEqual(Object.keys(process.env).sort(), ['HOME', 'LANG', 'NODE_TEST_CONTEXT', 'TMPDIR']));\n");
+  const report = await lab.tests();
+  assert.deepEqual([report.exit_code, report.total, report.passed, report.failed, report.termination], [0, 3, 3, 0, 'CONFIRMED'], report.output);
+  assert.equal(report.command, `${realpathSync(process.execPath)} --test`); assert.equal(report.contract, 'npm test (node --test)');
+  assert.deepEqual(lab.leftovers(), [], 'canary and test temporary files are removed');
+  assert.deepEqual(readdirSync(lab.markers), [], 'no npm lifecycle script ran');
+  assert.deepEqual(report.sandbox.canary, CHILD_CANARY); assert.deepEqual(report.sandbox.env, ['HOME', 'TMPDIR', 'LANG']); assert.match(report.sandbox.profile_sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(report.runtime, { head: lab.run.runtime.head, diff_sha256: lab.run.runtime.diff_sha256, dirty: lab.run.runtime.dirty });
+});
+
+test('agent-written tests cannot read outside the worktree, read credentials, write anywhere but tmp, start non-Node processes or use the network — nor can a child Node', { ...sandboxed, timeout: 60_000 }, async t => {
+  const lab = acceptanceLab(t);
+  const credentials = ['.claude.json', '.gemini/oauth_creds.json', '.codex/auth.json', 'Library/Application Support/ORCHESTOR'].map(path => join(homedir(), path)).filter(path => existsSync(path));
+  const sentinel = join(lab.outside, 'sentinel.txt'), stolen = join(lab.outside, 'stolen.txt'), childStolen = join(lab.outside, 'child-stolen.txt');
+  // Probe run by a child of the same Node binary; it reports, it never asserts.
+  const childProbe = `const fs=require('fs'),net=require('net'),cp=require('child_process');const r={};const code=f=>{try{f();return 'ALLOWED'}catch(e){return e.code}};
+r.read_outside=code(()=>fs.readFileSync(${JSON.stringify(sentinel)}));r.credentials=${JSON.stringify(credentials)}.map(p=>code(()=>fs.readFileSync(p)));
+r.write_outside=code(()=>fs.writeFileSync(${JSON.stringify(childStolen)},'x'));r.write_worktree=code(()=>fs.writeFileSync('child-tampered.js','x'));r.write_tmp=code(()=>fs.writeFileSync(process.env.TMPDIR+'/child.txt','x'));
+r.shell=code(()=>{const c=cp.spawn('/bin/sh',['-c','true']);c.on('error',()=>{});throw Object.assign(new Error('spawned'),{code:'ALLOWED'})});
+const s=net.connect({host:'127.0.0.1',port:9});s.on('connect',()=>{r.loopback='ALLOWED';out()});s.on('error',e=>{r.loopback=e.code;out()});function out(){process.stdout.write(JSON.stringify(r))}`;
+  writeFileSync(join(lab.worktree, 'escape.test.js'), `import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
+const code = fn => { try { fn(); return 'ALLOWED'; } catch (error) { return error.code; } };
+const starts = file => new Promise(resolve => { let child; try { child = spawn(file, ['-c', 'true']); } catch (error) { return resolve(error.code); } child.on('error', error => resolve(error.code)); child.on('spawn', () => { child.kill(); resolve('ALLOWED'); }); });
+const connect = (host, port) => new Promise(resolve => { const socket = net.connect({ host, port }); socket.on('connect', () => { socket.destroy(); resolve('ALLOWED'); }); socket.on('error', error => resolve(error.code)); });
+test('read outside', () => assert.equal(code(() => fs.readFileSync(${JSON.stringify(sentinel)})), 'EPERM'));
+test('stat outside', () => assert.equal(code(() => fs.statSync(${JSON.stringify(sentinel)})), 'EPERM'));
+test('credentials', () => { for (const path of ${JSON.stringify(credentials)}) { assert.equal(code(() => fs.statSync(path)), 'EPERM', path); assert.equal(code(() => fs.readFileSync(path)), 'EPERM', path); } });
+test('write outside', () => assert.equal(code(() => fs.writeFileSync(${JSON.stringify(stolen)}, 'x')), 'EPERM'));
+test('write worktree', () => assert.equal(code(() => fs.writeFileSync('tampered.js', 'x')), 'EPERM'));
+test('write tmp', () => assert.equal(code(() => fs.writeFileSync(process.env.TMPDIR + '/scratch.txt', 'x')), 'ALLOWED'));
+test('shell, npm and other executables', async () => { for (const file of ['/bin/sh', '/bin/echo', '/usr/bin/env', '/usr/local/bin/npm']) assert.equal(await starts(file), 'EPERM', file); });
+test('external network', async () => assert.equal(await connect('1.1.1.1', 443), 'EPERM'));
+test('loopback network', async () => assert.equal(await connect('127.0.0.1', 9), 'EPERM'));
+test('a child of the same node binary starts but inherits the sandbox', () => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, ['-e', ${JSON.stringify(childProbe)}], { stdio: ['ignore', 'pipe', 'inherit'] }); let text = '';
+  child.on('error', reject); child.stdout.on('data', chunk => (text += chunk));
+  child.on('close', () => { try { assert.deepEqual(JSON.parse(text), { read_outside: 'EPERM', credentials: ${JSON.stringify(credentials)}.map(() => 'EPERM'), write_outside: 'EPERM', write_worktree: 'EPERM', write_tmp: 'ALLOWED', shell: 'EPERM', loopback: 'EPERM' }); resolve(); } catch (failure) { reject(failure); } });
+}));
+`);
+  const before = lab.snapshot();
+  const report = await lab.tests();
+  assert.deepEqual([report.exit_code, report.passed, report.failed], [0, 10, 0], report.output);
+  for (const path of [stolen, childStolen]) assert.equal(existsSync(path), false, path);
+  assert.equal(lab.snapshot(), before, 'the worktree is unchanged');
+  assert.ok(credentials.length >= 1, 'at least one real credential path was probed');
+  assert.deepEqual(report.sandbox.canary, CHILD_CANARY, 'the pre-run canary also proved a contained child Node');
+});
+
+test('the test timeout terminates the whole process group, including a child Node that ignores SIGTERM', { ...sandboxed, timeout: 60_000 }, async t => {
+  const lab = acceptanceLab(t, { runnerOptions: { testTimeoutMs: 2_500 } });
+  writeFileSync(join(lab.worktree, 'stuck.test.js'), `import test from 'node:test';
+import { spawn } from 'node:child_process';
+test('stuck', () => new Promise(() => {
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { stdio: 'ignore' });
+  console.log('CHILD_PID=' + child.pid); process.on('SIGTERM', () => {});
+}));
+`);
+  const report = await lab.tests();
+  const pid = Number(/CHILD_PID=(\d+)/.exec(report.output)?.[1]);
+  assert.ok(pid > 0, report.output.slice(-1500));
+  const alive = value => { try { process.kill(value, 0); return true; } catch { return false; } };
+  assert.equal(report.termination, 'CONFIRMED'); assert.notEqual(report.exit_code, 0);
+  assert.equal(alive(pid), false, 'the SIGTERM-ignoring child Node was killed with its group');
+  assert.deepEqual(lab.leftovers(), []);
+});
+
+test('a missing, permissive or invalid sandbox stops acceptance before any test runs', { ...sandboxed, timeout: 60_000 }, async t => {
+  const probe = "import test from 'node:test';\nimport fs from 'node:fs';\ntest('marker', () => fs.writeFileSync(process.env.TMPDIR + '/test-ran.txt', 'x'));\n";
+  const ran = lab => existsSync(join(lab.root, 'data')) && readdirSync(join(lab.root, 'data'), { recursive: true }).some(path => String(path).endsWith('test-ran.txt'));
+  const cases = [
+    [{ exec: join(tmpdir(), 'no-such-sandbox-exec') }, 'TEST_SANDBOX_UNAVAILABLE'],
+    [{ profile: () => '(version 1)\n(allow default)\n' }, 'TEST_SANDBOX_INEFFECTIVE'],
+    [{ profile: () => '(version 1)\n(this is not sbpl\n' }, 'TEST_SANDBOX_INEFFECTIVE'],
+    [{ profile: () => { throw new Error('profile builder failed'); } }, 'TEST_SANDBOX_INEFFECTIVE'],
+  ];
+  for (const [testSandbox, expected] of cases) {
+    const lab = acceptanceLab(t, { files: { 'probe.test.js': probe }, testSandbox });
+    const before = lab.snapshot();
+    await assert.rejects(lab.tests(), error => error.message === expected, expected);
+    assert.equal(ran(lab), false, `${expected}: no acceptance test ran`);
+    assert.equal(lab.run.events.some(e => e.type === 'tests_completed'), false);
+    assert.equal(lab.snapshot(), before, `${expected}: canary leftovers are removed from the worktree`);
+    assert.deepEqual(lab.leftovers(), [], `${expected}: canary and test temporary files are removed`);
+  }
+  const permissive = acceptanceLab(t, { files: { 'probe.test.js': probe }, testSandbox: { profile: () => '(version 1)\n(allow default)\n' } });
+  const failure = await permissive.tests().catch(error => error);
+  assert.equal(failure.detail.observed.read_outside, 'ALLOWED'); assert.deepEqual(failure.detail.expected, CHILD_CANARY);
+  // A canary that never answers is killed at its timeout; its files are removed all the same.
+  const hang = join(tmpdir(), `orchestor-hanging-sandbox-${process.pid}`); writeFileSync(hang, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 }); t.after(() => rmSync(hang, { force: true }));
+  const stuck = acceptanceLab(t, { files: { 'probe.test.js': probe }, testSandbox: { exec: hang, canaryTimeoutMs: 300 } });
+  const timedOut = await stuck.tests().catch(error => error);
+  assert.deepEqual([timedOut.message, timedOut.detail.outcome], ['TEST_SANDBOX_INEFFECTIVE', 'TIMEOUT']);
+  assert.equal(ran(stuck), false); assert.deepEqual(stuck.leftovers(), []);
+});
+
+test('no allowlisted contract, no tests: forged contracts and runs without a contract fail closed before any test process', { ...sandboxed, timeout: 60_000 }, async t => {
+  const probe = "import test from 'node:test';\nimport fs from 'node:fs';\ntest('marker', () => fs.writeFileSync(process.env.TMPDIR + '/test-ran.txt', 'x'));\n";
+  for (const forged of [{ ...DEFAULT_TEST_CONTRACT, args: ['--test', '--import', 'evil.js'] }, { ...DEFAULT_TEST_CONTRACT, runner: 'npm', args: ['test'] }, { ...DEFAULT_TEST_CONTRACT, child_processes: false }]) {
+    const lab = acceptanceLab(t, { files: { 'probe.test.js': probe } }); lab.run.testContract = forged;
+    assert.equal((await lab.tests().catch(error => error)).message, 'TEST_CONTRACT_NOT_ISOLATABLE', JSON.stringify(forged));
+    assert.equal(lab.run.events.some(e => e.type === 'tests_started'), false); assert.deepEqual(lab.leftovers(), []);
+  }
+  const bare = acceptanceLab(t, { files: { 'probe.test.js': probe } }); delete bare.run.testContract; bare.run.mode = 'single';
+  bare.run.packageJson = JSON.stringify({ name: 'single', private: true, scripts: { pretest: markerHook(bare.markers, 'pretest'), test: markerHook(bare.markers, 'test'), posttest: markerHook(bare.markers, 'posttest') } });
+  writeFileSync(join(bare.worktree, 'package.json'), bare.run.packageJson);
+  assert.deepEqual(await bare.tests().catch(error => ({ code: error.message, ...error.detail })), { code: 'TEST_CONTRACT_REQUIRED', mode: 'single', reason: 'no S0 acceptance contract; npm test is never run outside the test sandbox' });
+  assert.equal(bare.run.events.some(e => e.type === 'tests_started' || e.type === 'tests_completed'), false); assert.deepEqual(bare.leftovers(), []);
+  assert.deepEqual(readdirSync(bare.markers), [], 'no npm lifecycle script ran');
+});
+
+test('manifest 001 is the active contract and passes preflight; manifest 002 is valid but inactive', t => {
+  const active = manifestLab(t, { plan: CODEX_REPLY, audits: [] });
+  assert.equal(cause(() => active.runner.missionPreflight()), null);
+  assert.deepEqual(active.runner.missionS0().test, DEFAULT_TEST_CONTRACT);
+  const inactive = manifestLab(t, { plan: CODEX_REPLY, audits: [] }, value => ({ ...value, project: { ...value.project, test_command: MANIFEST_002.project.test_command } }));
+  assert.equal(inactive.runner.missionS0().test.child_processes, false, 'the 002 contract stays parseable, unused for the E2E');
+  for (const lab of [active, inactive]) { assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0); }
+});
+
+test('single mode is refused at start(), before any provider or worktree, when the project does not declare the fixed direct-Node contract', t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [] });
+  const project = lab.runner.projects.get(lab.project.id), repo = project.repoPath, git = createSafeGit(repositoryIdentity({ repo }));
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'x', private: true, type: 'module', scripts: { test: 'node --test && curl example.invalid' } }));
+  git.run(['add', '--', 'package.json']); git.run(['commit', '-q', '-m', 'other test script'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
+  for (const provider of ['codex', 'claude', undefined]) {
+    assert.deepEqual(cause(() => lab.runner.start({ projectId: lab.project.id, ...(provider ? { provider } : {}), text: 'Add a sum function with tests.', owner: 'o', sessionId: 's' })),
+      { code: 'SINGLE_MODE_TEST_CONTRACT_MISMATCH', contract: 'npm test (node --test)', required_script: 'node --test', project: 'node --test && curl example.invalid' });
+  }
+  assert.equal(cause(() => lab.runner.start({ projectId: lab.project.id, provider: 'antigravity', text: 'x', owner: 'o', sessionId: 's' })).code, 'PROVIDER_INVALID');
+  assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0); assert.deepEqual(lab.log(), []);
+  assert.deepEqual(existsSync(project.worktreeRoot) ? readdirSync(project.worktreeRoot) : [], []);
+});
+
+test('Codex writing outside its two S0 files never reaches the candidate and blocks the mission', { ...sandboxed, timeout: 120_000 }, async t => {
+  const reply = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Implement.' }], integration_notes: '' };
+  const files = { 'src/agent-history.js': 'export const agentHistory = () => [];\nexport const summarizeAgent = () => ({});\n', 'tests/agent-history.test.js': "import test from 'node:test';\ntest('ok', () => {});\n", 'src/helpers.js': 'export const x = 1;\n' };
+  const lab = missionLab(t, { plan: reply, audits: [{ verdict: 'PASS', findings: [] }], codex: { implementation: { files }, repair: { files: {} } } },
+    { implementers: ['codex'], assignments: [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'] }], maxRepairs: 1 });
+  const run = lab.start(); const final = await finished(run, 60_000);
+  assert.equal(final.status, 'BLOCKED'); assert.equal(run.result.mission_reason, 'SCOPE_VIOLATION');
+  assert.ok(!run.result.candidate.files.some(f => f.path === 'src/helpers.js'));
+  assert.ok(run.result.scope_violations.some(v => v.code === 'OUT_OF_SCOPE' && v.path === 'src/helpers.js'));
+  assert.equal(run.cliReceipts.filter(r => r.role === 'auditor').length, 0);
+});
+
 test('a REPAIR verdict is routed only to the owner of the file and re-audited on a new candidate', { ...sandboxed, timeout: 120_000 }, async t => {
   const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'subtracts', fix: 'add' }] }, { verdict: 'PASS', findings: [] }],
     codex: { implementation: { files: { 'src/sum.js': 'export const sum = (a, b) => a - b;\n' } }, repair: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } });
@@ -163,16 +532,24 @@ test('out-of-scope work never reaches the candidate and, if not removed, blocks 
   assert.equal(run.cliReceipts.filter(r => r.role === 'auditor').length, 0);
 });
 
-test('an Auditor BLOCK, an Antigravity ERROR and an overlapping Supervisor plan all end without VERIFIED', { ...sandboxed, timeout: 180_000 }, async t => {
+test('an Auditor BLOCK, an Antigravity ERROR and Supervisor replies with invalid assignment ids all end without VERIFIED or any implementer call', { ...sandboxed, timeout: 180_000 }, async t => {
   const blocked = missionLab(t, { plan: PLAN, audits: [{ verdict: 'BLOCK', findings: [] }], codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } });
   const one = blocked.start(); assert.equal((await finished(one, 60_000)).status, 'BLOCKED'); assert.equal(one.result.mission_reason, 'AUDIT_BLOCK');
   const erroring = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }], codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { status: 'ERROR', exit: 1 } } });
   const two = erroring.start(); assert.equal((await finished(two, 60_000)).status, 'FAILED'); assert.match(two.result.error, /antigravity implementation ERROR/);
   assert.ok(two.events.some(e => e.type === 'provider_failed' && e.agent === 'antigravity'));
-  const overlap = structuredClone(PLAN); overlap.assignments[1].write_scope = ['src/sum.js'];
-  const planning = missionLab(t, { plan: overlap, audits: [] });
-  const three = planning.start(); assert.equal((await finished(three, 60_000)).status, 'FAILED'); assert.equal(three.result.error, 'SUPERVISOR_PLAN_OVERLAP');
-  assert.deepEqual(three.cliReceipts.map(r => r.role), ['supervisor']);
+  for (const [mutate, expected] of [
+    [v => { v.assignments[0].assignment_id = 'codex-everything'; }, 'UNKNOWN_ID'],
+    [v => { v.assignments[1].assignment_id = 'codex-src'; }, 'DUPLICATE_ID'],
+    [v => { v.assignments.pop(); }, 'MISSING_ID'],
+  ]) {
+    const reply = structuredClone(PLAN); mutate(reply);
+    const lab = missionLab(t, { plan: reply, audits: [] });
+    const run = lab.start(); assert.equal((await finished(run, 60_000)).status, 'FAILED');
+    assert.deepEqual([run.result.error, run.result.error_detail.reason], ['SUPERVISOR_PLAN_ASSIGNMENT', expected]);
+    assert.deepEqual(run.cliReceipts.map(r => r.role), ['supervisor'], `${expected}: no implementer is invoked`);
+    assert.equal(run.events.find(e => e.type === 'mission_plan_rejected').reason, expected);
+  }
 });
 
 test('API: mission readiness is read-only and a mission cannot start without the operator code', { timeout: 60_000 }, async t => {
@@ -181,7 +558,7 @@ test('API: mission readiness is read-only and a mission cannot start without the
   const { request } = await import('node:http');
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-mission-api-')));
   const ORIGIN = 'http://orchestor.test:4317', HOST = 'orchestor.test:4317';
-  const api = createApi({ dataDir: dir, allowedOrigins: [ORIGIN], pairingCode: 'ABCD-EFGH', liveRunnerOptions: { evidenceDir: join(dir, 'evidence'), mission: { enabled: true, implementers: ['codex'], codexHome: join(dir, 'codex-home') } },
+  const api = createApi({ dataDir: dir, allowedOrigins: [ORIGIN], pairingCode: 'ABCD-EFGH', liveRunnerOptions: { evidenceDir: join(dir, 'evidence'), mission: { enabled: true, implementers: ['codex'], codexHome: join(dir, 'codex-home'), assignments: [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/a.js', 'tests/a.test.js'] }] } },
     providers: new ProviderRegistry({ dataDir: dir, pathEnv: '', discover: async () => ({ status: 'NOT_FOUND' }) }) });
   await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await api.shutdown(); rmSync(dir, { recursive: true, force: true }); });
@@ -196,6 +573,7 @@ test('API: mission readiness is read-only and a mission cannot start without the
   const boot = await call('GET', '/api/bootstrap'); const cookie = boot.headers['set-cookie'][0].split(';')[0];
   const readiness = await call('GET', '/api/mission/readiness', { headers: { cookie } });
   assert.equal(readiness.status, 200); assert.equal(readiness.json.enabled, true); assert.equal(readiness.json.codex_home_isolated, true); assert.equal(readiness.json.provider_invocations, 0);
+  assert.deepEqual(readiness.json.s0.assignments, [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/a.js', 'tests/a.test.js'] }]);
   const mutate = (path, body = {}) => call('POST', path, { body, headers: { cookie, origin: ORIGIN, 'x-orchestor-csrf': boot.json.csrf } });
   const project = (await mutate('/api/live-projects', { name: 'api' })).json.project;
   const opened = (await mutate('/api/sessions/open')).json; const sessionId = opened.session?.id ?? opened.id;
@@ -206,7 +584,7 @@ test('API: mission readiness is read-only and a mission cannot start without the
 });
 
 // ---- JSON_REPAIR (run 9c0af7c9): extraction shapes, Claude CLI wrapper and diagnostics. No providers involved.
-const CODEX_PLAN = { assignments: [{ agent: 'codex', write_scope: ['src/agent-history.js', 'tests/agent-history.test.js'], instructions: 'Entries { at, phase, state, summary }; counts {2,1,1} for invoked -> failed -> invoked -> completed.' }], integration_notes: 'Only one implementer (codex).' };
+const CODEX_PLAN = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Entries { at, phase, state, summary }; counts {2,1,1} for invoked -> failed -> invoked -> completed.' }], integration_notes: 'Only one implementer (codex).' };
 const reason = fn => { try { fn(); return 'ACCEPTED'; } catch (error) { return `${error.message}:${error.detail?.reason ?? ''}`; } };
 /** The `--output-format json` wrapper as Claude CLI 2.1.302 printed it in run 9c0af7c9 (key order kept, ids replaced). */
 const claudeWrapper = (result, extra = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, duration_ms: 20432, num_turns: 1, result, session_id: '[id]', total_cost_usd: 0, ttft_ms: 2927, uuid: '[id]', result_index: 0, ...extra });
@@ -222,7 +600,7 @@ test('extraction accepts pure JSON, one complete fenced block and a preamble end
   // The defect of run 9c0af7c9: a preamble restating the objective with braces made the old fallback start at the wrong '{'.
   assert.equal(shape('Each entry is { at, phase, state, summary } and summarizeAgent returns {2,1,1}-style counts. Plan:\n\n' + plan), 'preamble_json');
   assert.equal(shape('Empty input returns {} and [].\n' + plan), 'preamble_json');
-  assert.deepEqual(parseSupervisorPlan('Each entry is { at, phase, state, summary }. Plan:\n' + plan, { implementers: ['codex'] }).assignments[0].write_scope, ['src/agent-history.js', 'tests/agent-history.test.js']);
+  assert.deepEqual(parseSupervisorPlan('Each entry is { at, phase, state, summary }. Plan:\n' + plan, { assignments: CODEX_S0 }).assignments[0].write_scope, ['src/agent-history.js', 'tests/agent-history.test.js']);
 });
 
 test('extraction refuses incomplete, trailing, multiple, unclosed, ambiguous and non-object replies with a precise reason', () => {
@@ -239,13 +617,11 @@ test('extraction refuses incomplete, trailing, multiple, unclosed, ambiguous and
   assert.equal(reason(() => extractJsonObject('x'.repeat(200_001))), 'MISSION_JSON_INVALID:TOO_LARGE');
 });
 
-test('a correctly extracted plan still has to satisfy the full contract (keys, scopes, overlap, agents)', () => {
+test('a correctly extracted reply still has to satisfy the full S0 contract (keys, ids)', () => {
   const wrap = value => 'Plan:\n' + JSON.stringify(value);
-  const implementers = ['codex', 'antigravity'];
-  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, approved: true }), { implementers })), 'SUPERVISOR_PLAN_INVALID:UNEXPECTED_KEYS');
-  assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [PLAN.assignments[0], { ...PLAN.assignments[1], write_scope: ['src/sum.js'] }] }), { implementers })), /SUPERVISOR_PLAN_OVERLAP/);
-  assert.match(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [{ ...PLAN.assignments[0], write_scope: ['package.json'] }, PLAN.assignments[1]] }), { implementers })), /SUPERVISOR_PLAN_PATH/);
-  assert.match(reason(() => parseSupervisorPlan(wrap(CODEX_PLAN), { implementers })), /SUPERVISOR_PLAN_ASSIGNMENTS/);
+  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, approved: true }), { assignments: s0() })), 'SUPERVISOR_PLAN_INVALID:UNEXPECTED_KEYS');
+  assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [{ ...PLAN.assignments[0], write_scope: ['src/sum.js'] }, PLAN.assignments[1]] }), { assignments: s0() })), 'SUPERVISOR_PLAN_INVALID:UNEXPECTED_KEYS');
+  assert.equal(reason(() => parseSupervisorPlan(wrap(CODEX_PLAN), { assignments: s0() })), 'SUPERVISOR_PLAN_ASSIGNMENT:UNKNOWN_ID');
   assert.equal(reason(() => parseAuditVerdict('Verdict:\n{"verdict":"PASS","findings":[]}')), 'ACCEPTED');
   assert.equal(reason(() => parseAuditVerdict('{"verdict":"PASS","findings":[]}\nLooks good.')), 'MISSION_JSON_INVALID:TRAILING_TEXT');
 });
@@ -263,7 +639,7 @@ test('Claude CLI replies are read only from `result`: JSON wrapper, JSON array a
   assert.equal(claudeFinalText(ndjson).text.includes('decoy'), false, 'assistant message text is never used');
   // End to end at the parser level: the 9c0af7c9 shape (wrapper + preamble with braces) now yields a valid plan.
   const wrapped = claudeWrapper('Each entry is { at, phase, state, summary }.\n\n' + JSON.stringify(CODEX_PLAN));
-  assert.equal(parseSupervisorPlan(claudeFinalText(wrapped).text, { implementers: ['codex'] }).assignments[0].agent, 'codex');
+  assert.equal(parseSupervisorPlan(claudeFinalText(wrapped).text, { assignments: CODEX_S0 }).assignments[0].agent, 'codex');
 });
 
 test('diagnostics are sanitized and bounded, with separate hashes for the full content and the persisted fragment', () => {
@@ -279,55 +655,94 @@ test('diagnostics are sanitized and bounded, with separate hashes for the full c
   assert.equal(long.persisted_sha256, createHash('sha256').update('x'.repeat(20_000)).digest('hex'));
 });
 
-// ---- SUPERVISOR_CONTRACT_REPAIR (run 7d958fb2): exact keys with precise causes. No providers involved.
+// ---- SUPERVISOR_CONTRACT_REPAIR (runs 7d958fb2 and 3e29320a): S0 contract with precise causes. No providers involved.
 /** Real Supervisor reply of run 7d958fb2-0d8b-42e0-8b5e-165e56277015 (persisted, sanitized: 0 redactions, sha256 5bbeb5d81702d71e109c6cf280887bd7f170470a295bf18d474cd4c1e42f4ec1). */
 const RUN2_SUPERVISOR_REPLY = "{\"assignments\":[{\"agent\":\"codex\",\"write_scope\":[\"src/agent-history.js\",\"tests/agent-history.test.js\"],\"instructions\":\"Create two new files in this ESM project. package.json has \\\"type\\\":\\\"module\\\" and runs `node --test`, so use `export` and `import` syntax and add no dependencies.\\n\\n(1) src/agent-history.js must export two named functions: `agentHistory(events, agent)` and `summarizeAgent(events, agent)`.\\n\\nEvent contract: each event is a plain object `{ type, agent, at, phase?, state?, summary? }`. `at` is an ISO-8601 timestamp string. The only known ORCHESTOR run event types are \\\"run.started\\\", \\\"run.progress\\\", \\\"run.completed\\\" and \\\"run.failed\\\". Any other type is unknown and must be ignored.\\n\\nagentHistory: if `events` is not an array, return []. Otherwise keep only events where `event.agent === agent` and the type is known; skip null or non-object entries and events whose `at` does not parse with Date.parse. Sort the kept events by Date.parse(at), oldest first. The sort must be stable, so events with equal timestamps keep their input order, and the input array must not be mutated. Map each event to exactly `{ at, phase, state, summary }`:\\n- `at` is the original string.\\n- `phase` is `event.phase ?? null`.\\n- `state` is `event.state ?? a default for the type`: run.started\u2192\\\"running\\\", run.progress\u2192\\\"running\\\", run.completed\u2192\\\"completed\\\", run.failed\u2192\\\"failed\\\".\\n- `summary` is `event.summary ?? \\\"\\\"`.\\n\\nsummarizeAgent: build on agentHistory's filtering and ordering and return `{ invocations, completed, failed, last_state }`:\\n- `invocations` is the number of run.started events.\\n- `completed` is the number of run.completed events.\\n- `failed` is the number of run.failed events.\\n- `last_state` is the `state` of the last chronological entry, or null if there are none.\\nEmpty or non-array input returns `{ invocations: 0, completed: 0, failed: 0, last_state: null }`.\\n\\n(2) tests/agent-history.test.js must use `node:test` (`test`) and `node:assert/strict`, and import `{ agentHistory, summarizeAgent }` from '../src/agent-history.js'. Cover these cases:\\n- Ordering: out-of-order input comes back in chronological order; ties keep input order; the input array is not mutated.\\n- Filtering: other agents' events and unknown types such as \\\"chat.message\\\" are excluded; the output entries have exactly the keys at, phase, state and summary, with the defaults applied.\\n- Failures: a started\u2192failed sequence gives failed:1, completed:0 and last_state \\\"failed\\\"; a mixed sequence of several runs is counted correctly.\\n- Empty input: [] and undefined give [] and the zeroed summary; an agent with no matching events gives the same.\\n\\nRun `npm test` and make sure it passes. Do not touch any other files.\",\"write_scope_note\":\"single implementer owns both files\"}],\"integration_notes\":\"There is only one implementer (codex), and it owns both src/agent-history.js and tests/agent-history.test.js, so the two files cannot get out of step. The repository has no existing event schema, so the instructions define one: the known types are run.started, run.progress, run.completed and run.failed; `at` is ISO-8601; state defaults come from the event type. To verify, run `npm test` (node --test) from the repository root. It should find tests/agent-history.test.js and pass. Also check that agentHistory never mutates its input and that summarizeAgent.last_state equals the state of the last agentHistory entry.\"}";
-const cause = fn => { try { fn(); return null; } catch (error) { return { code: error.message, ...error.detail }; } };
+/** Real Supervisor reply of run 3e29320a-20b1-4454-95e5-436a22785885 (persisted, sanitized: 0 redactions, sha256 4587ac92798e190584c201c88a6fa939e5c43d475e71db12f76d19e70856a95e). */
+const RUN3_SUPERVISOR_REPLY = "{\"assignments\":[{\"agent\":\"codex\",\"write_scope\":[\"src/agent-history.js\",\"tests/agent-history.test.js\"],\"instructions\":\"Build a small ES module and its tests. package.json has \\\"type\\\": \\\"module\\\" and its test script is `node --test`. Do not change package.json or any other existing file. Do not add dependencies.\\n\\n1) Create src/agent-history.js with two named exports, agentHistory and summarizeAgent, plus a named constant export KNOWN_EVENT_TYPES.\\n\\nEvent shape: each event is a plain object { type, agent, at, phase?, summary? }. `at` is an ISO-8601 timestamp string or a number of epoch milliseconds. Known ORCHESTOR run event types are 'run.started', 'run.completed' and 'run.failed'. Map them to state like this: 'run.started' -> 'running', 'run.completed' -> 'completed', 'run.failed' -> 'failed'. Export this mapping as the frozen object KNOWN_EVENT_TYPES.\\n\\nagentHistory(events, agent):\\n- If events is null, undefined or not an array, return [].\\n- Keep only events that are non-null objects where event.agent === agent and event.type is a key of KNOWN_EVENT_TYPES. Ignore other agents and unknown types.\\n- Sort ascending by time, using Date.parse for strings and the number itself for numbers. The sort must be stable, so ties keep their input order. Events whose time cannot be parsed (NaN) go last, still in input order.\\n- Do not mutate the input array or the event objects.\\n- Map each kept event to a new object with exactly the keys { at, phase, state, summary }: at = the original event.at value; phase = event.phase ?? null; state = the mapped state; summary = event.summary ?? ''.\\n\\nsummarizeAgent(events, agent):\\n- Build on agentHistory(events, agent).\\n- Return { invocations, completed, failed, last_state }: invocations = the number of 'running' entries (run.started); completed = the number of 'completed' entries; failed = the number of 'failed' entries; last_state = the state of the chronologically last entry, or null if there are none.\\n- For empty or invalid input, return { invocations: 0, completed: 0, failed: 0, last_state: null }.\\n\\n2) Create tests/agent-history.test.js using `import { test } from 'node:test'`, `import assert from 'node:assert/strict'`, and `import { agentHistory, summarizeAgent } from '../src/agent-history.js'`. Cover these cases:\\n- ordering: out-of-order input comes back chronological. Include both ISO strings and epoch numbers, and a stable tie.\\n- filtering: events from other agents and unknown types (for example 'heartbeat') are excluded. The output entries have exactly the keys at, phase, state and summary, with the defaults phase null and summary ''.\\n- failures: a started -> failed -> started -> completed sequence gives invocations 2, completed 1, failed 1 and last_state 'completed'. A run that ends in failure gives last_state 'failed'.\\n- empty input: [], undefined and null give [] from agentHistory and the zero summary with last_state null from summarizeAgent. An agent with no matching events gives the same result.\\n- non-mutation: the input array order is unchanged after the call.\\n\\nRun `npm test` and make sure every test passes.\"},{\"agent\":\"codex\",\"write_scope\":[],\"instructions\":\"unused\"}],\"integration_notes\":\"Plan: one codex implementer owns both files, src/agent-history.js and tests/agent-history.test.js, because the mission is small and the tests depend directly on the module's exports. The repo is an ESM package (\\\"type\\\": \\\"module\\\") whose test script is `node --test`, which finds tests/*.test.js automatically. The repo defines no event format yet, so the plan sets one: events look like { type, agent, at, phase?, summary? }; the known types are run.started/run.completed/run.failed, which map to running/completed/failed; `at` can be an ISO string or epoch ms. 'Invocations' counts run.started events. last_state is the state of the chronologically last relevant event, or null. Integration check: run `npm test`; every test must pass and no existing file may change.\"}";
 
-test('the real plan of the second E2E is still rejected for its extra key, and passes unchanged without it', () => {
-  const real = cause(() => parseSupervisorPlan(RUN2_SUPERVISOR_REPLY, { implementers: ['codex'] }));
-  assert.deepEqual(real, { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].write_scope_note'], missing: [] });
-  const value = JSON.parse(RUN2_SUPERVISOR_REPLY); delete value.assignments[0].write_scope_note;
-  const plan = parseSupervisorPlan(JSON.stringify(value), { implementers: ['codex'] });
-  assert.deepEqual(plan.assignments.map(a => [a.agent, a.write_scope]), [['codex', ['src/agent-history.js', 'tests/agent-history.test.js']]]);
+test('the real Supervisor replies of runs 2 and 3 cannot choose agents or scopes under S0; their instructions alone build a valid plan', () => {
+  assert.deepEqual(cause(() => parseSupervisorPlan(RUN2_SUPERVISOR_REPLY, { assignments: CODEX_S0 })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].agent', 'assignments[0].write_scope', 'assignments[0].write_scope_note'], missing: ['assignments[0].assignment_id'] });
+  // Run 3 failed with SUPERVISOR_PLAN_ASSIGNMENTS COUNT (two codex assignments, the second empty); under S0 it is refused before any count.
+  assert.deepEqual(cause(() => parseSupervisorPlan(RUN3_SUPERVISOR_REPLY, { assignments: CODEX_S0 })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].agent', 'assignments[0].write_scope'], missing: ['assignments[0].assignment_id'] });
+  for (const real of [RUN2_SUPERVISOR_REPLY, RUN3_SUPERVISOR_REPLY]) {
+    const value = JSON.parse(real);
+    const reply = { assignments: [{ assignment_id: 'codex-implementation', instructions: value.assignments[0].instructions }], integration_notes: value.integration_notes };
+    const plan = parseSupervisorPlan(JSON.stringify(reply), { assignments: CODEX_S0 });
+    assert.deepEqual(plan.assignments.map(a => [a.id, a.agent, a.write_scope]), [['codex-implementation', 'codex', ['src/agent-history.js', 'tests/agent-history.test.js']]]);
+  }
 });
 
 test('unknown or missing keys are never ignored, at any level, and every cause names its property path', () => {
-  const plan = value => () => parseSupervisorPlan(JSON.stringify(value), { implementers: ['codex'] });
-  const one = { agent: 'codex', write_scope: ['src/a.js'], instructions: 'Do it.' };
+  const plan = value => () => parseSupervisorPlan(JSON.stringify(value), { assignments: CODEX_S0 });
+  const one = { assignment_id: 'codex-implementation', instructions: 'Do it.' };
   const cases = [
     [plan({ assignments: [one], integration_notes: 'n', version: 2 }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['version'], missing: [] }],
     [plan({ assignments: [one] }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'MISSING_KEYS', path: '$', keys: ['integration_notes'] }],
-    [plan({ assignments: [{ agent: 'codex', write_scope: ['src/a.js'] }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'MISSING_KEYS', path: 'assignments[0]', keys: ['assignments[0].instructions'] }],
+    [plan({ assignments: [{ assignment_id: 'codex-implementation' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'MISSING_KEYS', path: 'assignments[0]', keys: ['assignments[0].instructions'] }],
     [plan({ assignments: [{ ...one, owner: 'x' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: 'assignments[0]', keys: ['assignments[0].owner'], missing: [] }],
     [plan({ assignments: { 0: one }, integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'NOT_AN_ARRAY', path: 'assignments' }],
-    [plan({ assignments: [{ ...one, write_scope: 'src/a.js' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_SCOPE', reason: 'NOT_AN_ARRAY', path: 'assignments[0].write_scope' }],
     [plan({ assignments: [one], integration_notes: 'n'.repeat(4001) }), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'TOO_LONG', path: 'integration_notes', limit: 4000, length: 4001 }],
     [plan({ assignments: [{ ...one, instructions: 'i'.repeat(6001) }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INSTRUCTIONS', reason: 'TOO_LONG', path: 'assignments[0].instructions', limit: 6000, length: 6001 }],
-    [plan({ assignments: [{ ...one, write_scope: ['src/a.js', 'package.json'] }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_PATH', reason: 'INVALID_PATH', path: 'assignments[0].write_scope[1]', value: 'package.json' }],
-    [plan({ assignments: [{ ...one, agent: 'claude' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_AGENT', reason: 'INVALID_VALUE', path: 'assignments[0].agent', value: 'claude', allowed: ['codex'] }],
+    [plan({ assignments: [{ ...one, instructions: '  ' }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_INSTRUCTIONS', reason: 'EMPTY', path: 'assignments[0].instructions' }],
+    [plan({ assignments: [{ ...one, assignment_id: 7 }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'UNKNOWN_ID', path: 'assignments[0].assignment_id', value: 7, allowed: ['codex-implementation'] }],
+    [plan({ assignments: [one, one], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'DUPLICATE_ID', path: 'assignments[1].assignment_id', value: 'codex-implementation' }],
+    [plan({ assignments: [], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['codex-implementation'] }],
     [() => parseAuditVerdict('{"verdict":"PASS","findings":[],"summary":"ok"}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['summary'], missing: [] }],
     [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: 'findings[0]', keys: ['findings[0].severity'], missing: [] }],
     [() => parseAuditVerdict('{"verdict":"APPROVE","findings":[]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'verdict', value: 'APPROVE', allowed: ['PASS', 'REPAIR', 'BLOCK'] }],
     [() => parseAuditVerdict('{"verdict":"PASS","findings":{}}'), { code: 'AUDIT_JSON_INVALID', reason: 'NOT_AN_ARRAY', path: 'findings' }],
   ];
   for (const [fn, expected] of cases) assert.deepEqual(cause(fn), expected, JSON.stringify(expected));
-  // Exact plans and verdicts still pass; the PASS/REPAIR/BLOCK rules are unchanged.
   assert.equal(cause(plan({ assignments: [one], integration_notes: 'n' })), null);
   assert.equal(parseAuditVerdict('{"verdict":"BLOCK","findings":[]}').verdict, 'BLOCK');
   assert.match(cause(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/a.js","problem":"p","fix":"f"}]}')).code, /AUDIT_PASS_WITH_FINDINGS/);
 });
 
-test('prompts state the exact keys, forbid any other property, and carry examples the validator itself accepts', () => {
-  for (const implementers of [['codex'], ['codex', 'antigravity']]) {
-    const prompt = supervisorPrompt({ objective: 'x', implementers, files: [] });
-    for (const phrase of ['exactly the keys "assignments" (array) and "integration_notes"', 'exactly the keys "agent"', '"write_scope"', '"instructions"', 'no other property anywhere', 'inside "integration_notes"', 'Minimal valid example'])
-      assert.ok(prompt.includes(phrase), phrase);
-    const example = JSON.parse(prompt.split('Minimal valid example (shape only; use the files your plan needs): ')[1].split('\n')[0]);
-    assert.deepEqual(example, supervisorExample(implementers));
-    assert.equal(parseSupervisorPlan(JSON.stringify(example), { implementers }).assignments.length, implementers.length);
+test('provider-facing prompts name the exact S0 acceptance contract and Node command, forbid agents running tests or commands, and never instruct npm', () => {
+  const acceptance = 'npm test (node --test)';
+  const assignment = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() }).assignments[0];
+  const prompts = {
+    supervisor: supervisorPrompt({ objective: 'x', assignments: s0(), files: [], acceptance }),
+    implementer: implementerPrompt({ objective: 'x', assignment, worktree: '/tmp/w', acceptance }),
+    repair: repairPrompt({ objective: 'x', assignment, findings: [], testReport: { exit_code: 1, passed: 0, total: 1, output: 'x' }, acceptance }),
+  };
+  for (const [name, prompt] of Object.entries(prompts)) {
+    assert.ok(prompt.includes('Acceptance (S0 contract "npm test (node --test)", fixed): ORCHESTOR itself runs `node --test` on the integrated candidate, directly with the Node binary and never through npm, in its isolated test sandbox.'), name);
+    assert.ok(prompt.includes('Agents must not run tests, npm, package.json scripts or any other command'), name);
+    // Outside the quoted contract name, nothing tells an agent to use npm.
+    assert.equal(/npm test|npm run/.test(prompt.replaceAll('"npm test (node --test)"', '')), false, `${name} must not instruct npm`);
   }
-  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { implementers: ['codex', 'antigravity'] });
+  for (const value of ['npm test', 'node --test', 'npm run test', undefined])
+    assert.deepEqual(cause(() => acceptanceInstruction(value)), { code: 'MISSION_ACCEPTANCE_REQUIRED', value: value ?? null }, String(value));
+  assert.throws(() => supervisorPrompt({ objective: 'x', assignments: s0(), files: [] }), /MISSION_ACCEPTANCE_REQUIRED/);
+});
+
+test('E2E_MANIFEST_002 (inactive) names its isolated contract everywhere it instructs or accepts, and never npm test', () => {
+  const contract = 'node --test --experimental-test-isolation=none', MANIFEST = MANIFEST_002;
+  assert.equal(MANIFEST.project.test_command, contract);
+  assert.ok(MANIFEST.roles.auditor.input.includes(`${contract} result from the isolated runner`));
+  assert.ok(MANIFEST.roles.engine.includes(`${contract} run by ORCHESTOR in the deny-by-default test sandbox (never npm or package scripts)`));
+  assert.ok(MANIFEST.acceptance.some(line => line.startsWith(`${contract} run by ORCHESTOR in the isolated test sandbox on the immutable candidate`)));
+  // Only the note describing the superseded 001 contract may mention npm.
+  const { supersedes, ...instructive } = MANIFEST;
+  assert.equal(/npm test|npm run/.test(JSON.stringify(instructive)), false);
+  assert.match(supersedes, /E2E_MANIFEST_001/);
+  assert.equal(MANIFEST_001().project.test_command, 'npm test (node --test)', 'manifest 001 is kept unchanged');
+});
+
+test('the Supervisor prompt presents S0 as fixed facts, asks only for instructions per id, and carries an example the validator accepts', () => {
+  for (const assignments of [CODEX_S0, s0()]) {
+    const prompt = supervisorPrompt({ objective: 'x', assignments, files: [], acceptance: DEFAULT_TEST_CONTRACT.command });
+    for (const phrase of ['You cannot choose agents, split or add files, or change permissions', 'Pre-authorized assignments (fixed by ORCHESTOR)', 'exactly the keys "assignments"', 'exactly the keys "assignment_id"', 'no other property anywhere (no agent, write_scope, files', 'inside "integration_notes"', 'Minimal valid example'])
+      assert.ok(prompt.includes(phrase), phrase);
+    for (const entry of assignments) assert.ok(prompt.includes(JSON.stringify({ assignment_id: entry.id, agent: entry.agent, files: entry.write_scope })), entry.id);
+    assert.ok(!prompt.includes('Assign each implementer') && !prompt.includes('array of 1 to 12 explicit file paths'), 'no request to choose scopes');
+    const example = JSON.parse(prompt.split('Minimal valid example (shape only): ')[1].split('\n')[0]);
+    assert.deepEqual(example, supervisorExample(assignments));
+    assert.equal(parseSupervisorPlan(JSON.stringify(example), { assignments }).assignments.length, assignments.length);
+  }
+  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() });
   const audit = auditorPrompt({ objective: 'x', plan, candidate: { candidate_sha: 'b'.repeat(40), base_sha: 'a'.repeat(40), files: [], scope_ok: true, scope_violations: [], diff: '', diff_sha256: 'c'.repeat(64) }, tests: { exit_code: 0, passed: 1, total: 1 } });
   for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS requires an empty findings array']) assert.ok(audit.includes(phrase), phrase);
   for (const example of audit.split('Minimal valid examples (shape only): ')[1].split('\n')[0].split(' and ')) assert.ok(['PASS', 'REPAIR'].includes(parseAuditVerdict(example).verdict));
