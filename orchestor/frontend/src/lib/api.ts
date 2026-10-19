@@ -10,7 +10,18 @@ export type CliState =
 export type ProviderName = "claude" | "codex"
 /** single: one implementer + cross audit; mission: Claude Supervisor → Codex + Antigravity → Claude Auditor. */
 export type RunMode = "single" | "mission"
-export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; max_repairs: number; preflight: string; provider_invocations: 0 }
+/** The S0 of the active mission manifest, as fixed by ORCHESTOR (read-only for the UI). */
+export type MissionS0 = {
+  assignments: { id: string; agent: string; write_scope: string[] }[]
+  project_id: string | null
+  base_commit: string | null
+  manifest_sha256: string | null
+  objective: string | null
+  limits: { max_provider_invocations: number; max_repairs: number; timeout_per_invocation_ms: number }
+  test_command: string
+  test_script: string
+}
+export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; max_repairs: number; preflight: string; s0: MissionS0 | null; provider_invocations: 0 }
 export type Provider = {
   name: ProviderName
   label: string

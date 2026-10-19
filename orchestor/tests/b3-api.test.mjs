@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApi } from '../server/app.mjs';
+import { operatorCode } from '../server/security.mjs';
 import { WorkspaceStore, WORKSPACE_SCHEMA, ownerDigest } from '../server/workspace-store.mjs';
 import { ProviderRegistry, REGISTRY_SCHEMA } from '../server/engine-view.mjs';
 import { createPlan, inspect } from '../src/executor.mjs';
@@ -275,6 +276,15 @@ test('M0 API is session-private, CSRF-protected, SHA-bound, and invokes no real 
   const done = await a.mutate('POST', `/api/sessions/${sessionId}/m0/start`, { draft_id: draft.id, task_id: taskId }); assert.equal(done.json.execution.status, 'AWAITING_INTEGRATION_APPROVAL'); assert.equal(done.json.provider_invocations, 0);
   assert.equal((await a.mutate('POST', `/api/sessions/${sessionId}/m0/start`, { draft_id: draft.id, task_id: taskId })).status, 409);
   const events = await a.get(`/api/sessions/${sessionId}/m0/events?draft_id=${draft.id}&task_id=${taskId}`); assert.deepEqual(events.json.events.map(event => event.seq), [1, 2, 3, 4, 5, 6]); assert.ok(events.json.events.every(event => event.payload.simulation === 'SIMULATED'));
+});
+
+test('the operator code can be chosen at start-up, is normalized, validated and otherwise random', () => {
+  assert.deepEqual(operatorCode({ ORCHESTOR_OPERATOR_CODE: ' k7mq-2xpa ' }), { code: 'K7MQ-2XPA', chosen: true });
+  for (const value of ['K7MQ2XPA', 'K7MQ-2XP', 'K7MQ-2XPA-1', 'K7M!-2XPA', 'AAAA-AAAA', 'ABAB-ABAB'])
+    assert.throws(() => operatorCode({ ORCHESTOR_OPERATOR_CODE: value }), /ORCHESTOR_OPERATOR_CODE_INVALID/, value);
+  const random = operatorCode({});
+  assert.equal(random.chosen, false); assert.match(random.code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.notEqual(operatorCode({}).code, random.code);
 });
 
 test('pairing attempts are rate limited per client and globally', async t => {

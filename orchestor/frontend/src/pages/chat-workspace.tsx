@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useParams } from "react-router"
 import { BrandLockup } from "@/components/landing/site-nav"
 import { ChatPanel } from "@/components/workspace/panels"
+import { MissionS0Panel } from "@/components/workspace/mission-s0-panel"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
 import { M0ObservabilityDashboard } from "@/components/m0-observability"
@@ -117,7 +118,17 @@ export default function ChatWorkspacePage() {
     api.missionReadiness().then(setReadiness, () => setReadiness(null))
   }, [])
 
-  const send = async (text: string) => {
+  const send = (text: string) => launch(text, projectId)
+
+  /** Starts the S0 mission exactly as fixed by the server manifest: its objective on its project. */
+  const startMission = async () => {
+    const s0 = readiness?.s0
+    if (!s0?.objective || !s0.project_id) return false
+    handleSelectProject(s0.project_id)
+    return launch(s0.objective, s0.project_id)
+  }
+
+  const launch = async (text: string, targetProject: string) => {
     if (/^(ayuda|help|\?|estado|status|plan|tareas|tasks|proveedores|providers|agentes|aislamiento|isolation|siguiente|next)$/i.test(text.trim())) {
       try {
         const result = await api.send(sessionId, text)
@@ -128,7 +139,7 @@ export default function ChatWorkspacePage() {
         return false
       }
     }
-    if (!projectId) {
+    if (!targetProject) {
       setError(new ApiFailure("http", "PROJECT_REQUIRED", "Selecciona o crea un proyecto desechable antes de ejecutar."))
       return false
     }
@@ -138,7 +149,8 @@ export default function ChatWorkspacePage() {
     setError(null)
 
     try {
-      const { run_id } = await api.startRun(sessionId, text, provider, projectId, mode)
+      const { run_id } = await api.startRun(sessionId, text, provider, targetProject, mode)
+      setPendingMission(false)
       try { sessionStorage.setItem(`orchestor_active_run_${sessionId}`, run_id) } catch {}
 
       // Optimistically add user message immediately to chat history
@@ -160,7 +172,8 @@ export default function ChatWorkspacePage() {
       // A mission starts real providers: the server requires the operator code first.
       if (fail.code === "PAIRING_REQUIRED") {
         setPairingNeeded(true)
-        setError(new ApiFailure("http", "PAIRING_REQUIRED", "Una misión invoca proveedores reales: introduce el código de operador de la terminal y vuelve a enviar."))
+        setPendingMission(mode === "mission")
+        setError(new ApiFailure("http", "PAIRING_REQUIRED", "Una misión invoca proveedores reales: introduce el código de operador; la misión se iniciará al emparejar."))
       } else setError(fail)
       await load()
       return false
@@ -171,6 +184,7 @@ export default function ChatWorkspacePage() {
 
   const [pairingCode, setPairingCode] = useState("")
   const [pairingNeeded, setPairingNeeded] = useState(false)
+  const [pendingMission, setPendingMission] = useState(false)
 
   const cancel = async () => {
     if (!activeRun) return
@@ -181,7 +195,7 @@ export default function ChatWorkspacePage() {
       const fail = asFailure(value)
       if (fail.code === "PAIRING_REQUIRED" || fail.code === "OPERATOR_REQUIRED") {
         setPairingNeeded(true)
-        setError(new ApiFailure("http", "PAIRING_REQUIRED", "Para cancelar la ejecución se requiere el código de operador de la terminal."))
+        setError(new ApiFailure("http", "PAIRING_REQUIRED", "Para cancelar la ejecución se requiere el código de operador."))
       } else {
         setError(fail)
       }
@@ -194,8 +208,11 @@ export default function ChatWorkspacePage() {
     try {
       await api.pair(pairingCode.trim().toUpperCase())
       setPairingNeeded(false)
-      if (activeRun) await api.cancelRun(activeRun)
+      setPairingCode("")
       setError(null)
+      if (activeRun) await api.cancelRun(activeRun)
+      // The mission that asked for the code starts once, now that this browser is paired.
+      else if (pendingMission) await startMission()
     } catch (value) {
       setError(asFailure(value))
     }
@@ -266,10 +283,11 @@ export default function ChatWorkspacePage() {
             {readiness ? `Misión ${readiness.enabled ? "habilitada" : "deshabilitada por el operador"} · implementadores ${readiness.implementers.join(", ") || "—"} · CODEX_HOME aislado ${readiness.codex_home_isolated ? "sí" : "no"} · llavero AGY ${readiness.agy_keychain_cli ? "autorizado" : "no autorizado"} · preflight ${readiness.preflight}` : "Estado de misión no disponible."}
           </p>
         </section>
+        {mode === "mission" && readiness ? <MissionS0Panel readiness={readiness} busy={busy} onStart={() => void startMission()} /> : null}
         {pairingNeeded ? (
           <form onSubmit={handlePairAndCancel} className="mb-4 rounded border border-alert/30 bg-paper p-3 text-xs space-y-2">
             <p className="font-semibold text-alert">{activeRun ? "Autorización de operador requerida para cancelar" : "Autorización de operador requerida para iniciar una misión"}</p>
-            <p className="text-ink-soft">Introduce el código de operador de 8 caracteres que muestra la terminal del servidor (por ejemplo: ABCD-EFGH):</p>
+            <p className="text-ink-soft">Introduce el código de operador (formato ABCD-EFGH): el que fijaste al arrancar el servidor con ORCHESTOR_OPERATOR_CODE o, si no lo fijaste, el que muestra su terminal.</p>
             <div className="flex gap-2">
               <label htmlFor="cancel-pairing-code" className="sr-only">Código de operador</label>
               <input
@@ -281,7 +299,7 @@ export default function ChatWorkspacePage() {
                 maxLength={9}
               />
               <Button type="submit" size="sm" variant="outline" disabled={!pairingCode.trim()}>
-                {activeRun ? "Emparejar y cancelar" : "Emparejar"}
+                {activeRun ? "Emparejar y cancelar" : pendingMission ? "Emparejar e iniciar misión" : "Emparejar"}
               </Button>
             </div>
           </form>

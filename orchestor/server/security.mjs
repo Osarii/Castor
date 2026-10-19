@@ -84,6 +84,19 @@ export function readJson(req, { limit = MAX_BODY_BYTES, timeoutMs = 5_000 } = {}
   });
 }
 
+/**
+ * Operator code of one API process. The operator may choose it at start-up (ORCHESTOR_OPERATOR_CODE, format
+ * XXXX-XXXX, at least 4 distinct characters) so it never has to be read back from a terminal or log, and the
+ * server then never prints it; otherwise a random code is generated and shown in the server terminal.
+ */
+export function operatorCode(env = process.env) {
+  const chosen = env.ORCHESTOR_OPERATOR_CODE;
+  if (chosen === undefined || chosen === '') return { code: newPairingCode(), chosen: false };
+  const code = String(chosen).trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || new Set(code.replace('-', '')).size < 4) throw new Error('ORCHESTOR_OPERATOR_CODE_INVALID');
+  return { code, chosen: true };
+}
+
 export function newPairingCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = randomBytes(8); let code = '';

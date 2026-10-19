@@ -718,6 +718,25 @@ test('provider-facing prompts name the exact S0 acceptance contract and Node com
   assert.throws(() => supervisorPrompt({ objective: 'x', assignments: s0(), files: [] }), /MISSION_ACCEPTANCE_REQUIRED/);
 });
 
+test('E2E_MANIFEST_003 fixes Codex and Antigravity to disjoint files on the integration base; the Supervisor cannot widen it', () => {
+  const manifest = JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8'));
+  const s0 = s0FromManifest(manifest, { implementers: ['codex', 'antigravity'] });
+  assert.deepEqual(s0.assignments, [
+    { id: 'codex-timeline', agent: 'codex', write_scope: ['src/run-timeline.js', 'tests/run-timeline.test.js'] },
+    { id: 'antigravity-report', agent: 'antigravity', write_scope: ['src/run-report.js', 'tests/run-report.test.js'] },
+  ]);
+  assert.equal(s0.base_commit, '09b8df4ee08dcca81b1eafd9e34093bb1ee184e4');
+  assert.deepEqual(s0.limits, { max_provider_invocations: invocationBudget(2, 2), max_repairs: 2, timeout_per_invocation_ms: 900_000 });
+  assert.deepEqual(s0.test, DEFAULT_TEST_CONTRACT);
+  assert.equal(s0.assignments.some(entry => entry.write_scope.includes('src/agent-history.js')), false, 'the verified module stays read-only');
+  for (const implementers of [['codex'], ['antigravity']])
+    assert.equal(cause(() => s0FromManifest(manifest, { implementers })).reason, 'IMPLEMENTERS_MISMATCH', implementers.join());
+  const instructions = s0.assignments.map(entry => ({ assignment_id: entry.id, instructions: 'x' }));
+  assert.equal(parseSupervisorPlan(JSON.stringify({ assignments: instructions, integration_notes: '' }), { assignments: s0.assignments }).assignments.length, 2);
+  assert.match(cause(() => parseSupervisorPlan(JSON.stringify({ assignments: [...instructions, { assignment_id: 'claude-extra', instructions: 'x' }], integration_notes: "" }), { assignments: s0.assignments })).reason, /UNKNOWN_ID|COUNT/);
+  assert.match(cause(() => parseSupervisorPlan(JSON.stringify({ assignments: instructions.slice(0, 1), integration_notes: "" }), { assignments: s0.assignments })).reason, /MISSING_ID|COUNT/);
+});
+
 test('E2E_MANIFEST_002 (inactive) names its isolated contract everywhere it instructs or accepts, and never npm test', () => {
   const contract = 'node --test --experimental-test-isolation=none', MANIFEST = MANIFEST_002;
   assert.equal(MANIFEST.project.test_command, contract);
