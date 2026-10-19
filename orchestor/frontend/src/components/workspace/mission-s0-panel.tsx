@@ -1,6 +1,16 @@
 import { Button } from "@/components/ui/button"
 import type { MissionReadiness } from "@/lib/api"
 
+/** Shown whenever this local API process runs without the operator pairing code. */
+export function OperatorAuthNotice({ readiness }: { readiness: MissionReadiness | null }) {
+  if (readiness?.operator_auth !== "DISABLED_LOCAL") return null
+  return (
+    <p role="alert" className="mb-0 mt-2 rounded border border-alert/40 bg-paper p-2 text-xs font-semibold text-alert" data-testid="operator-auth-disabled">
+      Código de operador DESACTIVADO en este servidor local (ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1, solo loopback). Cualquier pestaña de este equipo puede iniciar o cancelar misiones sin código. La autenticación de Claude, Codex y Antigravity y los límites de la misión no cambian.
+    </p>
+  )
+}
+
 /**
  * The S0 fixed by ORCHESTOR for the next mission (manifest: objective, project, agents and files, limits,
  * acceptance). The operator starts exactly that mission; nothing here lets the UI change it.

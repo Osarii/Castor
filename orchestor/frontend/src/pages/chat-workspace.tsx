@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useParams } from "react-router"
 import { BrandLockup } from "@/components/landing/site-nav"
 import { ChatPanel } from "@/components/workspace/panels"
-import { MissionS0Panel } from "@/components/workspace/mission-s0-panel"
+import { MissionS0Panel, OperatorAuthNotice } from "@/components/workspace/mission-s0-panel"
 import { RunInsightsPanel } from "@/components/workspace/run-insights-panel"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
@@ -283,6 +283,7 @@ export default function ChatWorkspacePage() {
           <p className="mb-0 mt-2 text-xs text-ink-soft" data-testid="mission-readiness">
             {readiness ? `Misión ${readiness.enabled ? "habilitada" : "deshabilitada por el operador"} · implementadores ${readiness.implementers.join(", ") || "—"} · CODEX_HOME aislado ${readiness.codex_home_isolated ? "sí" : "no"} · llavero AGY ${readiness.agy_keychain_cli ? "autorizado" : "no autorizado"} · preflight ${readiness.preflight}` : "Estado de misión no disponible."}
           </p>
+          <OperatorAuthNotice readiness={readiness} />
         </section>
         {mode === "mission" && readiness ? <MissionS0Panel readiness={readiness} busy={busy} onStart={() => void startMission()} /> : null}
         {pairingNeeded ? (

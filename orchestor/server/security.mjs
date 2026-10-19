@@ -20,10 +20,30 @@ export function cookies(req) {
   return out;
 }
 
+/**
+ * Local test opt-in: ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 on the command line of one API process skips the operator
+ * pairing code for that process only. It is refused unless the server binds to loopback (127.0.0.1 or ::1); any
+ * value other than "1" is refused. Host, Origin, client-cookie, CSRF and provider authentication are unaffected.
+ */
+export const LOCAL_OPERATOR_BYPASS_ENV = 'ORCHESTOR_LOCAL_NO_OPERATOR_CODE';
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1']);
+export const isLoopbackAddress = address => LOOPBACK_ADDRESSES.has(address);
+export function localOperatorBypass(env = process.env, bindAddress) {
+  const value = env[LOCAL_OPERATOR_BYPASS_ENV];
+  if (value === undefined || value === '') return false;
+  if (value !== '1') throw new Error('ORCHESTOR_LOCAL_NO_OPERATOR_CODE_INVALID');
+  if (!isLoopbackAddress(bindAddress)) throw new Error('ORCHESTOR_LOCAL_NO_OPERATOR_CODE_REQUIRES_LOOPBACK');
+  return true;
+}
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
 export class Guard {
-  constructor({ allowedOrigins, pairingCode, secret = randomBytes(32) }) {
+  constructor({ allowedOrigins, pairingCode, secret = randomBytes(32), operatorBypass = false }) {
     this.allowedOrigins = new Set(allowedOrigins);
     this.allowedHosts = new Set(allowedOrigins.map(origin => new URL(origin).host));
+    // Without the operator code, only loopback browsers may reach the API at all.
+    if (operatorBypass === true && allowedOrigins.some(origin => !LOOPBACK_HOSTNAMES.has(new URL(origin).hostname))) throw new Error('ORCHESTOR_LOCAL_NO_OPERATOR_CODE_REQUIRES_LOOPBACK');
+    this.operatorBypass = operatorBypass === true;
     this.secret = secret; this.pairingCode = pairingCode;
     this.paired = new Set(); this.attempts = new Map(); this.failures = [];
   }
@@ -42,7 +62,7 @@ export class Guard {
   bootstrap(req, res) {
     let cid = this.client(req);
     if (!cid) { cid = randomBytes(32).toString('base64url'); res.setHeader('Set-Cookie', `${COOKIE}=${cid}; Path=/api; HttpOnly; SameSite=Strict`); }
-    return { cid, csrf: this.csrfFor(cid), paired: this.paired.has(cid) };
+    return { cid, csrf: this.csrfFor(cid), paired: this.operatorBypass || this.paired.has(cid) };
   }
   requireClient(req) { const cid = this.client(req); if (!cid) throw new ApiError(401, 'CLIENT_REQUIRED', 'Recarga la página para iniciar el cliente local.'); return cid; }
   requireMutation(req) {
@@ -53,7 +73,8 @@ export class Guard {
     if (!/^application\/json(;|$)/i.test(req.headers['content-type'] ?? '')) throw new ApiError(415, 'JSON_REQUIRED', 'Se requiere application/json.');
     return cid;
   }
-  requireOperator(cid) { if (!this.paired.has(cid)) throw new ApiError(403, 'PAIRING_REQUIRED', 'Esta acción exige el código de operador que muestra la terminal del servidor.'); }
+  get operatorAuth() { return this.operatorBypass ? 'DISABLED_LOCAL' : 'PAIRING_CODE'; }
+  requireOperator(cid) { if (this.operatorBypass) return; if (!this.paired.has(cid)) throw new ApiError(403, 'PAIRING_REQUIRED', 'Esta acción exige el código de operador que muestra la terminal del servidor.'); }
   pair(cid, code) {
     // Per-client limit, plus a global cap because new client cookies are cheap to mint.
     const now = Date.now(); const window = (this.attempts.get(cid) ?? []).filter(t => now - t < 60_000);

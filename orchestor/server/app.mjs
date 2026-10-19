@@ -47,13 +47,13 @@ export function missionOptionsFromEnv(env = process.env) {
 
 const only = (body, keys) => { for (const key of Object.keys(body)) if (!keys.includes(key)) throw new ApiError(400, 'FIELD_UNEXPECTED', `Campo no admitido: ${key}.`); };
 
-export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = null, providers, guard, liveRunnerOptions } = {}) {
+export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass = false, staticDir = null, providers, guard, liveRunnerOptions } = {}) {
   const data = resolve(dataDir);
   const store = new WorkspaceStore(data);
   const drafts = new DraftStore(data, store.db.constructor);
   const supervised = new SupervisedStore(data, store.db.constructor);
   const liveRunner = new LiveRunner(data, liveRunnerOptions ?? { mission: missionOptionsFromEnv() });
-  const security = guard ?? new Guard({ allowedOrigins, pairingCode });
+  const security = guard ?? new Guard({ allowedOrigins, pairingCode, operatorBypass });
   const registry = providers ?? new ProviderRegistry({ dataDir: realpathSync(data) });
   const dist = staticDir && existsSync(staticDir) ? realpathSync(staticDir) : null;
 
@@ -101,7 +101,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
   async function api(req, res, url) {
     const path = url.pathname; const method = req.method;
     if (method === 'GET' && path === '/api/health') return send(res, 200, { status: 'OK', engine_checkpoint: ENGINE_CHECKPOINT, provider_invocations: liveRunner.providerInvocations });
-    if (method === 'GET' && path === '/api/bootstrap') { const { csrf, paired } = security.bootstrap(req, res); return send(res, 200, { csrf, paired, operator_actions: ['approve-plan', 'next', 'verify'] }); }
+    if (method === 'GET' && path === '/api/bootstrap') { const { csrf, paired } = security.bootstrap(req, res); return send(res, 200, { csrf, paired, operator_auth: security.operatorAuth, operator_actions: ['approve-plan', 'next', 'verify'] }); }
 
     if (method === 'GET') {
       let m;
@@ -130,7 +130,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, staticDir = nu
         const cfg = liveRunner.mission; let preflight = null;
         let s0 = null; try { liveRunner.missionPreflight(); preflight = 'READY'; } catch (error) { preflight = error.message; }
         try { const value = liveRunner.missionS0(); s0 = { assignments: value.assignments, project_id: value.project_id, base_commit: value.base_commit, manifest_sha256: value.manifest_sha256, objective: value.objective, limits: value.limits, test_command: value.test.command, test_script: value.test.script }; } catch {}
-        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, max_repairs: cfg.maxRepairs, preflight, s0, provider_invocations: 0 });
+        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, operator_auth: security.operatorAuth, max_repairs: cfg.maxRepairs, preflight, s0, provider_invocations: 0 });
       }
       if ((m = /^\/api\/sessions\/([^/]+)$/.exec(path))) { const detail = store.detail(m[1], owner); if (!detail) throw new ApiError(404, 'SESSION_NOT_FOUND', 'La sesión no existe.'); return send(res, 200, { ...detail, project: sessionProject(detail.session) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { drafts: drafts.list(m[1], owner) }); }

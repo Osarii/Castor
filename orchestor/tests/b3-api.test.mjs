@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApi } from '../server/app.mjs';
-import { operatorCode } from '../server/security.mjs';
+import { Guard, localOperatorBypass, operatorCode } from '../server/security.mjs';
 import { WorkspaceStore, WORKSPACE_SCHEMA, ownerDigest } from '../server/workspace-store.mjs';
 import { ProviderRegistry, REGISTRY_SCHEMA } from '../server/engine-view.mjs';
 import { createPlan, inspect } from '../src/executor.mjs';
@@ -285,6 +285,59 @@ test('the operator code can be chosen at start-up, is normalized, validated and 
   const random = operatorCode({});
   assert.equal(random.chosen, false); assert.match(random.code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   assert.notEqual(operatorCode({}).code, random.code);
+});
+
+/** A loopback API (as bin/orchestor-api.mjs binds it) with or without the local operator-code opt-in. */
+async function startLoopback(t, { operatorBypass }) {
+  const data = tempDir(t, 'orchestor-b3-local-');
+  const api = createApi({ dataDir: data, allowedOrigins: ['http://127.0.0.1:4327'], pairingCode: CODE, operatorBypass, providers: new ProviderRegistry({ dataDir: data, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
+  await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => (api.server.listening ? api.server.close(() => resolve()) : resolve())));
+  const port = api.server.address().port;
+  const call = (method, path, headers = {}, body) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = request({ host: '127.0.0.1', port, method, path, agent: false, headers: { host: '127.0.0.1:4327', ...(payload ? { 'content-type': 'application/json' } : {}), ...headers } }, res => { let text = ''; res.on('data', chunk => (text += chunk)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, json: JSON.parse(text || 'null') })); });
+    req.on('error', reject); if (payload) req.write(payload); req.end();
+  });
+  const boot = await call('GET', '/api/bootstrap'); const cookie = boot.headers['set-cookie'][0].split(';')[0];
+  const mutate = (path, body = {}, headers = {}) => call('POST', path, { cookie, origin: 'http://127.0.0.1:4327', 'x-orchestor-csrf': boot.json.csrf, ...headers }, body);
+  const session = (await mutate('/api/sessions/open')).json.session.id;
+  // A mission request without a project: past the operator gate it stops at PROJECT_REQUIRED, before any runner or provider.
+  const startMission = headers => mutate(`/api/sessions/${session}/runs`, { text: 'Add a sum function with tests.', mode: 'mission' }, headers);
+  return { boot: boot.json, startMission, readiness: async () => (await call('GET', '/api/mission/readiness', { cookie })).json };
+}
+
+test('default mode still requires the operator code to start a mission', async t => {
+  const api = await startLoopback(t, { operatorBypass: false });
+  assert.deepEqual([api.boot.paired, api.boot.operator_auth], [false, 'PAIRING_CODE']);
+  assert.equal((await api.readiness()).operator_auth, 'PAIRING_CODE');
+  const refused = await api.startMission();
+  assert.deepEqual([refused.status, refused.json.error.code], [403, 'PAIRING_REQUIRED']);
+});
+
+test('opt-in local mode skips only the pairing step: CSRF and Origin still apply, and no mission starts without a project', async t => {
+  const api = await startLoopback(t, { operatorBypass: true });
+  assert.deepEqual([api.boot.paired, api.boot.operator_auth], [true, 'DISABLED_LOCAL']);
+  assert.equal((await api.readiness()).operator_auth, 'DISABLED_LOCAL');
+  const passed = await api.startMission();
+  assert.deepEqual([passed.status, passed.json.error.code], [400, 'PROJECT_REQUIRED'], 'past the operator gate without pairing');
+  assert.equal((await api.startMission({ 'x-orchestor-csrf': 'forged' })).json.error.code, 'CSRF_REJECTED');
+  assert.equal((await api.startMission({ origin: 'http://evil.example' })).json.error.code, 'ORIGIN_REJECTED');
+});
+
+test('the local opt-in is explicit, exact and refused for any non-loopback bind address or origin', () => {
+  const on = { ORCHESTOR_LOCAL_NO_OPERATOR_CODE: '1' };
+  assert.equal(localOperatorBypass({}, '127.0.0.1'), false, 'off by default');
+  assert.equal(localOperatorBypass({ ORCHESTOR_LOCAL_NO_OPERATOR_CODE: '' }, '0.0.0.0'), false);
+  assert.equal(localOperatorBypass(on, '127.0.0.1'), true); assert.equal(localOperatorBypass(on, '::1'), true);
+  for (const address of ['0.0.0.0', '::', '192.168.1.10', '10.0.0.5', 'localhost', undefined])
+    assert.throws(() => localOperatorBypass(on, address), /ORCHESTOR_LOCAL_NO_OPERATOR_CODE_REQUIRES_LOOPBACK/, String(address));
+  for (const value of ['true', 'yes', '0', ' 1'])
+    assert.throws(() => localOperatorBypass({ ORCHESTOR_LOCAL_NO_OPERATOR_CODE: value }, '127.0.0.1'), /ORCHESTOR_LOCAL_NO_OPERATOR_CODE_INVALID/, value);
+  assert.throws(() => new Guard({ allowedOrigins: ['http://127.0.0.1:4327', 'http://192.168.1.10:4327'], pairingCode: CODE, operatorBypass: true }), /REQUIRES_LOOPBACK/);
+  assert.throws(() => new Guard({ allowedOrigins: [ORIGIN], pairingCode: CODE, operatorBypass: true }), /REQUIRES_LOOPBACK/);
+  assert.equal(new Guard({ allowedOrigins: ['http://127.0.0.1:4327', 'http://localhost:4327', 'http://[::1]:4327'], pairingCode: CODE, operatorBypass: true }).operatorAuth, 'DISABLED_LOCAL');
+  assert.equal(new Guard({ allowedOrigins: [ORIGIN], pairingCode: CODE }).operatorAuth, 'PAIRING_CODE');
 });
 
 test('pairing attempts are rate limited per client and globally', async t => {

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MissionS0Panel } from "./mission-s0-panel"
+import { MissionS0Panel, OperatorAuthNotice } from "./mission-s0-panel"
 import type { MissionReadiness } from "@/lib/api"
 
 const readiness = (overrides: Partial<MissionReadiness> = {}): MissionReadiness => ({
@@ -36,5 +36,17 @@ describe("MissionS0Panel", () => {
     rerender(<MissionS0Panel readiness={readiness({ s0: null })} busy={false} onStart={() => {}} />)
     expect(screen.queryByRole("button", { name: "Iniciar misión S0" })).toBeNull()
     expect(screen.getByTestId("mission-s0")).toHaveTextContent("Sin S0")
+  })
+})
+
+describe("OperatorAuthNotice", () => {
+  test("states clearly that the operator code is disabled only in local bypass mode", () => {
+    const { rerender } = render(<OperatorAuthNotice readiness={readiness({ operator_auth: "DISABLED_LOCAL" })} />)
+    expect(screen.getByRole("alert")).toHaveTextContent("Código de operador DESACTIVADO en este servidor local (ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1, solo loopback)")
+    expect(screen.getByRole("alert")).toHaveTextContent("La autenticación de Claude, Codex y Antigravity y los límites de la misión no cambian.")
+    for (const value of [readiness({ operator_auth: "PAIRING_CODE" }), readiness(), null]) {
+      rerender(<OperatorAuthNotice readiness={value} />)
+      expect(screen.queryByTestId("operator-auth-disabled")).toBeNull()
+    }
   })
 })

@@ -35,6 +35,11 @@ Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + An
    Codex uses only the isolated, already authenticated `CODEX_HOME` above.
 5. **Mission Control.** Open `http://127.0.0.1:4327/workspace` and open the chat. Set *Modo de ejecución* to *Misión*. Check the *Misión S0* panel (objective, project, agent → files, limits, preflight `READY`), then press **Iniciar misión S0**. When asked, type your operator code: the mission starts once pairing succeeds. The live Mission Control panel shows the real runtime events, receipts and result.
 
+**Local tests without the operator code (opt-in).** Prefix the start command with `ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1` (for example `ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 ORCHESTOR_API_PORT=4327 … node bin/orchestor-api.mjs`, without `ORCHESTOR_OPERATOR_CODE`).
+- It applies only to that process, and only on loopback. Any other value, or a non-loopback bind address or origin, stops the server at startup.
+- It removes only the operator code step (pairing) for mission start, cancel and engine approvals. Host and Origin checks, the browser cookie, CSRF, provider authentication, S0, limits and acceptance are unchanged.
+- The banner and Mission Control show "Código de operador DESACTIVADO". Never use it for a shared or deployed server.
+
 **Antigravity keychain access.** Antigravity authenticates only through its existing keychain session. `ORCHESTOR_AGY_KEYCHAIN_CLI=1` lets it read that session from inside its sandbox, which also lets processes in agy's tree query other keychain items that trust `/usr/bin/security`.
 - Add it to the start command above (never export it) only for a specifically authorized Antigravity run.
 - Restart the API without it afterwards.

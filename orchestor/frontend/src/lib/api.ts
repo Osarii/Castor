@@ -21,7 +21,8 @@ export type MissionS0 = {
   test_command: string
   test_script: string
 }
-export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; max_repairs: number; preflight: string; s0: MissionS0 | null; provider_invocations: 0 }
+/** operator_auth: DISABLED_LOCAL only when this API process runs with ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 on loopback. */
+export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; operator_auth?: "PAIRING_CODE" | "DISABLED_LOCAL"; max_repairs: number; preflight: string; s0: MissionS0 | null; provider_invocations: 0 }
 export type Provider = {
   name: ProviderName
   label: string
