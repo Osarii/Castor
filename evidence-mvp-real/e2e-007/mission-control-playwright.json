@@ -1,0 +1,61 @@
+{
+  "started_at": "2026-10-19T03:23:05.877Z",
+  "steps": [
+    {
+      "at": "2026-10-19T03:23:12.525Z",
+      "name": "chat_open",
+      "session_id": "0c71575f-c416-4f20-9cd1-ee04141efad9"
+    },
+    {
+      "at": "2026-10-19T03:23:12.600Z",
+      "name": "mission_mode",
+      "readiness": "Misión habilitada · implementadores codex, antigravity · CODEX_HOME aislado sí · llavero AGY autorizado · preflight READY"
+    },
+    {
+      "at": "2026-10-19T03:23:12.983Z",
+      "name": "WAITING_FOR_OPERATOR_CODE",
+      "note": "type your code in the Chromium window and press \"Emparejar e iniciar misión\""
+    },
+    {
+      "at": "2026-10-19T03:23:31.740Z",
+      "name": "mission_started",
+      "run_id": "c3f99e01-f18a-4b50-8329-1a6c9406ca93",
+      "responses": [
+        {
+          "status": 403,
+          "code": "PAIRING_REQUIRED",
+          "run_id": null
+        },
+        {
+          "status": 202,
+          "code": null,
+          "run_id": "c3f99e01-f18a-4b50-8329-1a6c9406ca93"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-19T03:23:35.348Z",
+      "name": "mission_finished",
+      "provenance": "Ejecución real · eventos del runtime (RUNTIME) · invocaciones 0 · FAILED"
+    }
+  ],
+  "run_id": "c3f99e01-f18a-4b50-8329-1a6c9406ca93",
+  "start_responses": [
+    {
+      "status": 403,
+      "code": "PAIRING_REQUIRED",
+      "run_id": null
+    },
+    {
+      "status": 202,
+      "code": null,
+      "run_id": "c3f99e01-f18a-4b50-8329-1a6c9406ca93"
+    }
+  ],
+  "page_errors": [],
+  "session_id": "0c71575f-c416-4f20-9cd1-ee04141efad9",
+  "final_provenance": "Ejecución real · eventos del runtime (RUNTIME) · invocaciones 0 · FAILED",
+  "agents_table": "AgenteRolEstadoTarea asignadaÚltima acciónInvocacionesclaudesupervisorPENDING——0",
+  "final_chat": "ere agent is '<agent>/<role>' ('<agent>' without a role, falling back to provider when agent is missing), phase is null unless it is a string, completed events add summary 'exit <exit_code>' ('completed' without an integer exit code) and failed events add error (the event error, else 'failed'); other types, malformed events and events without an agent or a string/number at are ignored; order is preserved; [] for non-array input; tests/mission-control-events.test.js covers these cases. (2) src/run-insights.js exports runInsights(events): { agents, durations, markdown } for agent-history events, where agents are the distinct agents of agent.invoked/completed/failed events in first-appearance order, durations is phaseDurations(events) and markdown is renderRunMarkdown(events, agents); empty or non-array input gives { agents: [], durations: [], markdown: '' }; tests/run-insights.test.js covers durations, a failed turn, a still-running agent and malformed input. Tests use node:test.ORCHESTOR: Misión FAILED. Supervisor: Claude. Implementadores: —. Auditor independiente: Claude. Candidato: —. Archivos: ninguno. Pruebas finales: —. Auditoría: —. Invocaciones: 0. Error: ORCH_M05B1_OBJECTIVE",
+  "finished_at": "2026-10-19T03:23:35.838Z"
+}
