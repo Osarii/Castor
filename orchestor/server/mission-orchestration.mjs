@@ -190,6 +190,27 @@ export function s0FromManifest(manifest, { implementers }) {
     limits: Object.freeze({ max_provider_invocations: budget.max_provider_invocations, max_repairs: budget.max_repairs, timeout_per_invocation_ms: budget.timeout_per_invocation_ms }), test });
 }
 
+/**
+ * JSON Schemas passed to the Claude CLI (--json-schema) for the Supervisor plan and the audit verdict, derived from
+ * the exact contracts parseSupervisorPlan and parseAuditVerdict enforce: every object lists all its keys as required
+ * and forbids any other (additionalProperties: false). They use only type, enum, required and additionalProperties;
+ * lengths, counts and cross-field rules stay with the engine's strict validation, which still runs on every reply.
+ */
+const closedObject = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+export function supervisorSchema(s0) {
+  if (!Array.isArray(s0) || !s0.length) fail('MISSION_S0_REQUIRED');
+  return closedObject({
+    assignments: { type: 'array', items: closedObject({ assignment_id: { type: 'string', enum: s0.map(entry => entry.id) }, instructions: { type: 'string' } }) },
+    integration_notes: { type: 'string' },
+  });
+}
+export function auditSchema() {
+  return closedObject({
+    verdict: { type: 'string', enum: [...AUDIT_VERDICTS] },
+    findings: { type: 'array', items: closedObject({ file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' } }) },
+  });
+}
+
 /** Shape-only example embedded in the Supervisor prompt, built from the real S0 ids; the validator accepts it. */
 export function supervisorExample(s0) {
   return { assignments: s0.map(entry => ({ assignment_id: entry.id, instructions: 'Technical instructions for this assignment, limited to its files, naming the exports other files rely on.' })), integration_notes: 'Any explanation, rationale or note about the plan.' };

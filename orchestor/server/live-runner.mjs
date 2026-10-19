@@ -9,7 +9,7 @@ import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
-import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
+import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -17,13 +17,20 @@ const replyError = (code, detail) => Object.assign(new Error(code), { detail });
 
 /**
  * Final text of a Claude CLI reply, taken only from its `result` field: the `--output-format json` object,
- * a JSON array of messages, or the last `type:"result"` line of NDJSON output. Errors and missing results fail closed.
+ * a JSON array of messages, or the last `type:"result"` line of NDJSON output. With `structured` (the call passed
+ * --json-schema) it is taken only from `structured_output`, which must be an object; `result` is then ignored.
+ * Errors, unsuccessful results and missing or malformed output fail closed.
  */
-export function claudeFinalText(output) {
+export function claudeFinalText(output, { structured = false } = {}) {
   const trimmed = String(output ?? '').trim();
   const accept = (value, responseType) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.type !== 'result') return null;
     if (value.is_error === true || (value.subtype !== undefined && value.subtype !== 'success')) throw replyError('CLAUDE_RESULT_ERROR', { response_type: responseType, subtype: value.subtype ?? null });
+    if (structured) {
+      const data = value.structured_output;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw replyError('CLAUDE_STRUCTURED_OUTPUT_MISSING', { response_type: responseType, found: data === undefined ? 'absent' : Array.isArray(data) ? 'array' : data === null ? 'null' : typeof data });
+      return { text: JSON.stringify(data), response_type: responseType, extracted_from: 'structured_output' };
+    }
     if (typeof value.result !== 'string') throw replyError('CLAUDE_RESULT_MISSING', { response_type: responseType });
     return { text: value.result, response_type: responseType, extracted_from: 'result' };
   };
@@ -552,16 +559,20 @@ export class LiveRunner {
   }
 
   /** Claude Supervisor or Auditor: a fresh, read-only Claude session without MCP servers. */
-  async claudeReadOnly(run, { role, phase, cwd, prompt }) {
+  async claudeReadOnly(run, { role, phase, cwd, prompt, schema }) {
+    // Supervisor and Auditor replies are always schema-bound; there is no prompt-only fallback.
+    if (!schema || typeof schema !== 'object') throw new Error('CLAUDE_SCHEMA_REQUIRED');
+    const jsonSchema = JSON.stringify(schema);
     const tmpDir = join(this.dataDir, 'claude-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
     const profile = buildClaudeReadOnlyProfile({ tmpDir: realpathSync(tmpDir) });
-    const args = ['-p', profile, run.executables.claude.path, '-p', prompt, ...CLAUDE_READ_ONLY];
+    const args = ['-p', profile, run.executables.claude.path, '-p', prompt, ...CLAUDE_READ_ONLY, '--json-schema', jsonSchema];
     this.emit(run, 'sandbox_applied', { agent: 'claude', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
     const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: SANDBOX_EXEC, args, promptIndex: 4, cwd, env: { ...baseEnv(), TMPDIR: realpathSync(tmpDir) }, executable: run.executables.claude, sandboxProfile: profile });
     // Invocations are sequential, so the last receipt is this one.
     const receipt = run.cliReceipts.at(-1); const output = { bytes: Buffer.byteLength(stdout), sha256: sha256(stdout) };
+    receipt.json_schema_sha256 = sha256(jsonSchema);
     try {
-      const reply = claudeFinalText(stdout);
+      const reply = claudeFinalText(stdout, { structured: true });
       receipt.reply = { output, response_type: reply.response_type, extracted_from: reply.extracted_from, text: diagnosticText(reply.text) };
       return { text: reply.text, receipt };
     } catch (error) {
@@ -644,7 +655,7 @@ export class LiveRunner {
     const s0 = run.s0.assignments;
     const summary = run.missionSummary = { implementers, cycles: [], plan: null };
     let supervisor;
-    try { supervisor = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, assignments: s0, files, acceptance: run.testContract.command }) }); }
+    try { supervisor = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, assignments: s0, files, acceptance: run.testContract.command }), schema: supervisorSchema(s0) }); }
     catch (error) { if (error.message.startsWith('CLAUDE_RESULT')) this.rejectReply(run, run.cliReceipts.at(-1), error, 'mission_plan_rejected'); throw error; }
     let plan; try { plan = parseSupervisorPlan(supervisor.text, { assignments: s0 }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected'); throw error; }
     summary.plan = { plan_sha256: plan.plan_sha256, assignments: plan.assignments.map(({ id, agent, write_scope }) => ({ id, agent, write_scope })), integration_notes: plan.integration_notes, source: 'S0 scopes + Supervisor instructions' };
@@ -678,7 +689,7 @@ export class LiveRunner {
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await this.claudeReadOnly(run, { role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests }) }); }
+        try { auditor = await this.claudeReadOnly(run, { role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests }), schema: auditSchema() }); }
         catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle }); }
         if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };

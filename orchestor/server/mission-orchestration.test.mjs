@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { LiveRunner, claudeFinalText, credentialProbe, diagnosticText, runtimeIdentity, testCanaryExpected } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { DEFAULT_TEST_CONTRACT, acceptanceInstruction, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
+import { DEFAULT_TEST_CONTRACT, acceptanceInstruction, auditSchema, supervisorSchema, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
 /** Operator S0 for the two-implementer flows: engine-defined ids and exact files. */
@@ -110,7 +110,9 @@ const write = (dir, files) => { for (const [file, text] of Object.entries(files 
 fs.appendFileSync(path.join(process.env.TMPDIR, 'fake-claude.jsonl'), JSON.stringify({ tool: 'claude', role, prompt, args: args.filter(a => a !== prompt), cwd: process.cwd() }) + '\\n');
 const cycle = Number((path.basename(process.env.TMPDIR).match(/audit-(\\d+)$/) || [0, 0])[1]);
 let result; if (role === 'supervisor') result = typeof sc.plan === 'string' ? sc.plan : JSON.stringify(sc.plan); else result = JSON.stringify(sc.audits[Math.min(cycle, sc.audits.length - 1)]);
-process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result }));\n`);
+// Like the real CLI: with --json-schema the reply object comes in structured_output (only when it is a JSON object).
+let structured; if (args.includes('--json-schema')) { try { structured = JSON.parse(result); } catch {} }
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: args.includes('--json-schema') ? '' : result, ...(structured && typeof structured === 'object' && !Array.isArray(structured) ? { structured_output: structured } : {}) }));\n`);
   writeFileSync(join(bin, 'codex'), `${node}${common}const prompt = args.at(-1); const dir = args[args.indexOf('--cd') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation';
 fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
 write(dir, sc.codex?.[phase]?.files); process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');\n`);
@@ -168,7 +170,7 @@ test('full mission: Supervisor instructs, Codex and Antigravity implement their 
   for (const receipt of [run.cliReceipts[0], run.cliReceipts[3]]) {
     // `command` names the agent executable; the receipt's argv shows it wrapped by sandbox-exec -p <profile>.
     assert.deepEqual([receipt.arguments[0], receipt.arguments[2]], ['-p', receipt.command], `${receipt.role} runs under the write-deny profile`); assert.match(receipt.sandbox_profile_sha256, /^[0-9a-f]{64}$/); assert.ok(receipt.arguments[1].includes(receipt.sandbox_profile_sha256));
-    assert.deepEqual([receipt.reply.response_type, receipt.reply.extracted_from, receipt.reply.text.truncated], ['json', 'result', false]);
+    assert.deepEqual([receipt.reply.response_type, receipt.reply.extracted_from, receipt.reply.text.truncated], ['json', 'structured_output', false]);
     assert.match(receipt.reply.output.sha256, /^[0-9a-f]{64}$/); assert.equal(receipt.reply.output.sha256, receipt.stdout_sha256); assert.match(receipt.reply.text.content_sha256, /^[0-9a-f]{64}$/);
   }
   const agyReceipt = run.cliReceipts[2];
@@ -177,9 +179,13 @@ test('full mission: Supervisor instructs, Codex and Antigravity implement their 
   assert.equal(lab.escaped(), false, 'the sandboxed implementer could not write outside its worktree');
   const calls = lab.log();
   assert.equal(calls.find(c => c.tool === 'codex').codex_home, lab.codexHome);
+  const schemas = { supervisor: supervisorSchema(run.s0.assignments), auditor: auditSchema() };
   for (const role of ['supervisor', 'auditor']) {
     const call = calls.find(c => c.role === role);
     for (const flag of ['--no-session-persistence', '--strict-mcp-config', 'plan']) assert.ok(call.args.includes(flag), `${role} ${flag}`);
+    // Each role receives its own exact schema, and its receipt names it.
+    assert.deepEqual(JSON.parse(call.args[call.args.indexOf('--json-schema') + 1]), schemas[role], `${role} schema`);
+    assert.equal(run.cliReceipts.find(r => r.role === role).json_schema_sha256, createHash('sha256').update(JSON.stringify(schemas[role])).digest('hex'));
     assert.ok(!call.args.includes('Edit') && !call.args.includes('Write') && !call.args.includes('Bash'), `${role} has no write tools`);
   }
   const worktrees = run.events.filter(e => e.type === 'worktree_created' && e.agent).map(e => e.worktree_path);
@@ -716,6 +722,73 @@ test('provider-facing prompts name the exact S0 acceptance contract and Node com
   for (const value of ['npm test', 'node --test', 'npm run test', undefined])
     assert.deepEqual(cause(() => acceptanceInstruction(value)), { code: 'MISSION_ACCEPTANCE_REQUIRED', value: value ?? null }, String(value));
   assert.throws(() => supervisorPrompt({ objective: 'x', assignments: s0(), files: [] }), /MISSION_ACCEPTANCE_REQUIRED/);
+});
+
+/** Minimal JSON Schema check for the keywords these schemas use (type, enum, required, properties, additionalProperties, items). */
+function schemaViolations(schema, value, path = '$') {
+  const typeOf = v => Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
+  if (schema.type && typeOf(value) !== schema.type) return [`${path}: expected ${schema.type}`];
+  if (schema.enum && !schema.enum.includes(value)) return [`${path}: not in enum`];
+  if (schema.type === 'array') return value.flatMap((item, index) => schemaViolations(schema.items, item, `${path}[${index}]`));
+  if (schema.type !== 'object') return [];
+  const out = (schema.required ?? []).filter(key => !Object.hasOwn(value, key)).map(key => `${path}.${key}: required`);
+  for (const [key, item] of Object.entries(value)) {
+    if (schema.properties?.[key]) out.push(...schemaViolations(schema.properties[key], item, `${path}.${key}`));
+    else if (schema.additionalProperties === false) out.push(`${path}.${key}: unexpected key`);
+  }
+  return out;
+}
+/** Every object node of a schema is closed: all its properties required, no other key allowed. */
+const closedObjects = (schema, path = '$') => schema.type === 'object'
+  ? [[path, schema.additionalProperties === false && [...schema.required].sort().join() === Object.keys(schema.properties).sort().join()], ...Object.entries(schema.properties).flatMap(([key, item]) => closedObjects(item, `${path}.${key}`))]
+  : schema.type === 'array' ? closedObjects(schema.items, `${path}[]`) : [];
+
+test('Supervisor and Auditor schemas mirror the strict contracts and close every object, including each assignment and finding', () => {
+  const s0 = s0FromManifest(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8')), { implementers: ['codex', 'antigravity'] }).assignments;
+  const plan = supervisorSchema(s0), audit = auditSchema();
+  assert.deepEqual(closedObjects(plan), [['$', true], ['$.assignments[]', true]]);
+  assert.deepEqual(closedObjects(audit), [['$', true], ['$.findings[]', true]]);
+  assert.deepEqual(plan.properties.assignments.items.properties.assignment_id.enum, ['codex-timeline', 'antigravity-report']);
+  assert.deepEqual(audit.properties.verdict.enum, ['PASS', 'REPAIR', 'BLOCK']);
+  // Only keywords the CLI's strict structured output accepts; limits stay with the engine.
+  const keywords = new Set(); JSON.stringify(plan, (key, value) => { if (value && typeof value === 'object' && !Array.isArray(value)) Object.keys(value).forEach(k => keywords.add(k)); return value; });
+  assert.deepEqual([...keywords].filter(k => !['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'assignments', 'integration_notes', 'assignment_id', 'instructions'].includes(k)), []);
+  assert.throws(() => supervisorSchema([]), /MISSION_S0_REQUIRED/);
+});
+
+test('the schema rejects the real 845c7770 Supervisor reply at the nested assignment, and valid replies pass schema and strict validation', () => {
+  const evidence = JSON.parse(readFileSync(join(EVIDENCE_DIR, '..', 'evidence', '845c7770-5096-4e6f-8a97-d216c75afc3b.json'), 'utf8'));
+  const real = JSON.parse(evidence.cli_receipts[0].reply.text.persisted);
+  const s0 = s0FromManifest(JSON.parse(readFileSync(join(EVIDENCE_DIR, 'E2E_MANIFEST_003.json'), 'utf8')), { implementers: ['codex', 'antigravity'] }).assignments;
+  assert.deepEqual(schemaViolations(supervisorSchema(s0), real), ['$.assignments[0].instructions_placeholder_removed: unexpected key']);
+  assert.equal(cause(() => parseSupervisorPlan(JSON.stringify(real), { assignments: s0 })).reason, 'UNEXPECTED_KEYS', 'the engine refuses it too');
+  // It also left out the antigravity assignment: counts are not in the schema, the engine still refuses it.
+  const withoutExtraKey = { ...real, assignments: real.assignments.map(({ assignment_id, instructions }) => ({ assignment_id, instructions })) };
+  assert.deepEqual(schemaViolations(supervisorSchema(s0), withoutExtraKey), []);
+  assert.deepEqual(cause(() => parseSupervisorPlan(JSON.stringify(withoutExtraKey), { assignments: s0 })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['antigravity-report'] });
+  const repaired = { ...withoutExtraKey, assignments: [...withoutExtraKey.assignments, { assignment_id: 'antigravity-report', instructions: 'Write src/run-report.js and its test.' }] };
+  assert.deepEqual(schemaViolations(supervisorSchema(s0), repaired), []);
+  assert.equal(parseSupervisorPlan(JSON.stringify(repaired), { assignments: s0 }).assignments.length, 2);
+  for (const bad of [{ ...repaired, extra: 1 }, { ...repaired, assignments: [{ ...repaired.assignments[0], assignment_id: 'claude-extra' }] }, { assignments: repaired.assignments }])
+    assert.notDeepEqual(schemaViolations(supervisorSchema(s0), bad), [], JSON.stringify(Object.keys(bad)));
+  const audits = [{ verdict: 'PASS', findings: [] }, { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f' }] }];
+  for (const value of audits) { assert.deepEqual(schemaViolations(auditSchema(), value), []); assert.equal(parseAuditVerdict(JSON.stringify(value)).verdict, value.verdict); }
+  assert.deepEqual(schemaViolations(auditSchema(), { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f', severity: 'high' }] }), ['$.findings[0].severity: unexpected key']);
+  assert.deepEqual(schemaViolations(auditSchema(), { verdict: 'MAYBE', findings: [] }), ['$.verdict: not in enum']);
+});
+
+test('structured replies are read only from structured_output and fail closed when it is missing, malformed or unsuccessful', () => {
+  const plan = { assignments: [{ assignment_id: 'codex-timeline', instructions: 'x' }], integration_notes: '' };
+  const wrap = extra => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'prose that is ignored', ...extra });
+  assert.deepEqual(claudeFinalText(wrap({ structured_output: plan }), { structured: true }), { text: JSON.stringify(plan), response_type: 'json', extracted_from: 'structured_output' });
+  const code = (text, options) => { try { claudeFinalText(text, options); return null; } catch (error) { return `${error.message}:${error.detail?.found ?? error.detail?.subtype ?? ''}`; } };
+  assert.equal(code(wrap({}), { structured: true }), 'CLAUDE_STRUCTURED_OUTPUT_MISSING:absent');
+  assert.equal(code(wrap({ structured_output: null }), { structured: true }), 'CLAUDE_STRUCTURED_OUTPUT_MISSING:null');
+  assert.equal(code(wrap({ structured_output: [plan] }), { structured: true }), 'CLAUDE_STRUCTURED_OUTPUT_MISSING:array');
+  assert.equal(code(wrap({ structured_output: JSON.stringify(plan) }), { structured: true }), 'CLAUDE_STRUCTURED_OUTPUT_MISSING:string');
+  assert.equal(code(JSON.stringify({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true }), { structured: true }), 'CLAUDE_RESULT_ERROR:error_max_structured_output_retries');
+  assert.equal(code('not json', { structured: true }), 'CLAUDE_RESULT_MISSING:');
+  assert.equal(claudeFinalText(wrap({ structured_output: plan })).text, 'prose that is ignored', 'unstructured calls keep reading result');
 });
 
 test('E2E_MANIFEST_003 fixes Codex and Antigravity to disjoint files on the integration base; the Supervisor cannot widen it', () => {
