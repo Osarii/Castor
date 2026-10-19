@@ -1,0 +1,179 @@
+From caec839121f9b42d26e71f454929ef7ea3673f12 Mon Sep 17 00:00:00 2001
+From: ORCHESTOR Engine <engine@orchestor.invalid>
+Date: Sun, 18 Oct 2026 20:14:22 -0600
+Subject: [PATCH] ORCHESTOR mission candidate
+ 737c543a-f142-4e3f-9f98-410bee24d295 cycle 0
+
+---
+ src/run-markdown.js        | 18 ++++++++++++++
+ src/run-phases.js          | 24 ++++++++++++++++++
+ tests/run-markdown.test.js | 51 ++++++++++++++++++++++++++++++++++++++
+ tests/run-phases.test.js   | 45 +++++++++++++++++++++++++++++++++
+ 4 files changed, 138 insertions(+)
+ create mode 100644 src/run-markdown.js
+ create mode 100644 src/run-phases.js
+ create mode 100644 tests/run-markdown.test.js
+ create mode 100644 tests/run-phases.test.js
+
+diff --git a/src/run-markdown.js b/src/run-markdown.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8a15c026e3d6934fdb0a9b9db6038c0bc2d567d
+--- /dev/null
++++ b/src/run-markdown.js
+@@ -0,0 +1,18 @@
++import { summarizeAgent } from './agent-history.js';
++
++export function renderRunMarkdown(events, agents) {
++  if (!Array.isArray(agents) || agents.length === 0) {
++    return '';
++  }
++
++  const rows = agents.map((agent) => {
++    const s = summarizeAgent(events, agent);
++    return `| ${agent} | ${s.invocations} | ${s.completed} | ${s.failed} | ${s.last_state ?? 'none'} |`;
++  });
++
++  return [
++    '| agent | invoked | completed | failed | last |',
++    '| --- | --- | --- | --- | --- |',
++    ...rows,
++  ].join('\n');
++}
+diff --git a/src/run-phases.js b/src/run-phases.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb5b13eaa52f13f1d0e8d5aa14d4f6ed9c5ba9b9
+--- /dev/null
++++ b/src/run-phases.js
+@@ -0,0 +1,24 @@
++import { runTimeline } from './run-timeline.js';
++
++export function phaseDurations(events) {
++  if (!Array.isArray(events)) return [];
++
++  const runningTimes = new Map();
++  const durations = [];
++
++  for (const { at, agent, phase, state } of runTimeline(events)) {
++    const time = typeof at === 'number' ? at : Date.parse(at);
++
++    if (state === 'running') {
++      if (!runningTimes.has(agent)) runningTimes.set(agent, new Map());
++      runningTimes.get(agent).set(phase, time);
++    } else if (state === 'completed' || state === 'failed') {
++      const phases = runningTimes.get(agent);
++      if (!phases?.has(phase)) continue;
++
++      durations.push({ agent, phase, state, ms: time - phases.get(phase) });
++    }
++  }
++
++  return durations;
++}
+diff --git a/tests/run-markdown.test.js b/tests/run-markdown.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b485cb41eb98c2f17969075981c6ffa7c4d77073
+--- /dev/null
++++ b/tests/run-markdown.test.js
+@@ -0,0 +1,51 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { renderRunMarkdown } from '../src/run-markdown.js';
++
++test('renders counts per agent in the given order as a Markdown table', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: 40, summary: 'done' },
++    { type: 'agent.invoked', agent: 'codex', at: 10, phase: 'build' },
++    { type: 'agent.invoked', agent: 'antigravity', at: 5, phase: 'plan' },
++    { type: 'agent.heartbeat', agent: 'codex', at: 50 },
++    { type: 'agent.invoked', agent: 'codex', at: 30, phase: 'retry' },
++    { type: 'agent.failed', agent: 'codex', at: 20, error: 'timeout' },
++  ];
++
++  assert.strictEqual(
++    renderRunMarkdown(events, ['codex', 'antigravity']),
++    '| agent | invoked | completed | failed | last |\n| --- | --- | --- | --- | --- |\n| codex | 2 | 1 | 1 | completed |\n| antigravity | 1 | 0 | 0 | running |'
++  );
++
++  assert.strictEqual(
++    renderRunMarkdown(events, ['antigravity', 'codex']),
++    '| agent | invoked | completed | failed | last |\n| --- | --- | --- | --- | --- |\n| antigravity | 1 | 0 | 0 | running |\n| codex | 2 | 1 | 1 | completed |'
++  );
++});
++
++test('renders an agent without events', () => {
++  const events = [
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++  ];
++
++  assert.strictEqual(
++    renderRunMarkdown(events, ['claude']),
++    '| agent | invoked | completed | failed | last |\n| --- | --- | --- | --- | --- |\n| claude | 0 | 0 | 0 | none |'
++  );
++
++  assert.strictEqual(
++    renderRunMarkdown(undefined, ['claude']),
++    '| agent | invoked | completed | failed | last |\n| --- | --- | --- | --- | --- |\n| claude | 0 | 0 | 0 | none |'
++  );
++});
++
++test('returns empty string for an empty agent list', () => {
++  const events = [
++    { type: 'agent.invoked', agent: 'codex', at: 10 },
++  ];
++
++  assert.strictEqual(renderRunMarkdown(events, []), '');
++  assert.strictEqual(renderRunMarkdown([], []), '');
++  assert.strictEqual(renderRunMarkdown(events, null), '');
++  assert.strictEqual(renderRunMarkdown(events, undefined), '');
++});
+diff --git a/tests/run-phases.test.js b/tests/run-phases.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..598b0c20206e1092ec359effda2613bbdd21831e
+--- /dev/null
++++ b/tests/run-phases.test.js
+@@ -0,0 +1,45 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { phaseDurations } from '../src/run-phases.js';
++
++test('returns durations for two agents, including a failed turn, in timeline order', () => {
++  const events = [
++    { type: 'agent.completed', agent: 'codex', at: 40, phase: 'build' },
++    { type: 'agent.invoked', agent: 'codex', at: 10, phase: 'build' },
++    { type: 'agent.invoked', agent: 'antigravity', at: 15, phase: 'plan' },
++    { type: 'agent.failed', agent: 'antigravity', at: 25, phase: 'plan', error: 'timeout' },
++    { type: 'agent.heartbeat', agent: 'codex', at: 30 },
++  ];
++
++  assert.deepStrictEqual(phaseDurations(events), [
++    { agent: 'antigravity', phase: 'plan', state: 'failed', ms: 10 },
++    { agent: 'codex', phase: 'build', state: 'completed', ms: 30 },
++  ]);
++});
++
++test('uses the latest running entry in the same phase', () => {
++  assert.deepStrictEqual(phaseDurations([
++    { type: 'agent.invoked', agent: 'codex', at: 10, phase: 'build' },
++    { type: 'agent.invoked', agent: 'codex', at: 20, phase: 'build' },
++    { type: 'agent.completed', agent: 'codex', at: 35, phase: 'build' },
++  ]), [
++    { agent: 'codex', phase: 'build', state: 'completed', ms: 15 },
++  ]);
++});
++
++test('skips completions without a running entry in the same phase', () => {
++  assert.deepStrictEqual(phaseDurations([
++    { type: 'agent.completed', agent: 'claude', at: 50, phase: 'review' },
++  ]), []);
++
++  assert.deepStrictEqual(phaseDurations([
++    { type: 'agent.invoked', agent: 'codex', at: 10, phase: 'plan' },
++    { type: 'agent.completed', agent: 'codex', at: 20, phase: 'build' },
++  ]), []);
++});
++
++test('returns an empty array for empty or non-array input', () => {
++  for (const events of [[], undefined, null, 'x', {}]) {
++    assert.deepStrictEqual(phaseDurations(events), []);
++  }
++});

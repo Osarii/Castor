@@ -1,0 +1,39 @@
+{
+  "schema": "orchestor.candidate-export/v1",
+  "run_id": "737c543a-f142-4e3f-9f98-410bee24d295",
+  "run_status": "VERIFIED",
+  "evidence": "evidence/737c543a-f142-4e3f-9f98-410bee24d295.json",
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "candidate_commit": "caec839121f9b42d26e71f454929ef7ea3673f12",
+  "parent_commit": "50c963c25ec5381450249b9d6bf0508ced925810",
+  "candidate_task_branch": "task/task-58d73a6f3bc24e35afe16de098a10eae-candidate-0",
+  "local_project_branch": "mvp-integration-003",
+  "files": [
+    {
+      "path": "src/run-phases.js",
+      "agent": "codex",
+      "sha256": "ed8b18642a8da086feebc825bbab98af36c4fc4afdb72673605c571c594be291"
+    },
+    {
+      "path": "tests/run-phases.test.js",
+      "agent": "codex",
+      "sha256": "6937a00e8b96f03876c50e3bd208ade73d50af898b9139fcf77ab5094b74195d"
+    },
+    {
+      "path": "src/run-markdown.js",
+      "agent": "antigravity",
+      "sha256": "93bacfaa5bb7cc6ab8a6f3bc7f873c4eefaa83be56104b23816acc49c5abfc8e"
+    },
+    {
+      "path": "tests/run-markdown.test.js",
+      "agent": "antigravity",
+      "sha256": "121751ba98d0d0b3d8c54afdbbcac01f3ca9e573f4f44bdb88fc50f8cb50323f"
+    }
+  ],
+  "patch": {
+    "path": "candidate-caec839.patch",
+    "format": "git format-patch -1 --no-signature --full-index --binary",
+    "sha256": "5f00e49feb9ac4ec0b7e0f37f07681461a44076a087f422bb01ebd6b5ccca7d3"
+  },
+  "reconstruct": "git checkout --detach 50c963c25ec5381450249b9d6bf0508ced925810 && GIT_COMMITTER_NAME=\"ORCHESTOR Engine\" GIT_COMMITTER_EMAIL=engine@orchestor.invalid git am --committer-date-is-author-date candidate-caec839.patch  (yields commit caec839121f9b42d26e71f454929ef7ea3673f12)"
+}
