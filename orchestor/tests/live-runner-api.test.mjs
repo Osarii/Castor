@@ -15,7 +15,8 @@ const HOST = 'orchestor.test:4317';
 test('API shutdown ends live runs, kills their providers, and closes attached SSE streams', { timeout: 60_000 }, async t => {
   const fake = fakeProviders(t, { implementation: 'hang-ignore-term' });
   const data = join(fake.root, 'data');
-  const api = createApi({ dataDir: data, allowedOrigins: [ORIGIN], pairingCode: 'ABCD-EFGH', liveRunnerOptions: { evidenceDir: join(fake.root, 'evidence'), killGraceMs: 300 }, providers: new ProviderRegistry({ dataDir: data, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
+  const singleCodexHome = join(fake.root, 'single-codex-home');
+  const api = createApi({ dataDir: data, allowedOrigins: [ORIGIN], pairingCode: 'ABCD-EFGH', liveRunnerOptions: { evidenceDir: join(fake.root, 'evidence'), killGraceMs: 300, single: { enabled: true, codexHome: singleCodexHome } }, providers: new ProviderRegistry({ dataDir: data, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
   await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
   fake.onCleanup(() => api.server.listening && api.server.closeAllConnections());
   const port = api.server.address().port;
@@ -32,6 +33,10 @@ test('API shutdown ends live runs, kills their providers, and closes attached SS
   const project = (await mutate('/api/live-projects', { name: 'shutdown' })).json.project;
   const opened = (await mutate('/api/sessions/open')).json;
   const sessionId = opened.session?.id ?? opened.id;
+  const unpaired = await mutate(`/api/sessions/${sessionId}/runs`, { text: 'Add an add(a, b) function with tests.', project_id: project.id, mode: 'single' });
+  assert.equal(unpaired.status, 403); assert.equal(unpaired.json.error.code, 'PAIRING_REQUIRED');
+  assert.equal(api.liveRunner.providerInvocations, 0); assert.equal(api.liveRunner.runs.size, 0);
+  await mutate('/api/pair', { code: 'ABCD-EFGH' });
   const started = await mutate(`/api/sessions/${sessionId}/runs`, { text: 'Add an add(a, b) function with tests.', project_id: project.id, provider: 'codex' });
   assert.equal(started.status, 202);
 

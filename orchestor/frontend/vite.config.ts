@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite"
+import { defineConfig, searchForWorkspaceRoot } from "vite"
+import fs from "node:fs"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath, URL } from "node:url"
@@ -13,6 +14,18 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        ...(() => {
+          try {
+            return [fs.realpathSync(fileURLToPath(new URL("./node_modules", import.meta.url)))]
+          } catch {
+            return []
+          }
+        })(),
+      ],
+    },
     // Same-origin in the browser; the API checks Host/Origin against 127.0.0.1:5173.
     proxy: { "/api": { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
   },

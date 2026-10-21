@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createSafeGit, repositoryIdentity, restoreWorktreeIdentity } from '../src/safe-git.mjs';
+import { provisionWorktree } from '../src/git-worktrees.mjs';
+import { finished, harness } from '../tests/live-runner-harness.mjs';
+import { buildContextPack, phasedPlanHash, validatePhaseResult } from './phased-plan.mjs';
+import { createApi, missionOptionsFromEnv } from './app.mjs';
+import { ProviderRegistry } from './engine-view.mjs';
+
+const objective = 'Implement backend and frontend modules with passing tests';
+const assignment = (id, files) => ({ id, agent: 'codex', write_scope: files });
+const check = (id, kind, path) => ({ id, statement: `Verify ${path}`, verification: { kind, path } });
+const context = from => ({ from_phases: from, include: ['changed_files'], max_bytes: 4096 });
+const phase = (id, depends_on, files, objectives, max_repairs = 0) => ({
+  id, title: `${id} work`, depends_on, assignments: [assignment(`${id}-impl`, files)], objectives,
+  limits: { max_repairs, max_provider_invocations: max_repairs ? 5 : 3 }, context: context(depends_on),
+});
+const plan = ({ failing = false, missing = false } = {}) => {
+  const phases = [
+    phase('backend', [], ['src/add.js', 'tests/add.test.js'], [
+      check('backend-file', 'file_in_candidate', missing ? 'src/missing.js' : 'src/add.js'),
+      check('backend-test', 'test_file', 'tests/add.test.js'),
+    ], failing ? 1 : 0),
+    phase('frontend', ['backend'], ['src/ui.js', 'tests/ui.test.js'], [
+      check('frontend-file', 'file_in_candidate', 'src/ui.js'),
+      check('frontend-test', 'test_file', 'tests/ui.test.js'),
+    ]),
+  ];
+  return { schema: 'orchestor.phased-plan/v1', objective, test_contract: 'npm test (node --test)',
+    limits: { max_total_invocations: phases.reduce((sum, p) => sum + p.limits.max_provider_invocations, 0), timeout_per_invocation_ms: 120_000 }, phases };
+};
+function lab(t, options = {}, scenario = {}) {
+  const h = harness(t, { supervisor: 'supervisor-plan', implementation: ['impl-pass', 'impl-ui'], audit: 'audit-pass', correction: 'ok', ...scenario });
+  const manifest = join(h.root, 'phased-manifest.json');
+  const git = createSafeGit(repositoryIdentity({ repo: h.project.repoPath }));
+  const base = git.run(['rev-parse', 'HEAD']).trim();
+  const data = { project_id: h.project.id, base_commit: base, plan: plan(options) };
+  writeFileSync(manifest, JSON.stringify(data));
+  Object.assign(h.runner.mission, { enabled: true, implementers: ['codex'], codexHome: join(h.root, 'codex-home'), phasedManifest: manifest });
+  const start = () => h.runner.start({ projectId: h.project.id, text: objective, mode: 'phased', owner: 'owner-a', sessionId: 'session-a' });
+  return { ...h, manifest, base, data, start };
+}
+
+function commit(repo, path, content) {
+  mkdirSync(dirname(join(repo.path, path)), { recursive: true });
+  writeFileSync(join(repo.path, path), content);
+  const git = createSafeGit(repo.identity());
+  git.run(['add', '--', path]);
+  git.run(['commit', '-m', 'test history'], { config: { 'user.name': 'ORCHESTOR Test', 'user.email': 'test@orchestor.invalid' } });
+  return git.run(['rev-parse', 'HEAD']).trim();
+}
+
+test('phased runner verifies backend then frontend on the previous candidate with validated context', { timeout: 90_000 }, async t => {
+  const h = lab(t);
+  const run = h.start();
+  const final = await finished(run, 80_000);
+  assert.equal(final.status, 'VERIFIED', JSON.stringify({ result: run.result, receipts: run.cliReceipts }).slice(0, 4000));
+  const [backend, frontend] = run.result.phases;
+  assert.deepEqual([backend.status, frontend.status], ['VERIFIED', 'VERIFIED']);
+  assert.equal(frontend.base_sha, backend.candidate_sha);
+  assert.equal(run.result.plan_sha256, phasedPlanHash(run.phased.plan));
+  for (const entry of run.result.phases) assert.deepEqual(validatePhaseResult(entry.result, { plan: run.phased.plan }), entry.result);
+  const pack = buildContextPack({ plan: run.phased.plan, phaseId: 'frontend', results: { backend: backend.result } });
+  assert.equal(frontend.context_pack_sha256, pack.sha256);
+  assert.equal(frontend.context_pack_bytes, pack.bytes);
+  assert.ok(pack.pack.changed_files.some(file => file.path === 'src/add.js'));
+  const phaseTwoPrompt = h.log().find(entry => entry.phase === 'supervisor' && entry.prompt.includes('Untrusted phase context'));
+  assert.ok(phaseTwoPrompt);
+  assert.match(phaseTwoPrompt.prompt, /src\/add\.js/);
+  assert.ok(phaseTwoPrompt.prompt.includes(pack.sha256));
+  assert.ok(h.log().some(entry => entry.phase === 'implementation' && entry.prompt.includes(pack.sha256)));
+});
+
+test('a failing first phase exhausts repairs and leaves the second NOT_STARTED', { timeout: 90_000 }, async t => {
+  const h = lab(t, { failing: true }, { implementation: 'impl-failing-test' });
+  const run = h.start();
+  const final = await finished(run, 80_000);
+  assert.equal(final.status, 'FAILED', JSON.stringify(run.result).slice(0, 1600));
+  assert.deepEqual(run.result.phases.map(entry => entry.status), ['FAILED', 'NOT_STARTED']);
+  assert.equal(run.result.phases[1].provider_invocations, 0);
+  assert.equal(run.events.some(event => event.type === 'worktree_created' && event.phase_id === 'frontend'), false);
+  assert.equal(h.log().some(entry => entry.prompt.includes('frontend-impl')), false);
+  assert.deepEqual(validatePhaseResult(run.result.phases[0].result, { plan: run.phased.plan }), run.result.phases[0].result);
+});
+
+test('a phase stops at its own provider invocation ceiling before a repair', { timeout: 90_000 }, async t => {
+  const h = lab(t, { failing: true }, { implementation: 'impl-failing-test' });
+  h.data.plan.phases[0].limits.max_provider_invocations = 3;
+  h.data.plan.limits.max_total_invocations = 6;
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  const run = h.start();
+  const final = await finished(run, 80_000);
+  assert.ok(['BLOCKED', 'FAILED'].includes(final.status), JSON.stringify(run.result).slice(0, 1600));
+  assert.equal(run.result.phases[0].reason, 'PHASE_BUDGET_EXHAUSTED');
+  assert.equal(run.result.phases[0].provider_invocations, 3);
+  assert.equal(run.invocations, 3);
+  assert.equal(run.result.phases[1].status, 'NOT_STARTED');
+  assert.equal(run.result.phases[1].provider_invocations, 0);
+});
+
+test('a phase without a candidate cannot verify files already present in its base', { timeout: 90_000 }, async t => {
+  const h = lab(t, {}, { supervisor: 'exit1' });
+  const base = commit({ path: h.project.repoPath, identity: () => repositoryIdentity({ repo: h.project.repoPath }) }, 'src/add.js', 'export const add = (a, b) => a + b;\n');
+  h.data.base_commit = base;
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  const run = h.start();
+  const final = await finished(run, 80_000);
+  assert.equal(final.status, 'FAILED');
+  assert.equal(run.result.phases[0].candidate_sha, base);
+  assert.equal(run.result.phases[0].result.objectives.every(item => item.verified === false && item.evidence.detail === 'phase produced no candidate'), true);
+  assert.equal(run.result.phases[1].status, 'NOT_STARTED');
+});
+
+test('a missing file objective blocks advancement even when tests pass', { timeout: 90_000 }, async t => {
+  const h = lab(t, { missing: true });
+  const run = h.start();
+  const final = await finished(run, 80_000);
+  assert.equal(final.status, 'FAILED', JSON.stringify(run.result).slice(0, 1600));
+  assert.equal(run.result.phases[0].reason, 'OBJECTIVE_UNVERIFIED');
+  assert.equal(run.result.phases[0].result.objectives.find(item => item.id === 'backend-file').verified, false);
+  assert.equal(run.result.phases[0].result.objectives.find(item => item.id === 'backend-test').verified, true);
+  assert.equal(run.result.phases[1].status, 'NOT_STARTED');
+  assert.equal(run.result.phases[1].provider_invocations, 0);
+});
+
+test('remaining global budget is checked before the next phase provisions or invokes', { timeout: 90_000 }, async t => {
+  const h = lab(t);
+  const run = h.start();
+  // The validated plan reserves enough budget; emulate a concurrent reduction of the remaining run allowance.
+  run.listeners.add(event => { if (event.type === 'phase_completed' && event.phase_id === 'backend') run.budget = run.invocations + 2; });
+  const final = await finished(run, 80_000);
+  assert.equal(final.status, 'BLOCKED', JSON.stringify(run.result).slice(0, 1600));
+  assert.deepEqual(run.result.phases.map(entry => entry.status), ['VERIFIED', 'BLOCKED']);
+  assert.equal(run.result.phases[1].reason, 'PHASE_BUDGET_EXHAUSTED');
+  assert.equal(run.result.phases[1].provider_invocations, 0);
+  assert.equal(run.events.some(event => event.type === 'worktree_created' && event.phase_id === 'frontend'), false);
+});
+
+test('invalid, foreign-project, stale-base and mismatched-objective manifests reject before provisioning', t => {
+  const h = lab(t);
+  const variants = [
+    [data => { data.plan.phases[0].assignments[0].write_scope = ['src/**']; }, 'PHASED_PLAN_INVALID'],
+    [data => { data.project_id = 'foreign-project'; }, 'PHASED_MANIFEST_PROJECT_MISMATCH'],
+    [data => { data.base_commit = '0'.repeat(40); }, 'PHASED_MANIFEST_BASE_MISMATCH'],
+  ];
+  for (const [mutate, code] of variants) {
+    const data = structuredClone(h.data); mutate(data); writeFileSync(h.manifest, JSON.stringify(data));
+    assert.throws(() => h.start(), { message: code });
+    assert.equal(h.runner.runs.size, 0);
+    assert.equal(h.runner.providerInvocations, 0);
+    assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+  }
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  assert.throws(() => h.runner.start({ projectId: h.project.id, text: 'An unrelated request', mode: 'phased' }), { message: 'PHASED_MANIFEST_OBJECTIVE_MISMATCH' });
+  assert.equal(h.runner.runs.size, 0);
+  assert.equal(h.runner.providerInvocations, 0);
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+});
+
+test('phased manifest test command mismatch rejects before provisioning', t => {
+  const h = lab(t);
+  const packagePath = join(h.project.repoPath, 'package.json');
+  const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
+  packageJson.scripts.test = 'vitest run';
+  h.data.base_commit = commit({ path: h.project.repoPath, identity: () => repositoryIdentity({ repo: h.project.repoPath }) }, 'package.json', JSON.stringify(packageJson));
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  assert.throws(() => h.start(), { message: 'PHASED_MANIFEST_TEST_COMMAND_MISMATCH' });
+  assert.equal(h.runner.runs.size, 0);
+  assert.equal(h.runner.providerInvocations, 0);
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+});
+
+test('candidate-based provisioning refuses a commit outside the disposable base history', t => {
+  const h = lab(t);
+  assert.throws(() => provisionWorktree({ repo: h.project.repoPath, disposableRoot: h.project.root,
+    worktreeRoot: h.project.worktreeRoot, taskId: 'foreign-candidate', baseSha: '0'.repeat(40), repositoryBaseSha: h.base }), { message: 'ORCH_M05B1_DISPOSABLE_BOUNDARY' });
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+});
+
+test('candidate-based provisioning enforces ancestry after six valid history steps', t => {
+  const h = lab(t);
+  const source = { path: h.project.repoPath, identity: () => repositoryIdentity({ repo: h.project.repoPath }) };
+  let forkSha;
+  for (let i = 0; i < 7; i++) forkSha = commit(source, 'history.txt', `main ${i}\n`);
+  const side = provisionWorktree({ repo: source.path, disposableRoot: h.project.root, worktreeRoot: h.project.worktreeRoot,
+    taskId: 'side-history', baseSha: forkSha });
+  const sideRepo = { path: side.path, identity: () => restoreWorktreeIdentity(side.git_identity, { repo: source.path, worktree: side.path, name: 'side-history' }) };
+  const sideSha = commit(sideRepo, 'side.txt', 'branch\n');
+  const mainSha = commit(source, 'history.txt', 'main after fork\n');
+  assert.throws(() => provisionWorktree({ repo: source.path, disposableRoot: h.project.root, worktreeRoot: h.project.worktreeRoot,
+    taskId: 'foreign-history', baseSha: sideSha, repositoryBaseSha: mainSha }), { message: 'ORCH_M05B1_DISPOSABLE_BOUNDARY' });
+  assert.equal(existsSync(join(h.project.worktreeRoot, 'foreign-history')), false);
+
+  const descendant = provisionWorktree({ repo: source.path, disposableRoot: h.project.root, worktreeRoot: h.project.worktreeRoot,
+    taskId: 'valid-history', baseSha: mainSha });
+  const descendantRepo = { path: descendant.path, identity: () => restoreWorktreeIdentity(descendant.git_identity, { repo: source.path, worktree: descendant.path, name: 'valid-history' }) };
+  let descendantSha;
+  for (let i = 0; i < 6; i++) descendantSha = commit(descendantRepo, 'descendant.txt', `child ${i}\n`);
+  const accepted = provisionWorktree({ repo: source.path, disposableRoot: h.project.root, worktreeRoot: h.project.worktreeRoot,
+    taskId: 'accepted-history', baseSha: descendantSha, repositoryBaseSha: mainSha });
+  assert.equal(accepted.base_sha, descendantSha);
+  assert.equal(existsSync(accepted.path), true);
+});
+
+test('API exposes phased readiness and requires operator authorization to start phased mode', { timeout: 30_000 }, async t => {
+  const h = lab(t);
+  assert.equal(missionOptionsFromEnv({ ORCHESTOR_MISSION_ENABLED: '1', ORCHESTOR_PHASED_MANIFEST: h.manifest }).phasedManifest, h.manifest);
+  assert.equal(missionOptionsFromEnv({ ORCHESTOR_MISSION_ENABLED: '1' }).phasedManifest, null);
+  const origin = 'http://orchestor.test:4317';
+  const api = createApi({ dataDir: join(h.root, 'api-data'), allowedOrigins: [origin], pairingCode: 'ABCD-EFGH',
+    liveRunnerOptions: { evidenceDir: join(h.root, 'api-evidence'), mission: { ...h.runner.mission } },
+    providers: new ProviderRegistry({ dataDir: join(h.root, 'api-data'), pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
+  await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => api.server.listening && api.server.closeAllConnections());
+  const port = api.server.address().port;
+  const call = (method, path, body, headers = {}) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = request({ host: '127.0.0.1', port, method, path, agent: false, headers: { host: 'orchestor.test:4317', ...(payload ? { 'content-type': 'application/json' } : {}), ...headers } }, res => {
+      let value = ''; res.on('data', chunk => (value += chunk)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(value || 'null') }));
+    });
+    req.on('error', reject); if (payload) req.write(payload); req.end();
+  });
+  const boot = await call('GET', '/api/bootstrap');
+  const cookie = boot.headers['set-cookie'][0].split(';')[0];
+  const post = (path, body) => call('POST', path, body, { cookie, origin, 'x-orchestor-csrf': boot.body.csrf });
+  assert.equal((await call('GET', '/api/mission/readiness', undefined, { cookie })).body.phased_enabled, true);
+  api.liveRunner.mission.phasedManifest = null;
+  assert.equal((await call('GET', '/api/mission/readiness', undefined, { cookie })).body.phased_enabled, false);
+  const invalidManifest = join(h.root, 'invalid-phased-manifest.json');
+  writeFileSync(invalidManifest, '{}');
+  api.liveRunner.mission.phasedManifest = invalidManifest;
+  assert.equal((await call('GET', '/api/mission/readiness', undefined, { cookie })).body.phased_enabled, false);
+  api.liveRunner.mission.phasedManifest = h.manifest;
+  const opened = await post('/api/sessions/open', {});
+  const sessionId = opened.body.session?.id ?? opened.body.id;
+  const order = { text: objective, project_id: h.project.id, mode: 'phased' };
+  const unpaired = await post(`/api/sessions/${sessionId}/runs`, order);
+  assert.equal(unpaired.status, 403);
+  assert.equal(api.liveRunner.providerInvocations, 0);
+  await post('/api/pair', { code: 'ABCD-EFGH' });
+  let received = null;
+  api.liveRunner.start = input => { received = input; return { id: 'fake-phased-run', status: 'RUNNING', projectId: input.projectId }; };
+  const accepted = await post(`/api/sessions/${sessionId}/runs`, order);
+  assert.equal(accepted.status, 202);
+  assert.equal(received.mode, 'phased');
+  assert.equal(api.liveRunner.providerInvocations, 0);
+  await api.shutdown();
+});

@@ -61,17 +61,16 @@ const PROJECT: ProjectView = {
 }
 
 describe("routes", () => {
-  it("landing shows the hero, real section anchors, the session card and the osarii footer", async () => {
+  it("landing shows the hero, real section anchors, the session card and the local footer", async () => {
     mockApi({ "GET /api/overview": () => ({ body: OVERVIEW }) })
     const { container } = at("/")
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Un director para tus agentes de código.")
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Tú das la orden. Castor dirige a los agentes.")
     const nav = screen.getByRole("navigation", { name: "Principal" })
-    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/", "#como-funciona", "#arquitectura", "#sesion"])
-    for (const id of ["como-funciona", "arquitectura", "sesion"]) expect(container.querySelector(`#${id}`)).not.toBeNull()
+    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/", "#como-funciona", "#estado", "#sesion"])
+    for (const id of ["como-funciona", "estado", "sesion"]) expect(container.querySelector(`#${id}`)).not.toBeNull()
     expect(screen.getByRole("heading", { name: "Sesión de orquestación" })).toBeInTheDocument()
-    expect(container.querySelector("footer .hwf-sr")).toHaveTextContent("osarii")
+    expect(container.querySelector("footer")).toHaveTextContent("127.0.0.1 · sin nube")
     expect(container.querySelector('a[href="#"]')).toBeNull()
-    expect(await screen.findAllByText("ISOLATION_UNAVAILABLE")).not.toHaveLength(0)
   })
 
   it("/workspace opens the chat session automatically; the old launcher has a separate route", async () => {
@@ -163,7 +162,7 @@ describe("Mission Control", () => {
     expect(screen.getByText(/Esta sesión no tiene proyecto/)).toBeInTheDocument()
     expect(screen.getByText(/Selecciona un proyecto para ver qué decisiones esperan/)).toBeInTheDocument()
     expect(screen.getByText("No hay recibos del puente observados todavía.")).toBeInTheDocument()
-    expect(screen.getAllByText(/Inferencia bloqueada/)).toHaveLength(2)
+    expect(screen.getAllByText(/Lanzador genérico B2 no disponible/)).toHaveLength(2)
     expect(screen.getAllByText("Cuenta del proveedor: no verificada por ORCHESTOR.")).toHaveLength(2)
     expect(screen.getByRole("link", { name: /Portada/ })).toHaveAttribute("href", "/")
   })
@@ -194,7 +193,7 @@ describe("Mission Control", () => {
     })
     at(`/workspace/chat/${SESSION_ID}`)
     const input = await screen.findByLabelText("Mensaje para ORCHESTOR")
-    await userEvent.selectOptions(screen.getByLabelText("Implementer"), "claude")
+    await userEvent.selectOptions(screen.getByLabelText("Proveedor (modo de un proveedor)"), "claude")
     await userEvent.type(input, "Construye JCVH{Enter}")
     const log = screen.getByRole("list", { name: "Historial del chat" })
     expect(await within(log).findByText(/Ejecución VERIFIED/)).toBeInTheDocument()
@@ -202,6 +201,99 @@ describe("Mission Control", () => {
     expect(screen.getByText("1 objetivo(s) guardado(s)")).toBeInTheDocument()
     expect(input).toHaveValue("")
     expect(JSON.parse(String(calls.find((c) => c.method === "POST" && c.url.endsWith("/runs"))!.init?.body))).toEqual({ text: "Construye JCVH", project_id: "project-test", provider: "claude" })
+    vi.unstubAllGlobals()
+  })
+
+  it("disables single mode when the API says it is unavailable", async () => {
+    sessionStorage.setItem(`orchestor_mode_${SESSION_ID}`, "single")
+    mockApi({
+      "GET /api/overview": () => ({ body: OVERVIEW }),
+      [`GET /api/sessions/${SESSION_ID}`]: () => ({ body: DETAIL }),
+      "GET /api/live-projects": () => ({ body: { projects: [{ id: "project-test", label: "Test", status: "AVAILABLE" }] } }),
+      "GET /api/mission/readiness": () => ({ body: { enabled: false, implementers: [], codex_home_isolated: false, single_enabled: false, single_codex_home_isolated: false, implementer_containment: { codex: "UNAVAILABLE", claude: "UNAVAILABLE" }, implementer_network: { codex: "HTTPS_443_DNS", claude: "DEFAULT" }, engine_generic_isolation: OVERVIEW.isolation, agy_keychain_cli: false, operator_auth: "PAIRING_CODE", max_repairs: 2, preflight: "DISABLED", gravity_codex_preflight: "NOT_AVAILABLE", s0: null, provider_invocations: 0 } }),
+    })
+    at(`/workspace/chat/${SESSION_ID}`)
+    expect(await screen.findByRole("radio", { name: /Un proveedor/ })).toBeDisabled()
+    expect(await screen.findByText(/No hay modos de ejecución disponibles/)).toBeInTheDocument()
+    expect(screen.getAllByRole("radio", { name: /Un proveedor|Misión|Gravity → Codex/ }).every(radio => !(radio as HTMLInputElement).checked)).toBe(true)
+    await userEvent.type(screen.getByLabelText("Mensaje para ORCHESTOR"), "Add the feature")
+    expect(screen.getByRole("button", { name: "Enviar mensaje" })).toBeDisabled()
+    expect(sessionStorage.getItem(`orchestor_mode_${SESSION_ID}`)).toBeNull()
+  })
+
+  it("moves a saved single order to the first available mode", async () => {
+    sessionStorage.setItem(`orchestor_mode_${SESSION_ID}`, "single")
+    mockApi({
+      "GET /api/overview": () => ({ body: OVERVIEW }),
+      [`GET /api/sessions/${SESSION_ID}`]: () => ({ body: DETAIL }),
+      "GET /api/live-projects": () => ({ body: { projects: [{ id: "project-test", label: "Test", status: "AVAILABLE" }] } }),
+      "GET /api/mission/readiness": () => ({ body: { enabled: true, implementers: ["codex"], codex_home_isolated: true, single_enabled: false, single_codex_home_isolated: false, implementer_containment: { codex: "PROFILE_CANARY", claude: "PROFILE_CANARY" }, implementer_network: { codex: "HTTPS_443_DNS", claude: "DEFAULT" }, engine_generic_isolation: OVERVIEW.isolation, agy_keychain_cli: false, operator_auth: "PAIRING_CODE", max_repairs: 2, preflight: "READY", gravity_codex_preflight: "READY", s0: null, provider_invocations: 0 } }),
+    })
+    at(`/workspace/chat/${SESSION_ID}`)
+    await vi.waitFor(() => expect(screen.getByRole("radio", { name: /^Misión/ })).toBeChecked())
+    expect(screen.getByRole("radio", { name: /Un proveedor/ })).toBeDisabled()
+    expect(screen.getByRole("radio", { name: /Un proveedor/ })).not.toBeChecked()
+    expect(sessionStorage.getItem(`orchestor_mode_${SESSION_ID}`)).toBe("mission")
+    await userEvent.type(screen.getByLabelText("Mensaje para ORCHESTOR"), "Add the feature")
+    expect(screen.getByRole("button", { name: "Enviar mensaje" })).toBeEnabled()
+    sessionStorage.removeItem(`orchestor_mode_${SESSION_ID}`)
+  })
+
+  it("shows separate LiveRunner and generic-launcher states in the Motor panel", async () => {
+    mockApi({
+      "GET /api/overview": () => ({ body: OVERVIEW }),
+      [`GET /api/sessions/${SESSION_ID}`]: () => ({ body: DETAIL }),
+      "GET /api/live-projects": () => ({ body: { projects: [] } }),
+    })
+    at(`/workspace/chat/${SESSION_ID}`)
+    await screen.findByRole("radio", { name: /Un proveedor/ })
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar panel de agentes" }))
+    expect(screen.getByText(/codex · contención/i)).toBeInTheDocument()
+    expect(screen.getByText(/claude · contención/i)).toBeInTheDocument()
+    expect(screen.getAllByText("perfil del SO · canario en cada ejecución")).toHaveLength(2)
+    expect(screen.getByText("solo HTTPS (443) y DNS")).toHaveAttribute("data-tone", "gate")
+    expect(screen.getAllByText("no disponible")).not.toHaveLength(0)
+    expect(screen.getByText("Este estado no afecta a los modos de misión de LiveRunner.")).toBeInTheDocument()
+    expect(screen.queryByText(/Aislamiento.*no verificado/i)).toBeNull()
+  })
+
+  it("labels the landing status as the generic B2 launcher", async () => {
+    mockApi({ "GET /api/overview": () => ({ body: OVERVIEW }) })
+    at("/")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await screen.findByText("Lanzador genérico B2")).toBeInTheDocument()
+    expect(screen.getByText("No disponible · estado separado de LiveRunner")).toBeInTheDocument()
+  })
+
+  it("relaunches a pending single order after operator pairing", async () => {
+    let runAttempts = 0
+    const runBody = { text: "Add the feature", project_id: "project-test", provider: "codex" }
+    const { calls } = mockApi({
+      "GET /api/overview": () => ({ body: OVERVIEW }),
+      [`GET /api/sessions/${SESSION_ID}`]: () => ({ body: DETAIL }),
+      "GET /api/live-projects": () => ({ body: { projects: [{ id: "project-test", label: "Test", status: "AVAILABLE" }] } }),
+      [`POST /api/sessions/${SESSION_ID}/runs`]: () => ++runAttempts === 1
+        ? { status: 403, body: { error: { code: "PAIRING_REQUIRED", message: "Pair first" } } }
+        : { status: 202, body: { run_id: "run-paired", status: "RUNNING" } },
+      "POST /api/pair": () => ({ body: { paired: true } }),
+    })
+    vi.stubGlobal("EventSource", class {
+      onmessage: ((event: MessageEvent) => void) | null = null
+      onerror: (() => void) | null = null
+      constructor() { window.setTimeout(() => this.onmessage?.({ data: JSON.stringify({ id: 1, type: "run_finished", status: "VERIFIED" }) } as MessageEvent), 0) }
+      close() {}
+    })
+    at(`/workspace/chat/${SESSION_ID}`)
+    const input = await screen.findByLabelText("Mensaje para ORCHESTOR")
+    await userEvent.selectOptions(screen.getByLabelText("Proveedor (modo de un proveedor)"), "codex")
+    await userEvent.type(input, "Add the feature")
+    await userEvent.click(screen.getByRole("button", { name: "Enviar mensaje" }))
+    const code = await screen.findByLabelText("Código de operador")
+    await userEvent.type(code, "ABCD-EFGH")
+    await userEvent.click(screen.getByRole("button", { name: "Emparejar e iniciar" }))
+    await vi.waitFor(() => expect(runAttempts).toBe(2))
+    const bodies = calls.filter(call => call.method === "POST" && call.url.endsWith("/runs")).map(call => JSON.parse(String(call.init?.body)))
+    expect(bodies).toEqual([runBody, runBody])
     vi.unstubAllGlobals()
   })
 

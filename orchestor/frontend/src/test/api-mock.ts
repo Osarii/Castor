@@ -31,7 +31,7 @@ export function mockApi(routes: Record<string, Route>) {
     const url = String(input)
     const method = init?.method ?? "GET"
     calls.push({ method, url, init })
-    const route = routes[`${method} ${url}`] ?? (url === "/api/bootstrap" ? () => ({ body: { csrf: "csrf-token", paired: false } }) : url === "/api/bridge/receipts" ? () => ({ body: { connection: "NO_RECEIPTS", receipts: [] } }) : method === "GET" && /\/api\/sessions\/[^/]+\/drafts$/.test(url) ? () => ({ body: { drafts: [] } }) : undefined)
+    const route = routes[`${method} ${url}`] ?? (url === "/api/bootstrap" ? () => ({ body: { csrf: "csrf-token", paired: false } }) : url === "/api/mission/readiness" ? () => ({ body: { enabled: false, implementers: [], codex_home_isolated: false, single_enabled: true, single_codex_home_isolated: true, implementer_containment: { codex: "PROFILE_CANARY", claude: "PROFILE_CANARY" }, implementer_network: { codex: "HTTPS_443_DNS", claude: "DEFAULT" }, engine_generic_isolation: { status: "UNAVAILABLE", code: "ISOLATION_UNAVAILABLE", evidence: "generic launcher unavailable" }, agy_keychain_cli: false, max_repairs: 2, preflight: "DISABLED", gravity_codex_preflight: "NOT_AVAILABLE", s0: null, provider_invocations: 0 } }) : url === "/api/bridge/receipts" ? () => ({ body: { connection: "NO_RECEIPTS", receipts: [] } }) : method === "GET" && /\/api\/sessions\/[^/]+\/drafts$/.test(url) ? () => ({ body: { drafts: [] } }) : undefined)
     if (!route) return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "nope" } }), { status: 404 })
     const result = route(init, url)
     if (result === "network-error") throw new TypeError("Failed to fetch")

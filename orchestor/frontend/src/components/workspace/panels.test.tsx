@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { ChatPanel, deriveWorkflowStage, extractEvidence } from "./panels"
+import { ChatPanel, deriveWorkflowStage, extractEvidence, phasedPlanRejection } from "./panels"
 import type { RunEvent } from "@/lib/api"
 
 describe("deriveWorkflowStage", () => {
@@ -43,6 +43,24 @@ describe("deriveWorkflowStage", () => {
 })
 
 describe("extractEvidence", () => {
+  test("F8A: phased planning and phase events count every CLI invocation and name planned implementers", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", mode: "phased" },
+      { id: 2, type: "provider_started", role: "supervisor", phase: "phased-planning", provider: "claude", invocation: 1 },
+      { id: 3, type: "phased_plan_proposed", phases: [{ assignments: [{ agent: "antigravity" }], limits: { max_provider_invocations: 2 } }] },
+      { id: 4, type: "provider_started", role: "supervisor", phase: "phase-supervisor", provider: "claude", invocation: 2 },
+      { id: 5, type: "phase_completed", provider_invocations: 1 },
+      { id: 6, type: "run_finished", status: "FAILED", result: { mode: "phased", implementer: "phased", planning_invocations: 1, phase_invocations: 1 } },
+    ] as RunEvent[]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.implementer).toBe("antigravity")
+    expect(evidence.invocations).toBe(2)
+  })
+
+  test("F8A: phased failure before a proposal stays por planificar", () => {
+    const events = [{ id: 1, type: "run_started", mode: "phased" }, { id: 2, type: "run_finished", status: "FAILED", result: { mode: "phased", implementer: "phased" } }] as RunEvent[]
+    expect(extractEvidence(events, "codex").implementer).toBe("por planificar")
+  })
   test("distinguishes approved Git changes from temporary scope violations", () => {
     const events: RunEvent[] = [
       { id: 1, type: "run_started", provider: "codex", provider_invocations: 1 },
@@ -80,6 +98,42 @@ describe("extractEvidence", () => {
 })
 
 describe("ChatPanel interaction and states", () => {
+  test("F8A: failed planning shows authentication reason, skipped steps and formatted plan event", () => {
+    render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
+      runEvents={[
+        { id: 1, type: "run_started", mode: "phased" },
+        { id: 2, type: "provider_started", provider: "claude", role: "supervisor", phase: "phased-planning", invocation: 1 },
+        { id: 3, type: "provider_failed", provider: "claude", role: "supervisor", code: "PROVIDER_AUTH_FAILED", error: "PROVIDER_AUTH_FAILED: Claude no tiene sesión válida" },
+        { id: 4, type: "run_finished", status: "FAILED", result: { mode: "phased", mission_reason: "PROVIDER_AUTH_FAILED: Claude no tiene sesión válida", planning_invocations: 1, phase_invocations: 0 } },
+      ] as RunEvent[]} />)
+    expect(screen.getByText("por planificar", { selector: "span.font-semibold" })).toBeInTheDocument()
+    expect(screen.getAllByText("no se ejecutó")).toHaveLength(2)
+    expect(screen.getByText("1", { selector: "span" })).toBeInTheDocument()
+    expect(screen.getByText(/plan rechazado · PROVIDER_AUTH_FAILED: Claude no tiene sesión válida/)).toBeInTheDocument()
+  })
+
+  test("F8A: proposed plan log includes phase count, planned invocations and short SHA", () => {
+    render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased" runEvents={[
+      { id: 1, type: "run_started", mode: "phased" },
+      { id: 2, type: "phased_plan_proposed", plan_sha256: "12345678abcdef", phases: [
+        { limits: { max_provider_invocations: 3 }, assignments: [{ agent: "codex" }] },
+        { limits: { max_provider_invocations: 2 }, assignments: [{ agent: "codex" }] },
+      ] },
+    ] as RunEvent[]} />)
+    expect(screen.getByText("plan propuesto · 2 fases · 6 invocaciones previstas · plan 12345678")).toBeInTheDocument()
+  })
+  test("does not label an older single run as a rejected plan", () => {
+    expect(phasedPlanRejection([{ id: 1, type: "run_finished", status: "FAILED", result: { mode: "single" } }])).toBeNull()
+  })
+
+  test("finished phased run without phases explains the rejected plan", () => {
+    render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
+      runEvents={[{ id: 1, type: "run_finished", status: "FAILED", result: { mode: "phased", mission_reason: "PATH_NOT_ALLOWED" } }]} />)
+    expect(screen.getByText("plan rechazado · PATH_NOT_ALLOWED")).toBeInTheDocument()
+    expect(screen.getByText("FAILED", { selector: "[data-stage]" })).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain("undefined")
+  })
+
   test("disables textarea while sending and clears draft immediately on submit", async () => {
     const user = userEvent.setup()
     let resolveSend: (val: boolean) => void = () => {}
@@ -156,5 +210,108 @@ describe("ChatPanel interaction and states", () => {
     expect(screen.getByText("Implementador")).toBeInTheDocument()
     expect(screen.getByText("Auditor")).toBeInTheDocument()
     expect(screen.getByLabelText("Evidencia y progreso del flujo")).toBeInTheDocument()
+  })
+
+  test("shows the provider selector only for the single-provider mode", () => {
+    const props = { messages: [], objectives: [], onSend: vi.fn(), sending: false, error: null, runEvents: [] }
+    const { rerender } = render(<ChatPanel {...props} mode="gravity-codex" />)
+    expect(screen.queryByLabelText("Proveedor (modo de un proveedor)")).not.toBeInTheDocument()
+    expect(screen.getByText("Flujo: Gravity planifica y audita · Codex implementa")).toBeInTheDocument()
+
+    rerender(<ChatPanel {...props} mode="single" />)
+    expect(screen.getByLabelText("Proveedor (modo de un proveedor)")).toBeInTheDocument()
+  })
+
+  test("Point 1: modo phased formatea encabezado de fase en curso, lineas de eventos y nunca muestra undefined", () => {
+    const events: RunEvent[] = [
+      {
+        id: 1,
+        type: "run_started",
+        mode: "phased",
+        provider: "claude",
+      },
+      {
+        id: 2,
+        type: "plan_created",
+        phased_plan_sha256: "7c1e89012345678901234567890123456789a09d",
+        phases: [["p1"], ["p2"], ["p3"]],
+        plan: {
+          phases: [
+            { id: "p1", title: "Backend core" },
+            { id: "p2", title: "Pantalla de usuarios" },
+            { id: "p3", title: "Integración final" },
+          ],
+        },
+      },
+      {
+        id: 3,
+        type: "phase_started",
+        phase_id: "p1",
+        title: "Backend core",
+      },
+      {
+        id: 4,
+        type: "phase_completed",
+        phase_id: "p1",
+        title: "Backend core",
+        status: "VERIFIED",
+      },
+      {
+        id: 5,
+        type: "phase_started",
+        phase_id: "p2",
+        title: "Pantalla de usuarios",
+      },
+    ]
+
+    const { container } = render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={true}
+        error={null}
+        runEvents={events}
+        mode="phased"
+        provider="codex"
+      />
+    )
+
+    // 1. Header shows running phase "Fase 2/3 · Pantalla de usuarios"
+    expect(screen.getByText("Fase 2/3 · Pantalla de usuarios")).toBeInTheDocument()
+
+    // 2. Lines formatting:
+    // plan_created -> "plan por fases · 3 fases · plan 7c1e…a09d"
+    expect(screen.getByText(/plan por fases · 3 fases · plan 7c1e…a09d/)).toBeInTheDocument()
+    // phase_started -> "fase 2 · Pantalla de usuarios · inicio"
+    expect(screen.getByText(/fase 2 · Pantalla de usuarios · inicio/)).toBeInTheDocument()
+    // phase_completed -> "fase 1 · Backend core · VERIFIED"
+    expect(screen.getByText(/fase 1 · Backend core · VERIFIED/)).toBeInTheDocument()
+
+    // 3. Absolute rule: in no mode may the text "undefined" appear!
+    expect(container.textContent).not.toContain("undefined")
+  })
+
+  test("Point 2: plan_created sin repository_root ni allowed_paths omite tramos ausentes y no muestra undefined", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "plan_created", schema: "orchestor.plan/v2" },
+    ]
+
+    const { container } = render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={true}
+        error={null}
+        runEvents={events}
+        provider="codex"
+      />
+    )
+
+    expect(screen.getByText("plan_created")).toBeInTheDocument()
+    expect(container.textContent).not.toContain("undefined")
+    expect(container.textContent).not.toContain("alcance")
   })
 })

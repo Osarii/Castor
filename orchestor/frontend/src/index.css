@@ -32,6 +32,14 @@
   --color-ring: var(--color-cobalt);
   --color-destructive: var(--color-alert);
 
+  /* Castor (provisional brand): a night riverbed for hero bands, a lifted
+     cobalt that holds contrast on it, chestnut only for the logomark. */
+  --color-night: #0e1220;
+  --color-night-raised: #171c2e;
+  --color-night-line: #2a3149;
+  --color-river: #8ea6ff;
+  --color-chestnut: #b5562b;
+
   --font-sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --radius-md: 6px;
@@ -62,9 +70,217 @@
   .type-wide { font-stretch: 125%; font-weight: 800; letter-spacing: -0.03em; }
   .type-data { font-family: var(--font-mono); font-size: 0.8125rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
   .measure { max-width: 62ch; }
+
+  /* Castor surfaces. Pure CSS gradients (no canvas/WebGL): a dotted riverbed
+     with one soft cobalt glow, and a hairline gradient border for featured cards. */
+  .castor-night {
+    background-color: var(--color-night);
+    background-image:
+      radial-gradient(60rem 28rem at 78% -10%, color-mix(in oklab, var(--color-cobalt) 42%, transparent), transparent 70%),
+      radial-gradient(circle at 1px 1px, color-mix(in oklab, white 9%, transparent) 1px, transparent 0);
+    background-size: auto, 22px 22px;
+    color: #eef0f6;
+  }
+  .castor-hero { --spot-x: 72%; --spot-y: 42%; min-height: 36rem; }
+  .castor-hero::before, .castor-hero::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+  .castor-hero::before {
+    background: radial-gradient(28rem circle at var(--spot-x) var(--spot-y), color-mix(in oklab, var(--color-river) 17%, transparent), transparent 72%),
+      radial-gradient(38rem 32rem at 78% 48%, color-mix(in oklab, var(--color-cobalt) 22%, transparent), transparent 70%);
+  }
+  .castor-hero::after {
+    opacity: 0.25;
+    background-image: linear-gradient(color-mix(in oklab, white 8%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, white 8%, transparent) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at 76% 48%, #000 4%, transparent 65%);
+    -webkit-mask-image: radial-gradient(ellipse at 76% 48%, #000 4%, transparent 65%);
+  }
+  .castor-aurora { position: absolute; z-index: 1; top: 50%; right: -2%; display: grid; width: min(58vw, 46rem); aspect-ratio: 1; place-items: center; transform: translateY(-50%); pointer-events: none; }
+  .castor-orb { position: relative; display: grid; width: 78%; aspect-ratio: 1; place-items: center; border: 1px solid color-mix(in oklab, white 20%, transparent); border-radius: 50%; background: radial-gradient(circle at 50% 48%, color-mix(in oklab, var(--color-cobalt) 25%, transparent), transparent 56%); box-shadow: inset 0 0 90px color-mix(in oklab, var(--color-river) 9%, transparent), 0 0 120px color-mix(in oklab, var(--color-cobalt) 18%, transparent); }
+  .castor-orb::before, .castor-orb::after { content: ""; position: absolute; border: 1px solid color-mix(in oklab, white 12%, transparent); border-radius: 50%; }
+  .castor-orb::before { inset: 10%; }
+  .castor-orb::after { inset: 23%; border-color: color-mix(in oklab, var(--color-river) 25%, transparent); }
+  .castor-orb-core { position: absolute; width: 24%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 35%, #d8e2ff, #819cff 38%, #354dce 75%, transparent); filter: drop-shadow(0 0 35px color-mix(in oklab, var(--color-river) 75%, transparent)); }
+  .castor-orb-label, .castor-orb-caption { position: absolute; z-index: 1; font-family: var(--font-mono); letter-spacing: 0.14em; }
+  .castor-orb-label { top: 26%; color: color-mix(in oklab, white 80%, transparent); font-size: 0.7rem; }
+  .castor-orb-caption { bottom: 24%; color: color-mix(in oklab, white 55%, transparent); font-size: 0.58rem; }
+  .castor-orb-node { position: absolute; z-index: 2; width: 0.55rem; aspect-ratio: 1; border-radius: 50%; background: var(--color-river); box-shadow: 0 0 18px var(--color-river); }
+  .castor-orb-node-one { top: 12%; left: 49%; }
+  .castor-orb-node-two { right: 13%; bottom: 31%; }
+  .castor-orb-node-three { bottom: 21%; left: 23%; }
+  .castor-frame {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--castor-frame-fill, var(--color-sheet)), var(--castor-frame-fill, var(--color-sheet))) padding-box,
+      linear-gradient(135deg, color-mix(in oklab, var(--color-river) 70%, transparent), color-mix(in oklab, var(--color-ink) 12%, transparent) 45%, color-mix(in oklab, var(--color-cobalt) 55%, transparent)) border-box;
+  }
+  .castor-eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* Numbered "log" badge: the steps of the dam, shared by landing and workspace. */
+  .castor-step {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 1.75rem; height: 1.75rem; border-radius: 999px;
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500; font-variant-numeric: tabular-nums;
+    background: var(--color-ink); color: var(--color-paper);
+  }
+
+  /* Native select with a drawn chevron (no icon dependency); keeps the OS picker. */
+  .castor-select {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234b5059' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
+
+  /* Workspace canvas: the paper with a faint engraved grid, so the sheets read as lifted. */
+  .castor-desk {
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(color-mix(in oklab, var(--color-ink) 5%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in oklab, var(--color-ink) 5%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: -1px -1px;
+  }
+
+  /* Night console for live runtime data; scrollbars stay legible on it. */
+  .castor-console { background: var(--color-night); color: #e6e9f2; scrollbar-color: var(--color-night-line) transparent; }
+  .castor-console table th { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in oklab, white 55%, transparent); }
+}
+
+@media (max-width: 767px) {
+  .castor-hero { min-height: 42rem; }
+  .castor-aurora { top: 112%; right: -34%; width: 92vw; opacity: 0.3; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ===================================================================
+   Castor · Monocromo (dark). Scoped to the landing and the orders
+   screen: it redefines the shared tokens, so existing components
+   (chat, S0, buttons) follow without touching their logic.
+   =================================================================== */
+@property --castor-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+
+.castor-dark {
+  --color-paper: #08090a;
+  --color-paper-deep: #161718;
+  --color-sheet: #0f1011;
+  --color-ink: #e6e8ee;
+  --color-ink-soft: #8a8f98;
+  --color-rule: #23252a;
+  --color-cobalt: #e6e8ee;
+  --color-cobalt-deep: #ffffff;
+  --color-primary-foreground: #08090a;
+  --color-gate: #f2b84b;
+  --color-gate-ink: #f6d39a;
+  --color-alert: #f07a7a;
+  --color-ok: #4cc38a;
+  --color-river: #8b8ff0;
+  --color-night: #08090a;
+  --color-night-raised: #0f1011;
+  --color-night-line: #23252a;
+  --castor-accent: #e6e8ee;
+  --castor-accent-rgb: 230, 232, 238;
+  --castor-violet: #8b8ff0;
+  --castor-violet-rgb: 139, 143, 240;
+  --castor-muted: #62666d;
+  --castor-line: #23252a;
+  --castor-line-2: #383b3f;
+  /* Aliases are computed where they are declared (:root), so they must be restated here to flip. */
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-sheet);
+  --color-card-foreground: var(--color-ink);
+  --color-muted: var(--color-paper-deep);
+  --color-muted-foreground: var(--color-ink-soft);
+  --color-border: var(--color-rule);
+  --color-primary: var(--color-cobalt);
+  --color-ring: var(--castor-violet);
+  --color-destructive: var(--color-alert);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+.castor-dark ::selection { background: var(--castor-violet); color: #08090a; }
+.castor-dark :focus-visible { outline-color: var(--castor-violet); }
+
+@layer components {
+  .castor-tile { background: #0f1011; border: 1px solid rgba(255,255,255,.14); color: var(--castor-accent); }
+  .castor-mask-mark { background: currentColor; -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat; }
+
+  /* Buttons: primary is solid ink with an inner highlight; secondary has the rotating beam border. */
+  .castor-dark [data-slot="button"].cs-primary { position: relative; overflow: hidden; border-color: rgba(255,255,255,.35); background: linear-gradient(180deg, #ffffff, #e6e8ee 55%, #c9ccd6); color: #08090a; box-shadow: inset 0 1px 0 rgba(255,255,255,.8), inset 0 -2px 0 rgba(0,0,0,.12), 0 10px 28px -12px rgba(230,232,238,.45); }
+  .castor-dark [data-slot="button"].cs-primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(139,143,240,.35) 50%, transparent 65%); transform: translateX(-120%); }
+  .castor-dark [data-slot="button"].cs-primary:hover::after { transform: translateX(120%); transition: transform .9s cubic-bezier(.4,0,.2,1); }
+  .cs-beam { border: 1px solid transparent !important; color: var(--color-ink) !important; background: linear-gradient(#0f1011, #0f1011) padding-box, conic-gradient(from var(--castor-angle), rgba(255,255,255,.14) 0 64%, var(--castor-violet) 78%, #e6e8ee 88%, rgba(255,255,255,.14) 98%) border-box !important; animation: castor-spin 4s linear infinite; }
+  .cs-beam:hover { background: linear-gradient(#161718, #161718) padding-box, conic-gradient(from var(--castor-angle), rgba(255,255,255,.22) 0 64%, var(--castor-violet) 78%, #fff 88%, rgba(255,255,255,.22) 98%) border-box !important; }
+  @keyframes castor-spin { to { --castor-angle: 360deg; } }
+
+  /* Status labels: tinted pill + shape-coded glyph; "en curso" is a flipping hourglass. */
+  .cs-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.035); color: var(--color-ink-soft); font: 500 11.5px/1.5 var(--font-mono); white-space: nowrap; }
+  .cs-badge > i { position: relative; width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; border: 1.5px dashed #6b7079; animation: castor-rot 6s linear infinite; }
+  .cs-badge[data-tone="ok"] { color: #9be3bf; background: rgba(76,195,138,.08); border-color: rgba(76,195,138,.22); }
+  .cs-badge[data-tone="ok"] > i { border: 0; animation: none; background: #4cc38a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.6 5.2l1.6 1.6 3.2-3.4' fill='none' stroke='%230f1011' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; }
+  .cs-badge[data-tone="run"] { color: #c9cbf7; background: rgba(139,143,240,.1); border-color: rgba(139,143,240,.3); }
+  .cs-badge[data-tone="run"] > i { border: 0; border-radius: 0; background: #b3b6f5; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 1h7M2.5 11h7M3.2 1c0 3 2.8 3.6 2.8 5S3.2 8 3.2 11M8.8 1c0 3-2.8 3.6-2.8 5s2.8 2 2.8 5' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M4.4 10.2h3.2L6 8.4z' fill='black'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 1h7M2.5 11h7M3.2 1c0 3 2.8 3.6 2.8 5S3.2 8 3.2 11M8.8 1c0 3-2.8 3.6-2.8 5s2.8 2 2.8 5' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M4.4 10.2h3.2L6 8.4z' fill='black'/%3E%3C/svg%3E") center / contain no-repeat; animation: castor-flip 2.4s cubic-bezier(.6,0,.3,1) infinite; }
+  .cs-badge[data-tone="gate"] { color: #f6d39a; background: rgba(242,184,75,.08); border-color: rgba(242,184,75,.24); }
+  .cs-badge[data-tone="gate"] > i { width: 8px; height: 8px; margin: 1px; border: 0; border-radius: 2px; background: #f2b84b; transform: rotate(45deg); animation: castor-breathe 2s ease-in-out infinite; }
+  .cs-badge[data-tone="alert"] { color: #f4abab; background: rgba(235,87,87,.09); border-color: rgba(235,87,87,.26); }
+  .cs-badge[data-tone="alert"] > i { border: 0; animation: none; background: #eb5757 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3.3 3.3l3.4 3.4M6.7 3.3L3.3 6.7' stroke='%230f1011' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center / 10px no-repeat; }
+  @keyframes castor-rot { to { transform: rotate(360deg); } }
+  @keyframes castor-flip { 0%, 42% { transform: rotate(0); } 50%, 100% { transform: rotate(180deg); } }
+  @keyframes castor-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,184,75,.5); } 50% { box-shadow: 0 0 0 4px rgba(242,184,75,0); } }
+
+  /* Reveal on scroll (landing). JS adds data-in; without JS nothing is hidden. */
+  .js [data-reveal] { opacity: 0; transform: translateY(16px); filter: blur(5px); transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1), filter .7s; transition-delay: calc(var(--d, 0) * 80ms); }
+  .js [data-reveal][data-in] { opacity: 1; transform: none; filter: none; }
+  .js [data-split] .w { display: inline-block; opacity: 0; transform: translateY(.55em) rotate(3deg); filter: blur(4px); transition: opacity .6s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1), filter .6s; transition-delay: calc(var(--i) * 45ms); }
+  .js [data-split][data-in] .w { opacity: 1; transform: none; filter: none; }
+
+  /* Integration diagram: a beam travels the routed lines. */
+  .cs-integ-line { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 1; }
+  .cs-integ-dash { fill: none; stroke: var(--castor-violet); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 40 360; animation: castor-flow 4s linear infinite; opacity: .9; }
+  /* Mission trace: the in-flight bar moves; finished bars stay still. */
+  .cs-trace-active { background: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 5px, transparent 5px 10px), linear-gradient(90deg, rgba(139,143,240,.55), var(--castor-violet)); background-size: 14.14px 14.14px, 100% 100%; animation: castor-stripes .8s linear infinite; }
+  @keyframes castor-stripes { to { background-position: 14.14px 0, 0 0; } }
+  .cs-trace-dot { animation: castor-pulse 1.6s ease-in-out infinite; }
+  @keyframes castor-pulse { 50% { opacity: .35; transform: scale(.7); } }
+  /* Orders screen: the operator-code card and the right rail arrive with a short slide. */
+  .cs-toast { animation: castor-toast .32s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes castor-toast { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+  .cs-rail { animation: castor-rail .24s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes castor-rail { from { opacity: 0; transform: translateX(12px); } }
+  @keyframes castor-flow { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
+  .cs-node { transition: transform .2s cubic-bezier(.34,1.56,.64,1), border-color .2s; }
+  .cs-node:hover { transform: translateY(-2px); border-color: rgba(139,143,240,.6); }
+
+  /* Spotlight cards: border and glow follow the pointer. */
+  .cs-spot { position: relative; isolation: isolate; }
+  .cs-spot::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; padding: 1px; background: radial-gradient(260px circle at var(--x, -200px) var(--y, -200px), rgba(139,143,240,.75), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+
+  .cs-marquee { mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
+  .cs-marquee-track { animation: castor-slide 40s linear infinite; transform: skewX(var(--skew, 0deg)); }
+  @keyframes castor-slide { to { translate: -50% 0; } }
+
+  .cs-ring { animation: castor-ring 3.2s ease-out infinite; }
+  @keyframes castor-ring { from { transform: scale(.7); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+  .cs-float { animation: castor-float 5s ease-in-out infinite; }
+  @keyframes castor-float { 50% { transform: translateY(-5px); } }
+
+  /* Indeterminate bar for working agents and the live dot. */
+  .cs-indet { position: relative; overflow: hidden; }
+  .cs-indet::after { content: ""; position: absolute; inset: 0; width: 35%; background: linear-gradient(90deg, transparent, var(--castor-violet), transparent); animation: castor-indet 1.6s ease-in-out infinite; }
+  @keyframes castor-indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  .cs-live { animation: castor-live 2s infinite; }
+  @keyframes castor-live { 0% { box-shadow: 0 0 0 0 rgba(76,195,138,.6); } 70% { box-shadow: 0 0 0 6px rgba(76,195,138,0); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal], .js [data-split] .w { opacity: 1 !important; transform: none !important; filter: none !important; }
+  .cs-integ-dash { animation: none; stroke-dasharray: none; opacity: .35; }
+  .cs-toast, .cs-rail, .cs-trace-active, .cs-trace-dot { animation: none; }
 }

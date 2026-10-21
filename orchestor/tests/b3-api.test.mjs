@@ -202,7 +202,7 @@ test('chat records objectives without inventing work and answers commands from s
   const objective = await c.mutate('POST', `/api/sessions/${id}/messages`, { text: 'Construye JCVH' });
   assert.equal(objective.status, 201); assert.equal(objective.json.objective.status, 'RECORDED_AWAITING_DIRECTOR'); assert.equal(objective.json.provider_invocations, 0);
   const reply = objective.json.messages[1].text;
-  assert.match(reply, /Director de planificación/); assert.match(reply, /ISOLATION_UNAVAILABLE/); assert.match(reply, /JCVH no está registrado/);
+  assert.match(reply, /no lo convierte en plan/); assert.match(reply, /LiveRunner ofrece flujos separados/); assert.match(reply, /ISOLATION_UNAVAILABLE/); assert.match(reply, /JCVH no está registrado/);
   const status = await c.mutate('POST', `/api/sessions/${id}/messages`, { text: 'estado' }); assert.equal(status.json.objective, null); assert.match(status.json.messages[1].text, /sin permisos concedidos/);
   assert.equal((await c.mutate('POST', `/api/sessions/${id}/messages`, { text: '   ' })).status, 400);
   assert.equal((await c.mutate('POST', `/api/sessions/${id}/messages`, { text: 'a'.repeat(2001) })).status, 400);
@@ -290,7 +290,7 @@ test('the operator code can be chosen at start-up, is normalized, validated and 
 /** A loopback API (as bin/orchestor-api.mjs binds it) with or without the local operator-code opt-in. */
 async function startLoopback(t, { operatorBypass }) {
   const data = tempDir(t, 'orchestor-b3-local-');
-  const api = createApi({ dataDir: data, allowedOrigins: ['http://127.0.0.1:4327'], pairingCode: CODE, operatorBypass, providers: new ProviderRegistry({ dataDir: data, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
+  const api = createApi({ dataDir: data, allowedOrigins: ['http://127.0.0.1:4327'], pairingCode: CODE, operatorBypass, liveRunnerOptions: { single: { enabled: true, codexHome: join(data, 'codex-home') } }, providers: new ProviderRegistry({ dataDir: data, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
   await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => (api.server.listening ? api.server.close(() => resolve()) : resolve())));
   const port = api.server.address().port;
@@ -304,15 +304,20 @@ async function startLoopback(t, { operatorBypass }) {
   const session = (await mutate('/api/sessions/open')).json.session.id;
   // A mission request without a project: past the operator gate it stops at PROJECT_REQUIRED, before any runner or provider.
   const startMission = headers => mutate(`/api/sessions/${session}/runs`, { text: 'Add a sum function with tests.', mode: 'mission' }, headers);
-  return { boot: boot.json, startMission, readiness: async () => (await call('GET', '/api/mission/readiness', { cookie })).json };
+  const startSingle = headers => mutate(`/api/sessions/${session}/runs`, { text: 'Add a sum function with tests.', mode: 'single' }, headers);
+  return { boot: boot.json, startMission, startSingle, readiness: async () => (await call('GET', '/api/mission/readiness', { cookie })).json };
 }
 
 test('default mode still requires the operator code to start a mission', async t => {
   const api = await startLoopback(t, { operatorBypass: false });
   assert.deepEqual([api.boot.paired, api.boot.operator_auth], [false, 'PAIRING_CODE']);
   assert.equal((await api.readiness()).operator_auth, 'PAIRING_CODE');
+  assert.deepEqual(Object.keys((await api.readiness()).implementer_containment).sort(), ['claude', 'codex']);
   const refused = await api.startMission();
   assert.deepEqual([refused.status, refused.json.error.code], [403, 'PAIRING_REQUIRED']);
+  const refusedSingle = await api.startSingle();
+  assert.deepEqual([refusedSingle.status, refusedSingle.json.error.code], [403, 'PAIRING_REQUIRED']);
+  await api.startSingle({});
 });
 
 test('opt-in local mode skips only the pairing step: CSRF and Origin still apply, and no mission starts without a project', async t => {
@@ -321,6 +326,10 @@ test('opt-in local mode skips only the pairing step: CSRF and Origin still apply
   assert.equal((await api.readiness()).operator_auth, 'DISABLED_LOCAL');
   const passed = await api.startMission();
   assert.deepEqual([passed.status, passed.json.error.code], [400, 'PROJECT_REQUIRED'], 'past the operator gate without pairing');
+  const passedSingle = await api.startSingle();
+  assert.deepEqual([passedSingle.status, passedSingle.json.error.code], [400, 'PROJECT_REQUIRED'], 'single also passes the bypass gate');
+  assert.equal((await api.startSingle({ 'x-orchestor-csrf': 'forged' })).json.error.code, 'CSRF_REJECTED');
+  assert.equal((await api.startSingle({ origin: 'http://evil.example' })).json.error.code, 'ORIGIN_REJECTED');
   assert.equal((await api.startMission({ 'x-orchestor-csrf': 'forged' })).json.error.code, 'CSRF_REJECTED');
   assert.equal((await api.startMission({ origin: 'http://evil.example' })).json.error.code, 'ORIGIN_REJECTED');
 });

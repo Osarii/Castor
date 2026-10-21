@@ -3,11 +3,12 @@
 //
 // Same composition: an SVG of routed connector paths with a travelling dash,
 // a centre mark, peripheral nodes, and a card body with one action. Changed:
-// exactly three actors (ORCHESTOR, Claude Code, Codex CLI); no remote images,
+// exactly three actors (Castor, Claude Code, Codex CLI); no remote images,
 // third-party logos or "#" links; no pulsing "live" ring; slow, deterministic,
-// reduced-motion-aware dashes; and a real action that opens the session.
-import { useId } from "react"
-import { m, useReducedMotion } from "motion/react"
+// dashes that stop under reduced motion (CSS); and a real action that opens the session.
+import { useId, type ReactNode } from "react"
+import { ClaudeCodeMark, CodexMark } from "@/components/brand/agent-icons"
+import { CastorGlyph } from "@/components/brand/castor-emblem"
 import { LoaderCircle, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -16,7 +17,7 @@ import type { Overview, Provider } from "@/lib/api"
 import type { Loadable, OpenState } from "@/lib/hooks"
 
 const VIEW_W = 564
-const VIEW_H = 410
+const VIEW_H = 260
 
 /** ORCHESTOR mark: three staff lines, one bar line, one note head. */
 export function OrchestorMark({ className }: { className?: string }) {
@@ -31,102 +32,51 @@ export function OrchestorMark({ className }: { className?: string }) {
   )
 }
 
-/** Monogram tile for an agent CLI. Own construction, not a vendor logo. */
-function AgentGlyph({ letters, className }: { letters: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
-      <path d="M4 9l4 5-4 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <text x="12" y="18.5" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="11" fontWeight="500" fill="currentColor">
-        {letters}
-      </text>
-    </svg>
-  )
-}
+type Actor = { id: "claude" | "codex"; name: string; x: number; y: number; path: string; icon: ReactNode }
 
-type Actor = { id: "claude" | "codex"; name: string; letters: string; x: number; y: number; path: string; delay: number }
-
-// Centre is 282, 205.
+// Centre is 282, 120: one agent on each side, joined by routed connectors.
 const ACTORS: Actor[] = [
-  { id: "claude", name: "Claude Code", letters: "cc", x: 118, y: 118, path: "M 262 205 V 133 Q 262 118 247 118 H 118", delay: 0.3 },
-  { id: "codex", name: "Codex CLI", letters: "cx", x: 446, y: 292, path: "M 302 205 V 277 Q 302 292 317 292 H 446", delay: 0.6 },
+  { id: "claude", name: "Claude Code", x: 92, y: 120, path: "M 250 120 H 92", icon: <ClaudeCodeMark className="size-5" /> },
+  { id: "codex", name: "Codex CLI", x: 472, y: 120, path: "M 314 120 H 472", icon: <CodexMark className="size-5" /> },
 ]
 
-function AnimatedPath({ d, id, delay }: { d: string; id: string; delay: number }) {
-  const reduce = useReducedMotion()
-  return (
-    <>
-      <path d={d} stroke="currentColor" strokeWidth="1" fill="none" className="text-ink/30" />
-      {reduce ? null : (
-        <m.path
-          d={d}
-          stroke={`url(#${id})`}
-          strokeWidth="2"
-          fill="none"
-          strokeDasharray="40 260"
-          // One unhurried pass when the card enters view (under 5 s, so no pause control is needed).
-          initial={{ strokeDashoffset: 300 }}
-          whileInView={{ strokeDashoffset: -300 }}
-          viewport={{ once: true }}
-          transition={{ duration: 3.2, ease: [0.4, 0, 0.2, 1], delay }}
-        />
-      )}
-      <defs>
-        <linearGradient id={id} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="transparent" />
-          <stop offset="50%" stopColor="var(--color-cobalt)" stopOpacity="0.85" />
-          <stop offset="100%" stopColor="transparent" />
-        </linearGradient>
-      </defs>
-    </>
-  )
-}
-
-/** Conceptual coordination diagram. It is not a live DAG and shows no activity. */
+/** Conceptual coordination diagram. It is not a live DAG and shows no activity; the beam is decorative. */
 export function CoordinationDiagram() {
-  const uid = useId().replace(/:/g, "")
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`
   return (
-    <div className="relative h-full w-full">
-      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} fill="none" aria-hidden="true">
-        {ACTORS.map((a) => (
-          <AnimatedPath key={a.id} d={a.path} id={`${uid}-${a.id}`} delay={a.delay} />
+    <div className="relative w-full" style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}` }}>
+      <div aria-hidden="true" className="absolute inset-[18%_22%] rounded-full bg-[radial-gradient(closest-side,rgba(139,143,240,.18),transparent)] blur-2xl" />
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} fill="none" aria-hidden="true">
+        {ACTORS.map((a, i) => (
+          <g key={a.id}>
+            <path d={a.path} className="cs-integ-line" />
+            <path d={a.path} className="cs-integ-dash" style={{ animationDelay: `-${i * 2}s` }} />
+          </g>
         ))}
       </svg>
-
-      <figure className="absolute top-1/2 left-1/2 z-20 m-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-        <div className="rounded-xl border border-ink/20 bg-sheet p-1 shadow-[0_1px_0_rgba(25,28,36,0.08)] sm:rounded-2xl sm:p-1.5">
-          <div className="rounded-lg bg-cobalt p-1.5 text-paper sm:rounded-xl sm:p-2.5">
-            <OrchestorMark className="size-6 sm:size-9" />
-          </div>
-        </div>
-        <figcaption className="type-title rounded-sm bg-paper/85 px-1 text-[0.8rem] tracking-[0.08em] text-ink sm:text-sm">ORCHESTOR</figcaption>
+      <figure className="absolute z-20 m-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2" style={{ left: pct(282, VIEW_W), top: pct(120, VIEW_H) }}>
+        <span className="rounded-[18px] border border-white/12 bg-sheet p-1.5 shadow-[0_0_0_6px_rgba(139,143,240,.05),0_24px_60px_-20px_rgba(139,143,240,.55)]">
+          <span className="grid size-14 place-items-center rounded-[13px] bg-[linear-gradient(145deg,#1d1e22,#0f1011)] text-ink">
+            <CastorGlyph className="size-8" />
+          </span>
+        </span>
+        <figcaption className="text-[13px] font-medium whitespace-nowrap text-ink">Castor</figcaption>
       </figure>
-
       {ACTORS.map((a) => (
-        <figure
-          key={a.id}
-          style={{ left: `${(a.x / VIEW_W) * 100}%`, top: `${(a.y / VIEW_H) * 100}%` }}
-          className="absolute z-10 m-0 flex -translate-x-1/2 -translate-y-[22px] flex-col items-center gap-1.5 sm:-translate-y-[28px]"
-        >
-          <div className="flex size-11 items-center justify-center rounded-lg border border-ink/25 bg-sheet text-ink sm:size-14 sm:rounded-xl">
-            <AgentGlyph letters={a.letters} className="size-6 sm:size-8" />
-          </div>
-          <figcaption className="rounded-sm bg-paper/85 px-1 text-[0.8rem] font-medium whitespace-nowrap sm:text-sm">{a.name}</figcaption>
+        <figure key={a.id} className="absolute z-10 m-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5" style={{ left: pct(a.x, VIEW_W), top: pct(a.y, VIEW_H) }}>
+          <span className="cs-node grid size-12 place-items-center rounded-xl border border-white/12 bg-sheet text-ink shadow-[0_10px_30px_-12px_rgba(0,0,0,.9)]">{a.icon}</span>
+          <figcaption className="rounded bg-paper/70 px-1.5 font-mono text-[11px] whitespace-nowrap text-ink-soft">{a.name}</figcaption>
         </figure>
       ))}
     </div>
   )
 }
 
-export function VisualContainer({ children, className }: { children: React.ReactNode; className?: string }) {
+export function VisualContainer({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("relative flex aspect-[564/460] w-full items-center justify-center overflow-hidden bg-paper-deep/60 p-6 sm:aspect-[564/410] sm:p-8", className)}>
-      {/* Staff-paper dots */}
-      <div
-        className="absolute inset-0 opacity-25"
-        style={{ backgroundImage: "radial-gradient(circle, var(--color-ink) 1px, transparent 1px)", backgroundSize: "28px 28px" }}
-      />
-      <div className="pointer-events-none absolute inset-0 bg-linear-to-b from-sheet/70 from-5% via-transparent to-sheet/70" />
-      <div className="relative z-10 flex h-full w-full items-center justify-center">{children}</div>
+    <div className={cn("castor-dark relative flex w-full items-center justify-center overflow-hidden border-b border-white/[.07] bg-paper px-6 py-8", className)}>
+      <div aria-hidden="true" className="absolute inset-0 [background-image:radial-gradient(circle,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,#000_25%,transparent_75%)]" />
+      <div className="relative z-10 w-full max-w-[30rem]">{children}</div>
     </div>
   )
 }
@@ -157,7 +107,7 @@ function ProviderStatus({ overview }: { overview: Loadable<Overview> }) {
           <dd className="m-0 text-gate-ink">
             {p.inference.status === "BLOCKED" ? (
               <>
-                Inferencia bloqueada <span className="type-data">{p.inference.code}</span>
+                Lanzador genérico B2 no disponible <span className="type-data">{p.inference.code}</span>
               </>
             ) : (
               "Inferencia sujeta a autorización por acción"
@@ -192,7 +142,7 @@ export default function OrchestorSessionCard({ overview, openState, onOpen, clas
             Sesión de orquestación
           </Heading>
           <p className="text-ink-soft">
-            ORCHESTOR coordina a Claude Code y Codex CLI sobre un plan que tú apruebas. Abrir la sesión no ejecuta ningún agente ni concede
+            Castor coordina a Claude Code y Codex CLI sobre un plan que tú apruebas. Abrir la sesión no ejecuta ningún agente ni concede
             permisos.
           </p>
         </div>

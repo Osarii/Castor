@@ -13,7 +13,7 @@ import { generateOfflineFixture } from '../src/generative-director.mjs';
 import { SupervisedStore } from './supervised-store.mjs';
 import { readBridgeInbox, readBridgeReceipt } from './bridge-inbox.mjs';
 import { m0Coordinator, m0Workflow } from './m0-demo.mjs';
-import { LiveRunner } from './live-runner.mjs';
+import { LiveRunner, implementerContainmentReadiness } from './live-runner.mjs';
 
 export const ENGINE_CHECKPOINT = '4ca7ce3edb7130b6742b5a74a6c350b0427646c1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -32,7 +32,8 @@ function text(value, field, max) {
 /**
  * Mission mode is configured only by the operator's environment at start-up, never by an API request:
  * ORCHESTOR_MISSION_ENABLED=1, ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity, ORCHESTOR_MISSION_CODEX_HOME=<isolated dir>,
- * ORCHESTOR_MISSION_MANIFEST=<E2E manifest: the S0 authority for agents, exact files, objective, limits, test command, project and base>,
+ * ORCHESTOR_MISSION_MANIFEST=<E2E manifest: the S0 authority for the Claude workflow>,
+ * ORCHESTOR_GRAVITY_CODEX_MANIFEST=<separate project-bound S0 manifest for Gravity → Codex>,
  * optional ORCHESTOR_MISSION_MAX_REPAIRS / ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS (must agree with the manifest when both are set),
  * ORCHESTOR_AGY_KEYCHAIN_CLI=1 (explicit authorization for agy's keychain read), ORCHESTOR_AGY_MODEL, ORCHESTOR_AGY_EFFORT.
  */
@@ -40,9 +41,14 @@ export function missionOptionsFromEnv(env = process.env) {
   if (env.ORCHESTOR_MISSION_ENABLED !== '1') return { enabled: false };
   return { enabled: true, implementers: (env.ORCHESTOR_MISSION_IMPLEMENTERS ?? 'codex,antigravity').split(',').map(value => value.trim()).filter(Boolean),
     codexHome: env.ORCHESTOR_MISSION_CODEX_HOME || null, manifest: env.ORCHESTOR_MISSION_MANIFEST || null,
+    gravityCodexManifest: env.ORCHESTOR_GRAVITY_CODEX_MANIFEST || null, phasedManifest: env.ORCHESTOR_PHASED_MANIFEST || null, plannerPolicy: env.ORCHESTOR_PLANNER_POLICY || null,
     ...(env.ORCHESTOR_MISSION_MAX_REPAIRS ? { maxRepairs: Number(env.ORCHESTOR_MISSION_MAX_REPAIRS) } : {}),
     ...(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS ? { maxProviderInvocations: Number(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS) } : {}),
     agy: { keychainCli: env.ORCHESTOR_AGY_KEYCHAIN_CLI === '1', model: env.ORCHESTOR_AGY_MODEL || null, effort: env.ORCHESTOR_AGY_EFFORT || null } };
+}
+
+export function singleOptionsFromEnv(env = process.env) {
+  return { enabled: env.ORCHESTOR_SINGLE_ENABLED === '1', codexHome: env.ORCHESTOR_SINGLE_CODEX_HOME || env.ORCHESTOR_MISSION_CODEX_HOME || null };
 }
 
 const only = (body, keys) => { for (const key of Object.keys(body)) if (!keys.includes(key)) throw new ApiError(400, 'FIELD_UNEXPECTED', `Campo no admitido: ${key}.`); };
@@ -52,7 +58,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
   const store = new WorkspaceStore(data);
   const drafts = new DraftStore(data, store.db.constructor);
   const supervised = new SupervisedStore(data, store.db.constructor);
-  const liveRunner = new LiveRunner(data, liveRunnerOptions ?? { mission: missionOptionsFromEnv() });
+  const liveRunner = new LiveRunner(data, liveRunnerOptions ?? { mission: missionOptionsFromEnv(), single: singleOptionsFromEnv() });
   const security = guard ?? new Guard({ allowedOrigins, pairingCode, operatorBypass });
   const registry = providers ?? new ProviderRegistry({ dataDir: realpathSync(data) });
   const dist = staticDir && existsSync(staticDir) ? realpathSync(staticDir) : null;
@@ -128,9 +134,14 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       if (path === '/api/live-projects') return send(res, 200, { projects: liveRunner.listProjects() });
       if (path === '/api/mission/readiness') {
         const cfg = liveRunner.mission; let preflight = null;
+        const singleCodexHome = liveRunner.single.codexHome;
+        const singleCodexHomeIsolated = typeof singleCodexHome === 'string' && singleCodexHome.startsWith('/') && resolve(singleCodexHome) !== resolve(process.env.HOME ?? '/', '.codex');
         let s0 = null; try { liveRunner.missionPreflight(); preflight = 'READY'; } catch (error) { preflight = error.message; }
+        let gravityCodexPreflight = null; try { liveRunner.gravityCodexPreflight(); gravityCodexPreflight = 'READY'; } catch (error) { gravityCodexPreflight = error.message; }
+        let phasedEnabled = false; try { if (cfg.phasedManifest && !cfg.plannerPolicy) { liveRunner.missionPreflight({ phasedPlan: liveRunner.phasedManifest().plan }); phasedEnabled = true; } } catch {}
+        let phasedPlannerEnabled = false; try { if (cfg.plannerPolicy && !cfg.phasedManifest) { liveRunner.missionPreflight({ plannerPolicy: liveRunner.loadPlannerPolicy() }); phasedPlannerEnabled = true; } } catch {}
         try { const value = liveRunner.missionS0(); s0 = { assignments: value.assignments, project_id: value.project_id, base_commit: value.base_commit, manifest_sha256: value.manifest_sha256, objective: value.objective, limits: value.limits, test_command: value.test.command, test_script: value.test.script }; } catch {}
-        return send(res, 200, { enabled: cfg.enabled === true, implementers: cfg.implementers, codex_home_isolated: typeof cfg.codexHome === 'string', agy_keychain_cli: cfg.agy?.keychainCli === true, operator_auth: security.operatorAuth, max_repairs: cfg.maxRepairs, preflight, s0, provider_invocations: 0 });
+        return send(res, 200, { enabled: cfg.enabled === true, phased_enabled: phasedEnabled, phased_planner_enabled: phasedPlannerEnabled, implementers: cfg.implementers, implementer_containment: implementerContainmentReadiness(), implementer_network: { codex: 'HTTPS_443_DNS', claude: 'DEFAULT' }, engine_generic_isolation: isolationStatus(), codex_home_isolated: typeof cfg.codexHome === 'string', single_enabled: liveRunner.single.enabled === true, single_codex_home_isolated: singleCodexHomeIsolated, agy_keychain_cli: cfg.agy?.keychainCli === true, operator_auth: security.operatorAuth, max_repairs: cfg.maxRepairs, preflight, gravity_codex_preflight: gravityCodexPreflight, s0, provider_invocations: 0 });
       }
       if ((m = /^\/api\/sessions\/([^/]+)$/.exec(path))) { const detail = store.detail(m[1], owner); if (!detail) throw new ApiError(404, 'SESSION_NOT_FOUND', 'La sesión no existe.'); return send(res, 200, { ...detail, project: sessionProject(detail.session) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { drafts: drafts.list(m[1], owner) }); }
@@ -247,7 +258,8 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       const reply = store.transaction(() => {
         const user = store.addMessage(session.id, owner, 'user', message);
         const objective = classify(message) === 'objective' ? store.addObjective(session.id, owner, message) : null;
-        const answer = store.addMessage(session.id, owner, 'orchestor', respond({ text: message, session, project, providers: registry.view(), isolation, objective }));
+        const answer = store.addMessage(session.id, owner, 'orchestor', respond({ text: message, session, project, providers: registry.view(), isolation, objective,
+          liveModes: { single: liveRunner.single.enabled === true, mission: liveRunner.mission.enabled === true, gravityCodex: typeof liveRunner.mission.gravityCodexManifest === 'string' && Boolean(liveRunner.mission.gravityCodexManifest) } }));
         return { messages: [user, answer], objective };
       });
       return send(res, 201, { ...reply, provider_invocations: 0 });
@@ -255,16 +267,16 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
     if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/runs$/.exec(path))) {
       only(body, ['text', 'project_id', 'provider', 'mode']); const session = sessionOr404(m[1], owner); const prompt = text(body.text, 'text', 2000);
       const projectId = body.project_id; const provider = body.provider ?? 'codex'; const mode = body.mode ?? 'single';
-      if (!['single', 'mission'].includes(mode)) throw new ApiError(400, 'FIELD_INVALID', 'Campo mode inválido.');
-      // A mission starts several real provider invocations: it needs the operator code shown in the server terminal.
-      if (mode === 'mission') security.requireOperator(cid);
+      if (!['single', 'mission', 'gravity-codex', 'phased'].includes(mode)) throw new ApiError(400, 'FIELD_INVALID', 'Campo mode inválido.');
+      // Every real provider mode requires the operator policy before a project is read or work is started.
+      security.requireOperator(cid);
       if (typeof projectId !== 'string') throw new ApiError(400, 'PROJECT_REQUIRED', 'Selecciona un proyecto desechable.');
       store.addMessage(session.id, owner, 'user', prompt); store.addObjective(session.id, owner, prompt);
       try {
         const run = liveRunner.start({ projectId, provider, mode, text: prompt, owner, sessionId: session.id, onFinish: event => {
           const result = event.result ?? {};
-          if (result.mode === 'mission' || mode === 'mission') {
-            store.addMessage(session.id, owner, 'orchestor', `Misión ${event.status}${result.mission_reason ? ` (${result.mission_reason})` : ''}. Supervisor: Claude. Implementadores: ${(result.implementers ?? []).join(', ') || '—'}. Auditor independiente: Claude. Candidato: ${result.candidate?.candidate_sha?.slice(0, 12) ?? '—'}. Archivos: ${(result.changed_files ?? []).join(', ') || 'ninguno'}. Pruebas finales: ${result.tests?.final ? `${result.tests.final.passed}/${result.tests.final.total}` : '—'}. Auditoría: ${result.audit?.verdict ?? '—'}. Invocaciones: ${event.provider_invocations}.${result.error ? ` Error: ${result.error}` : ''}`);
+          if (result.mode === 'mission' || result.mode === 'gravity-codex' || mode !== 'single') {
+            store.addMessage(session.id, owner, 'orchestor', `Misión ${event.status}${result.mission_reason ? ` (${result.mission_reason})` : ''}. Supervisor: ${result.supervisor ?? '—'}. Implementadores: ${(result.implementers ?? []).join(', ') || '—'}. Auditor independiente: ${result.auditor ?? '—'}. Candidato: ${result.candidate?.candidate_sha?.slice(0, 12) ?? '—'}. Archivos: ${(result.changed_files ?? []).join(', ') || 'ninguno'}. Pruebas finales: ${result.tests?.final ? `${result.tests.final.passed}/${result.tests.final.total}` : '—'}. Auditoría: ${result.audit?.verdict ?? '—'}. Invocaciones: ${event.provider_invocations}.${result.error ? ` Error: ${result.error}` : ''}`);
             return;
           }
           store.addMessage(session.id, owner, 'orchestor', `Ejecución ${event.status}. Proveedores: ${result.implementer ?? '—'} → ${result.auditor ?? '—'}. Cambios aprobados por alcance: ${(result.changed_files ?? []).join(', ') || 'ninguno'}. Pruebas finales: ${result.tests?.final?.exit_code === 0 ? 'PASS' : 'FAIL'}. Auditoría independiente: ${result.audit_passed ? 'PASS' : 'FAIL'}.${result.scope_violations?.length ? ` Violaciones de alcance: ${JSON.stringify(result.scope_violations)}.` : ''}`);

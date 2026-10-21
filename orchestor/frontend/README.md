@@ -43,8 +43,8 @@ Los datos locales (sesiones, registro de proyectos, repos desechables, evidencia
 - Solo `127.0.0.1`; `Host` en lista blanca (anti DNS-rebinding); `Origin` en lista blanca; `Sec-Fetch-Site` entre sitios rechazado.
 - Cookie de cliente `HttpOnly; SameSite=Strict` + cabecera `X-Orchestor-CSRF` (HMAC) en toda mutación; JSON obligatorio; cuerpo ≤ 16 KB; timeouts.
 - Aprobar plan, preparar tarea y verificar exigen además el **código de operador** que imprime la terminal (límite de intentos por cliente y global) y, para aprobar, la frase `I_APPROVE_ORCHESTOR_PLAN` ligada al SHA del plan y al commit base.
-- Sin endpoints de shell, rutas de filesystem, push ni inferencia. Los proyectos solo se nombran por id del registro local.
-- Abrir una sesión no concede permisos (`grants: []`) y no ejecuta proveedores.
+- Sin endpoints de shell, rutas de filesystem ni push. Los proyectos solo se nombran por id del registro local.
+- Abrir una sesión no concede permisos (`grants: []`) y no ejecuta proveedores; los modos LiveRunner solo arrancan tras una acción explícita y autorización de operador.
 - **Sesiones privadas por cliente.** Cada sesión pertenece a la cookie `orch_cid` que la abrió. En disco solo se guarda un digest SHA-256 no reversible de esa cookie (nunca la cookie), y ninguna respuesta ni log incluye cookie ni digest. `latest_id`, el recuento de sesiones, el chat, los objetivos, los eventos, la selección de proyecto y el `session_id` de las acciones del motor se filtran por propietario; la sesión de otro cliente responde igual que una inexistente (`404 SESSION_NOT_FOUND`). Una sesión abierta por cliente; tras reiniciar la API, la misma cookie recupera su sesión. CSRF y emparejamiento de operador siguen siendo comprobaciones independientes (el emparejamiento es por cliente y no sobrevive a un reinicio).
 - **Migración.** Una base `orchestor.workspace/v1` se migra en sitio a `v2` sin borrar filas; sus sesiones, que no tenían propietario, quedan en disco pero en cuarentena (inaccesibles desde la API) y la terminal indica cuántas hay. Un esquema o una estructura desconocidos detienen el arranque con `ORCH_M05B3_WORKSPACE_SCHEMA` o `ORCH_M05B3_WORKSPACE_MIGRATION_UNKNOWN_LAYOUT`, sin tocar el archivo.
 
@@ -58,7 +58,8 @@ Esto **no** es autenticación de producción. La cookie identifica a un navegado
 |---|---|
 | Motor B1/B2 (plan, DAG, worktrees, recibos, aprobación) | Conectado vía `../src/**` |
 | Claude Code / Codex CLI: detección | Solo `--version` por el broker de B2, bajo demanda («Comprobar CLI») |
-| Claude Code / Codex CLI: inferencia | **Bloqueada**: `ISOLATION_UNAVAILABLE` (sin aislamiento verificado de macOS) |
+| Lanzador genérico B2: inferencia | **No disponible**: `ISOLATION_UNAVAILABLE` (sin aislamiento verificado de macOS para ese lanzador) |
+| LiveRunner: `single`, `mission`, `gravity-codex` | Rutas separadas; cada una informa su propio estado de contención, requiere habilitación y autorización de operador y puede invocar los proveedores configurados. Codex permite DNS y HTTPS por TCP 443; Claude y Antigravity usan la red predeterminada del sistema. |
 | Cuenta del proveedor | No verificada por ORCHESTOR |
 | Director de planificación automático | No existe en B2: los objetivos se guardan y el chat indica el paso que falta |
 

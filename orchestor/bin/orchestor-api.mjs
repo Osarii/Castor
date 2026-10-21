@@ -24,7 +24,7 @@ server.listen(port, bindAddress, () => {
     `ORCHESTOR B3 API  http://127.0.0.1:${port}  (loopback only)`,
     `Datos locales     ${dataDir}`,
     operatorBypass ? 'Código operador   DESACTIVADO (ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1, solo loopback; pruebas locales)' : operatorChosen ? 'Código operador   el definido en ORCHESTOR_OPERATOR_CODE (no se muestra)' : `Código operador   ${pairingCode}   (solo para aprobar planes / preparar tareas)`,
-    'Inferencia de proveedores: bloqueada mientras ISOLATION_UNAVAILABLE.',
+    'Inferencia de proveedores: depende de la comprobación de aislamiento (ver estado en la interfaz).',
     ...(store.legacySessions ? [`Sesiones v1 sin propietario: ${store.legacySessions} (conservadas en disco, inaccesibles desde la API)`] : []),
     '',
   ].join('\n'));

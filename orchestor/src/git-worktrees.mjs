@@ -52,8 +52,16 @@ export function headSha(repo) { const sha = git(repositoryGit(repo), ['rev-parse
  * steps re-load it with pinnedWorktreeIdentity() and never re-capture it. When `pinned` (the repository
  * pin of an earlier task) is given, the new worktree's shared metadata must still match it.
  */
-export function provisionWorktree({ repo, disposableRoot, worktreeRoot, taskId, baseSha, pinned = null }) {
-  const { repository, worktrees, git: client } = assertDisposableRepository({ repo, disposableRoot, worktreeRoot, baseSha, pinned });
+export function provisionWorktree({ repo, disposableRoot, worktreeRoot, taskId, baseSha, repositoryBaseSha = baseSha, pinned = null }) {
+  const { repository, worktrees, git: client } = assertDisposableRepository({ repo, disposableRoot, worktreeRoot, baseSha: repositoryBaseSha, pinned });
+  if (baseSha !== repositoryBaseSha) {
+    let cursor = baseSha;
+    for (let depth = 0; depth < 6 && cursor !== repositoryBaseSha; depth++) {
+      try { cursor = git(client, ['rev-parse', `${cursor}^`]); }
+      catch { fail('DISPOSABLE_BOUNDARY'); }
+    }
+    if (cursor !== repositoryBaseSha) fail('DISPOSABLE_BOUNDARY');
+  }
   if (!/^[a-z0-9][a-z0-9-]*$/.test(taskId)) fail('DISPOSABLE_BOUNDARY');
   const path = resolve(worktrees, taskId); if (!inside(worktrees, path) || existsSync(path)) fail('WORKTREE_EXISTS');
   mkdirSync(worktrees, { recursive: true, mode: 0o700 });

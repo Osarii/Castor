@@ -1,0 +1,528 @@
+// Phase planner module: converts a supervisor IA proposal into a strictly validated phased plan.
+//
+// Core rule: the supervisor proposes, the engine decides.
+// The objective, test contract and global limits are set by the operator (policy), never by the IA.
+
+import {
+  MAX_REPAIRS,
+  MISSION_IMPLEMENTERS,
+  MISSION_ROOTS,
+  MISSION_TEST_CONTRACTS,
+  TIMEOUT_BOUNDS,
+  invocationBudget,
+  validMissionPath,
+} from './mission-orchestration.mjs';
+import {
+  CONTEXT_SECTIONS,
+  OBJECTIVE_VERIFICATION_KINDS,
+  phasedPlanHash,
+  validatePhasedPlan,
+  requireExactKeys,
+} from './phased-plan.mjs';
+
+export const MAX_PROPOSAL_BYTES = 65536;
+export const MAX_PROMPT_FILES = 400;
+
+// Module-level WeakSet recording policies that passed validatePlannerPolicy
+const VALIDATED_POLICIES = new WeakSet();
+
+function fail(code, detail) {
+  const error = new Error(code);
+  if (detail !== undefined) error.detail = detail;
+  throw error;
+}
+
+function requireValidatedPolicy(policy, path = 'policy') {
+  if (!policy || typeof policy !== 'object' || !VALIDATED_POLICIES.has(policy)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'POLICY_NOT_VALIDATED', path });
+  }
+}
+
+const closedObject = properties => Object.freeze({
+  type: 'object',
+  properties: Object.freeze(properties),
+  required: Object.freeze(Object.keys(properties)),
+  additionalProperties: false,
+});
+
+function isPathAllowed(filePath, allowedPrefixes) {
+  if (typeof filePath !== 'string' || !validMissionPath(filePath)) return false;
+  return allowedPrefixes.some(prefix => filePath.startsWith(prefix));
+}
+
+/**
+ * Validates and freezes an operator planner policy.
+ * Exact keys required:
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes }
+ */
+export function validatePlannerPolicy(policy) {
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'NOT_AN_OBJECT', path: '$' });
+  }
+
+  requireExactKeys(
+    'PLANNER_POLICY_INVALID',
+    policy,
+    [
+      'implementers',
+      'test_contract',
+      'max_total_invocations',
+      'timeout_per_invocation_ms',
+      'max_phases',
+      'max_repairs',
+      'allowed_prefixes',
+    ],
+    '$'
+  );
+
+  // implementers: non-empty array of strings from MISSION_IMPLEMENTERS without duplicates
+  if (!Array.isArray(policy.implementers) || policy.implementers.length < 1) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'IMPLEMENTERS', path: 'implementers' });
+  }
+  const seenImplementers = new Set();
+  for (let i = 0; i < policy.implementers.length; i++) {
+    const imp = policy.implementers[i];
+    if (typeof imp !== 'string' || !MISSION_IMPLEMENTERS.includes(imp)) {
+      fail('PLANNER_POLICY_INVALID', {
+        reason: 'UNKNOWN_IMPLEMENTER',
+        path: `implementers[${i}]`,
+        value: imp,
+        allowed: MISSION_IMPLEMENTERS,
+      });
+    }
+    if (seenImplementers.has(imp)) {
+      fail('PLANNER_POLICY_INVALID', {
+        reason: 'DUPLICATE_IMPLEMENTER',
+        path: `implementers[${i}]`,
+        value: imp,
+      });
+    }
+    seenImplementers.add(imp);
+  }
+
+  // test_contract: must exist in MISSION_TEST_CONTRACTS
+  if (typeof policy.test_contract !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, policy.test_contract)) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'UNKNOWN_TEST_CONTRACT',
+      path: 'test_contract',
+      value: policy.test_contract ?? null,
+      allowed: Object.keys(MISSION_TEST_CONTRACTS),
+    });
+  }
+
+  // max_total_invocations: integer 1..60
+  if (
+    !Number.isInteger(policy.max_total_invocations) ||
+    policy.max_total_invocations < 1 ||
+    policy.max_total_invocations > 60
+  ) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'MAX_TOTAL_INVOCATIONS',
+      path: 'max_total_invocations',
+      value: policy.max_total_invocations ?? null,
+      min: 1,
+      max: 60,
+    });
+  }
+
+  // timeout_per_invocation_ms: integer within TIMEOUT_BOUNDS
+  if (
+    !Number.isInteger(policy.timeout_per_invocation_ms) ||
+    policy.timeout_per_invocation_ms < TIMEOUT_BOUNDS.min ||
+    policy.timeout_per_invocation_ms > TIMEOUT_BOUNDS.max
+  ) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'TIMEOUT',
+      path: 'timeout_per_invocation_ms',
+      value: policy.timeout_per_invocation_ms ?? null,
+      min: TIMEOUT_BOUNDS.min,
+      max: TIMEOUT_BOUNDS.max,
+    });
+  }
+
+  // max_phases: integer 1..6
+  if (
+    !Number.isInteger(policy.max_phases) ||
+    policy.max_phases < 1 ||
+    policy.max_phases > 6
+  ) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'MAX_PHASES',
+      path: 'max_phases',
+      value: policy.max_phases ?? null,
+      min: 1,
+      max: 6,
+    });
+  }
+
+  // max_repairs: integer 0..MAX_REPAIRS
+  if (
+    !Number.isInteger(policy.max_repairs) ||
+    policy.max_repairs < 0 ||
+    policy.max_repairs > MAX_REPAIRS
+  ) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'MAX_REPAIRS',
+      path: 'max_repairs',
+      value: policy.max_repairs ?? null,
+      min: 0,
+      max: MAX_REPAIRS,
+    });
+  }
+
+  // allowed_prefixes: non-empty array of valid prefix strings without traversal
+  if (!Array.isArray(policy.allowed_prefixes) || policy.allowed_prefixes.length < 1) {
+    fail('PLANNER_POLICY_INVALID', {
+      reason: 'ALLOWED_PREFIXES',
+      path: 'allowed_prefixes',
+    });
+  }
+  for (let i = 0; i < policy.allowed_prefixes.length; i++) {
+    const p = policy.allowed_prefixes[i];
+    if (
+      typeof p !== 'string' ||
+      !p.trim() ||
+      p.includes('..') ||
+      p.startsWith('/') ||
+      /[\x00-\x1f*?[\]{}\\"'`$]/.test(p) ||
+      p.split('/').some(part => part === '.' || part === '..')
+    ) {
+      fail('PLANNER_POLICY_INVALID', {
+        reason: 'INVALID_PREFIX',
+        path: `allowed_prefixes[${i}]`,
+        value: p,
+      });
+    }
+  }
+
+  const frozenPolicy = Object.freeze({
+    implementers: Object.freeze([...policy.implementers]),
+    test_contract: policy.test_contract,
+    max_total_invocations: policy.max_total_invocations,
+    timeout_per_invocation_ms: policy.timeout_per_invocation_ms,
+    max_phases: policy.max_phases,
+    max_repairs: policy.max_repairs,
+    allowed_prefixes: Object.freeze([...policy.allowed_prefixes]),
+  });
+
+  VALIDATED_POLICIES.add(frozenPolicy);
+  return frozenPolicy;
+}
+
+/**
+ * Returns a deeply closed JSON Schema (additionalProperties: false at all levels)
+ * for the supervisor reply: { phases: [...] }.
+ * Does not include schema, objective, test_contract or global limits.
+ * The 'agent' field is an enum matching policy.implementers.
+ * Requires policy to have passed validatePlannerPolicy.
+ */
+export function phasedPlannerSchema(policy) {
+  requireValidatedPolicy(policy, 'policy');
+  const implementersEnum = [...policy.implementers];
+  const id = { type: 'string', minLength: 2, maxLength: 41, pattern: '^[a-z0-9][a-z0-9-]{1,40}$' };
+  const text = maxLength => ({ type: 'string', minLength: 1, maxLength, pattern: '^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$' });
+  const segment = String.raw`(?!\.)[^/\x00-\x1f*?\[\]{}\\"'\x60$]+`;
+  const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prefixes = policy.allowed_prefixes.map(escapeRegex).join('|');
+  const roots = MISSION_ROOTS.map(root => escapeRegex(root.slice(0, -1))).join('|');
+  const path = {
+    type: 'string', minLength: 1, maxLength: 200,
+    pattern: `^(?=(?:${prefixes}))(?:${roots})/${segment}(?:/${segment})*$`,
+  };
+
+  return closedObject({
+    phases: {
+      type: 'array',
+      minItems: 1,
+      maxItems: policy.max_phases,
+      items: closedObject({
+        id,
+        title: text(120),
+        depends_on: {
+          type: 'array',
+          maxItems: policy.max_phases - 1,
+          uniqueItems: true,
+          items: id,
+        },
+        assignments: {
+          type: 'array',
+          minItems: 1,
+          maxItems: policy.implementers.length,
+          items: closedObject({
+            id,
+            agent: { type: 'string', enum: implementersEnum },
+            write_scope: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 12,
+              uniqueItems: true,
+              items: path,
+            },
+          }),
+        },
+        objectives: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 8,
+          items: closedObject({
+            id,
+            statement: text(300),
+            verification: closedObject({
+              kind: { type: 'string', enum: [...OBJECTIVE_VERIFICATION_KINDS] },
+              path,
+            }),
+          }),
+        },
+        limits: closedObject({
+          max_repairs: { type: 'integer', minimum: 0, maximum: policy.max_repairs },
+          max_provider_invocations: { type: 'integer', minimum: invocationBudget(1, 0), maximum: invocationBudget(policy.implementers.length, policy.max_repairs) },
+        }),
+        context: closedObject({
+          from_phases: {
+            type: 'array',
+            maxItems: policy.max_phases - 1,
+            uniqueItems: true,
+            items: id,
+          },
+          include: {
+            type: 'array',
+            minItems: 1,
+            maxItems: CONTEXT_SECTIONS.length,
+            uniqueItems: true,
+            items: {
+              type: 'string',
+              enum: [...CONTEXT_SECTIONS],
+            },
+          },
+          max_bytes: { type: 'integer', minimum: 1024, maximum: 16384 },
+        }),
+      }),
+    },
+  });
+}
+
+/**
+ * Constructs the deterministic supervisor prompt for phased planning.
+ * Truncates repository files to at most MAX_PROMPT_FILES (400) and indicates omitted count.
+ * Requires policy to have passed validatePlannerPolicy.
+ */
+export function phasedPlannerPrompt({ objective, files, policy }) {
+  requireValidatedPolicy(policy, 'policy');
+
+  if (typeof objective !== 'string' || !objective.trim()) {
+    fail('PLANNER_PROMPT_INVALID', { reason: 'OBJECTIVE_REQUIRED', path: 'objective' });
+  }
+  if (!Array.isArray(files)) {
+    fail('PLANNER_PROMPT_INVALID', { reason: 'FILES_ARRAY_REQUIRED', path: 'files' });
+  }
+
+  const normalizedObjective = objective.trim();
+  const maxFiles = MAX_PROMPT_FILES;
+  const shownFiles = files.slice(0, maxFiles);
+  const omitted = files.length - shownFiles.length;
+
+  const fileLines = shownFiles.map(f => `- ${f}`).join('\n');
+  const filesBlock = omitted > 0
+    ? `Repository files (${shownFiles.length} listed, ${omitted} omitted):\n${fileLines}`
+    : `Repository files (${shownFiles.length} listed):\n${fileLines}`;
+
+  const implementersStr = policy.implementers.join(', ');
+  const prefixesStr = policy.allowed_prefixes.join(', ');
+
+  return [
+    'You are the Supervisor for ORCHESTOR phased planning. Propose a multi-phase plan for the mission.',
+    '',
+    `Mission Objective: ${normalizedObjective}`,
+    `Test Acceptance Contract: ${policy.test_contract}`,
+    `Maximum Phases Allowed: ${policy.max_phases}`,
+    `Allowed Implementer Agents: ${implementersStr}`,
+    `Allowed File Path Prefixes: ${prefixesStr}`,
+    `Maximum Repairs Per Phase: ${policy.max_repairs}`,
+    `Maximum Provider Invocations Across Phases: ${policy.max_total_invocations}`,
+    '',
+    filesBlock,
+    '',
+    'Instructions:',
+    `1. Decompose the mission into sequential or parallel phases (at most ${policy.max_phases} phases).`,
+    '2. Each phase must define verifiable objectives, assignments to authorized implementers, isolated write scopes, budget limits, and context dependencies.',
+    `3. All file paths in write_scope and verification.path MUST start with an allowed prefix (${prefixesStr}).`,
+    '4. Output format: Return EXACTLY a single valid JSON object satisfying the phased planner schema: { "phases": [...] }.',
+    '5. Do NOT include markdown code blocks (no ``` or ```json), explanations, notes, or any text before or after the JSON object.',
+    '6. Do NOT include root schema, objective, test_contract, or global limits in your JSON reply (these are operator-controlled and will be attached by the engine).',
+    '7. Phase IDs must be unique across the plan; assignment IDs and objective IDs must be unique within each phase. A phase depends_on only existing phase IDs; dependencies must form a cycle-free graph.',
+    '8. Each objective statement must be one verifiable sentence of at most 300 characters, with no control characters. Titles are nonblank, at most 120 characters, with no control characters.',
+    '9. File paths are explicit relative files, at most 200 characters: no traversal, hidden segments, globs, control characters, or directory-only paths. Write scopes cannot overlap within a phase. A later phase may reuse a file only if it depends on the earlier phase.',
+    '10. For test_file verification, use a tests/ path in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
+    `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
+  ].join('\n');
+}
+
+/**
+ * Parses and validates the supervisor phased plan proposal against the operator policy and schema,
+ * attaches engine-controlled properties, validates via validatePhasedPlan, and computes stable hash.
+ * Returns { plan, plan_sha256 }.
+ * Requires policy to have passed validatePlannerPolicy.
+ */
+export function parsePhasedPlanProposal(text, { objective, policy }) {
+  requireValidatedPolicy(policy, 'policy');
+
+  if (typeof text !== 'string') {
+    fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
+  }
+
+  const byteLength = Buffer.byteLength(text, 'utf8');
+  if (byteLength < 1 || byteLength > MAX_PROPOSAL_BYTES) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: byteLength > MAX_PROPOSAL_BYTES ? 'PAYLOAD_LIMIT' : 'NOT_JSON',
+      path: '$',
+      bytes: byteLength,
+      max_bytes: MAX_PROPOSAL_BYTES,
+    });
+  }
+
+  // Must be EXACTLY a JSON object with optional whitespace around
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}') || trimmed.includes('```')) {
+    fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$', cause: err.message });
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
+  }
+
+  // Proposal must ONLY have the key 'phases'
+  const presentKeys = Object.keys(parsed);
+  const unexpectedKeys = presentKeys.filter(k => k !== 'phases').sort();
+  if (unexpectedKeys.length > 0) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: 'UNEXPECTED_KEYS',
+      path: '$',
+      keys: unexpectedKeys,
+    });
+  }
+
+  if (!presentKeys.includes('phases')) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: 'MISSING_KEYS',
+      path: '$',
+      keys: ['phases'],
+    });
+  }
+
+  if (!Array.isArray(parsed.phases)) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: 'NOT_AN_ARRAY',
+      path: 'phases',
+    });
+  }
+
+  // Policy check: number of phases <= policy.max_phases
+  if (parsed.phases.length > policy.max_phases) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: 'TOO_MANY_PHASES',
+      path: 'phases',
+      max: policy.max_phases,
+      actual: parsed.phases.length,
+    });
+  }
+
+  // Policy check for each phase
+  for (let i = 0; i < parsed.phases.length; i++) {
+    const phase = parsed.phases[i];
+
+    // max_repairs of each phase <= policy.max_repairs
+    if (phase?.limits?.max_repairs !== undefined && phase.limits.max_repairs > policy.max_repairs) {
+      fail('PHASED_PROPOSAL_INVALID', {
+        reason: 'REPAIRS_OVER_POLICY',
+        path: `phases[${i}].limits.max_repairs`,
+        max: policy.max_repairs,
+        actual: phase.limits.max_repairs,
+      });
+    }
+
+    // Assignments checks
+    if (Array.isArray(phase?.assignments)) {
+      for (let j = 0; j < phase.assignments.length; j++) {
+        const assignment = phase.assignments[j];
+        // Agent check
+        if (assignment?.agent !== undefined && !policy.implementers.includes(assignment.agent)) {
+          fail('PHASED_PROPOSAL_INVALID', {
+            reason: 'AGENT_NOT_ALLOWED',
+            path: `phases[${i}].assignments[${j}].agent`,
+            agent: assignment.agent,
+            allowed: policy.implementers,
+          });
+        }
+        // Write scope check
+        if (Array.isArray(assignment?.write_scope)) {
+          for (let k = 0; k < assignment.write_scope.length; k++) {
+            const filePath = assignment.write_scope[k];
+            if (!isPathAllowed(filePath, policy.allowed_prefixes)) {
+              fail('PHASED_PROPOSAL_INVALID', {
+                reason: 'PATH_NOT_ALLOWED',
+                path: `phases[${i}].assignments[${j}].write_scope[${k}]`,
+                file: filePath,
+                allowed_prefixes: policy.allowed_prefixes,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Objectives verification.path check
+    if (Array.isArray(phase?.objectives)) {
+      for (let o = 0; o < phase.objectives.length; o++) {
+        const obj = phase.objectives[o];
+        const vPath = obj?.verification?.path;
+        if (vPath !== undefined) {
+          if (!isPathAllowed(vPath, policy.allowed_prefixes)) {
+            fail('PHASED_PROPOSAL_INVALID', {
+              reason: 'PATH_NOT_ALLOWED',
+              path: `phases[${i}].objectives[${o}].verification.path`,
+              file: vPath,
+              allowed_prefixes: policy.allowed_prefixes,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Engine completes schema, objective (from user), test_contract and limits (from policy)
+  const candidatePlan = {
+    schema: 'orchestor.phased-plan/v1',
+    objective,
+    test_contract: policy.test_contract,
+    limits: {
+      max_total_invocations: policy.max_total_invocations,
+      timeout_per_invocation_ms: policy.timeout_per_invocation_ms,
+    },
+    phases: parsed.phases,
+  };
+
+  let plan;
+  try {
+    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers });
+  } catch (err) {
+    fail('PHASED_PROPOSAL_INVALID', {
+      reason: 'PLAN_INVALID',
+      path: err.detail?.path ?? '$',
+      cause: err.detail ?? err.message,
+    });
+  }
+
+  const plan_sha256 = phasedPlanHash(plan);
+
+  return Object.freeze({
+    plan,
+    plan_sha256,
+  });
+}

@@ -22,7 +22,7 @@ const short = sha => (typeof sha === 'string' ? sha.slice(0, 12) : '—');
 const cliLine = p => {
   const c = p.cli;
   const cli = c.status === 'DETECTED' ? `CLI detectada (${c.version})` : c.status === 'NOT_FOUND' ? 'CLI no encontrada en PATH' : c.status === 'DISCOVERY_FAILED' ? `detección fallida (${c.reason})` : 'CLI sin comprobar en esta ejecución del servidor';
-  const inference = p.inference.status === 'BLOCKED' ? `inferencia bloqueada (${p.inference.code})` : 'inferencia sujeta a autorización por acción';
+  const inference = p.inference.status === 'BLOCKED' ? `lanzador genérico B2 no disponible (${p.inference.code})` : 'lanzador genérico B2 sujeto a autorización por acción';
   return `• ${p.label}: ${cli}; ${inference}.`;
 };
 
@@ -32,7 +32,7 @@ function planMissing(project) {
   return null;
 }
 
-export function respond({ text, session, project, providers, isolation, objective }) {
+export function respond({ text, session, project, providers, isolation, objective, liveModes = {} }) {
   const command = classify(text);
   const missing = planMissing(project);
   switch (command) {
@@ -41,7 +41,8 @@ export function respond({ text, session, project, providers, isolation, objectiv
     case 'estado': {
       const lines = [`Sesión ${session.id.slice(0, 8)} abierta, sin permisos concedidos.`];
       lines.push(missing ?? `Proyecto ${project.label}: plan ${short(project.plan_hash)}, ${project.approved_at ? 'aprobado' : 'pendiente de aprobación humana'}, integridad ${project.integrity}.`);
-      lines.push(`Aislamiento: ${isolation.status} (${isolation.code}).`);
+      lines.push(`Lanzador genérico B2: ${isolation.status} (${isolation.code}); este estado no representa los modos LiveRunner.`);
+      lines.push(`LiveRunner: single ${liveModes.single ? 'habilitado' : 'deshabilitado'} · misión ${liveModes.mission ? 'habilitada' : 'deshabilitada'} · Gravity → Codex ${liveModes.gravityCodex ? 'configurado' : 'no disponible'}.`);
       return lines.join('\n');
     }
     case 'plan':
@@ -51,20 +52,20 @@ export function respond({ text, session, project, providers, isolation, objectiv
       if (missing) return missing;
       return project.plan.tasks.map(t => `• ${t.id} (${t.provider.name}): ${project.tasks[t.id]?.status ?? 'DESCONOCIDO'}${t.depends_on.length ? `, depende de ${t.depends_on.join(', ')}` : ''}`).join('\n');
     case 'proveedores':
-      return [...providers.map(cliLine), 'Abrir esta sesión no ejecuta Claude ni Codex.'].join('\n');
+      return [...providers.map(cliLine), 'Esta consulta de estado no inicia proveedores. Los modos single, misión y Gravity → Codex pueden invocarlos con activación explícita y código de operador (salvo bypass local); sus rutas LiveRunner son separadas del lanzador B2.'].join('\n');
     case 'aislamiento':
-      return `Aislamiento de ejecución: ${isolation.status} (${isolation.code}). Evidencia: ${isolation.evidence}. Mientras no exista un lanzador verificado, el motor rechaza cualquier inferencia de proveedor.`;
+      return `Lanzador genérico B2: ${isolation.status} (${isolation.code}). Evidencia: ${isolation.evidence}. Este estado bloquea la inferencia del flujo genérico B2; LiveRunner usa perfiles sandbox-exec separados. Codex y Claude implementadores ejecutan un canario por ejecución; Claude en solo lectura usa un perfil write-deny; Antigravity usa un perfil propio con evidencia de canario de host.`;
     case 'siguiente':
       if (missing) return missing;
       if (!project.approved_at) return 'El plan no está aprobado; el motor rechazará preparar tareas (PLAN_APPROVAL_REQUIRED). Apruébalo primero en el panel de aprobaciones.';
-      return 'Usa «Preparar siguiente tarea» en el panel de aprobaciones. Crea un worktree desechable y se detiene en AWAITING_INFERENCE_APPROVAL; no invoca ningún proveedor.';
+      return 'El flujo genérico B2 permite «Preparar siguiente tarea»: crea un worktree desechable y se detiene en AWAITING_INFERENCE_APPROVAL; no invoca proveedores. Los modos single, misión y Gravity → Codex son rutas LiveRunner separadas.';
     default: {
       const lines = [`Objetivo #${objective.seq} guardado en la sesión.`];
-      lines.push('ORCHESTOR B2 no tiene un Director de planificación autorizado, así que no puede convertir este objetivo en un plan por sí mismo ni poner agentes a escribir código.');
+      lines.push('El chat guarda el objetivo pero no lo convierte en plan. La ruta genérica B2 no tiene un Director autorizado; LiveRunner ofrece flujos separados cuando están habilitados y autorizados.');
       lines.push('Pasos reales que faltan:');
       lines.push('1. Un plan orchestor.plan/v2 registrado sobre un repositorio desechable (`orchestor plan`).');
       lines.push('2. Tu aprobación humana ligada al SHA del plan y al SHA base.');
-      lines.push(`3. Aislamiento verificado para la inferencia; hoy el motor informa ${isolation.code}.`);
+      lines.push(`3. Para el flujo genérico B2, aislamiento requerido: ${isolation.code}. Comprueba el preflight de LiveRunner para sus rutas independientes.`);
       if (/\bjcvh\b/i.test(text)) lines.push('JCVH no está registrado como proyecto en B3: no se clona, construye ni modifica.');
       return lines.join('\n');
     }

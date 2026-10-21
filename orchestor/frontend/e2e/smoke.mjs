@@ -102,9 +102,9 @@ try {
   await box2.fill("Construye JCVH")
   await box2.press("Enter")
   await page.waitForFunction((n) => [...document.querySelectorAll("li p")].filter((p) => /JCVH no está registrado/.test(p.textContent)).length > n, before, { timeout: 8000 })
-  check("chat: objective stored and missing step explained", await page.getByText(/no tiene un Director de planificación autorizado/).last().isVisible())
+  check("chat: objective stored and missing step explained", await page.getByText(/LiveRunner ofrece flujos separados/).last().isVisible())
   await page.getByRole("button", { name: "proveedores", exact: true }).click()
-  await page.getByText(/Abrir esta sesión no ejecuta Claude ni Codex\./).last().waitFor({ timeout: 8000 })
+  await page.getByText(/Esta consulta de estado no inicia proveedores/).last().waitFor({ timeout: 8000 })
   check("chat: provider command answered from state", true)
 
   // ── Operator flow on a registered disposable project (optional) ───────────

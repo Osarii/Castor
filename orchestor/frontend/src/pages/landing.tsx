@@ -1,39 +1,57 @@
+import { useRef } from "react"
 import { SiteNav } from "@/components/landing/site-nav"
 import { Hero } from "@/components/landing/hero"
-import { HowItWorks } from "@/components/landing/how-it-works"
-import { Architecture } from "@/components/landing/architecture"
 import { SiteFooter } from "@/components/landing/site-footer"
+import { EngineStatus, FinalCta, HowItWorks, SplitHeading, SystemMarquee } from "@/components/landing/landing-sections"
 import OrchestorSessionCard from "@/components/ui/orchestor-session-card"
 import { useOpenSession, useOverview } from "@/lib/hooks"
+import { useReveal, useScrollProgress } from "@/lib/motion"
 
 export default function LandingPage() {
-  const { state: overview } = useOverview()
+  const { state: overview, reload } = useOverview()
   const { state: openState, open } = useOpenSession()
+  const root = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  useReveal(root)
+  // Thin reading-progress bar for the whole landing.
+  useScrollProgress(() => [{
+    el: root.current,
+    apply: () => {
+      const r = root.current?.getBoundingClientRect()
+      if (r) bar.current?.style.setProperty("--sp", Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - window.innerHeight))).toFixed(4))
+    },
+  }])
+
   return (
-    <>
-      <SiteNav openState={openState} onOpen={open} />
-      <main id="contenido">
-        <Hero openState={openState} onOpen={open} />
-        <HowItWorks />
-        <Architecture />
-        <section id="sesion" aria-labelledby="sesion-title" className="border-t border-ink/15 bg-paper-deep/50">
-          <div className="mx-auto grid max-w-[84rem] items-center gap-12 px-4 py-20 sm:px-8 lg:grid-cols-12 lg:py-28">
+    <div ref={root} className="castor-dark relative min-h-dvh [overflow:clip]">
+      <div ref={bar} aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5">
+        <div className="h-full origin-left bg-[linear-gradient(90deg,#8b8ff0,#fff)] shadow-[0_0_10px_rgba(139,143,240,.6)] [transform:scaleX(var(--sp,0))]" />
+      </div>
+      {/* A still, quiet backdrop: a soft violet glow behind the hero diagram and a faint light top-left. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[1100px] [background:radial-gradient(42%_38%_at_72%_34%,rgba(139,143,240,.16),transparent_70%),radial-gradient(38%_30%_at_12%_6%,rgba(230,232,238,.06),transparent_70%)]" />
+      <div className="relative z-[1]">
+        <SiteNav openState={openState} onOpen={open} />
+        <main id="contenido">
+          <Hero openState={openState} onOpen={open} />
+          <SystemMarquee />
+          <HowItWorks />
+          <EngineStatus overview={overview} onRetry={reload} />
+          <section id="sesion" aria-labelledby="sesion-title" className="relative mx-auto grid max-w-[66rem] items-center gap-10 px-4 pb-24 sm:px-8 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <h2 id="sesion-title" className="type-title text-[clamp(2.2rem,4.6vw,3.6rem)]">
-                Tu sesión, con el estado real del motor
-              </h2>
-              <p className="measure mt-5 text-ink-soft">
-                Si ya tienes una sesión local, la recuperas con su historial. Si no, se crea una nueva. Dentro verás el plan, el grafo de tareas,
-                los recibos y lo que falta para avanzar, sin datos inventados.
+              <p data-reveal className="m-0 mb-3.5 text-[0.82rem] text-river">◆ Tu sesión</p>
+              <SplitHeading id="sesion-title" text="Continúa o abre tu sesión de trabajo." className="m-0 text-[clamp(1.9rem,3.6vw,2.5rem)] leading-[1.06] font-semibold tracking-[-0.03em] text-ink" />
+              <p data-reveal style={{ ["--d" as string]: 2 }} className="m-0 mt-4 max-w-[44ch] leading-relaxed text-ink-soft">
+                Recupera tu sesión local o crea una nueva. Consulta el plan, las tareas y los recibos desde un mismo lugar.
               </p>
             </div>
-            <div className="lg:col-span-7">
-              <OrchestorSessionCard overview={overview} openState={openState} onOpen={open} headingLevel="h3" />
+            <div data-reveal style={{ ["--d" as string]: 1 }} className="lg:col-span-7">
+              <OrchestorSessionCard overview={overview} openState={openState} onOpen={open} headingLevel="h3" className="border-white/[.08] bg-sheet" />
             </div>
-          </div>
-        </section>
-      </main>
-      <SiteFooter />
-    </>
+          </section>
+          <FinalCta openState={openState} onOpen={open} />
+        </main>
+        <SiteFooter />
+      </div>
+    </div>
   )
 }

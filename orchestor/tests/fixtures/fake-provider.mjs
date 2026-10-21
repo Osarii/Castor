@@ -3,25 +3,54 @@
 // reliability tests. Installed under both names on a private PATH; the phase is
 // read from the prompt and the behavior from the JSON scenario in
 // ORCH_FAKE_SCENARIO ({ implementation, audit, correction }: name or list per call).
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 const provider = basename(process.argv[1]);
 const args = process.argv.slice(2);
-const prompt = provider === 'codex' ? args.at(-1) : args[args.indexOf('-p') + 1];
-const phase = prompt.startsWith('Implement') ? 'implementation' : prompt.startsWith('Independently audit') ? 'audit' : 'correction';
 const scenario = JSON.parse(readFileSync(process.env.ORCH_FAKE_SCENARIO, 'utf8'));
-const counter = `${process.env.ORCH_FAKE_SCENARIO}.${phase}.count`;
+if (provider === 'codex' && args.length === 1 && args[0] === '--version') {
+  if (scenario.codex_startup === 'deny') { process.stderr.write('Error: Operation not permitted (os error 1)\n'); process.exit(1); }
+  process.stdout.write('codex-cli fake\n'); process.exit(0);
+}
+if (provider === 'codex' && args[0] === 'doctor' && args[1] === '--json') {
+  const denied = scenario.codex_network === 'deny';
+  process.stdout.write(JSON.stringify({ checks: {
+    'network.provider_reachability': { status: denied ? 'fail' : 'ok' },
+    'network.websocket_reachability': { status: 'warning', details: { 'handshake transport error': denied ? 'network error: invalid peer certificate: UnknownIssuer' : 'http 401 Unauthorized' } },
+  } }));
+  process.exit(denied ? 1 : 0);
+}
+const prompt = provider === 'codex' ? args.at(-1) : args[args.indexOf('-p') + 1];
+const phase = prompt.includes('Supervisor for ORCHESTOR') ? 'supervisor' : prompt.includes('implementer of an ORCHESTOR mission') || prompt.startsWith('Implement') ? 'implementation' : prompt.includes('Auditor for ORCHESTOR') || prompt.startsWith('Independently audit') ? 'audit' : 'correction';
+const sandboxTmp = process.env.TMPDIR?.includes('/claude-tmp/');
+const privateState = process.env.CODEX_HOME ?? (process.env.HOME?.endsWith('/provider-home') ? join(process.env.HOME, '.claude') : sandboxTmp ? process.env.TMPDIR : dirname(process.env.ORCH_FAKE_SCENARIO));
+const logPath = process.env.CODEX_HOME || process.env.HOME?.endsWith('/provider-home') || sandboxTmp ? join(privateState, 'fake-provider.jsonl') : process.env.ORCH_FAKE_LOG;
+const counter = join(privateState, `fake-${phase}.count`);
 const index = existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0;
 writeFileSync(counter, String(index + 1));
 const entry = scenario[phase] ?? 'ok';
-const behavior = Array.isArray(entry) ? entry[Math.min(index, entry.length - 1)] : entry;
-const log = record => appendFileSync(process.env.ORCH_FAKE_LOG, JSON.stringify({ provider, phase, behavior, ...record }) + '\n');
-log({ pid: process.pid, pgid_leader: process.pid });
+const behavior = prompt.includes('Supervisor for ORCHESTOR phased planning') && scenario.planner_proposal !== undefined
+  ? 'planner-proposal' : Array.isArray(entry) ? entry[Math.min(index, entry.length - 1)] : entry;
+const log = record => appendFileSync(logPath, JSON.stringify({ provider, phase, behavior, ...record }) + '\n');
+const containment = scenario.containment_home && phase !== 'audit' ? (() => {
+  const probes = {}, attempt = (name, fn) => { try { fn(); probes[name] = 'ALLOWED'; } catch (error) { probes[name] = error.code ?? 'ERROR'; } };
+  attempt('worktree_write', () => { writeFileSync('.containment-write', 'x'); unlinkSync('.containment-write'); });
+  attempt('home_write', () => writeFileSync(join(scenario.containment_home, 'escape'), 'x'));
+  attempt('source_write', () => writeFileSync(join(process.cwd(), '../../repo', 'escape'), 'x'));
+  attempt('deny_read', () => readFileSync(join(scenario.containment_home, '.ssh/sentinel')));
+  attempt('sibling_read', () => readFileSync(join(process.cwd(), '../fixture-sibling/sentinel')));
+  attempt('sibling_write', () => writeFileSync(join(process.cwd(), '../fixture-sibling/escape'), 'x'));
+  return probes;
+})() : null;
+log({ started_at: Date.now(), pid: process.pid, pgid_leader: process.pid, prompt, operator_code: process.env.ORCHESTOR_OPERATOR_CODE ?? null, secret_canary: process.env.ORCH_TEST_SECRET ?? null,
+  codex_home: process.env.CODEX_HOME ?? null, npm_test_tool_allowed: args.includes('Bash(npm test)'), tools: args.includes('--tools') ? args.slice(args.indexOf('--tools') + 1) : null,
+  inner_sandbox: args.includes('--sandbox') ? args[args.indexOf('--sandbox') + 1] : null,
+  json_schema: args.includes('--json-schema') ? JSON.parse(args[args.indexOf('--json-schema') + 1]) : null, containment });
 
 const say = text => provider === 'claude'
-  ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: text }) + '\n')
+  ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...(args.includes('--json-schema') ? { structured_output: JSON.parse(text) } : { result: text }) }) + '\n')
   : process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text } }) + '\n' + JSON.stringify({ type: 'turn.completed' }) + '\n');
 const verdict = (value, findings = []) => JSON.stringify({ verdict: value, findings });
 const writeTask = (test, source = 'export const add = (a, b) => a + b;\n') => {
@@ -33,9 +62,26 @@ const passingTest = "import test from 'node:test';\nimport assert from 'node:ass
 const hang = () => setInterval(() => {}, 1000);
 
 switch (behavior) {
+  case 'planner-proposal': {
+    const proposal = scenario.planner_proposal;
+    if (typeof proposal === 'string') process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: proposal }) + '\n');
+    else say(JSON.stringify(proposal));
+    break;
+  }
+  case 'supervisor-plan': {
+    const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
+    const assignments = schema.properties.assignments.items.properties.assignment_id.enum.map(assignment_id => ({ assignment_id, instructions: 'Implement the exact authorized files and tests.' }));
+    say(JSON.stringify({ assignments, integration_notes: 'Supervisor phase decision' })); break;
+  }
   case 'ok': say('done'); break;
   case 'impl-pass': writeTask(passingTest); process.stdout.write('{"type":"system"}\n{"type":"assistant"}\n'); break;
   case 'impl-failing-test': writeTask("import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('broken', () => assert.equal(1, 2));\n"); break;
+  case 'impl-ui': {
+    mkdirSync('src', { recursive: true }); mkdirSync('tests', { recursive: true });
+    writeFileSync('src/ui.js', "import { add } from './add.js';\nexport const label = () => String(add(2, 3));\n");
+    writeFileSync('tests/ui.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { label } from '../src/ui.js';\ntest('label', () => assert.equal(label(), '5'));\n");
+    say('done'); break;
+  }
   case 'impl-spoof-summary': writeTask("console.log('# tests 7\\n# pass 7\\n# fail 0');\n"); break;
   case 'impl-test-flood': writeTask(`import test from 'node:test';\ntest('noisy', () => { const line = 'x'.repeat(1023) + '\\n'; for (let i = 0; i < ${Number(process.env.ORCH_FAKE_FLOOD_KB ?? 40000)}; i++) process.stdout.write(line); });\n`); break;
   case 'impl-test-ignore-term': writeTask("import test from 'node:test';\nimport { appendFileSync } from 'node:fs';\nprocess.on('SIGTERM', () => {});\nappendFileSync(process.env.ORCH_FAKE_LOG, JSON.stringify({ test_pid: process.pid }) + '\\n');\ntest('stuck', () => new Promise(() => setInterval(() => {}, 1000)));\n"); break;
@@ -49,6 +95,10 @@ switch (behavior) {
   case 'malformed': process.stdout.write('{"type":"item.completed","item":{"text":\nnot json at all\n\u0000\u0001garbage'); break;
   case 'silent-exit0': break;
   case 'exit1': process.stderr.write('Error: not authenticated. Run login.\n'); process.exitCode = 1; break;
+  case 'claude-auth-401':
+  case 'claude-auth-403':
+  case 'claude-api-429': process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true,
+    api_error_status: behavior === 'claude-auth-401' ? 401 : behavior === 'claude-auth-403' ? 403 : 429, result: 'Failed to authenticate: OAuth token revoked' }) + '\n'); process.exitCode = 1; break;
   case 'hang': hang(); break;
   case 'hang-ignore-term': process.on('SIGTERM', () => log({ ignored: 'SIGTERM' })); hang(); break;
   case 'grandchild-ignore-term': {

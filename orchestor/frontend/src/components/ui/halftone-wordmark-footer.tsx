@@ -89,7 +89,7 @@ const PRESETS: { [K in HalftonePreset]: HalftonePalette } = {
 export const OSARII_COLUMNS: FooterColumn[] = [
   { title: "ORCHESTOR", links: [{ label: "Inicio", href: "/" }, { label: "Cómo funciona", href: "/#como-funciona" }, { label: "Arquitectura", href: "/#arquitectura" }] },
   { title: "Sesión", links: [{ label: "Abrir sesión", href: "/#sesion" }, { label: "Mission Control", href: "/workspace" }] },
-  { title: "Estado", links: [{ label: "Motor B2 local" }, { label: "Inferencia bloqueada sin aislamiento" }] },
+  { title: "Estado", links: [{ label: "Motor B2 local" }, { label: "Lanzador genérico B2 no disponible" }] },
 ]
 
 const SANS_STACK = '"Archivo Variable", "Inter Tight", "Helvetica Neue", Arial, system-ui, sans-serif'

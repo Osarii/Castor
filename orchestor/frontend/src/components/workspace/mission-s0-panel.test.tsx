@@ -5,7 +5,9 @@ import { MissionS0Panel, OperatorAuthNotice } from "./mission-s0-panel"
 import type { MissionReadiness } from "@/lib/api"
 
 const readiness = (overrides: Partial<MissionReadiness> = {}): MissionReadiness => ({
-  enabled: true, implementers: ["codex", "antigravity"], codex_home_isolated: true, agy_keychain_cli: true, max_repairs: 2, preflight: "READY", provider_invocations: 0,
+  enabled: true, implementers: ["codex", "antigravity"], codex_home_isolated: true, single_enabled: true, single_codex_home_isolated: true,
+  implementer_containment: { codex: "PROFILE_CANARY", claude: "PROFILE_CANARY" }, implementer_network: { codex: "HTTPS_443_DNS", claude: "DEFAULT" },
+  engine_generic_isolation: { status: "UNAVAILABLE", code: "ISOLATION_UNAVAILABLE", evidence: "generic launcher unavailable" }, agy_keychain_cli: true, max_repairs: 2, preflight: "READY", provider_invocations: 0,
   s0: {
     assignments: [{ id: "codex-timeline", agent: "codex", write_scope: ["src/run-timeline.js", "tests/run-timeline.test.js"] }, { id: "antigravity-report", agent: "antigravity", write_scope: ["src/run-report.js", "tests/run-report.test.js"] }],
     project_id: "project-1", base_commit: "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4", manifest_sha256: "a".repeat(64), objective: "Add two modules.",
