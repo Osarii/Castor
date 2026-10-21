@@ -1,0 +1,196 @@
+# Runbook de Operación: Modo por Fases (Phased Mode)
+
+Este documento describe la operación, configuración, diagnóstico y resolución de incidentes del modo por fases en ORCHESTOR.
+
+---
+
+## 1. Qué es el modo por fases
+
+El modo por fases es el mecanismo de ejecución multi-agente supervisado de ORCHESTOR para abordar misiones de ingeniería complejas dividiéndolas en un grafo acíclico dirigido (DAG) de fases con aislamiento estricto.
+
+El flujo se compone de las siguientes etapas:
+
+1. **Planificador (Claude Supervisor):** El agente Claude recibe el objetivo de la misión, el contrato de pruebas y el listado de archivos del repositorio. Emite una propuesta estructurada en formato JSON estricto describiendo las fases, sus dependencias, implementadores asignados y archivos permitidos por fase.
+2. **Validación del motor:** El motor de ORCHESTOR valida formalmente la propuesta contra la política del operador (`validatePlannerPolicy` y `parsePhasedPlanProposal`). Verifica que no existan ciclos, que las fases no excedan los límites, que los scopes de archivos sean disjuntos donde corresponda y que no se toquen archivos protegidos.
+3. **Implementadores en sandbox (Codex / Antigravity):** Cada fase se ejecuta en un worktree aislado de Git y bajo un perfil estricto de sandbox de macOS (`sandbox-exec`), impidiendo fugas de credenciales, accesos fuera de la raíz del proyecto y modificaciones no autorizadas.
+4. **Pruebas automáticas del motor:** Tras la ejecución de cada fase o intento de reparación, el motor ejecuta el contrato de pruebas de aceptación (`test_contract`) de forma independiente en un entorno no contaminado.
+5. **Auditoría (Claude Auditor):** Un agente auditor independiente examina el diff producido frente a los criterios de aceptación y la evidencia generada por las pruebas.
+6. **Candidato en su rama (`candidate`):** Todo cambio aprobado queda depositado exclusivamente en su rama de candidato con formato `task/<id>-<fase>-candidate-<n>` (por ejemplo `task/…-frontend-view-candidate-0`). **Nada se integra automáticamente** en `main` ni en el repositorio base; la integración final es potestad exclusiva del operador humano.
+
+---
+
+## 2. Requisitos previos
+
+Antes de iniciar una misión en modo por fases, verifique los siguientes requisitos:
+
+### A. Sesión de Claude CLI
+Compruebe que la sesión de Claude esté activa y válida:
+```bash
+claude auth status
+```
+La salida debe indicar que la autenticación es correcta. Si la sesión ha expirado o el token fue revocado, ejecute:
+```bash
+claude auth login
+```
+
+### B. Cuota y disponibilidad de Codex
+Verifique que la CLI de Codex esté instalada, responda y cuente con cuota de uso disponible:
+```bash
+codex --version
+codex doctor
+```
+
+### C. Código de operador
+Para autorizar operaciones sensibles (como el emparejamiento, aprobación de planes y preparación de tareas), el operador debe definir un código con formato estricto:
+- **Formato:** `XXXX-XXXX` (exactamente 4 caracteres alfanuméricos en mayúsculas, un guion, y otros 4 caracteres alfanuméricos en mayúsculas, cumpliendo `^[A-Z0-9]{4}-[A-Z0-9]{4}$`).
+- **Entropía mínima:** Al menos 4 caracteres únicos distintos (se rechazan patrones triviales como `AAAA-AAAA` o `1111-1111`).
+- **Confidencialidad:** El código **nunca se guarda en disco**, nunca se incluye en respuestas de API y nunca se muestra en los registros; permanece de forma efímera en la memoria del proceso.
+- **Entrada segura:** Se solicita de manera interactiva mediante `read -r -s` en el arranque para que no se muestre en pantalla ni quede registrado en el historial de comandos.
+
+---
+
+## 3. Cómo arrancar
+
+### Variables de entorno del script de arranque
+
+El servidor API y los ejecutores de misiones se configuran mediante las siguientes variables de entorno:
+
+| Variable | Tipo | Descripción |
+| :--- | :--- | :--- |
+| `ORCHESTOR_MISSION_ENABLED` | Booleano (`1` o `0`) | Activa el ejecutor de misiones cuando vale `1`. |
+| `ORCHESTOR_MISSION_IMPLEMENTERS` | Cadena | Lista separada por comas de implementadores autorizados (ej. `codex,antigravity`). |
+| `ORCHESTOR_MISSION_CODEX_HOME` | Ruta absoluta | Directorio aislado para la configuración, datos locales y caché de Codex. |
+| `ORCHESTOR_PLANNER_POLICY` | Ruta a archivo JSON | Ruta al archivo JSON con la política que gobierna al planificador. |
+| `ORCHESTOR_AGY_KEYCHAIN_CLI` | Booleano (`1` o `0`) | Autorización explícita para que Antigravity consulte credenciales en el Keychain (`1`). |
+| `ORCHESTOR_API_PORT` | Numérico (ej. `4317`) | Puerto de escucha para la API HTTP de Orchestor (por defecto `4317`). |
+| `ORCHESTOR_DATA_DIR` | Ruta | Directorio persistente de proyectos y metadatos (por defecto `.data`). |
+
+### Ejemplo de política del planificador (`planner-policy.json`)
+
+El archivo de política es la autoridad contractual del operador sobre el planificador. Debe contener exactamente las 7 claves validadas por `validatePlannerPolicy`.
+
+Los contratos de prueba válidos son exclusivamente `"npm test (node --test)"` y `"node --test --experimental-test-isolation=none"`. El valor de `max_repairs` puede ser como máximo 2 (en este ejemplo se utiliza 1):
+
+```json
+{
+  "implementers": ["codex", "antigravity"],
+  "test_contract": "npm test (node --test)",
+  "max_total_invocations": 15,
+  "timeout_per_invocation_ms": 600000,
+  "max_phases": 4,
+  "max_repairs": 1,
+  "allowed_prefixes": ["src/", "server/", "tests/"]
+}
+```
+
+> **Nota de seguridad:** Nunca coloque secretos ni claves privadas en este archivo. Utilice siempre rutas relativas dentro de `allowed_prefixes`.
+
+### Comando de inicio de ejemplo
+
+El código de operador **nunca se escribe en la línea de comandos**. Se solicita interactivamente mediante `read -r -s` (sin mostrarse en pantalla ni quedar grabado en el historial del shell, tal como hace el script de arranque):
+
+```bash
+# Lectura segura del código de operador sin exponerlo en historial ni pantalla
+read -r -s -p "Código de operador (XXXX-XXXX): " ORCHESTOR_OPERATOR_CODE
+echo
+export ORCHESTOR_OPERATOR_CODE
+
+# Arranque del servidor API con variables de entorno operativas
+ORCHESTOR_MISSION_ENABLED=1 \
+ORCHESTOR_MISSION_IMPLEMENTERS="codex,antigravity" \
+ORCHESTOR_MISSION_CODEX_HOME="/tmp/codex-isolated-home" \
+ORCHESTOR_PLANNER_POLICY="/path/to/planner-policy.json" \
+ORCHESTOR_AGY_KEYCHAIN_CLI=1 \
+ORCHESTOR_API_PORT=4317 \
+ORCHESTOR_DATA_DIR="/path/to/.data" \
+node bin/orchestor-api.mjs
+```
+
+---
+
+## 4. Tabla de errores frecuentes
+
+A continuación se resumen los incidentes operativos comunes, su causa raíz y la acción de remediación (los códigos `CODEX_STARTUP_DENIED` y `PROVIDER_NETWORK_DENIED` existen e ingresaron en las correcciones F8D y F8E respectivamente):
+
+| Error | Causa Raíz | Acción Correctiva |
+| :--- | :--- | :--- |
+| `PROVIDER_AUTH_FAILED` | Sesión caducada o credenciales revocadas en Claude CLI o en el proveedor invocado (ej. HTTP 401 "OAuth token revoked"). | Ejecute `claude auth login` para renovar la autenticación. En el caso de Codex, verifique la validez de la sesión o clave en `ORCHESTOR_MISSION_CODEX_HOME`. |
+| `PLAN_INVALID` / `PHASED_PROPOSAL_INVALID` | El planificador propuso un plan que excede las restricciones del validador (ej. objetivos mayores al límite de 300 caracteres, JSON malformado, bloques markdown \`\`\`, dependencias cíclicas, fases mayores a `max_phases`, o paths fuera de `allowed_prefixes`). | Verifique la paridad entre `ORCHESTOR_PLANNER_POLICY` y el validador estricto. Compruebe que la longitud de cada objetivo no exceda 300 caracteres y que los prefijos permitidos cubran los archivos requeridos. |
+| `IMPLEMENTER_CONTAINMENT_UNPROVEN`:<br>`CODEX_STARTUP_DENIED`<br>*(disponible desde F8D)* | El sandbox de macOS bloqueó el arranque de Codex (el kernel denegó `file-read-metadata` sobre la raíz de `worktrees` en los primeros 0,4 segundos). | El perfil del sandbox debe permitir `file-read-metadata` sobre la raíz de worktrees. El preflight temprano de F8D detecta este bloqueo antes de registrar invocaciones. |
+| `IMPLEMENTER_CONTAINMENT_UNPROVEN`:<br>`PROVIDER_NETWORK_DENIED`<br>*(disponible desde F8E)* | El sandbox denegó la conectividad de red de Codex (denegaciones `network-outbound` en sockets de control `com.apple.netsrc` o falta de certificados TLS). | El perfil del sandbox debe permitir `com.apple.netsrc` y pasar `SSL_CERT_FILE=/etc/ssl/cert.pem` a Codex (con validación TLS activa). El preflight temprano de F8E comprueba la red sin gastar presupuesto. |
+| `ORCHESTOR_OPERATOR_CODE_INVALID` | El valor de `ORCHESTOR_OPERATOR_CODE` no cumple con el formato `XXXX-XXXX` o tiene menos de 4 caracteres únicos distintos. | Genere un código con al menos 4 caracteres alfanuméricos diferentes en mayúsculas (ej. `B3F8-K2P9`) e ingréselo mediante el diálogo seguro `read -r -s`. |
+| `EADDRINUSE` | El puerto HTTP configurado (`ORCHESTOR_API_PORT`, por defecto 4317) ya está ocupado por otra instancia previa o proceso zombi. | Localice el proceso con `lsof -i :4317`, finalícelo con `kill <PID>` o configure un puerto libre en `ORCHESTOR_API_PORT`. |
+
+---
+
+## 5. Diagnóstico: Uso de `scripts/sandbox-denials.sh`
+
+El script `scripts/sandbox-denials.sh` analiza y resume los bloqueos generados por el sandbox de macOS (`sandbox-exec`) en un rango temporal específico.
+
+### Uso básico
+
+```bash
+# Consultar los últimos 5 minutos
+scripts/sandbox-denials.sh \
+  --start "$(date -v-5M '+%Y-%m-%d %H:%M:%S')" \
+  --end "$(date '+%Y-%m-%d %H:%M:%S')"
+```
+
+### Filtrar por implementador o proceso específico
+
+```bash
+# Filtrar denegaciones únicamente de codex
+scripts/sandbox-denials.sh \
+  --start "2026-10-21 08:18:00" \
+  --end "2026-10-21 08:20:00" \
+  --process codex
+```
+
+### Características del reporte
+
+1. **Agregación inteligente:** Suma las ocurrencias individuales junto con los eventos de repetición (`N duplicate reports`).
+2. **Anonimización automática:**
+   - Sustituye los directorios de usuario `/Users/<usuario>` por `~`.
+   - Normaliza las rutas temporales del sistema `/private/var/folders/...` por `<var-folders>`, permitiendo agrupar denegaciones idénticas independientemente del UUID del directorio temporal.
+3. **Columnas de salida:**
+   - `VECES`: Número total de denegaciones registradas.
+   - `PROCESO`: Nombre del proceso bloqueado (`codex`, `node`, `git`, etc.).
+   - `OPERACIÓN`: Operación denegada por el kernel (`network-outbound`, `network-bind`, `file-write-data`, `mach-lookup`, etc.).
+   - `DESTINO`: Ruta del archivo, socket o descriptor destino (o vacío si no aplica).
+
+---
+
+## 6. Historia de la prueba real F8
+
+Durante la integración y validación end-to-end de F8, se realizaron 5 intentos reales cuyos síntomas condujeron a las correcciones arquitectónicas F8A a F8E:
+
+### Intento 1: Error 401 de Claude ("OAuth token revoked")
+- **Síntoma:** Fallo con salida `"claude phased-planning exited 1"`.
+- **Causa real:** Error HTTP 401 `"OAuth token revoked"` de Claude CLI por credencial caducada.
+- **Resolución (F8A):** F8A añadió el código de error explícito `PROVIDER_AUTH_FAILED` para exponer transparentemente la falla de autenticación, y saneó los campos del compositor tras el emparejamiento.
+
+### Intento 2: Planificador excediendo el límite de caracteres en objetivos
+- **Síntoma:** Error `PLAN_INVALID` / `PHASED_PROPOSAL_INVALID` al validar la propuesta devuelta por Claude.
+- **Causa real:** Dos objetivos propuestos por el planificador alcanzaron 351 y 305 caracteres, cuando el límite estricto del validador es de 300 caracteres.
+- **Resolución (F8C):** F8C garantizó la **paridad total de schemas**: el schema y prompt del planificador replican exactamente las restricciones del validador (longitud máxima de 300 caracteres por objetivo), respaldado con pruebas de paridad.
+- *(Nota sobre F8B)*: La corrección F8B fue una mejora independiente de la interfaz (configuración de `fs.allow` en Vite para `node_modules` enlazados y corrección del banner de inicio) que no intervino en la causa de este intento.
+
+### Intento 3: Codex bloqueado por el kernel en el arranque
+- **Síntoma:** Fallo con `"codex implementation exited 1"` y mensaje `"Operation not permitted"` en tan solo 0,4 segundos.
+- **Causa real:** El kernel de macOS denegó `file-read-metadata` sobre la raíz del directorio de `worktrees`.
+- **Resolución (F8D):** F8D permitió la lectura de metadatos sobre la raíz de worktrees en el perfil de sandbox e introdujo el código de error `CODEX_STARTUP_DENIED` para atrapar futuros bloqueos de inicio antes de contabilizar invocaciones.
+
+### Intento 4: Bloqueo de conectividad de red de Codex
+- **Síntoma:** Primero ocurrió otro 401 de Claude; tras solucionarlo, la invocación falló con `"codex implementation exited 1"` y error `"workspace routing discovery failed"`, acumulando 31 denegaciones `network-outbound` en los registros del sandbox.
+- **Causa real:** El sandbox impedía el uso del socket de control `com.apple.netsrc` y Codex carecía de acceso al almacén de certificados CA del sistema para la validación TLS de HTTPS.
+- **Resolución (F8E):** F8E permitió el socket `com.apple.netsrc` en el perfil de sandbox, configuró `SSL_CERT_FILE=/etc/ssl/cert.pem` para Codex (manteniendo la validación TLS activa) e incorporó un chequeo preflight con `PROVIDER_NETWORK_DENIED` que detecta la falta de conectividad sin consumir presupuesto de la misión.
+
+### Intento 5: Ejecución VERIFIED exitosa
+- **Resultado:** Tras incorporar la cadena completa de correcciones F8A–F8E, la misión real `a50f91f2` culminó exitosamente.
+- **Métricas registradas:**
+  - Planificación y auditoría a cargo de Claude.
+  - Implementación a cargo de Codex y Antigravity en sandbox.
+  - Estado final: **`VERIFIED`**.
+  - 2 fases completadas.
+  - 9 de 15 invocaciones consumidas.
+  - 20 de 20 pruebas de candidato aprobadas.

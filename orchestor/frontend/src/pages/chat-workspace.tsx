@@ -658,7 +658,7 @@ export default function ChatWorkspacePage() {
     <section aria-label="Tira de fases" className="overflow-hidden rounded-2xl border border-white/[.08] bg-sheet shadow-[0_24px_60px_-36px_rgba(0,0,0,.9)]">
       {/* Dock Bar / Segments Strip */}
       <div className="flex w-full items-center justify-between gap-2 px-3 py-2 bg-paper/40">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 py-1">
+        <div aria-label="Fases del plan" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1">
           {phasedTimeline.phases.map((phase, index) => {
             const isSelected = phase.id === activePhaseId
             const statusInfo = PHASE_STATUS_CONFIG[phase.status] ?? { tone: "idle" as BadgeTone, label: phase.status }
@@ -674,7 +674,7 @@ export default function ChatWorkspacePage() {
                 title={displayTitle}
                 onClick={() => setSelectedPhaseId(phase.id)}
                 className={cn(
-                  "flex flex-1 min-w-0 items-center justify-between sm:justify-start gap-1.5 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-river",
+                  "flex min-w-36 shrink-0 items-center justify-between sm:justify-start gap-1.5 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-river",
                   isSelected
                     ? "bg-white/[.10] text-ink shadow-sm"
                     : "text-ink-soft hover:bg-white/[.04] hover:text-ink"

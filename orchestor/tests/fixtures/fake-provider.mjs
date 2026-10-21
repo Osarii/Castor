@@ -82,6 +82,21 @@ switch (behavior) {
     writeFileSync('tests/ui.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { label } from '../src/ui.js';\ntest('label', () => assert.equal(label(), '5'));\n");
     say('done'); break;
   }
+  case 'impl-layout': {
+    const files = [
+      ['backend/data.js', "export const value = 5;\n"],
+      ['backend/tests/data.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { value } from '../data.js';\ntest('data', () => assert.equal(value, 5));\n"],
+      ['backend/api.js', "import { value } from './data.js';\nexport const response = () => ({ value });\n"],
+      ['backend/service.js', "import { response } from './api.js';\nexport const service = () => response();\n"],
+      ['frontend/view.js', "export const render = data => String(data.value);\n"],
+      ['frontend/integration.js', "import { service } from '../backend/service.js';\nimport { render } from './view.js';\nexport const page = () => render(service());\n"],
+      ['frontend/app.js', "import { page } from './integration.js';\nexport const app = () => page();\n"],
+    ];
+    const selected = [files.slice(0, 2), ...files.slice(2).map(file => [file])][index];
+    if (!selected) throw new Error('layout fixture exceeded six phases');
+    for (const [file, source] of selected) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, source); }
+    say('done'); break;
+  }
   case 'impl-spoof-summary': writeTask("console.log('# tests 7\\n# pass 7\\n# fail 0');\n"); break;
   case 'impl-test-flood': writeTask(`import test from 'node:test';\ntest('noisy', () => { const line = 'x'.repeat(1023) + '\\n'; for (let i = 0; i < ${Number(process.env.ORCH_FAKE_FLOOD_KB ?? 40000)}; i++) process.stdout.write(line); });\n`); break;
   case 'impl-test-ignore-term': writeTask("import test from 'node:test';\nimport { appendFileSync } from 'node:fs';\nprocess.on('SIGTERM', () => {});\nappendFileSync(process.env.ORCH_FAKE_LOG, JSON.stringify({ test_pid: process.pid }) + '\\n');\ntest('stuck', () => new Promise(() => setInterval(() => {}, 1000)));\n"); break;

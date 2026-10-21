@@ -7,11 +7,13 @@ import { canonicalJson, PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
 import {
   MAX_REPAIRS,
   MISSION_IMPLEMENTERS,
+  MISSION_ROOTS,
   MISSION_TEST_CONTRACTS,
   TIMEOUT_BOUNDS,
   invocationBudget,
   normalizeObjective,
-  validMissionPath,
+  validPhasedPath,
+  validProjectRoot,
 } from './mission-orchestration.mjs';
 
 export const PHASED_PLAN_SCHEMA = 'orchestor.phased-plan/v1';
@@ -35,6 +37,9 @@ const SHA_256_64 = /^[0-9a-f]{64}$/;
 
 // Module-level registry of plans that have passed validatePhasedPlan
 const VALIDATED_PLANS = new WeakSet();
+const PLAN_ALLOWED_ROOTS = new WeakMap();
+const protectedWritePath = path => typeof path === 'string' && /^(?:\.env(?:\..*)?|package(?:-lock)?\.json)$|\.(?:pem|key)$/i.test(path.split('/').at(-1));
+const pathKey = path => path.toLowerCase();
 
 export function requireExactKeys(code, value, keys, path = '$') {
   if (!object(value)) fail(code, { reason: 'NOT_AN_OBJECT', path });
@@ -71,7 +76,10 @@ function planAcceptsObjective(objective) {
  * Validates a phased plan according to the orchestor.phased-plan/v1 contract.
  * Returns a deeply frozen, normalized plan with computed waves, or throws PHASED_PLAN_INVALID with { reason, path }.
  */
-export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS } = {}) {
+export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS, allowedPrefixes = MISSION_ROOTS } = {}) {
+  if (!Array.isArray(allowedPrefixes) || !allowedPrefixes.length || allowedPrefixes.length > 12 || allowedPrefixes.some((root, i) => !validProjectRoot(root) || allowedPrefixes.slice(0, i).some(other => pathKey(root).startsWith(pathKey(other)) || pathKey(other).startsWith(pathKey(root))))) {
+    fail('PHASED_PLAN_INVALID', { reason: 'ALLOWED_PREFIXES', path: 'allowedPrefixes' });
+  }
   if (!object(input)) fail('PHASED_PLAN_INVALID', { reason: 'NOT_AN_OBJECT', path: '$' });
   requireExactKeys('PHASED_PLAN_INVALID', input, ['schema', 'objective', 'test_contract', 'limits', 'phases'], '$');
 
@@ -250,20 +258,23 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS 
       for (let k = 0; k < a.write_scope.length; k++) {
         const file = a.write_scope[k];
         const fPath = `${aPath}.write_scope[${k}]`;
-        if (!validMissionPath(file)) {
+        if (protectedWritePath(file)) {
+          fail('PHASED_PLAN_INVALID', { reason: 'PROTECTED_PATH', path: fPath, value: file });
+        }
+        if (!validPhasedPath(file, allowedPrefixes)) {
           fail('PHASED_PLAN_INVALID', { reason: 'INVALID_PATH', path: fPath, value: file });
         }
-        if (phaseFileSet.has(file)) {
+        if (phaseFileSet.has(pathKey(file))) {
           fail('PHASED_PLAN_INVALID', { reason: 'OVERLAP', path: fPath, value: file });
         }
-        phaseFileSet.add(file);
+        phaseFileSet.add(pathKey(file));
 
         // Cross-phase overlap check:
         // Only allowed to reuse a file from another phase if this phase depends (transitively) on it.
         for (let otherIdx = 0; otherIdx < i; otherIdx++) {
           const prevPhase = input.phases[otherIdx];
           const prevFiles = phaseFiles.get(prevPhase.id) || new Set();
-          if (prevFiles.has(file)) {
+          if (prevFiles.has(pathKey(file))) {
             const dependsOnPrev = transitiveDeps.get(phase.id).has(prevPhase.id);
             if (!dependsOnPrev) {
               fail('PHASED_PLAN_INVALID', {
@@ -292,7 +303,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS 
     }
 
     // Accessible test files: write_scope of this phase OR transitive dependency phases
-    const accessibleScope = new Set(phaseFileSet);
+      const accessibleScope = new Set(phaseFileSet);
     for (const depId of transitiveDeps.get(phase.id)) {
       const depFiles = phaseFiles.get(depId);
       if (depFiles) {
@@ -332,12 +343,12 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS 
         fail('PHASED_PLAN_INVALID', { reason: 'UNVERIFIABLE_OBJECTIVE', path: `${vPath}.kind`, value: obj.verification.kind });
       }
 
-      if (typeof obj.verification.path !== 'string' || !validMissionPath(obj.verification.path)) {
+      if (typeof obj.verification.path !== 'string' || !validPhasedPath(obj.verification.path, allowedPrefixes)) {
         fail('PHASED_PLAN_INVALID', { reason: 'INVALID_PATH', path: `${vPath}.path`, value: obj.verification.path });
       }
 
       if (obj.verification.kind === 'test_file') {
-        if (!obj.verification.path.startsWith('tests/') || !accessibleScope.has(obj.verification.path)) {
+        if (!/(^|\/)tests\//i.test(obj.verification.path) || !accessibleScope.has(pathKey(obj.verification.path))) {
           fail('PHASED_PLAN_INVALID', { reason: 'TEST_OUT_OF_SCOPE', path: `${vPath}.path`, value: obj.verification.path });
         }
       }
@@ -465,6 +476,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS 
   });
 
   VALIDATED_PLANS.add(plan);
+  PLAN_ALLOWED_ROOTS.set(plan, Object.freeze([...allowedPrefixes]));
   return plan;
 }
 
@@ -491,6 +503,7 @@ export function validatePhaseResult(input, options) {
   if (!VALIDATED_PLANS.has(plan)) {
     fail('PHASE_RESULT_INVALID', { reason: 'PLAN_NOT_VALIDATED', path: 'plan' });
   }
+  const allowedPrefixes = PLAN_ALLOWED_ROOTS.get(plan);
 
   if (!object(input)) fail('PHASE_RESULT_INVALID', { reason: 'NOT_AN_OBJECT', path: '$' });
   requireExactKeys(
@@ -544,13 +557,13 @@ export function validatePhaseResult(input, options) {
   const normalizedChangedFiles = input.changed_files.map((cf, idx) => {
     const cfPath = `changed_files[${idx}]`;
     requireExactKeys('PHASE_RESULT_INVALID', cf, ['path', 'sha256'], cfPath);
-    if (!validMissionPath(cf.path)) {
+    if (!validPhasedPath(cf.path, allowedPrefixes) || protectedWritePath(cf.path)) {
       fail('PHASE_RESULT_INVALID', { reason: 'INVALID_PATH', path: `${cfPath}.path`, value: cf.path });
     }
-    if (seenPaths.has(cf.path)) {
+    if (seenPaths.has(pathKey(cf.path))) {
       fail('PHASE_RESULT_INVALID', { reason: 'DUPLICATE_PATH', path: `${cfPath}.path`, value: cf.path });
     }
-    seenPaths.add(cf.path);
+    seenPaths.add(pathKey(cf.path));
     if (typeof cf.sha256 !== 'string' || !SHA_256_64.test(cf.sha256)) {
       fail('PHASE_RESULT_INVALID', { reason: 'INVALID_SHA', path: `${cfPath}.sha256`, value: cf.sha256 });
     }
@@ -559,10 +572,10 @@ export function validatePhaseResult(input, options) {
 
   // If status === 'VERIFIED', every changed file must be in the phase write_scope union
   if (input.status === 'VERIFIED') {
-    const phaseWriteScope = new Set(phase.assignments.flatMap(a => a.write_scope));
+    const phaseWriteScope = new Set(phase.assignments.flatMap(a => a.write_scope).map(pathKey));
     for (let idx = 0; idx < normalizedChangedFiles.length; idx++) {
       const cf = normalizedChangedFiles[idx];
-      if (!phaseWriteScope.has(cf.path)) {
+      if (!phaseWriteScope.has(pathKey(cf.path))) {
         fail('PHASE_RESULT_INVALID', {
           reason: 'OUT_OF_SCOPE',
           path: `changed_files[${idx}].path`,
@@ -580,7 +593,7 @@ export function validatePhaseResult(input, options) {
   const normalizedInterfaces = input.interfaces.map((iface, idx) => {
     const iPath = `interfaces[${idx}]`;
     requireExactKeys('PHASE_RESULT_INVALID', iface, ['path', 'exports'], iPath);
-    if (!validMissionPath(iface.path)) {
+    if (!validPhasedPath(iface.path, allowedPrefixes)) {
       fail('PHASE_RESULT_INVALID', { reason: 'INVALID_PATH', path: `${iPath}.path`, value: iface.path });
     }
     if (!Array.isArray(iface.exports) || !iface.exports.length) {
@@ -619,7 +632,7 @@ export function validatePhaseResult(input, options) {
   const normalizedFindings = input.open_findings.map((f, idx) => {
     const fPath = `open_findings[${idx}]`;
     requireExactKeys('PHASE_RESULT_INVALID', f, ['file', 'problem'], fPath);
-    if (typeof f.file !== 'string' || !validMissionPath(f.file)) {
+    if (typeof f.file !== 'string' || !validPhasedPath(f.file, allowedPrefixes)) {
       fail('PHASE_RESULT_INVALID', { reason: 'INVALID_PATH', path: `${fPath}.file`, value: f.file });
     }
     if (typeof f.problem !== 'string' || !f.problem.trim()) {

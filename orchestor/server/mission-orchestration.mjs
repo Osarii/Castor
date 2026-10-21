@@ -106,9 +106,21 @@ export function extractJsonObjectWithShape(text) {
 export const extractJsonObject = text => extractJsonObjectWithShape(text).value;
 
 /** A Supervisor scope entry: one explicit relative file under an authorized project area; no globs or traversal. */
-export function validMissionPath(path) {
-  return typeof path === 'string' && path.length <= 200 && MISSION_ROOTS.some(root => path.startsWith(root)) && !path.endsWith('/')
+export function validMissionPath(path, roots = MISSION_ROOTS) {
+  return typeof path === 'string' && path.length <= 200 && roots.some(root => path.startsWith(root)) && !path.endsWith('/')
     && !/[\x00-\x1f*?[\]{}\\"'`$]/.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..' && !part.startsWith('.'));
+}
+
+export function validPhasedPath(path, roots) {
+  return typeof path === 'string' && !path.split('/').some(part => part.toLowerCase() === 'node_modules')
+    && validMissionPath(path.toLowerCase(), roots.map(root => root.toLowerCase()));
+}
+
+/** A policy root for phased projects; mission paths keep their fixed defaults. */
+export function validProjectRoot(root) {
+  return typeof root === 'string' && root.length < 200 && root.endsWith('/') && !root.startsWith('/') && !root.includes('..') && !/\.env/i.test(root)
+    && !/[\x00-\x1f*?[\]{}()\\"'`$]/.test(root)
+    && root.slice(0, -1).split('/').every(part => part && !part.startsWith('.') && part.toLowerCase() !== 'node_modules');
 }
 
 export const E2E_MANIFEST_SCHEMA = 'orchestor.e2e-manifest/v1';

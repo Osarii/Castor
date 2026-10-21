@@ -149,6 +149,32 @@ test('valid 2-phase plan normalizes, computes waves, and generates stable hash',
   assert.equal(phasedPlanHash(planPermuted), hash1);
 });
 
+test('F9: phase result rejects protected changed files and node_modules in every path field', () => {
+  const plan = validatePhasedPlan(validTwoPhasePlan());
+  const base = validBackendResult(plan);
+  base.status = 'FAILED';
+  assert.equal(validatePhaseResult(base, { plan }).status, 'FAILED');
+  for (const file of ['src/secret.pem', 'src/secret.KEY', 'src/.env.local', 'src/package.json', 'src/package-lock.json', 'src/node_modules/x.js', 'Src/Node_Modules/x.js']) {
+    const result = structuredClone(base);
+    result.changed_files = [{ path: file, sha256: '1'.repeat(64) }];
+    const error = cause(() => validatePhaseResult(result, { plan }));
+    assert.equal(error.code, 'PHASE_RESULT_INVALID', file);
+    assert.equal(error.reason, 'INVALID_PATH', file);
+    assert.equal(error.path, 'changed_files[0].path', file);
+  }
+  for (const [field, entry, path] of [
+    ['interfaces', { path: 'Src/Node_Modules/x.js', exports: ['x'] }, 'interfaces[0].path'],
+    ['open_findings', { file: 'src/node_modules/x.js', problem: 'unsafe' }, 'open_findings[0].file'],
+  ]) {
+    const result = structuredClone(base);
+    result[field] = [entry];
+    const error = cause(() => validatePhaseResult(result, { plan }));
+    assert.equal(error.code, 'PHASE_RESULT_INVALID');
+    assert.equal(error.reason, 'INVALID_PATH');
+    assert.equal(error.path, path);
+  }
+});
+
 test('rule 1: unknown key rejects with UNEXPECTED_KEYS and exact path', () => {
   const plan = validTwoPhasePlan();
   plan.extra_field = 'not_allowed';

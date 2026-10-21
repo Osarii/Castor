@@ -6,11 +6,11 @@
 import {
   MAX_REPAIRS,
   MISSION_IMPLEMENTERS,
-  MISSION_ROOTS,
   MISSION_TEST_CONTRACTS,
   TIMEOUT_BOUNDS,
   invocationBudget,
-  validMissionPath,
+  validPhasedPath,
+  validProjectRoot,
 } from './mission-orchestration.mjs';
 import {
   CONTEXT_SECTIONS,
@@ -46,8 +46,7 @@ const closedObject = properties => Object.freeze({
 });
 
 function isPathAllowed(filePath, allowedPrefixes) {
-  if (typeof filePath !== 'string' || !validMissionPath(filePath)) return false;
-  return allowedPrefixes.some(prefix => filePath.startsWith(prefix));
+  return validPhasedPath(filePath, allowedPrefixes);
 }
 
 /**
@@ -171,7 +170,7 @@ export function validatePlannerPolicy(policy) {
   }
 
   // allowed_prefixes: non-empty array of valid prefix strings without traversal
-  if (!Array.isArray(policy.allowed_prefixes) || policy.allowed_prefixes.length < 1) {
+  if (!Array.isArray(policy.allowed_prefixes) || policy.allowed_prefixes.length < 1 || policy.allowed_prefixes.length > 12) {
     fail('PLANNER_POLICY_INVALID', {
       reason: 'ALLOWED_PREFIXES',
       path: 'allowed_prefixes',
@@ -179,19 +178,15 @@ export function validatePlannerPolicy(policy) {
   }
   for (let i = 0; i < policy.allowed_prefixes.length; i++) {
     const p = policy.allowed_prefixes[i];
-    if (
-      typeof p !== 'string' ||
-      !p.trim() ||
-      p.includes('..') ||
-      p.startsWith('/') ||
-      /[\x00-\x1f*?[\]{}\\"'`$]/.test(p) ||
-      p.split('/').some(part => part === '.' || part === '..')
-    ) {
+    if (!validProjectRoot(p)) {
       fail('PLANNER_POLICY_INVALID', {
         reason: 'INVALID_PREFIX',
         path: `allowed_prefixes[${i}]`,
         value: p,
       });
+    }
+    if (policy.allowed_prefixes.slice(0, i).some(other => p.toLowerCase().startsWith(other.toLowerCase()) || other.toLowerCase().startsWith(p.toLowerCase()))) {
+      fail('PLANNER_POLICY_INVALID', { reason: 'OVERLAPPING_PREFIX', path: `allowed_prefixes[${i}]`, value: p });
     }
   }
 
@@ -221,14 +216,15 @@ export function phasedPlannerSchema(policy) {
   const implementersEnum = [...policy.implementers];
   const id = { type: 'string', minLength: 2, maxLength: 41, pattern: '^[a-z0-9][a-z0-9-]{1,40}$' };
   const text = maxLength => ({ type: 'string', minLength: 1, maxLength, pattern: '^(?=.*\\S)[^\\x00-\\x1f\\x7f]+$' });
-  const segment = String.raw`(?!\.)[^/\x00-\x1f*?\[\]{}\\"'\x60$]+`;
+  const segment = String.raw`(?!\.)(?![nN][oO][dD][eE]_[mM][oO][dD][uU][lL][eE][sS](?:/|$))[^/\x00-\x1f*?\[\]{}\\"'\x60$]+`;
   const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const prefixes = policy.allowed_prefixes.map(escapeRegex).join('|');
-  const roots = MISSION_ROOTS.map(root => escapeRegex(root.slice(0, -1))).join('|');
+  const prefixes = policy.allowed_prefixes.flatMap(root => [escapeRegex(root), [...root].map(char => /[a-z]/i.test(char) ? `[${char.toLowerCase()}${char.toUpperCase()}]` : escapeRegex(char)).join('')]).join('|');
   const path = {
     type: 'string', minLength: 1, maxLength: 200,
-    pattern: `^(?=(?:${prefixes}))(?:${roots})/${segment}(?:/${segment})*$`,
+    pattern: `^(?:${prefixes})(?:${segment}/)*${segment}$`,
   };
+  const protectedName = String.raw`(?:\.[eE][nN][vV](?:\.[^/]*)?|[pP][aA][cC][kK][aA][gG][eE](?:-[lL][oO][cC][kK])?\.[jJ][sS][oO][nN]|[^/]*\.(?:[pP][eE][mM]|[kK][eE][yY]))`;
+  const writePath = { ...path, pattern: `^(?:${prefixes})(?:${segment}/)*(?!${protectedName}$)${segment}$` };
 
   return closedObject({
     phases: {
@@ -256,7 +252,7 @@ export function phasedPlannerSchema(policy) {
               minItems: 1,
               maxItems: 12,
               uniqueItems: true,
-              items: path,
+              items: writePath,
             },
           }),
         },
@@ -351,9 +347,10 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
     '6. Do NOT include root schema, objective, test_contract, or global limits in your JSON reply (these are operator-controlled and will be attached by the engine).',
     '7. Phase IDs must be unique across the plan; assignment IDs and objective IDs must be unique within each phase. A phase depends_on only existing phase IDs; dependencies must form a cycle-free graph.',
     '8. Each objective statement must be one verifiable sentence of at most 300 characters, with no control characters. Titles are nonblank, at most 120 characters, with no control characters.',
-    '9. File paths are explicit relative files, at most 200 characters: no traversal, hidden segments, globs, control characters, or directory-only paths. Write scopes cannot overlap within a phase. A later phase may reuse a file only if it depends on the earlier phase.',
-    '10. For test_file verification, use a tests/ path in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
+    '9. File paths are explicit relative files, at most 200 characters: no traversal, hidden segments, node_modules segments, globs, control characters, or directory-only paths. Never write .env or .env.*, *.pem, *.key, package.json or package-lock.json in any allowed root. Write scopes cannot overlap within a phase. A later phase may reuse a file only if it depends on the earlier phase.',
+    '10. For test_file verification, use a path under tests/ (including backend/tests/ or frontend/tests/) in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
     `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
+    '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
   ].join('\n');
 }
 
@@ -510,7 +507,7 @@ export function parsePhasedPlanProposal(text, { objective, policy }) {
 
   let plan;
   try {
-    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers });
+    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes });
   } catch (err) {
     fail('PHASED_PROPOSAL_INVALID', {
       reason: 'PLAN_INVALID',

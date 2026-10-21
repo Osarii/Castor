@@ -8,7 +8,8 @@ import {
   MAX_PROPOSAL_BYTES,
   MAX_PROMPT_FILES,
 } from './phase-planner.mjs';
-import { buildContextPack, phasedPlanHash } from './phased-plan.mjs';
+import { buildContextPack, phasedPlanHash, validatePhasedPlan } from './phased-plan.mjs';
+import { validPhasedPath } from './mission-orchestration.mjs';
 
 function makeValidPolicy() {
   return {
@@ -905,4 +906,100 @@ test('F8C: real-run shaped 351-character objective remains rejected by validator
     return true;
   });
   assert.ok(schemaViolations(phasedPlannerSchema(policy), proposal).some(v => v.includes('statement: too long')));
+});
+
+test('F9: operator policy accepts project roots and rejects unsafe or overlapping roots', () => {
+  const valid = validatePlannerPolicy({ ...makeValidPolicy(), allowed_prefixes: ['backend/', 'frontend/', 'db/', 'shared/'] });
+  assert.deepEqual(valid.allowed_prefixes, ['backend/', 'frontend/', 'db/', 'shared/']);
+  assert.equal(validatePlannerPolicy({ ...makeValidPolicy(), allowed_prefixes: Array.from({ length: 12 }, (_, i) => `layer-${i}/`) }).allowed_prefixes.length, 12);
+  for (const roots of [
+    ['.git/'], ['.github/'], ['node_modules/'], ['NODE_MODULES/'], ['backend/node_modules/'], ['Backend/Node_Modules/'], ['backend/.env/'], ['backend/.ENV.data/'],
+    ['../backend/'], ['/backend/'], ['backend'], ['backend//api/'], ['backend/.hidden/'], ['backend/*/'], ['backend/!(tmp)/'], ['backend/../db/'],
+    ['backend/', 'backend/api/'], ['backend/', 'backend/'], ['Backend/', 'backend/'], Array.from({ length: 13 }, (_, i) => `layer-${i}/`),
+  ]) assert.throws(() => validatePlannerPolicy({ ...makeValidPolicy(), allowed_prefixes: roots }), { message: 'PLANNER_POLICY_INVALID' }, roots.join(','));
+});
+
+const fullstackPolicy = () => validatePlannerPolicy({ ...makeValidPolicy(), allowed_prefixes: ['backend/', 'frontend/'] });
+const fullstackProposal = () => {
+  const proposal = makeValidProposal();
+  proposal.phases[0].assignments[0].write_scope = ['backend/src/db.js', 'backend/tests/db.test.js'];
+  proposal.phases[0].objectives[0].verification.path = 'backend/tests/db.test.js';
+  proposal.phases[1].assignments[0].write_scope = ['frontend/src/ui.js'];
+  proposal.phases[1].objectives[0].verification.path = 'frontend/src/ui.js';
+  return proposal;
+};
+const fullstackRaw = (proposal, policy) => ({ schema: 'orchestor.phased-plan/v1', objective: 'Build a full stack project', test_contract: policy.test_contract,
+  limits: { max_total_invocations: policy.max_total_invocations, timeout_per_invocation_ms: policy.timeout_per_invocation_ms }, phases: proposal.phases });
+
+test('F9: backend and frontend paths validate against the operator roots, with nested test files', () => {
+  const policy = fullstackPolicy();
+  const proposal = fullstackProposal();
+  const accepted = parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Build a full stack project', policy });
+  assert.equal(accepted.plan.phases.length, 2);
+  assert.deepEqual(schemaViolations(phasedPlannerSchema(policy), proposal), []);
+  const raw = fullstackRaw(proposal, policy);
+  assert.equal(validatePhasedPlan(raw, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }).phases.length, 2);
+  proposal.phases[1].assignments[0].write_scope = ['outside/ui.js'];
+  assert.throws(() => validatePhasedPlan(raw, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }), { message: 'PHASED_PLAN_INVALID' });
+  assert.ok(schemaViolations(phasedPlannerSchema(policy), proposal).length);
+});
+
+test('F9: protected files fail in the plan validator and planner schema even within allowed roots', () => {
+  const policy = fullstackPolicy();
+  const schema = phasedPlannerSchema(policy);
+  const base = fullstackProposal();
+  assert.deepEqual(schemaViolations(schema, base), []);
+  assert.equal(validatePhasedPlan(fullstackRaw(base, policy), { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }).phases.length, 2);
+  assert.equal(parsePhasedPlanProposal(JSON.stringify(base), { objective: 'Build a full stack project', policy }).plan.phases.length, 2);
+  for (const file of ['backend/.env', 'backend/.env.local', 'Backend/.ENV.local', 'backend/secret.pem', 'backend/secret.KEY', 'backend/package-lock.json', 'backend/package.json', 'Backend/Package.JSON', 'frontend/package.json']) {
+    const proposal = fullstackProposal();
+    proposal.phases[0].assignments[0].write_scope[0] = file;
+    assert.deepEqual(schemaViolations(schema, proposal), ['$.phases[0].assignments[0].write_scope[0]: pattern'], `${file}: schema`);
+    assert.throws(() => validatePhasedPlan(fullstackRaw(proposal, policy), { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }), error => {
+      assert.equal(error.message, 'PHASED_PLAN_INVALID');
+      assert.equal(error.detail.reason, 'PROTECTED_PATH');
+      return true;
+    }, file);
+    assert.throws(() => parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Build a full stack project', policy }), error => {
+      assert.equal(error.message, 'PHASED_PROPOSAL_INVALID');
+      return true;
+    }, file);
+  }
+  const prompt = phasedPlannerPrompt({ objective: 'Build a full stack project', files: [], policy });
+  for (const rule of ['backend/', 'frontend/', '.env.*', '*.pem', '*.key', 'package-lock.json', 'data → API → interface → integration', 'interface contract']) assert.ok(prompt.includes(rule), rule);
+});
+
+test('F9: phased paths and schema reject node_modules at every depth and case', () => {
+  const policy = fullstackPolicy();
+  const schema = phasedPlannerSchema(policy);
+  for (const file of ['backend/node_modules/x.js', 'Backend/Node_Modules/x.js']) {
+    assert.equal(validPhasedPath(file, policy.allowed_prefixes), false);
+    const scope = fullstackProposal();
+    scope.phases[0].assignments[0].write_scope[0] = file;
+    assert.deepEqual(schemaViolations(schema, scope), ['$.phases[0].assignments[0].write_scope[0]: pattern']);
+    assert.throws(() => validatePhasedPlan(fullstackRaw(scope, policy), { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }), error => {
+      assert.equal(error.detail.reason, 'INVALID_PATH');
+      return true;
+    });
+    const verification = fullstackProposal();
+    verification.phases[0].objectives[0].verification.path = file;
+    assert.deepEqual(schemaViolations(schema, verification), ['$.phases[0].objectives[0].verification.path: pattern']);
+    assert.throws(() => validatePhasedPlan(fullstackRaw(verification, policy), { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes }), error => {
+      assert.equal(error.detail.reason, 'INVALID_PATH');
+      return true;
+    });
+  }
+});
+
+test('F9: direct phased validation rejects case-insensitive overlapping roots', () => {
+  const policy = fullstackPolicy();
+  const proposal = fullstackProposal();
+  proposal.phases[1].assignments[0].write_scope = ['backend/src/ui.js'];
+  proposal.phases[1].objectives[0].verification.path = 'backend/src/ui.js';
+  assert.equal(validatePhasedPlan(fullstackRaw(proposal, policy), { implementers: policy.implementers, allowedPrefixes: ['Backend/', 'other/'] }).phases.length, 2);
+  assert.throws(() => validatePhasedPlan(fullstackRaw(proposal, policy), { implementers: policy.implementers, allowedPrefixes: ['Backend/', 'backend/'] }), error => {
+    assert.equal(error.message, 'PHASED_PLAN_INVALID');
+    assert.equal(error.detail.reason, 'ALLOWED_PREFIXES');
+    return true;
+  });
 });

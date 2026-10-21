@@ -24,16 +24,46 @@ const proposal = { phases: [
   phase('frontend', ['backend'], ['src/ui.js', 'tests/ui.test.js']),
 ] };
 
-function lab(t, reply = proposal, overrides = {}) {
+function lab(t, reply = proposal, overrides = {}, plannerPolicy = policy) {
   const h = harness(t, { supervisor: 'supervisor-plan', planner_proposal: reply,
     implementation: ['impl-pass', 'impl-ui'], audit: 'audit-pass', ...overrides });
   const path = join(h.root, 'planner-policy.json');
-  writeFileSync(path, JSON.stringify(policy));
+  writeFileSync(path, JSON.stringify(plannerPolicy));
   Object.assign(h.runner.mission, { enabled: true, implementers: ['codex'], codexHome: join(h.root, 'codex-home'), plannerPolicy: path });
   const baseSha = createSafeGit(repositoryIdentity({ repo: h.project.repoPath })).run(['rev-parse', 'HEAD']).trim();
   const start = () => h.runner.start({ projectId: h.project.id, text: objective, mode: 'phased', owner: 'owner-a', sessionId: 'session-a' });
   return { ...h, path, baseSha, start };
 }
+
+test('layered backend and frontend plan verifies six phases with candidate handoffs and context packs', { timeout: 180_000 }, async t => {
+  const plannerPolicy = { ...policy, max_phases: 6, max_total_invocations: 60, allowed_prefixes: ['backend/', 'frontend/'] };
+  const files = [
+    ['backend/data.js', 'backend/tests/data.test.js'],
+    ['backend/api.js'],
+    ['backend/service.js'],
+    ['frontend/view.js'],
+    ['frontend/integration.js'],
+    ['frontend/app.js'],
+  ];
+  const ids = ['data', 'api', 'service', 'view', 'integration', 'app'];
+  const plan = { phases: ids.map((id, index) => ({
+    ...phase(id, index ? [ids[index - 1]] : [], files[index]),
+    objectives: files[index].map((path, fileIndex) => ({ id: `${id}-${fileIndex}`, statement: `Verify ${path}`,
+      verification: { kind: path.includes('/tests/') ? 'test_file' : 'file_in_candidate', path } })),
+  })) };
+  const h = lab(t, plan, { implementation: 'impl-layout' }, plannerPolicy);
+  const run = h.start();
+  assert.equal((await finished(run, 170_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
+  assert.deepEqual(run.result.phases.map(entry => entry.status), ids.map(() => 'VERIFIED'));
+  assert.equal(run.result.phases[0].base_sha, h.baseSha);
+  for (let index = 1; index < ids.length; index++) {
+    assert.equal(run.result.phases[index].base_sha, run.result.phases[index - 1].candidate_sha);
+    assert.ok(run.result.phases[index].context_pack_sha256);
+    assert.ok(run.result.phases[index].context_pack_bytes > 0);
+  }
+  assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations, run.invocations, run.budget], [1, 18, 19, 61]);
+  assert.deepEqual(run.result.phases.map(entry => entry.provider_invocations), ids.map(() => 3));
+});
 
 test('Claude OAuth failure in planning keeps its code, spends one invocation and provisions nothing', { timeout: 90_000 }, async t => {
   for (const supervisor of ['claude-auth-401', 'claude-auth-403']) {

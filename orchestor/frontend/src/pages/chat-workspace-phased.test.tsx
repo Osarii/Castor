@@ -123,6 +123,25 @@ describe("F7 Phased Dock and Mode", () => {
     expect(screen.queryByLabelText("Tira de fases")).toBeNull()
   })
 
+  it("mantiene seis fases visibles en una tira con desplazamiento horizontal", async () => {
+    sessionStorage.setItem(`orchestor_mode_${SESSION_ID}`, "phased")
+    sessionStorage.setItem(`orchestor_active_run_${SESSION_ID}`, "run-six-phases")
+    mockApi(workspaceRoutes())
+    at(`/workspace/chat/${SESSION_ID}`)
+    await screen.findByRole("radio", { name: /Por fases/ })
+    const phases = Array.from({ length: 6 }, (_, index) => ({
+      id: `phase-${index + 1}`, title: `Layer ${index + 1}`,
+      depends_on: index ? [`phase-${index}`] : [],
+      limits: { max_provider_invocations: 3 },
+    }))
+    act(() => MockEventSource.instances[0].emit({ id: 1, type: "phased_plan_proposed", phases, plan_sha256: "a".repeat(64) }))
+    const strip = await screen.findByLabelText("Fases del plan")
+    expect(strip).toHaveClass("overflow-x-auto")
+    for (let index = 0; index < 6; index++) {
+      expect(screen.getByRole("button", { name: `Fase ${index + 1}, Layer ${index + 1}: en espera` })).toHaveClass("shrink-0")
+    }
+  })
+
   it("opcion Por fases deshabilitada sin phased_enabled", async () => {
     mockApi({
       "GET /api/overview": () => ({ body: OVERVIEW }),
