@@ -239,7 +239,7 @@ export function supervisorSchema(s0, { dependencyRoots = [] } = {}) {
 export function auditSchema() {
   return closedObject({
     verdict: { type: 'string', enum: [...AUDIT_VERDICTS] },
-    findings: { type: 'array', items: closedObject({ file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' } }) },
+    findings: { type: 'array', items: closedObject({ file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' }, severity: { type: 'string', enum: ['blocking', 'advisory'] } }) },
   });
 }
 
@@ -332,14 +332,14 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
     `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
-    `Independent audit findings for your files: ${JSON.stringify(findings)}`,
+    `Independent audit findings for your files: ${JSON.stringify(findings.filter(finding => finding.severity === 'blocking'))}`,
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
     accepted,
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude' }) {
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [] }) {
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
@@ -348,12 +348,15 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
     `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
     `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
+    'Review the whole candidate in one pass and list every finding in the first audit cycle.',
+    ...(previousBlockingFindings.length ? [`Previous blocking findings: ${JSON.stringify(previousBlockingFindings)}. Check that each was resolved and that no regression occurred. Do not raise new blocking findings on unchanged code unless there is a real functional bug.`] : []),
+    'Severity blocking means an unmet or incorrectly met objective, functional bug, ineffective test, unrequested behavior or API, security risk, or scope/contract violation. Severity advisory means style, import order, naming, formatting, comments, micro-refactors or preferences that do not change behavior.',
     'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
     '- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);',
-    '- each finding: exactly the keys "file" (a file of the contract), "problem" (string) and "fix" (string);',
-    '- PASS requires an empty findings array; REPAIR requires at least one finding naming a contract file; BLOCK means the work cannot be accepted safely;',
+    '- each finding: exactly the keys "file" (a file of the contract), "problem" (string), "fix" (string), and "severity" ("blocking" or "advisory");',
+    '- PASS may have advisory findings but no blocking findings; REPAIR requires at least one blocking finding naming a contract file; BLOCK means the work cannot be accepted safely;',
     '- no other property anywhere (no summary, score, notes or metadata fields).',
-    'Minimal valid examples (shape only): {"verdict":"PASS","findings":[]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"What is wrong.","fix":"What to change."}]}',
+    'Minimal valid examples (shape only): {"verdict":"PASS","findings":[{"file":"src/module.js","problem":"Import order is unusual.","fix":"Move imports first when convenient.","severity":"advisory"}]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"Wrong result.","fix":"Correct the result.","severity":"blocking"}]}',
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
@@ -365,12 +368,15 @@ export function parseAuditVerdict(text) {
   if (!Array.isArray(value.findings)) fail('AUDIT_JSON_INVALID', { reason: 'NOT_AN_ARRAY', path: 'findings' });
   if (value.findings.length > 50) fail('AUDIT_JSON_INVALID', { reason: 'TOO_LONG', path: 'findings', limit: 50, length: value.findings.length });
   const findings = value.findings.map((entry, index) => {
-    requireExactKeys('AUDIT_JSON_INVALID', entry, ['file', 'problem', 'fix'], `findings[${index}]`);
+    requireExactKeys('AUDIT_JSON_INVALID', entry, ['file', 'problem', 'fix', 'severity'], `findings[${index}]`);
     for (const key of ['file', 'problem', 'fix']) if (typeof entry[key] !== 'string') fail('AUDIT_JSON_INVALID', { reason: 'WRONG_TYPE', path: `findings[${index}].${key}`, expected: 'string' });
-    return { file: entry.file.slice(0, 200), problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000) };
+    if (!['blocking', 'advisory'].includes(entry.severity)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: `findings[${index}].severity`, value: entry.severity, allowed: ['blocking', 'advisory'] });
+    return { file: entry.file.slice(0, 200), problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000), severity: entry.severity };
   });
-  if (value.verdict === 'PASS' && findings.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
+  const blocking = findings.filter(finding => finding.severity === 'blocking');
+  if (value.verdict === 'PASS' && blocking.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
   if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
+  if (value.verdict === 'REPAIR' && !blocking.length) return Object.freeze({ verdict: 'PASS', findings, engine_reason: 'ADVISORY_ONLY_REPAIR' });
   return Object.freeze({ verdict: value.verdict, findings });
 }
 
@@ -379,7 +385,7 @@ export function routeRepairs(findings, plan) {
   // S0 scopes are exact files, so ownership is an exact lookup.
   const owner = new Map(plan.assignments.flatMap(assignment => assignment.write_scope.map(path => [path, assignment.agent])));
   const routes = new Map(); const unroutable = [];
-  for (const finding of findings) {
+  for (const finding of findings.filter(entry => entry.severity === 'blocking')) {
     const agent = owner.get(finding.file);
     if (!agent) { unroutable.push(finding); continue; }
     if (!routes.has(agent)) routes.set(agent, []); routes.get(agent).push(finding);
@@ -394,6 +400,7 @@ export function missionVerdict({ tests, candidate, audit, immutable }) {
   if (!audit) return { status: 'BLOCKED', reason: 'AUDIT_UNAVAILABLE' };
   if (audit.verdict === 'BLOCK') return { status: 'BLOCKED', reason: 'AUDIT_BLOCK' };
   if (audit.verdict !== 'PASS') return { status: 'FAILED', reason: 'AUDIT_NOT_PASSED' };
+  if (audit.findings?.some(finding => finding.severity === 'blocking')) return { status: 'BLOCKED', reason: 'AUDIT_PASS_WITH_FINDINGS' };
   if (!(tests?.exit_code === 0 && tests.total > 0 && tests.failed === 0)) return { status: 'FAILED', reason: 'TESTS_FAILED' };
   return { status: 'VERIFIED', reason: 'TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED' };
 }

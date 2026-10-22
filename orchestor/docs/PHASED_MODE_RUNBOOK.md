@@ -202,3 +202,18 @@ La política del planificador acepta `test_network: "none"` (valor por defecto) 
 No se permite TCP local: en macOS una regla de bind que parecía limitada a localhost también permitió escuchar en `0.0.0.0`, alcanzable desde la red local. Los canarios comprueban que TCP, DNS y sockets Unix fuera de la carpeta privada sigan bloqueados antes de ejecutar las pruebas.
 
 Las bases de datos de prueba deben usar memoria o el `TMPDIR` privado del motor. `node:sqlite` funciona en Node 22; los addons nativos que dependen de scripts de instalación no funcionan porque F10 instala con `--ignore-scripts`.
+
+## 8. Severidad de auditoría y modo de bajo consumo
+
+En misiones y fases, cada hallazgo del auditor lleva `severity`: `blocking` para fallos funcionales, pruebas ineficaces, comportamiento no pedido, seguridad o incumplimiento del contrato; `advisory` para estilo o preferencias sin cambio de comportamiento. Un `PASS` puede conservar recomendaciones `advisory`. Un `REPAIR` con solo recomendaciones se normaliza a `PASS` con `engine_reason: ADVISORY_ONLY_REPAIR`; las recomendaciones quedan en la evidencia. Solo los hallazgos `blocking` se envían al implementador. La auditoría `PASS` con un hallazgo `blocking` se rechaza como `AUDIT_PASS_WITH_FINDINGS`. La compuerta de pruebas y el control de scope siguen siendo obligatorios. El modo single conserva su esquema PASS/FAIL independiente.
+
+El operador puede fijar estas variables al arrancar la API; valores inválidos impiden el arranque:
+
+| Variable | Valores admitidos |
+| --- | --- |
+| `ORCHESTOR_CLAUDE_MODEL` | `haiku`, `sonnet`, `opus` |
+| `ORCHESTOR_CLAUDE_EFFORT` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `ORCHESTOR_CODEX_MODEL` | nombre con letras minúsculas, números, puntos y guiones; hasta 64 caracteres |
+| `ORCHESTOR_CODEX_EFFORT` | `minimal`, `low`, `medium`, `high`, `xhigh` |
+
+Ejemplo de bajo consumo: `ORCHESTOR_CLAUDE_MODEL=haiku ORCHESTOR_CLAUDE_EFFORT=low ORCHESTOR_CODEX_MODEL=gpt-6-luna ORCHESTOR_CODEX_EFFORT=low <comando habitual de arranque de la API>`. Si se omiten, las CLI reciben los mismos argumentos que antes. La configuración efectiva se incluye en los recibos, eventos `provider_started` y el endpoint de estado.

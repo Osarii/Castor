@@ -53,6 +53,12 @@ const say = text => provider === 'claude'
   ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...(args.includes('--json-schema') ? { structured_output: JSON.parse(text) } : { result: text }) }) + '\n')
   : process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text } }) + '\n' + JSON.stringify({ type: 'turn.completed' }) + '\n');
 const verdict = (value, findings = []) => JSON.stringify({ verdict: value, findings });
+if (phase === 'audit' && Array.isArray(scenario.audit_replies)) {
+  const cycle = Number(process.env.TMPDIR?.match(/audit-(\d+)$/)?.[1] ?? 0);
+  const reply = scenario.audit_replies.length > 2 && prompt.includes('src/ui.js') ? scenario.audit_replies.at(-1) : scenario.audit_replies[Math.min(cycle, scenario.audit_replies.length - 1)];
+  say(JSON.stringify(reply));
+  process.exit(0);
+}
 const writeTask = (test, source = 'export const add = (a, b) => a + b;\n') => {
   mkdirSync('src', { recursive: true }); mkdirSync('tests', { recursive: true });
   writeFileSync(join('src', 'add.js'), source);

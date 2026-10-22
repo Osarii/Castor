@@ -72,6 +72,27 @@ test('phased runner verifies backend then frontend on the previous candidate wit
   assert.match(phaseTwoPrompt.prompt, /src\/add\.js/);
   assert.ok(phaseTwoPrompt.prompt.includes(pack.sha256));
   assert.ok(h.log().some(entry => entry.phase === 'implementation' && entry.prompt.includes(pack.sha256)));
+  assert.deepEqual(run.result.changed_files, ['src/add.js', 'src/ui.js', 'tests/add.test.js', 'tests/ui.test.js']);
+  assert.deepEqual(run.result.audit, { verdict: 'PASS', findings: [], engine_reason: null });
+});
+
+test('FS1 advisory-only second audit verifies phase one and starts phase two without another repair', { timeout: 90_000 }, async t => {
+  const blocking = { file: 'src/add.js', problem: 'Unrequested API.', fix: 'Remove it.', severity: 'blocking' };
+  const advisory = { file: 'src/add.js', problem: 'Import order.', fix: 'Move imports first.', severity: 'advisory' };
+  const h = lab(t, { failing: true }, { audit_replies: [{ verdict: 'REPAIR', findings: [blocking, advisory] }, { verdict: 'REPAIR', findings: [advisory] }, { verdict: 'PASS', findings: [advisory] }] });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
+  assert.deepEqual(run.result.phases.map(entry => entry.status), ['VERIFIED', 'VERIFIED']);
+  assert.equal(run.result.phases[0].provider_invocations, 5);
+  const corrections = h.log().filter(entry => entry.phase === 'correction');
+  assert.equal(corrections.length, 1);
+  assert.match(corrections[0].prompt, /Unrequested API/);
+  assert.doesNotMatch(corrections[0].prompt, /Import order/);
+  assert.match(h.log().filter(entry => entry.phase === 'audit')[1].prompt, /Previous blocking findings.*Unrequested API/);
+  assert.deepEqual(run.result.audit, { verdict: 'PASS', findings: [advisory], engine_reason: null });
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_completed')[1].findings, [advisory]);
+  assert.equal(run.events.filter(event => event.type === 'audit_completed')[1].engine_reason, 'ADVISORY_ONLY_REPAIR');
+  assert.deepEqual(run.result.changed_files, ['src/add.js', 'src/ui.js', 'tests/add.test.js', 'tests/ui.test.js']);
 });
 
 test('a failing first phase exhausts repairs and leaves the second NOT_STARTED', { timeout: 90_000 }, async t => {
@@ -81,6 +102,8 @@ test('a failing first phase exhausts repairs and leaves the second NOT_STARTED',
   assert.equal(final.status, 'FAILED', JSON.stringify(run.result).slice(0, 1600));
   assert.deepEqual(run.result.phases.map(entry => entry.status), ['FAILED', 'NOT_STARTED']);
   assert.equal(run.result.phases[1].provider_invocations, 0);
+  assert.equal(run.result.audit.verdict, 'REPAIR');
+  assert.deepEqual(run.result.changed_files, ['src/add.js', 'tests/add.test.js']);
   assert.equal(run.events.some(event => event.type === 'worktree_created' && event.phase_id === 'frontend'), false);
   assert.equal(h.log().some(entry => entry.prompt.includes('frontend-impl')), false);
   assert.deepEqual(validatePhaseResult(run.result.phases[0].result, { plan: run.phased.plan }), run.result.phases[0].result);
@@ -226,7 +249,12 @@ test('API exposes phased readiness and requires operator authorization to start 
   const boot = await call('GET', '/api/bootstrap');
   const cookie = boot.headers['set-cookie'][0].split(';')[0];
   const post = (path, body) => call('POST', path, body, { cookie, origin, 'x-orchestor-csrf': boot.body.csrf });
-  assert.equal((await call('GET', '/api/mission/readiness', undefined, { cookie })).body.phased_enabled, true);
+  const readiness = (await call('GET', '/api/mission/readiness', undefined, { cookie })).body;
+  assert.equal(readiness.phased_enabled, true);
+  for (const [provider, value] of Object.entries(api.liveRunner.cli)) {
+    assert.equal(readiness[`${provider}_model`], value.model);
+    assert.equal(readiness[`${provider}_effort`], value.effort);
+  }
   api.liveRunner.mission.phasedManifest = null;
   assert.equal((await call('GET', '/api/mission/readiness', undefined, { cookie })).body.phased_enabled, false);
   const invalidManifest = join(h.root, 'invalid-phased-manifest.json');
@@ -247,5 +275,38 @@ test('API exposes phased readiness and requires operator authorization to start 
   assert.equal(accepted.status, 202);
   assert.equal(received.mode, 'phased');
   assert.equal(api.liveRunner.providerInvocations, 0);
+  await api.shutdown();
+});
+
+test('phased API chat reports candidate files and the last audit verdict', { timeout: 90_000 }, async t => {
+  const h = lab(t);
+  const origin = 'http://orchestor.test:4317';
+  const api = createApi({ dataDir: h.runner.dataDir, allowedOrigins: [origin], pairingCode: 'ABCD-EFGH',
+    liveRunnerOptions: { evidenceDir: join(h.root, 'api-evidence'), mission: { ...h.runner.mission } },
+    providers: new ProviderRegistry({ dataDir: h.runner.dataDir, pathEnv: '', discover: async () => { throw new Error('discovery must not run'); } }) });
+  await new Promise(resolve => api.server.listen(0, '127.0.0.1', resolve));
+  t.after(() => api.server.listening && api.server.closeAllConnections());
+  const port = api.server.address().port;
+  const call = (method, path, body, headers = {}) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = request({ host: '127.0.0.1', port, method, path, agent: false, headers: { host: 'orchestor.test:4317', ...(payload ? { 'content-type': 'application/json' } : {}), ...headers } }, res => {
+      let value = ''; res.on('data', chunk => (value += chunk)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(value || 'null') }));
+    });
+    req.on('error', reject); if (payload) req.write(payload); req.end();
+  });
+  const boot = await call('GET', '/api/bootstrap');
+  const cookie = boot.headers['set-cookie'][0].split(';')[0];
+  const post = (path, body) => call('POST', path, body, { cookie, origin, 'x-orchestor-csrf': boot.body.csrf });
+  const opened = await post('/api/sessions/open', {});
+  const sessionId = opened.body.session?.id ?? opened.body.id;
+  assert.equal((await post('/api/pair', { code: 'ABCD-EFGH' })).status, 200);
+  const started = await post(`/api/sessions/${sessionId}/runs`, { text: objective, project_id: h.project.id, mode: 'phased' });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  assert.equal((await finished(api.liveRunner.runs.get(started.body.run_id), 80_000)).status, 'VERIFIED');
+  const detail = await call('GET', `/api/sessions/${sessionId}`, undefined, { cookie });
+  const report = detail.body.messages.findLast(message => message.role === 'orchestor')?.text ?? '';
+  assert.match(report, /Archivos: src\/add\.js, src\/ui\.js, tests\/add\.test\.js, tests\/ui\.test\.js/);
+  assert.match(report, /Auditoría: PASS/);
+  assert.doesNotMatch(report, /Archivos: ninguno/);
   await api.shutdown();
 });

@@ -195,7 +195,7 @@ const finalText = (provider, output) => {
 };
 
 export class LiveRunner {
-  constructor(dataDir, { evidenceDir, providerTimeoutMs = 15 * 60_000, testTimeoutMs = 2 * 60_000, dependencyInstallTimeoutMs = 5 * 60_000, dependencyInstallTest = {}, killGraceMs = 5_000, terminationConfirmMs = 2_000, mission = {}, single = {}, testSandbox = {}, implementerSandbox = {} } = {}) {
+  constructor(dataDir, { evidenceDir, providerTimeoutMs = 15 * 60_000, testTimeoutMs = 2 * 60_000, dependencyInstallTimeoutMs = 5 * 60_000, dependencyInstallTest = {}, killGraceMs = 5_000, terminationConfirmMs = 2_000, mission = {}, single = {}, cli = {}, testSandbox = {}, implementerSandbox = {} } = {}) {
     const labRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     this.evidenceDir = evidenceDir ?? join(labRoot, 'evidence');
     // An explicitly configured provider timeout is runtime configuration that a manifest may not contradict.
@@ -214,12 +214,26 @@ export class LiveRunner {
     this.providerInvocations = 0;
     this.dataDir = resolve(dataDir);
     this.single = { enabled: false, codexHome: null, ...single };
+    this.cli = { claude: { model: null, effort: null, ...cli.claude }, codex: { model: null, effort: null, ...cli.codex } };
+    const allowed = { claude: { model: /^(haiku|sonnet|opus)$/, effort: /^(low|medium|high|xhigh|max)$/ }, codex: { model: /^[a-z0-9][a-z0-9.-]{0,63}$/, effort: /^(minimal|low|medium|high|xhigh)$/ } };
+    for (const provider of ['claude', 'codex']) for (const field of ['model', 'effort']) {
+      const value = this.cli[provider][field];
+      if (value !== null && (typeof value !== 'string' || !allowed[provider][field].test(value))) throw new Error(`${provider}_${field}_INVALID`.toUpperCase());
+    }
     // Mission mode is off unless the operator enables it; Codex writes need an isolated CODEX_HOME, AGY needs the pinned build.
     // S0 (who writes which exact files) comes from the mission manifest or explicit assignments, never from a model.
     // Limits the operator set explicitly are runtime configuration; a manifest value that differs is a conflict, not an override.
     this.missionExplicit = new Set(Object.keys(mission).filter(key => mission[key] !== undefined && mission[key] !== null));
     this.mission = { enabled: false, implementers: [...MISSION_IMPLEMENTERS], codexHome: null, maxRepairs: MAX_REPAIRS, maxProviderInvocations: null, manifest: null, phasedManifest: null, plannerPolicy: null, assignments: null, ...mission,
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
+  }
+
+  providerArgs(provider, args) {
+    const { model, effort } = this.cli[provider] ?? {};
+    if (!model && !effort) return args;
+    if (provider === 'claude') return [...args, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
+    if (provider === 'codex') return [...args.slice(0, -1), ...(model ? ['--model', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), args.at(-1)];
+    return args;
   }
 
   /** Refuses a mission before anything is provisioned unless every enabled implementer can run under its contract. */
@@ -575,6 +589,7 @@ export class LiveRunner {
   async command(run, provider, args, phase) {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (run.mode === 'single' && run.invocations >= run.budget) throw new Error('SINGLE_BUDGET_EXHAUSTED');
+    args = this.providerArgs(provider, args);
     let command = provider, commandArgs = args, sandboxProfile = null, prepared = null;
     if (run.mode === 'single' && (provider === 'codex' || phase !== 'audit')) {
       const worktree = run.repoPath, readonly = phase === 'audit';
@@ -590,9 +605,9 @@ export class LiveRunner {
     }
     this.providerInvocations++; run.invocations++;
     const promptIndex = commandArgs.length - args.length + (provider === 'codex' ? args.length - 1 : 1);
-    const receipt = { provider, phase, command: provider, sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, runtime: runtimeStamp(run), arguments: commandArgs.map((value, index) => index === promptIndex ? '[PROMPT]' : value), started_at: new Date().toISOString(), exit_code: null };
+    const receipt = { provider, phase, command: provider, model: this.cli[provider]?.model ?? null, effort: this.cli[provider]?.effort ?? null, sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, runtime: runtimeStamp(run), arguments: commandArgs.map((value, index) => index === promptIndex ? '[PROMPT]' : value), started_at: new Date().toISOString(), exit_code: null };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, phase, command: provider, provider_invocations: this.providerInvocations });
+    this.emit(run, 'provider_started', { provider, phase, command: provider, model: receipt.model, effort: receipt.effort, provider_invocations: this.providerInvocations });
     let result;
     try {
       result = await this.spawnGroup(run, command, commandArgs, {
@@ -854,11 +869,11 @@ export class LiveRunner {
       throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE' });
     }
     this.providerInvocations++; run.invocations++;
-    const receipt = { provider, role, agent, phase, command: executable.path, executable_sha256: executable.sha256, cwd,
+    const receipt = { provider, role, agent, phase, model: this.cli[provider]?.model ?? (provider === 'antigravity' ? this.mission.agy.model : null), effort: this.cli[provider]?.effort ?? (provider === 'antigravity' ? this.mission.agy.effort : null), command: executable.path, executable_sha256: executable.sha256, cwd,
       arguments: args.map((value, index) => index === promptIndex ? '[PROMPT]' : value.length > 400 ? `[${value.length} chars, sha256 ${sha256(value)}]` : value),
       prompt_sha256: sha256(args[promptIndex]), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget });
+    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, model: receipt.model, effort: receipt.effort, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget });
     const result = await this.spawnGroup(run, command, args, { cwd, env, timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (channel, text) => {
         if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change }); return; }
@@ -890,7 +905,7 @@ export class LiveRunner {
     const tmpDir = join(this.dataDir, 'claude-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
     const profile = buildClaudeReadOnlyProfile({ tmpDir: realpathSync(tmpDir) });
     const executable = run.executables?.claude ?? resolveExecutable('claude');
-    const args = ['-p', profile, executable.path, '-p', prompt, ...CLAUDE_READ_ONLY, '--json-schema', jsonSchema];
+    const args = this.providerArgs('claude', ['-p', profile, executable.path, '-p', prompt, ...CLAUDE_READ_ONLY, '--json-schema', jsonSchema]);
     this.emit(run, 'sandbox_applied', { agent: 'claude', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
     const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: sandbox, args, promptIndex: 4, cwd, env: { ...baseEnv(), TMPDIR: realpathSync(tmpDir) }, executable, sandboxProfile: profile });
     // Invocations are sequential, so the last receipt is this one.
@@ -934,7 +949,7 @@ export class LiveRunner {
     if (agent === 'codex') {
       const prepared = await this.prepareImplementerContainment(run, agent, worktree);
       // The ORCHESTOR profile is Codex's only containment layer, as it is for Antigravity.
-      const args = ['-p', prepared.profile, run.executables.codex.path, 'exec', '--json', '--ignore-user-config', '--sandbox', 'danger-full-access', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', prompt];
+      const args = this.providerArgs('codex', ['-p', prepared.profile, run.executables.codex.path, 'exec', '--json', '--ignore-user-config', '--sandbox', 'danger-full-access', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', prompt]);
       this.emit(run, 'sandbox_applied', { kind: 'implementer-write-scope', agent, profile_sha256: prepared.canary.profile_sha256, canary: prepared.canary.observed });
       try { return await this.invoke(run, { provider: 'codex', role: 'implementer', agent, phase, command: this.implementerSandbox.exec, args, promptIndex: args.length - 1, cwd: worktree,
         env: { ...baseEnv(), HOME: prepared.home, TMPDIR: prepared.tmpDir, CODEX_HOME: this.mission.codexHome, SSL_CERT_FILE: CODEX_CA_BUNDLE }, executable: run.executables.codex, sandboxProfile: prepared.profile, containment: prepared.canary }); }
@@ -1139,7 +1154,7 @@ export class LiveRunner {
     }
     for (const phase of ordered.slice(phases.length)) phases.push({ phase_id: phase.id, status: 'NOT_STARTED', reason: 'PREVIOUS_PHASE_NOT_VERIFIED', base_sha: null, candidate_sha: null, context_pack_sha256: null, context_pack_bytes: 0, provider_invocations: 0, result: null });
     const last = phases.find(phase => phase.status !== 'VERIFIED') ?? phases.at(-1);
-    return { verified: last.status === 'VERIFIED', mission_status: last.status, mission_reason: last.reason, ...(last.reason?.startsWith('PROVIDER_AUTH_FAILED:') || last.reason?.startsWith('PROVIDER_API_ERROR:') ? { error: last.reason } : {}), mode: 'phased', supervisor: 'claude', implementers: [...new Set(plan.phases.flatMap(phase => phase.assignments.map(a => a.agent)))], auditor: 'claude', plan_sha256: planSha, phases, candidate: { candidate_sha: baseSha }, provider_invocations: run.invocations, invocation_budget: run.budget };
+    return { verified: last.status === 'VERIFIED', mission_status: last.status, mission_reason: last.reason, ...(last.reason?.startsWith('PROVIDER_AUTH_FAILED:') || last.reason?.startsWith('PROVIDER_API_ERROR:') ? { error: last.reason } : {}), mode: 'phased', supervisor: 'claude', implementers: [...new Set(plan.phases.flatMap(phase => phase.assignments.map(a => a.agent)))], auditor: 'claude', plan_sha256: planSha, phases, candidate: { candidate_sha: baseSha }, changed_files: [...new Set(phases.flatMap(phase => phase.result?.changed_files.map(file => file.path) ?? []))].sort(), audit: [...(run.phasedAudits ?? [])].at(-1) ?? null, provider_invocations: run.invocations, invocation_budget: run.budget };
   }
 
   async executeMission(run) {
@@ -1180,6 +1195,7 @@ export class LiveRunner {
     for (const assignment of plan.assignments) await implement(assignment.agent, implementerPrompt({ objective, assignment, worktree: slots[assignment.agent].worktree.path, acceptance: testContract.command }) + contextBlock, 'implementation');
 
     let candidate = null, tests = null, audit = null, immutable = false;
+    let previousBlockingFindings = [];
     for (let cycle = 0; ; cycle++) {
       candidate = this.buildCandidate(run, slots, plan, cycle);
       if (run.dependencyLocks?.length) {
@@ -1193,19 +1209,21 @@ export class LiveRunner {
       if (!immutable) { audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_TESTS' }; }
       else if (!candidate.scope_ok) {
         // Out-of-scope work never reaches the candidate; the owner must remove it before an audit is spent.
-        findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.` , agent: violation.agent }));
+        findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.`, severity: 'blocking' }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
+        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', previousBlockingFindings }), schema: auditSchema() }); }
         catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, provider: orchestrator }); }
         if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle, provider: orchestrator }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
-        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
+        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.', severity: 'blocking' }))], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
+      previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');
+      if (run.mode === 'phased') (run.phasedAudits ??= []).push({ verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null });
       this.emit(run, 'audit_completed', { provider: candidate.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
       summary.cycles.push({ cycle, candidate_sha: candidate.candidate_sha, manifest_sha256: candidate.manifest_sha256, diff_sha256: candidate.diff_sha256, tests: { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed }, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= maxRepairs) break;

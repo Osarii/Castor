@@ -51,6 +51,10 @@ export function singleOptionsFromEnv(env = process.env) {
   return { enabled: env.ORCHESTOR_SINGLE_ENABLED === '1', codexHome: env.ORCHESTOR_SINGLE_CODEX_HOME || env.ORCHESTOR_MISSION_CODEX_HOME || null };
 }
 
+export function cliOptionsFromEnv(env = process.env) {
+  return { claude: { model: env.ORCHESTOR_CLAUDE_MODEL ?? null, effort: env.ORCHESTOR_CLAUDE_EFFORT ?? null }, codex: { model: env.ORCHESTOR_CODEX_MODEL ?? null, effort: env.ORCHESTOR_CODEX_EFFORT ?? null } };
+}
+
 const only = (body, keys) => { for (const key of Object.keys(body)) if (!keys.includes(key)) throw new ApiError(400, 'FIELD_UNEXPECTED', `Campo no admitido: ${key}.`); };
 
 export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass = false, staticDir = null, providers, guard, liveRunnerOptions } = {}) {
@@ -58,7 +62,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
   const store = new WorkspaceStore(data);
   const drafts = new DraftStore(data, store.db.constructor);
   const supervised = new SupervisedStore(data, store.db.constructor);
-  const liveRunner = new LiveRunner(data, liveRunnerOptions ?? { mission: missionOptionsFromEnv(), single: singleOptionsFromEnv() });
+  const liveRunner = new LiveRunner(data, liveRunnerOptions ? { ...liveRunnerOptions, cli: cliOptionsFromEnv() } : { mission: missionOptionsFromEnv(), single: singleOptionsFromEnv(), cli: cliOptionsFromEnv() });
   const security = guard ?? new Guard({ allowedOrigins, pairingCode, operatorBypass });
   const registry = providers ?? new ProviderRegistry({ dataDir: realpathSync(data) });
   const dist = staticDir && existsSync(staticDir) ? realpathSync(staticDir) : null;
@@ -141,7 +145,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
         let phasedEnabled = false; try { if (cfg.phasedManifest && !cfg.plannerPolicy) { liveRunner.missionPreflight({ phasedPlan: liveRunner.phasedManifest().plan }); phasedEnabled = true; } } catch {}
         let phasedPlannerEnabled = false; try { if (cfg.plannerPolicy && !cfg.phasedManifest) { liveRunner.missionPreflight({ plannerPolicy: liveRunner.loadPlannerPolicy() }); phasedPlannerEnabled = true; } } catch {}
         try { const value = liveRunner.missionS0(); s0 = { assignments: value.assignments, project_id: value.project_id, base_commit: value.base_commit, manifest_sha256: value.manifest_sha256, objective: value.objective, limits: value.limits, test_command: value.test.command, test_script: value.test.script }; } catch {}
-        return send(res, 200, { enabled: cfg.enabled === true, phased_enabled: phasedEnabled, phased_planner_enabled: phasedPlannerEnabled, implementers: cfg.implementers, implementer_containment: implementerContainmentReadiness(), implementer_network: { codex: 'HTTPS_443_DNS', claude: 'DEFAULT' }, engine_generic_isolation: isolationStatus(), codex_home_isolated: typeof cfg.codexHome === 'string', single_enabled: liveRunner.single.enabled === true, single_codex_home_isolated: singleCodexHomeIsolated, agy_keychain_cli: cfg.agy?.keychainCli === true, operator_auth: security.operatorAuth, max_repairs: cfg.maxRepairs, preflight, gravity_codex_preflight: gravityCodexPreflight, s0, provider_invocations: 0 });
+        return send(res, 200, { enabled: cfg.enabled === true, phased_enabled: phasedEnabled, phased_planner_enabled: phasedPlannerEnabled, implementers: cfg.implementers, implementer_containment: implementerContainmentReadiness(), implementer_network: { codex: 'HTTPS_443_DNS', claude: 'DEFAULT' }, engine_generic_isolation: isolationStatus(), codex_home_isolated: typeof cfg.codexHome === 'string', single_enabled: liveRunner.single.enabled === true, single_codex_home_isolated: singleCodexHomeIsolated, agy_keychain_cli: cfg.agy?.keychainCli === true, claude_model: liveRunner.cli.claude.model, claude_effort: liveRunner.cli.claude.effort, codex_model: liveRunner.cli.codex.model, codex_effort: liveRunner.cli.codex.effort, operator_auth: security.operatorAuth, max_repairs: cfg.maxRepairs, preflight, gravity_codex_preflight: gravityCodexPreflight, s0, provider_invocations: 0 });
       }
       if ((m = /^\/api\/sessions\/([^/]+)$/.exec(path))) { const detail = store.detail(m[1], owner); if (!detail) throw new ApiError(404, 'SESSION_NOT_FOUND', 'La sesión no existe.'); return send(res, 200, { ...detail, project: sessionProject(detail.session) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/drafts$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { drafts: drafts.list(m[1], owner) }); }

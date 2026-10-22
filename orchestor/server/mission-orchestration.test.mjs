@@ -112,11 +112,11 @@ test('S0 from the real E2E manifest: one Codex assignment with exactly the two a
 
 test('Auditor verdicts are closed; REPAIR findings route to file owners and anything else blocks; the engine decides', () => {
   assert.equal(parseAuditVerdict('{"verdict":"PASS","findings":[]}').verdict, 'PASS');
-  assert.throws(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/sum.js","problem":"p","fix":"f"}]}'), /AUDIT_PASS_WITH_FINDINGS/);
+  assert.throws(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/sum.js","problem":"p","fix":"f","severity":"blocking"}]}'), /AUDIT_PASS_WITH_FINDINGS/);
   assert.throws(() => parseAuditVerdict('{"verdict":"REPAIR","findings":[]}'), /AUDIT_REPAIR_WITHOUT_FINDINGS/);
   assert.throws(() => parseAuditVerdict('{"verdict":"APPROVED","findings":[]}'), /AUDIT_JSON_INVALID/);
   const plan = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() });
-  const { routes, unroutable } = routeRepairs([{ file: 'src/sum.js', problem: 'p', fix: 'f' }, { file: 'src/sum.js.bak', problem: 'p', fix: 'f' }, { file: 'README.md', problem: 'p', fix: 'f' }], plan);
+  const { routes, unroutable } = routeRepairs([{ file: 'src/sum.js', problem: 'p', fix: 'f', severity: 'blocking' }, { file: 'src/sum.js.bak', problem: 'p', fix: 'f', severity: 'blocking' }, { file: 'README.md', problem: 'p', fix: 'f', severity: 'blocking' }], plan);
   assert.deepEqual(Object.keys(routes), ['codex']); assert.equal(unroutable.length, 2, 'only exact S0 files are routable');
   const tests = { exit_code: 0, total: 1, failed: 0 }, candidate = { scope_ok: true };
   assert.equal(missionVerdict({ tests, candidate, audit: { verdict: 'PASS' }, immutable: true }).status, 'VERIFIED');
@@ -125,6 +125,47 @@ test('Auditor verdicts are closed; REPAIR findings route to file owners and anyt
   assert.equal(missionVerdict({ tests: { exit_code: 1, total: 1, failed: 1 }, candidate, audit: { verdict: 'PASS' }, immutable: true }).status, 'FAILED');
   assert.equal(missionVerdict({ tests, candidate: { scope_ok: false }, audit: { verdict: 'PASS' }, immutable: true }).status, 'BLOCKED');
   assert.equal(invocationBudget(2), 10); assert.equal(invocationBudget(1, 0), 3); assert.equal(invocationBudget(1), 7);
+});
+
+test('audit severity normalizes advisory-only repairs while preserving every finding', () => {
+  const blocking = { file: 'src/sum.js', problem: 'Wrong result', fix: 'Fix result', severity: 'blocking' };
+  const advisory = { file: 'src/sum.js', problem: 'Import order', fix: 'Move imports', severity: 'advisory' };
+  const parse = (verdict, findings) => parseAuditVerdict(JSON.stringify({ verdict, findings }));
+  assert.deepEqual(parse('PASS', []), { verdict: 'PASS', findings: [] });
+  assert.deepEqual(parse('PASS', [advisory]), { verdict: 'PASS', findings: [advisory] });
+  assert.equal(cause(() => parse('PASS', [blocking])).code, 'AUDIT_PASS_WITH_FINDINGS');
+  assert.deepEqual(parse('REPAIR', [blocking]), { verdict: 'REPAIR', findings: [blocking] });
+  assert.deepEqual(parse('REPAIR', [advisory]), { verdict: 'PASS', findings: [advisory], engine_reason: 'ADVISORY_ONLY_REPAIR' });
+  assert.equal(cause(() => parse('REPAIR', [])).code, 'AUDIT_REPAIR_WITHOUT_FINDINGS');
+  for (const finding of [{ file: 'src/sum.js', problem: 'p', fix: 'f' }, { ...blocking, severity: 'high' }, { ...blocking, extra: true }])
+    assert.equal(cause(() => parse('REPAIR', [finding])).code, 'AUDIT_JSON_INVALID');
+  const plan = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() });
+  assert.deepEqual(routeRepairs([advisory, blocking], plan).routes.codex, [blocking]);
+  const prompt = repairPrompt({ objective: 'sum', assignment: plan.assignments[0], findings: [blocking, advisory], testReport: { exit_code: 0 }, acceptance: DEFAULT_TEST_CONTRACT.command });
+  assert.match(prompt, /Wrong result/); assert.doesNotMatch(prompt, /Import order/);
+  assert.equal(missionVerdict({ tests: { exit_code: 0, total: 1, failed: 0 }, candidate: { scope_ok: true }, audit: parse('PASS', [advisory]), immutable: true }).status, 'VERIFIED');
+  assert.equal(missionVerdict({ tests: { exit_code: 0, total: 1, failed: 0 }, candidate: { scope_ok: true }, audit: { verdict: 'PASS', findings: [blocking] }, immutable: true }).status, 'BLOCKED');
+  const auditor = auditorPrompt({ objective: 'sum', plan, candidate: { candidate_sha: 'a', base_sha: 'b', files: [], scope_ok: true, diff_sha256: 'c', diff: '' }, tests: { exit_code: 0, passed: 1, total: 1 }, previousBlockingFindings: [blocking] });
+  assert.match(auditor, /Previous blocking findings/); assert.match(auditor, /unchanged code/); assert.match(auditor, /Severity advisory/);
+});
+
+test('operator CLI model and effort are validated and omitted flags preserve argv exactly', async t => {
+  const { cliOptionsFromEnv } = await import('./app.mjs');
+  assert.deepEqual(cliOptionsFromEnv({}), { claude: { model: null, effort: null }, codex: { model: null, effort: null } });
+  const dir = mkdtempSync(join(tmpdir(), 'orchestor-cli-options-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const runner = new LiveRunner(dir);
+  const claude = ['-p', 'prompt', '--output-format', 'json'];
+  const codex = ['exec', '--json', 'prompt'];
+  assert.deepEqual(runner.providerArgs('claude', claude), claude);
+  assert.deepEqual(runner.providerArgs('codex', codex), codex);
+  const valid = cliOptionsFromEnv({ ORCHESTOR_CLAUDE_MODEL: 'haiku', ORCHESTOR_CLAUDE_EFFORT: 'low', ORCHESTOR_CODEX_MODEL: 'gpt-6-luna', ORCHESTOR_CODEX_EFFORT: 'minimal' });
+  const configured = new LiveRunner(dir, { cli: valid });
+  assert.deepEqual(configured.providerArgs('claude', claude), [...claude, '--model', 'haiku', '--effort', 'low']);
+  assert.deepEqual(configured.providerArgs('codex', codex), ['exec', '--json', '--model', 'gpt-6-luna', '-c', 'model_reasoning_effort="minimal"', 'prompt']);
+  for (const [provider, field, value] of [
+    ['claude', 'model', 'haiku --dangerously-skip-permissions'], ['claude', 'effort', 'low" -c x=y'],
+    ['codex', 'model', 'gpt-6-luna --help'], ['codex', 'effort', 'low" -c x=y'],
+  ]) assert.throws(() => new LiveRunner(dir, { cli: { [provider]: { [field]: value } } }), { message: `${provider}_${field}_INVALID`.toUpperCase() });
 });
 
 /** Doubles for `claude`, `codex` and the pinned `agy`, driven by one scenario file. */
@@ -270,6 +311,37 @@ test('full mission: Supervisor instructs, Codex and Antigravity implement their 
   assert.equal(evidence.mode, 'mission'); assert.equal(evidence.provenance, 'RUNTIME'); assert.equal(evidence.cli_receipts.length, 4);
 });
 
+test('configured Claude and Codex flags reach real argv positions, with prompts redacted in receipts', { ...sandboxed, timeout: 120_000 }, async t => {
+  const scenario = { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }], codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } };
+  const lab = missionLab(t, scenario, {}, { cli: { claude: { model: 'haiku', effort: 'low' }, codex: { model: 'gpt-6-luna', effort: 'minimal' } } });
+  const run = lab.start();
+  assert.equal((await finished(run, 60_000)).status, 'VERIFIED');
+  for (const receipt of run.cliReceipts.filter(entry => entry.provider === 'claude')) {
+    assert.deepEqual(receipt.arguments.slice(-4), ['--model', 'haiku', '--effort', 'low']);
+    assert.deepEqual([receipt.model, receipt.effort], ['haiku', 'low']);
+    assert.equal(receipt.arguments.filter(arg => arg === '[PROMPT]').length, 1);
+  }
+  const codex = run.cliReceipts.find(entry => entry.provider === 'codex');
+  assert.deepEqual(codex.arguments.slice(-5), ['--model', 'gpt-6-luna', '-c', 'model_reasoning_effort="minimal"', '[PROMPT]']);
+  assert.equal(codex.arguments[0], '-p');
+  assert.match(codex.sandbox_profile_sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual([codex.model, codex.effort], ['gpt-6-luna', 'minimal']);
+  assert.equal(run.events.filter(event => event.type === 'provider_started' && event.provider === 'claude').every(event => event.model === 'haiku' && event.effort === 'low'), true);
+});
+
+test('a PASS with advisory findings cannot bypass failing deterministic tests', { ...sandboxed, timeout: 120_000 }, async t => {
+  const advisory = { file: 'src/sum.js', problem: 'Style only', fix: 'Rename later', severity: 'advisory' };
+  const failing = "import test from 'node:test'; import assert from 'node:assert/strict'; test('red', () => assert.equal(1, 2));\n";
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [advisory] }], codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': failing } } } }, { maxRepairs: 0 });
+  const run = lab.start();
+  assert.equal((await finished(run, 60_000)).status, 'FAILED');
+  assert.equal(run.result.audit.verdict, 'REPAIR');
+  assert.equal(run.result.audit.engine_reason, 'TESTS_FAILED_AFTER_AUDIT_PASS');
+  assert.deepEqual(run.result.audit.findings.filter(entry => entry.severity === 'advisory'), [advisory]);
+  assert.equal(run.result.audit.findings.filter(entry => entry.severity === 'blocking').length, 2);
+  assert.equal(run.events.filter(event => event.type === 'provider_started').length, 4);
+});
+
 test('Codex-only transition from the E2E manifest: S0 fixes the two files, the Supervisor only instructs, Codex writes them, the Auditor passes', { ...sandboxed, timeout: 120_000 }, async t => {
   const files = { 'src/agent-history.js': 'export const agentHistory = () => [];\nexport const summarizeAgent = () => ({ invocations: 0, completed: 0, failed: 0, last_state: null });\n',
     'tests/agent-history.test.js': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { agentHistory, summarizeAgent } from '../src/agent-history.js';\ntest('empty', () => { assert.deepEqual(agentHistory([], 'codex'), []); assert.equal(summarizeAgent([], 'codex').last_state, null); });\n" };
@@ -388,7 +460,7 @@ test('a request or runtime configuration that conflicts with the manifest is ref
 });
 
 test('the run executes the manifest objective, budget, repair limit and test command (whitespace-only request differences are allowed)', { ...sandboxed, timeout: 120_000 }, async t => {
-  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES } } },
+  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f', severity: 'blocking' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES } } },
     value => { value.budget.max_repairs = 0; value.budget.max_provider_invocations = 3; value.budget.timeout_per_invocation_ms = 120_000; return value; });
   const run = lab.start(`  ${MANIFEST.objective.replaceAll(' ', '\n ')}  `); const final = await finished(run, 60_000);
   assert.equal(run.prompt, MANIFEST.objective, 'the manifest objective is the mission text');
@@ -413,7 +485,7 @@ test('the run executes the manifest objective, budget, repair limit and test com
 });
 
 test('the manifest invocation budget is enforced: a repair that would exceed it is never started', { ...sandboxed, timeout: 120_000 }, async t => {
-  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES }, repair: { files: AGENT_HISTORY_FILES } } },
+  const lab = manifestLab(t, { plan: CODEX_REPLY, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/agent-history.js', problem: 'p', fix: 'f', severity: 'blocking' }] }], codex: { implementation: { files: AGENT_HISTORY_FILES }, repair: { files: AGENT_HISTORY_FILES } } },
     value => { value.budget.max_repairs = 1; value.budget.max_provider_invocations = 3; return value; });
   const run = lab.start(MANIFEST.objective); const final = await finished(run, 60_000);
   assert.equal(final.status, 'FAILED'); assert.equal(run.result.error, 'MISSION_BUDGET_EXHAUSTED');
@@ -422,7 +494,7 @@ test('the manifest invocation budget is enforced: a repair that would exceed it 
 });
 
 test('manifest repair limits drive repair cycles and keep the invocation budget bounded', { ...sandboxed, timeout: 120_000 }, async t => {
-  const finding = { file: 'src/agent-history.js', problem: 'p', fix: 'f' };
+  const finding = { file: 'src/agent-history.js', problem: 'p', fix: 'f', severity: 'blocking' };
   const lab = manifestLab(t, {
     plan: CODEX_REPLY,
     audits: [{ verdict: 'REPAIR', findings: [finding] }],
@@ -659,11 +731,12 @@ test('Codex writing outside its two S0 files never reaches the candidate and blo
   assert.equal(final.status, 'BLOCKED'); assert.equal(run.result.mission_reason, 'SCOPE_VIOLATION');
   assert.ok(!run.result.candidate.files.some(f => f.path === 'src/helpers.js'));
   assert.ok(run.result.scope_violations.some(v => v.code === 'OUT_OF_SCOPE' && v.path === 'src/helpers.js'));
+  assert.equal(run.result.audit.findings.every(finding => finding.severity === 'blocking'), true);
   assert.equal(run.cliReceipts.filter(r => r.role === 'auditor').length, 0);
 });
 
 test('a REPAIR verdict is routed only to the owner of the file and re-audited on a new candidate', { ...sandboxed, timeout: 120_000 }, async t => {
-  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'subtracts', fix: 'add' }] }, { verdict: 'PASS', findings: [] }],
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'subtracts', fix: 'add', severity: 'blocking' }] }, { verdict: 'PASS', findings: [] }],
     codex: { implementation: { files: { 'src/sum.js': 'export const sum = (a, b) => a - b;\n' } }, repair: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } });
   const run = lab.start(); const final = await finished(run, 60_000);
   assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
@@ -846,14 +919,14 @@ test('unknown or missing keys are never ignored, at any level, and every cause n
     [plan({ assignments: [one, one], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'DUPLICATE_ID', path: 'assignments[1].assignment_id', value: 'codex-implementation' }],
     [plan({ assignments: [], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['codex-implementation'] }],
     [() => parseAuditVerdict('{"verdict":"PASS","findings":[],"summary":"ok"}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['summary'], missing: [] }],
-    [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: 'findings[0]', keys: ['findings[0].severity'], missing: [] }],
+    [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'findings[0].severity', value: 'high', allowed: ['blocking', 'advisory'] }],
     [() => parseAuditVerdict('{"verdict":"APPROVE","findings":[]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'verdict', value: 'APPROVE', allowed: ['PASS', 'REPAIR', 'BLOCK'] }],
     [() => parseAuditVerdict('{"verdict":"PASS","findings":{}}'), { code: 'AUDIT_JSON_INVALID', reason: 'NOT_AN_ARRAY', path: 'findings' }],
   ];
   for (const [fn, expected] of cases) assert.deepEqual(cause(fn), expected, JSON.stringify(expected));
   assert.equal(cause(plan({ assignments: [one], integration_notes: 'n' })), null);
   assert.equal(parseAuditVerdict('{"verdict":"BLOCK","findings":[]}').verdict, 'BLOCK');
-  assert.match(cause(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/a.js","problem":"p","fix":"f"}]}')).code, /AUDIT_PASS_WITH_FINDINGS/);
+  assert.match(cause(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"blocking"}]}')).code, /AUDIT_PASS_WITH_FINDINGS/);
 });
 
 test('provider-facing prompts name the exact S0 acceptance contract and Node command, forbid agents running tests or commands, and never instruct npm', () => {
@@ -924,9 +997,9 @@ test('the schema rejects the real 845c7770 Supervisor reply at the nested assign
   assert.equal(parseSupervisorPlan(JSON.stringify(repaired), { assignments: s0 }).assignments.length, 2);
   for (const bad of [{ ...repaired, extra: 1 }, { ...repaired, assignments: [{ ...repaired.assignments[0], assignment_id: 'claude-extra' }] }, { assignments: repaired.assignments }])
     assert.notDeepEqual(schemaViolations(supervisorSchema(s0), bad), [], JSON.stringify(Object.keys(bad)));
-  const audits = [{ verdict: 'PASS', findings: [] }, { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f' }] }];
+  const audits = [{ verdict: 'PASS', findings: [] }, { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f', severity: 'blocking' }] }];
   for (const value of audits) { assert.deepEqual(schemaViolations(auditSchema(), value), []); assert.equal(parseAuditVerdict(JSON.stringify(value)).verdict, value.verdict); }
-  assert.deepEqual(schemaViolations(auditSchema(), { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f', severity: 'high' }] }), ['$.findings[0].severity: unexpected key']);
+  assert.deepEqual(schemaViolations(auditSchema(), { verdict: 'REPAIR', findings: [{ file: 'src/run-report.js', problem: 'p', fix: 'f', severity: 'high' }] }), ['$.findings[0].severity: not in enum']);
   assert.deepEqual(schemaViolations(auditSchema(), { verdict: 'MAYBE', findings: [] }), ['$.verdict: not in enum']);
 });
 
@@ -1088,6 +1161,6 @@ test('the Supervisor prompt presents S0 as fixed facts, asks only for instructio
   }
   const plan = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() });
   const audit = auditorPrompt({ objective: 'x', plan, candidate: { candidate_sha: 'b'.repeat(40), base_sha: 'a'.repeat(40), files: [], scope_ok: true, scope_violations: [], diff: '', diff_sha256: 'c'.repeat(64) }, tests: { exit_code: 0, passed: 1, total: 1 } });
-  for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS requires an empty findings array']) assert.ok(audit.includes(phrase), phrase);
+  for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS may have advisory findings']) assert.ok(audit.includes(phrase), phrase);
   for (const example of audit.split('Minimal valid examples (shape only): ')[1].split('\n')[0].split(' and ')) assert.ok(['PASS', 'REPAIR'].includes(parseAuditVerdict(example).verdict));
 });
