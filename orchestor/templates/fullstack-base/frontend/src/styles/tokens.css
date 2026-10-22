@@ -1,0 +1,238 @@
+/* ==========================================================================
+   Design Tokens — Sistema de Diseño Castor
+   ========================================================================== */
+
+:root {
+  /* Paleta base (Modo oscuro por defecto) */
+  --color-fondo: #08090a;
+  --color-superficie: #0f1011;
+  --color-superficie-2: #161718;
+  --color-superficie-hover: #1f2022;
+
+  /* Bordes finos y bajo contraste */
+  --color-borde: rgba(255, 255, 255, 0.08);
+  --color-borde-suave: rgba(255, 255, 255, 0.04);
+  --color-borde-fuerte: rgba(255, 255, 255, 0.16);
+
+  /* Texto */
+  --color-texto: #e6e8ee;
+  --color-texto-secundario: #b8bcc8;
+  --color-texto-atenuado: #7e8494;
+
+  /* Acento (violeta Castor) y secundario */
+  --color-acento: #8b8ff0;
+  --color-acento-hover: #9fa3f5;
+  --color-acento-suave: rgba(139, 143, 240, 0.12);
+  --color-secundario: #9aa3b5;
+
+  /* Botón primario: blanco sobre fondo oscuro */
+  --color-btn-primario-bg: #ffffff;
+  --color-btn-primario-texto: #08090a;
+  --color-btn-primario-hover: #e6e8ee;
+
+  /* Estados semánticos */
+  --color-exito: #34d399;
+  --color-exito-bg: rgba(52, 211, 153, 0.10);
+  --color-exito-borde: rgba(52, 211, 153, 0.25);
+
+  --color-error: #f87171;
+  --color-error-bg: rgba(248, 113, 113, 0.10);
+  --color-error-borde: rgba(248, 113, 113, 0.25);
+
+  --color-aviso: #fbbf24;
+  --color-aviso-bg: rgba(251, 191, 36, 0.10);
+  --color-aviso-borde: rgba(251, 191, 36, 0.25);
+
+  --color-info: #60a5fa;
+  --color-info-bg: rgba(96, 165, 250, 0.10);
+  --color-info-borde: rgba(96, 165, 250, 0.25);
+
+  /* Sombras suaves */
+  --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sombra-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --sombra-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+
+  /* Tipografía: pila del sistema (sin fuentes externas) */
+  --fuente-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --fuente-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Pesos de fuente: 400 a 590 */
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-semibold: 590;
+
+  /* Tamaños de texto */
+  --texto-xs: 11px;
+  --texto-sm: 13px;
+  --texto-base: 14px;
+  --texto-lg: 16px;
+  --texto-xl: 20px;
+  --texto-2xl: 24px;
+  --texto-3xl: 30px;
+
+  /* Interlineado */
+  --interlineado-compacto: 1.25;
+  --interlineado-normal: 1.5;
+  --interlineado-amplio: 1.6;
+
+  /* Espaciado: escala de 4px */
+  --espacio-1: 4px;
+  --espacio-2: 8px;
+  --espacio-3: 12px;
+  --espacio-4: 16px;
+  --espacio-5: 20px;
+  --espacio-6: 24px;
+  --espacio-8: 32px;
+  --espacio-10: 40px;
+  --espacio-12: 48px;
+  --espacio-16: 64px;
+
+  /* Radios */
+  --radio-sm: 6px;
+  --radio-md: 12px;
+  --radio-full: 9999px;
+
+  /* Transiciones */
+  --transicion-rapida: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transicion-normal: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Ancho máximo de maquetación */
+  --ancho-maximo: 1040px;
+}
+
+/* Modo claro automático (prefers-color-scheme: light) */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --color-fondo: #f7f8fa;
+    --color-superficie: #ffffff;
+    --color-superficie-2: #f0f2f5;
+    --color-superficie-hover: #e8ebef;
+
+    --color-borde: rgba(0, 0, 0, 0.10);
+    --color-borde-suave: rgba(0, 0, 0, 0.05);
+    --color-borde-fuerte: rgba(0, 0, 0, 0.20);
+
+    --color-texto: #0f1115;
+    --color-texto-secundario: #4b5162;
+    --color-texto-atenuado: #717786;
+
+    --color-acento: #585cd1;
+    --color-acento-hover: #484cb8;
+    --color-acento-suave: rgba(88, 92, 209, 0.10);
+    --color-secundario: #5c6475;
+
+    --color-btn-primario-bg: #0f1115;
+    --color-btn-primario-texto: #ffffff;
+    --color-btn-primario-hover: #262933;
+
+    --color-exito: #059669;
+    --color-exito-bg: rgba(5, 150, 105, 0.10);
+    --color-exito-borde: rgba(5, 150, 105, 0.25);
+
+    --color-error: #dc2626;
+    --color-error-bg: rgba(220, 38, 38, 0.08);
+    --color-error-borde: rgba(220, 38, 38, 0.25);
+
+    --color-aviso: #b45309;
+    --color-aviso-bg: rgba(180, 83, 9, 0.10);
+    --color-aviso-borde: rgba(180, 83, 9, 0.25);
+
+    --color-info: #1d4ed8;
+    --color-info-bg: rgba(29, 78, 216, 0.10);
+    --color-info-borde: rgba(29, 78, 216, 0.25);
+
+    --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --sombra-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+    --sombra-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+}
+
+/* Modo claro explícito (data-theme="light") */
+[data-theme="light"] {
+  --color-fondo: #f7f8fa;
+  --color-superficie: #ffffff;
+  --color-superficie-2: #f0f2f5;
+  --color-superficie-hover: #e8ebef;
+
+  --color-borde: rgba(0, 0, 0, 0.10);
+  --color-borde-suave: rgba(0, 0, 0, 0.05);
+  --color-borde-fuerte: rgba(0, 0, 0, 0.20);
+
+  --color-texto: #0f1115;
+  --color-texto-secundario: #4b5162;
+  --color-texto-atenuado: #717786;
+
+  --color-acento: #585cd1;
+  --color-acento-hover: #484cb8;
+  --color-acento-suave: rgba(88, 92, 209, 0.10);
+  --color-secundario: #5c6475;
+
+  --color-btn-primario-bg: #0f1115;
+  --color-btn-primario-texto: #ffffff;
+  --color-btn-primario-hover: #262933;
+
+  --color-exito: #059669;
+  --color-exito-bg: rgba(5, 150, 105, 0.10);
+  --color-exito-borde: rgba(5, 150, 105, 0.25);
+
+  --color-error: #dc2626;
+  --color-error-bg: rgba(220, 38, 38, 0.08);
+  --color-error-borde: rgba(220, 38, 38, 0.25);
+
+  --color-aviso: #b45309;
+  --color-aviso-bg: rgba(180, 83, 9, 0.10);
+  --color-aviso-borde: rgba(180, 83, 9, 0.25);
+
+  --color-info: #1d4ed8;
+  --color-info-bg: rgba(29, 78, 216, 0.10);
+  --color-info-borde: rgba(29, 78, 216, 0.25);
+
+  --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --sombra-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --sombra-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Modo oscuro explícito (data-theme="dark") */
+[data-theme="dark"] {
+  --color-fondo: #08090a;
+  --color-superficie: #0f1011;
+  --color-superficie-2: #161718;
+  --color-superficie-hover: #1f2022;
+
+  --color-borde: rgba(255, 255, 255, 0.08);
+  --color-borde-suave: rgba(255, 255, 255, 0.04);
+  --color-borde-fuerte: rgba(255, 255, 255, 0.16);
+
+  --color-texto: #e6e8ee;
+  --color-texto-secundario: #b8bcc8;
+  --color-texto-atenuado: #7e8494;
+
+  --color-acento: #8b8ff0;
+  --color-acento-hover: #9fa3f5;
+  --color-acento-suave: rgba(139, 143, 240, 0.12);
+  --color-secundario: #9aa3b5;
+
+  --color-btn-primario-bg: #ffffff;
+  --color-btn-primario-texto: #08090a;
+  --color-btn-primario-hover: #e6e8ee;
+
+  --color-exito: #34d399;
+  --color-exito-bg: rgba(52, 211, 153, 0.10);
+  --color-exito-borde: rgba(52, 211, 153, 0.25);
+
+  --color-error: #f87171;
+  --color-error-bg: rgba(248, 113, 113, 0.10);
+  --color-error-borde: rgba(248, 113, 113, 0.25);
+
+  --color-aviso: #fbbf24;
+  --color-aviso-bg: rgba(251, 191, 36, 0.10);
+  --color-aviso-borde: rgba(251, 191, 36, 0.25);
+
+  --color-info: #60a5fa;
+  --color-info-bg: rgba(96, 165, 250, 0.10);
+  --color-info-borde: rgba(96, 165, 250, 0.25);
+
+  --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sombra-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --sombra-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+}

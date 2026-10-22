@@ -46,6 +46,97 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
         └── App.test.jsx
 ```
 
+## Sistema de Diseño (CSS)
+
+La plantilla incluye un sistema de diseño plano (sin Tailwind ni dependencias) inspirado en la estética sobria de Castor / Linear (fondo `#08090a`, superficies `#0f1011` / `#161718`, texto `#e6e8ee`, acento `#8b8ff0`, botón primario blanco y soporte automático para tema claro con `prefers-color-scheme`).
+
+Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `components.css`) y se importan en `frontend/src/main.jsx`. Puedes ver todos los componentes en acción en la ruta `/estilo`.
+
+### Clases reutilizables principales
+
+| Componente | Clases | Propósito |
+|---|---|---|
+| **Estructura** | `.contenedor`, `.tarjeta`, `.tarjeta-cabecera`, `.tarjeta-titulo`, `.tarjeta-cuerpo`, `.tarjeta-pie` | Layout principal y tarjetas de superficie |
+| **Navegación** | `.nav`, `.nav-interior`, `.nav-marca`, `.nav-enlaces`, `.nav-enlace`, `.activo` | Barra superior con indicador del enlace activo |
+| **Botones** | `.btn`, `.btn-primario`, `.btn-secundario`, `.btn-peligro`, `.btn-sm`, `.grupo-botones` | Acciones con estados hover, focus-visible y disabled |
+| **Formularios** | `.formulario`, `.campo`, `.etiqueta`, `.input`, `.select`, `.textarea`, `.mensaje-error`, `.ayuda`, `.input-error` | Campos alineados, accesibles y con feedback de error |
+| **Avisos** | `.aviso`, `.aviso-error`, `.aviso-exito`, `.aviso-aviso`, `.aviso-info` | Banners de estado o alertas devueltas por la API |
+| **Tablas** | `.tabla-contenedor`, `.tabla`, `.num` | Tablas con filas alternas y números alineados a la derecha |
+| **Insignias** | `.insignia`, `.insignia-exito`, `.insignia-aviso`, `.insignia-error`, `.insignia-info` | Etiquetas redondeadas para estados |
+| **Estado vacío** | `.estado-vacio`, `.estado-vacio-icono`, `.estado-vacio-titulo`, `.estado-vacio-desc` | Vista cuando no hay datos ("No hay productos") |
+| **Carga** | `.spinner`, `.cargando` | Indicador giratorio o texto con spinner integrado |
+| **Maquetación** | `.rejilla`, `.rejilla-2`, `.rejilla-3`, `.separador` | Grid responsivo de 2 o 3 columnas y separador horizontal |
+
+### Ejemplo: Formulario con tarjeta y validación
+
+```html
+<div class="tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2 class="tarjeta-titulo">Alta de producto</h2>
+  </div>
+  <form class="formulario">
+    <div class="campo">
+      <label class="etiqueta" for="nombre">Nombre</label>
+      <input id="nombre" class="input" type="text" placeholder="Ej. Agua mineral 1L" required />
+    </div>
+
+    <div class="campo">
+      <label class="etiqueta" for="categoria">Categoría</label>
+      <select id="categoria" class="select">
+        <option value="1">Bebidas</option>
+        <option value="2">Snacks</option>
+      </select>
+    </div>
+
+    <div class="campo">
+      <label class="etiqueta" for="precio">Precio (€)</label>
+      <input id="precio" class="input" type="number" step="0.01" required />
+      <!-- Para mostrar un error de validación: -->
+      <!-- <span class="mensaje-error">El precio debe ser mayor que cero</span> -->
+    </div>
+
+    <div class="tarjeta-pie">
+      <button type="button" class="btn btn-secundario">Cancelar</button>
+      <button type="submit" class="btn btn-primario">Guardar</button>
+    </div>
+  </form>
+</div>
+```
+
+### Ejemplo: Tabla de datos con números alineados y estados
+
+```html
+<div class="tabla-contenedor">
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th>Categoría</th>
+        <th class="num">Precio</th>
+        <th class="num">Stock</th>
+        <th>Estado</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Agua mineral 1L</strong></td>
+        <td>Bebidas</td>
+        <td class="num">12,50 €</td>
+        <td class="num">40</td>
+        <td><span class="insignia insignia-exito">Disponible</span></td>
+      </tr>
+      <tr>
+        <td><strong>Detergente</strong></td>
+        <td>Limpieza</td>
+        <td class="num">8,95 €</td>
+        <td class="num">0</td>
+        <td><span class="insignia insignia-error">Agotado</span></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+```
+
 ## Uso con Castor / ORCHESTOR
 
 1. **Inicialización:** El operador copia esta plantilla en un nuevo repositorio de Git desechable y realiza el commit inicial.

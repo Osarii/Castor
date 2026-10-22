@@ -1,0 +1,112 @@
+/* ==========================================================================
+   Estilos Base y Reset Mínimo — Sistema de Diseño Castor
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark light;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--fuente-sans);
+  font-size: var(--texto-base);
+  font-weight: var(--peso-normal);
+  line-height: var(--interlineado-normal);
+  background-color: var(--color-fondo);
+  color: var(--color-texto);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+/* Encabezados */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--color-texto);
+  font-weight: var(--peso-semibold);
+  line-height: var(--interlineado-compacto);
+  margin-top: 0;
+  letter-spacing: -0.015em;
+}
+
+h1 {
+  font-size: var(--texto-3xl);
+  margin-bottom: var(--espacio-4);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: var(--texto-2xl);
+  margin-bottom: var(--espacio-3);
+}
+
+h3 {
+  font-size: var(--texto-xl);
+  font-weight: var(--peso-medio);
+  margin-bottom: var(--espacio-2);
+}
+
+h4 {
+  font-size: var(--texto-lg);
+  font-weight: var(--peso-medio);
+  margin-bottom: var(--espacio-2);
+}
+
+p {
+  margin-top: 0;
+  margin-bottom: var(--espacio-3);
+  color: var(--color-texto-secundario);
+}
+
+/* Enlaces */
+a {
+  color: var(--color-acento);
+  text-decoration: none;
+  transition: color var(--transicion-rapida);
+}
+
+a:hover {
+  color: var(--color-acento-hover);
+}
+
+/* Contenedor principal */
+main,
+.contenedor {
+  max-width: var(--ancho-maximo);
+  margin: 0 auto;
+  padding: var(--espacio-6) var(--espacio-4);
+  width: 100%;
+}
+
+/* Accesibilidad: foco visible */
+:focus-visible {
+  outline: 2px solid var(--color-acento);
+  outline-offset: 2px;
+}
+
+/* Elementos de formulario */
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Código y monoespaciado */
+code, pre, kbd {
+  font-family: var(--fuente-mono);
+  font-size: 0.9em;
+}
+
+code {
+  background-color: var(--color-superficie-2);
+  color: var(--color-acento);
+  padding: 2px 6px;
+  border-radius: var(--radio-sm);
+  border: 1px solid var(--color-borde);
+}
