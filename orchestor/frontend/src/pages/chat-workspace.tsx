@@ -183,6 +183,86 @@ export function derivePhasedPlannedAgents(evts: RunEvent[], configuredImplemente
   ]
 }
 
+export function formatTokensK(tokens: number): string {
+  if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) {
+    return "no informado"
+  }
+  const k = tokens / 1000
+  return `${k.toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 1 })}k`
+}
+
+export function formatModelEffort(model?: string | null, effort?: string | null): string {
+  const m = model?.trim() ? model.trim() : "por defecto"
+  const e = effort?.trim() ? effort.trim() : "por defecto"
+  return `${m} / ${e}`
+}
+
+export interface AgentMetrics {
+  config: Record<string, { model: string | null; effort: string | null }>
+  tokens: Record<string, { total_tokens: number; input_tokens: number; output_tokens: number; cache_read_tokens: number; hasUsage: boolean }>
+  invocations: Record<string, number>
+  totalReportedTokens: number | null
+  unreportedAgents: string[]
+}
+
+export function parseAgentMetrics(events: RunEvent[]): AgentMetrics {
+  const config: Record<string, { model: string | null; effort: string | null }> = {}
+  const tokens: Record<string, { total_tokens: number; input_tokens: number; output_tokens: number; cache_read_tokens: number; hasUsage: boolean }> = {}
+  const invocations: Record<string, number> = {}
+
+  for (const e of events) {
+    if (e.type === "provider_started") {
+      const agentKey = String((e as any).agent ?? (e as any).provider ?? "").toLowerCase()
+      if (agentKey) {
+        invocations[agentKey] = (invocations[agentKey] ?? 0) + 1
+        const model = typeof (e as any).model === "string" && (e as any).model.trim() ? (e as any).model.trim() : null
+        const effort = typeof (e as any).effort === "string" && (e as any).effort.trim() ? (e as any).effort.trim() : null
+        if (model !== null || effort !== null) {
+          config[agentKey] = { model, effort }
+        }
+      }
+    }
+
+    if (e.type === "provider_state" && (e as any).final === true) {
+      const agentKey = String((e as any).agent ?? (e as any).provider ?? "").toLowerCase()
+      const rawUsage = (e as any).usage
+      if (agentKey && rawUsage && typeof rawUsage === "object") {
+        const total = rawUsage.total_tokens
+        if (typeof total === "number" && Number.isFinite(total) && total >= 0) {
+          if (!tokens[agentKey]) {
+            tokens[agentKey] = { total_tokens: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, hasUsage: true }
+          }
+          tokens[agentKey].total_tokens += total
+          tokens[agentKey].hasUsage = true
+
+          if (typeof rawUsage.input_tokens === "number" && Number.isFinite(rawUsage.input_tokens) && rawUsage.input_tokens >= 0) {
+            tokens[agentKey].input_tokens += rawUsage.input_tokens
+          }
+          if (typeof rawUsage.output_tokens === "number" && Number.isFinite(rawUsage.output_tokens) && rawUsage.output_tokens >= 0) {
+            tokens[agentKey].output_tokens += rawUsage.output_tokens
+          }
+          if (typeof rawUsage.cache_read_tokens === "number" && Number.isFinite(rawUsage.cache_read_tokens) && rawUsage.cache_read_tokens >= 0) {
+            tokens[agentKey].cache_read_tokens += rawUsage.cache_read_tokens
+          }
+        }
+      }
+    }
+  }
+
+  let totalReportedTokens: number | null = null
+  for (const u of Object.values(tokens)) {
+    if (u.hasUsage) {
+      totalReportedTokens = (totalReportedTokens ?? 0) + u.total_tokens
+    }
+  }
+
+  const unreportedAgents = Object.entries(invocations)
+    .filter(([key, count]) => count > 0 && !tokens[key]?.hasUsage)
+    .map(([key]) => key.charAt(0).toUpperCase() + key.slice(1))
+
+  return { config, tokens, invocations, totalReportedTokens, unreportedAgents }
+}
+
 export default function ChatWorkspacePage() {
   const { sessionId = "" } = useParams()
   const [state, setState] = useState<LoadState>({ status: "loading" })
@@ -457,6 +537,13 @@ export default function ChatWorkspacePage() {
   const run = runTone(Boolean(activeRun) && !planRejection, planRejection ? "FAILED" : finalStatus)
 
   // Phased execution logic & state (hooks must remain before conditional returns)
+  const agentMetrics = useMemo(() => parseAgentMetrics(events), [events])
+  const hasModelEffortConfig = Boolean(
+    readiness?.claude_model ||
+    readiness?.claude_effort ||
+    readiness?.codex_model ||
+    readiness?.codex_effort
+  )
   const isPhased = mode === "phased" || events.some(e => (e.type === "run_started" && e.mode === "phased") || e.type.startsWith("phase_"))
   const phasedTimeline = useMemo(() => isPhased ? phaseTimeline(events) : null, [isPhased, events])
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null)
@@ -997,16 +1084,35 @@ export default function ChatWorkspacePage() {
             <button type="button" className={cn(ICON_BTN, "-mt-2 -mr-2 size-8 xl:hidden")} aria-label="Cerrar panel de agentes" onClick={() => setRailOpen(false)}><X className="size-4" aria-hidden="true" /></button>
           </div>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {planned.map(a => (
-              <li key={a.key} className="flex items-center gap-2.5 rounded-lg py-1.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-paper text-ink"><AgentMark agent={a.agent} className="size-4" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ink capitalize">{a.agent}</span>
-                  <span className="block truncate font-mono text-[11px] text-ink-soft">{a.role} · {a.detail}</span>
-                </span>
-                <StatusBadge tone={a.tone} className="shrink-0">{a.label}</StatusBadge>
-              </li>
-            ))}
+            {planned.map(a => {
+              const agentKey = a.agent.toLowerCase()
+              const cfg = agentMetrics.config[agentKey]
+              let modelEffortSuffix = ""
+              if (cfg?.model && cfg?.effort) {
+                modelEffortSuffix = ` · ${cfg.model}/${cfg.effort}`
+              } else if (cfg?.model) {
+                modelEffortSuffix = ` · ${cfg.model}`
+              } else if (cfg?.effort) {
+                modelEffortSuffix = ` · ${cfg.effort}`
+              }
+
+              const usage = agentMetrics.tokens[agentKey]
+              let tokenSuffix = ""
+              if (usage && usage.hasUsage) {
+                tokenSuffix = ` · ${formatTokensK(usage.total_tokens)} tokens`
+              }
+
+              return (
+                <li key={a.key} className="flex items-center gap-2.5 rounded-lg py-1.5">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-paper text-ink"><AgentMark agent={a.agent} className="size-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-ink capitalize">{a.agent}</span>
+                    <span className="block truncate font-mono text-[11px] text-ink-soft">{a.role} · {a.detail}{modelEffortSuffix}{tokenSuffix}</span>
+                  </span>
+                  <StatusBadge tone={a.tone} className="shrink-0">{a.label}</StatusBadge>
+                </li>
+              )
+            })}
           </ul>
         </section>
         <section>
@@ -1020,6 +1126,36 @@ export default function ChatWorkspacePage() {
               <div className="flex items-center justify-between gap-3"><dt className="text-ink-soft">Invocaciones máx.</dt><dd className="m-0 font-mono text-ink">{readiness.s0.limits.max_provider_invocations}</dd></div>
               <div className="flex items-center justify-between gap-3"><dt className="text-ink-soft">Reparaciones máx.</dt><dd className="m-0 font-mono text-ink">{readiness.s0.limits.max_repairs}</dd></div>
             </> : null}
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-ink-soft">Modelo · esfuerzo</dt>
+              <dd className="m-0 min-w-0 text-right font-mono text-[11px] text-ink">
+                {hasModelEffortConfig ? (
+                  <span className="flex flex-col items-end gap-0.5">
+                    <span>Claude · {formatModelEffort(readiness?.claude_model, readiness?.claude_effort)}</span>
+                    <span>Codex · {formatModelEffort(readiness?.codex_model, readiness?.codex_effort)}</span>
+                  </span>
+                ) : (
+                  <span className="text-ink-soft">por defecto</span>
+                )}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-ink-soft">Tokens del run</dt>
+              <dd className="m-0 min-w-0 text-right font-mono text-[11px] text-ink">
+                {agentMetrics.totalReportedTokens !== null ? (
+                  <span className="flex flex-col items-end gap-0.5">
+                    <span>{formatTokensK(agentMetrics.totalReportedTokens)}</span>
+                    {agentMetrics.unreportedAgents.length > 0 ? (
+                      <span className="text-[10px] text-ink-soft">({agentMetrics.unreportedAgents.join(", ")}: no informado)</span>
+                    ) : null}
+                  </span>
+                ) : Object.keys(agentMetrics.invocations).length > 0 ? (
+                  <span className="text-ink-soft">no informado</span>
+                ) : (
+                  <span className="text-ink-soft">—</span>
+                )}
+              </dd>
+            </div>
           </dl>
           {readiness?.engine_generic_isolation.status === "UNAVAILABLE" ? <p className="m-0 mt-2 text-xs leading-relaxed text-ink-soft">Este estado no afecta a los modos de misión de LiveRunner.</p> : null}
           <div className="mt-3"><OperatorAuthNotice readiness={readiness} /></div>

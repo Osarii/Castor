@@ -22,7 +22,7 @@ export type MissionS0 = {
   test_script: string
 }
 /** operator_auth: DISABLED_LOCAL only when this API process runs with ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 on loopback. */
-export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; single_enabled: boolean; single_codex_home_isolated: boolean; implementer_containment: { codex: "PROFILE_CANARY" | "UNAVAILABLE"; claude: "PROFILE_CANARY" | "UNAVAILABLE" }; implementer_network: { codex: "HTTPS_443_DNS"; claude: "DEFAULT" }; engine_generic_isolation: IsolationStatus; agy_keychain_cli: boolean; operator_auth?: "PAIRING_CODE" | "DISABLED_LOCAL"; max_repairs: number; preflight: string; gravity_codex_preflight?: string; phased_enabled?: boolean; phased_planner_enabled?: boolean; s0: MissionS0 | null; provider_invocations: 0 }
+export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; single_enabled: boolean; single_codex_home_isolated: boolean; implementer_containment: { codex: "PROFILE_CANARY" | "UNAVAILABLE"; claude: "PROFILE_CANARY" | "UNAVAILABLE" }; implementer_network: { codex: "HTTPS_443_DNS"; claude: "DEFAULT" }; engine_generic_isolation: IsolationStatus; agy_keychain_cli: boolean; operator_auth?: "PAIRING_CODE" | "DISABLED_LOCAL"; max_repairs: number; preflight: string; gravity_codex_preflight?: string; phased_enabled?: boolean; phased_planner_enabled?: boolean; s0: MissionS0 | null; provider_invocations: 0; claude_model?: string | null; claude_effort?: string | null; codex_model?: string | null; codex_effort?: string | null }
 export type Provider = {
   name: ProviderName
   label: string
