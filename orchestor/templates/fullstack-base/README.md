@@ -6,6 +6,7 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
 
 - **Backend:** Express `5.3.0` (pruebas con `node:test` nativo).
 - **Frontend:** React `19.3.1`, React DOM `19.3.1`, React Router DOM `7.18.4`, Vite `8.3.5`, @vitejs/plugin-react `6.1.2`, Vitest `5.0.5`, JSDOM `30.1.3`, @testing-library/react `16.3.3`.
+- **Base de datos:** node:sqlite (incluido en Node 22, sin dependencias).
 - **Auditoría de seguridad:** 0 vulnerabilidades reportadas por `npm audit` en backend y frontend.
 
 ## Estructura del proyecto
@@ -21,9 +22,14 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
 │   ├── package-lock.json
 │   ├── src/
 │   │   ├── app.js
-│   │   └── server.js
+│   │   ├── db.js
+│   │   ├── schema.sql
+│   │   ├── server.js
+│   │   └── services/
+│   │       └── productos.js
 │   └── tests/
-│       └── app.test.js
+│       ├── app.test.js
+│       └── productos.test.js
 └── frontend/                     # Aplicación SPA con React 19, Vite 8 y React Router 7
     ├── index.html
     ├── vite.config.js
@@ -50,7 +56,7 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
    ```
 3. **Misiones autónomas supervisadas:** Se configura el archivo de política del planificador (`planner-policy.example.json`) en la variable `ORCHESTOR_PLANNER_POLICY`.
 
-> **Nota sobre `package_roots`:** La clave `"package_roots": ["backend/", "frontend/"]` en la política de ejemplo requiere la fase **F10** (actualmente en desarrollo en Castor). Hasta que F10 esté oficialmente integrada y activa, el operador debe utilizar el archivo de política **sin** dicha clave.
+> **Nota sobre `package_roots`:** F10 (dependencias) ya está disponible; F11 (red local en las pruebas, necesaria para tests/app.test.js) está en desarrollo; las pruebas de tests/productos.test.js ya funcionan dentro del sandbox de pruebas del motor porque no usan red.
 
 ## Comandos disponibles
 
