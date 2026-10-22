@@ -1,8 +1,20 @@
 import { describe, it, expect } from "vitest"
-import { phaseTimeline } from "./phase-timeline"
+import { dependencyErrorText, phaseTimeline } from "./phase-timeline"
 import type { RunEvent } from "@/lib/api"
 
 describe("phaseTimeline", () => {
+  it("shows installed dependencies and operator requests in the completed phase", () => {
+    const installed = { package_root: "backend/", package_count: 12, lockfile_sha256: "a".repeat(64) }
+    const request = { name: "express", version: "5.1.0", package_root: "backend/", reason: "API" }
+    const events: RunEvent[] = [
+      { id: 1, type: "phased_plan_proposed", phases: [{ id: "backend", title: "Backend", depends_on: [], objectives: [], limits: { max_provider_invocations: 3 } }] },
+      { id: 2, type: "phase_completed", phase_id: "backend", status: "VERIFIED", dependency_installations: [installed], dependency_requests: [request] },
+    ]
+    const item = phaseTimeline(events).phases[0]
+    expect(item.dependencyInstallations).toEqual([installed])
+    expect(item.dependencyRequests).toEqual([request])
+    expect(dependencyErrorText("DEPENDENCY_LOCKFILE_MUTATED")).toContain("modificó package.json")
+  })
   it("keeps proposed titles and budgets for phases that have not started", () => {
     const events: RunEvent[] = [
       { id: 1, type: "phased_plan_proposed", plan_sha256: "proposed-sha", phases: [

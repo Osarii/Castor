@@ -314,4 +314,14 @@ describe("ChatPanel interaction and states", () => {
     expect(container.textContent).not.toContain("undefined")
     expect(container.textContent).not.toContain("alcance")
   })
+
+  test("F10 formats installed dependency evidence and installation failures", () => {
+    render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased" provider="codex"
+      runEvents={[
+        { id: 1, type: "dependencies_installed", package_root: "backend/", package_count: 12, lockfile_sha256: "a".repeat(64) },
+        { id: 2, type: "phase_completed", phase_id: "backend", status: "FAILED", reason: "DEPENDENCY_INSTALL_FAILED" },
+      ]} />)
+    expect(screen.getByText(/dependencias instaladas \(12 paquetes, lockfile aaaaaaaa\)/)).toBeInTheDocument()
+    expect(screen.getByText(/falló la instalación de dependencias/)).toBeInTheDocument()
+  })
 })

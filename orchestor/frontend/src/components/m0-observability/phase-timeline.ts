@@ -1,5 +1,13 @@
 import type { RunEvent } from "@/lib/api"
 
+const dependencyErrors: Record<string, string> = {
+  DEPENDENCY_LOCKFILE_REQUIRED: "falta un package-lock.json válido en el commit base",
+  DEPENDENCY_NODE_MODULES_NOT_IGNORED: "node_modules debe estar ignorado por Git",
+  DEPENDENCY_INSTALL_FAILED: "falló la instalación de dependencias",
+  DEPENDENCY_LOCKFILE_MUTATED: "la instalación modificó package.json o package-lock.json",
+}
+export const dependencyErrorText = (reason: string) => dependencyErrors[reason] ? `${reason} · ${dependencyErrors[reason]}` : reason
+
 export type PhaseStatus =
   | "verified"
   | "running"
@@ -28,6 +36,8 @@ export type PhaseTimelineItem = {
   invocations: { used: number; max: number }
   contextBytes: number | null
   contextSha: string | null
+  dependencyInstallations?: Array<{ package_root: string; package_count: number; lockfile_sha256: string }>
+  dependencyRequests?: Array<{ name: string; version: string; package_root: string; reason: string }>
 }
 
 export type PhaseTimelineResult = {
@@ -272,6 +282,8 @@ export function phaseTimeline(events: RunEvent[], result?: any): PhaseTimelineRe
         invocations: { used: usedInvocations, max: maxInvocations },
         contextBytes,
         contextSha,
+        dependencyInstallations: resultPhase.dependency_installations ?? completedEvent?.dependency_installations ?? [],
+        dependencyRequests: resultPhase.result?.dependency_requests ?? completedEvent?.dependency_requests ?? [],
       })
     } else if (completedEvent) {
       // Honest Rule: "una fase solo es 'verified' si su phase_completed dice VERIFIED;"
@@ -316,6 +328,8 @@ export function phaseTimeline(events: RunEvent[], result?: any): PhaseTimelineRe
         invocations: { used: usedInvocations, max: maxInvocations },
         contextBytes,
         contextSha,
+        dependencyInstallations: completedEvent.dependency_installations ?? [],
+        dependencyRequests: completedEvent.dependency_requests ?? [],
       })
     } else if (startedEvent) {
       // Honest Rule: "'running' es la que tiene phase_started sin phase_completed;"

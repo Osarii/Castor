@@ -7,6 +7,7 @@
 //  - the engine, never the Supervisor, decides VERIFIED.
 import { createHash } from 'node:crypto';
 import { PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
+import { validateDependencyRequests } from './dependency-install.mjs';
 
 export const MISSION_SCHEMA = 'orchestor.mission/v1';
 export const MISSION_IMPLEMENTERS = Object.freeze(['codex', 'antigravity']);
@@ -223,11 +224,16 @@ export function s0FromManifest(manifest, { implementers }) {
  * lengths, counts and cross-field rules stay with the engine's strict validation, which still runs on every reply.
  */
 const closedObject = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-export function supervisorSchema(s0) {
+export function supervisorSchema(s0, { dependencyRoots = [] } = {}) {
   if (!Array.isArray(s0) || !s0.length) fail('MISSION_S0_REQUIRED');
   return closedObject({
     assignments: { type: 'array', items: closedObject({ assignment_id: { type: 'string', enum: s0.map(entry => entry.id) }, instructions: { type: 'string' } }) },
     integration_notes: { type: 'string' },
+    ...(dependencyRoots.length ? { dependency_requests: { type: 'array', maxItems: 10, items: closedObject({
+      name: { type: 'string', maxLength: 214, pattern: '^(?!.*\\.\\.)(?:@[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*)$' },
+      version: { type: 'string', maxLength: 100, pattern: '^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$' },
+      package_root: { type: 'string', enum: dependencyRoots }, reason: { type: 'string', minLength: 1, maxLength: 300, pattern: '^[^\\x00-\\x1f\\x7f]+$' },
+    }) } } : {}),
   });
 }
 export function auditSchema() {
@@ -256,7 +262,7 @@ export function acceptanceInstruction(acceptance) {
   return `Acceptance (S0 contract "${contract.command}", fixed): ORCHESTOR itself runs \`node ${contract.args.join(' ')}\` on the integrated candidate, directly with the Node binary and never through npm, in its isolated test sandbox. Agents must not run tests, npm, package.json scripts or any other command; write tests as node:test files only.`;
 }
 
-export function supervisorPrompt({ objective, assignments: s0, files, acceptance, provider = 'Claude' }) {
+export function supervisorPrompt({ objective, assignments: s0, files, acceptance, provider = 'Claude', dependencyRoots = [] }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `You are ${provider} Supervisor for ORCHESTOR. Write the technical instructions of one small programming mission; do not edit anything.`,
@@ -268,10 +274,11 @@ export function supervisorPrompt({ objective, assignments: s0, files, acceptance
     ...(provider === 'Gravity Orquesta' ? ['For each assignment, keep instructions to 2–4 concise sentences. Keep integration_notes empty.'] : []),
     accepted,
     'Output contract (strict: ORCHESTOR rejects the reply if any key is missing or any other key appears, at any level):',
-    `- top level: exactly the keys "assignments" (array with exactly one entry per pre-authorized assignment, ${s0.length} in total) and "integration_notes" (string, at most 4000 characters);`,
+    `- top level: exactly the keys "assignments" (array with exactly one entry per pre-authorized assignment, ${s0.length} in total), "integration_notes" (string, at most 4000 characters)${dependencyRoots.length ? ', and "dependency_requests" (array, at most 10)' : ''};`,
     `- each entry: exactly the keys "assignment_id" (one of: ${s0.map(entry => JSON.stringify(entry.id)).join(', ')}, each used once) and "instructions" (string, at most 6000 characters);`,
-    '- no other property anywhere (no agent, write_scope, files, notes, ids or metadata fields): write every explanation inside "integration_notes".',
-    `Minimal valid example (shape only): ${JSON.stringify(supervisorExample(s0))}`,
+    ...(dependencyRoots.length ? [`- dependency_requests: use only exact npm names, exact versions (for example 1.2.3), package_root in ${JSON.stringify(dependencyRoots)}, and a short reason. Use [] if none. These requests await operator approval; agents never edit package files or install dependencies.`] : []),
+    '- no other property anywhere (no agent, write_scope, files, notes, ids or metadata fields): write explanations inside "integration_notes".',
+    `Minimal valid example (shape only): ${JSON.stringify({ ...supervisorExample(s0), ...(dependencyRoots.length ? { dependency_requests: [] } : {}) })}`,
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
@@ -280,10 +287,15 @@ export function supervisorPrompt({ objective, assignments: s0, files, acceptance
  * Validates the Supervisor reply against S0 and builds the final plan: agent and write_scope come from S0,
  * only `instructions` come from Claude. Unknown, duplicate or missing assignment ids are refused.
  */
-export function parseSupervisorPlan(text, { assignments: s0 }) {
+export function parseSupervisorPlan(text, { assignments: s0, dependencyRoots = [] }) {
   if (!Array.isArray(s0) || !s0.length) fail('MISSION_S0_REQUIRED');
   const value = extractJsonObject(text);
-  requireExactKeys('SUPERVISOR_PLAN_INVALID', value, ['assignments', 'integration_notes'], '');
+  requireExactKeys('SUPERVISOR_PLAN_INVALID', value, ['assignments', 'integration_notes', ...(dependencyRoots.length ? ['dependency_requests'] : [])], '');
+  let dependencyRequests = [];
+  if (dependencyRoots.length) {
+    try { dependencyRequests = validateDependencyRequests(value.dependency_requests, dependencyRoots); }
+    catch (error) { fail('SUPERVISOR_PLAN_INVALID', error.detail); }
+  }
   if (!Array.isArray(value.assignments)) fail('SUPERVISOR_PLAN_INVALID', { reason: 'NOT_AN_ARRAY', path: 'assignments' });
   if (value.assignments.length > 12) fail('SUPERVISOR_PLAN_INVALID', { reason: 'TOO_LONG', path: 'assignments', limit: 12, length: value.assignments.length });
   if (typeof value.integration_notes !== 'string') fail('SUPERVISOR_PLAN_INVALID', { reason: 'WRONG_TYPE', path: 'integration_notes', expected: 'string' });
@@ -300,7 +312,7 @@ export function parseSupervisorPlan(text, { assignments: s0 }) {
   const missing = s0.filter(entry => !instructions.has(entry.id)).map(entry => entry.id);
   if (missing.length) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'MISSING_ID', path: 'assignments', keys: missing });
   const assignments = s0.map(entry => Object.freeze({ id: entry.id, agent: entry.agent, write_scope: entry.write_scope, instructions: instructions.get(entry.id) }));
-  return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)) });
+  return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)), ...(dependencyRoots.length ? { dependency_requests: dependencyRequests } : {}) });
 }
 
 export function implementerPrompt({ objective, assignment, worktree, acceptance }) {

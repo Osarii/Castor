@@ -4,6 +4,7 @@
 // Context flowing between phases is strictly limited to verified outputs of dependency phases.
 import { createHash } from 'node:crypto';
 import { canonicalJson, PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
+import { validateDependencyRequests } from './dependency-install.mjs';
 import {
   MAX_REPAIRS,
   MISSION_IMPLEMENTERS,
@@ -38,6 +39,7 @@ const SHA_256_64 = /^[0-9a-f]{64}$/;
 // Module-level registry of plans that have passed validatePhasedPlan
 const VALIDATED_PLANS = new WeakSet();
 const PLAN_ALLOWED_ROOTS = new WeakMap();
+const PLAN_PACKAGE_ROOTS = new WeakMap();
 const protectedWritePath = path => typeof path === 'string' && /^(?:\.env(?:\..*)?|package(?:-lock)?\.json)$|\.(?:pem|key)$/i.test(path.split('/').at(-1));
 const pathKey = path => path.toLowerCase();
 
@@ -76,7 +78,7 @@ function planAcceptsObjective(objective) {
  * Validates a phased plan according to the orchestor.phased-plan/v1 contract.
  * Returns a deeply frozen, normalized plan with computed waves, or throws PHASED_PLAN_INVALID with { reason, path }.
  */
-export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS, allowedPrefixes = MISSION_ROOTS } = {}) {
+export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS, allowedPrefixes = MISSION_ROOTS, packageRoots = [] } = {}) {
   if (!Array.isArray(allowedPrefixes) || !allowedPrefixes.length || allowedPrefixes.length > 12 || allowedPrefixes.some((root, i) => !validProjectRoot(root) || allowedPrefixes.slice(0, i).some(other => pathKey(root).startsWith(pathKey(other)) || pathKey(other).startsWith(pathKey(root))))) {
     fail('PHASED_PLAN_INVALID', { reason: 'ALLOWED_PREFIXES', path: 'allowedPrefixes' });
   }
@@ -477,6 +479,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
 
   VALIDATED_PLANS.add(plan);
   PLAN_ALLOWED_ROOTS.set(plan, Object.freeze([...allowedPrefixes]));
+  PLAN_PACKAGE_ROOTS.set(plan, Object.freeze([...packageRoots]));
   return plan;
 }
 
@@ -509,7 +512,7 @@ export function validatePhaseResult(input, options) {
   requireExactKeys(
     'PHASE_RESULT_INVALID',
     input,
-    ['phase_id', 'status', 'candidate_sha', 'plan_sha256', 'changed_files', 'interfaces', 'decisions', 'open_findings', 'objectives'],
+    ['phase_id', 'status', 'candidate_sha', 'plan_sha256', 'changed_files', 'interfaces', 'decisions', 'open_findings', 'objectives', ...(Object.hasOwn(input, 'dependency_requests') ? ['dependency_requests'] : [])],
     '$'
   );
 
@@ -728,6 +731,7 @@ export function validatePhaseResult(input, options) {
     decisions: Object.freeze(normalizedDecisions),
     open_findings: Object.freeze(normalizedFindings),
     objectives: Object.freeze(normalizedObjectives),
+    ...(Object.hasOwn(input, 'dependency_requests') ? { dependency_requests: validateDependencyRequests(input.dependency_requests, PLAN_PACKAGE_ROOTS.get(plan)) } : {}),
   });
 }
 

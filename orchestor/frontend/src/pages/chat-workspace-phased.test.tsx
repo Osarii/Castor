@@ -1,6 +1,6 @@
 import { deriveDefaultPhaseId, derivePhasedPlannedAgents } from "./chat-workspace"
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, act, waitFor } from "@testing-library/react"
+import { render, screen, act, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import App from "@/App"
@@ -140,6 +140,27 @@ describe("F7 Phased Dock and Mode", () => {
     for (let index = 0; index < 6; index++) {
       expect(screen.getByRole("button", { name: `Fase ${index + 1}, Layer ${index + 1}: en espera` })).toHaveClass("shrink-0")
     }
+  })
+
+  it("F10 muestra instalaciones y solicitudes pendientes en el detalle de fase", async () => {
+    sessionStorage.setItem(`orchestor_mode_${SESSION_ID}`, "phased")
+    sessionStorage.setItem(`orchestor_active_run_${SESSION_ID}`, "run-dependencies")
+    sessionStorage.setItem(`orchestor_dock_${SESSION_ID}`, "true")
+    mockApi(workspaceRoutes())
+    at(`/workspace/chat/${SESSION_ID}`)
+    await screen.findByRole("radio", { name: /Por fases/ })
+    act(() => {
+      const es = MockEventSource.instances[0]
+      es.emit({ id: 1, type: "phased_plan_proposed", phases: [{ id: "backend", title: "Backend", depends_on: [], objectives: [], limits: { max_provider_invocations: 3 } }] })
+      es.emit({ id: 2, type: "phase_started", phase_id: "backend", title: "Backend", max_provider_invocations: 3 })
+      es.emit({ id: 3, type: "phase_completed", phase_id: "backend", status: "VERIFIED", dependency_installations: [
+        { package_root: "backend/", package_count: 2, lockfile_sha256: "a".repeat(64) },
+      ], dependency_requests: [{ name: "future-package", version: "2.3.4", package_root: "backend/", reason: "API" }] })
+    })
+    const dock = await screen.findByLabelText("Tira de fases")
+    expect(within(dock).getByText(/dependencias instaladas \(2 paquetes, lockfile/)).toBeInTheDocument()
+    expect(within(dock).getByText("Pendientes de aprobación del operador")).toBeInTheDocument()
+    expect(within(dock).getByText(/future-package@2.3.4/)).toBeInTheDocument()
   })
 
   it("opcion Por fases deshabilitada sin phased_enabled", async () => {

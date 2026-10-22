@@ -1,0 +1,10 @@
+{
+  "implementers": ["codex", "antigravity"],
+  "test_contract": "npm test (node --test)",
+  "max_total_invocations": 30,
+  "timeout_per_invocation_ms": 900000,
+  "max_phases": 4,
+  "max_repairs": 1,
+  "allowed_prefixes": ["backend/", "frontend/"],
+  "package_roots": ["backend/", "frontend/"]
+}

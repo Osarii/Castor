@@ -1,4 +1,4 @@
-import { phaseTimeline } from "@/components/m0-observability/phase-timeline"
+import { dependencyErrorText, phaseTimeline } from "@/components/m0-observability/phase-timeline"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { KeyRound, LoaderCircle, Lock, SendHorizontal, ShieldCheck, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -593,6 +593,8 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
                 const planned = phases.reduce((count: number, phase: any) => count + (Number(phase.limits?.max_provider_invocations) || 0), 1)
                 const sha = String((event as any).plan_sha256 ?? "")
                 lineContent = `plan propuesto · ${phases.length} fases · ${planned} invocaciones previstas · plan ${sha.slice(0, 8)}`
+              } else if (event.type === "dependencies_installed") {
+                lineContent = `dependencias instaladas (${String((event as any).package_count ?? 0)} paquetes, lockfile ${String((event as any).lockfile_sha256 ?? "").slice(0, 8)})`
               } else if (event.type === "phased_plan_rejected") {
                 lineContent = `plan rechazado · ${rejectionReason ?? "motivo no disponible"}`
               } else if (isPhasedPlan) {
@@ -631,7 +633,7 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
                 const titlePart = title ? ` · ${title}` : ""
                 const statusText = (event as any).status === "VERIFIED"
                   ? "VERIFIED"
-                  : `FAILED${(event as any).reason ? ` · ${(event as any).reason}` : ""}`
+                  : `FAILED${(event as any).reason ? ` · ${dependencyErrorText(String((event as any).reason))}` : ""}`
                 lineContent = `${numPart}${titlePart} · ${statusText}`
               } else {
                 const result = event.result as Record<string, unknown> | undefined
@@ -644,7 +646,7 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
                   : event.type === "tests_completed" ? `${(event as any).command ? ` · ${(event as any).command}` : ""}${typeof (event as any).exit_code === "number" ? ` exit ${(event as any).exit_code}` : ""}${typeof (event as any).output === "string" && (event as any).output ? ` · ${(event as any).output.slice(-350)}` : ""}`
                   : event.type === "audit_completed" ? ((event as any).findings ? ` · hallazgos ${JSON.stringify((event as any).findings)}` : "")
                   : event.type === "provider_failed" ? ` · ${String((event as any).error ?? "fallo sin detalle")}`
-                  : event.type === "run_finished" ? `${(event as any).status ? ` · ${(event as any).status}` : ""}${result?.mission_reason ? ` · ${result.mission_reason}` : ""}${result?.changed_files ? ` · archivos ${JSON.stringify(result.changed_files)}` : ""}${tests?.final ? ` · pruebas ${tests.final.exit_code === 0 ? "PASS" : "FAIL"}` : ""}${result?.audit_passed !== undefined ? ` · auditoría ${result.audit_passed ? "PASS" : "FAIL"}` : ""}${typeof tests?.final?.output === "string" && tests.final.output ? ` · ${tests.final.output.slice(-350)}` : ""}`
+                  : event.type === "run_finished" ? `${(event as any).status ? ` · ${(event as any).status}` : ""}${result?.mission_reason ? ` · ${dependencyErrorText(String(result.mission_reason))}` : ""}${result?.changed_files ? ` · archivos ${JSON.stringify(result.changed_files)}` : ""}${tests?.final ? ` · pruebas ${tests.final.exit_code === 0 ? "PASS" : "FAIL"}` : ""}${result?.audit_passed !== undefined ? ` · auditoría ${result.audit_passed ? "PASS" : "FAIL"}` : ""}${typeof tests?.final?.output === "string" && tests.final.output ? ` · ${tests.final.output.slice(-350)}` : ""}`
                   : typeof event.text === "string" && event.text ? ` · ${event.text}` : ""
                 const provider = typeof event.provider === "string" && event.provider ? ` · ${event.provider}` : ""
                 const phase = typeof event.phase === "string" && event.phase ? ` · ${event.phase}` : ""

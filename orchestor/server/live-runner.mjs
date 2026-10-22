@@ -13,8 +13,10 @@ import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EX
 import { MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_TEST_CONTRACTS, auditSchema, singleAuditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
 import { buildContextPack, phasedPlanHash, requireExactKeys, validatePhasedPlan, validatePhaseResult } from './phased-plan.mjs';
 import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
+import { buildDependencyInstallProfile, createRegistryProxy, dependencyCandidatePaths, preflightDependencyPackages, verifyDependencyFiles, NPM_REGISTRY } from './dependency-install.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
+const NODE_TEST_RUN = Boolean(process.env.NODE_TEST_CONTEXT);
 export const SINGLE_INVOCATION_BUDGET = 6;
 const CODEX_CA_BUNDLE = '/etc/ssl/cert.pem';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -180,12 +182,16 @@ const finalText = (provider, output) => {
 };
 
 export class LiveRunner {
-  constructor(dataDir, { evidenceDir, providerTimeoutMs = 15 * 60_000, testTimeoutMs = 2 * 60_000, killGraceMs = 5_000, terminationConfirmMs = 2_000, mission = {}, single = {}, testSandbox = {}, implementerSandbox = {} } = {}) {
+  constructor(dataDir, { evidenceDir, providerTimeoutMs = 15 * 60_000, testTimeoutMs = 2 * 60_000, dependencyInstallTimeoutMs = 5 * 60_000, dependencyInstallTest = {}, killGraceMs = 5_000, terminationConfirmMs = 2_000, mission = {}, single = {}, testSandbox = {}, implementerSandbox = {} } = {}) {
     const labRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     this.evidenceDir = evidenceDir ?? join(labRoot, 'evidence');
     // An explicitly configured provider timeout is runtime configuration that a manifest may not contradict.
     this.providerTimeoutExplicit = Object.hasOwn(arguments[1] ?? {}, 'providerTimeoutMs');
     this.providerTimeoutMs = providerTimeoutMs; this.testTimeoutMs = testTimeoutMs;
+    if (!Number.isInteger(dependencyInstallTimeoutMs) || dependencyInstallTimeoutMs < 1000 || dependencyInstallTimeoutMs > 15 * 60_000) throw new Error('DEPENDENCY_INSTALL_TIMEOUT_INVALID');
+    this.dependencyInstallTimeoutMs = dependencyInstallTimeoutMs;
+    // A loopback registry fixture is available only to node:test, never through operator configuration.
+    this.dependencyInstallTest = NODE_TEST_RUN ? dependencyInstallTest : {};
     // Test seam only (the API never sets it): sandbox-exec, profile builder and canary timeout used for acceptance tests.
     this.testSandbox = { exec: SANDBOX_EXEC, profile: buildTestSandboxProfile, canaryTimeoutMs: 15_000, ...testSandbox }; this.killGraceMs = killGraceMs; this.terminationConfirmMs = terminationConfirmMs;
     this.implementerSandbox = { exec: SANDBOX_EXEC, profile: buildImplementerProfile, userCacheDir, canaryTimeoutMs: 15_000, ...implementerSandbox };
@@ -369,6 +375,18 @@ export class LiveRunner {
   }
 
   async schedule(run) {
+    if (run.plannerPolicy?.package_roots?.length) {
+      try {
+        run.dependencyLocks = preflightDependencyPackages({ repo: run.project.repoPath, baseSha: run.baseSha, packageRoots: run.plannerPolicy.package_roots,
+          registry: this.dependencyInstallTest.registry ?? NPM_REGISTRY });
+        this.emit(run, 'dependency_preflight_completed', { lockfiles: run.dependencyLocks });
+      } catch (error) {
+        const result = { verified: false, mode: 'phased', mission_status: 'FAILED', mission_reason: error.message, error: error.message, error_detail: error.detail ?? null,
+          planning_invocations: 0, phase_invocations: 0, provider_invocations: 0 };
+        run.result = result;
+        return { state: { status: 'WORKFLOW_FAILED' }, result };
+      }
+    }
     if (run.plannerPolicy) {
       try { await this.planPhases(run); }
       catch (error) {
@@ -945,6 +963,61 @@ export class LiveRunner {
     return sha256(JSON.stringify([head, status, scope.changes.map(change => [change.path, change.change, change.sha256 ?? null])]));
   }
 
+  async installDependencies(run, candidate) {
+    const installed = [];
+    for (const lock of run.dependencyLocks) {
+      const cacheLocation = join(this.dataDir, 'dependency-cache', run.id, `${candidate.cycle}-${lock.package_root.replaceAll('/', '_') || 'root'}`);
+      mkdirSync(cacheLocation, { recursive: true, mode: 0o700 });
+      const cacheDir = realpathSync(cacheLocation);
+      const { worktree, packageDir, nodeModules } = dependencyCandidatePaths(candidate.path, lock.package_root, cacheDir);
+      verifyDependencyFiles(packageDir, lock);
+      mkdirSync(nodeModules, { recursive: true, mode: 0o700 });
+      for (const dir of [cacheDir, join(cacheDir, 'home'), join(cacheDir, 'tmp')]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+      for (const file of ['user.npmrc', 'global.npmrc']) writeFileSync(join(cacheDir, file), '', { mode: 0o600 });
+      const secret = join(cacheDir, 'home', 'secret-canary'); writeFileSync(secret, 'secret', { mode: 0o600 });
+      const fixture = this.dependencyInstallTest.registry;
+      if (fixture && !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(fixture)) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'TEST_REGISTRY_NOT_LOOPBACK' });
+      const relay = fixture ? null : await createRegistryProxy();
+      const registry = fixture ?? NPM_REGISTRY;
+      const port = fixture ? Number(new URL(fixture).port) : relay.port;
+      const profile = buildDependencyInstallProfile({ worktree, packageDir, nodeModules, cacheDir, sourceRoot: realpathSync(run.sourceRoot), siblingRoot: realpathSync(run.project.worktreeRoot),
+        realHome: realpathSync(process.env.HOME), secretCanary: secret, port });
+      const env = { HOME: join(cacheDir, 'home'), TMPDIR: join(cacheDir, 'tmp'), LANG: 'C', PATH: '/usr/local/bin:/usr/bin:/bin',
+        npm_config_userconfig: join(cacheDir, 'user.npmrc'), npm_config_globalconfig: join(cacheDir, 'global.npmrc'), npm_config_cache: cacheDir,
+        npm_config_registry: registry, npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_fund: 'false',
+        npm_config_fetch_retries: '0',
+        ...(relay ? { HTTPS_PROXY: `http://127.0.0.1:${port}`, HTTP_PROXY: `http://127.0.0.1:${port}`, npm_config_https_proxy: `http://127.0.0.1:${port}`, npm_config_proxy: `http://127.0.0.1:${port}` } : {}) };
+      try {
+        const probe = `const fs=require('fs'),net=require('net');const r={};const c=(k,f)=>{try{f();r[k]='ALLOWED'}catch(e){r[k]=e.code||'ERROR'}};`+
+          `c('modules_write',()=>fs.writeFileSync(${JSON.stringify(join(nodeModules, '.canary'))},'x'));`+
+          `c('cache_write',()=>fs.writeFileSync(${JSON.stringify(join(cacheDir, '.canary'))},'x'));`+
+          `c('outside_write',()=>fs.writeFileSync(${JSON.stringify(join(worktree, '.dependency-canary'))},'x'));`+
+          `c('secret_read',()=>fs.readFileSync(${JSON.stringify(secret)}));`+
+          `c('npmrc_read',()=>fs.readFileSync(${JSON.stringify(join(process.env.HOME, '.npmrc'))}));`+
+          `const s=net.connect(9,'127.0.0.1');s.on('error',e=>{r.tcp_9=e.code;console.log(JSON.stringify(r))});s.on('connect',()=>{r.tcp_9='ALLOWED';s.destroy();console.log(JSON.stringify(r))});`;
+        const canary = await this.spawnGroup(run, SANDBOX_EXEC, ['-p', profile, process.execPath, '-e', probe], { cwd: packageDir, env, timeoutMs: 15_000, tailBytes: 4000 });
+        let checks; try { checks = JSON.parse(canary.stdout.trim().split('\n').at(-1)); } catch {}
+        const expected = { modules_write: 'ALLOWED', cache_write: 'ALLOWED', outside_write: 'EPERM', secret_read: 'EPERM',
+          npmrc_read: existsSync(join(process.env.HOME, '.npmrc')) ? 'EPERM' : 'ENOENT', tcp_9: 'EPERM' };
+        rmSync(join(nodeModules, '.canary'), { force: true }); rmSync(join(cacheDir, '.canary'), { force: true });
+        if (canary.code !== 0 || canary.termination !== 'CONFIRMED' || JSON.stringify(checks) !== JSON.stringify(expected)) {
+          throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'DEPENDENCY_CONTAINMENT_UNPROVEN', checks, output_tail: diagnosticText(canary.output, 500).persisted });
+        }
+        const npm = resolveExecutable('npm');
+        const result = await this.spawnGroup(run, SANDBOX_EXEC, ['-p', profile, process.execPath, npm.path, 'ci', '--ignore-scripts', '--no-audit', '--no-fund', `--registry=${registry}`],
+          { cwd: packageDir, env, timeoutMs: this.dependencyInstallTimeoutMs, tailBytes: 4000 });
+        this.dependencyInstallTest.afterInstall?.(packageDir);
+        verifyDependencyFiles(packageDir, lock);
+        if (result.code !== 0 || result.termination !== 'CONFIRMED') throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: result.reason ?? `npm ci exited ${result.code}`, output_tail: diagnosticText(result.output, 1000).persisted });
+        if (candidate.git.run(['status', '--porcelain', '--untracked-files=all']).trim()) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'CANDIDATE_DIRTY_AFTER_INSTALL' });
+        const record = { ...lock, candidate_sha: candidate.candidate_sha };
+        installed.push(record);
+        this.emit(run, 'dependencies_installed', record);
+      } finally { if (relay) await relay.close(); }
+    }
+    return installed;
+  }
+
   /**
    * The configured Supervisor plans; implementers work in separate worktrees; the engine scope-audits each,
    * builds and tests one immutable candidate commit; a separate read-only Auditor session judges it.
@@ -977,7 +1050,7 @@ export class LiveRunner {
       });
       const context = phase.context.from_phases.length ? buildContextPack({ plan, phaseId: phase.id, results }) : null;
       const minimum = invocationBudget(phase.assignments.length, 0);
-      let outcome = null, status = 'FAILED', reason = null, candidateSha = baseSha;
+      let outcome = null, status = 'FAILED', reason = null, candidateSha = baseSha, errorDetail = null;
       if (run.budget - started < minimum) {
         status = 'BLOCKED'; reason = 'PHASE_BUDGET_EXHAUSTED';
       } else {
@@ -997,7 +1070,7 @@ export class LiveRunner {
           reason = outcome.mission_reason;
         } catch (error) {
           status = error.message === 'PHASE_BUDGET_EXHAUSTED' ? 'BLOCKED' : 'FAILED';
-          reason = error.message;
+          reason = error.message; errorDetail = error.detail ?? null;
         } finally {
           delete run.phaseInvocationCeiling;
         }
@@ -1020,9 +1093,10 @@ export class LiveRunner {
         interfaces: [], decisions: notes ? [{ text: notes, source: 'supervisor' }] : [],
         open_findings: (outcome?.audit?.findings ?? []).slice(0, 20).map(({ file, problem }) => ({ file, problem })),
         objectives,
+        ...(outcome?.dependency_requests?.length ? { dependency_requests: outcome.dependency_requests } : {}),
       }, { plan });
       const providerInvocations = run.invocations - started;
-      phases.push({ phase_id: phase.id, status, reason, base_sha: baseSha, candidate_sha: candidateSha, context_pack_sha256: context?.sha256 ?? null, context_pack_bytes: context?.bytes ?? 0, provider_invocations: providerInvocations, result });
+      phases.push({ phase_id: phase.id, status, reason, error_detail: errorDetail, base_sha: baseSha, candidate_sha: candidateSha, context_pack_sha256: context?.sha256 ?? null, context_pack_bytes: context?.bytes ?? 0, provider_invocations: providerInvocations, dependency_installations: outcome?.dependency_installations ?? [], result });
       this.emit(run, 'phase_completed', {
         phase_id: phase.id,
         status,
@@ -1033,6 +1107,8 @@ export class LiveRunner {
         context_pack_bytes: context?.bytes ?? null,
         objectives: result ? result.objectives.map(o => ({ id: o.id, verified: o.verified, detail: o.evidence.detail })) : [],
         provider_invocations: providerInvocations,
+        dependency_installations: outcome?.dependency_installations ?? [],
+        dependency_requests: result.dependency_requests ?? [],
       });
       if (status !== 'VERIFIED') break;
       results.set(phase.id, result);
@@ -1057,11 +1133,12 @@ export class LiveRunner {
     const baseGit = createSafeGit(run.gitIdentity);
     const files = baseGit.run(['ls-files', '-z']).split('\0').filter(Boolean);
     const s0 = assignments;
+    const dependencyRoots = run.dependencyLocks?.length ? run.plannerPolicy.package_roots : [];
     const summary = run.missionSummary = { implementers, cycles: [], plan: null };
     let supervisor;
-    try { supervisor = await readonly({ role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective, assignments: s0, files, acceptance: testContract.command, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }) + contextBlock, schema: supervisorSchema(s0) }); }
+    try { supervisor = await readonly({ role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective, assignments: s0, files, acceptance: testContract.command, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', dependencyRoots }) + contextBlock, schema: supervisorSchema(s0, { dependencyRoots }) }); }
     catch (error) { if (error.message.startsWith('CLAUDE_RESULT')) this.rejectReply(run, run.cliReceipts.at(-1), error, 'mission_plan_rejected', { provider: orchestrator }); throw error; }
-    let plan; try { plan = parseSupervisorPlan(supervisor.text, { assignments: s0 }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected', { provider: orchestrator }); throw error; }
+    let plan; try { plan = parseSupervisorPlan(supervisor.text, { assignments: s0, dependencyRoots }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected', { provider: orchestrator }); throw error; }
     summary.plan = { plan_sha256: plan.plan_sha256, assignments: plan.assignments.map(({ id, agent, write_scope }) => ({ id, agent, write_scope })), integration_notes: plan.integration_notes, source: 'S0 scopes + Supervisor instructions' };
     this.emit(run, 'mission_planned', { role: 'supervisor', provider: orchestrator, ...summary.plan });
     const slots = {};
@@ -1082,6 +1159,10 @@ export class LiveRunner {
     let candidate = null, tests = null, audit = null, immutable = false;
     for (let cycle = 0; ; cycle++) {
       candidate = this.buildCandidate(run, slots, plan, cycle);
+      if (run.dependencyLocks?.length) {
+        const installed = await this.installDependencies(run, candidate);
+        (summary.dependency_installations ??= []).push(...installed);
+      }
       const before = this.candidateFingerprint(candidate);
       tests = await this.tests(run, `candidate-${cycle}`, { cwd: candidate.path });
       audit = null; immutable = this.candidateFingerprint(candidate) === before;
@@ -1115,6 +1196,7 @@ export class LiveRunner {
     return { verified: decision.status === 'VERIFIED', mission_status: decision.status, mission_reason: decision.reason, mode: run.mode, supervisor: orchestrator, implementers: run.mode === 'gravity-codex' ? ['codex'] : implementers, auditor: orchestrator,
       plan: summary.plan, candidate: { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) }, audit, tests: { final: tests }, cycles: summary.cycles,
       changed_files: candidate.files.map(file => file.path), scope_violations: candidate.scope_violations, repository_root: run.sourceRoot, worktrees: Object.fromEntries(Object.entries(slots).map(([agent, slot]) => [agent, slot.worktree.path])),
+      dependency_installations: summary.dependency_installations ?? [], dependency_requests: plan.dependency_requests ?? [],
       provider_invocations: run.invocations, invocation_budget: run.budget };
   }
 
@@ -1139,7 +1221,7 @@ export class LiveRunner {
     const result = run.result;
     mkdirSync(this.evidenceDir, { recursive: true, mode: 0o700 });
     const file = join(this.evidenceDir, `${run.id}.json`);
-    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, ...(run.plannerPolicy ? { planning_invocations: run.planningInvocations, phase_invocations: run.invocations - run.planningInvocations } : {}), invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, dependency_lockfiles: run.dependencyLocks ?? [], implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, ...(run.plannerPolicy ? { planning_invocations: run.planningInvocations, phase_invocations: run.invocations - run.planningInvocations } : {}), invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
     chmodSync(file, 0o600);
   }
 

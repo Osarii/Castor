@@ -28,7 +28,7 @@ import { AgentTrace } from "@/components/ui/agent-trace"
 import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
 import { adaptLiveRun, isMissionRun, type LiveRunView } from "@/components/m0-observability/live-run-adapter"
 import { buildMissionTrace } from "@/components/m0-observability/mission-trace"
-import { phaseTimeline, type PhaseStatus } from "@/components/m0-observability/phase-timeline"
+import { dependencyErrorText, phaseTimeline, type PhaseStatus } from "@/components/m0-observability/phase-timeline"
 import { asFailure } from "@/lib/hooks"
 import { cn } from "@/lib/utils"
 
@@ -795,6 +795,19 @@ export default function ChatWorkspacePage() {
                 </div>
 
                 {/* Base -> Candidate */}
+                {selectedPhase.dependencyInstallations?.map((item, index) => (
+                  <p key={`${item.package_root}-${index}`} className="m-0 border-t border-white/[.06] pt-3 text-ink-soft">
+                    dependencias instaladas ({item.package_count} paquetes, lockfile {formatShortHash(item.lockfile_sha256)})
+                  </p>
+                ))}
+                {selectedPhase.dependencyRequests?.length ? (
+                  <div className="border-t border-white/[.06] pt-3">
+                    <span className="block font-mono text-[11px] uppercase tracking-wider text-ink-soft mb-1">Pendientes de aprobación del operador</span>
+                    {selectedPhase.dependencyRequests.map((item, index) => (
+                      <p key={`${item.name}-${index}`} className="m-0 text-ink-soft break-words">{item.name}@{item.version} · {item.package_root || "raíz"} · {item.reason}</p>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="border-t border-white/[.06] pt-3">
                   <span className="block font-mono text-[11px] uppercase tracking-wider text-ink-soft mb-1">
                     Base → Candidato
@@ -832,7 +845,7 @@ export default function ChatWorkspacePage() {
                       Motivo
                     </span>
                     <p className="m-0 font-mono text-[11px] text-alert break-words">
-                      {selectedPhase.reason}
+                      {dependencyErrorText(selectedPhase.reason)}
                     </p>
                   </div>
                 ) : null}
@@ -918,7 +931,7 @@ export default function ChatWorkspacePage() {
           <button type="button" className={cn(ICON_BTN, "md:hidden")} aria-label="Abrir menú" aria-expanded={navOpen} aria-controls="castor-sidebar" onClick={() => setNavOpen(true)}><Menu className="size-4" aria-hidden="true" /></button>
           <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-ink"><span className="text-ink-soft">Órdenes / </span>{selectedProject?.label ?? "Sin proyecto"}</h1>
           <StatusBadge tone={run.tone} className="shrink-0">{run.label}</StatusBadge>
-          {failureReason ? <span className="min-w-0 truncate font-mono text-[11px] text-alert" title={failureReason}>{failureReason}</span> : null}
+          {failureReason ? <span className="min-w-0 truncate font-mono text-[11px] text-alert" title={dependencyErrorText(failureReason)}>{dependencyErrorText(failureReason)}</span> : null}
           <span translate="no" className="ml-auto hidden font-mono text-[11px] text-ink-soft sm:inline">sesión {sessionId.slice(0, 8)}</span>
           <button type="button" className={cn(ICON_BTN, "ml-auto sm:ml-0", railOpen && "bg-white/[.06] text-ink")} aria-label={railOpen ? "Ocultar panel de agentes" : "Mostrar panel de agentes"} aria-expanded={railOpen} aria-controls="castor-rail" onClick={() => setRailOpen(!railOpen)}><PanelRightIcon /></button>
         </header>

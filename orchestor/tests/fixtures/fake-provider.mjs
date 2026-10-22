@@ -71,10 +71,16 @@ switch (behavior) {
   case 'supervisor-plan': {
     const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]);
     const assignments = schema.properties.assignments.items.properties.assignment_id.enum.map(assignment_id => ({ assignment_id, instructions: 'Implement the exact authorized files and tests.' }));
-    say(JSON.stringify({ assignments, integration_notes: 'Supervisor phase decision' })); break;
+    say(JSON.stringify({ assignments, integration_notes: 'Supervisor phase decision', ...(schema.properties.dependency_requests ? { dependency_requests: scenario.dependency_requests ?? [] } : {}) })); break;
   }
   case 'ok': say('done'); break;
   case 'impl-pass': writeTask(passingTest); process.stdout.write('{"type":"system"}\n{"type":"assistant"}\n'); break;
+  case 'impl-dependency': {
+    mkdirSync('backend/tests', { recursive: true });
+    writeFileSync('backend/index.js', "import { value } from 'demo-dep';\nexport const answer = () => value;\n");
+    writeFileSync('backend/tests/dependency.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { answer } from '../index.js';\ntest('installed dependency', () => assert.equal(answer(), 7));\n");
+    say('done'); break;
+  }
   case 'impl-failing-test': writeTask("import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('broken', () => assert.equal(1, 2));\n"); break;
   case 'impl-ui': {
     mkdirSync('src', { recursive: true }); mkdirSync('tests', { recursive: true });

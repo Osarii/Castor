@@ -52,7 +52,7 @@ function isPathAllowed(filePath, allowedPrefixes) {
 /**
  * Validates and freezes an operator planner policy.
  * Exact keys required:
- *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes }
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots? }
  */
 export function validatePlannerPolicy(policy) {
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
@@ -70,6 +70,7 @@ export function validatePlannerPolicy(policy) {
       'max_phases',
       'max_repairs',
       'allowed_prefixes',
+      ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
     ],
     '$'
   );
@@ -190,6 +191,21 @@ export function validatePlannerPolicy(policy) {
     }
   }
 
+  const packageRoots = policy.package_roots;
+  if (packageRoots !== undefined && (!Array.isArray(packageRoots) || packageRoots.length > 12)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOTS', path: 'package_roots' });
+  }
+  const seenPackageRoots = new Set();
+  for (const [index, root] of (packageRoots ?? []).entries()) {
+    const normalized = root === './' ? '' : root;
+    if (typeof normalized !== 'string' || normalized !== '' && !validProjectRoot(normalized) ||
+      normalized !== '' && !policy.allowed_prefixes.some(prefix => prefix.toLowerCase() === normalized.toLowerCase()) ||
+      seenPackageRoots.has(normalized.toLowerCase())) {
+      fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOT', path: `package_roots[${index}]`, value: root });
+    }
+    seenPackageRoots.add(normalized.toLowerCase());
+  }
+
   const frozenPolicy = Object.freeze({
     implementers: Object.freeze([...policy.implementers]),
     test_contract: policy.test_contract,
@@ -198,6 +214,7 @@ export function validatePlannerPolicy(policy) {
     max_phases: policy.max_phases,
     max_repairs: policy.max_repairs,
     allowed_prefixes: Object.freeze([...policy.allowed_prefixes]),
+    ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
   });
 
   VALIDATED_POLICIES.add(frozenPolicy);
@@ -351,6 +368,7 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
     '10. For test_file verification, use a path under tests/ (including backend/tests/ or frontend/tests/) in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
     `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
     '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
+    ...(policy.package_roots?.length ? [`13. Operator-committed npm lockfiles are installed by the engine in ${policy.package_roots.map(root => root || './').join(', ')}. Agents must not run npm install or edit package.json/package-lock.json. Request new dependencies for operator approval.`] : []),
   ].join('\n');
 }
 
@@ -507,7 +525,7 @@ export function parsePhasedPlanProposal(text, { objective, policy }) {
 
   let plan;
   try {
-    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes });
+    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes, packageRoots: policy.package_roots ?? [] });
   } catch (err) {
     fail('PHASED_PROPOSAL_INVALID', {
       reason: 'PLAN_INVALID',
