@@ -61,18 +61,26 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
 ## Comandos disponibles
 
 ### Ejecución de pruebas
-- **Todas las pruebas (raíz):**
+- **Pruebas del motor de Castor (`npm test` = `node --test`):**
   ```bash
   npm test
   ```
-- **Pruebas del backend (`node:test`):**
+  Ejecuta `node --test` en la raíz del proyecto, que es exactamente el comando que valida el motor de Castor (contrato `"npm test (node --test)"`). Descubre y ejecuta las pruebas del backend (`backend/tests/app.test.js` y `backend/tests/productos.test.js`).
+- **Todas las pruebas para uso humano (`npm run test:all`):**
+  ```bash
+  npm run test:all
+  ```
+  Ejecuta tanto las pruebas del backend con `node --test` como las del frontend con Vitest (`npm --prefix backend test && npm --prefix frontend test`).
+- **Pruebas del backend de forma independiente (`node:test`):**
   ```bash
   npm --prefix backend test
   ```
-- **Pruebas del frontend (`vitest run`):**
+- **Pruebas del frontend de forma independiente (`vitest run`):**
   ```bash
   npm --prefix frontend test
   ```
+
+> **Nota sobre pruebas de frontend:** Las pruebas de frontend todavía no las verifica el motor de Castor de manera autónoma (el soporte llegará en la fase **F12**). Actualmente el motor verifica el contrato del backend ejecutando `node --test` en la raíz.
 
 ### Desarrollo local
 - **Iniciar servidor backend (puerto 3000 o `PORT`):**

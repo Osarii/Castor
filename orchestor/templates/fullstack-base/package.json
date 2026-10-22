@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "npm --prefix backend test && npm --prefix frontend test"
+    "test": "node --test",
+    "test:all": "npm --prefix backend test && npm --prefix frontend test"
   }
 }
