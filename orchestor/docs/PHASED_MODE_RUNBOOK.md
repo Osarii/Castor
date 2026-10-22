@@ -15,7 +15,7 @@ El flujo se compone de las siguientes etapas:
 3. **Implementadores en sandbox (Codex / Antigravity):** Cada fase se ejecuta en un worktree aislado de Git y bajo un perfil estricto de sandbox de macOS (`sandbox-exec`), impidiendo fugas de credenciales, accesos fuera de la raíz del proyecto y modificaciones no autorizadas.
 4. **Pruebas automáticas del motor:** Tras la ejecución de cada fase o intento de reparación, el motor ejecuta el contrato de pruebas de aceptación (`test_contract`) de forma independiente en un entorno no contaminado.
 5. **Auditoría (Claude Auditor):** Un agente auditor independiente examina el diff producido frente a los criterios de aceptación y la evidencia generada por las pruebas.
-6. **Candidato en su rama (`candidate`):** Todo cambio aprobado queda depositado exclusivamente en su rama de candidato con formato `task/<id>-<fase>-candidate-<n>` (por ejemplo `task/…-frontend-view-candidate-0`). **Nada se integra automáticamente** en `main` ni en el repositorio base; la integración final es potestad exclusiva del operador humano.
+6. **Candidato en su rama (`candidate`):** Todo cambio aprobado queda depositado exclusivamente en su rama de candidato con formato `task/<id>-p<índice>-candidate-<n>` (por ejemplo `task/…-p2-candidate-0`). El índice corto mantiene cada nombre de worktree dentro del límite de 64 caracteres; el id legible de la fase permanece en eventos y evidencia. **Nada se integra automáticamente** en `main` ni en el repositorio base; la integración final es potestad exclusiva del operador humano.
 
 ---
 

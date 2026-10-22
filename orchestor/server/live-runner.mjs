@@ -78,6 +78,23 @@ export function resolveExecutable(name, pathValue = process.env.PATH ?? '') {
   throw new Error(`EXECUTABLE_NOT_FOUND:${name}`);
 }
 const refusal = (code, detail) => Object.assign(new Error(code), { detail });
+// Mirrors the immutable WORKTREE_NAME boundary in safe-git.mjs; that module is source-hash pinned.
+const PHASED_WORKTREE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+export function phasedWorktreeNames(taskId, plan) {
+  const ordered = plan.waves ? plan.waves.flatMap(wave => wave).map(id => plan.phases.find(phase => phase.id === id)) : plan.phases;
+  return [taskId, ...ordered.flatMap((phase, index) => {
+    const prefix = `${taskId}-p${index + 1}`;
+    return [prefix, `${prefix}-base`, ...phase.assignments.map(({ agent }) => `${prefix}-${agent}`),
+      ...Array.from({ length: phase.limits.max_repairs + 1 }, (_, cycle) => `${prefix}-candidate-${cycle}`)];
+  })];
+}
+
+export function validatePhasedWorktreeNames(taskId, plan) {
+  for (const name of phasedWorktreeNames(taskId, plan)) {
+    if (!PHASED_WORKTREE_NAME.test(name)) throw refusal('WORKTREE_NAME_TOO_LONG', { name, length: name.length, max_length: 64 });
+  }
+}
 
 const ancestors = path => { const out = []; for (let current = path; ; current = dirname(current)) { out.push(current); if (dirname(current) === current) break; } return out; };
 /**
@@ -382,6 +399,7 @@ export class LiveRunner {
     let runtime = null;
     try { runtime = runtimeIdentity(); } catch (error) { if (mode !== 'single') throw refusal('RUNTIME_IDENTITY_UNAVAILABLE', { reason: error.message }); }
     const taskId = `task-${randomUUID().replaceAll('-', '')}`;
+    if (phased) validatePhasedWorktreeNames(taskId, phased.plan);
     const worktree = plannerPolicy ? null : provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId, baseSha });
     const identity = worktree ? restoreWorktreeIdentity(worktree.git_identity, { repo: project.repoPath, worktree: worktree.path, name: taskId }) : sourceGit.identity;
     const repoPath = worktree?.path ?? project.repoPath;
@@ -465,6 +483,7 @@ export class LiveRunner {
     let accepted;
     try { accepted = parsePhasedPlanProposal(proposal.text, { objective: run.prompt, policy }); }
     catch (error) { this.rejectReply(run, proposal.receipt, error, 'phased_plan_rejected', { provider: 'claude' }); throw error; }
+    validatePhasedWorktreeNames(run.taskId, accepted.plan);
     if (terminal.has(run.status)) throw new Error(run.status);
     run.phased = { plan: accepted.plan };
     run.budget = 1 + accepted.plan.limits.max_total_invocations;
@@ -1063,6 +1082,7 @@ export class LiveRunner {
    */
   async executePhased(run) {
     const plan = run.phased.plan;
+    validatePhasedWorktreeNames(run.taskId, plan);
     run.originalBaseSha = run.baseSha;
     const planSha = phasedPlanHash(plan);
     const results = new Map();
@@ -1070,7 +1090,7 @@ export class LiveRunner {
     const ordered = plan.waves.flatMap(wave => wave).map(id => plan.phases.find(phase => phase.id === id));
     const originalTaskId = run.taskId;
     let baseSha = run.baseSha;
-    for (const phase of ordered) {
+    for (const [index, phase] of ordered.entries()) {
       const started = run.invocations;
       this.emit(run, 'phase_started', {
         phase_id: phase.id,
@@ -1093,7 +1113,7 @@ export class LiveRunner {
         status = 'BLOCKED'; reason = 'PHASE_BUDGET_EXHAUSTED';
       } else {
         try {
-          run.taskId = `${originalTaskId}-${phase.id}`;
+          run.taskId = `${originalTaskId}-p${index + 1}`;
           if (phases.length) {
             const stage = provisionWorktree({ repo: run.project.repoPath, disposableRoot: run.project.root, worktreeRoot: run.project.worktreeRoot, taskId: `${run.taskId}-base`, baseSha, repositoryBaseSha: run.originalBaseSha });
             run.repoPath = stage.path;

@@ -9,6 +9,7 @@ import { finished, harness } from '../tests/live-runner-harness.mjs';
 import { buildContextPack, phasedPlanHash, validatePhaseResult } from './phased-plan.mjs';
 import { createApi, missionOptionsFromEnv } from './app.mjs';
 import { ProviderRegistry } from './engine-view.mjs';
+import { phasedWorktreeNames, validatePhasedWorktreeNames } from './live-runner.mjs';
 
 const objective = 'Implement backend and frontend modules with passing tests';
 const assignment = (id, files) => ({ id, agent: 'codex', write_scope: files });
@@ -74,6 +75,90 @@ test('phased runner verifies backend then frontend on the previous candidate wit
   assert.ok(h.log().some(entry => entry.phase === 'implementation' && entry.prompt.includes(pack.sha256)));
   assert.deepEqual(run.result.changed_files, ['src/add.js', 'src/ui.js', 'tests/add.test.js', 'tests/ui.test.js']);
   assert.deepEqual(run.result.audit, { verdict: 'PASS', findings: [], engine_reason: null });
+});
+
+test('phased worktree names fit for every permitted phase id, agent and repair cycle', () => {
+  const taskId = `task-${'a'.repeat(32)}`;
+  for (let length = 2; length <= 41; length++) {
+    const sample = { phases: [{ id: 'p'.repeat(length), assignments: [{ agent: 'codex' }, { agent: 'antigravity' }], limits: { max_repairs: 2 } }] };
+    const names = phasedWorktreeNames(taskId, sample);
+    assert.deepEqual(names, [taskId, `${taskId}-p1`, `${taskId}-p1-base`, `${taskId}-p1-codex`, `${taskId}-p1-antigravity`,
+      `${taskId}-p1-candidate-0`, `${taskId}-p1-candidate-1`, `${taskId}-p1-candidate-2`]);
+    for (const name of names) assert.match(name, /^[a-z0-9][a-z0-9-]{0,63}$/, `${length}: ${name}`);
+    assert.doesNotThrow(() => validatePhasedWorktreeNames(taskId, sample));
+  }
+  assert.throws(() => validatePhasedWorktreeNames(`task-${'a'.repeat(60)}`, { phases: [{ assignments: [{ agent: 'antigravity' }], limits: { max_repairs: 2 } }] }),
+    { message: 'WORKTREE_NAME_TOO_LONG' });
+});
+
+test('phased engine rejects an oversized name before a worktree or provider', async t => {
+  const h = lab(t);
+  await assert.rejects(h.runner.executePhased({ taskId: `task-${'a'.repeat(60)}`, phased: { plan: h.data.plan } }),
+    { message: 'WORKTREE_NAME_TOO_LONG' });
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+  assert.equal(h.log().length, 0);
+});
+
+test('41-character phase id provisions both agents, base and repair candidates', { timeout: 90_000 }, async t => {
+  const finding = { file: 'src/add.js', problem: 'Use a clearer implementation.', fix: 'Improve add.', severity: 'blocking' };
+  const h = lab(t, {}, { audit_replies: [{ verdict: 'REPAIR', findings: [finding] }, { verdict: 'PASS', findings: [] }] });
+  const id = 'p'.repeat(41);
+  h.data.plan.phases = [phase(id, [], ['src/add.js', 'tests/add.test.js'], [check('add-test', 'test_file', 'tests/add.test.js')], 2)];
+  h.data.plan.phases[0].assignments = [assignment('codex-work', ['src/add.js', 'tests/add.test.js']),
+    { id: 'gravity-work', agent: 'antigravity', write_scope: ['src/ui.js', 'tests/ui.test.js'] }];
+  h.data.plan.phases[0].limits.max_provider_invocations = 10;
+  h.data.plan.limits.max_total_invocations = 10;
+  h.runner.mission.implementers = ['codex', 'antigravity'];
+  h.runner.implementer = async (_run, agent, slot) => {
+    const root = slot.worktree.path;
+    mkdirSync(join(root, 'src'), { recursive: true }); mkdirSync(join(root, 'tests'), { recursive: true });
+    if (agent === 'codex') {
+      writeFileSync(join(root, 'src/add.js'), 'export const add = (a, b) => a + b;\n');
+      writeFileSync(join(root, 'tests/add.test.js'), "import test from 'node:test'; import assert from 'node:assert/strict'; import { add } from '../src/add.js'; test('add', () => assert.equal(add(2, 3), 5));\n");
+    } else {
+      writeFileSync(join(root, 'src/ui.js'), "import { add } from './add.js'; export const label = () => String(add(2, 3));\n");
+      writeFileSync(join(root, 'tests/ui.test.js'), "import test from 'node:test'; import assert from 'node:assert/strict'; import { label } from '../src/ui.js'; test('label', () => assert.equal(label(), '5'));\n");
+    }
+  };
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
+  assert.equal(run.result.phases[0].phase_id, id);
+  assert.equal(run.events.find(event => event.type === 'phase_started')?.phase_id, id);
+  assert.equal(run.events.find(event => event.type === 'phase_completed')?.phase_id, id);
+  assert.equal(run.events.filter(event => event.type === 'candidate_created').length, 2);
+  const created = run.events.filter(event => ['worktree_created', 'candidate_created'].includes(event.type)).map(event => event.branch);
+  for (const suffix of ['-codex', '-antigravity', '-candidate-0', '-candidate-1'])
+    assert.ok(created.some(branch => branch.endsWith(`-p1${suffix}`)), `${suffix}: ${created}`);
+});
+
+test('FS2 backend-api then frontend-productos provisions Antigravity in phase two', { timeout: 90_000 }, async t => {
+  const h = lab(t);
+  h.data.plan.phases[0].id = 'backend-api';
+  h.data.plan.phases[1].id = 'frontend-productos';
+  h.data.plan.phases[1].depends_on = ['backend-api'];
+  h.data.plan.phases[1].context.from_phases = ['backend-api'];
+  h.data.plan.phases[1].assignments = [{ id: 'frontend-impl', agent: 'antigravity', write_scope: ['src/ui.js', 'tests/ui.test.js'] }];
+  h.runner.mission.implementers = ['codex', 'antigravity'];
+  h.runner.implementer = async (_run, agent, slot) => {
+    const root = slot.worktree.path;
+    mkdirSync(join(root, 'src'), { recursive: true }); mkdirSync(join(root, 'tests'), { recursive: true });
+    if (agent === 'codex') {
+      writeFileSync(join(root, 'src/add.js'), 'export const add = (a, b) => a + b;\n');
+      writeFileSync(join(root, 'tests/add.test.js'), "import test from 'node:test'; import assert from 'node:assert/strict'; import { add } from '../src/add.js'; test('add', () => assert.equal(add(2, 3), 5));\n");
+    } else {
+      writeFileSync(join(root, 'src/ui.js'), "import { add } from './add.js'; export const label = () => String(add(2, 3));\n");
+      writeFileSync(join(root, 'tests/ui.test.js'), "import test from 'node:test'; import assert from 'node:assert/strict'; import { label } from '../src/ui.js'; test('label', () => assert.equal(label(), '5'));\n");
+    }
+  };
+  writeFileSync(h.manifest, JSON.stringify(h.data));
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
+  assert.deepEqual(run.result.phases.map(entry => entry.phase_id), ['backend-api', 'frontend-productos']);
+  assert.equal(run.result.phases[1].base_sha, run.result.phases[0].candidate_sha);
+  assert.ok(run.events.some(event => event.type === 'worktree_created' && event.phase_id === 'frontend-productos' && event.branch.endsWith('-p2-base')));
+  assert.ok(run.events.some(event => event.type === 'worktree_created' && event.branch?.endsWith('-p2-antigravity')));
+  assert.ok(run.events.some(event => event.type === 'phase_completed' && event.phase_id === 'frontend-productos' && event.status === 'VERIFIED'));
 });
 
 test('FS1 advisory-only second audit verifies phase one and starts phase two without another repair', { timeout: 90_000 }, async t => {
