@@ -1,0 +1,531 @@
+/* ==========================================================================
+   Componentes Reutilizables — Sistema de Diseño Castor
+   ========================================================================== */
+
+/* 1. Barra de Navegación */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background-color: var(--color-superficie);
+  border-bottom: 1px solid var(--color-borde);
+  backdrop-filter: blur(8px);
+}
+
+.nav-interior {
+  max-width: var(--ancho-maximo);
+  margin: 0 auto;
+  padding: 0 var(--espacio-4);
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-4);
+}
+
+.nav-marca {
+  font-size: var(--texto-base);
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  text-decoration: none;
+}
+
+.nav-enlaces {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+}
+
+.nav-enlace {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--radio-sm);
+  color: var(--color-texto-secundario);
+  text-decoration: none;
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  transition: all var(--transicion-rapida);
+}
+
+.nav-enlace:hover {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+}
+
+.nav-enlace.activo,
+.nav-enlace[aria-current="page"] {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+  box-shadow: inset 0 -2px 0 var(--color-acento);
+}
+
+/* 2. Tarjeta */
+.tarjeta {
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  padding: var(--espacio-6);
+  box-shadow: var(--sombra-sm);
+}
+
+.tarjeta-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  margin-bottom: var(--espacio-4);
+}
+
+.tarjeta-titulo {
+  margin: 0;
+  font-size: var(--texto-lg);
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+}
+
+.tarjeta-subtitulo {
+  margin: 4px 0 0 0;
+  font-size: var(--texto-sm);
+  color: var(--color-texto-secundario);
+}
+
+.tarjeta-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-4);
+}
+
+.tarjeta-pie {
+  margin-top: var(--espacio-5);
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--color-borde-suave);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--espacio-2);
+}
+
+/* 3. Botones */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-2);
+  padding: 8px 16px;
+  border-radius: var(--radio-sm);
+  font-family: inherit;
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  user-select: none;
+  white-space: nowrap;
+  transition: all var(--transicion-rapida);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Botón primario: blanco sobre fondo oscuro (o inverso en claro) */
+.btn-primario {
+  background-color: var(--color-btn-primario-bg);
+  color: var(--color-btn-primario-texto);
+  border-color: transparent;
+}
+
+.btn-primario:hover:not(:disabled) {
+  background-color: var(--color-btn-primario-hover);
+  color: var(--color-btn-primario-texto);
+}
+
+/* Botón secundario */
+.btn-secundario {
+  background-color: var(--color-superficie-2);
+  color: var(--color-texto);
+  border-color: var(--color-borde);
+}
+
+.btn-secundario:hover:not(:disabled) {
+  background-color: var(--color-superficie-hover);
+  border-color: var(--color-borde-fuerte);
+}
+
+/* Botón de peligro */
+.btn-peligro {
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
+  border-color: var(--color-error-borde);
+}
+
+.btn-peligro:hover:not(:disabled) {
+  background-color: var(--color-error);
+  color: #ffffff;
+  border-color: var(--color-error);
+}
+
+/* Variantes de tamaño */
+.btn-sm {
+  padding: 5px 10px;
+  font-size: var(--texto-xs);
+  border-radius: var(--radio-sm);
+}
+
+.btn-lg {
+  padding: 12px 20px;
+  font-size: var(--texto-base);
+}
+
+.grupo-botones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+}
+
+/* 4. Formularios */
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-4);
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-2);
+}
+
+.etiqueta {
+  display: block;
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  color: var(--color-texto);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 8px 12px;
+  background-color: var(--color-superficie-2);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-sm);
+  color: var(--color-texto);
+  font-family: inherit;
+  font-size: var(--texto-sm);
+  transition: border-color var(--transicion-rapida), box-shadow var(--transicion-rapida);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--color-texto-atenuado);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--color-acento);
+  box-shadow: 0 0 0 1px var(--color-acento);
+}
+
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background-color: var(--color-superficie);
+}
+
+.input-error,
+.input:invalid:not(:placeholder-shown) {
+  border-color: var(--color-error);
+}
+
+.input-error:focus {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+
+.select {
+  cursor: pointer;
+}
+
+.textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.mensaje-error {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  font-size: var(--texto-xs);
+  color: var(--color-error);
+  margin-top: 2px;
+}
+
+.ayuda {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-atenuado);
+  margin-top: 2px;
+}
+
+/* Avisos generales / banners */
+.aviso {
+  padding: 12px 16px;
+  border-radius: var(--radio-sm);
+  font-size: var(--texto-sm);
+  line-height: var(--interlineado-normal);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espacio-3);
+  background-color: var(--color-superficie-2);
+  border: 1px solid var(--color-borde);
+  color: var(--color-texto);
+}
+
+.aviso-error {
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error-borde);
+  color: var(--color-error);
+}
+
+.aviso-exito {
+  background-color: var(--color-exito-bg);
+  border-color: var(--color-exito-borde);
+  color: var(--color-exito);
+}
+
+.aviso-aviso {
+  background-color: var(--color-aviso-bg);
+  border-color: var(--color-aviso-borde);
+  color: var(--color-aviso);
+}
+
+.aviso-info {
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info-borde);
+  color: var(--color-info);
+}
+
+/* 5. Tabla de Datos */
+.tabla-contenedor {
+  width: 100%;
+  overflow-x: auto;
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  box-shadow: var(--sombra-sm);
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--texto-sm);
+}
+
+.tabla th {
+  padding: 10px 16px;
+  background-color: var(--color-superficie-2);
+  color: var(--color-texto-secundario);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--color-borde);
+  white-space: nowrap;
+}
+
+.tabla td {
+  padding: 12px 16px;
+  color: var(--color-texto);
+  border-bottom: 1px solid var(--color-borde-suave);
+  vertical-align: middle;
+}
+
+.tabla tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tabla tbody tr:nth-child(even) {
+  background-color: var(--color-superficie-2);
+}
+
+.tabla tbody tr:hover {
+  background-color: var(--color-superficie-hover);
+}
+
+.tabla .num,
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--fuente-mono);
+}
+
+/* 6. Insignias o etiquetas de estado */
+.insignia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radio-full);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-medio);
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.insignia-exito {
+  background-color: var(--color-exito-bg);
+  color: var(--color-exito);
+  border-color: var(--color-exito-borde);
+}
+
+.insignia-error {
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
+  border-color: var(--color-error-borde);
+}
+
+.insignia-aviso {
+  background-color: var(--color-aviso-bg);
+  color: var(--color-aviso);
+  border-color: var(--color-aviso-borde);
+}
+
+.insignia-info {
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
+  border-color: var(--color-info-borde);
+}
+
+.insignia-neutra {
+  background-color: var(--color-superficie-2);
+  color: var(--color-texto-secundario);
+  border-color: var(--color-borde);
+}
+
+/* 7. Estado Vacío */
+.estado-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--espacio-12) var(--espacio-6);
+  background-color: var(--color-superficie);
+  border: 1px dashed var(--color-borde-fuerte);
+  border-radius: var(--radio-md);
+  gap: var(--espacio-3);
+}
+
+.estado-vacio-icono {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radio-full);
+  background-color: var(--color-superficie-2);
+  color: var(--color-texto-atenuado);
+  font-size: 20px;
+  margin-bottom: var(--espacio-2);
+}
+
+.estado-vacio-titulo {
+  margin: 0;
+  font-size: var(--texto-lg);
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+}
+
+.estado-vacio-desc {
+  margin: 0;
+  max-width: 420px;
+  font-size: var(--texto-sm);
+  color: var(--color-texto-secundario);
+  line-height: var(--interlineado-normal);
+}
+
+/* 8. Spinner y Texto de Carga */
+.spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-borde-fuerte);
+  border-top-color: var(--color-acento);
+  border-radius: 50%;
+  animation: giro 0.8s linear infinite;
+  vertical-align: middle;
+}
+
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border-width: 1.5px;
+}
+
+.spinner-lg {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+@keyframes giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cargando {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: var(--color-texto-secundario);
+  font-size: var(--texto-sm);
+}
+
+/* Utilidades de maquetación */
+.rejilla {
+  display: grid;
+  gap: var(--espacio-6);
+}
+
+.rejilla-2 {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.rejilla-3 {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.separador {
+  border: none;
+  border-top: 1px solid var(--color-borde);
+  margin: var(--espacio-6) 0;
+}
+
+.texto-derecha {
+  text-align: right;
+}
+
+.texto-centro {
+  text-align: center;
+}

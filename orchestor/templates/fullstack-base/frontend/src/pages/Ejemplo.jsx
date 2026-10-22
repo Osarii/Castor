@@ -1,0 +1,273 @@
+import React, { useState, useEffect } from 'react';
+
+export default function Ejemplo() {
+  const [tema, setTema] = useState('dark');
+  const [cargando, setCargando] = useState(false);
+
+  useEffect(() => {
+    const actual = document.documentElement.getAttribute('data-theme') || 'dark';
+    setTema(actual);
+  }, []);
+
+  const alternarTema = () => {
+    const nuevoTema = tema === 'dark' ? 'light' : 'dark';
+    setTema(nuevoTema);
+    document.documentElement.setAttribute('data-theme', nuevoTema);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--espacio-8)' }}>
+      {/* Cabecera de la guía de estilo */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--espacio-4)' }}>
+        <div>
+          <h1>Sistema de Diseño Castor</h1>
+          <p>Componentes reutilizables, tokens CSS, accesibilidad AA y soporte para modo oscuro y claro.</p>
+        </div>
+        <button type="button" className="btn btn-secundario" onClick={alternarTema} aria-label="Alternar tema">
+          {tema === 'dark' ? '☀️ Cambiar a tema claro' : '🌙 Cambiar a tema oscuro'}
+        </button>
+      </div>
+
+      {/* Sección 1: Botones e Insignias */}
+      <section className="tarjeta">
+        <div className="tarjeta-cabecera">
+          <div>
+            <h2 className="tarjeta-titulo">1. Botones e Insignias</h2>
+            <p className="tarjeta-subtitulo">Estados hover, active, focus-visible y disabled.</p>
+          </div>
+        </div>
+
+        <div className="tarjeta-cuerpo">
+          <div>
+            <h3 style={{ fontSize: 'var(--texto-base)', marginBottom: 'var(--espacio-2)' }}>Variantes de Botón</h3>
+            <div className="grupo-botones">
+              <button type="button" className="btn btn-primario">Botón primario</button>
+              <button type="button" className="btn btn-secundario">Botón secundario</button>
+              <button type="button" className="btn btn-peligro">Botón de peligro</button>
+              <button type="button" className="btn btn-primario" disabled>Deshabilitado</button>
+              <button type="button" className="btn btn-secundario btn-sm">Pequeño (.btn-sm)</button>
+              <button type="button" className="btn btn-primario btn-lg">Grande (.btn-lg)</button>
+            </div>
+          </div>
+
+          <hr className="separador" style={{ margin: 'var(--espacio-3) 0' }} />
+
+          <div>
+            <h3 style={{ fontSize: 'var(--texto-base)', marginBottom: 'var(--espacio-2)' }}>Insignias de Estado</h3>
+            <div className="grupo-botones">
+              <span className="insignia insignia-exito">● En stock</span>
+              <span className="insignia insignia-aviso">▲ Stock bajo</span>
+              <span className="insignia insignia-error">✕ Agotado</span>
+              <span className="insignia insignia-info">ℹ Novedad</span>
+              <span className="insignia insignia-neutra">Borrador</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Sección 2: Avisos generales y banners */}
+      <section className="tarjeta">
+        <div className="tarjeta-cabecera">
+          <div>
+            <h2 className="tarjeta-titulo">2. Avisos y Alertas</h2>
+            <p className="tarjeta-subtitulo">Mensajes contextuales y avisos del servidor.</p>
+          </div>
+        </div>
+
+        <div className="tarjeta-cuerpo">
+          <div className="aviso aviso-info">
+            <strong>Información:</strong> La sincronización con la base de datos se realiza automáticamente.
+          </div>
+          <div className="aviso aviso-exito">
+            <strong>Éxito:</strong> Producto &quot;Agua mineral 1L&quot; creado correctamente.
+          </div>
+          <div className="aviso aviso-aviso">
+            <strong>Aviso:</strong> El stock actual está por debajo del umbral mínimo de seguridad.
+          </div>
+          <div className="aviso aviso-error">
+            <strong>Error 409:</strong> Categoría no encontrada en el catálogo. Revisa el identificador.
+          </div>
+        </div>
+      </section>
+
+      {/* Sección 3: Formulario */}
+      <section className="tarjeta">
+        <div className="tarjeta-cabecera">
+          <div>
+            <h2 className="tarjeta-titulo">3. Formularios y Campos</h2>
+            <p className="tarjeta-subtitulo">Etiquetas, inputs, selects, validación y mensajes de error.</p>
+          </div>
+        </div>
+
+        <form className="formulario" onSubmit={(e) => e.preventDefault()}>
+          <div className="rejilla rejilla-2">
+            <div className="campo">
+              <label className="etiqueta" htmlFor="ej-nombre">Nombre del producto *</label>
+              <input id="ej-nombre" className="input" type="text" placeholder="Ej. Agua mineral 1L" defaultValue="Agua mineral 1L" />
+              <span className="ayuda">Nombre descriptivo para el catálogo.</span>
+            </div>
+
+            <div className="campo">
+              <label className="etiqueta" htmlFor="ej-categoria">Categoría</label>
+              <select id="ej-categoria" className="select" defaultValue="1">
+                <option value="1">Bebidas (ID: 1)</option>
+                <option value="2">Snacks (ID: 2)</option>
+                <option value="3">Limpieza (ID: 3)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="rejilla rejilla-2">
+            <div className="campo">
+              <label className="etiqueta" htmlFor="ej-precio">Precio (€) *</label>
+              <input id="ej-precio" className="input" type="number" step="0.01" placeholder="0.00" defaultValue="12.50" />
+            </div>
+
+            <div className="campo">
+              <label className="etiqueta" htmlFor="ej-stock-error">Stock disponible (ejemplo con error)</label>
+              <input id="ej-stock-error" className="input input-error" type="number" defaultValue="-5" aria-invalid="true" aria-describedby="error-stock" />
+              <span id="error-stock" className="mensaje-error" role="alert">
+                El stock no puede ser un valor negativo.
+              </span>
+            </div>
+          </div>
+
+          <div className="campo">
+            <label className="etiqueta" htmlFor="ej-desc">Descripción adicional</label>
+            <textarea id="ej-desc" className="textarea" placeholder="Notas sobre el producto..." rows={3} />
+          </div>
+
+          <div className="tarjeta-pie">
+            <button type="button" className="btn btn-secundario">Cancelar</button>
+            <button type="submit" className="btn btn-primario">Guardar producto</button>
+          </div>
+        </form>
+      </section>
+
+      {/* Sección 4: Tabla de datos */}
+      <section className="tarjeta">
+        <div className="tarjeta-cabecera">
+          <div>
+            <h2 className="tarjeta-titulo">4. Tabla de Datos</h2>
+            <p className="tarjeta-subtitulo">Filas alternas, cabecera fija, valores numéricos tabulares alineados a la derecha.</p>
+          </div>
+          <button type="button" className="btn btn-secundario btn-sm">Exportar CSV</button>
+        </div>
+
+        <div className="tabla-contenedor">
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th className="num">Precio</th>
+                <th className="num">Stock</th>
+                <th className="num">Valor Total</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>#1</td>
+                <td><strong>Agua mineral 1L</strong></td>
+                <td>Bebidas</td>
+                <td className="num">12,50 €</td>
+                <td className="num">40</td>
+                <td className="num">500,00 €</td>
+                <td><span className="insignia insignia-exito">Disponible</span></td>
+              </tr>
+              <tr>
+                <td>#2</td>
+                <td><strong>Zumo de naranja</strong></td>
+                <td>Bebidas</td>
+                <td className="num">2,20 €</td>
+                <td className="num">15</td>
+                <td className="num">33,00 €</td>
+                <td><span className="insignia insignia-exito">Disponible</span></td>
+              </tr>
+              <tr>
+                <td>#3</td>
+                <td><strong>Patatas fritas artesanas</strong></td>
+                <td>Snacks</td>
+                <td className="num">1,80 €</td>
+                <td className="num">5</td>
+                <td className="num">9,00 €</td>
+                <td><span className="insignia insignia-aviso">Bajo stock</span></td>
+              </tr>
+              <tr>
+                <td>#4</td>
+                <td><strong>Detergente ecológico</strong></td>
+                <td>Limpieza</td>
+                <td className="num">8,95 €</td>
+                <td className="num">0</td>
+                <td className="num">0,00 €</td>
+                <td><span className="insignia insignia-error">Agotado</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Sección 5: Estado Vacío y Spinner de Carga */}
+      <div className="rejilla rejilla-2">
+        <section className="tarjeta">
+          <div className="tarjeta-cabecera">
+            <h2 className="tarjeta-titulo">5. Estado Vacío (.estado-vacio)</h2>
+          </div>
+          <div className="estado-vacio">
+            <div className="estado-vacio-icono">📦</div>
+            <h3 className="estado-vacio-titulo">No hay productos registrados</h3>
+            <p className="estado-vacio-desc">
+              Comienza añadiendo tu primer producto al inventario mediante el formulario superior.
+            </p>
+            <button type="button" className="btn btn-primario btn-sm">Dar de alta producto</button>
+          </div>
+        </section>
+
+        <section className="tarjeta">
+          <div className="tarjeta-cabecera">
+            <h2 className="tarjeta-titulo">6. Indicador de Carga (.spinner)</h2>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--espacio-4)', justifyContent: 'center', minHeight: '200px' }}>
+            <div className="cargando">
+              <span className="spinner spinner-sm" aria-hidden="true" />
+              <span>Cargando datos secundarios (.spinner-sm)...</span>
+            </div>
+
+            <div className="cargando">
+              <span className="spinner" aria-hidden="true" />
+              <span>Consultando inventario en tiempo real...</span>
+            </div>
+
+            <div className="cargando">
+              <span className="spinner spinner-lg" aria-hidden="true" />
+              <span style={{ fontSize: 'var(--texto-base)', fontWeight: 'var(--peso-medio)' }}>Procesando solicitud...</span>
+            </div>
+
+            <div style={{ marginTop: 'var(--espacio-2)' }}>
+              <button
+                type="button"
+                className="btn btn-secundario"
+                disabled={cargando}
+                onClick={() => {
+                  setCargando(true);
+                  setTimeout(() => setCargando(false), 2000);
+                }}
+              >
+                {cargando ? (
+                  <>
+                    <span className="spinner spinner-sm" aria-hidden="true" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Simular acción de carga'
+                )}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
