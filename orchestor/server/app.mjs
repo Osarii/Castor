@@ -52,7 +52,7 @@ export function singleOptionsFromEnv(env = process.env) {
 }
 
 export function cliOptionsFromEnv(env = process.env) {
-  return { claude: { model: env.ORCHESTOR_CLAUDE_MODEL ?? null, effort: env.ORCHESTOR_CLAUDE_EFFORT ?? null }, codex: { model: env.ORCHESTOR_CODEX_MODEL ?? null, effort: env.ORCHESTOR_CODEX_EFFORT ?? null } };
+  return { claude: { model: env.ORCHESTOR_CLAUDE_MODEL ?? null, effort: env.ORCHESTOR_CLAUDE_EFFORT ?? null }, codex: { model: env.ORCHESTOR_CODEX_MODEL ?? null, effort: env.ORCHESTOR_CODEX_EFFORT ?? null, repairModel: env.ORCHESTOR_CODEX_REPAIR_MODEL ?? null, repairEffort: env.ORCHESTOR_CODEX_REPAIR_EFFORT ?? null } };
 }
 
 const only = (body, keys) => { for (const key of Object.keys(body)) if (!keys.includes(key)) throw new ApiError(400, 'FIELD_UNEXPECTED', `Campo no admitido: ${key}.`); };

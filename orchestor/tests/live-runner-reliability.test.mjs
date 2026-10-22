@@ -62,7 +62,7 @@ test('single mode records Codex and Claude usage in final states and result', { 
   const states = run.events.filter(event => event.type === 'provider_state' && event.final);
   assert.deepEqual(states.map(event => event.usage), run.cliReceipts.map(receipt => receipt.usage));
   assert.equal(states.length, 2);
-  assert.deepEqual(run.result.token_usage.total, { input_tokens: 16, output_tokens: 6, cache_read_tokens: 9, total_tokens: 22 });
+  assert.deepEqual(run.result.token_usage.total, { input_tokens: 10, output_tokens: 6, cache_read_tokens: 9, total_tokens: 16 });
   assert.equal(run.result.token_usage.unreported_invocations, 0);
 });
 

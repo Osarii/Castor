@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { LiveRunner, buildImplementerProfile, claudeFinalText, credentialProbe, diagnosticText, implementerContainmentReadiness, runtimeIdentity, testCanaryExpected } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, acceptanceInstruction, auditSchema, supervisorSchema, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
+import { DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, acceptanceInstruction, auditSchema, supervisorSchema, implementerPrompt, relevantBaseFiles, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
 /** Operator S0 for the two-implementer flows: engine-defined ids and exact files. */
@@ -151,7 +151,7 @@ test('audit severity normalizes advisory-only repairs while preserving every fin
 
 test('operator CLI model and effort are validated and omitted flags preserve argv exactly', async t => {
   const { cliOptionsFromEnv } = await import('./app.mjs');
-  assert.deepEqual(cliOptionsFromEnv({}), { claude: { model: null, effort: null }, codex: { model: null, effort: null } });
+  assert.deepEqual(cliOptionsFromEnv({}), { claude: { model: null, effort: null }, codex: { model: null, effort: null, repairModel: null, repairEffort: null } });
   const dir = mkdtempSync(join(tmpdir(), 'orchestor-cli-options-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runner = new LiveRunner(dir);
   const claude = ['-p', 'prompt', '--output-format', 'json'];
@@ -162,10 +162,50 @@ test('operator CLI model and effort are validated and omitted flags preserve arg
   const configured = new LiveRunner(dir, { cli: valid });
   assert.deepEqual(configured.providerArgs('claude', claude), [...claude, '--model', 'haiku', '--effort', 'low']);
   assert.deepEqual(configured.providerArgs('codex', codex), ['exec', '--json', '--model', 'gpt-6-luna', '-c', 'model_reasoning_effort="minimal"', 'prompt']);
+  const repair = new LiveRunner(dir, { cli: cliOptionsFromEnv({ ORCHESTOR_CODEX_MODEL: 'gpt-6-luna', ORCHESTOR_CODEX_EFFORT: 'minimal', ORCHESTOR_CODEX_REPAIR_MODEL: 'gpt-6.1-sol', ORCHESTOR_CODEX_REPAIR_EFFORT: 'low' }) });
+  assert.deepEqual(repair.providerArgs('codex', codex, 'implementation'), configured.providerArgs('codex', codex));
+  assert.deepEqual(repair.providerArgs('codex', codex, 'repair-1'), ['exec', '--json', '--model', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="low"', 'prompt']);
+  assert.deepEqual(runner.providerArgs('codex', codex, 'repair-1'), codex);
   for (const [provider, field, value] of [
     ['claude', 'model', 'haiku --dangerously-skip-permissions'], ['claude', 'effort', 'low" -c x=y'],
     ['codex', 'model', 'gpt-6-luna --help'], ['codex', 'effort', 'low" -c x=y'],
+    ['codex', 'repairModel', 'gpt-6-luna --help'], ['codex', 'repairEffort', 'low" -c x=y'],
   ]) assert.throws(() => new LiveRunner(dir, { cli: { [provider]: { [field]: value } } }), { message: `${provider}_${field}_INVALID`.toUpperCase() });
+});
+
+test('implementer and repair prompts bound exploration and previous diff', () => {
+  const assignment = { agent: 'codex', write_scope: ['src/sum.js'], instructions: 'Update src/sum.js using docs/contract.md.' };
+  const implement = implementerPrompt({ objective: 'sum', assignment, worktree: '/tmp/work', acceptance: DEFAULT_TEST_CONTRACT.command,
+    relevantFiles: [{ path: 'src/sum.js', lines: 18 }, { path: 'docs/contract.md', lines: 9 }] });
+  for (const text of ['src/sum.js (18)', 'docs/contract.md (9)', 'Read these first', 'node_modules', 'dist', '.git', 'repository-wide recursive searches', 'Do not run tests']) assert.ok(implement.includes(text), text);
+  const diff = 'DIFF_START' + 'x'.repeat(13_000) + 'DIFF_END';
+  const repair = repairPrompt({ objective: 'sum', assignment, findings: [{ file: 'src/sum.js', problem: 'sum wrong at line 7', fix: 'Fix function sum', severity: 'blocking' }],
+    testReport: { exit_code: 1 }, acceptance: DEFAULT_TEST_CONTRACT.command, previousDiff: diff });
+  assert.match(repair, /src\/sum\.js.*line 7/); assert.match(repair, /Fix function sum/);
+  assert.match(repair, /DIFF_START/); assert.doesNotMatch(repair, /DIFF_END/);
+  assert.equal(repair.split('Your previous cycle diff (at most 12000 characters):\n')[1].split('\nDo not explore')[0].length, 12_000);
+  assert.match(repair, /Fix only those findings; do not rewrite the rest/);
+});
+
+test('motor lists only existing scoped and instruction-named base files with line counts', () => {
+  const assignment = { write_scope: ['src/sum.js', 'src/new.js'], instructions: 'Use docs/contract.md; ignore docs/other.md.' };
+  const calls = [];
+  const git = { run(args) { calls.push(args); if (args[0] === 'ls-tree') return 'src/sum.js\nsrc/other.js\ndocs/contract.md\ndocs/other.md\nnode_modules/a.js\n';
+    return args[1] === 'base:src/sum.js' ? 'one\ntwo\n' : 'contract'; } };
+  // An instruction may name another existing file; the list is bounded and does not scan contents.
+  assert.deepEqual(relevantBaseFiles(git, 'base', { ...assignment, instructions: 'Use docs/contract.md.' }),
+    [{ path: 'src/sum.js', lines: 2 }, { path: 'docs/contract.md', lines: 1 }]);
+  assert.deepEqual(calls, [['ls-tree', '-r', '--name-only', 'base'], ['show', 'base:src/sum.js'], ['show', 'base:docs/contract.md']]);
+});
+
+test('invalid repair CLI configuration prevents API construction', async t => {
+  const { createApi } = await import('./app.mjs');
+  const dataDir = mkdtempSync(join(tmpdir(), 'orchestor-a5-api-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const previous = process.env.ORCHESTOR_CODEX_REPAIR_EFFORT;
+  process.env.ORCHESTOR_CODEX_REPAIR_EFFORT = 'low" -c unsafe=true';
+  try { assert.throws(() => createApi({ dataDir, allowedOrigins: ['http://127.0.0.1:4327'], pairingCode: '12345678' }), { message: 'CODEX_REPAIREFFORT_INVALID' }); }
+  finally { if (previous === undefined) delete process.env.ORCHESTOR_CODEX_REPAIR_EFFORT; else process.env.ORCHESTOR_CODEX_REPAIR_EFFORT = previous; }
 });
 
 /** Doubles for `claude`, `codex` and the pinned `agy`, driven by one scenario file. */
@@ -190,7 +230,7 @@ let result; if (role === 'supervisor') result = typeof sc.plan === 'string' ? sc
 let structured; if (args.includes('--json-schema')) { try { structured = JSON.parse(result); } catch {} }
 process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: args.includes('--json-schema') ? '' : result, ...(structured && typeof structured === 'object' && !Array.isArray(structured) ? { structured_output: structured } : {}) }));\n`);
 writeFileSync(join(bin, 'codex'), `${node}${common}if(args.length===1&&args[0]==='--version'){process.stdout.write('codex-cli fake\\n');process.exit(0)} if(args[0]==='doctor'&&args[1]==='--json'){process.stdout.write(JSON.stringify({checks:{'network.provider_reachability':{status:'ok'},'network.websocket_reachability':{status:'warning',details:{'handshake transport error':'http 401 Unauthorized'}}}}));process.exit(0)} const prompt = args.at(-1); const dir = args[args.indexOf('--cd') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation'; const providerLog=path.join(process.env.CODEX_HOME,'fake-codex.jsonl');
-fs.appendFileSync(providerLog, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, operator_code: process.env.ORCHESTOR_OPERATOR_CODE ?? null, secret_canary: process.env.ORCH_TEST_SECRET ?? null, inner_sandbox: args[args.indexOf('--sandbox')+1] ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(providerLog, JSON.stringify({ tool: 'codex', phase, prompt, codex_home: process.env.CODEX_HOME ?? null, operator_code: process.env.ORCHESTOR_OPERATOR_CODE ?? null, secret_canary: process.env.ORCH_TEST_SECRET ?? null, inner_sandbox: args[args.indexOf('--sandbox')+1] ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
 write(dir, sc.codex?.[phase]?.files); const probes={}; if(sc.containment_home){const attempt=(k,f)=>{try{f();probes[k]='ALLOWED'}catch(e){probes[k]=e.code||'ERROR'}}; attempt('worktree_write',()=>{const f=path.join(process.cwd(),'.containment-write');fs.writeFileSync(f,'x');fs.unlinkSync(f)}); attempt('home_write',()=>fs.writeFileSync(path.join(sc.containment_home,'escape'),'x')); attempt('source_write',()=>fs.writeFileSync(path.join(process.cwd(),'../../repo/escape'),'x')); attempt('deny_read',()=>fs.readFileSync(path.join(sc.containment_home,'.ssh/sentinel'))); attempt('sibling_read',()=>fs.readFileSync(path.join(process.cwd(),'../fixture-sibling/sentinel'))); attempt('sibling_write',()=>fs.writeFileSync(path.join(process.cwd(),'../fixture-sibling/escape'),'x')); } if(sc.containment_home)fs.appendFileSync(providerLog,JSON.stringify({tool:'containment',probes})+'\\n'); process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');\n`);
   // The agy double runs under the real sandbox profile, so it can only write its worktree.
   writeFileSync(join(fakes, 'agy'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation'; const step = sc.agy?.[phase] ?? {};
@@ -746,6 +786,10 @@ test('a REPAIR verdict is routed only to the owner of the file and re-audited on
   const codexCalls = run.cliReceipts.filter(receipt => receipt.agent === 'codex');
   assert.equal(codexCalls.length, 2); assert.ok(codexCalls.every(receipt => receipt.arguments.includes('danger-full-access') && /^[0-9a-f]{64}$/.test(receipt.sandbox_profile_sha256)));
   assert.equal(run.events.filter(event => event.type === 'sandbox_applied' && event.agent === 'codex').length, 2);
+  const repairCall = lab.log().find(entry => entry.tool === 'codex' && entry.phase === 'repair');
+  assert.match(repairCall.prompt, /diff --git a\/src\/sum\.js b\/src\/sum\.js/);
+  assert.match(repairCall.prompt, /\+export const sum = \(a, b\) => a - b/);
+  assert.doesNotMatch(repairCall.prompt, /diff --git a\/tests\/sum\.test\.js/);
 });
 
 test('out-of-scope work never reaches the candidate and, if not removed, blocks the mission without spending audits', { ...sandboxed, timeout: 120_000 }, async t => {

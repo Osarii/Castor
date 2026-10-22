@@ -10,11 +10,11 @@ import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { canonicalJson } from '../src/contracts.mjs';
 import { LiveProjects } from './live-projects.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
-import { MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_TEST_CONTRACTS, auditSchema, singleAuditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
+import { MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_TEST_CONTRACTS, auditSchema, singleAuditSchema, supervisorSchema, auditorPrompt, implementerPrompt, relevantBaseFiles, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
 import { buildContextPack, phasedPlanHash, requireExactKeys, validatePhasedPlan, validatePhaseResult } from './phased-plan.mjs';
 import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { buildDependencyInstallProfile, createRegistryProxy, dependencyCandidatePaths, preflightDependencyPackages, verifyDependencyFiles, NPM_REGISTRY } from './dependency-install.mjs';
-import { normalizeUsage, summarizeTokenUsage } from './token-usage.mjs';
+import { codexActivity, normalizeUsage, summarizeTokenUsage } from './token-usage.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const NODE_TEST_RUN = Boolean(process.env.NODE_TEST_CONTEXT);
@@ -70,6 +70,7 @@ export function diagnosticText(text, limit = 20_000) {
   return { length: original.length, content_sha256: sha256(original), persisted, persisted_length: persisted.length, persisted_sha256: sha256(persisted), truncated: clean.length > limit, redactions };
 }
 const sanitized = text => diagnosticText(text, Infinity).persisted;
+const codexDiagnosticTail = output => sanitized(String(output).split(/\r?\n/).filter(line => !/^\s*[{[]/.test(line)).join('\n').slice(-1500));
 /** Resolves a CLI on PATH to its canonical file and digest, so every receipt names the exact executable. */
 export function resolveExecutable(name, pathValue = process.env.PATH ?? '') {
   for (const dir of pathValue.split(delimiter)) {
@@ -232,9 +233,9 @@ export class LiveRunner {
     this.providerInvocations = 0;
     this.dataDir = resolve(dataDir);
     this.single = { enabled: false, codexHome: null, ...single };
-    this.cli = { claude: { model: null, effort: null, ...cli.claude }, codex: { model: null, effort: null, ...cli.codex } };
-    const allowed = { claude: { model: /^(haiku|sonnet|opus)$/, effort: /^(low|medium|high|xhigh|max)$/ }, codex: { model: /^[a-z0-9][a-z0-9.-]{0,63}$/, effort: /^(minimal|low|medium|high|xhigh)$/ } };
-    for (const provider of ['claude', 'codex']) for (const field of ['model', 'effort']) {
+    this.cli = { claude: { model: null, effort: null, ...cli.claude }, codex: { model: null, effort: null, repairModel: null, repairEffort: null, ...cli.codex } };
+    const allowed = { claude: { model: /^(haiku|sonnet|opus)$/, effort: /^(low|medium|high|xhigh|max)$/ }, codex: { model: /^[a-z0-9][a-z0-9.-]{0,63}$/, effort: /^(minimal|low|medium|high|xhigh)$/, repairModel: /^[a-z0-9][a-z0-9.-]{0,63}$/, repairEffort: /^(minimal|low|medium|high|xhigh)$/ } };
+    for (const provider of ['claude', 'codex']) for (const field of Object.keys(allowed[provider])) {
       const value = this.cli[provider][field];
       if (value !== null && (typeof value !== 'string' || !allowed[provider][field].test(value))) throw new Error(`${provider}_${field}_INVALID`.toUpperCase());
     }
@@ -246,8 +247,12 @@ export class LiveRunner {
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
   }
 
-  providerArgs(provider, args) {
-    const { model, effort } = this.cli[provider] ?? {};
+  providerArgs(provider, args, phase = '') {
+    let { model, effort } = this.cli[provider] ?? {};
+    if (provider === 'codex' && phase.startsWith('repair-')) {
+      model = this.cli.codex.repairModel ?? model;
+      effort = this.cli.codex.repairEffort ?? effort;
+    }
     if (!model && !effort) return args;
     if (provider === 'claude') return [...args, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
     if (provider === 'codex') return [...args.slice(0, -1), ...(model ? ['--model', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), args.at(-1)];
@@ -610,7 +615,7 @@ export class LiveRunner {
   async command(run, provider, args, phase) {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (run.mode === 'single' && run.invocations >= run.budget) throw new Error('SINGLE_BUDGET_EXHAUSTED');
-    args = this.providerArgs(provider, args);
+    args = this.providerArgs(provider, args, phase);
     let command = provider, commandArgs = args, sandboxProfile = null, prepared = null;
     if (run.mode === 'single' && (provider === 'codex' || phase !== 'audit')) {
       const worktree = run.repoPath, readonly = phase === 'audit';
@@ -639,6 +644,7 @@ export class LiveRunner {
     } finally { if (prepared) rmSync(prepared.tmpDir, { recursive: true, force: true }); }
     Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants });
     receipt.usage = normalizeUsage(provider, result.stdout);
+    if (provider === 'codex') receipt.activity = codexActivity(result.stdout);
     this.emit(run, 'provider_state', { provider, role: phase === 'audit' ? 'auditor' : 'implementer', agent: provider, phase, state: result.code === 0 ? 'COMPLETED' : 'ERROR', final: true, usage: receipt.usage, exit_code: result.code });
     if (result.error) throw result.error;
     if (terminal.has(run.status)) throw new Error(run.status);
@@ -892,7 +898,8 @@ export class LiveRunner {
       throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE' });
     }
     this.providerInvocations++; run.invocations++;
-    const receipt = { provider, role, agent, phase, model: this.cli[provider]?.model ?? (provider === 'antigravity' ? this.mission.agy.model : null), effort: this.cli[provider]?.effort ?? (provider === 'antigravity' ? this.mission.agy.effort : null), command: executable.path, executable_sha256: executable.sha256, cwd,
+    const repairCli = provider === 'codex' && phase.startsWith('repair-') ? this.cli.codex : null;
+    const receipt = { provider, role, agent, phase, model: repairCli?.repairModel ?? this.cli[provider]?.model ?? (provider === 'antigravity' ? this.mission.agy.model : null), effort: repairCli?.repairEffort ?? this.cli[provider]?.effort ?? (provider === 'antigravity' ? this.mission.agy.effort : null), command: executable.path, executable_sha256: executable.sha256, cwd,
       arguments: args.map((value, index) => index === promptIndex ? '[PROMPT]' : value.length > 400 ? `[${value.length} chars, sha256 ${sha256(value)}]` : value),
       prompt_sha256: sha256(args[promptIndex]), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
     run.cliReceipts.push(receipt);
@@ -902,8 +909,9 @@ export class LiveRunner {
         if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change, ...(Object.hasOwn(change, 'usage') ? { usage: normalizeUsage(provider, change.usage) } : {}) }); return; }
         for (const value of text.split(/\r?\n/).filter(Boolean).slice(-4)) this.emit(run, 'provider_output', { provider, role, agent, phase, stream: channel, bytes: Buffer.byteLength(value) });
       } });
-    Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants, stdout_bytes: Buffer.byteLength(result.stdout), stdout_sha256: sha256(result.stdout), output_tail: sanitized(result.output.slice(-1500)) });
+    Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants, stdout_bytes: Buffer.byteLength(result.stdout), stdout_sha256: sha256(result.stdout), output_tail: provider === 'codex' ? codexDiagnosticTail(result.output) : sanitized(result.output.slice(-1500)) });
     receipt.usage = normalizeUsage(provider, result.stdout);
+    if (provider === 'codex') receipt.activity = codexActivity(result.stdout);
     let outcome = null;
     if (stream) {
       const { response, ...summary } = stream.finish({ exitCode: result.code, stopReason: result.reason });
@@ -916,7 +924,7 @@ export class LiveRunner {
     const failure = result.error ? `SPAWN_ERROR:${result.error.code ?? result.error.message}` : terminal.has(run.status) ? run.status : result.termination === 'UNCONFIRMED' ? 'PROCESS_TERMINATION_UNCONFIRMED'
       : result.reason === 'OUTPUT_LIMIT' ? 'PROVIDER_OUTPUT_LIMIT' : result.reason === 'TIMEOUT' ? `${provider} ${phase} timed out`
       : outcome && outcome.state !== 'COMPLETED' ? `${provider} ${phase} ${outcome.state}` : cliError ? `${cliError.code}: ${cliError.message}` : result.code !== 0 ? `${provider} ${phase} exited ${result.code ?? result.signal}` : null;
-    if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, ...(cliError ? { code: cliError.code } : {}), error: failure, exit_code: result.code, output_tail: sanitized(result.output.slice(-600)) }); throw new Error(failure); }
+    if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, ...(cliError ? { code: cliError.code } : {}), error: failure, exit_code: result.code, output_tail: provider === 'codex' ? codexDiagnosticTail(result.output).slice(-600) : sanitized(result.output.slice(-600)) }); throw new Error(failure); }
     this.emit(run, 'provider_completed', { provider, role, agent, phase, exit_code: result.code });
     return { stdout: result.stdout, outcome };
   }
@@ -975,7 +983,7 @@ export class LiveRunner {
     if (agent === 'codex') {
       const prepared = await this.prepareImplementerContainment(run, agent, worktree);
       // The ORCHESTOR profile is Codex's only containment layer, as it is for Antigravity.
-      const args = this.providerArgs('codex', ['-p', prepared.profile, run.executables.codex.path, 'exec', '--json', '--ignore-user-config', '--sandbox', 'danger-full-access', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', prompt]);
+      const args = this.providerArgs('codex', ['-p', prepared.profile, run.executables.codex.path, 'exec', '--json', '--ignore-user-config', '--sandbox', 'danger-full-access', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', prompt], phase);
       this.emit(run, 'sandbox_applied', { kind: 'implementer-write-scope', agent, profile_sha256: prepared.canary.profile_sha256, canary: prepared.canary.observed });
       try { return await this.invoke(run, { provider: 'codex', role: 'implementer', agent, phase, command: this.implementerSandbox.exec, args, promptIndex: args.length - 1, cwd: worktree,
         env: { ...baseEnv(), HOME: prepared.home, TMPDIR: prepared.tmpDir, CODEX_HOME: this.mission.codexHome, SSL_CERT_FILE: CODEX_CA_BUNDLE }, executable: run.executables.codex, sandboxProfile: prepared.profile, containment: prepared.canary }); }
@@ -1219,7 +1227,7 @@ export class LiveRunner {
       slots[agent].scope = report;
       this.emit(run, 'scope_checked', { agent, phase, ok: report.ok, changed_files: report.changes.map(change => ({ path: change.path, change: change.change, sha256: change.sha256 ?? null, in_scope: change.in_scope })), violations: report.violations });
     };
-    for (const assignment of plan.assignments) await implement(assignment.agent, implementerPrompt({ objective, assignment, worktree: slots[assignment.agent].worktree.path, acceptance: testContract.command }) + contextBlock, 'implementation');
+    for (const assignment of plan.assignments) await implement(assignment.agent, implementerPrompt({ objective, assignment, worktree: slots[assignment.agent].worktree.path, acceptance: testContract.command, relevantFiles: relevantBaseFiles(baseGit, baseSha, assignment) }) + contextBlock, 'implementation');
 
     let candidate = null, tests = null, audit = null, immutable = false;
     let previousBlockingFindings = [];
@@ -1257,7 +1265,10 @@ export class LiveRunner {
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
       if (unroutable.length) { audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; summary.cycles.at(-1).audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; break; }
       this.emit(run, 'repair_requested', { cycle: cycle + 1, routes: Object.fromEntries(Object.entries(routes).map(([agent, list]) => [agent, list.length])) });
-      for (const assignment of plan.assignments) if (routes[assignment.agent]) await implement(assignment.agent, repairPrompt({ objective, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: testContract.command }) + contextBlock, `repair-${cycle + 1}`);
+      for (const assignment of plan.assignments) if (routes[assignment.agent]) {
+        const previousDiff = candidate.git.run(['diff', baseSha, candidate.candidate_sha, '--', ...assignment.write_scope]);
+        await implement(assignment.agent, repairPrompt({ objective, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: testContract.command, previousDiff }) + contextBlock, `repair-${cycle + 1}`);
+      }
     }
     const decision = missionVerdict({ tests, candidate, audit, immutable });
     const { git: _git, diff, ...candidateRecord } = candidate;

@@ -315,24 +315,39 @@ export function parseSupervisorPlan(text, { assignments: s0, dependencyRoots = [
   return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)), ...(dependencyRoots.length ? { dependency_requests: dependencyRequests } : {}) });
 }
 
-export function implementerPrompt({ objective, assignment, worktree, acceptance }) {
+export function implementerPrompt({ objective, assignment, worktree, acceptance, relevantFiles = [] }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `You are the ${assignment.agent} implementer of an ORCHESTOR mission, working in the isolated Git worktree ${worktree}.`,
     `Mission objective: ${objective}`,
     `Your instructions from the Supervisor: ${assignment.instructions}`,
     `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}. Do not touch any other path, do not delete files, do not commit, do not install packages.`,
+    `Existing relevant files in the phase base (lines): ${relevantFiles.length ? relevantFiles.map(file => `${file.path} (${file.lines})`).join(', ') : 'none'}. Read these first, starting with files in your write_scope and files named by your instructions.`,
+    'Do not explore node_modules, dist, .git, or directories outside this phase. Do not run repository-wide recursive searches.',
+    'Do not run tests; the ORCHESTOR engine runs them after your changes.',
     'Rely only on the interfaces named in your instructions.',
     accepted,
   ].join('\n');
 }
 
-export function repairPrompt({ objective, assignment, findings, testReport, acceptance }) {
+export function relevantBaseFiles(git, baseSha, assignment) {
+  return git.run(['ls-tree', '-r', '--name-only', baseSha]).split('\n').filter(file => file &&
+    !/(^|\/)(node_modules|dist|\.git)(\/|$)/.test(file) &&
+    (assignment.write_scope.includes(file) || assignment.instructions.includes(file))).slice(0, 20).map(file => {
+    const content = git.run(['show', `${baseSha}:${file}`]);
+    return { path: file, lines: content ? content.split(/\r?\n/).length - Number(content.endsWith('\n')) : 0 };
+  });
+}
+
+export function repairPrompt({ objective, assignment, findings, testReport, acceptance, previousDiff = '' }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
     `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
     `Independent audit findings for your files: ${JSON.stringify(findings.filter(finding => finding.severity === 'blocking'))}`,
+    'For each blocking finding, use its file and any supplied function or line location. Fix only those findings; do not rewrite the rest.',
+    `Your previous cycle diff (at most 12000 characters):\n${String(previousDiff).slice(0, 12_000)}`,
+    'Do not explore node_modules, dist, .git, or directories outside this phase. Do not run repository-wide recursive searches or tests; the engine runs tests.',
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
     accepted,
