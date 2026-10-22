@@ -77,6 +77,45 @@ test('phased runner verifies backend then frontend on the previous candidate wit
   assert.deepEqual(run.result.audit, { verdict: 'PASS', findings: [], engine_reason: null });
 });
 
+test('phased receipts and final provider states aggregate reported Claude and Codex tokens', { timeout: 90_000 }, async t => {
+  const h = lab(t, {}, { usage: {
+    claude: { supervisor: { input_tokens: 4, output_tokens: 2, cache_read_input_tokens: 3 } },
+    codex: { implementation: [{ input_tokens: 5, cached_input_tokens: 2, output_tokens: 3 },
+      { input_tokens: 7, cached_input_tokens: 4, output_tokens: 1 }] },
+  } });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
+  const finalStates = run.events.filter(event => event.type === 'provider_state' && event.final === true);
+  assert.equal(finalStates.length, run.invocations);
+  assert.deepEqual(finalStates.map(event => event.usage), run.cliReceipts.map(receipt => receipt.usage));
+  assert.equal(finalStates.filter(event => event.provider === 'claude' && event.usage !== null).length, 2);
+  assert.equal(finalStates.filter(event => event.provider === 'codex' && event.usage !== null).length, 2);
+  assert.equal(finalStates.filter(event => event.usage === null).length, 2);
+  assert.deepEqual(run.result.token_usage, {
+    by_provider: {
+      claude: { input_tokens: 8, output_tokens: 4, cache_read_tokens: 6, total_tokens: 12 },
+      codex: { input_tokens: 24, output_tokens: 8, cache_read_tokens: 12, total_tokens: 32 },
+    },
+    total: { input_tokens: 32, output_tokens: 12, cache_read_tokens: 18, total_tokens: 44 },
+    unreported_invocations: 2,
+  });
+  assert.deepEqual(run.events.at(-1).result.token_usage, run.result.token_usage);
+  const saved = JSON.parse(readFileSync(join(h.runner.evidenceDir, `${run.id}.json`), 'utf8'));
+  assert.deepEqual(saved.result.token_usage, run.result.token_usage);
+  assert.deepEqual(saved.cli_receipts.map(receipt => receipt.usage), run.cliReceipts.map(receipt => receipt.usage));
+});
+
+test('malformed Codex usage does not fail a phased run and stays unreported', { timeout: 90_000 }, async t => {
+  const h = lab(t, {}, { malformed_usage: { codex: { implementation: true } } });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
+  const codex = run.cliReceipts.filter(receipt => receipt.provider === 'codex');
+  assert.equal(codex.length, 2);
+  assert.ok(codex.every(receipt => receipt.usage === null));
+  assert.equal(run.events.filter(event => event.type === 'provider_state' && event.final && event.provider === 'codex' && event.usage === null).length, 2);
+  assert.equal(run.result.token_usage.unreported_invocations, run.invocations);
+});
+
 test('phased worktree names fit for every permitted phase id, agent and repair cycle', () => {
   const taskId = `task-${'a'.repeat(32)}`;
   for (let length = 2; length <= 41; length++) {

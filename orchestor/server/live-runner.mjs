@@ -14,6 +14,7 @@ import { MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_TEST_CONTRACTS, auditSchema,
 import { buildContextPack, phasedPlanHash, requireExactKeys, validatePhasedPlan, validatePhaseResult } from './phased-plan.mjs';
 import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { buildDependencyInstallProfile, createRegistryProxy, dependencyCandidatePaths, preflightDependencyPackages, verifyDependencyFiles, NPM_REGISTRY } from './dependency-install.mjs';
+import { normalizeUsage, summarizeTokenUsage } from './token-usage.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const NODE_TEST_RUN = Boolean(process.env.NODE_TEST_CONTEXT);
@@ -596,6 +597,7 @@ export class LiveRunner {
     run.terminated = Promise.all(pending).then(outcomes => {
       if (!pending.length) return run.result.process_termination;
       run.result.process_termination = LiveRunner.termination(outcomes);
+      run.result.token_usage = summarizeTokenUsage(run.cliReceipts);
       try { for (const agent of run.implementerCacheAgents ?? []) rmSync(join(this.dataDir, 'implementer-cache', `${run.id}-${agent}`), { recursive: true, force: true }); }
       catch (error) { run.result.implementer_cache_cleanup = 'FAILED'; run.result.cleanup_error = error.code ?? error.message; }
       // cancel() does not await this promise, so a failed rewrite must not become an unhandled rejection.
@@ -636,6 +638,8 @@ export class LiveRunner {
       });
     } finally { if (prepared) rmSync(prepared.tmpDir, { recursive: true, force: true }); }
     Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants });
+    receipt.usage = normalizeUsage(provider, result.stdout);
+    this.emit(run, 'provider_state', { provider, role: phase === 'audit' ? 'auditor' : 'implementer', agent: provider, phase, state: result.code === 0 ? 'COMPLETED' : 'ERROR', final: true, usage: receipt.usage, exit_code: result.code });
     if (result.error) throw result.error;
     if (terminal.has(run.status)) throw new Error(run.status);
     if (result.termination === 'UNCONFIRMED') throw new Error('PROCESS_TERMINATION_UNCONFIRMED');
@@ -895,16 +899,19 @@ export class LiveRunner {
     this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, model: receipt.model, effort: receipt.effort, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget });
     const result = await this.spawnGroup(run, command, args, { cwd, env, timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (channel, text) => {
-        if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change }); return; }
+        if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change, ...(Object.hasOwn(change, 'usage') ? { usage: normalizeUsage(provider, change.usage) } : {}) }); return; }
         for (const value of text.split(/\r?\n/).filter(Boolean).slice(-4)) this.emit(run, 'provider_output', { provider, role, agent, phase, stream: channel, bytes: Buffer.byteLength(value) });
       } });
     Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants, stdout_bytes: Buffer.byteLength(result.stdout), stdout_sha256: sha256(result.stdout), output_tail: sanitized(result.output.slice(-1500)) });
+    receipt.usage = normalizeUsage(provider, result.stdout);
     let outcome = null;
     if (stream) {
       const { response, ...summary } = stream.finish({ exitCode: result.code, stopReason: result.reason });
+      summary.usage = normalizeUsage(provider, summary.usage);
+      receipt.usage = summary.usage;
       outcome = { ...summary, response }; receipt.agent_outcome = { ...summary, response_sha256: sha256(response) };
-      this.emit(run, 'provider_state', { provider, role, agent, phase, state: summary.state, final: true, conversation_id: summary.conversation_id, usage: summary.usage, exit_code: result.code });
     }
+    this.emit(run, 'provider_state', { provider, role, agent, phase, state: outcome?.state ?? (result.code === 0 ? 'COMPLETED' : 'ERROR'), final: true, ...(outcome ? { conversation_id: outcome.conversation_id } : {}), usage: receipt.usage, exit_code: result.code });
     const cliError = provider === 'claude' && result.code !== 0 ? claudeCliError(result.stdout) : null;
     const failure = result.error ? `SPAWN_ERROR:${result.error.code ?? result.error.message}` : terminal.has(run.status) ? run.status : result.termination === 'UNCONFIRMED' ? 'PROCESS_TERMINATION_UNCONFIRMED'
       : result.reason === 'OUTPUT_LIMIT' ? 'PROVIDER_OUTPUT_LIMIT' : result.reason === 'TIMEOUT' ? `${provider} ${phase} timed out`
@@ -1267,8 +1274,8 @@ export class LiveRunner {
     if (status === 'VERIFIED' && run.stopRequested) status = 'FAILED';
       try { for (const agent of run.implementerCacheAgents ?? []) rmSync(join(this.dataDir, 'implementer-cache', `${run.id}-${agent}`), { recursive: true, force: true }); }
     catch (error) { if (status === 'VERIFIED') status = 'FAILED'; result = { ...result, implementer_cache_cleanup: 'FAILED', cleanup_error: error.code ?? error.message }; }
-    run.status = status; run.finished_at = new Date().toISOString(); run.result = result; run.abort = null;
-    const finalEvent = { id: run.events.length + 1, type: 'run_finished', at: new Date().toISOString(), status, result, provider_invocations: run.invocations };
+    run.status = status; run.finished_at = new Date().toISOString(); run.result = { ...result, token_usage: summarizeTokenUsage(run.cliReceipts) }; run.abort = null;
+    const finalEvent = { id: run.events.length + 1, type: 'run_finished', at: new Date().toISOString(), status, result: run.result, provider_invocations: run.invocations };
     try { run.onFinish?.(finalEvent); run.chatMessagePersisted = true; } catch { run.chatMessagePersisted = false; }
     run.events.push(finalEvent);
     for (const listener of run.listeners) listener(finalEvent);

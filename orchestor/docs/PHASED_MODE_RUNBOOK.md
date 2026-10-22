@@ -217,3 +217,7 @@ El operador puede fijar estas variables al arrancar la API; valores inválidos i
 | `ORCHESTOR_CODEX_EFFORT` | `minimal`, `low`, `medium`, `high`, `xhigh` |
 
 Ejemplo de bajo consumo: `ORCHESTOR_CLAUDE_MODEL=haiku ORCHESTOR_CLAUDE_EFFORT=low ORCHESTOR_CODEX_MODEL=gpt-6-luna ORCHESTOR_CODEX_EFFORT=low <comando habitual de arranque de la API>`. Si se omiten, las CLI reciben los mismos argumentos que antes. La configuración efectiva se incluye en los recibos, eventos `provider_started` y el endpoint de estado.
+
+## 9. Consumo de tokens
+
+Cada invocación terminada de Claude, Codex o Antigravity emite `provider_state` con `final: true` y `usage` normalizado (`input_tokens`, `output_tokens`, `cache_read_tokens`, `total_tokens`), y guarda el mismo valor en su recibo. Si la CLI no informa consumo válido, `usage` es `null`; esto no cambia el resultado de la misión. `result.token_usage` suma únicamente las invocaciones informadas, por proveedor y en `total`; `unreported_invocations` indica cuántas faltan. Los tokens de caché se muestran aparte y no se añaden de nuevo a `total_tokens`.

@@ -50,6 +50,22 @@ function commitPackageJson(h, value) {
   git.run(['add', '--', 'package.json']); git.run(['commit', '-q', '-m', 'fixture package.json'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
 }
 
+test('single mode records Codex and Claude usage in final states and result', { ...sandboxed, timeout: 60_000 }, async t => {
+  const h = harness(t, { implementation: 'impl-pass', audit: 'audit-pass', usage: {
+    codex: { implementation: [{ input_tokens: 5, cached_input_tokens: 2, output_tokens: 3 },
+      { input_tokens: 7, cached_input_tokens: 4, output_tokens: 1 }] },
+    claude: { audit: { input_tokens: 4, output_tokens: 2, cache_read_input_tokens: 3 } },
+  } });
+  commitPackageJson(h, { name: 'single', private: true, type: 'module', scripts: { test: 'node --test' } });
+  const run = h.start('codex');
+  assert.equal((await finished(run, 45_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1200));
+  const states = run.events.filter(event => event.type === 'provider_state' && event.final);
+  assert.deepEqual(states.map(event => event.usage), run.cliReceipts.map(receipt => receipt.usage));
+  assert.equal(states.length, 2);
+  assert.deepEqual(run.result.token_usage.total, { input_tokens: 16, output_tokens: 6, cache_read_tokens: 9, total_tokens: 22 });
+  assert.equal(run.result.token_usage.unreported_invocations, 0);
+});
+
 test('single mode runs its acceptance as direct `node --test` in the test sandbox: VERIFIED, and npm lifecycle hooks never run', { timeout: 60_000 }, async t => {
   const h = harness(t, { implementation: 'impl-pass', audit: 'audit-pass' });
   const markers = join(h.root, 'markers'); mkdirSync(markers);

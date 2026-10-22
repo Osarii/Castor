@@ -49,9 +49,12 @@ log({ started_at: Date.now(), pid: process.pid, pgid_leader: process.pid, prompt
   inner_sandbox: args.includes('--sandbox') ? args[args.indexOf('--sandbox') + 1] : null,
   json_schema: args.includes('--json-schema') ? JSON.parse(args[args.indexOf('--json-schema') + 1]) : null, containment });
 
+const usage = scenario.usage?.[provider]?.[phase];
+const completion = () => scenario.malformed_usage?.[provider]?.[phase] ? '{"type":"turn.completed","usage":\n'
+  : (Array.isArray(usage) ? usage : [usage]).map(value => JSON.stringify({ type: 'turn.completed', ...(value ? { usage: value } : {}) }) + '\n').join('');
 const say = text => provider === 'claude'
-  ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...(args.includes('--json-schema') ? { structured_output: JSON.parse(text) } : { result: text }) }) + '\n')
-  : process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text } }) + '\n' + JSON.stringify({ type: 'turn.completed' }) + '\n');
+  ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...(usage ? { usage } : {}), ...(args.includes('--json-schema') ? { structured_output: JSON.parse(text) } : { result: text }) }) + '\n')
+  : process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text } }) + '\n' + completion());
 const verdict = (value, findings = []) => JSON.stringify({ verdict: value, findings });
 if (phase === 'audit' && Array.isArray(scenario.audit_replies)) {
   const cycle = Number(process.env.TMPDIR?.match(/audit-(\d+)$/)?.[1] ?? 0);
@@ -80,7 +83,7 @@ switch (behavior) {
     say(JSON.stringify({ assignments, integration_notes: 'Supervisor phase decision', ...(schema.properties.dependency_requests ? { dependency_requests: scenario.dependency_requests ?? [] } : {}) })); break;
   }
   case 'ok': say('done'); break;
-  case 'impl-pass': writeTask(passingTest); process.stdout.write('{"type":"system"}\n{"type":"assistant"}\n'); break;
+  case 'impl-pass': writeTask(passingTest); process.stdout.write('{"type":"system"}\n{"type":"assistant"}\n'); if (usage || scenario.malformed_usage?.[provider]?.[phase]) process.stdout.write(completion()); break;
   case 'impl-unix': writeTask(`import test from 'node:test';import assert from 'node:assert/strict';import http from 'node:http';import {join} from 'node:path';
 test('HTTP Unix socket',async()=>{if(!process.env.ORCHESTOR_TEST_SOCKET_DIR)process.chdir(process.env.TMPDIR);const socket=process.env.ORCHESTOR_TEST_SOCKET_DIR?join(process.env.ORCHESTOR_TEST_SOCKET_DIR,'app.sock'):'app.sock';const server=http.createServer((req,res)=>res.end('pong'));await new Promise((ok,bad)=>{server.once('error',bad);server.listen(socket,ok)});try{const body=await new Promise((ok,bad)=>http.get({socketPath:socket,path:'/'},res=>{let text='';res.on('data',d=>text+=d);res.on('end',()=>ok(text))}).on('error',bad));assert.equal(body,'pong')}finally{await new Promise(ok=>server.close(ok))}});`); say('done'); break;
   case 'impl-dependency': {
