@@ -144,6 +144,20 @@ test('free-form order plans two phases and verifies both with separate planning 
   assert.deepEqual([evidence.planning_invocations, evidence.phase_invocations], [1, 6]);
 });
 
+test('F11B fake phased mission verifies Unix HTTP and fails its tests with none', { timeout: 90_000 }, async t => {
+  const onePhase = { phases: [phase('backend', [], ['src/add.js', 'tests/add.test.js'])] };
+  for (const [test_network, expectedStatus] of [['unix', 'VERIFIED'], ['none', 'FAILED']]) {
+    const h = lab(t, onePhase, { implementation: 'impl-unix' }, { ...policy, test_network });
+    const run = h.start();
+    assert.equal((await finished(run, 80_000)).status, expectedStatus, JSON.stringify(run.result).slice(0, 1000));
+    const tests = run.events.filter(event => event.type === 'tests_completed');
+    assert.ok(tests.length > 0);
+    assert.ok(tests.every(event => event.test_network === test_network));
+    if (test_network === 'unix') assert.ok(tests.every(event => event.exit_code === 0));
+    else assert.ok(tests.some(event => event.exit_code !== 0 && /EPERM/.test(event.output)));
+  }
+});
+
 test('planner mode emits ordered phase lifecycle events with bounded completion evidence', { timeout: 90_000 }, async t => {
   const h = lab(t);
   const run = h.start();

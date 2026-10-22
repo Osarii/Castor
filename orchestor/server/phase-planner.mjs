@@ -52,7 +52,7 @@ function isPathAllowed(filePath, allowedPrefixes) {
 /**
  * Validates and freezes an operator planner policy.
  * Exact keys required:
- *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots? }
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network? }
  */
 export function validatePlannerPolicy(policy) {
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
@@ -71,6 +71,7 @@ export function validatePlannerPolicy(policy) {
       'max_repairs',
       'allowed_prefixes',
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
+      ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
     ],
     '$'
   );
@@ -192,6 +193,9 @@ export function validatePlannerPolicy(policy) {
   }
 
   const packageRoots = policy.package_roots;
+  if (policy.test_network !== undefined && !['none', 'unix'].includes(policy.test_network)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'TEST_NETWORK', path: 'test_network', value: policy.test_network });
+  }
   if (packageRoots !== undefined && (!Array.isArray(packageRoots) || packageRoots.length > 12)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOTS', path: 'package_roots' });
   }
@@ -215,6 +219,7 @@ export function validatePlannerPolicy(policy) {
     max_repairs: policy.max_repairs,
     allowed_prefixes: Object.freeze([...policy.allowed_prefixes]),
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
+    test_network: policy.test_network ?? 'none',
   });
 
   VALIDATED_POLICIES.add(frozenPolicy);

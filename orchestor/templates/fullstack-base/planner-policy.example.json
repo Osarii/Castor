@@ -6,5 +6,6 @@
   "max_phases": 4,
   "max_repairs": 1,
   "allowed_prefixes": ["backend/", "frontend/"],
-  "package_roots": ["backend/", "frontend/"]
+  "package_roots": ["backend/", "frontend/"],
+  "test_network": "unix"
 }

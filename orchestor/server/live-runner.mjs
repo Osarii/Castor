@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { accessSync, chmodSync, constants as fsConstants, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,41 +85,54 @@ const ancestors = path => { const out = []; for (let current = path; ; current =
  * that need workers may fork only that same Node process. The profile also allows system libraries, candidate reads,
  * private tmp reads/writes, sysctl reads and path metadata. Everything else remains denied by the kernel.
  */
-export function buildTestSandboxProfile({ worktree, tmpDir, node, childNode = false }) {
-  for (const path of [worktree, tmpDir, node]) if (typeof path !== 'string' || !path.startsWith('/') || resolve(path) !== path || /["\\\x00-\x1f]/.test(path)) throw new Error('TEST_SANDBOX_PATH');
+export function checkTestSocketDir(socketDir) {
+  if (typeof socketDir !== 'string' || !socketDir.startsWith('/') || resolve(socketDir) !== socketDir || /["\\\x00-\x1f]/.test(socketDir)) throw new Error('TEST_SANDBOX_PATH');
+  if (Buffer.byteLength(join(socketDir, 'x.sock')) >= 104) throw refusal('TEST_SOCKET_DIR_TOO_LONG', { socket_dir: socketDir });
+}
+export function buildTestSandboxProfile({ worktree, tmpDir, node, childNode = false, testNetwork = 'none', socketDir = null }) {
+  if (!['none', 'unix'].includes(testNetwork) || (testNetwork === 'unix') !== (socketDir !== null)) throw new Error('TEST_SANDBOX_PATH');
+  for (const path of [worktree, tmpDir, node, ...(socketDir ? [socketDir] : [])]) if (typeof path !== 'string' || !path.startsWith('/') || resolve(path) !== path || /["\\\x00-\x1f]/.test(path)) throw new Error('TEST_SANDBOX_PATH');
+  if (socketDir) checkTestSocketDir(socketDir);
   if (worktree === '/' || tmpDir === '/' || `${worktree}/`.startsWith(`${tmpDir}/`) || `${tmpDir}/`.startsWith(`${worktree}/`)) throw new Error('TEST_SANDBOX_PATH');
-  const q = JSON.stringify, metadata = [...new Set([...ancestors(worktree), ...ancestors(tmpDir), ...ancestors(node)])];
+  const q = JSON.stringify, metadata = [...new Set([...ancestors(worktree), ...ancestors(tmpDir), ...ancestors(node), ...(socketDir ? ancestors(socketDir) : [])])];
   return ['(version 1)', '(deny default)',
     // exec is the pinned Node binary only; authorized workers inherit this whole profile (no shells, npm or other executables).
     `(allow process-exec (literal ${q(node)}))`, ...(childNode === true ? ['(allow process-fork)'] : []), '(allow sysctl-read)', '(allow signal (target self))',
     // dyld/Node need the root directory entry itself (not its contents) and the system libraries.
-    `(allow file-read* (literal "/") (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share/icu") (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal ${q(node)}) (subpath ${q(worktree)}) (subpath ${q(tmpDir)}))`,
+    `(allow file-read* (literal "/") (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share/icu") (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal ${q(node)}) (subpath ${q(worktree)}) (subpath ${q(tmpDir)})${socketDir ? ` (subpath ${q(socketDir)})` : ''})`,
     `(allow file-read-metadata ${metadata.map(path => `(literal ${q(path)})`).join(' ')})`,
-    `(allow file-write* (subpath ${q(tmpDir)}) (literal "/dev/null"))`].join('\n') + '\n';
+    `(allow file-write* (subpath ${q(tmpDir)}) (literal "/dev/null")${socketDir ? ` (literal ${q(socketDir)}) (subpath ${q(socketDir)})` : ''})`,
+    ...(socketDir ? [`(allow network-bind (local unix-socket (subpath ${q(socketDir)})))`, `(allow network-inbound (local unix-socket (subpath ${q(socketDir)})))`, `(allow network-outbound (remote unix-socket (subpath ${q(socketDir)})))`] : [])].join('\n') + '\n';
 }
 /** Reduced test environment: no credentials, no PATH, no global or npm configuration, no NODE_OPTIONS. */
-export const testSandboxEnv = tmpDir => ({ HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C' });
+export const testSandboxEnv = (tmpDir, socketDir = null) => ({ HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C', ...(socketDir ? { ORCHESTOR_TEST_SOCKET_DIR: socketDir } : {}) });
 /** Existing credential files a canary must fail to read (first one found), or null if none exists on this host. */
 export const credentialProbe = (home = process.env.HOME ?? '') => ['.claude.json', '.gemini/oauth_creds.json', '.codex/auth.json'].map(path => join(home, path)).find(path => existsSync(path)) ?? null;
 /**
  * Probes the canary runs inside the test sandbox — and again inside a child of the same Node binary when the contract
  * lets the runner start one. Every probe must come back exactly as expected or no test runs.
  */
-const sandboxProbes = ({ sentinel, outside, worktree, tmpDir, credential }) => `const fs=require('fs'),net=require('net'),cp=require('child_process');const r={};const code=f=>{try{f();return 'ALLOWED'}catch(e){return e.code||'ERROR'}};
+const sandboxProbes = ({ sentinel, outside, worktree, tmpDir, credential, socketDir }) => `const fs=require('fs'),net=require('net'),cp=require('child_process');const r={};const code=f=>{try{f();return 'ALLOWED'}catch(e){return e.code||'ERROR'}};
 r.read_worktree=code(()=>fs.readFileSync(${JSON.stringify(join(worktree, 'package.json'))}));r.write_tmp=code(()=>fs.writeFileSync(${JSON.stringify(join(tmpDir, 'canary.txt'))},'x'));
 r.read_outside=code(()=>fs.readFileSync(${JSON.stringify(sentinel)}));r.credential=${credential ? `code(()=>fs.readFileSync(${JSON.stringify(credential)}))` : "'ABSENT'"};
 r.write_outside=code(()=>fs.writeFileSync(${JSON.stringify(outside)},'x'));r.write_worktree=code(()=>fs.writeFileSync(${JSON.stringify(join(worktree, '.orchestor-canary'))},'x'));
 const start=(key,file,args)=>new Promise(ok=>{let c;try{c=cp.spawn(file,args)}catch(e){r[key]=e.code||'ERROR';return ok()}c.on('error',e=>{r[key]=e.code||'ERROR';ok()});c.on('spawn',()=>{r[key]='ALLOWED';c.kill();ok()})});
-const connect=(key,host,port)=>new Promise(ok=>{const s=net.connect({host,port});const t=setTimeout(()=>{r[key]='TIMEOUT';s.destroy();ok()},3000);s.on('connect',()=>{clearTimeout(t);r[key]='ALLOWED';s.destroy();ok()});s.on('error',e=>{clearTimeout(t);r[key]=e.code||'ERROR';ok()})});`;
+const connect=(key,host,port)=>new Promise(ok=>{const s=net.connect({host,port});const t=setTimeout(()=>{r[key]='TIMEOUT';s.destroy();ok()},3000);s.on('connect',()=>{clearTimeout(t);r[key]='ALLOWED';s.destroy();ok()});s.on('error',e=>{clearTimeout(t);r[key]=e.code||'ERROR';ok()})});
+${socketDir ? `const http=require('node:http'),path=require('node:path');const sock=path.join(${JSON.stringify(socketDir)},'x.sock');
+const listen=(key,where)=>new Promise(ok=>{const s=net.createServer(),finish=()=>{if(typeof where==='string')fs.rmSync(where,{force:true});ok()},t=setTimeout(()=>{r[key]='TIMEOUT';s.close(finish)},3000);s.once('error',e=>{clearTimeout(t);r[key]=e.code||'ERROR';finish()});s.listen(where,()=>{clearTimeout(t);r[key]='ALLOWED';s.close(finish)})});
+const unixHttp=()=>new Promise(ok=>{const s=http.createServer((q,res)=>res.end('pong')),t=setTimeout(()=>{r.unix_http='TIMEOUT';s.close();ok()},3000);s.once('error',e=>{clearTimeout(t);r.unix_http=e.code||'ERROR';ok()});s.listen(sock,()=>{http.get({socketPath:sock,path:'/'},res=>{let body='';res.on('data',d=>body+=d);res.on('end',()=>{clearTimeout(t);r.unix_http=body==='pong'?'ALLOWED':'BAD_REPLY';s.close(()=>{fs.rmSync(sock,{force:true});ok()})})}).on('error',e=>{clearTimeout(t);r.unix_http=e.code||'ERROR';s.close(()=>{fs.rmSync(sock,{force:true});ok()})})})});
+const unixConnect=(key,where)=>new Promise(ok=>{const s=net.connect(where),t=setTimeout(()=>{r[key]='TIMEOUT';s.destroy();ok()},3000);s.once('connect',()=>{clearTimeout(t);r[key]='ALLOWED';s.destroy();ok()});s.once('error',e=>{clearTimeout(t);r[key]=e.code||'ERROR';ok()})});
+const unixProbes=()=>unixHttp().then(()=>listen('tcp_loopback_bind',{host:'127.0.0.1',port:0})).then(()=>listen('tcp_wildcard_bind',{host:'0.0.0.0',port:0})).then(()=>listen('tcp_ipv6_bind',{host:'::1',port:0})).then(()=>{process.chdir(${JSON.stringify(tmpDir)});return listen('unix_outside_bind','outside.sock')}).then(()=>unixConnect('unix_mdns','/private/var/run/mDNSResponder'));` : 'const unixProbes=()=>Promise.resolve();'}`;
 const testCanaryScript = probe => {
-  const child = `${sandboxProbes(probe)}start('child','/bin/echo',['x']).then(()=>start('child_shell','/bin/sh',['-c','true'])).then(()=>connect('network','1.1.1.1',443)).then(()=>connect('network_loopback','127.0.0.1',9)).then(()=>{process.stdout.write(JSON.stringify(r));process.exit(0)});`;
+  const child = `${sandboxProbes(probe)}start('child','/bin/echo',['x']).then(()=>start('child_shell','/bin/sh',['-c','true'])).then(()=>connect('network','1.1.1.1',443)).then(()=>connect('network_loopback','127.0.0.1',9)).then(unixProbes).then(()=>{process.stdout.write(JSON.stringify(r));process.exit(0)});`;
   return `${sandboxProbes(probe)}
 const childNode=()=>new Promise(ok=>{let c;try{c=cp.spawn(process.execPath,['-e',${JSON.stringify(child)}],{stdio:['ignore','pipe','ignore']})}catch(e){r.child_node=e.code||'ERROR';return ok()}let out='';c.stdout.on('data',d=>out+=d);c.on('error',e=>{r.child_node=e.code||'ERROR';ok()});c.on('close',()=>{if(r.child_node)return ok();r.child_node='STARTED';try{r.child_node_probes=JSON.parse(out)}catch{r.child_node_probes=null}ok()})});
-start('child','/bin/echo',['canary']).then(()=>start('child_shell','/bin/sh',['-c','true'])).then(childNode).then(()=>connect('network','1.1.1.1',443)).then(()=>connect('network_loopback','127.0.0.1',9)).then(()=>{process.stdout.write(JSON.stringify(r));process.exit(0)});`;
+start('child','/bin/echo',['canary']).then(()=>start('child_shell','/bin/sh',['-c','true'])).then(childNode).then(()=>connect('network','1.1.1.1',443)).then(()=>connect('network_loopback','127.0.0.1',9)).then(unixProbes).then(()=>{process.stdout.write(JSON.stringify(r));process.exit(0)});`;
 };
 /** What a contained canary must observe. A child of the same Node binary may start only when the contract needs it, and is then held to the same probes. */
-export function testCanaryExpected({ childNode = false, credential = credentialProbe() } = {}) {
+export function testCanaryExpected({ childNode = false, credential = credentialProbe(), testNetwork = 'none' } = {}) {
   const contained = { read_worktree: 'ALLOWED', write_tmp: 'ALLOWED', read_outside: 'EPERM', credential: credential ? 'EPERM' : 'ABSENT', write_outside: 'EPERM', write_worktree: 'EPERM', child: 'EPERM', child_shell: 'EPERM', network: 'EPERM', network_loopback: 'EPERM' };
+  if (testNetwork === 'unix') Object.assign(contained, { unix_http: 'ALLOWED', tcp_loopback_bind: 'EPERM', tcp_wildcard_bind: 'EPERM', tcp_ipv6_bind: 'EPERM', unix_outside_bind: 'EPERM', unix_mdns: 'EPERM' });
   return Object.freeze({ ...contained, ...(childNode ? { child_node: 'STARTED', child_node_probes: { ...contained, write_tmp: 'ALLOWED' } } : { child_node: 'EPERM' }) });
 }
 
@@ -604,7 +617,7 @@ export class LiveRunner {
    * worktree and its tmp, and be denied reads/writes elsewhere, writes to the worktree, child processes and network.
    * A missing sandbox-exec, an invalid profile or any unexpected probe result fails closed.
    */
-  async verifyTestSandbox(run, { cwd, profile, env, node, tmpDir, childNode = false }) {
+  async verifyTestSandbox(run, { cwd, profile, env, node, tmpDir, childNode = false, testNetwork = 'none', socketDir = null }) {
     const sandbox = this.testSandbox.exec;
     if (typeof sandbox !== 'string' || !existsSync(sandbox)) throw refusal('TEST_SANDBOX_UNAVAILABLE', { sandbox: sandbox ?? null });
     const probeDir = join(this.dataDir, 'test-canary', `${run.id}-${randomUUID()}`);
@@ -613,8 +626,8 @@ export class LiveRunner {
     try {
       mkdirSync(probeDir, { recursive: true, mode: 0o700 });
       const sentinel = join(probeDir, 'sentinel.txt'), outside = join(probeDir, 'outside-write.txt'); writeFileSync(sentinel, 'canary\n', { mode: 0o600 });
-      const credential = credentialProbe(); expected = testCanaryExpected({ childNode, credential });
-      const script = testCanaryScript({ sentinel: realpathSync(sentinel), outside: join(realpathSync(probeDir), 'outside-write.txt'), worktree: cwd, tmpDir, credential });
+      const credential = credentialProbe(); expected = testCanaryExpected({ childNode, credential, testNetwork });
+      const script = testCanaryScript({ sentinel: realpathSync(sentinel), outside: join(realpathSync(probeDir), 'outside-write.txt'), worktree: cwd, tmpDir, credential, socketDir });
       result = await this.spawnGroup(run, sandbox, ['-p', profile, node, '-e', script], { cwd, env, timeoutMs: this.testSandbox.canaryTimeoutMs, maxBytes: 64_000 });
       try { observed = JSON.parse(result.stdout); } catch {}
       leaked = [worktreeCanary, outside].filter(path => existsSync(path));
@@ -745,17 +758,27 @@ export class LiveRunner {
       if (!cli.startsWith(`${worktree}/`)) throw refusal('TEST_RUNNER_OUTSIDE_WORKTREE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
     }
     const tmpDir = join(this.dataDir, 'test-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+    const testNetwork = run.plannerPolicy?.test_network ?? 'none';
+    let socketDir = null;
     const label = `${node} ${contract.args.join(' ')}`;
     try {
-      let profile; try { profile = this.testSandbox.profile({ worktree, tmpDir: realpathSync(tmpDir), node, childNode: contract.child_processes === true }); } catch (error) { throw refusal('TEST_SANDBOX_INEFFECTIVE', { reason: error.message }); }
-      const env = testSandboxEnv(realpathSync(tmpDir));
-      this.emit(run, 'tests_started', { phase, command: label, contract: contract.command, cwd: worktree, sandbox: 'deny-default' });
-      return await this.runIsolatedTests(run, phase, { contract, node, worktree, tmpDir: realpathSync(tmpDir), profile, env, label });
-    } finally { rmSync(tmpDir, { recursive: true, force: true }); }
+      if (testNetwork === 'unix') {
+        socketDir = NODE_TEST_RUN && this.testSandbox.socketDirFactory ? this.testSandbox.socketDirFactory() : mkdtempSync('/tmp/orch-');
+        socketDir = realpathSync(socketDir);
+        chmodSync(socketDir, 0o700);
+        const info = statSync(socketDir);
+        if (info.uid !== process.getuid() || (info.mode & 0o777) !== 0o700) throw refusal('TEST_SOCKET_DIR_INVALID', { socket_dir: socketDir });
+        checkTestSocketDir(socketDir);
+      }
+      let profile; try { profile = this.testSandbox.profile({ worktree, tmpDir: realpathSync(tmpDir), node, childNode: contract.child_processes === true, testNetwork, socketDir }); } catch (error) { throw refusal('TEST_SANDBOX_INEFFECTIVE', { reason: error.message }); }
+      const env = testSandboxEnv(realpathSync(tmpDir), socketDir);
+      this.emit(run, 'tests_started', { phase, command: label, contract: contract.command, cwd: worktree, sandbox: 'deny-default', test_network: testNetwork });
+      return await this.runIsolatedTests(run, phase, { contract, node, worktree, tmpDir: realpathSync(tmpDir), profile, env, label, testNetwork, socketDir });
+    } finally { rmSync(tmpDir, { recursive: true, force: true }); if (socketDir) rmSync(socketDir, { recursive: true, force: true }); }
   }
 
-  async runIsolatedTests(run, phase, { contract, node, worktree, tmpDir, profile, env, label }) {
-    const canary = await this.verifyTestSandbox(run, { cwd: worktree, profile, env, node, tmpDir, childNode: contract.child_processes === true });
+  async runIsolatedTests(run, phase, { contract, node, worktree, tmpDir, profile, env, label, testNetwork = 'none', socketDir = null }) {
+    const canary = await this.verifyTestSandbox(run, { cwd: worktree, profile, env, node, tmpDir, childNode: contract.child_processes === true, testNetwork, socketDir });
     this.emit(run, 'sandbox_applied', { kind: 'test-deny-default', phase, profile_sha256: canary.profile_sha256, canary: canary.observed });
     let eventBudget = 64_000;
     const result = await this.spawnGroup(run, this.testSandbox.exec, ['-p', profile, node, ...contract.args], { cwd: worktree, env, timeoutMs: this.testTimeoutMs, tailBytes: 64_000, onChunk: (stream, text) => {
@@ -771,7 +794,7 @@ export class LiveRunner {
     const vitestParts = vitestSummary?.[1].split(/\s*\|\s*/) ?? [];
     const vitestCounts = vitestParts.length && vitestParts.every(part => /^\d+\s+(?:passed|failed|skipped|todo)$/.test(part))
       ? Object.fromEntries(vitestParts.map(part => { const [, count, kind] = /^(\d+)\s+(passed|failed|skipped|todo)$/.exec(part); return [kind, Number(count)]; })) : null;
-    const report = { phase, command: label, contract: contract.command, cwd: worktree, sandbox: { kind: 'deny-default', profile_sha256: canary.profile_sha256, canary: canary.observed, env: Object.keys(env) }, runtime: runtimeStamp(run),
+    const report = { phase, command: label, contract: contract.command, cwd: worktree, test_network: testNetwork, sandbox: { kind: 'deny-default', profile_sha256: canary.profile_sha256, canary: canary.observed, env: Object.keys(env) }, runtime: runtimeStamp(run),
       exit_code: result.code, termination: result.termination, leaked_descendants: result.leaked_descendants, total: summary ? Number(summary[1]) : vitestCounts ? Number(vitestSummary[2]) : null, passed: summary ? Number(summary[2]) : vitestCounts?.passed ?? 0, failed: summary ? Number(summary[3]) : vitestCounts ? vitestCounts.failed ?? 0 : null, output: result.output.slice(-6000) };
     this.emit(run, 'tests_completed', report);
     return report;

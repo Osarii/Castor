@@ -43,6 +43,11 @@ describe("deriveWorkflowStage", () => {
 })
 
 describe("extractEvidence", () => {
+  test("F11B labels test network from the engine events", () => {
+    const base = [{ id: 1, type: "run_started", mode: "phased" }] as RunEvent[]
+    expect(extractEvidence([...base, { id: 2, type: "tests_started", test_network: "none" }], "codex").testNetwork).toBe("none")
+    expect(extractEvidence([...base, { id: 2, type: "tests_started", test_network: "unix" }, { id: 3, type: "tests_completed", test_network: "unix", exit_code: 0 }], "codex").testNetwork).toBe("unix")
+  })
   test("F8A: phased planning and phase events count every CLI invocation and name planned implementers", () => {
     const events: RunEvent[] = [
       { id: 1, type: "run_started", mode: "phased" },
@@ -98,6 +103,14 @@ describe("extractEvidence", () => {
 })
 
 describe("ChatPanel interaction and states", () => {
+  test("F11B shows the accepted test network mode", () => {
+    const { rerender } = render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
+      runEvents={[{ id: 1, type: "run_started", mode: "phased" }, { id: 2, type: "tests_started", phase: "phase-1", test_network: "unix" }] as RunEvent[]} />)
+    expect(screen.getByText("pruebas: solo sockets locales")).toBeInTheDocument()
+    rerender(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
+      runEvents={[{ id: 1, type: "run_started", mode: "phased" }, { id: 2, type: "tests_started", phase: "phase-1", test_network: "none" }] as RunEvent[]} />)
+    expect(screen.getByText("pruebas: sin red")).toBeInTheDocument()
+  })
   test("F8A: failed planning shows authentication reason, skipped steps and formatted plan event", () => {
     render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
       runEvents={[

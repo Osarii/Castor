@@ -194,3 +194,11 @@ Durante la integración y validación end-to-end de F8, se realizaron 5 intentos
   - 2 fases completadas.
   - 9 de 15 invocaciones consumidas.
   - 20 de 20 pruebas de candidato aprobadas.
+
+## 7. Red local en pruebas por fases
+
+La política del planificador acepta `test_network: "none"` (valor por defecto) o `"unix"`. Con `"unix"`, el motor crea una carpeta privada temporal y entrega su ruta en `ORCHESTOR_TEST_SOCKET_DIR`; una prueba HTTP puede escuchar allí y llamar a `http.request({ socketPath, path })`. La carpeta desaparece al terminar, incluso si la prueba falla o vence.
+
+No se permite TCP local: en macOS una regla de bind que parecía limitada a localhost también permitió escuchar en `0.0.0.0`, alcanzable desde la red local. Los canarios comprueban que TCP, DNS y sockets Unix fuera de la carpeta privada sigan bloqueados antes de ejecutar las pruebas.
+
+Las bases de datos de prueba deben usar memoria o el `TMPDIR` privado del motor. `node:sqlite` funciona en Node 22; los addons nativos que dependen de scripts de instalación no funcionan porque F10 instala con `--ignore-scripts`.

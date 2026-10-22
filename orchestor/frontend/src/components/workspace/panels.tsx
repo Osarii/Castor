@@ -329,6 +329,7 @@ export interface WorkflowEvidence {
   invocations: number
   testExitCode: number | null
   testSummary: string | null
+  testNetwork: "none" | "unix" | null
   auditVerdict: "PASS" | "FAIL" | null
   findingsCount: number
   changedFiles: string[]
@@ -345,6 +346,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
   let invocations = 0
   let testExitCode: number | null = null
   let testSummary: string | null = null
+  let testNetwork: "none" | "unix" | null = null
   let auditVerdict: "PASS" | "FAIL" | null = null
   let findingsCount = 0
   let changedFiles: string[] = []
@@ -372,6 +374,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
     if (e.type === "provider_started" && e.phase === "correction") {
       repairCount++
     }
+    if ((e.type === "tests_started" || e.type === "tests_completed") && (e.test_network === "none" || e.test_network === "unix")) testNetwork = e.test_network
     if (e.type === "tests_completed") {
       if (typeof e.exit_code === "number") testExitCode = e.exit_code
       if (typeof e.passed === "number" && typeof e.total === "number") {
@@ -416,6 +419,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
     invocations,
     testExitCode,
     testSummary,
+    testNetwork,
     auditVerdict,
     findingsCount,
     changedFiles,
@@ -550,6 +554,7 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
               <span className={cn("mt-0.5 block font-semibold", evidence.testExitCode === 0 ? "text-ok" : evidence.testExitCode !== null ? "text-alert" : "text-ink")}>
                 {evidence.testSummary ?? (endedWithoutTests ? "no se ejecutó" : "Pendiente")}
               </span>
+              {evidence.testNetwork && <span className="mt-0.5 block text-xs">pruebas: {evidence.testNetwork === "unix" ? "solo sockets locales" : "sin red"}</span>}
             </div>
             <div className="bg-paper px-3.5 py-2.5">
               <span className="castor-eyebrow block text-[0.62rem]">Auditoría</span>

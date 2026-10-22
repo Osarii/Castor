@@ -56,7 +56,7 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
    ```
 3. **Misiones autónomas supervisadas:** Se configura el archivo de política del planificador (`planner-policy.example.json`) en la variable `ORCHESTOR_PLANNER_POLICY`.
 
-> **Nota sobre `package_roots`:** F10 (dependencias) ya está disponible; F11 (red local en las pruebas, necesaria para tests/app.test.js) está en desarrollo; las pruebas de tests/productos.test.js ya funcionan dentro del sandbox de pruebas del motor porque no usan red.
+> **Nota:** F10 instala dependencias desde los lockfiles. Con `test_network: "unix"`, las pruebas HTTP del backend usan `ORCHESTOR_TEST_SOCKET_DIR` y `http.request({ socketPath })`: no abren puertos TCP. Las pruebas de productos usan `node:sqlite` sin red.
 
 ## Comandos disponibles
 
