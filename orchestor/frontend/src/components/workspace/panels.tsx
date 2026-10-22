@@ -330,12 +330,17 @@ export interface WorkflowEvidence {
   testExitCode: number | null
   testSummary: string | null
   testNetwork: "none" | "unix" | null
-  auditVerdict: "PASS" | "FAIL" | null
+  auditVerdict: "PASS" | "FAIL" | "REPAIR" | "BLOCK" | null
   findingsCount: number
+  blockingCount: number
+  advisoryCount: number
+  hasSeverity?: boolean
   changedFiles: string[]
   scopeViolations: string[]
   repairCount: number
   finalOutcome: string | null
+  model?: string | null
+  effort?: string | null
 }
 
 export function extractEvidence(events: RunEvent[], currentProvider: ProviderName): WorkflowEvidence {
@@ -347,13 +352,18 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
   let testExitCode: number | null = null
   let testSummary: string | null = null
   let testNetwork: "none" | "unix" | null = null
-  let auditVerdict: "PASS" | "FAIL" | null = null
+  let auditVerdict: "PASS" | "FAIL" | "REPAIR" | "BLOCK" | null = null
   let findingsCount = 0
+  let blockingCount = 0
+  let advisoryCount = 0
+  let hasSeverity = false
   let changedFiles: string[] = []
   let scopeViolations: string[] = []
   let repairCount = 0
   let finalOutcome: string | null = null
   let startedInvocations = 0
+  let model: string | null = null
+  let effort: string | null = null
 
   for (const e of events) {
     if (!phased && e.type === "run_started" && typeof e.provider === "string") {
@@ -366,12 +376,14 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
     if (e.type === "provider_started") {
       startedInvocations++
       invocations = Math.max(invocations, startedInvocations, typeof e.invocation === "number" ? e.invocation : 0)
+      if (typeof e.model === "string") model = e.model
+      if (typeof e.effort === "string") effort = e.effort
     }
     if (e.type === "phased_plan_proposed") {
       const agents = [...new Set(((e as any).phases ?? []).flatMap((phase: any) => phase.assignments?.map((assignment: any) => assignment.agent) ?? []))]
       if (agents.length) implementer = agents.join(", ")
     }
-    if (e.type === "provider_started" && e.phase === "correction") {
+    if (e.type === "provider_started" && (e.phase === "correction" || (typeof e.phase === "string" && e.phase.startsWith("repair-")))) {
       repairCount++
     }
     if ((e.type === "tests_started" || e.type === "tests_completed") && (e.test_network === "none" || e.test_network === "unix")) testNetwork = e.test_network
@@ -384,8 +396,20 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
       }
     }
     if (e.type === "audit_completed") {
-      if (e.verdict === "PASS" || e.verdict === "FAIL") auditVerdict = e.verdict
-      if (Array.isArray(e.findings)) findingsCount = e.findings.length
+      if (e.verdict === "PASS" || e.verdict === "FAIL" || e.verdict === "REPAIR" || e.verdict === "BLOCK") {
+        auditVerdict = e.verdict
+      }
+      if (Array.isArray(e.findings)) {
+        findingsCount = e.findings.length
+        blockingCount = e.findings.filter((f: any) => f && f.severity === "blocking").length
+        advisoryCount = e.findings.filter((f: any) => f && f.severity === "advisory").length
+        hasSeverity = e.findings.some((f: any) => f && typeof f.severity === "string")
+      } else {
+        findingsCount = 0
+        blockingCount = 0
+        advisoryCount = 0
+        hasSeverity = false
+      }
       if (Array.isArray(e.scope_violations)) scopeViolations = e.scope_violations as string[]
     }
     if (e.type === "run_finished") {
@@ -400,7 +424,13 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
         if (Array.isArray(res.changed_files)) changedFiles = res.changed_files as string[]
         if (Array.isArray(res.scope_violations)) scopeViolations = res.scope_violations as string[]
         if (Array.isArray(res.corrections)) repairCount = Math.max(repairCount, res.corrections.length)
-        if (typeof res.audit_passed === "boolean") auditVerdict = res.audit_passed ? "PASS" : "FAIL"
+        if (typeof res.audit_passed === "boolean" && auditVerdict === null) auditVerdict = res.audit_passed ? "PASS" : "FAIL"
+        if (auditVerdict === null && typeof (res as any)?.audit?.verdict === "string") {
+          const v = (res as any).audit.verdict
+          if (v === "PASS" || v === "FAIL" || v === "REPAIR" || v === "BLOCK") auditVerdict = v
+        }
+        if (typeof res.model === "string") model = res.model
+        if (typeof res.effort === "string") effort = res.effort
         const tests = res.tests as { final?: { exit_code?: number; passed?: number; total?: number } } | undefined
         if (tests?.final) {
           if (typeof tests.final.exit_code === "number") testExitCode = tests.final.exit_code
@@ -422,10 +452,15 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
     testNetwork,
     auditVerdict,
     findingsCount,
+    blockingCount,
+    advisoryCount,
+    hasSeverity,
     changedFiles,
     scopeViolations,
     repairCount,
     finalOutcome,
+    model,
+    effort,
   }
 }
 
@@ -462,8 +497,43 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
   }
 
   const evidence = extractEvidence(runEvents, provider)
-  const endedWithoutTests = (evidence.finalOutcome === "FAILED" || evidence.finalOutcome === "CANCELLED") && !runEvents.some(e => e.type === "tests_started" || e.type === "tests_completed")
-  const endedWithoutAudit = (evidence.finalOutcome === "FAILED" || evidence.finalOutcome === "CANCELLED") && !runEvents.some(e => e.type === "audit_completed" || (e.type === "provider_started" && ((e as any).role === "auditor" || e.phase === "audit")))
+  const endedWithoutTests = (evidence.finalOutcome === "FAILED" || evidence.finalOutcome === "CANCELLED" || evidence.finalOutcome === "BLOCKED") && !runEvents.some(e => e.type === "tests_started" || e.type === "tests_completed")
+  const endedWithoutAudit = (evidence.finalOutcome === "FAILED" || evidence.finalOutcome === "CANCELLED" || evidence.finalOutcome === "BLOCKED") && !runEvents.some(e => e.type === "audit_completed" || (e.type === "provider_started" && ((e as any).role === "auditor" || e.phase === "audit")))
+
+  let auditStatusText = "Pendiente"
+  let auditColorClass = "text-ink"
+
+  if (evidence.auditVerdict === "PASS") {
+    auditStatusText = "Aprobada"
+    auditColorClass = "text-ok"
+  } else if (evidence.auditVerdict === "FAIL") {
+    auditStatusText = "No aprobada"
+    auditColorClass = "text-alert"
+  } else if (evidence.auditVerdict === "BLOCK") {
+    auditStatusText = "Bloqueada"
+    auditColorClass = "text-alert"
+  } else if (evidence.auditVerdict === "REPAIR") {
+    const isTerminalFailure = evidence.finalOutcome === "FAILED" || evidence.finalOutcome === "CANCELLED" || evidence.finalOutcome === "BLOCKED"
+    if (isTerminalFailure) {
+      auditStatusText = "No aprobada (reparaciones agotadas)"
+      auditColorClass = "text-alert"
+    } else {
+      auditStatusText = "Reparación pedida"
+      auditColorClass = "text-ink"
+    }
+  } else {
+    auditStatusText = endedWithoutAudit ? "no se ejecutó" : "Pendiente"
+    auditColorClass = "text-ink"
+  }
+
+  let findingsSuffix = ""
+  if (evidence.findingsCount > 0) {
+    if (evidence.hasSeverity || evidence.blockingCount > 0 || evidence.advisoryCount > 0) {
+      findingsSuffix = ` (${evidence.blockingCount} bloqueantes, ${evidence.advisoryCount} de estilo)`
+    } else {
+      findingsSuffix = ` (${evidence.findingsCount} hallazgos)`
+    }
+  }
   const isPhased = mode === "phased" || runEvents.some(e => (e.type === "plan_created" && (Boolean((e as any).phased_plan_sha256) || Boolean((e as any).plan?.phases) || Array.isArray((e as any).phases))) || e.type.startsWith("phase_") || e.type.startsWith("phased_"))
   const phasedTimeline = isPhased ? phaseTimeline(runEvents) : null
   const rejectionReason = isPhased ? phasedPlanRejection(runEvents) : null
@@ -558,8 +628,8 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
             </div>
             <div className="bg-paper px-3.5 py-2.5">
               <span className="castor-eyebrow block text-[0.62rem]">Auditoría</span>
-              <span className={cn("mt-0.5 block font-semibold", evidence.auditVerdict === "PASS" ? "text-ok" : evidence.auditVerdict === "FAIL" ? "text-alert" : "text-ink")}>
-                {evidence.auditVerdict ?? (endedWithoutAudit ? "no se ejecutó" : "Pendiente")}{evidence.findingsCount > 0 ? ` (${evidence.findingsCount} hallazgos)` : ""}
+              <span className={cn("mt-0.5 block font-semibold", auditColorClass)}>
+                {`${auditStatusText}${findingsSuffix}`}
               </span>
             </div>
           </div>

@@ -337,4 +337,230 @@ describe("ChatPanel interaction and states", () => {
     expect(screen.getByText(/dependencias instaladas \(12 paquetes, lockfile aaaaaaaa\)/)).toBeInTheDocument()
     expect(screen.getByText(/falló la instalación de dependencias/)).toBeInTheDocument()
   })
+  test("G5: FS1 reproducido - audit_completed REPAIR -> repair-1 -> audit_completed REPAIR -> run_finished FAILED", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", mode: "phased", provider: "claude" },
+      { id: 2, type: "audit_completed", verdict: "REPAIR", findings: [{ file: "src/main.ts", severity: "blocking" }] },
+      { id: 3, type: "provider_started", phase: "repair-1", provider: "codex" },
+      { id: 4, type: "audit_completed", verdict: "REPAIR", findings: [{ file: "src/main.ts", severity: "blocking" }] },
+      { id: 5, type: "run_finished", status: "FAILED", result: { mode: "phased" } },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.auditVerdict).toBe("REPAIR")
+    expect(evidence.repairCount).toBe(1)
+    expect(evidence.blockingCount).toBe(1)
+    expect(evidence.advisoryCount).toBe(0)
+
+    const { container } = render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={events}
+        mode="phased"
+      />
+    )
+    expect(screen.getByText(/No aprobada \(reparaciones agotadas\)/)).toBeInTheDocument()
+    const correctionRow = screen.getByText("Iteraciones de corrección:").closest("div")
+    expect(correctionRow).toHaveTextContent("Iteraciones de corrección: 1")
+    expect(container.textContent).not.toContain("Pendiente")
+  })
+
+  test("G5: PASS con advisory muestra Aprobada (0 bloqueantes, 2 de estilo)", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      {
+        id: 2,
+        type: "audit_completed",
+        verdict: "PASS",
+        findings: [{ severity: "advisory" }, { severity: "advisory" }],
+      },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.auditVerdict).toBe("PASS")
+    expect(evidence.blockingCount).toBe(0)
+    expect(evidence.advisoryCount).toBe(2)
+
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={events}
+      />
+    )
+    const badge = screen.getByText("Aprobada (0 bloqueantes, 2 de estilo)")
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveClass("text-ok")
+  })
+
+  test("G5: BLOCK muestra Bloqueada con estilo text-alert", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "audit_completed", verdict: "BLOCK", findings: [] },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.auditVerdict).toBe("BLOCK")
+
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={events}
+      />
+    )
+    const badge = screen.getByText("Bloqueada")
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveClass("text-alert")
+  })
+
+  test("G5: REPAIR en curso (sin run_finished) muestra Reparación pedida", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "audit_completed", verdict: "REPAIR", findings: [] },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.auditVerdict).toBe("REPAIR")
+
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={true}
+        error={null}
+        runEvents={events}
+      />
+    )
+    const badge = screen.getByText("Reparación pedida")
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveClass("text-ink")
+  })
+
+  test("G5: Formato antiguo (findings sin severity) sigue mostrando (N hallazgos)", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      {
+        id: 2,
+        type: "audit_completed",
+        verdict: "FAIL",
+        findings: [{ file: "src/a.js" }, { file: "src/b.js" }],
+      },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.findingsCount).toBe(2)
+    expect(evidence.blockingCount).toBe(0)
+    expect(evidence.advisoryCount).toBe(0)
+
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={events}
+      />
+    )
+    const badge = screen.getByText("No aprobada (2 hallazgos)")
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveClass("text-alert")
+  })
+
+  test("G5: Modo single con audit_passed: true/false muestra Aprobada / No aprobada", () => {
+    const passEvents: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "run_finished", status: "VERIFIED", result: { audit_passed: true } },
+    ]
+    const { unmount } = render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={passEvents}
+      />
+    )
+    const passBadge = screen.getByText("Aprobada")
+    expect(passBadge).toBeInTheDocument()
+    expect(passBadge).toHaveClass("text-ok")
+    unmount()
+
+    const failEvents: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "run_finished", status: "FAILED", result: { audit_passed: false } },
+    ]
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={failEvents}
+      />
+    )
+    const failBadge = screen.getByText("No aprobada")
+    expect(failBadge).toBeInTheDocument()
+    expect(failBadge).toHaveClass("text-alert")
+  })
+
+  test("G5: extractEvidence guarda model y effort de provider_started", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", provider: "codex" },
+      { id: 2, type: "provider_started", provider: "codex", phase: "implementation", model: "claude-3-7-sonnet", effort: "high" },
+    ]
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.model).toBe("claude-3-7-sonnet")
+    expect(evidence.effort).toBe("high")
+  })
+  test("G5 corrección: el último audit_completed gana en veredicto y contadores de severidad tras reparación", () => {
+    const events: RunEvent[] = [
+      { id: 1, type: "run_started", mode: "phased", provider: "claude" },
+      {
+        id: 2,
+        type: "audit_completed",
+        verdict: "REPAIR",
+        findings: [{ severity: "blocking" }, { severity: "blocking" }],
+      },
+      { id: 3, type: "provider_started", phase: "repair-1", provider: "codex" },
+      {
+        id: 4,
+        type: "audit_completed",
+        verdict: "PASS",
+        findings: [{ severity: "advisory" }],
+      },
+      { id: 5, type: "run_finished", status: "VERIFIED", result: { mode: "phased" } },
+    ]
+
+    const evidence = extractEvidence(events, "codex")
+    expect(evidence.auditVerdict).toBe("PASS")
+    expect(evidence.blockingCount).toBe(0)
+    expect(evidence.advisoryCount).toBe(1)
+    expect(evidence.repairCount).toBe(1)
+
+    render(
+      <ChatPanel
+        messages={[]}
+        objectives={[]}
+        onSend={vi.fn()}
+        sending={false}
+        error={null}
+        runEvents={events}
+        mode="phased"
+      />
+    )
+
+    const badge = screen.getByText("Aprobada (0 bloqueantes, 1 de estilo)")
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveClass("text-ok")
+  })
 })
