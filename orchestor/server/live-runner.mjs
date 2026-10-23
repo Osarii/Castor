@@ -71,6 +71,37 @@ export function diagnosticText(text, limit = 20_000) {
 }
 const sanitized = text => diagnosticText(text, Infinity).persisted;
 const codexDiagnosticTail = output => sanitized(String(output).split(/\r?\n/).filter(line => !/^\s*[{[]/.test(line)).join('\n').slice(-1500));
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const retryDelayMs = NODE_TEST_RUN ? 1 : 20_000;
+const finalMessage = (provider, stdout, outcome) => {
+  if (provider === 'antigravity') return typeof outcome?.response === 'string' ? sanitized(outcome.response).slice(0, 1500) : null;
+  let message = null;
+  for (const line of String(stdout).trim().split('\n')) {
+    let parsed; try { parsed = JSON.parse(line); } catch { continue; }
+    for (const value of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (provider === 'codex' && value?.type === 'item.completed' && value.item?.type === 'agent_message' && typeof value.item.text === 'string') message = value.item.text;
+      if (provider === 'claude' && value?.type === 'result' && typeof value.result === 'string') message = value.result;
+    }
+  }
+  return message === null ? null : sanitized(message).slice(0, 1500);
+};
+export function transientProviderError(provider, stdout, stream = null) {
+  const errors = [];
+  if (provider === 'antigravity' && typeof stream?.result?.error === 'string') errors.push(stream.result.error);
+  for (const line of String(stdout ?? '').split('\n')) {
+    let value; try { value = JSON.parse(line); } catch { continue; }
+    if (provider === 'claude' && value?.type === 'result' && value.is_error === true) errors.push(`${value.api_error_status ?? ''} ${value.result ?? ''}`);
+    if (provider === 'codex' && (value?.type === 'error' || value?.type === 'turn.failed')) errors.push(String(value.message ?? value.error?.message ?? value.error ?? ''));
+  }
+  for (const message of errors) {
+    if (/\b(?:401|403|unauthorized|forbidden|authentication|token revoked)\b/i.test(message)) continue;
+    if (/\b(?:503|UNAVAILABLE)\b/i.test(message)) return 'PROVIDER_UNAVAILABLE';
+    if (/\b(?:429|RESOURCE_EXHAUSTED|rate limit)\b/i.test(message)) return 'PROVIDER_RATE_LIMIT';
+    if (/\b(?:529|overloaded)\b/i.test(message)) return 'PROVIDER_OVERLOADED';
+    if (/\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|connection reset|connection refused)\b/i.test(message)) return 'PROVIDER_CONNECTION_ERROR';
+  }
+  return null;
+}
 /** Resolves a CLI on PATH to its canonical file and digest, so every receipt names the exact executable. */
 export function resolveExecutable(name, pathValue = process.env.PATH ?? '') {
   for (const dir of pathValue.split(delimiter)) {
@@ -613,6 +644,16 @@ export class LiveRunner {
   }
 
   async command(run, provider, args, phase) {
+    try { return await this.commandOnce(run, provider, args, phase); }
+    catch (error) {
+      if (!error.transient_reason || terminal.has(run.status) || run.stopRequested || run.invocations >= run.budget) throw error;
+      this.emit(run, 'provider_retry', { provider, role: phase === 'audit' ? 'auditor' : 'implementer', agent: provider, phase, reason: error.transient_reason, attempt: 2 });
+      await pause(retryDelayMs);
+      return this.commandOnce(run, provider, args, phase);
+    }
+  }
+
+  async commandOnce(run, provider, args, phase) {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (run.mode === 'single' && run.invocations >= run.budget) throw new Error('SINGLE_BUDGET_EXHAUSTED');
     args = this.providerArgs(provider, args, phase);
@@ -645,13 +686,15 @@ export class LiveRunner {
     Object.assign(receipt, { exit_code: result.code, signal: result.signal, finished_at: new Date().toISOString(), outcome: result.reason ?? (result.error ? 'SPAWN_ERROR' : 'EXITED'), termination: result.termination, leaked_descendants: result.leaked_descendants });
     receipt.usage = normalizeUsage(provider, result.stdout);
     if (provider === 'codex') receipt.activity = codexActivity(result.stdout);
+    receipt.final_message = finalMessage(provider, result.stdout);
     this.emit(run, 'provider_state', { provider, role: phase === 'audit' ? 'auditor' : 'implementer', agent: provider, phase, state: result.code === 0 ? 'COMPLETED' : 'ERROR', final: true, usage: receipt.usage, exit_code: result.code });
     if (result.error) throw result.error;
     if (terminal.has(run.status)) throw new Error(run.status);
     if (result.termination === 'UNCONFIRMED') throw new Error('PROCESS_TERMINATION_UNCONFIRMED');
     if (result.reason === 'OUTPUT_LIMIT') throw new Error('PROVIDER_OUTPUT_LIMIT');
     if (result.reason === 'TIMEOUT') throw new Error(`${provider} ${phase} timed out`);
-    if (result.code !== 0) throw new Error(`${provider} ${phase} exited ${result.code ?? result.signal}`);
+    if (result.code !== 0) throw Object.assign(new Error(`${provider} ${phase} exited ${result.code ?? result.signal}`),
+      { transient_reason: !result.reason && result.termination === 'CONFIRMED' ? transientProviderError(provider, result.stdout) : null });
     this.emit(run, 'provider_completed', { provider, phase });
     return result.stdout;
   }
@@ -731,13 +774,25 @@ export class LiveRunner {
         if (head.code !== 0 || head.reason || head.error || head.termination !== 'CONFIRMED' || !/^HEAD [1-5]\d\d$/.test(head.stdout.trim())) {
           throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'PROVIDER_NETWORK_DENIED', probe: 'HEAD', output_tail: sanitized(head.output?.slice(-600) ?? head.stderr?.slice(-600) ?? '') });
         }
-        const doctor = await this.spawnGroup(run, sandbox, ['-p', profile, binary, 'doctor', '--json'], { cwd: worktreePath, env: networkEnv, timeoutMs: 30_000, maxBytes: 128_000 });
-        let checks; try { checks = JSON.parse(doctor.stdout).checks; } catch {}
-        const reachability = checks?.['network.provider_reachability'];
-        const websocket = checks?.['network.websocket_reachability'];
-        const wsError = websocket?.details?.['handshake transport error'] ?? '';
-        if (doctor.reason || doctor.error || doctor.termination !== 'CONFIRMED' || reachability?.status !== 'ok' || (websocket?.status !== 'ok' && !/^http (401|403)\b/.test(wsError))) {
-          throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'PROVIDER_NETWORK_DENIED', probe: 'CODEX_DOCTOR', provider_reachability: reachability?.status ?? null, websocket: websocket?.status ?? null, output_tail: sanitized(doctor.output?.slice(-600) ?? '') });
+        const attempts = [];
+        const doctorDeadline = Date.now() + (run.providerTimeoutMs ?? this.providerTimeoutMs);
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          if (attempt > 1 && doctorDeadline - Date.now() < 30_000) throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'PROVIDER_NETWORK_DENIED', probe: 'CODEX_DOCTOR', attempts, timeout: 'insufficient time for another doctor attempt' });
+          const doctor = await this.spawnGroup(run, sandbox, ['-p', profile, binary, 'doctor', '--json'], { cwd: worktreePath, env: networkEnv, timeoutMs: 30_000, maxBytes: 128_000 });
+          let parsed; try { parsed = JSON.parse(doctor.stdout); } catch {}
+          const reachability = parsed?.checks?.['network.provider_reachability'];
+          const websocket = parsed?.checks?.['network.websocket_reachability'];
+          const wsError = websocket?.details?.['handshake transport error'] ?? '';
+          const wsOk = websocket?.status === 'ok' || /^http (401|403)\b/.test(wsError);
+          const report = { attempt, provider_reachability: reachability ? JSON.parse(sanitized(JSON.stringify(reachability))) : null,
+            websocket_reachability: websocket ? JSON.parse(sanitized(JSON.stringify(websocket))) : null };
+          attempts.push(report);
+          this.emit(run, 'codex_doctor_probe', report);
+          if (doctor.code === 0 && !doctor.reason && !doctor.error && doctor.termination === 'CONFIRMED' && !parsed?.reason && !parsed?.error && reachability?.status === 'ok' && wsOk) break;
+          const warning = doctor.code === 0 && !doctor.reason && !doctor.error && doctor.termination === 'CONFIRMED' && !parsed?.reason && !parsed?.error &&
+            ['ok', 'warning'].includes(reachability?.status) && ['ok', 'warning'].includes(websocket?.status) && (reachability.status === 'warning' || websocket.status === 'warning');
+          if (!warning || attempt === 3 || run.stopRequested) throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'PROVIDER_NETWORK_DENIED', probe: 'CODEX_DOCTOR', attempts, output_tail: sanitized(doctor.output?.slice(-600) ?? '') });
+          await pause(NODE_TEST_RUN ? 1 : attempt === 1 ? 2_000 : 5_000);
         }
       }
       verified = true; return { profile, canary, tmpDir: tmpPath, home };
@@ -889,7 +944,18 @@ export class LiveRunner {
    * prompt hash, cwd, exit code, termination and (for Antigravity) the translated stream outcome.
    * Enforces the mission invocation budget before anything is started.
    */
-  async invoke(run, { provider, role, agent = provider, phase, command, args, promptIndex, cwd, env, executable, stream = null, sandboxProfile = null, containment = null }) {
+  async invoke(run, options) {
+    try { return await this.invokeOnce(run, options); }
+    catch (error) {
+      if (!error.transient_reason || terminal.has(run.status) || run.stopRequested || run.invocations >= run.budget ||
+          (run.phaseInvocationCeiling !== undefined && run.invocations >= run.phaseInvocationCeiling)) throw error;
+      this.emit(run, 'provider_retry', { provider: options.provider, role: options.role, agent: options.agent ?? options.provider, phase: options.phase, reason: error.transient_reason, attempt: 2 });
+      await pause(retryDelayMs);
+      return this.invokeOnce(run, { ...options, stream: options.stream ? new AgyStream() : null });
+    }
+  }
+
+  async invokeOnce(run, { provider, role, agent = provider, phase, command, args, promptIndex, cwd, env, executable, stream = null, sandboxProfile = null, containment = null }) {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (run.budget !== null && run.invocations >= run.budget) throw new Error('MISSION_BUDGET_EXHAUSTED');
     if (run.phaseInvocationCeiling !== undefined && run.invocations >= run.phaseInvocationCeiling) throw new Error('PHASE_BUDGET_EXHAUSTED');
@@ -919,12 +985,18 @@ export class LiveRunner {
       receipt.usage = summary.usage;
       outcome = { ...summary, response }; receipt.agent_outcome = { ...summary, response_sha256: sha256(response) };
     }
+    receipt.final_message = finalMessage(provider, result.stdout, outcome);
     this.emit(run, 'provider_state', { provider, role, agent, phase, state: outcome?.state ?? (result.code === 0 ? 'COMPLETED' : 'ERROR'), final: true, ...(outcome ? { conversation_id: outcome.conversation_id } : {}), usage: receipt.usage, exit_code: result.code });
     const cliError = provider === 'claude' && result.code !== 0 ? claudeCliError(result.stdout) : null;
     const failure = result.error ? `SPAWN_ERROR:${result.error.code ?? result.error.message}` : terminal.has(run.status) ? run.status : result.termination === 'UNCONFIRMED' ? 'PROCESS_TERMINATION_UNCONFIRMED'
       : result.reason === 'OUTPUT_LIMIT' ? 'PROVIDER_OUTPUT_LIMIT' : result.reason === 'TIMEOUT' ? `${provider} ${phase} timed out`
-      : outcome && outcome.state !== 'COMPLETED' ? `${provider} ${phase} ${outcome.state}` : cliError ? `${cliError.code}: ${cliError.message}` : result.code !== 0 ? `${provider} ${phase} exited ${result.code ?? result.signal}` : null;
-    if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, ...(cliError ? { code: cliError.code } : {}), error: failure, exit_code: result.code, output_tail: provider === 'codex' ? codexDiagnosticTail(result.output).slice(-600) : sanitized(result.output.slice(-600)) }); throw new Error(failure); }
+      : outcome && outcome.state !== 'COMPLETED' ? `${provider} ${phase} ${outcome.state}${stream?.result?.error ? `: ${sanitized(String(stream.result.error)).slice(0, 300)}` : ''}` : cliError ? `${cliError.code}: ${cliError.message}` : result.code !== 0 ? `${provider} ${phase} exited ${result.code ?? result.signal}` : null;
+    if (failure) {
+      const transientReason = !result.reason && !result.error && result.termination === 'CONFIRMED' ? transientProviderError(provider, result.stdout, stream) : null;
+      receipt.failure = failure;
+      this.emit(run, 'provider_failed', { provider, role, agent, phase, ...(cliError ? { code: cliError.code } : {}), error: failure, exit_code: result.code, output_tail: provider === 'codex' ? codexDiagnosticTail(result.output).slice(-600) : sanitized(result.output.slice(-600)) });
+      throw Object.assign(new Error(failure), { transient_reason: transientReason });
+    }
     this.emit(run, 'provider_completed', { provider, role, agent, phase, exit_code: result.code });
     return { stdout: result.stdout, outcome };
   }
@@ -1138,7 +1210,7 @@ export class LiveRunner {
           run.baseSha = baseSha;
           run.phaseInvocationCeiling = started + phase.limits.max_provider_invocations;
           outcome = await this.executePhase(run, { assignments: phase.assignments, baseSha, objective: plan.objective, testContract: run.testContract, maxRepairs: phase.limits.max_repairs, maxInvocations: phase.limits.max_provider_invocations, context });
-          candidateSha = outcome.candidate.candidate_sha;
+          candidateSha = outcome.candidate?.candidate_sha ?? baseSha;
           status = outcome.mission_status;
           reason = outcome.mission_reason;
         } catch (error) {
@@ -1162,7 +1234,7 @@ export class LiveRunner {
       const notes = outcome?.plan?.integration_notes?.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 200);
       const result = validatePhaseResult({
         phase_id: phase.id, status, candidate_sha: candidateSha, plan_sha256: planSha,
-        changed_files: outcome?.candidate.files.map(({ path, sha256: hash }) => ({ path, sha256: hash })) ?? [],
+        changed_files: outcome?.candidate?.files.map(({ path, sha256: hash }) => ({ path, sha256: hash })) ?? [],
         interfaces: [], decisions: notes ? [{ text: notes, source: 'supervisor' }] : [],
         open_findings: (outcome?.audit?.findings ?? []).slice(0, 20).map(({ file, problem }) => ({ file, problem })),
         objectives,
@@ -1232,6 +1304,18 @@ export class LiveRunner {
     let candidate = null, tests = null, audit = null, immutable = false;
     let previousBlockingFindings = [];
     for (let cycle = 0; ; cycle++) {
+      const incomplete = plan.assignments.flatMap(assignment => {
+        const scope = slots[assignment.agent].scope;
+        const changed = scope.changes.filter(change => change.in_scope && ['added', 'modified'].includes(change.change));
+        const missing = assignment.write_scope.filter(file => !files.includes(file) && !existsSync(join(slots[assignment.agent].worktree.path, file)));
+        return [...(changed.length ? [] : [{ file: assignment.write_scope[0], problem: `${assignment.agent} changed no in-scope files`, fix: 'Write the required in-scope files before finishing.', severity: 'blocking', engine_reason: 'IMPLEMENTER_INCOMPLETE' }]),
+          ...missing.map(file => ({ file, problem: `Required new file ${file} was not created`, fix: `Create ${file}.`, severity: 'blocking', engine_reason: 'IMPLEMENTER_INCOMPLETE' }))];
+      });
+      candidate = null; tests = null;
+      if (incomplete.length) {
+        audit = { verdict: 'REPAIR', findings: incomplete, engine_reason: 'IMPLEMENTER_INCOMPLETE' };
+        immutable = false;
+      } else {
       candidate = this.buildCandidate(run, slots, plan, cycle);
       if (run.dependencyLocks?.length) {
         const installed = await this.installDependencies(run, candidate);
@@ -1257,24 +1341,27 @@ export class LiveRunner {
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
         if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.', severity: 'blocking' }))], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
+      }
       previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');
       if (run.mode === 'phased') (run.phasedAudits ??= []).push({ verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null });
-      this.emit(run, 'audit_completed', { provider: candidate.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
-      summary.cycles.push({ cycle, candidate_sha: candidate.candidate_sha, manifest_sha256: candidate.manifest_sha256, diff_sha256: candidate.diff_sha256, tests: { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed }, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
+      this.emit(run, 'audit_completed', { provider: candidate?.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate?.candidate_sha ?? null, immutable, scope_violations: candidate?.scope_violations ?? [] });
+      summary.cycles.push({ cycle, candidate_sha: candidate?.candidate_sha ?? null, manifest_sha256: candidate?.manifest_sha256 ?? null, diff_sha256: candidate?.diff_sha256 ?? null, tests: tests ? { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed } : null, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= maxRepairs) break;
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
       if (unroutable.length) { audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; summary.cycles.at(-1).audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; break; }
+      const remaining = Math.min(run.budget, run.phaseInvocationCeiling ?? Infinity) - run.invocations;
+      if (audit.engine_reason === 'IMPLEMENTER_INCOMPLETE' && remaining < Object.keys(routes).length + 1) break; // Reserve an audit for incomplete work.
       this.emit(run, 'repair_requested', { cycle: cycle + 1, routes: Object.fromEntries(Object.entries(routes).map(([agent, list]) => [agent, list.length])) });
       for (const assignment of plan.assignments) if (routes[assignment.agent]) {
-        const previousDiff = candidate.git.run(['diff', baseSha, candidate.candidate_sha, '--', ...assignment.write_scope]);
+        const previousDiff = candidate?.git.run(['diff', baseSha, candidate.candidate_sha, '--', ...assignment.write_scope]) ?? '';
         await implement(assignment.agent, repairPrompt({ objective, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: testContract.command, previousDiff }) + contextBlock, `repair-${cycle + 1}`);
       }
     }
-    const decision = missionVerdict({ tests, candidate, audit, immutable });
-    const { git: _git, diff, ...candidateRecord } = candidate;
+    const decision = candidate ? missionVerdict({ tests, candidate, audit, immutable }) : { status: 'BLOCKED', reason: 'IMPLEMENTER_INCOMPLETE' };
+    const { git: _git, diff, ...candidateRecord } = candidate ?? {};
     return { verified: decision.status === 'VERIFIED', mission_status: decision.status, mission_reason: decision.reason, mode: run.mode, supervisor: orchestrator, implementers: run.mode === 'gravity-codex' ? ['codex'] : implementers, auditor: orchestrator,
-      plan: summary.plan, candidate: { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) }, audit, tests: { final: tests }, cycles: summary.cycles,
-      changed_files: candidate.files.map(file => file.path), scope_violations: candidate.scope_violations, repository_root: run.sourceRoot, worktrees: Object.fromEntries(Object.entries(slots).map(([agent, slot]) => [agent, slot.worktree.path])),
+      plan: summary.plan, candidate: candidate ? { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) } : null, audit, tests: { final: tests }, cycles: summary.cycles,
+      changed_files: candidate?.files.map(file => file.path) ?? [], scope_violations: candidate?.scope_violations ?? [], repository_root: run.sourceRoot, worktrees: Object.fromEntries(Object.entries(slots).map(([agent, slot]) => [agent, slot.worktree.path])),
       dependency_installations: summary.dependency_installations ?? [], dependency_requests: plan.dependency_requests ?? [],
       provider_invocations: run.invocations, invocation_budget: run.budget };
   }

@@ -183,8 +183,14 @@ test('implementer and repair prompts bound exploration and previous diff', () =>
     testReport: { exit_code: 1 }, acceptance: DEFAULT_TEST_CONTRACT.command, previousDiff: diff });
   assert.match(repair, /src\/sum\.js.*line 7/); assert.match(repair, /Fix function sum/);
   assert.match(repair, /DIFF_START/); assert.doesNotMatch(repair, /DIFF_END/);
-  assert.equal(repair.split('Your previous cycle diff (at most 12000 characters):\n')[1].split('\nDo not explore')[0].length, 12_000);
+  assert.equal(repair.split('Your previous cycle diff (at most 12000 characters):\n')[1].split('\nBefore editing')[0].length, 12_000);
   assert.match(repair, /Fix only those findings; do not rewrite the rest/);
+  for (const prompt of [implement, repair]) {
+    assert.match(prompt, /Before editing, read existing files in your write_scope/);
+    assert.match(prompt, /bounded reads of named files are allowed/);
+    assert.match(prompt, /Do not finish without writing your changes/);
+    assert.match(prompt, /Do not run tests/);
+  }
 });
 
 test('motor lists only existing scoped and instruction-named base files with line counts', () => {
@@ -233,14 +239,14 @@ writeFileSync(join(bin, 'codex'), `${node}${common}if(args.length===1&&args[0]==
 fs.appendFileSync(providerLog, JSON.stringify({ tool: 'codex', phase, prompt, codex_home: process.env.CODEX_HOME ?? null, operator_code: process.env.ORCHESTOR_OPERATOR_CODE ?? null, secret_canary: process.env.ORCH_TEST_SECRET ?? null, inner_sandbox: args[args.indexOf('--sandbox')+1] ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
 write(dir, sc.codex?.[phase]?.files); const probes={}; if(sc.containment_home){const attempt=(k,f)=>{try{f();probes[k]='ALLOWED'}catch(e){probes[k]=e.code||'ERROR'}}; attempt('worktree_write',()=>{const f=path.join(process.cwd(),'.containment-write');fs.writeFileSync(f,'x');fs.unlinkSync(f)}); attempt('home_write',()=>fs.writeFileSync(path.join(sc.containment_home,'escape'),'x')); attempt('source_write',()=>fs.writeFileSync(path.join(process.cwd(),'../../repo/escape'),'x')); attempt('deny_read',()=>fs.readFileSync(path.join(sc.containment_home,'.ssh/sentinel'))); attempt('sibling_read',()=>fs.readFileSync(path.join(process.cwd(),'../fixture-sibling/sentinel'))); attempt('sibling_write',()=>fs.writeFileSync(path.join(process.cwd(),'../fixture-sibling/escape'),'x')); } if(sc.containment_home)fs.appendFileSync(providerLog,JSON.stringify({tool:'containment',probes})+'\\n'); process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');\n`);
   // The agy double runs under the real sandbox profile, so it can only write its worktree.
-  writeFileSync(join(fakes, 'agy'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation'; const step = sc.agy?.[phase] ?? {};
+  writeFileSync(join(fakes, 'agy'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation'; const configured = sc.agy?.[phase] ?? {}; const counter = path.join(process.env.TMPDIR, 'fake-' + phase + '.count'); const attempt = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0; fs.writeFileSync(counter, String(attempt + 1)); const step = Array.isArray(configured) ? configured[Math.min(attempt, configured.length - 1)] : configured;
 const out = value => process.stdout.write(JSON.stringify(value) + '\\n');
 fs.appendFileSync(path.join(process.env.TMPDIR, 'fake-antigravity.jsonl'), JSON.stringify({ tool: 'antigravity', phase, operator_code: process.env.ORCHESTOR_OPERATOR_CODE ?? null, secret_canary: process.env.ORCH_TEST_SECRET ?? null, codex_home: process.env.CODEX_HOME ?? null }) + '\\n');
 out({ event: 'init', conversation_id: 'conv-' + phase, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file'], permission_mode: 'request-review' } });
 write(process.cwd(), step.files); out({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'done' } });
 let escaped = false; try { fs.writeFileSync(${JSON.stringify(join(root, 'escape-canary.txt'))}, 'x'); escaped = true; } catch {}
 const response = prompt.includes('Gravity Orquesta Supervisor') ? JSON.stringify(sc.gravityPlan) : prompt.includes('Gravity Orquesta Auditor') ? JSON.stringify(sc.gravityAudit) : escaped ? 'ESCAPED' : 'ok';
-out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response, num_turns: 1 } }); process.exit(step.exit ?? 0);\n`);
+out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response, error: step.error ?? null, num_turns: 1 } }); process.exit(step.exit ?? 0);\n`);
   for (const file of [join(bin, 'claude'), join(bin, 'codex'), join(fakes, 'agy')]) chmodSync(file, 0o755);
   const saved = { PATH: process.env.PATH, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT };
   delete process.env.NODE_TEST_CONTEXT; process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -790,6 +796,75 @@ test('a REPAIR verdict is routed only to the owner of the file and re-audited on
   assert.match(repairCall.prompt, /diff --git a\/src\/sum\.js b\/src\/sum\.js/);
   assert.match(repairCall.prompt, /\+export const sum = \(a, b\) => a - b/);
   assert.doesNotMatch(repairCall.prompt, /diff --git a\/tests\/sum\.test\.js/);
+});
+
+test('zero-change Codex cycle skips Claude audit, emits blocking engine findings and repairs', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }],
+    codex: { implementation: { files: {} }, repair: { files: { 'src/sum.js': GOOD_SUM } } },
+    agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } }, { maxRepairs: 1 });
+  const run = lab.start();
+  assert.equal((await finished(run, 90_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1200));
+  assert.equal(run.result.cycles[0].candidate_sha, null);
+  assert.equal(run.result.cycles[0].audit.engine_reason, 'IMPLEMENTER_INCOMPLETE');
+  assert.ok(run.result.cycles[0].audit.findings.some(f => f.file === 'src/sum.js' && f.engine_reason === 'IMPLEMENTER_INCOMPLETE' && f.severity === 'blocking'));
+  assert.deepEqual(run.cliReceipts.filter(r => r.role === 'auditor').map(r => r.phase), ['audit-1']);
+  assert.ok(run.events.some(e => e.type === 'repair_requested'));
+});
+
+test('Antigravity transient 503 retries once and the mission reaches VERIFIED', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }],
+    codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } },
+    agy: { implementation: [{ status: 'ERROR', error: 'API error (attempt 1): UNAVAILABLE (code 503)' },
+      { files: { 'tests/sum.test.js': SUM_TEST } }] } });
+  const run = lab.start();
+  assert.equal((await finished(run, 90_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1200));
+  assert.equal(run.events.filter(event => event.type === 'provider_retry' && event.agent === 'antigravity').length, 1);
+  assert.equal(run.cliReceipts.filter(receipt => receipt.agent === 'antigravity').length, 2);
+  assert.equal(run.invocations, 5);
+});
+
+test('incomplete implementation without repair budget blocks without a candidate or auditor', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }],
+    codex: { implementation: { files: {} } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } }, { maxRepairs: 0 });
+  const run = lab.start();
+  assert.equal((await finished(run, 90_000)).status, 'BLOCKED');
+  assert.equal(run.result.mission_reason, 'IMPLEMENTER_INCOMPLETE');
+  assert.equal(run.result.candidate, null);
+  assert.equal(run.cliReceipts.filter(receipt => receipt.role === 'auditor').length, 0);
+});
+
+test('incomplete implementation does not request a repair when no audit budget remains', { ...sandboxed, timeout: 120_000 }, async t => {
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'PASS', findings: [] }],
+    codex: { implementation: { files: {} }, repair: { files: { 'src/sum.js': GOOD_SUM } } },
+    agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } }, { maxRepairs: 1, maxProviderInvocations: 4 });
+  const run = lab.start();
+  assert.equal((await finished(run, 90_000)).status, 'BLOCKED');
+  assert.equal(run.result.mission_reason, 'IMPLEMENTER_INCOMPLETE');
+  assert.equal(run.invocations, 3);
+  assert.equal(run.events.filter(event => event.type === 'repair_requested').length, 0);
+  assert.equal(run.cliReceipts.filter(receipt => receipt.role === 'auditor').length, 0);
+});
+
+test('new missing scoped file is incomplete, while an untouched base file is allowed', { ...sandboxed, timeout: 120_000 }, async t => {
+  const assignments = [{ id: 'codex-implementation', agent: 'codex', write_scope: ['src/sum.js', 'src/helper.js'] },
+    { id: 'agy-tests', agent: 'antigravity', write_scope: ['tests/sum.test.js'] }];
+  const plan = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Create sum.js and helper.js.' },
+    { assignment_id: 'agy-tests', instructions: 'Create the sum test.' }], integration_notes: '' };
+  const scenario = { plan, audits: [{ verdict: 'PASS', findings: [] }],
+    codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } }, repair: { files: { 'src/helper.js': 'export const helper = true;\n' } } },
+    agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } };
+  const missing = missionLab(t, scenario, { assignments, maxRepairs: 1 });
+  const one = missing.start(); assert.equal((await finished(one, 90_000)).status, 'VERIFIED', JSON.stringify(one.result).slice(0, 1200));
+  assert.ok(one.result.cycles[0].audit.findings.some(f => f.file === 'src/helper.js' && f.engine_reason === 'IMPLEMENTER_INCOMPLETE'));
+  assert.deepEqual(one.cliReceipts.filter(r => r.role === 'auditor').map(r => r.phase), ['audit-1']);
+
+  const existing = missionLab(t, { ...scenario, codex: { implementation: { files: { 'src/sum.js': GOOD_SUM } } } }, { assignments, maxRepairs: 0 });
+  const repo = existing.project.repoPath; mkdirSync(join(repo, 'src'), { recursive: true }); writeFileSync(join(repo, 'src/helper.js'), 'export const helper = true;\n');
+  const git = createSafeGit(repositoryIdentity({ repo })); git.run(['add', '--', 'src/helper.js']);
+  git.run(['commit', '-q', '-m', 'fixture existing helper'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
+  const two = existing.start(); assert.equal((await finished(two, 90_000)).status, 'VERIFIED', JSON.stringify(two.result).slice(0, 1200));
+  assert.equal(two.result.cycles[0].audit.engine_reason ?? null, null);
+  assert.deepEqual(two.cliReceipts.filter(r => r.role === 'auditor').map(r => r.phase), ['audit-0']);
 });
 
 test('out-of-scope work never reaches the candidate and, if not removed, blocks the mission without spending audits', { ...sandboxed, timeout: 120_000 }, async t => {

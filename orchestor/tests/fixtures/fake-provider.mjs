@@ -15,6 +15,17 @@ if (provider === 'codex' && args.length === 1 && args[0] === '--version') {
   process.stdout.write('codex-cli fake\n'); process.exit(0);
 }
 if (provider === 'codex' && args[0] === 'doctor' && args[1] === '--json') {
+  if (Array.isArray(scenario.codex_doctor)) {
+    const countFile = join(process.env.CODEX_HOME, 'fake-doctor.count');
+    const attempt = existsSync(countFile) ? Number(readFileSync(countFile, 'utf8')) : 0;
+    writeFileSync(countFile, String(attempt + 1));
+    const value = scenario.codex_doctor[Math.min(attempt, scenario.codex_doctor.length - 1)];
+    process.stdout.write(JSON.stringify({ checks: {
+      'network.provider_reachability': { status: value.provider, summary: value.summary ?? '', details: value.details ?? {} },
+      'network.websocket_reachability': { status: value.websocket ?? 'ok', details: value.websocket_details ?? {} },
+    } }));
+    process.exit(value.exit ?? 0);
+  }
   const denied = scenario.codex_network === 'deny';
   process.stdout.write(JSON.stringify({ checks: {
     'network.provider_reachability': { status: denied ? 'fail' : 'ok' },
@@ -129,8 +140,11 @@ test('HTTP Unix socket',async()=>{if(!process.env.ORCHESTOR_TEST_SOCKET_DIR)proc
   case 'exit1': process.stderr.write('Error: not authenticated. Run login.\n'); process.exitCode = 1; break;
   case 'claude-auth-401':
   case 'claude-auth-403':
-  case 'claude-api-429': process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true,
-    api_error_status: behavior === 'claude-auth-401' ? 401 : behavior === 'claude-auth-403' ? 403 : 429, result: 'Failed to authenticate: OAuth token revoked' }) + '\n'); process.exitCode = 1; break;
+  case 'claude-api-429':
+  case 'claude-api-503': process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true,
+    api_error_status: behavior === 'claude-auth-401' ? 401 : behavior === 'claude-auth-403' ? 403 : behavior === 'claude-api-503' ? 503 : 429,
+    result: behavior.startsWith('claude-auth') ? 'Failed to authenticate: OAuth token revoked' : 'API temporarily unavailable' }) + '\n'); process.exitCode = 1; break;
+  case 'codex-api-429': process.stdout.write(JSON.stringify({ type: 'error', message: 'RESOURCE_EXHAUSTED (code 429): rate limit' }) + '\n'); process.exitCode = 1; break;
   case 'hang': hang(); break;
   case 'hang-ignore-term': process.on('SIGTERM', () => log({ ignored: 'SIGTERM' })); hang(); break;
   case 'grandchild-ignore-term': {

@@ -109,6 +109,60 @@ test('Codex startup denial fails before provider_started and does not spend an i
   assert.match(run.result?.error_detail?.output_tail ?? '', /Operation not permitted/);
 });
 
+test('Codex doctor retries reachability warnings twice and records sanitized attempts', { ...sandboxed, timeout: 90_000 }, async t => {
+  const h = harness(t, { implementation: 'impl-pass', audit: 'audit-pass', codex_doctor: [
+    { provider: 'warning', summary: 'sk-ABCDEFGHIJKLMNOPQRSTUVWX' },
+    { provider: 'warning' },
+    { provider: 'ok', websocket: 'ok' },
+  ] });
+  commitPackageJson(h, { name: 'single', private: true, type: 'module', scripts: { test: 'node --test' } });
+  const run = h.start('codex');
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1000));
+  const probes = run.events.filter(event => event.type === 'codex_doctor_probe');
+  assert.equal(probes.length, 3);
+  assert.deepEqual(probes.map(event => event.provider_reachability.status), ['warning', 'warning', 'ok']);
+  assert.equal(run.invocations, 2, 'doctor probes do not use provider budget');
+  assert.doesNotMatch(JSON.stringify(probes), /ABCDEFGHIJKLMNOP/);
+});
+
+for (const status of [401, 403]) test(`Codex doctor accepts websocket HTTP ${status} on first attempt`, { ...sandboxed, timeout: 90_000 }, async t => {
+  const h = harness(t, { implementation: 'impl-pass', audit: 'audit-pass', codex_doctor: [
+    { provider: 'ok', websocket: 'warning', websocket_details: { 'handshake transport error': `http ${status} Unauthorized` } },
+    { provider: 'error', websocket: 'error' },
+  ] });
+  commitPackageJson(h, { name: 'single', private: true, type: 'module', scripts: { test: 'node --test' } });
+  const run = h.start('codex');
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1000));
+  assert.equal(run.events.filter(event => event.type === 'codex_doctor_probe').length, 1);
+  assert.equal(run.events.filter(event => event.type === 'provider_retry' && event.phase === 'CODEX_DOCTOR').length, 0);
+  assert.equal(run.invocations, 2, 'doctor probe does not use provider budget');
+});
+
+test('Codex doctor retries persistent UnknownIssuer warning then rejects before inference', { ...sandboxed, timeout: 90_000 }, async t => {
+  const h = harness(t, { codex_doctor: Array.from({ length: 3 }, () => ({
+    provider: 'ok', websocket: 'warning', websocket_details: { 'handshake transport error': 'network error: invalid peer certificate: UnknownIssuer' },
+  })) });
+  commitPackageJson(h, { name: 'single', private: true, type: 'module', scripts: { test: 'node --test' } });
+  const run = h.start('codex');
+  assert.equal((await finished(run, 80_000)).status, 'FAILED');
+  assert.equal(run.result.error_detail.reason, 'PROVIDER_NETWORK_DENIED');
+  assert.equal(run.events.filter(event => event.type === 'codex_doctor_probe').length, 3);
+  assert.equal(run.invocations, 0);
+});
+
+test('Codex doctor refuses three warnings and rejects error immediately before inference', { ...sandboxed, timeout: 90_000 }, async t => {
+  for (const [states, expected] of [[['warning', 'warning', 'warning'], 3], [['error', 'ok'], 1]]) {
+    const h = harness(t, { implementation: 'impl-pass', codex_doctor: states.map(provider => ({ provider })) });
+    commitPackageJson(h, { name: 'single', private: true, type: 'module', scripts: { test: 'node --test' } });
+    const run = h.start('codex');
+    assert.equal((await finished(run, 80_000)).status, 'FAILED');
+    assert.equal(run.result.error_detail.reason, 'PROVIDER_NETWORK_DENIED');
+    assert.equal(run.result.error_detail.attempts.length, expected);
+    assert.equal(run.events.filter(event => event.type === 'codex_doctor_probe').length, expected);
+    assert.equal(run.invocations, 0);
+  }
+});
+
 for (const probe of ['HEAD', 'CODEX_DOCTOR']) test(`Codex ${probe} network denial fails before provider_started`, { ...sandboxed, timeout: 60_000 }, async t => {
   const h = harness(t, { codex_network: probe === 'CODEX_DOCTOR' ? 'deny' : undefined, implementation: 'impl-pass', audit: 'audit-pass' });
   if (probe === 'HEAD') h.runner.implementerSandbox.networkProbe = async () => ({ code: 1, stdout: '', output: 'network-outbound denied', termination: 'CONFIRMED' });

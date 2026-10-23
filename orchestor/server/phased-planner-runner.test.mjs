@@ -80,6 +80,16 @@ test('Claude OAuth failure in planning keeps its code, spends one invocation and
   }
 });
 
+test('phased zero-change implementer blocks before audit and records unverified objectives', { timeout: 90_000 }, async t => {
+  const h = lab(t, proposal, { implementation: 'silent-exit0' });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'BLOCKED');
+  assert.equal(run.result.phases[0].reason, 'IMPLEMENTER_INCOMPLETE');
+  assert.equal(run.result.phases[0].result.objectives.every(objective => !objective.verified), true);
+  assert.equal(run.cliReceipts.filter(receipt => receipt.role === 'auditor').length, 0);
+  assert.equal(run.result.phases[1].status, 'NOT_STARTED');
+});
+
 test('Claude HTTP failures in phase supervision keep status and stop before implementers', { timeout: 90_000 }, async t => {
   for (const [behavior, code, message] of [
     ['claude-auth-401', 'PROVIDER_AUTH_FAILED', 'Claude no tiene sesión válida'],
@@ -92,7 +102,8 @@ test('Claude HTTP failures in phase supervision keep status and stop before impl
     assert.equal(run.result.error, run.result.mission_reason);
     assert.equal(run.events.find(event => event.type === 'provider_failed').code, code);
     assert.equal(h.log().some(entry => entry.phase === 'implementation'), false);
-    assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations], [1, 1]);
+    assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations], [1, behavior === 'claude-api-429' ? 2 : 1]);
+    assert.equal(run.events.filter(event => event.type === 'provider_retry').length, behavior === 'claude-api-429' ? 1 : 0);
   }
 });
 
