@@ -72,6 +72,7 @@ export function validatePlannerPolicy(policy) {
       'allowed_prefixes',
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
       ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
+      ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
     ],
     '$'
   );
@@ -193,6 +194,7 @@ export function validatePlannerPolicy(policy) {
   }
 
   const packageRoots = policy.package_roots;
+  const frontendChecks = policy.frontend_checks;
   if (policy.test_network !== undefined && !['none', 'unix'].includes(policy.test_network)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'TEST_NETWORK', path: 'test_network', value: policy.test_network });
   }
@@ -209,6 +211,13 @@ export function validatePlannerPolicy(policy) {
     }
     seenPackageRoots.add(normalized.toLowerCase());
   }
+  if (frontendChecks !== undefined) {
+    requireExactKeys('PLANNER_POLICY_INVALID', frontendChecks, ['package_root', 'build', 'vitest'], 'frontend_checks');
+    if (typeof frontendChecks.package_root !== 'string' || !validProjectRoot(frontendChecks.package_root) ||
+      !packageRoots?.includes(frontendChecks.package_root) || frontendChecks.build !== true || frontendChecks.vitest !== true) {
+      fail('PLANNER_POLICY_INVALID', { reason: 'FRONTEND_CHECKS', path: 'frontend_checks' });
+    }
+  }
 
   const frozenPolicy = Object.freeze({
     implementers: Object.freeze([...policy.implementers]),
@@ -220,6 +229,7 @@ export function validatePlannerPolicy(policy) {
     allowed_prefixes: Object.freeze([...policy.allowed_prefixes]),
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
     test_network: policy.test_network ?? 'none',
+    ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
   });
 
   VALIDATED_POLICIES.add(frozenPolicy);
@@ -374,6 +384,8 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
     `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
     '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
     ...(policy.package_roots?.length ? [`13. Operator-committed npm lockfiles are installed by the engine in ${policy.package_roots.map(root => root || './').join(', ')}. Agents must not run npm install or edit package.json/package-lock.json. Request new dependencies for operator approval.`] : []),
+    'If the objective requires reusing or extending an existing file and that file lacks the needed behavior, put it in an implementer write_scope. For example, extending src/services/api.js requires that file in scope even when the objective omits the frontend/ prefix.',
+    'Frontend convention: pure logic uses node:test in *-lib.test.js; React components use Vitest in *.test.jsx. Keep the runners from collecting one another\'s files.',
   ].join('\n');
 }
 

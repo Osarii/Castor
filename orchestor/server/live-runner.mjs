@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { accessSync, chmodSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { repositoryIdentity, createSafeGit, registeredWorktreeIdentity, restoreWorktreeIdentity } from '../src/safe-git.mjs';
 import { auditWorktreeScope } from '../src/scope-audit.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
@@ -15,6 +15,7 @@ import { buildContextPack, phasedPlanHash, requireExactKeys, validatePhasedPlan,
 import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { buildDependencyInstallProfile, createRegistryProxy, dependencyCandidatePaths, preflightDependencyPackages, verifyDependencyFiles, NPM_REGISTRY } from './dependency-install.mjs';
 import { codexActivity, normalizeUsage, summarizeTokenUsage } from './token-usage.mjs';
+import { planScopeWarning } from './plan-scope-warning.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const NODE_TEST_RUN = Boolean(process.env.NODE_TEST_CONTEXT);
@@ -503,7 +504,7 @@ export class LiveRunner {
 
   async planPhases(run) {
     const policy = run.plannerPolicy;
-    const files = createSafeGit(run.gitIdentity).run(['ls-files']).trim().split('\n').filter(Boolean);
+    const files = createSafeGit(run.gitIdentity).run(['ls-tree', '-r', '--name-only', run.baseSha]).trim().split('\n').filter(Boolean);
     let proposal;
     try {
       proposal = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'phased-planning', cwd: run.project.repoPath,
@@ -522,6 +523,8 @@ export class LiveRunner {
     catch (error) { this.rejectReply(run, proposal.receipt, error, 'phased_plan_rejected', { provider: 'claude' }); throw error; }
     validatePhasedWorktreeNames(run.taskId, accepted.plan);
     if (terminal.has(run.status)) throw new Error(run.status);
+    run.planScopeWarning = planScopeWarning(run.prompt, files, accepted.plan, policy.allowed_prefixes);
+    if (run.planScopeWarning.length) this.emit(run, 'plan_scope_warning', { paths: run.planScopeWarning });
     run.phased = { plan: accepted.plan };
     run.budget = 1 + accepted.plan.limits.max_total_invocations;
     run.plan = { schema: 'orchestor.plan/v2', mode: 'phased', objective: run.prompt, phased_plan_sha256: accepted.plan_sha256,
@@ -899,6 +902,68 @@ export class LiveRunner {
     return report;
   }
 
+  /** Vite and Vitest run as pinned Node scripts under the same deny-default test profile. */
+  async frontendChecks(run, phase, candidate) {
+    const checks = run.plannerPolicy?.frontend_checks;
+    if (!checks) return null;
+    const worktree = realpathSync(candidate.path);
+    const packageDir = realpathSync(join(worktree, checks.package_root));
+    if (!packageDir.startsWith(`${worktree}/`)) throw refusal('FRONTEND_CHECKS_INVALID', { reason: 'PACKAGE_ROOT_ESCAPE' });
+    const node = realpathSync(process.execPath);
+    const tmpDir = join(this.dataDir, 'test-tmp', `${run.id}-${phase}-frontend`);
+    mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+    try {
+      const temp = realpathSync(tmpDir);
+      const config = join(packageDir, 'vite.config.js');
+      if (!existsSync(config)) throw refusal('FRONTEND_CHECKS_INVALID', { reason: 'CONFIG_MISSING' });
+      const wrapper = join(temp, 'vite-config.mjs');
+      writeFileSync(wrapper, `import base from ${JSON.stringify(pathToFileURL(config).href)};\nexport default async env => ({ ...(await (typeof base === 'function' ? base(env) : base)), cacheDir: ${JSON.stringify(join(temp, 'vite-cache'))} });\n`, { mode: 0o600 });
+      const cli = name => {
+        const path = realpathSync(join(packageDir, 'node_modules', name === 'vite' ? 'vite/bin/vite.js' : 'vitest/vitest.mjs'));
+        if (!path.startsWith(`${packageDir}/node_modules/`)) throw refusal('FRONTEND_CHECKS_INVALID', { reason: 'CLI_OUTSIDE_PACKAGE', name });
+        return path;
+      };
+      const profile = this.testSandbox.profile({ worktree, tmpDir: temp, node, childNode: true, testNetwork: 'none', socketDir: null });
+      const env = { ...testSandboxEnv(temp), CI: '1', NO_COLOR: '1' };
+      const execute = async (kind, args) => {
+        const canary = await this.verifyTestSandbox(run, { cwd: packageDir, profile, env, node, tmpDir: temp, childNode: true, testNetwork: 'none', socketDir: null });
+        this.emit(run, 'sandbox_applied', { kind: 'test-deny-default', phase: `${phase}-${kind}`, profile_sha256: canary.profile_sha256, canary: canary.observed });
+        const started = Date.now();
+        const result = await this.spawnGroup(run, this.testSandbox.exec, ['-p', profile, node, ...args], { cwd: packageDir, env, timeoutMs: this.testTimeoutMs, tailBytes: 64_000 });
+        if (result.error) throw result.error;
+        if (result.termination !== 'CONFIRMED') throw refusal('PROCESS_TERMINATION_UNCONFIRMED', { phase, kind });
+        return { exit_code: result.code, duration_ms: Date.now() - started, output: diagnosticText(result.output, 6000).persisted };
+      };
+      const build = await execute('build', [cli('vite'), 'build', '--configLoader', 'runner', '--config', wrapper, '--outDir', join(temp, 'dist'), '--emptyOutDir']);
+      const digest = createHash('sha256'); let bytes = 0;
+      const dist = join(temp, 'dist');
+      if (build.exit_code === 0 && !existsSync(dist)) { build.exit_code = 1; build.output = `${build.output}\nBuild produced no dist directory`.trim(); }
+      if (build.exit_code === 0) {
+        const walk = (dir, prefix = '') => {
+          for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+            const file = join(dir, entry.name), relative = `${prefix}${entry.name}`;
+            if (entry.isDirectory()) walk(file, `${relative}/`);
+            else if (entry.isFile()) { const data = readFileSync(file); bytes += data.length; digest.update(relative).update('\0').update(data); }
+            else throw refusal('FRONTEND_BUILD_INVALID', { reason: 'NON_FILE_DIST_ENTRY', path: relative });
+          }
+        };
+        walk(dist);
+      }
+      const buildReport = { ...build, bytes, sha256: build.exit_code === 0 ? digest.digest('hex') : null };
+      this.emit(run, 'frontend_build_completed', { phase, ...buildReport });
+      const vitest = await execute('vitest', [cli('vitest'), 'run', '--configLoader', 'runner', '--config', wrapper, '--no-cache', '--fsModuleCachePath', join(temp, 'vitest-cache'), '--pool', 'threads', '--no-file-parallelism', '--maxWorkers', '1', '--reporter', 'json', '--outputFile', join(temp, 'vitest-results.json')]);
+      let counts = null, failures = '';
+      try {
+        const data = JSON.parse(readFileSync(join(temp, 'vitest-results.json'), 'utf8'));
+        counts = { total: data.numTotalTests, passed: data.numPassedTests, failed: data.numFailedTests };
+        failures = (data.testResults ?? []).filter(entry => entry.status === 'failed').map(entry => entry.message ?? '').filter(Boolean).join('\n');
+      } catch {}
+      const testReport = { ...vitest, output: [vitest.output, diagnosticText(failures, 3000).persisted].filter(Boolean).join('\n').slice(-6000), total: counts?.total ?? null, passed: counts?.passed ?? null, failed: counts?.failed ?? null };
+      this.emit(run, 'frontend_tests_completed', { phase, ...testReport });
+      return { build: buildReport, vitest: testReport, ok: build.exit_code === 0 && vitest.exit_code === 0 && counts?.total > 0 && counts?.failed === 0 };
+    } finally { rmSync(tmpDir, { recursive: true, force: true }); }
+  }
+
   async execute(run) {
     const implementer = run.provider;
     const auditor = implementer === 'claude' ? 'codex' : 'claude';
@@ -1241,7 +1306,7 @@ export class LiveRunner {
         ...(outcome?.dependency_requests?.length ? { dependency_requests: outcome.dependency_requests } : {}),
       }, { plan });
       const providerInvocations = run.invocations - started;
-      phases.push({ phase_id: phase.id, status, reason, error_detail: errorDetail, base_sha: baseSha, candidate_sha: candidateSha, context_pack_sha256: context?.sha256 ?? null, context_pack_bytes: context?.bytes ?? 0, provider_invocations: providerInvocations, dependency_installations: outcome?.dependency_installations ?? [], result });
+      phases.push({ phase_id: phase.id, status, reason, error_detail: errorDetail, base_sha: baseSha, candidate_sha: candidateSha, context_pack_sha256: context?.sha256 ?? null, context_pack_bytes: context?.bytes ?? 0, provider_invocations: providerInvocations, dependency_installations: outcome?.dependency_installations ?? [], ...(outcome?.frontend_checks ? { frontend_checks: outcome.frontend_checks } : {}), result });
       this.emit(run, 'phase_completed', {
         phase_id: phase.id,
         status,
@@ -1261,7 +1326,7 @@ export class LiveRunner {
     }
     for (const phase of ordered.slice(phases.length)) phases.push({ phase_id: phase.id, status: 'NOT_STARTED', reason: 'PREVIOUS_PHASE_NOT_VERIFIED', base_sha: null, candidate_sha: null, context_pack_sha256: null, context_pack_bytes: 0, provider_invocations: 0, result: null });
     const last = phases.find(phase => phase.status !== 'VERIFIED') ?? phases.at(-1);
-    return { verified: last.status === 'VERIFIED', mission_status: last.status, mission_reason: last.reason, ...(last.reason?.startsWith('PROVIDER_AUTH_FAILED:') || last.reason?.startsWith('PROVIDER_API_ERROR:') ? { error: last.reason } : {}), mode: 'phased', supervisor: 'claude', implementers: [...new Set(plan.phases.flatMap(phase => phase.assignments.map(a => a.agent)))], auditor: 'claude', plan_sha256: planSha, phases, candidate: { candidate_sha: baseSha }, changed_files: [...new Set(phases.flatMap(phase => phase.result?.changed_files.map(file => file.path) ?? []))].sort(), audit: [...(run.phasedAudits ?? [])].at(-1) ?? null, provider_invocations: run.invocations, invocation_budget: run.budget };
+    return { verified: last.status === 'VERIFIED', mission_status: last.status, mission_reason: last.reason, ...(last.reason?.startsWith('PROVIDER_AUTH_FAILED:') || last.reason?.startsWith('PROVIDER_API_ERROR:') ? { error: last.reason } : {}), mode: 'phased', supervisor: 'claude', implementers: [...new Set(plan.phases.flatMap(phase => phase.assignments.map(a => a.agent)))], auditor: 'claude', plan_sha256: planSha, phases, ...(run.plannerPolicy?.frontend_checks ? { frontend_checks: phases.flatMap(phase => phase.frontend_checks?.map(check => ({ phase_id: phase.phase_id, ...check })) ?? []) } : {}), candidate: { candidate_sha: baseSha }, changed_files: [...new Set(phases.flatMap(phase => phase.result?.changed_files.map(file => file.path) ?? []))].sort(), audit: [...(run.phasedAudits ?? [])].at(-1) ?? null, provider_invocations: run.invocations, invocation_budget: run.budget };
   }
 
   async executeMission(run) {
@@ -1323,6 +1388,11 @@ export class LiveRunner {
       }
       const before = this.candidateFingerprint(candidate);
       tests = await this.tests(run, `candidate-${cycle}`, { cwd: candidate.path });
+      if (run.plannerPolicy?.frontend_checks) {
+        const frontend = await this.frontendChecks(run, `candidate-${cycle}`, candidate);
+        tests = { ...tests, frontend_checks: frontend, exit_code: tests.exit_code === 0 && frontend.ok ? 0 : 1,
+          output: [tests.output, `Frontend build (exit ${frontend.build.exit_code}):\n${frontend.build.output}`, `Frontend Vitest (exit ${frontend.vitest.exit_code}):\n${frontend.vitest.output}`].join('\n').slice(-9000) };
+      }
       audit = null; immutable = this.candidateFingerprint(candidate) === before;
       let findings;
       if (!immutable) { audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_TESTS' }; }
@@ -1332,20 +1402,23 @@ export class LiveRunner {
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', previousBlockingFindings }), schema: auditSchema() }); }
+        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', previousBlockingFindings, scopeWarning: run.planScopeWarning ?? [] }), schema: auditSchema() }); }
         catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, provider: orchestrator }); }
         if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle, provider: orchestrator }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
+        if (run.planScopeWarning?.length && audit.findings?.some(finding => finding.severity === 'blocking' && finding.problem.startsWith('PLAN_SCOPE_GAP:') && run.planScopeWarning.includes(finding.file))) {
+          audit = { ...audit, verdict: 'BLOCK', engine_reason: 'PLAN_SCOPE_GAP' };
+        }
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
-        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.', severity: 'blocking' }))], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
+        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: run.plannerPolicy?.frontend_checks ? 'Make the failing test or frontend check pass.' : 'Make npm test pass.', severity: 'blocking' }))], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
       }
       previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');
       if (run.mode === 'phased') (run.phasedAudits ??= []).push({ verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null });
       this.emit(run, 'audit_completed', { provider: candidate?.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate?.candidate_sha ?? null, immutable, scope_violations: candidate?.scope_violations ?? [] });
-      summary.cycles.push({ cycle, candidate_sha: candidate?.candidate_sha ?? null, manifest_sha256: candidate?.manifest_sha256 ?? null, diff_sha256: candidate?.diff_sha256 ?? null, tests: tests ? { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed } : null, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
+      summary.cycles.push({ cycle, candidate_sha: candidate?.candidate_sha ?? null, manifest_sha256: candidate?.manifest_sha256 ?? null, diff_sha256: candidate?.diff_sha256 ?? null, tests: tests ? { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed } : null, ...(tests?.frontend_checks ? { frontend_checks: tests.frontend_checks } : {}), audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= maxRepairs) break;
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
       if (unroutable.length) { audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; summary.cycles.at(-1).audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; break; }
@@ -1357,10 +1430,10 @@ export class LiveRunner {
         await implement(assignment.agent, repairPrompt({ objective, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: testContract.command, previousDiff }) + contextBlock, `repair-${cycle + 1}`);
       }
     }
-    const decision = candidate ? missionVerdict({ tests, candidate, audit, immutable }) : { status: 'BLOCKED', reason: 'IMPLEMENTER_INCOMPLETE' };
+    const decision = audit?.engine_reason === 'PLAN_SCOPE_GAP' ? { status: 'FAILED', reason: 'PLAN_SCOPE_GAP' } : candidate ? missionVerdict({ tests, candidate, audit, immutable }) : { status: 'BLOCKED', reason: 'IMPLEMENTER_INCOMPLETE' };
     const { git: _git, diff, ...candidateRecord } = candidate ?? {};
     return { verified: decision.status === 'VERIFIED', mission_status: decision.status, mission_reason: decision.reason, mode: run.mode, supervisor: orchestrator, implementers: run.mode === 'gravity-codex' ? ['codex'] : implementers, auditor: orchestrator,
-      plan: summary.plan, candidate: candidate ? { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) } : null, audit, tests: { final: tests }, cycles: summary.cycles,
+      plan: summary.plan, candidate: candidate ? { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) } : null, audit, tests: { final: tests }, cycles: summary.cycles, ...(run.plannerPolicy?.frontend_checks ? { frontend_checks: summary.cycles.map(entry => ({ cycle: entry.cycle, ...(entry.frontend_checks ?? { skipped: true }) })) } : {}),
       changed_files: candidate?.files.map(file => file.path) ?? [], scope_violations: candidate?.scope_violations ?? [], repository_root: run.sourceRoot, worktrees: Object.fromEntries(Object.entries(slots).map(([agent, slot]) => [agent, slot.worktree.path])),
       dependency_installations: summary.dependency_installations ?? [], dependency_requests: plan.dependency_requests ?? [],
       provider_invocations: run.invocations, invocation_budget: run.budget };
