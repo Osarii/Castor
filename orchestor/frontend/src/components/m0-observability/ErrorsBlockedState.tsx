@@ -10,6 +10,7 @@ import {
   Terminal,
 } from "lucide-react"
 import { formatTimestamp } from "./constants"
+import { explicar } from "@/lib/explicar"
 import type { BlockedErrorInfo } from "./types"
 import { CodeBlock } from "./ui/CodeBlock"
 import { SectionHeader } from "./ui/SectionHeader"
@@ -73,20 +74,40 @@ export const ErrorsBlockedState: React.FC<ErrorsBlockedStateProps> = ({
 
       <div className="p-4 space-y-4 font-mono text-xs">
         {/* Error Overview Message */}
-        <div className="rounded border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200">
-          <div className="flex items-center justify-between text-[0.68rem] text-rose-300/80 uppercase">
-            <span>Diagnostic Details</span>
-            <span>{formatTimestamp(errorInfo.occurred_at)}</span>
-          </div>
-          <p className="mt-1.5 font-semibold text-sm text-rose-100 leading-snug">
-            {errorInfo.message}
-          </p>
-          {errorInfo.exit_code !== undefined && (
-            <div className="mt-2 text-[0.7rem] text-rose-300">
-              Process Exit Code: <span className="font-bold">{errorInfo.exit_code}</span>
+        {(() => {
+          const exp = explicar(errorInfo.code, { detalle: errorInfo.message })
+          return (
+            <div className="rounded border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200">
+              <div className="flex items-center justify-between text-[0.68rem] text-rose-300/80 uppercase">
+                <span>Diagnóstico</span>
+                <span>{formatTimestamp(errorInfo.occurred_at)}</span>
+              </div>
+              <p className="mt-1.5 font-bold text-sm text-rose-100 leading-snug">
+                {exp.titulo}
+              </p>
+              <p className="mt-1 text-xs text-rose-200/90 leading-relaxed">
+                {exp.detalle}
+              </p>
+              {exp.queHacer ? (
+                <p className="mt-2 text-xs font-semibold text-rose-300">
+                  Qué hacer: {exp.queHacer}
+                </p>
+              ) : null}
+              <details className="mt-2 text-[0.7rem] text-rose-300/80 cursor-pointer">
+                <summary className="hover:text-rose-200">Detalles técnicos</summary>
+                <div className="mt-1 font-mono text-[11px] text-rose-300 bg-rose-950/40 p-2 rounded break-words">
+                  {errorInfo.message}
+                  <span className="block mt-0.5 text-rose-400">Código: {errorInfo.code}</span>
+                </div>
+              </details>
+              {errorInfo.exit_code !== undefined && (
+                <div className="mt-2 text-[0.7rem] text-rose-300">
+                  Process Exit Code: <span className="font-bold">{errorInfo.exit_code}</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          )
+        })()}
 
         {/* Stderr / Stacktrace Snippet */}
         {errorInfo.stderr_snippet && (

@@ -15,7 +15,7 @@ export function deriveDefaultPhaseId(timeline: { phases: Array<{ id: string; sta
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useParams } from "react-router"
-import { ChevronDown, KeyRound, LoaderCircle, Menu, TriangleAlert, X } from "lucide-react"
+import { ChevronDown, KeyRound, LoaderCircle, Menu, X } from "lucide-react"
 import { BrandLockup } from "@/components/landing/site-nav"
 import { CastorTile } from "@/components/brand/castor-emblem"
 import { AgentMark } from "@/components/brand/agent-icons"
@@ -28,7 +28,8 @@ import { AgentTrace } from "@/components/ui/agent-trace"
 import { ApiFailure, api, type LiveProject, type MissionReadiness, type ProviderName, type RunEvent, type RunMode, type SessionDetail } from "@/lib/api"
 import { adaptLiveRun, isMissionRun, type LiveRunView } from "@/components/m0-observability/live-run-adapter"
 import { buildMissionTrace } from "@/components/m0-observability/mission-trace"
-import { dependencyErrorText, phaseTimeline, type PhaseStatus } from "@/components/m0-observability/phase-timeline"
+import { phaseTimeline, type PhaseStatus } from "@/components/m0-observability/phase-timeline"
+import { ErrorHumano } from "@/components/ui/error-humano"
 import { asFailure } from "@/lib/hooks"
 import { cn } from "@/lib/utils"
 
@@ -628,10 +629,9 @@ export default function ChatWorkspacePage() {
         <div className="w-full max-w-xl rounded-2xl border border-white/[.08] bg-sheet p-6 sm:p-8">
           <Link to="/" className="inline-flex rounded-md" aria-label="Castor (nombre provisional de ORCHESTOR), volver a la portada"><BrandLockup tone="dark" /></Link>
           <h1 className="mt-7 mb-0 text-3xl font-semibold tracking-[-0.03em] text-ink">Chat no disponible</h1>
-          <p role="alert" className="mt-3 flex gap-2 text-ink-soft">
-            <TriangleAlert className="mt-1 size-4 shrink-0 text-alert" aria-hidden="true" />
-            <span>{state.error.message} (<span className="font-mono text-ink">{state.error.code}</span>)</span>
-          </p>
+          <div role="alert" className="mt-4">
+            <ErrorHumano codigo={state.error.code} contexto={{ detalle: state.error.message }} />
+          </div>
           <div className="mt-6 flex flex-wrap gap-2">
             <Button className="cs-primary" onClick={() => void load()}>Reintentar</Button>
             <Link to="/workspace" className={cn(buttonVariants({ variant: "outline" }), "cs-beam")}>Nueva sesión</Link>
@@ -931,9 +931,7 @@ export default function ChatWorkspacePage() {
                     <span className="block font-mono text-[11px] uppercase tracking-wider text-ink-soft mb-1">
                       Motivo
                     </span>
-                    <p className="m-0 font-mono text-[11px] text-alert break-words">
-                      {dependencyErrorText(selectedPhase.reason)}
-                    </p>
+                    <ErrorHumano codigo={selectedPhase.reason} />
                   </div>
                 ) : null}
               </div>
@@ -1018,7 +1016,7 @@ export default function ChatWorkspacePage() {
           <button type="button" className={cn(ICON_BTN, "md:hidden")} aria-label="Abrir menú" aria-expanded={navOpen} aria-controls="castor-sidebar" onClick={() => setNavOpen(true)}><Menu className="size-4" aria-hidden="true" /></button>
           <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-ink"><span className="text-ink-soft">Órdenes / </span>{selectedProject?.label ?? "Sin proyecto"}</h1>
           <StatusBadge tone={run.tone} className="shrink-0">{run.label}</StatusBadge>
-          {failureReason ? <span className="min-w-0 truncate font-mono text-[11px] text-alert" title={dependencyErrorText(failureReason)}>{dependencyErrorText(failureReason)}</span> : null}
+          {failureReason ? <ErrorHumano codigo={failureReason} compact className="max-w-[280px] sm:max-w-[420px]" /> : null}
           <span translate="no" className="ml-auto hidden font-mono text-[11px] text-ink-soft sm:inline">sesión {sessionId.slice(0, 8)}</span>
           <button type="button" className={cn(ICON_BTN, "ml-auto sm:ml-0", railOpen && "bg-white/[.06] text-ink")} aria-label={railOpen ? "Ocultar panel de agentes" : "Mostrar panel de agentes"} aria-expanded={railOpen} aria-controls="castor-rail" onClick={() => setRailOpen(!railOpen)}><PanelRightIcon /></button>
         </header>

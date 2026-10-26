@@ -13,6 +13,7 @@ import { LoaderCircle, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { explicar } from "@/lib/explicar"
 import type { Overview, Provider } from "@/lib/api"
 import type { Loadable, OpenState } from "@/lib/hooks"
 
@@ -87,8 +88,10 @@ function cliText(p: Provider) {
       return `CLI detectada: ${p.cli.version}`
     case "NOT_FOUND":
       return "CLI no encontrada en PATH"
-    case "DISCOVERY_FAILED":
-      return `Detección fallida: ${p.cli.reason}`
+    case "DISCOVERY_FAILED": {
+      const exp = p.cli.reason ? explicar(p.cli.reason) : null
+      return exp ? `Detección fallida: ${exp.titulo}` : `Detección fallida: ${p.cli.reason}`
+    }
     default:
       return "CLI sin comprobar en esta ejecución"
   }
@@ -171,7 +174,8 @@ export default function OrchestorSessionCard({ overview, openState, onOpen, clas
                     </>
                   ) : (
                     <>
-                      No se abrió ninguna sesión: {openState.error.message} <span className="type-data">({openState.error.code})</span>
+                      No se abrió ninguna sesión: {explicar(openState.error.code, { detalle: openState.error.message }).titulo}. {explicar(openState.error.code, { detalle: openState.error.message }).detalle}{" "}
+                      <span className="type-data font-mono text-xs">({openState.error.code})</span>
                     </>
                   )}
                 </span>
