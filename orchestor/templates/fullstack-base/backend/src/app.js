@@ -1,7 +1,10 @@
 import express from 'express';
 
-export function createApp() {
+export function createApp(db) {
   const app = express();
+  if (db) {
+    app.locals.db = db;
+  }
   app.use(express.json());
 
   app.get('/api/health', (req, res) => {

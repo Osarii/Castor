@@ -1,8 +1,35 @@
 import React, { useState, useEffect } from 'react';
+import { formatearMoneda } from '../lib/formato.js';
 
 export default function Ejemplo() {
   const [tema, setTema] = useState('dark');
   const [cargando, setCargando] = useState(false);
+  const [formEnviado, setFormEnviado] = useState(false);
+  const [formNombre, setFormNombre] = useState('');
+  const [formCategoria, setFormCategoria] = useState('1');
+  const [formPrecio, setFormPrecio] = useState('');
+  const [formStock, setFormStock] = useState('');
+  const [formDesc, setFormDesc] = useState('');
+
+  const nombreError = formEnviado && !formNombre.trim();
+
+  let precioMensajeError = '';
+  if (formEnviado) {
+    if (!formPrecio.trim()) {
+      precioMensajeError = 'El precio es obligatorio.';
+    } else if (Number(formPrecio) <= 0) {
+      precioMensajeError = 'El precio debe ser mayor a 0.';
+    }
+  }
+
+  let stockMensajeError = '';
+  if (formEnviado) {
+    if (!formStock.trim()) {
+      stockMensajeError = 'El stock es obligatorio.';
+    } else if (Number(formStock) < 0) {
+      stockMensajeError = 'El stock no puede ser un valor negativo.';
+    }
+  }
 
   useEffect(() => {
     const actual = document.documentElement.getAttribute('data-theme') || 'dark';
@@ -99,17 +126,45 @@ export default function Ejemplo() {
           </div>
         </div>
 
-        <form className="formulario" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="formulario"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setFormEnviado(true);
+          }}
+          noValidate
+        >
           <div className="rejilla rejilla-2">
             <div className="campo">
               <label className="etiqueta" htmlFor="ej-nombre">Nombre del producto *</label>
-              <input id="ej-nombre" className="input" type="text" placeholder="Ej. Agua mineral 1L" defaultValue="Agua mineral 1L" />
-              <span className="ayuda">Nombre descriptivo para el catálogo.</span>
+              <input
+                id="ej-nombre"
+                className={nombreError ? "input input-error" : "input"}
+                type="text"
+                placeholder="Ej. Agua mineral 1L"
+                value={formNombre}
+                onChange={(e) => setFormNombre(e.target.value)}
+                aria-invalid={nombreError ? "true" : undefined}
+                aria-describedby={nombreError ? "error-nombre" : undefined}
+                required
+              />
+              {nombreError ? (
+                <span id="error-nombre" className="mensaje-error" role="alert">
+                  El nombre del producto es obligatorio.
+                </span>
+              ) : (
+                <span className="ayuda">Nombre descriptivo para el catálogo.</span>
+              )}
             </div>
 
             <div className="campo">
               <label className="etiqueta" htmlFor="ej-categoria">Categoría</label>
-              <select id="ej-categoria" className="select" defaultValue="1">
+              <select
+                id="ej-categoria"
+                className="select"
+                value={formCategoria}
+                onChange={(e) => setFormCategoria(e.target.value)}
+              >
                 <option value="1">Bebidas (ID: 1)</option>
                 <option value="2">Snacks (ID: 2)</option>
                 <option value="3">Limpieza (ID: 3)</option>
@@ -119,26 +174,73 @@ export default function Ejemplo() {
 
           <div className="rejilla rejilla-2">
             <div className="campo">
-              <label className="etiqueta" htmlFor="ej-precio">Precio (€) *</label>
-              <input id="ej-precio" className="input" type="number" step="0.01" placeholder="0.00" defaultValue="12.50" />
+              <label className="etiqueta" htmlFor="ej-precio">Precio (CRC) *</label>
+              <input
+                id="ej-precio"
+                className={precioMensajeError ? "input input-error" : "input"}
+                type="number"
+                step="0.01"
+                placeholder="0.00"
+                value={formPrecio}
+                onChange={(e) => setFormPrecio(e.target.value)}
+                aria-invalid={precioMensajeError ? "true" : undefined}
+                aria-describedby={precioMensajeError ? "error-precio" : undefined}
+                required
+              />
+              {precioMensajeError && (
+                <span id="error-precio" className="mensaje-error" role="alert">
+                  {precioMensajeError}
+                </span>
+              )}
             </div>
 
             <div className="campo">
-              <label className="etiqueta" htmlFor="ej-stock-error">Stock disponible (ejemplo con error)</label>
-              <input id="ej-stock-error" className="input input-error" type="number" defaultValue="-5" aria-invalid="true" aria-describedby="error-stock" />
-              <span id="error-stock" className="mensaje-error" role="alert">
-                El stock no puede ser un valor negativo.
-              </span>
+              <label className="etiqueta" htmlFor="ej-stock">Stock disponible *</label>
+              <input
+                id="ej-stock"
+                className={stockMensajeError ? "input input-error" : "input"}
+                type="number"
+                placeholder="0"
+                value={formStock}
+                onChange={(e) => setFormStock(e.target.value)}
+                aria-invalid={stockMensajeError ? "true" : undefined}
+                aria-describedby={stockMensajeError ? "error-stock" : undefined}
+                required
+              />
+              {stockMensajeError && (
+                <span id="error-stock" className="mensaje-error" role="alert">
+                  {stockMensajeError}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="campo">
             <label className="etiqueta" htmlFor="ej-desc">Descripción adicional</label>
-            <textarea id="ej-desc" className="textarea" placeholder="Notas sobre el producto..." rows={3} />
+            <textarea
+              id="ej-desc"
+              className="textarea"
+              placeholder="Notas sobre el producto..."
+              rows={3}
+              value={formDesc}
+              onChange={(e) => setFormDesc(e.target.value)}
+            />
           </div>
 
           <div className="tarjeta-pie">
-            <button type="button" className="btn btn-secundario">Cancelar</button>
+            <button
+              type="button"
+              className="btn btn-secundario"
+              onClick={() => {
+                setFormEnviado(false);
+                setFormNombre("");
+                setFormPrecio("");
+                setFormStock("");
+                setFormDesc("");
+              }}
+            >
+              Limpiar
+            </button>
             <button type="submit" className="btn btn-primario">Guardar producto</button>
           </div>
         </form>
@@ -172,36 +274,36 @@ export default function Ejemplo() {
                 <td>#1</td>
                 <td><strong>Agua mineral 1L</strong></td>
                 <td>Bebidas</td>
-                <td className="num">12,50 €</td>
+                <td className="num">{formatearMoneda(12.50)}</td>
                 <td className="num">40</td>
-                <td className="num">500,00 €</td>
+                <td className="num">{formatearMoneda(500.00)}</td>
                 <td><span className="insignia insignia-exito">Disponible</span></td>
               </tr>
               <tr>
                 <td>#2</td>
                 <td><strong>Zumo de naranja</strong></td>
                 <td>Bebidas</td>
-                <td className="num">2,20 €</td>
+                <td className="num">{formatearMoneda(2.20)}</td>
                 <td className="num">15</td>
-                <td className="num">33,00 €</td>
+                <td className="num">{formatearMoneda(33.00)}</td>
                 <td><span className="insignia insignia-exito">Disponible</span></td>
               </tr>
               <tr>
                 <td>#3</td>
                 <td><strong>Patatas fritas artesanas</strong></td>
                 <td>Snacks</td>
-                <td className="num">1,80 €</td>
+                <td className="num">{formatearMoneda(1.80)}</td>
                 <td className="num">5</td>
-                <td className="num">9,00 €</td>
+                <td className="num">{formatearMoneda(9.00)}</td>
                 <td><span className="insignia insignia-aviso">Bajo stock</span></td>
               </tr>
               <tr>
                 <td>#4</td>
                 <td><strong>Detergente ecológico</strong></td>
                 <td>Limpieza</td>
-                <td className="num">8,95 €</td>
+                <td className="num">{formatearMoneda(8.95)}</td>
                 <td className="num">0</td>
-                <td className="num">0,00 €</td>
+                <td className="num">{formatearMoneda(0.00)}</td>
                 <td><span className="insignia insignia-error">Agotado</span></td>
               </tr>
             </tbody>
