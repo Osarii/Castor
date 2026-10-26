@@ -171,7 +171,7 @@ Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `compo
   npm --prefix frontend test
   ```
 
-> **Nota sobre pruebas de frontend:** Las pruebas de frontend todavía no las verifica el motor de Castor de manera autónoma (el soporte llegará en la fase **F12**). Actualmente el motor verifica el contrato del backend ejecutando `node --test` en la raíz.
+> **Pruebas de frontend:** Con `frontend_checks` y `package_roots: ["backend/", "frontend/"]`, Castor compila con Vite y ejecuta Vitest después de `node --test`, dentro del sandbox de pruebas. La lógica pura usa `node:test` en archivos `*-lib.test.js`; los componentes usan Vitest en `*.test.jsx`. La configuración de Vitest recoge solo estos últimos.
 
 ### Desarrollo local
 - **Iniciar servidor backend (puerto 3000 o `PORT`):**

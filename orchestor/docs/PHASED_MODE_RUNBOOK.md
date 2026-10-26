@@ -231,3 +231,13 @@ Una respuesta explícita 503/UNAVAILABLE, 429/RESOURCE_EXHAUSTED, 529/overloaded
 Antes de gastar una auditoría, el motor comprueba que cada implementador haya cambiado al menos un archivo propio y creado los archivos de su alcance que no existían en la base. Si falta alguno, crea hallazgos `IMPLEMENTER_INCOMPLETE` y solicita reparación si el presupuesto lo permite. Los recibos guardan `final_message` sanitizado y limitado a 1500 caracteres para facilitar el diagnóstico sin conservar la salida cruda.
 
 Configuración recomendada: `ORCHESTOR_CODEX_EFFORT=medium` para implementar y `ORCHESTOR_CODEX_REPAIR_EFFORT=low` para reparar.
+
+## 11. Comprobaciones del frontend por fase
+
+La política puede incluir `"package_roots": ["backend/", "frontend/"]` y `"frontend_checks": { "package_root": "frontend/", "build": true, "vitest": true }`. La raíz del frontend debe figurar en `package_roots`, de modo que F10 instale el lockfile con `npm ci --ignore-scripts`. Sin `frontend_checks` no se lanzan Vite ni Vitest ni se añaden sus eventos.
+
+Después de `node --test`, cada ciclo ejecuta las CLI fijadas de Vite y Vitest con el Node del motor dentro del perfil de pruebas deny-default. Vite usa `--configLoader runner` y genera `dist` y caché únicamente en el `TMPDIR` privado; Vitest usa el mismo perfil, caché temporal y `--pool threads` para no requerir procesos worker adicionales. Antes de cada CLI pasan los canarios de lectura de credenciales, escritura fuera de `TMPDIR`, red y ejecución de hijos. Si falla build o Vitest, la compuerta solicita una reparación. `frontend_build_completed`, `frontend_tests_completed` y `result.frontend_checks` conservan el estado por ciclo, el hash y tamaño del build, los conteos y la salida diagnóstica saneada. El `dist` temporal se elimina tras comprobarlo; no se añade al candidato.
+
+En la plantilla, los tests de lógica pura usan `node:test` y nombres `*-lib.test.js`; Vitest recoge `tests/**/*.test.jsx` para componentes. El planificador debe incluir en el `write_scope` cualquier archivo existente que haya que ampliar. Si la orden nombra un archivo existente fuera de todos los alcances, el motor registra `plan_scope_warning` y el auditor puede cerrar la fase con `PLAN_SCOPE_GAP` cuando eso impida cumplir el requisito.
+
+Las capturas con navegador (`frontend_checks.screens`) siguen desactivadas: la política rechaza esa clave hasta que se fije un navegador por el operador y se pruebe un perfil de aislamiento propio. Un navegador instalado en la caché del usuario no constituye un binario fijado para el motor.

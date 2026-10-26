@@ -357,13 +357,14 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [] }) {
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [] }) {
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
     `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
     `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,
     `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
+    ...(scopeWarning.length ? [`Plan scope warning: ${JSON.stringify(scopeWarning)}. These existing files were named in the objective but omitted from every write_scope. Reading without editing is valid; if an objective could not be met because a warned file needed modification, return a blocking finding on that file with problem starting PLAN_SCOPE_GAP:.`] : []),
     `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
     'Review the whole candidate in one pass and list every finding in the first audit cycle.',
