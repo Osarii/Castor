@@ -1,12 +1,11 @@
 import type { RunEvent } from "@/lib/api"
 
-const dependencyErrors: Record<string, string> = {
-  DEPENDENCY_LOCKFILE_REQUIRED: "falta un package-lock.json válido en el commit base",
-  DEPENDENCY_NODE_MODULES_NOT_IGNORED: "node_modules debe estar ignorado por Git",
-  DEPENDENCY_INSTALL_FAILED: "falló la instalación de dependencias",
-  DEPENDENCY_LOCKFILE_MUTATED: "la instalación modificó package.json o package-lock.json",
+import { explicar } from "@/lib/explicar"
+
+export const dependencyErrorText = (reason: string) => {
+  const exp = explicar(reason)
+  return `${exp.titulo} · ${exp.detalle}`
 }
-export const dependencyErrorText = (reason: string) => dependencyErrors[reason] ? `${reason} · ${dependencyErrors[reason]}` : reason
 
 export type PhaseStatus =
   | "verified"

@@ -1,4 +1,6 @@
 import { dependencyErrorText, phaseTimeline } from "@/components/m0-observability/phase-timeline"
+import { ErrorHumano } from "@/components/ui/error-humano"
+import { explicarEvento } from "@/lib/explicar"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { KeyRound, LoaderCircle, Lock, SendHorizontal, ShieldCheck, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -341,6 +343,7 @@ export interface WorkflowEvidence {
   finalOutcome: string | null
   model?: string | null
   effort?: string | null
+  implementerIncomplete?: boolean
 }
 
 export function extractEvidence(events: RunEvent[], currentProvider: ProviderName): WorkflowEvidence {
@@ -364,6 +367,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
   let startedInvocations = 0
   let model: string | null = null
   let effort: string | null = null
+  let implementerIncomplete = false
 
   for (const e of events) {
     if (!phased && e.type === "run_started" && typeof e.provider === "string") {
@@ -410,6 +414,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
         advisoryCount = 0
         hasSeverity = false
       }
+      if ((e as any).engine_reason === "IMPLEMENTER_INCOMPLETE") implementerIncomplete = true
       if (Array.isArray(e.scope_violations)) scopeViolations = e.scope_violations as string[]
     }
     if (e.type === "run_finished") {
@@ -461,6 +466,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
     finalOutcome,
     model,
     effort,
+    implementerIncomplete,
   }
 }
 
@@ -592,7 +598,7 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
               >
                 {rejectionReason ? "FAILED" : phasedRunningBadge ?? evidence.stage}
               </span>
-              {failureReason ? <span className="font-mono text-[0.7rem] text-alert">{failureReason}</span> : null}
+              {failureReason ? <ErrorHumano codigo={failureReason} compact /> : null}
               {evidence.finalOutcome ? (
                 <span
                   className={cn(
@@ -634,6 +640,13 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
             </div>
           </div>
 
+          {evidence.implementerIncomplete ? (
+            <div className="border-t border-ink/10 bg-gate/10 px-3.5 py-2 font-medium text-gate-ink flex items-center justify-between">
+              <span>El implementador terminó sin escribir sus archivos; se reparará sin gastar una auditoría</span>
+              <span className="font-mono text-[10px] text-ink-soft">IMPLEMENTER_INCOMPLETE</span>
+            </div>
+          ) : null}
+
           {evidence.repairCount > 0 ? (
             <div className="border-t border-ink/10 px-3.5 py-2 text-ink-soft">
               <span>Iteraciones de corrección: <span className="type-data font-semibold text-ink">{evidence.repairCount}</span></span>
@@ -657,8 +670,51 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
             ) : null}
           </div>
 
-          {/* Runtime lines read as a console: the same night as Mission Control. */}
-          <div role="status" aria-live="polite" className="castor-console mx-2 mb-2 max-h-40 overflow-y-auto rounded-lg p-2.5 font-mono text-[0.75rem] leading-relaxed">
+          {/* Human Event Feed */}
+          <div aria-label="Eventos de la ejecución" className="mx-2 mb-2 flex flex-col gap-1.5 rounded-lg border border-white/10 bg-sheet/40 p-2.5 text-xs">
+            <span className="text-[11px] font-semibold text-ink-soft">Actividad reciente</span>
+            {(() => {
+              const humanEvents = runEvents
+                .map((ev, i) => ({ ev, exp: explicarEvento(ev), idx: i }))
+                .filter(item => item.exp !== null)
+
+              // Deduplicate repeated scheduler_state
+              const deduped: typeof humanEvents = []
+              for (const item of humanEvents) {
+                if (item.ev.type === "scheduler_state" && deduped.length > 0 && deduped[deduped.length - 1].ev.type === "scheduler_state") {
+                  continue
+                }
+                deduped.push(item)
+              }
+
+              return deduped.slice(-12).map(({ ev, exp, idx }) => {
+                const finalMsg = typeof (ev as any).final_message === "string" ? (ev as any).final_message : null
+                const agent = String((ev as any).agent ?? (ev as any).provider ?? "Codex")
+                const agentLabel = agent.charAt(0).toUpperCase() + agent.slice(1)
+                const toneClass = exp!.gravedad === "error" ? "text-alert" : exp!.gravedad === "aviso" ? "text-gate-ink" : exp!.gravedad === "exito" ? "text-ok" : "text-ink-soft"
+
+                return (
+                  <div key={"human-" + (ev.id ?? idx) + "-" + ev.type} className="flex flex-col gap-0.5 border-b border-white/[.04] pb-1 last:border-b-0">
+                    <div className="flex items-center gap-2">
+                      <span aria-hidden="true" className={cn("text-sm leading-none", toneClass)}>•</span>
+                      <span className={cn("font-medium leading-snug", toneClass)}>{exp!.texto}</span>
+                    </div>
+                    {finalMsg ? (
+                      <details className="ml-4 text-[11px] text-ink-soft cursor-pointer">
+                        <summary className="hover:text-ink text-river">Mensaje final de {agentLabel}</summary>
+                        <pre className="mt-1 max-h-36 overflow-y-auto whitespace-pre-wrap rounded bg-paper/60 p-2 font-mono text-[10px] text-ink">{finalMsg.slice(0, 1500)}</pre>
+                      </details>
+                    ) : null}
+                  </div>
+                )
+              })
+            })()}
+          </div>
+
+          {/* Technical Console (Collapsible) */}
+          <details className="mx-2 mb-2 text-[11px] text-ink-soft">
+            <summary className="cursor-pointer py-1 text-ink-soft hover:text-ink select-none">Registro técnico</summary>
+            <div role="status" aria-live="polite" className="castor-console mt-1 max-h-40 overflow-y-auto rounded-lg p-2.5 font-mono text-[0.75rem] leading-relaxed">
             {runEvents.slice(-24).map((event, idx) => {
               let lineContent = ""
               const isPhasedPlan = event.type === "plan_created" && (Boolean((event as any).phased_plan_sha256) || Boolean((event as any).plan?.phases) || Array.isArray((event as any).phases))
@@ -737,7 +793,8 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
               )
             })}
             {rejectionReason && !runEvents.some(e => e.type === "phased_plan_rejected") ? <p className="m-0 py-0.5 break-words text-white/80"><span aria-hidden="true" className="mr-1.5 text-river">›</span>plan rechazado · {rejectionReason}</p> : null}
-          </div>
+            </div>
+          </details>
         </section>
       ) : null}
 

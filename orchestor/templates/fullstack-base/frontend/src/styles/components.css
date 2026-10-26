@@ -174,7 +174,7 @@
 
 .btn-peligro:hover:not(:disabled) {
   background-color: var(--color-error);
-  color: #ffffff;
+  color: var(--color-texto-sobre-error);
   border-color: var(--color-error);
 }
 

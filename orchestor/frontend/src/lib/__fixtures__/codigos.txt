@@ -1,0 +1,405 @@
+# Inventario de códigos del motor (base 58b67de)
+# código | dónde se lanza (primera aparición) | línea de código
+ACCEPTANCE | src/contracts.mjs:73 | if (!Array.isArray(task.acceptance_criteria) || task.acceptance_criteria.length < 1 || task.acceptance_criteria.length > 16) fail('ACCEPTANCE');
+ADVISORY_ONLY_REPAIR | server/mission-orchestration.mjs:394 | if (value.verdict === 'REPAIR' && !blocking.length) return Object.freeze({ verdict: 'PASS', findings, engine_reason: 'ADVISORY_ONLY_REPAIR' });
+AGENT_NOT_ALLOWED | server/phase-planner.mjs:477 | reason: 'AGENT_NOT_ALLOWED',
+AGY_BINARY_DIGEST_MISMATCH | server/agy-provider.mjs:57 | if (actual !== expectedSha256) fail('AGY_BINARY_DIGEST_MISMATCH', { expected: expectedSha256, actual });
+AGY_BINARY_DIR | server/agy-provider.mjs:98 | if ([worktree, tmpDir].some(path => `${path}/`.startsWith(`${dirname(binary)}/`))) fail('AGY_BINARY_DIR', dirname(binary));
+AGY_EFFORT_INVALID | server/agy-provider.mjs:67 | if (effort !== null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) fail('AGY_EFFORT_INVALID', effort);
+AGY_KEYCHAIN_OPTION | server/agy-provider.mjs:93 | if (typeof keychainCli !== 'boolean') fail('AGY_KEYCHAIN_OPTION');
+AGY_MODEL_INVALID | server/agy-provider.mjs:66 | if (model !== null && !/^[a-z0-9][a-z0-9.-]{1,80}$/.test(model)) fail('AGY_MODEL_INVALID', model);
+AGY_MODE_INVALID | server/agy-provider.mjs:63 | if (!Object.values(AGY_MODES).includes(mode)) fail('AGY_MODE_INVALID', mode);
+AGY_PROMPT_INVALID | server/agy-provider.mjs:64 | if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 60_000) fail('AGY_PROMPT_INVALID');
+AGY_SOURCE_DIGEST_MISMATCH | server/agy-provider.mjs:45 | if (sha256File(source) !== expectedSha256) fail('AGY_SOURCE_DIGEST_MISMATCH');
+AGY_TIMEOUT_INVALID | server/agy-provider.mjs:65 | if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 3600) fail('AGY_TIMEOUT_INVALID');
+AGY_USER_CACHE_UNKNOWN | server/agy-provider.mjs:87 | if (basename(temp) !== 'T' || !temp.startsWith('/private/var/folders/')) fail('AGY_USER_CACHE_UNKNOWN', temp);
+AGY_WORKTREE | server/agy-provider.mjs:96 | if (worktree === '/' || `${home}/`.startsWith(`${worktree}/`)) fail('AGY_WORKTREE', worktree);
+ALLOWED_PREFIXES | server/phase-planner.mjs:177 | reason: 'ALLOWED_PREFIXES',
+ALREADY_PREPARED | src/execution-coordinator.mjs:24 | if (existsSync(this.file)) fail('ALREADY_PREPARED');
+APPLIED | src/state-store.mjs:24 | completeIntegration(taskId, attemptId, commitSha) { return this.transaction(() => { this.verifyIntegrity(); if (!isGitSha(commitSha) || this.db.prepare("UPDATE tasks SET 
+APPROVED | server/app.mjs:241 | if (m[2] === 'approve') { only(body, ['draft_id', 'plan_sha', 'base_sha']); const value = workflow(session, owner, body.draft_id); try { return send(res, 200, { workflow:
+ASSIGNMENTS_REQUIRED_FOR_SEVERAL_IMPLEMENTERS | server/mission-orchestration.mjs:203 | : fail('MISSION_MANIFEST_INVALID', { reason: 'ASSIGNMENTS_REQUIRED_FOR_SEVERAL_IMPLEMENTERS' });
+ATTEMPT_STATE | src/state-store.mjs:21 | saveAttempt(taskId, attemptId, from, to, column, value, kind, hashField) { return this.transaction(() => { this.verifyIntegrity(); if (this.db.prepare(`UPDATE attempts SE
+ATTESTED | src/m0-provider-preflight.mjs:201 | report.status = 'ATTESTED';
+AUDIT_BLOCK | server/mission-orchestration.mjs:416 | if (audit.verdict === 'BLOCK') return { status: 'BLOCKED', reason: 'AUDIT_BLOCK' };
+AUDIT_INPUT | src/provider-bridge.mjs:42 | if (!task || !attempt || attempt.attempt_id !== attemptId || attempt.status !== 'PROPOSED') fail('AUDIT_INPUT');
+AUDIT_JSON_INVALID | server/live-runner.mjs:869 | let audit; try { audit = JSON.parse(auditText); } catch { const match = auditText.match(/\{\s*"verdict"[\s\S]*\}\s*$/); if (!match) throw new Error('AUDIT_JSON_INVALID');
+AUDIT_NOT_PASSED | server/mission-orchestration.mjs:417 | if (audit.verdict !== 'PASS') return { status: 'FAILED', reason: 'AUDIT_NOT_PASSED' };
+AUDIT_PASS_WITH_FINDINGS | server/mission-orchestration.mjs:392 | if (value.verdict === 'PASS' && blocking.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
+AUDIT_REPAIR_WITHOUT_FINDINGS | server/mission-orchestration.mjs:393 | if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
+AUDIT_REQUIRED | src/state-store.mjs:22 | approveTask(taskId, attemptId, approval) { return this.transaction(() => { this.verifyIntegrity(); const s = this.snapshot(), a = s?.attempts[taskId]; if (!a || a.attempt
+AUDIT_UNAVAILABLE | server/mission-orchestration.mjs:415 | if (!audit) return { status: 'BLOCKED', reason: 'AUDIT_UNAVAILABLE' };
+AUTHORIZATION_BINDING | src/m1-c4-one-shot-launcher.mjs:47 | function loadApproval({ root, baseSha, approvalId, registryDir, trustedRepository }) { const registry = secureRegistry(registryDir); const approvedPath = join(registry.ap
+AUTHORIZATION_CONSUMED | src/m1-c4-one-shot-launcher.mjs:47 | function loadApproval({ root, baseSha, approvalId, registryDir, trustedRepository }) { const registry = secureRegistry(registryDir); const approvedPath = join(registry.ap
+AUTHORIZATION_REQUIRED | src/execution-coordinator.mjs:31 | if (!s || s.status !== 'AWAITING_APPROVAL' || !task || headSha(this.repo) !== s.base_sha || !authorization || authorization.token !== 'I_AUTHORIZE_ORCHESTOR_EXECUTION' ||
+AUTHORIZATION_REUSED | src/m1-c4-one-shot-launcher.mjs:43 | checkedManifest(root, sourceManifestSha); const registry = secureRegistry(registryDir, true); const path = join(registry.requests, `${approvalId}.json`); if (existsSync(p
+AUTHORIZED_FILES_MISMATCH | server/mission-orchestration.mjs:205 | if (Array.isArray(manifest.authorized_files) && [...manifest.authorized_files].sort().join('\n') !== s0.flatMap(entry => entry.write_scope).sort().join('\n')) fail('MISSI
+AVAILABLE | server/engine-view.mjs:60 | ...base, status: 'AVAILABLE', integrity,
+AWAITING_APPROVAL | src/m0-dag-scheduler.mjs:66 | current.status = 'AWAITING_APPROVAL'; this.event('TASK_BLOCKED', task, { reason: 'HUMAN_APPROVAL_REQUIRED' }); continue;
+AWAITING_INFERENCE_APPROVAL | src/executor.mjs:35 | try { const worktree = provisionWorktree({ repo: state.repo, disposableRoot: state.disposable_root, worktreeRoot: state.worktree_root, taskId: task.id, baseSha: state.cur
+BASE_ENTRY_TYPE | src/scope-audit.mjs:61 | if (type !== 'blob' || !['100644', '100755', '120000'].includes(mode)) fail('SCOPE_UNVERIFIABLE', { reason: 'BASE_ENTRY_TYPE', path, mode });
+BASE_SHA | server/supervised-store.mjs:41 | if (!isGitSha(baseSha)) fail('BASE_SHA'); clean(specificationSha, 'SPECIFICATION_SHA', 64);
+BASE_TREE_FORMAT | src/scope-audit.mjs:59 | const match = /^(\d{6}) (blob|commit|tree) ([0-9a-f]+)\t(.+)$/s.exec(record); if (!match) fail('SCOPE_UNVERIFIABLE', { reason: 'BASE_TREE_FORMAT' });
+BLOCKED | server/engine-view.mjs:107 | inference: isolation.status === 'VERIFIED' ? { status: 'REQUIRES_AUTHORIZATION' } : { status: 'BLOCKED', code: isolation.code, evidence: isolation.evidence },
+BLOCKED_RECOVERY | src/m0-dag-scheduler.mjs:92 | if (result.status === 'RECOVERY_REQUIRED') { current.status = 'BLOCKED_RECOVERY'; this.event('TASK_BLOCKED', task, { reason: 'RECOVERY_REQUIRED' }); return; }
+BLOCKED_WITH_CAUSE | src/m1-c4-one-shot-launcher.mjs:56 | try { const preflight = await controller.preflight(); if (!preflight.ok) return { status: 'BLOCKED_WITH_CAUSE', preflight, manifest }; const inventory = await controller.
+BUDGET | src/contracts.mjs:24 | if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['timeout_ms', 'context_bytes', 'output_bytes'].includes(key))) fail('B
+BUILD_CONTEXT_PACK_INVALID | server/phased-plan.mjs:746 | if (!object(input)) fail('BUILD_CONTEXT_PACK_INVALID', { reason: 'NOT_AN_OBJECT', path: '$' });
+CACHE_PATH | server/dependency-install.mjs:96 | if (typeof cacheDir !== 'string' || !cacheDir.startsWith('/') || resolve(cacheDir) !== cacheDir || cacheDir.startsWith(`${worktree}/`)) throw refusal('DEPENDENCY_INSTALL_
+CANCELLATION_UNCONFIRMED | src/trusted-runner.mjs:84 | ? { execution_id: request.execution_id, status: 'RECOVERY_REQUIRED', verification: { ok: false, state: 'INCONCLUSIVE', reason: 'CANCELLATION_UNCONFIRMED' } }
+CANCELLED | src/m0-dag-scheduler.mjs:91 | if (result.status === 'CANCELLED') { current.status = 'BLOCKED'; this.event('TASK_BLOCKED', task, { reason: 'CANCELLED' }); return; }
+CANDIDATE_CHANGED_DURING_AUDIT | server/live-runner.mjs:1256 | if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
+CANDIDATE_CHANGED_DURING_TESTS | server/live-runner.mjs:1244 | if (!immutable) { audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_TESTS' }; }
+CANDIDATE_DIRTY_AFTER_INSTALL | server/live-runner.mjs:1084 | if (candidate.git.run(['status', '--porcelain', '--untracked-files=all']).trim()) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'CANDIDATE_DIRTY_AFTER_INSTALL' });
+CANDIDATE_NOT_IMMUTABLE | server/mission-orchestration.mjs:413 | if (!candidate || !immutable) return { status: 'BLOCKED', reason: 'CANDIDATE_NOT_IMMUTABLE' };
+CANDIDATE_SOURCE_CHANGED | server/live-runner.mjs:1013 | if (sha256(bytes) !== change.sha256) throw new Error('CANDIDATE_SOURCE_CHANGED');
+CLAUDE_PROFILE_PATH | server/live-runner.mjs:182 | for (const path of [home, tmpDir, cacheDir]) if (typeof path !== 'string' || !path.startsWith('/') || resolve(path) !== path || /["\\\x00-\x1f]/.test(path)) throw new Err
+CLAUDE_SCHEMA_REQUIRED | server/live-runner.mjs:935 | if (!schema || typeof schema !== 'object') throw new Error('CLAUDE_SCHEMA_REQUIRED');
+CLAUDE_USER_CACHE_UNKNOWN | server/live-runner.mjs:701 | } catch (error) { throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CLAUDE_USER_CACHE_UNKNOWN', detail: error.message }); }
+CLEANUP_FAILED | src/trusted-runner.mjs:88 | try { await this.adapter.cleanup(request); this.journal(request, journal, 'COMPLETED', { terminal_outcome: result.status, verification_status: result.verification.state, 
+CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE | server/live-runner.mjs:630 | throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE' });
+CODEX_HOME_NOT_ISOLATED | server/live-runner.mjs:705 | if (resolve(writableState[0]) === resolve(globalHome) || existsSync(globalHome) && writableState[0] === realpathSync(globalHome)) throw refusal('IMPLEMENTER_CONTAINMENT_U
+CODEX_STARTUP_DENIED | server/live-runner.mjs:719 | if (!binary) throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_STARTUP_DENIED', output_tail: 'Codex executable unavailable' });
+COMMAND | src/broker.mjs:10 | if (!Array.isArray(argv) || !argv.length || !argv.every(value => typeof value === 'string' && value)) fail('COMMAND');
+COMPLETED | server/live-runner.mjs:462 | return result.error ? { status: 'FAILED', verification: { ok: false, reason: result.error } } : { status: 'COMPLETED', verification: { ok: result.verified } };
+CONCURRENT_LAUNCH | src/m0-simulation-workflow.mjs:40 | catch (error) { if (error?.code === 'EEXIST') fail('CONCURRENT_LAUNCH'); throw error; }
+CONCURRENT_MODIFICATION | src/scope-audit.mjs:44 | if (!opened.isFile() || opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size) fail('SCOPE_UNVERIFIABLE', { reason: 'CONCURRENT_MODIFICATION', p
+CONFIRMED | src/trusted-runner.mjs:88 | try { await this.adapter.cleanup(request); this.journal(request, journal, 'COMPLETED', { terminal_outcome: result.status, verification_status: result.verification.state, 
+CONFLICTING_RECEIPT | src/trusted-runner.mjs:82 | const observed = await this.adapter.status(request); if (observed?.receipt && !same(observed.receipt, receipt)) fail('CONFLICTING_RECEIPT');
+CONTEXT_BUDGET | src/providers.mjs:64 | if (typeof prompt !== 'string' || Buffer.byteLength(prompt) > task.provider.budget.context_bytes) fail('CONTEXT_BUDGET');
+CONTEXT_FROM_PHASES_WITHOUT_DEPENDENCY | server/phased-plan.mjs:408 | fail('PHASED_PLAN_INVALID', { reason: 'CONTEXT_FROM_PHASES_WITHOUT_DEPENDENCY', path: fPath, value: dep });
+CONTEXT_INCLUDE | server/phased-plan.mjs:414 | fail('PHASED_PLAN_INVALID', { reason: 'CONTEXT_INCLUDE', path: `${cPath}.include` });
+CONTEXT_MAX_BYTES | server/phased-plan.mjs:431 | reason: 'CONTEXT_MAX_BYTES',
+COUNT | server/mission-orchestration.mjs:166 | if (!Array.isArray(assignments) || assignments.length < 1 || assignments.length > MISSION_IMPLEMENTERS.length) fail('MISSION_S0_INVALID', { reason: 'COUNT', path: 's0' })
+CROSS_PHASE_OVERLAP | server/phased-plan.mjs:283 | reason: 'CROSS_PHASE_OVERLAP',
+CWD_ESCAPE | src/broker.mjs:6 | function physical(path) { const absolute = resolve(path); if (!existsSync(absolute)) fail('CWD_ESCAPE'); for (let current = absolute;; current = dirname(current)) { if (l
+DEPENDENCIES | src/contracts.mjs:70 | if (!Array.isArray(task.depends_on) || task.depends_on.length > 63 || !task.depends_on.every(value => typeof value === 'string')) fail('DEPENDENCIES');
+DEPENDENCY_CONTAINMENT_UNPROVEN | server/live-runner.mjs:1076 | throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'DEPENDENCY_CONTAINMENT_UNPROVEN', checks, output_tail: diagnosticText(canary.output, 500).persisted });
+DEPENDENCY_CYCLE | server/phased-plan.mjs:184 | fail('PHASED_PLAN_INVALID', { reason: 'DEPENDENCY_CYCLE', path: 'phases' });
+DEPENDENCY_INSTALL_FAILED | server/dependency-install.mjs:91 | let packageDir; try { packageDir = realpathSync(requested); } catch { throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'PACKAGE_ROOT_MISSING' }); }
+DEPENDENCY_INSTALL_TIMEOUT_INVALID | server/live-runner.mjs:223 | if (!Number.isInteger(dependencyInstallTimeoutMs) || dependencyInstallTimeoutMs < 1000 || dependencyInstallTimeoutMs > 15 * 60_000) throw new Error('DEPENDENCY_INSTALL_TI
+DEPENDENCY_LOCKFILE_MUTATED | server/dependency-install.mjs:103 | catch { throw refusal('DEPENDENCY_LOCKFILE_MUTATED', { package_root: expected.package_root }); }
+DEPENDENCY_LOCKFILE_REQUIRED | server/dependency-install.mjs:61 | const readBase = path => { try { return git.run(['show', `${baseSha}:${path}`]); } catch { throw refusal('DEPENDENCY_LOCKFILE_REQUIRED', { path }); } };
+DEPENDENCY_NODE_MODULES_NOT_IGNORED | server/dependency-install.mjs:84 | if (!ignored) throw refusal('DEPENDENCY_NODE_MODULES_NOT_IGNORED', { path: `${prefix}node_modules/` });
+DEPENDENCY_PROFILE_PATH | server/dependency-install.mjs:41 | !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('DEPENDENCY_PROFILE_PATH');
+DEPENDENCY_REQUEST | server/dependency-install.mjs:113 | if (!request || typeof request !== 'object' || Array.isArray(request) || Object.keys(request).sort().join() !== 'name,package_root,reason,version') throw refusal('PHASE_R
+DEPENDENCY_REQUESTS | server/dependency-install.mjs:110 | if (!Array.isArray(input) || input.length > 10) throw refusal('PHASE_RESULT_INVALID', { reason: 'DEPENDENCY_REQUESTS', path: 'dependency_requests' });
+DETECTED | server/engine-view.mjs:119 | return (this.cache[name] = { status: 'DETECTED', checked_at, path_entry: entry, canonical, symlinked: canonical !== entry, version: found.version, executable_sha256: foun
+DISCOVERY_FAILED | server/engine-view.mjs:121 | return (this.cache[name] = { status: 'DISCOVERY_FAILED', checked_at, path_entry: entry, canonical, symlinked: canonical !== entry, reason: engineCode(error) });
+DISPATCHED | src/m0-dag-scheduler.mjs:83 | current.status = 'DISPATCHED'; this.event('TASK_DISPATCHED', task);
+DISPATCHER_REQUIRED | src/m0-dag-scheduler.mjs:20 | if (!dispatcher || typeof dispatcher.dispatch !== 'function') fail('DISPATCHER_REQUIRED');
+DISPOSABLE_BOUNDARY | src/git-worktrees.mjs:12 | try { return createSafeGit(repositoryIdentity({ repo: repoOrIdentity })); } catch (error) { if (error.message === 'ORCH_M0S_GIT_IDENTITY') fail('DISPOSABLE_BOUNDARY'); th
+DUPLICATE_DEPENDENCY | server/phased-plan.mjs:181 | fail('PHASED_PLAN_INVALID', { reason: 'DUPLICATE_DEPENDENCY', path: `${pPath}.depends_on` });
+DUPLICATE_ID | server/mission-orchestration.mjs:308 | if (instructions.has(entry.assignment_id)) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'DUPLICATE_ID', path: `${path}.assignment_id`, value: entry.assignment_id });
+DUPLICATE_IMPLEMENTER | server/phase-planner.mjs:96 | reason: 'DUPLICATE_IMPLEMENTER',
+DUPLICATE_PATH | server/phased-plan.mjs:567 | fail('PHASE_RESULT_INVALID', { reason: 'DUPLICATE_PATH', path: `${cfPath}.path`, value: cf.path });
+EMPTY | server/mission-orchestration.mjs:36 | if (!value.trim()) fail(code, { reason: 'EMPTY', path });
+EMPTY_EXPORTS | server/phased-plan.mjs:603 | fail('PHASE_RESULT_INVALID', { reason: 'EMPTY_EXPORTS', path: `${iPath}.exports` });
+ESCALATED | src/m0-dag-scheduler.mjs:116 | current.status = 'ESCALATED'; this.event('TASK_BLOCKED', task, { reason, detail, escalated: true });
+EVIDENCE_DETAIL | server/phased-plan.mjs:674 | reason: 'EVIDENCE_DETAIL',
+EXECUTABLE_IDENTITY | src/providers.mjs:25 | if (typeof path !== 'string' || !path.startsWith('/') || !existsSync(path) || lstatSync(path).isSymbolicLink()) fail('EXECUTABLE_IDENTITY');
+EXECUTION_NOT_ACTIVE | src/trusted-runner.mjs:95 | if (!this.active.has(executionId)) fail('EXECUTION_NOT_ACTIVE');
+EXTERNAL_RUN_REPORTED | server/supervised-store.mjs:57 | const record = { schema: SUPERVISED_SCHEMA, status: 'EXTERNAL_RUN_REPORTED', evidence: report.synthetic ? 'SYNTHETIC_OPERATOR_EVIDENCE_DEMO_NOT_A_PROVIDER_RECEIPT' : 'OPE
+FAILED | server/live-runner.mjs:435 | const result = { verified: false, mode: 'phased', mission_status: 'FAILED', mission_reason: error.message, error: error.message, error_detail: error.detail ?? null,
+FILES_ARRAY_REQUIRED | server/phase-planner.mjs:334 | fail('PLANNER_PROMPT_INVALID', { reason: 'FILES_ARRAY_REQUIRED', path: 'files' });
+FILE_TOO_LARGE | src/scope-audit.mjs:40 | if (stat.size > maxBytes) fail('SCOPE_UNVERIFIABLE', { reason: 'FILE_TOO_LARGE', path });
+FIXTURE_PLAN_INVALID | src/generative-director.mjs:53 | if (!compiled.plan) fail('FIXTURE_PLAN_INVALID');
+GIT_ARGS | src/safe-git.mjs:163 | if (!Array.isArray(args) || !args.length || args.length > 256 || !args.every(value => typeof value === 'string' && value.length > 0 && value.length <= 4096 && !value.incl
+GIT_BINARY | src/safe-git.mjs:159 | const stat = lstatSync(binary); if (!stat.isFile() || stat.uid !== 0 || (stat.mode & 0o022) !== 0 || (stat.mode & 0o111) === 0) fail('GIT_BINARY', binary);
+GIT_FAILED | src/safe-git.mjs:195 | else { verifyIdentity(identity); fail('GIT_FAILED', { command: args[0], status: error?.status ?? null, signal: error?.signal ?? null, stderr: String(error?.stderr ?? '').
+GIT_IDENTITY | src/safe-git.mjs:65 | const stat = lstatSync(gitDir, { throwIfNoEntry: false }); if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) fail('GIT_IDENTITY', gitDir);
+GIT_METADATA_TAMPERED | src/safe-git.mjs:48 | const opened = fstatSync(fd); if (opened.ino !== stat.ino || opened.dev !== stat.dev) fail('GIT_METADATA_TAMPERED', path);
+GIT_OPTIONS | src/safe-git.mjs:179 | if (typeof binary !== 'string' || typeof runner !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000) fail('GIT_OPTIONS');
+GIT_SHA | src/git-worktrees.mjs:47 | export function headSha(repo) { const sha = git(repositoryGit(repo), ['rev-parse', 'HEAD']); if (!isGitSha(sha)) fail('GIT_SHA'); return sha; }
+GLOBAL_LAUNCH_LOCKED | src/m1-c4-one-shot-launcher.mjs:49 | function acquireGlobalLock(registryDir) { const path = join(registryDir, 'dispatch.lock'); mkdirSync(registryDir, { recursive: true, mode: 0o700 }); try { return openSync
+GRAVITY_CODEX_MANIFEST_UNREADABLE | server/live-runner.mjs:319 | try { bytes = readFileSync(cfg.gravityCodexManifest); manifest = JSON.parse(bytes.toString('utf8')); } catch { throw new Error('GRAVITY_CODEX_MANIFEST_UNREADABLE'); }
+GRAVITY_CODEX_S0_REQUIRED | server/live-runner.mjs:310 | if (s0.assignments.length !== 1 || s0.assignments[0].agent !== 'codex') throw new Error('GRAVITY_CODEX_S0_REQUIRED');
+HOST_VERIFICATION_FAILED | src/trusted-runner.mjs:56 | return { execution_id: receipt.execution_id, status: 'RECOVERY_REQUIRED', verification: { ok: false, state: 'INCONCLUSIVE', reason: 'HOST_VERIFICATION_FAILED' } };
+HUMAN_APPROVAL_REQUIRED | src/m0-dag-scheduler.mjs:66 | current.status = 'AWAITING_APPROVAL'; this.event('TASK_BLOCKED', task, { reason: 'HUMAN_APPROVAL_REQUIRED' }); continue;
+IMPLEMENTERS | server/phase-planner.mjs:81 | fail('PLANNER_POLICY_INVALID', { reason: 'IMPLEMENTERS', path: 'implementers' });
+IMPLEMENTERS_MISMATCH | server/mission-orchestration.mjs:199 | if (!Array.isArray(manifest.implementers) || [...manifest.implementers].sort().join(',') !== [...implementers].sort().join(',')) fail('MISSION_MANIFEST_INVALID', { reason
+IMPLEMENTER_CONTAINMENT_UNPROVEN | server/live-runner.mjs:630 | throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE' });
+IMPLEMENTER_NETWORK_PROFILE_MISMATCH | server/live-runner.mjs:750 | if (JSON.stringify(networkRules) !== JSON.stringify(expectedNetworkRules)) throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'IMPLEMENTER_NETWORK_PROFILE_MISMAT
+IMPLEMENTER_PROFILE_PATH | server/live-runner.mjs:189 | if (!['codex', 'claude'].includes(agent) || !Array.isArray(writableState) || !Array.isArray(denyRead) || !['https-dns', 'default'].includes(network) || network !== (agent
+IMPLEMENTER_SCOPE_VIOLATION | server/live-runner.mjs:1248 | audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
+IMPLEMENTER_WITHOUT_ASSIGNMENT | server/mission-orchestration.mjs:180 | if (agents.size !== implementers.length) fail('MISSION_S0_INVALID', { reason: 'IMPLEMENTER_WITHOUT_ASSIGNMENT', path: 's0', missing: implementers.filter(agent => !agents.
+INFERENCE_AUTHORIZATION_REQUIRED | src/provider-bridge.mjs:23 | if (!task || !state.approved_at || !authorization || authorization.token !== 'I_AUTHORIZE_ORCHESTOR_INFERENCE' || authorization.plan_hash !== state.plan_hash || authoriza
+INFERENCE_DISABLED | src/generative-director.mjs:59 | export function requestProviderPlanning() { fail('INFERENCE_DISABLED'); }
+INTEGRATING | src/state-store.mjs:23 | beginIntegration(taskId, attemptId) { return this.transaction(() => { this.verifyIntegrity(); const s = this.snapshot(), a = s?.attempts[taskId]; if (!a || a.attempt_id !
+INTEGRATION_REQUIRED | src/provider-bridge.mjs:64 | if (!task || !attempt || attempt.attempt_id !== attemptId || attempt.status !== 'AUDITED' || !attempt.approval || state.tasks[taskId]?.status !== 'APPROVED') fail('INTEGR
+INTEGRATION_SCOPE | src/provider-bridge.mjs:70 | const patch = worktreeGit.run(['diff', '--binary', '--no-renames', state.current_sha, '--']); if (!patch || patch.includes('GIT binary patch')) fail('INTEGRATION_SCOPE');
+INTEGRATION_SHA | server/supervised-store.mjs:66 | if (state === 'INTEGRATED_LOCAL' && (!isGitSha(commitSha) || commitSha !== report.commit_sha)) fail('INTEGRATION_SHA');
+INVALID_APPROVAL | src/state-store.mjs:14 | approve(planHash, baseSha, token) { return this.transaction(() => { this.verifyIntegrity(); const s = this.snapshot(); if (!s || s.plan_hash !== planHash || s.base_sha !=
+INVALID_CANDIDATE_SHA | server/phased-plan.mjs:538 | fail('PHASE_RESULT_INVALID', { reason: 'INVALID_CANDIDATE_SHA', path: 'candidate_sha', value: input.candidate_sha });
+INVALID_ID | server/phased-plan.mjs:155 | fail('PHASED_PLAN_INVALID', { reason: 'INVALID_ID', path: `${pPath}.id`, value: phase.id });
+INVALID_JSON | server/dependency-install.mjs:66 | try { packageJson = JSON.parse(manifest); lock = JSON.parse(lockText); } catch { throw refusal('DEPENDENCY_LOCKFILE_REQUIRED', { path: lockPath, reason: 'INVALID_JSON' })
+INVALID_LOCKFILE | server/dependency-install.mjs:69 | throw refusal('DEPENDENCY_LOCKFILE_REQUIRED', { path: lockPath, reason: 'INVALID_LOCKFILE' });
+INVALID_PATH | server/mission-orchestration.mjs:175 | if (!validMissionPath(file)) fail('MISSION_S0_INVALID', { reason: 'INVALID_PATH', path: `${path}.write_scope[${position}]`, value: file });
+INVALID_PLAN_SHA | server/phased-plan.mjs:542 | fail('PHASE_RESULT_INVALID', { reason: 'INVALID_PLAN_SHA', path: 'plan_sha256', value: input.plan_sha256 });
+INVALID_PREFIX | server/phase-planner.mjs:185 | reason: 'INVALID_PREFIX',
+INVALID_RECEIPT | src/trusted-runner.mjs:52 | if (!receiptIsValid(receipt, request, this.runnerId)) fail('INVALID_RECEIPT');
+INVALID_SHA | server/phased-plan.mjs:571 | fail('PHASE_RESULT_INVALID', { reason: 'INVALID_SHA', path: `${cfPath}.sha256`, value: cf.sha256 });
+INVALID_SOURCE | server/phased-plan.mjs:626 | fail('PHASE_RESULT_INVALID', { reason: 'INVALID_SOURCE', path: `${dPath}.source`, value: d.source, allowed: DECISION_SOURCES });
+INVALID_STATUS | server/phased-plan.mjs:534 | fail('PHASE_RESULT_INVALID', { reason: 'INVALID_STATUS', path: 'status', value: input.status, allowed: PHASE_STATUSES });
+INVALID_TASK_APPROVAL | src/state-store.mjs:22 | approveTask(taskId, attemptId, approval) { return this.transaction(() => { this.verifyIntegrity(); const s = this.snapshot(), a = s?.attempts[taskId]; if (!a || a.attempt
+INVALID_VALUE | server/mission-orchestration.mjs:382 | if (!AUDIT_VERDICTS.includes(value.verdict)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: 'verdict', value: value.verdict, allowed: AUDIT_VERDICTS });
+INVOCATION | src/generative-director.mjs:39 | if (!request || request.schema !== GENERATIVE_DIRECTOR_SCHEMA || typeof executable !== 'string' || !executable.startsWith('/') || typeof outputSchema !== 'string' || !out
+ISOLATION_UNAVAILABLE | src/execution-coordinator.mjs:37 | const isolation = this.isolation(); if (isolation.status !== 'VERIFIED') fail('ISOLATION_UNAVAILABLE');
+JOURNAL_INVALID | src/m0-dag-scheduler.mjs:104 | if (!record || typeof record !== 'object' || !journalPhases.has(record.phase) || record.execution_id !== current.execution_id) fail('JOURNAL_INVALID');
+JOURNAL_TERMINAL | src/m0-dag-scheduler.mjs:105 | if (current.journal?.phase === 'COMPLETED') fail('JOURNAL_TERMINAL');
+LIVE_EXECUTION_DISABLED | src/m1-c4-one-shot-launcher.mjs:56 | try { const preflight = await controller.preflight(); if (!preflight.ok) return { status: 'BLOCKED_WITH_CAUSE', preflight, manifest }; const inventory = await controller.
+MAX_PHASES | server/phase-planner.mjs:151 | reason: 'MAX_PHASES',
+MAX_PROVIDER_INVOCATIONS | server/mission-orchestration.mjs:213 | if (!Number.isInteger(budget.max_provider_invocations) || budget.max_provider_invocations < minimum || budget.max_provider_invocations > maximum) fail('MISSION_MANIFEST_I
+MAX_REPAIRS | server/mission-orchestration.mjs:210 | if (!object(budget) || !Number.isInteger(budget.max_repairs) || budget.max_repairs < 0 || budget.max_repairs > MAX_REPAIRS) fail('MISSION_MANIFEST_INVALID', { reason: 'MA
+MAX_TOTAL_INVOCATIONS | server/phase-planner.mjs:121 | reason: 'MAX_TOTAL_INVOCATIONS',
+MISSING_DEPENDENCY | server/phased-plan.mjs:178 | fail('PHASED_PLAN_INVALID', { reason: 'MISSING_DEPENDENCY', path: `${pPath}.depends_on[${d}]`, value: dep });
+MISSING_ID | server/mission-orchestration.mjs:313 | if (missing.length) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'MISSING_ID', path: 'assignments', keys: missing });
+MISSING_KEYS | server/mission-orchestration.mjs:32 | if (missing.length) fail(code, { reason: 'MISSING_KEYS', path: path || '$', keys: missing.map(key => at(path, key)) });
+MISSION_ACCEPTANCE_REQUIRED | server/mission-orchestration.mjs:260 | if (typeof acceptance !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, acceptance)) fail('MISSION_ACCEPTANCE_REQUIRED', { value: acceptance ?? null });
+MISSION_BUDGET_EXHAUSTED | server/live-runner.mjs:894 | if (run.budget !== null && run.invocations >= run.budget) throw new Error('MISSION_BUDGET_EXHAUSTED');
+MISSION_CODEX_HOME_REQUIRED | server/live-runner.mjs:272 | if (typeof cfg.codexHome !== 'string' || !cfg.codexHome.startsWith('/') || resolve(cfg.codexHome) === resolve(process.env.HOME ?? '/', '.codex')) throw new Error('MISSION
+MISSION_DISABLED | server/live-runner.mjs:265 | if (!cfg.enabled) throw new Error('MISSION_DISABLED');
+MISSION_IMPLEMENTERS | server/mission-orchestration.mjs:42 | if (!Number.isInteger(implementers) || implementers < 1 || implementers > MISSION_IMPLEMENTERS.length) fail('MISSION_IMPLEMENTERS');
+MISSION_IMPLEMENTERS_INVALID | server/live-runner.mjs:266 | if (!Array.isArray(cfg.implementers) || !cfg.implementers.length || cfg.implementers.some(agent => !MISSION_IMPLEMENTERS.includes(agent)) || new Set(cfg.implementers).siz
+MISSION_IMPLEMENTER_INVALID | server/live-runner.mjs:1001 | throw new Error('MISSION_IMPLEMENTER_INVALID');
+MISSION_INVOCATIONS_INVALID | server/live-runner.mjs:326 | if (!Number.isInteger(maxProviderInvocations) || maxProviderInvocations < invocationBudget(1, 0) || maxProviderInvocations > invocationBudget(1, cfg.maxRepairs)) throw ne
+MISSION_JSON_INVALID | server/mission-orchestration.mjs:47 | const invalidJson = (reason, extra = {}) => fail('MISSION_JSON_INVALID', { reason, ...extra });
+MISSION_MANIFEST_BASE_MISMATCH | server/live-runner.mjs:380 | if (s0?.base_commit && s0.base_commit !== baseSha) throw new Error('MISSION_MANIFEST_BASE_MISMATCH');
+MISSION_MANIFEST_CONFIG_CONFLICT | server/live-runner.mjs:321 | if (this.providerTimeoutExplicit && this.providerTimeoutMs !== s0.limits.timeout_per_invocation_ms) throw refusal('MISSION_MANIFEST_CONFIG_CONFLICT', { field: 'budget.tim
+MISSION_MANIFEST_INVALID | server/mission-orchestration.mjs:156 | if (typeof value !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, value)) fail('MISSION_MANIFEST_INVALID', { reason: 'TEST_COMMAND', path: 'project.test_command', v
+MISSION_MANIFEST_OBJECTIVE_MISMATCH | server/live-runner.mjs:382 | if (s0?.objective && normalizeObjective(text) !== normalizeObjective(s0.objective)) throw refusal('MISSION_MANIFEST_OBJECTIVE_MISMATCH', { request_sha256: sha256(normaliz
+MISSION_MANIFEST_PROJECT_MISMATCH | server/live-runner.mjs:379 | if (s0?.project_id && s0.project_id !== projectId) throw new Error('MISSION_MANIFEST_PROJECT_MISMATCH');
+MISSION_MANIFEST_TEST_COMMAND_MISMATCH | server/live-runner.mjs:385 | if (script !== s0.test.script) throw refusal('MISSION_MANIFEST_TEST_COMMAND_MISMATCH', { manifest: s0.test.script, project: script ?? null });
+MISSION_MANIFEST_UNREADABLE | server/live-runner.mjs:344 | try { bytes = readFileSync(cfg.manifest); manifest = JSON.parse(bytes.toString('utf8')); } catch { throw new Error('MISSION_MANIFEST_UNREADABLE'); }
+MISSION_NO_CHANGES | server/live-runner.mjs:1017 | if (!files.length) throw new Error('MISSION_NO_CHANGES');
+MISSION_REPAIRS_INVALID | server/live-runner.mjs:267 | if (!Number.isInteger(cfg.maxRepairs) || cfg.maxRepairs < 0 || cfg.maxRepairs > MAX_REPAIRS) throw new Error('MISSION_REPAIRS_INVALID');
+MISSION_S0_INVALID | server/mission-orchestration.mjs:166 | if (!Array.isArray(assignments) || assignments.length < 1 || assignments.length > MISSION_IMPLEMENTERS.length) fail('MISSION_S0_INVALID', { reason: 'COUNT', path: 's0' })
+MISSION_S0_REQUIRED | server/live-runner.mjs:324 | if (!cfg.assignments) throw new Error('MISSION_S0_REQUIRED');
+MISSION_TEST_CONTRACT_NOT_ISOLATABLE | server/live-runner.mjs:281 | if (!isolatableTestContract(s0.test)) throw refusal('MISSION_TEST_CONTRACT_NOT_ISOLATABLE', { contract: s0.test?.command ?? null, args: s0.test?.args ?? null,
+MODE_INVALID | server/live-runner.mjs:362 | if (!['single', 'mission', 'gravity-codex', 'phased'].includes(mode)) throw new Error('MODE_INVALID');
+NEEDS_INPUT | src/director.mjs:42 | if (!input.specification.trim()) return { schema: DIRECTOR_SCHEMA, status: 'NEEDS_INPUT', objective: input.objective, requirements: [], gaps: [...gaps, { code: 'SPECIFICA
+NODE_MODULES_SYMLINK | server/dependency-install.mjs:94 | try { if (lstatSync(nodeModules).isSymbolicLink()) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'NODE_MODULES_SYMLINK' }); }
+NON_REGISTRY_PACKAGE | server/dependency-install.mjs:74 | if (typeof entry?.resolved !== 'string' || entry.link) throw refusal('DEPENDENCY_LOCKFILE_REQUIRED', { path: lockPath, reason: 'NON_REGISTRY_PACKAGE' });
+NOT_AN_ARRAY | server/mission-orchestration.mjs:299 | if (!Array.isArray(value.assignments)) fail('SUPERVISOR_PLAN_INVALID', { reason: 'NOT_AN_ARRAY', path: 'assignments' });
+NOT_AN_OBJECT | server/mission-orchestration.mjs:28 | if (!object(value)) fail(code, { reason: 'NOT_AN_OBJECT', path: path || '$' });
+NOT_CHECKED | server/engine-view.mjs:100 | this.cache = Object.fromEntries(Object.keys(PROVIDERS).map(name => [name, { status: 'NOT_CHECKED' }]));
+NOT_FOUND | server/engine-view.mjs:115 | if (!entry) return (this.cache[name] = { status: 'NOT_FOUND', checked_at });
+NOT_JSON | server/phase-planner.mjs:390 | fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
+NOT_PREPARED | src/m0-simulation-workflow.mjs:53 | if (!existsSync(this.file)) fail('NOT_PREPARED'); safeFile(this.file, true);
+NOT_READY | src/execution-coordinator.mjs:36 | if (!s || s.status !== 'APPROVED' || !task || s.authorization?.used_at || headSha(this.repo) !== s.base_sha) fail('NOT_READY');
+NOT_REGISTERED | server/app.mjs:155 | if ((m = /^\/api\/sessions\/([^/]+)\/supervised\/preview$/.exec(path))) { const session = sessionOr404(m[1], owner); const workflow = supervised.get(session.id, owner); c
+NOT_RUNNING | src/execution-coordinator.mjs:54 | cancel() { if (!this.state || !['RUNNING', 'AUDITING'].includes(this.state.status)) fail('NOT_RUNNING'); this.abort?.abort(); return this.event('CANCELLED', {}, 'CANCELLE
+NOT_STARTED | server/live-runner.mjs:1190 | for (const phase of ordered.slice(phases.length)) phases.push({ phase_id: phase.id, status: 'NOT_STARTED', reason: 'PREVIOUS_PHASE_NOT_VERIFIED', base_sha: null, candidat
+NO_READY_TASK | src/executor.mjs:33 | const task = nextReady(state.plan, Object.fromEntries(Object.entries(state.tasks).map(([id, value]) => [id, value.status]))); if (!task) return { status: 'NO_READY_TASK',
+OBJECTIVE | server/mission-orchestration.mjs:208 | if (!planAcceptsObjective(manifest.objective)) fail('MISSION_MANIFEST_INVALID', { reason: 'OBJECTIVE', path: 'objective', length: typeof manifest.objective === 'string' ?
+OBJECTIVES_MISMATCH | server/phased-plan.mjs:704 | reason: 'OBJECTIVES_MISMATCH',
+OBJECTIVE_REQUIRED | server/phase-planner.mjs:331 | fail('PLANNER_PROMPT_INVALID', { reason: 'OBJECTIVE_REQUIRED', path: 'objective' });
+OPEN | server/workspace-store.mjs:33 | const OWNER_INDEX = "CREATE UNIQUE INDEX sessions_one_open_per_owner ON sessions(owner_digest) WHERE status='OPEN' AND owner_digest IS NOT NULL";
+OPERATOR_AUTHORIZATION_REQUIRED | src/m1-c4-one-shot-launcher.mjs:46 | export function authorizePreparedRequest({ registryDir = registryDefault, approvalId, confirm } = {}) { const registry = secureRegistry(registryDir); const requestPath = 
+OPERATOR_MUST_START_SERVER | server/app.mjs:155 | if ((m = /^\/api\/sessions\/([^/]+)\/supervised\/preview$/.exec(path))) { const session = sessionOr404(m[1], owner); const workflow = supervised.get(session.id, owner); c
+OPTIONS | src/m0-dag-scheduler.mjs:21 | if (typeof requiresApproval !== 'function' || typeof checkpoint !== 'function' || !Number.isInteger(retries) || retries < 0 || retries > 10) fail('OPTIONS');
+ORCHESTOR_LOCAL_NO_OPERATOR_CODE_INVALID | server/security.mjs:34 | if (value !== '1') throw new Error('ORCHESTOR_LOCAL_NO_OPERATOR_CODE_INVALID');
+ORCHESTOR_LOCAL_NO_OPERATOR_CODE_REQUIRES_LOOPBACK | server/security.mjs:35 | if (!isLoopbackAddress(bindAddress)) throw new Error('ORCHESTOR_LOCAL_NO_OPERATOR_CODE_REQUIRES_LOOPBACK');
+ORCHESTOR_OPERATOR_CODE_INVALID | server/security.mjs:117 | if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || new Set(code.replace('-', '')).size < 4) throw new Error('ORCHESTOR_OPERATOR_CODE_INVALID');
+ORCH_M05B1_ | src/broker.mjs:4 | const fail = code => { throw new Error(`ORCH_M05B1_${code}`); };
+ORCH_M05B2_ | src/provider-bridge.mjs:10 | const fail = code => { throw new Error(`ORCH_M05B2_${code}`); };
+ORCH_M05B3_OWNER_REQUIRED | server/workspace-store.mjs:22 | if (typeof cid !== 'string' || !cid) throw new Error('ORCH_M05B3_OWNER_REQUIRED');
+ORCH_M05B3_PROJECT_UNREGISTERED | server/app.mjs:77 | const sessionProject = session => { if (!session.project_id) return null; const entry = findProject(data, session.project_id); return entry ? projectView(entry) : { id: s
+ORCH_M05B3_PROVIDER_UNKNOWN | server/engine-view.mjs:112 | const meta = PROVIDERS[name]; if (!meta) throw new Error('ORCH_M05B3_PROVIDER_UNKNOWN');
+ORCH_M05B3_REGISTRY_INVALID | server/engine-view.mjs:26 | let parsed; try { parsed = JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error('ORCH_M05B3_REGISTRY_INVALID'); }
+ORCH_M05B3_SESSION_MISSING | server/workspace-store.mjs:78 | ownedOrThrow(id, ownerId) { const found = this.owned(id, ownerId); if (!found) throw new Error('ORCH_M05B3_SESSION_MISSING'); return found; }
+ORCH_M05B3_WORKSPACE_MIGRATION_UNKNOWN_LAYOUT | server/workspace-store.mjs:52 | if (['sessions', 'messages', 'objectives', 'events'].some(name => tables.has(name))) throw new Error('ORCH_M05B3_WORKSPACE_MIGRATION_UNKNOWN_LAYOUT');
+ORCH_M05B3_WORKSPACE_SCHEMA | server/workspace-store.mjs:66 | if (schema !== WORKSPACE_SCHEMA) throw new Error('ORCH_M05B3_WORKSPACE_SCHEMA');
+ORCH_M05B5_ | src/generative-director.mjs:11 | const fail = code => { throw new Error(`ORCH_M05B5_${code}`); };
+ORCH_M0D_ | src/m0-dag-scheduler.mjs:4 | const fail = code => { throw new Error(`ORCH_M0D_${code}`); };
+ORCH_M0F_ | src/m0-simulation-workflow.mjs:10 | const fail = code => { throw new Error(`ORCH_M0F_${code}`); };
+ORCH_M0F_PLAN_INVALID | server/m0-demo.mjs:23 | if (!draft?.plan || draft.status !== 'VALID') throw new Error('ORCH_M0F_PLAN_INVALID');
+ORCH_M0F_PROJECT_UNAVAILABLE | server/m0-demo.mjs:24 | if (!project || project.status !== 'AVAILABLE' || !project.repo.head || !project.head_matches) throw new Error('ORCH_M0F_PROJECT_UNAVAILABLE');
+ORCH_M0S_ | src/safe-git.mjs:9 | const fail = (code, detail) => { const error = new Error(`ORCH_M0S_${code}`); if (detail !== undefined) error.detail = detail; throw error; };
+ORCH_M0S_GIT_IDENTITY_MISSING | src/git-worktrees.mjs:81 | if (!path || receipts.length !== 1 || worktree?.path !== path || !worktree.git_identity) throw new Error('ORCH_M0S_GIT_IDENTITY_MISSING');
+ORCH_M0_ | src/execution-coordinator.mjs:13 | const fail = code => { throw new Error(`ORCH_M0_${code}`); };
+ORCH_M0_PLAN_INVALID | server/m0-demo.mjs:13 | if (!draft?.plan || draft.status !== 'VALID') throw new Error('ORCH_M0_PLAN_INVALID');
+ORCH_M0_PROJECT_UNAVAILABLE | server/m0-demo.mjs:14 | if (!project || project.status !== 'AVAILABLE' || !project.repo.head || !project.head_matches) throw new Error('ORCH_M0_PROJECT_UNAVAILABLE');
+ORCH_M0_TASK_UNKNOWN | server/m0-demo.mjs:16 | if (!task) throw new Error('ORCH_M0_TASK_UNKNOWN');
+ORCH_M1C1_ | src/trusted-runner.mjs:4 | const fail = code => { throw new Error(`ORCH_M1C1_${code}`); };
+ORCH_M1C4_ | src/m1-c4-one-shot-launcher.mjs:17 | const fail = code => { throw new Error(`ORCH_M1C4_${code}`); };
+ORCH_MVP_SUPERVISED_ | server/supervised-store.mjs:10 | const fail = code => { throw new Error(`ORCH_MVP_SUPERVISED_${code}`); };
+OUT_OF_SCOPE | server/phased-plan.mjs:583 | reason: 'OUT_OF_SCOPE',
+OVERLAP | server/mission-orchestration.mjs:176 | if (files.has(file)) fail('MISSION_S0_INVALID', { reason: 'OVERLAP', path: `${path}.write_scope[${position}]`, value: file }); files.add(file);
+OVERLAPPING_PREFIX | server/phase-planner.mjs:191 | fail('PLANNER_POLICY_INVALID', { reason: 'OVERLAPPING_PREFIX', path: `allowed_prefixes[${i}]`, value: p });
+OWNERSHIP_OVERLAP | src/contracts.mjs:67 | if (scopes.some(existing => overlaps(existing.path, path))) fail('OWNERSHIP_OVERLAP');
+PACKAGE_ROOT | server/phase-planner.mjs:208 | fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOT', path: `package_roots[${index}]`, value: root });
+PACKAGE_ROOTS | server/phase-planner.mjs:200 | fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOTS', path: 'package_roots' });
+PACKAGE_ROOT_ESCAPES_CANDIDATE | server/dependency-install.mjs:92 | if (packageDir !== requested || packageDir !== worktree && !packageDir.startsWith(`${worktree}/`)) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'PACKAGE_ROOT_ESCA
+PACKAGE_ROOT_MISSING | server/dependency-install.mjs:91 | let packageDir; try { packageDir = realpathSync(requested); } catch { throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'PACKAGE_ROOT_MISSING' }); }
+PASS_WITH_FINDINGS | server/mission-orchestration.mjs:392 | if (value.verdict === 'PASS' && blocking.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
+PATH_NOT_ALLOWED | server/phase-planner.mjs:489 | reason: 'PATH_NOT_ALLOWED',
+PENDING | src/m0-dag-scheduler.mjs:31 | sequence: 0, events: [], tasks: Object.fromEntries(this.plan.tasks.map(task => [task.id, { status: 'PENDING', attempts: 0, execution_id: null, approval: null, journal: nu
+PERSISTENCE_FAILURE | src/m0-dag-scheduler.mjs:113 | current.status = 'BLOCKED_RECOVERY'; this.event('TASK_BLOCKED', task, { reason: 'PERSISTENCE_FAILURE', detail: detail?.code ?? detail }); return;
+PHASED_CONFIG_CONFLICT | server/live-runner.mjs:366 | if (mode === 'phased' && this.mission.phasedManifest && this.mission.plannerPolicy) throw new Error('PHASED_CONFIG_CONFLICT');
+PHASED_MANIFEST_BASE_MISMATCH | server/live-runner.mjs:376 | if (phased?.base_commit !== undefined && phased.base_commit !== baseSha) throw new Error('PHASED_MANIFEST_BASE_MISMATCH');
+PHASED_MANIFEST_OBJECTIVE_MISMATCH | server/live-runner.mjs:377 | if (phased && normalizeObjective(text) !== normalizeObjective(phased.plan.objective)) throw refusal('PHASED_MANIFEST_OBJECTIVE_MISMATCH', { request_sha256: sha256(normali
+PHASED_MANIFEST_PROJECT_MISMATCH | server/live-runner.mjs:375 | if (phased?.project_id !== undefined && phased.project_id !== projectId) throw new Error('PHASED_MANIFEST_PROJECT_MISMATCH');
+PHASED_MANIFEST_TEST_COMMAND_MISMATCH | server/live-runner.mjs:390 | if (script !== contract.script) throw refusal('PHASED_MANIFEST_TEST_COMMAND_MISMATCH', { manifest: contract.script, project: script ?? null });
+PHASED_MANIFEST_UNREADABLE | server/live-runner.mjs:289 | catch { throw new Error('PHASED_MANIFEST_UNREADABLE'); }
+PHASED_PLAN_INVALID | server/phased-plan.mjs:83 | fail('PHASED_PLAN_INVALID', { reason: 'ALLOWED_PREFIXES', path: 'allowedPrefixes' });
+PHASED_PROPOSAL_INVALID | server/phase-planner.mjs:390 | fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
+PHASE_BUDGET_EXHAUSTED | server/live-runner.mjs:895 | if (run.phaseInvocationCeiling !== undefined && run.invocations >= run.phaseInvocationCeiling) throw new Error('PHASE_BUDGET_EXHAUSTED');
+PHASE_CONTEXT_UNVERIFIED | server/phased-plan.mjs:788 | const err = new Error('PHASE_CONTEXT_UNVERIFIED');
+PHASE_COUNT | server/phased-plan.mjs:142 | reason: 'PHASE_COUNT',
+PHASE_ID_MISMATCH | server/phased-plan.mjs:803 | reason: 'PHASE_ID_MISMATCH',
+PHASE_NOT_FOUND | server/phased-plan.mjs:769 | fail('PHASE_NOT_FOUND', { reason: 'UNKNOWN_PHASE', phase: phaseId });
+PHASE_RESULT_INVALID | server/dependency-install.mjs:110 | if (!Array.isArray(input) || input.length > 10) throw refusal('PHASE_RESULT_INVALID', { reason: 'DEPENDENCY_REQUESTS', path: 'dependency_requests' });
+PLANNER_POLICY_INVALID | server/phase-planner.mjs:37 | fail('PLANNER_POLICY_INVALID', { reason: 'POLICY_NOT_VALIDATED', path });
+PLANNER_POLICY_UNREADABLE | server/live-runner.mjs:298 | catch { throw new Error('PLANNER_POLICY_UNREADABLE'); }
+PLANNER_PROMPT_INVALID | server/phase-planner.mjs:331 | fail('PLANNER_PROMPT_INVALID', { reason: 'OBJECTIVE_REQUIRED', path: 'objective' });
+PLANNING_AUTHORIZATION_REQUIRED | src/generative-director.mjs:50 | if (input.authorization !== OFFLINE_FIXTURE_AUTHORIZATION) fail('PLANNING_AUTHORIZATION_REQUIRED');
+PLAN_APPROVAL_REQUIRED | src/executor.mjs:29 | store.verifyIntegrity(); store.recover(); const state = store.snapshot(); if (!state || !state.approved_at) fail('PLAN_APPROVAL_REQUIRED');
+PLAN_APPROVED | src/m0-dag-scheduler.mjs:44 | this.state.status = 'PLAN_APPROVED'; this.checkpoint(this.snapshot()); return this.snapshot();
+PLAN_FIELDS | src/contracts.mjs:51 | if (Object.keys(input).some(key => !allowed.includes(key)) || allowed.some(key => !(key in input))) fail('PLAN_FIELDS');
+PLAN_HEADER | src/contracts.mjs:52 | if (input.schema !== PLAN_SCHEMA || input.disposable_only !== true) fail('PLAN_HEADER');
+PLAN_INVALID | server/phase-planner.mjs:536 | reason: 'PLAN_INVALID',
+PLAN_NOT_VALIDATED | server/phased-plan.mjs:507 | fail('PHASE_RESULT_INVALID', { reason: 'PLAN_NOT_VALIDATED', path: 'plan' });
+PLAN_OBJECT | src/contracts.mjs:49 | if (!input || typeof input !== 'object' || Array.isArray(input)) fail('PLAN_OBJECT');
+PLAN_PENDING | src/m0-dag-scheduler.mjs:30 | schema: 'orchestor.scheduler/v1', plan_sha: planHash(this.plan), status: 'PLAN_PENDING',
+PLAN_REQUIRED | server/phased-plan.mjs:500 | fail('PHASE_RESULT_INVALID', { reason: 'PLAN_REQUIRED', path: 'plan' });
+PLAN_SHA_MISMATCH | server/phased-plan.mjs:548 | reason: 'PLAN_SHA_MISMATCH',
+PLAN_VALID | src/execution-coordinator.mjs:26 | const base_sha = headSha(this.repo); this.state = { schema: 'orchestor.execution/v1', mode: this.simulated ? 'SIMULATED' : 'LIVE', status: 'PLAN_VALID', plan: valid, plan
+POLICY_NOT_VALIDATED | server/phase-planner.mjs:37 | fail('PLANNER_POLICY_INVALID', { reason: 'POLICY_NOT_VALIDATED', path });
+PREFLIGHT_OK_NO_VM_EXECUTION | src/m1-c4-one-shot-launcher.mjs:56 | try { const preflight = await controller.preflight(); if (!preflight.ok) return { status: 'BLOCKED_WITH_CAUSE', preflight, manifest }; const inventory = await controller.
+PREVIOUS_PHASE_NOT_VERIFIED | server/live-runner.mjs:1190 | for (const phase of ordered.slice(phases.length)) phases.push({ phase_id: phase.id, status: 'NOT_STARTED', reason: 'PREVIOUS_PHASE_NOT_VERIFIED', base_sha: null, candidat
+PROCESS_TERMINATION_UNCONFIRMED | server/live-runner.mjs:651 | if (result.termination === 'UNCONFIRMED') throw new Error('PROCESS_TERMINATION_UNCONFIRMED');
+PROJECT | server/mission-orchestration.mjs:200 | if (!object(manifest.project) || typeof manifest.project.id !== 'string' || !/^[0-9a-f]{40}$/.test(manifest.project.base_commit ?? '')) fail('MISSION_MANIFEST_INVALID', {
+PROJECT_GIT_INIT_FAILED | server/live-projects.mjs:47 | try { initRepository(repoPath); } catch { throw new Error('PROJECT_GIT_INIT_FAILED'); }
+PROJECT_NAME_INVALID | server/live-projects.mjs:40 | if (typeof name !== 'string' || !name.trim() || name.length > 64 || /[\x00-\x1f\x7f]/.test(name)) throw new Error('PROJECT_NAME_INVALID');
+PROJECT_NOT_CLEAN | server/live-projects.mjs:28 | if (git.run(['status', '--porcelain']).trim() || git.run(['remote']).trim()) throw new Error('PROJECT_NOT_CLEAN');
+PROJECT_NOT_FOUND | server/live-projects.mjs:24 | if (typeof id !== 'string' || !/^project-[0-9a-f-]{36}$/.test(id)) throw new Error('PROJECT_NOT_FOUND');
+PROJECT_TEST_COMMAND_CHANGED | server/live-runner.mjs:784 | if (readFileSync(join(cwd, 'package.json'), 'utf8') !== run.packageJson) throw new Error('PROJECT_TEST_COMMAND_CHANGED');
+PROPOSAL_BINDING | src/providers.mjs:46 | if (proposal.plan_sha !== planSha || proposal.task_id !== task.id || proposal.attempt_id !== attemptId || proposal.provider !== task.provider.name || proposal.model !== t
+PROPOSAL_CONTENT | src/providers.mjs:52 | listed.set(file.path, file.sha256); const target = resolve(root, file.path); if (!inside(root, target) || !existsSync(target)) fail('PROPOSAL_FILE_MISSING'); regularFile(
+PROPOSAL_FILES | src/providers.mjs:48 | if (!Array.isArray(proposal.files) || proposal.files.length < 1 || proposal.files.length > 256) fail('PROPOSAL_FILES');
+PROPOSAL_FILE_MISSING | src/providers.mjs:52 | listed.set(file.path, file.sha256); const target = resolve(root, file.path); if (!inside(root, target) || !existsSync(target)) fail('PROPOSAL_FILE_MISSING'); regularFile(
+PROPOSAL_FILE_TYPE | src/providers.mjs:13 | const stat = lstatSync(target); if (!stat.isFile() || realpathSync(target) !== target) fail('PROPOSAL_FILE_TYPE');
+PROPOSAL_MALFORMED | src/providers.mjs:43 | let proposal; try { proposal = JSON.parse(proposalText); } catch { fail('PROPOSAL_MALFORMED'); }
+PROPOSAL_OUTPUT | src/providers.mjs:42 | if (typeof proposalText !== 'string' || Buffer.byteLength(proposalText) > task.provider.budget.output_bytes) fail('PROPOSAL_OUTPUT');
+PROPOSAL_RECEIPT | src/providers.mjs:47 | if (!proposal.execution_receipt || typeof proposal.execution_receipt !== 'object' || Array.isArray(proposal.execution_receipt)) fail('PROPOSAL_RECEIPT');
+PROPOSAL_SCOPE | src/providers.mjs:51 | if (!file || typeof file !== 'object' || Object.keys(file).length !== 2 || typeof file.path !== 'string' || !/^[0-9a-f]{64}$/.test(file.sha256) || file.path.startsWith('/
+PROPOSAL_SYMLINK | src/providers.mjs:12 | for (let current = target;; current = dirname(current)) { if (lstatSync(current).isSymbolicLink()) fail('PROPOSAL_SYMLINK'); if (current === root) break; }
+PROPOSAL_UNVERIFIABLE | src/providers.mjs:41 | if (git?.identity?.kind !== 'worktree' || typeof git.run !== 'function') fail('PROPOSAL_UNVERIFIABLE');
+PROTECTED_PATH | server/phased-plan.mjs:264 | fail('PHASED_PLAN_INVALID', { reason: 'PROTECTED_PATH', path: fPath, value: file });
+PROVIDER | src/contracts.mjs:75 | if (!task.provider || typeof task.provider !== 'object' || Array.isArray(task.provider) || Object.keys(task.provider).some(key => !['name', 'model', 'budget'].includes(ke
+PROVIDER_INVALID | server/live-runner.mjs:363 | if (mode === 'single' && !['codex', 'claude'].includes(provider)) throw new Error('PROVIDER_INVALID');
+PROVIDER_NETWORK_DENIED | server/live-runner.mjs:732 | throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'PROVIDER_NETWORK_DENIED', probe: 'HEAD', output_tail: sanitized(head.output?.slice(-600) ?? head.stderr?.slic
+PROVIDER_OUTPUT | src/generative-director.mjs:31 | if (!request || request.schema !== GENERATIVE_DIRECTOR_SCHEMA || typeof response !== 'string' || Buffer.byteLength(response, 'utf8') > request.budget.output_bytes) fail('
+PROVIDER_OUTPUT_LIMIT | server/live-runner.mjs:652 | if (result.reason === 'OUTPUT_LIMIT') throw new Error('PROVIDER_OUTPUT_LIMIT');
+PROVIDER_RESPONSE_BINDING | src/generative-director.mjs:33 | if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length !== 3 || parsed.attempt_id !== request.attempt_id || parsed.specification
+PROVIDER_RESPONSE_MALFORMED | src/generative-director.mjs:32 | let parsed; try { parsed = JSON.parse(response); } catch { fail('PROVIDER_RESPONSE_MALFORMED'); }
+PROVIDER_UNAVAILABLE | src/providers.mjs:31 | if (result.outcome !== 'COMPLETED' || !result.stdout.trim()) fail('PROVIDER_UNAVAILABLE');
+PROVISIONING | src/state-store.mjs:16 | awaitInference(taskId, worktree) { return this.transaction(() => { this.verifyIntegrity(); if (this.db.prepare("UPDATE tasks SET status='AWAITING_INFERENCE_APPROVAL', wor
+READLINK | src/scope-audit.mjs:116 | let target; try { target = readlinkSync(join(identity.workTree, path)); } catch { fail('SCOPE_UNVERIFIABLE', { reason: 'READLINK', path }); }
+READY | src/m0-dag-scheduler.mjs:82 | current.attempts += 1; current.execution_id = current.approval?.execution_id ?? `${task.id}:${current.attempts}`; current.status = 'READY'; this.event('TASK_READY', task)
+RECEIPT_CORRUPT | src/state-store.mjs:28 | verifyIntegrity() { const s = this.snapshot(); if (!s || s.schema !== STATE_SCHEMA || !isGitSha(s.current_sha) || canonicalJson(validatePlan(s.plan)) !== canonicalJson(s.
+RECORDED_AWAITING_DIRECTOR | server/workspace-store.mjs:138 | return { seq: Number(lastInsertRowid), text, status: 'RECORDED_AWAITING_DIRECTOR', created_at: at };
+RECOVERY_CLASSIFICATION | src/trusted-runner.mjs:103 | if (!request || !receiptIsValid(receipt, request, this.runnerId) || receipt.status !== 'RECOVERY_REQUIRED') fail('RECOVERY_CLASSIFICATION');
+RECOVERY_REQUIRED | src/executor.mjs:31 | const blocked = Object.entries(state.tasks).find(([, task]) => task.status === 'BLOCKED_RECOVERY'); if (blocked) fail('RECOVERY_REQUIRED');
+REGISTRY_PROXY_TEST_ONLY | server/dependency-install.mjs:21 | if (connectUpstream && !process.env.NODE_TEST_CONTEXT) throw new Error('REGISTRY_PROXY_TEST_ONLY');
+REGISTRY_UNSAFE | src/m1-c4-one-shot-launcher.mjs:26 | function secureDirectory(path, create) { if (!existsSync(path)) { if (!create) fail('REGISTRY_UNSAFE'); mkdirSync(path, { recursive: true, mode: 0o700 }); } const stat = 
+REGISTRY_USED_MISSING | src/m1-c4-one-shot-launcher.mjs:27 | function secureRegistry(registryDir, create = false) { secureDirectory(registryDir, create); const approved = join(registryDir, 'approved'); const used = join(registryDir
+REJECTED | src/provider-bridge.mjs:48 | const audit = { schema: 'orchestor.audit/v1', task_id: taskId, attempt_id: attemptId, plan_sha: state.plan_hash, base_sha: state.current_sha, status: 'REJECTED', checks: 
+REPAIRS_OVER_POLICY | server/phase-planner.mjs:463 | reason: 'REPAIRS_OVER_POLICY',
+REPAIR_WITHOUT_FINDINGS | server/mission-orchestration.mjs:393 | if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
+REPORT_BINDING | server/supervised-store.mjs:53 | if (report.provider !== task.provider.name || clean(report.model, 'REPORT_MODEL', 128) === undefined || report.base_sha !== workflow.base_sha || !isGitSha(report.commit_s
+REPORT_CONFLICT | server/supervised-store.mjs:59 | try { this.db.prepare('INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), workflow.id, taskId, canonicalJson(record), reportSha, now()); } catch { fail('RE
+REPORT_INVALID | server/supervised-store.mjs:52 | if (!report || typeof report !== 'object' || Array.isArray(report) || Object.keys(report).some(key => !allowed.includes(key))) fail('REPORT_INVALID');
+REPORT_PATH | server/supervised-store.mjs:13 | if (typeof value !== 'string' || value.length < 1 || value.length > 240 || value.startsWith('/') || value.includes('\\') || value.includes('//') || value.split('/').some(
+REPORT_REQUIRED | server/supervised-store.mjs:64 | const workflow = this.get(sessionId, owner); const report = workflow?.reports.find(value => value.task_id === taskId); if (!workflow || !report) fail('REPORT_REQUIRED');
+REPORT_SCOPE | server/supervised-store.mjs:55 | const changed_paths = report.changed_paths.map(safePath); if (changed_paths.some(path => !allows(task.write_scope, path))) fail('REPORT_SCOPE');
+REPOSITORY_HEAD_UNAVAILABLE | src/m1-c4-one-shot-launcher.mjs:39 | function actualHead(root, trustedRepository) { try { const identity = registeredWorktreeIdentity({ worktree: dirname(root) }); if (trustedRepository && identity.repo !== 
+REPOSITORY_UNTRUSTED | src/m1-c4-one-shot-launcher.mjs:39 | function actualHead(root, trustedRepository) { try { const identity = registeredWorktreeIdentity({ worktree: dirname(root) }); if (trustedRepository && identity.repo !== 
+REQUIRES_AUTHORIZATION | server/engine-view.mjs:107 | inference: isolation.status === 'VERIFIED' ? { status: 'REQUIRES_AUTHORIZATION' } : { status: 'BLOCKED', code: isolation.code, evidence: isolation.evidence },
+REVIEW_STATE | server/supervised-store.mjs:65 | if (!['VERIFIED_BY_OPERATOR', 'INTEGRATED_LOCAL'].includes(state)) fail('REVIEW_STATE');
+RUNNER_STATUS | src/trusted-runner.mjs:13 | if (!runnerStates.has(status)) fail('RUNNER_STATUS');
+RUNNER_UNAVAILABLE | src/trusted-runner.mjs:78 | this.journal(request, journal, 'PREPARING'); const preflight = await this.adapter.preflight(request); if (!preflight?.ok) fail('RUNNER_UNAVAILABLE');
+RUNNING | server/live-runner.mjs:412 | const run = { id: randomUUID(), mode, executables, s0, phased, plannerPolicy, planningInvocations: 0, budget: mode === 'single' ? SINGLE_INVOCATION_BUDGET : plannerPolicy
+RUNTIME_IDENTITY_UNAVAILABLE | server/live-runner.mjs:406 | try { runtime = runtimeIdentity(); } catch (error) { if (mode !== 'single') throw refusal('RUNTIME_IDENTITY_UNAVAILABLE', { reason: error.message }); }
+SCHEMA | server/mission-orchestration.mjs:198 | if (!object(manifest) || manifest.schema !== E2E_MANIFEST_SCHEMA || manifest.mode !== 'mission') fail('MISSION_MANIFEST_INVALID', { reason: 'SCHEMA' });
+SCOPE_BASE | src/scope-audit.mjs:53 | if (typeof baseSha !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(baseSha)) fail('SCOPE_BASE', baseSha);
+SCOPE_OPTIONS | src/scope-audit.mjs:97 | if (!git?.identity || typeof git.run !== 'function') fail('SCOPE_OPTIONS');
+SCOPE_RULES | src/scope-audit.mjs:26 | if (!Array.isArray(scope) || scope.length < 1 || scope.length > 64) fail('SCOPE_RULES');
+SCOPE_UNVERIFIABLE | src/scope-audit.mjs:40 | if (stat.size > maxBytes) fail('SCOPE_UNVERIFIABLE', { reason: 'FILE_TOO_LARGE', path });
+SCOPE_VIOLATION | server/mission-orchestration.mjs:414 | if (!candidate.scope_ok) return { status: 'BLOCKED', reason: 'SCOPE_VIOLATION' };
+SHORT_READ | src/scope-audit.mjs:47 | if (offset !== bytes.length) fail('SCOPE_UNVERIFIABLE', { reason: 'SHORT_READ', path });
+SINGLE_BUDGET_EXHAUSTED | server/live-runner.mjs:617 | if (run.mode === 'single' && run.invocations >= run.budget) throw new Error('SINGLE_BUDGET_EXHAUSTED');
+SINGLE_CODEX_HOME_REQUIRED | server/live-runner.mjs:365 | if (mode === 'single' && (typeof this.single.codexHome !== 'string' || !this.single.codexHome.startsWith('/') || resolve(this.single.codexHome) === resolve(process.env.HO
+SINGLE_MODE_DISABLED | server/live-runner.mjs:364 | if (mode === 'single' && !this.single.enabled) throw new Error('SINGLE_MODE_DISABLED');
+SINGLE_MODE_TEST_CONTRACT_MISMATCH | server/live-runner.mjs:399 | if (!selectedSingleTestContract) throw refusal('SINGLE_MODE_TEST_CONTRACT_MISMATCH', { allowed_scripts: [DEFAULT_TEST_CONTRACT.script, VITEST_SINGLE_TEST_CONTRACT.script]
+SOURCE_HASH_MISMATCH | src/m1-c4-one-shot-launcher.mjs:35 | for (const [file, digestExpected] of Object.entries(manifest.files)) { const path = join(repoRoot, file); if (!/^[a-f0-9]{64}$/.test(digestExpected) || !safeFile(path) ||
+SOURCE_MANIFEST_INVALID | src/m1-c4-one-shot-launcher.mjs:34 | if (!manifest || manifest.schema !== 'orchestor.m1-c4-source-manifest/v1' || !manifest.files || typeof manifest.files !== 'object') fail('SOURCE_MANIFEST_INVALID');
+SOURCE_MANIFEST_MISMATCH | src/m1-c4-one-shot-launcher.mjs:32 | const digest = sha(manifestPath); if (digest !== sourceManifestSha) fail('SOURCE_MANIFEST_MISMATCH');
+SOURCE_ROOT_UNTRUSTED | src/m1-c4-one-shot-launcher.mjs:31 | if (resolve(root) !== repoRoot || !safeFile(manifestPath)) fail('SOURCE_ROOT_UNTRUSTED');
+SPECIFICATION | src/generative-director.mjs:19 | if (typeof specification !== 'string' || !specification.trim() || Buffer.byteLength(specification, 'utf8') > MAX_SPECIFICATION_BYTES) fail('SPECIFICATION');
+STALE_APPROVAL | src/executor.mjs:24 | const store = openState(stateFile); try { store.verifyIntegrity(); const state = store.snapshot(); if (!state || headSha(state.repo) !== state.base_sha) fail('STALE_APPRO
+STALE_BASE | src/executor.mjs:30 | const pinned = pinnedRepositoryIdentity(store); if (headSha(pinned ?? state.repo) !== state.current_sha) fail('STALE_BASE');
+STALE_BASE_SHA | server/supervised-store.mjs:50 | if (!workflow || !task) fail('TASK_NOT_FOUND'); if (workflow.base_sha !== currentSha) fail('STALE_BASE_SHA');
+STATEMENT | server/phased-plan.mjs:335 | fail('PHASED_PLAN_INVALID', { reason: 'STATEMENT', path: `${oPath}.statement` });
+STATE_DIR_NOT_EMPTY | src/m1-c4-one-shot-launcher.mjs:54 | if (existsSync(stateDir) && (!lstatSync(stateDir).isDirectory() || lstatSync(stateDir).isSymbolicLink() || readdirSync(stateDir).length)) fail('STATE_DIR_NOT_EMPTY');
+STATE_INVALID | src/m0-dag-scheduler.mjs:122 | if (!current || typeof current.attempts !== 'number') fail('STATE_INVALID');
+STATE_MISSING | src/executor.mjs:18 | try { state = probe.snapshot(); if (!state) fail('STATE_MISSING'); assertStateFile({ stateFile, disposableRoot: state.disposable_root, repo: state.repo, worktreeRoot: sta
+STATE_PLAN_MISMATCH | src/m0-dag-scheduler.mjs:24 | if (this.state.plan_sha !== planHash(this.plan)) fail('STATE_PLAN_MISMATCH');
+STATUS_NOT_VERIFIED | server/phased-plan.mjs:816 | reason: 'STATUS_NOT_VERIFIED',
+SUPERVISOR_PLAN_ASSIGNMENT | server/mission-orchestration.mjs:307 | if (!byId.has(entry.assignment_id)) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'UNKNOWN_ID', path: `${path}.assignment_id`, value: entry.assignment_id, allowed: [...byI
+SUPERVISOR_PLAN_INVALID | server/mission-orchestration.mjs:297 | catch (error) { fail('SUPERVISOR_PLAN_INVALID', error.detail); }
+TASK_BINDING | src/trusted-runner.mjs:46 | if (!expected || !task || !same(task, expected) || typeof execution_id !== 'string' || !executionIdentityIsValid(execution_id, this.sessionId, expected.id)) fail('TASK_BI
+TASK_COUNT | src/contracts.mjs:54 | if (!Array.isArray(input.tasks) || input.tasks.length < 1 || input.tasks.length > 64) fail('TASK_COUNT');
+TASK_FIELDS | src/contracts.mjs:58 | if (!task || typeof task !== 'object' || Array.isArray(task) || Object.keys(task).some(key => !taskFields.includes(key)) || taskFields.some(key => !(key in task))) fail('
+TASK_ID | src/contracts.mjs:60 | if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || ids.has(id)) fail('TASK_ID');
+TASK_NOT_ | src/state-store.mjs:17 | taskTransition(taskId, from, to, kind, payload) { return this.transaction(() => { this.verifyIntegrity(); if (this.db.prepare('UPDATE tasks SET status=? WHERE task_id=? A
+TASK_NOT_FOUND | server/supervised-store.mjs:47 | handoff(sessionId, owner, taskId) { const workflow = this.get(sessionId, owner); const task = workflow?.plan.tasks.find(value => value.id === taskId); if (!workflow || !t
+TASK_NOT_PROVISIONING | src/state-store.mjs:16 | awaitInference(taskId, worktree) { return this.transaction(() => { this.verifyIntegrity(); if (this.db.prepare("UPDATE tasks SET status='AWAITING_INFERENCE_APPROVAL', wor
+TASK_NOT_READY | src/provider-bridge.mjs:24 | if (state.tasks[taskId]?.status !== 'AWAITING_INFERENCE_APPROVAL' || !state.tasks[taskId].worktree_path) fail('TASK_NOT_READY');
+TASK_UNKNOWN | src/execution-coordinator.mjs:25 | const valid = validatePlan(plan); const task = valid.tasks.find(value => value.id === taskId); if (!task) fail('TASK_UNKNOWN');
+TESTS_FAILED | server/mission-orchestration.mjs:419 | if (!(tests?.exit_code === 0 && tests.total > 0 && tests.failed === 0)) return { status: 'FAILED', reason: 'TESTS_FAILED' };
+TESTS_FAILED_AFTER_AUDIT_PASS | server/live-runner.mjs:1258 | if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assi
+TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED | server/mission-orchestration.mjs:420 | return { status: 'VERIFIED', reason: 'TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED' };
+TEST_COMMAND | server/mission-orchestration.mjs:156 | if (typeof value !== 'string' || !Object.hasOwn(MISSION_TEST_CONTRACTS, value)) fail('MISSION_MANIFEST_INVALID', { reason: 'TEST_COMMAND', path: 'project.test_command', v
+TEST_CONTRACT_NOT_ISOLATABLE | server/live-runner.mjs:797 | if (!isolatableTestContract(contract)) throw refusal('TEST_CONTRACT_NOT_ISOLATABLE', { contract: contract?.command ?? null, args: contract?.args ?? null });
+TEST_CONTRACT_REQUIRED | server/live-runner.mjs:786 | if (!run.testContract) throw refusal('TEST_CONTRACT_REQUIRED', { mode: run.mode ?? 'single', reason: 'no S0 acceptance contract; npm test is never run outside the test sa
+TEST_NETWORK | server/phase-planner.mjs:197 | fail('PLANNER_POLICY_INVALID', { reason: 'TEST_NETWORK', path: 'test_network', value: policy.test_network });
+TEST_OUT_OF_SCOPE | server/phased-plan.mjs:354 | fail('PHASED_PLAN_INVALID', { reason: 'TEST_OUT_OF_SCOPE', path: `${vPath}.path`, value: obj.verification.path });
+TEST_REGISTRY_NOT_LOOPBACK | server/live-runner.mjs:1051 | if (fixture && !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(fixture)) throw refusal('DEPENDENCY_INSTALL_FAILED', { reason: 'TEST_REGISTRY_NOT_LOOPBACK' });
+TEST_RUNNER_OUTSIDE_WORKTREE | server/live-runner.mjs:802 | if (!cli.startsWith(`${worktree}/`)) throw refusal('TEST_RUNNER_OUTSIDE_WORKTREE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+TEST_RUNNER_UNAVAILABLE | server/live-runner.mjs:401 | throw refusal('TEST_RUNNER_UNAVAILABLE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+TEST_SANDBOX_INEFFECTIVE | server/live-runner.mjs:684 | if (!ok) throw refusal('TEST_SANDBOX_INEFFECTIVE', { exit_code: result.code, outcome: result.reason ?? null, observed, expected, leaked: leaked.length });
+TEST_SANDBOX_PATH | server/live-runner.mjs:108 | if (typeof socketDir !== 'string' || !socketDir.startsWith('/') || resolve(socketDir) !== socketDir || /["\\\x00-\x1f]/.test(socketDir)) throw new Error('TEST_SANDBOX_PAT
+TEST_SANDBOX_UNAVAILABLE | server/live-runner.mjs:666 | if (typeof sandbox !== 'string' || !existsSync(sandbox)) throw refusal('TEST_SANDBOX_UNAVAILABLE', { sandbox: sandbox ?? null });
+TEST_SOCKET_DIR_INVALID | server/live-runner.mjs:814 | if (info.uid !== process.getuid() || (info.mode & 0o777) !== 0o700) throw refusal('TEST_SOCKET_DIR_INVALID', { socket_dir: socketDir });
+TEST_SOCKET_DIR_TOO_LONG | server/live-runner.mjs:109 | if (Buffer.byteLength(join(socketDir, 'x.sock')) >= 104) throw refusal('TEST_SOCKET_DIR_TOO_LONG', { socket_dir: socketDir });
+TIMEOUT | server/mission-orchestration.mjs:214 | if (!Number.isInteger(budget.timeout_per_invocation_ms) || budget.timeout_per_invocation_ms < TIMEOUT_BOUNDS.min || budget.timeout_per_invocation_ms > TIMEOUT_BOUNDS.max)
+TITLE | server/phased-plan.mjs:168 | fail('PHASED_PLAN_INVALID', { reason: 'TITLE', path: `${pPath}.title` });
+TOO_LONG | server/mission-orchestration.mjs:37 | if (value.length > limit) fail(code, { reason: 'TOO_LONG', path, limit, length: value.length });
+TOO_MANY_ENTRIES | src/scope-audit.mjs:76 | if (found.length >= limits.maxEntries) fail('SCOPE_UNVERIFIABLE', { reason: 'TOO_MANY_ENTRIES' });
+TOO_MANY_PHASES | server/phase-planner.mjs:449 | reason: 'TOO_MANY_PHASES',
+TOTAL_TOO_LARGE | src/scope-audit.mjs:124 | total += stat.size; if (total > limits.maxTotalBytes) fail('SCOPE_UNVERIFIABLE', { reason: 'TOTAL_TOO_LARGE' });
+TRUSTED_TERMINAL_NOT_DURABLE | src/m0-dag-scheduler.mjs:97 | current.status = 'BLOCKED_RECOVERY'; this.event('TASK_BLOCKED', task, { reason: 'TRUSTED_TERMINAL_NOT_DURABLE' }); return;
+TRUSTED_TERMINAL_REQUIRED | src/m1-c4-one-shot-launcher.mjs:66 | else if (args.includes('--authorize')) { if (!approvalId || !stdin.isTTY) fail('TRUSTED_TERMINAL_REQUIRED'); const rl = createInterface({ input: stdin, output: stdout });
+UNAUTHORIZED | src/m0-dag-scheduler.mjs:90 | if (result.status === 'UNAUTHORIZED') { current.status = 'BLOCKED'; this.event('TASK_BLOCKED', task, { reason: 'UNAUTHORIZED' }); return; }
+UNAVAILABLE | server/app.mjs:77 | const sessionProject = session => { if (!session.project_id) return null; const entry = findProject(data, session.project_id); return entry ? projectView(entry) : { id: s
+UNEXPECTED_KEYS | server/mission-orchestration.mjs:31 | if (unexpected.length) fail(code, { reason: 'UNEXPECTED_KEYS', path: path || '$', keys: unexpected.map(key => at(path, key)), missing: missing.map(key => at(path, key)) }
+UNKNOWN_ID | server/mission-orchestration.mjs:307 | if (!byId.has(entry.assignment_id)) fail('SUPERVISOR_PLAN_ASSIGNMENT', { reason: 'UNKNOWN_ID', path: `${path}.assignment_id`, value: entry.assignment_id, allowed: [...byI
+UNKNOWN_IMPLEMENTER | server/phase-planner.mjs:88 | reason: 'UNKNOWN_IMPLEMENTER',
+UNKNOWN_PHASE | server/phased-plan.mjs:526 | reason: 'UNKNOWN_PHASE',
+UNKNOWN_TEST_CONTRACT | server/phase-planner.mjs:107 | reason: 'UNKNOWN_TEST_CONTRACT',
+UNROUTABLE_FINDINGS | server/live-runner.mjs:1266 | if (unroutable.length) { audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; summary.cycles.at(-1).audit = { verdict: 'BLOCK', findi
+UNSAFE_PATH | src/contracts.mjs:34 | if (value.startsWith('/') || value.includes('\\') || value.split('/').includes('..') || value.includes('//') || /[*?\[\]{}]/.test(value.replace(/\*\*$/,''))) fail('UNSAFE
+UNVERIFIABLE_OBJECTIVE | server/phased-plan.mjs:340 | fail('PHASED_PLAN_INVALID', { reason: 'UNVERIFIABLE_OBJECTIVE', path: vPath });
+UNVERIFIED | src/m0-provider-preflight.mjs:184 | const report = { status: 'UNVERIFIED', method: null, requirements: ['Codex requires either an isolated ChatGPT login (CODEX_HOME/auth.json created inside the isolated hom
+UNVERIFIED_OBJECTIVES | server/phased-plan.mjs:717 | reason: 'UNVERIFIED_OBJECTIVES',
+UNVERIFIED_PHASE | server/phased-plan.mjs:791 | reason: 'UNVERIFIED_PHASE',
+VALID | src/director.mjs:66 | return { schema: DIRECTOR_SCHEMA, status: 'VALID', objective: checked.objective, requirements: [], gaps: [], plan: checked, plan_sha: planHash(checked), source_sha: diges
+VERIFIED | server/m0-demo.mjs:9 | const verified = () => ({ status: 'VERIFIED', evidence: 'SIMULATED_EXECUTION_ONLY' });
+VERIFYING | src/m0-dag-scheduler.mjs:94 | current.status = 'VERIFYING'; this.event('TASK_VERIFYING', task);
+WORKFLOW_FAILED | server/live-runner.mjs:438 | return { state: { status: 'WORKFLOW_FAILED' }, result };
+WORKTREE_EXISTS | src/git-worktrees.mjs:66 | const path = resolve(worktrees, taskId); if (!inside(worktrees, path) || existsSync(path)) fail('WORKTREE_EXISTS');
+WORKTREE_NAME_TOO_LONG | server/live-runner.mjs:97 | if (!PHASED_WORKTREE_NAME.test(name)) throw refusal('WORKTREE_NAME_TOO_LONG', { name, length: name.length, max_length: 64 });
+WRITE_SCOPE | src/contracts.mjs:63 | if (!Array.isArray(task.write_scope) || task.write_scope.length < 1 || task.write_scope.length > 16) fail('WRITE_SCOPE');
+WRONG_TYPE | server/mission-orchestration.mjs:35 | if (typeof value !== 'string') fail(code, { reason: 'WRONG_TYPE', path, expected: 'string' });

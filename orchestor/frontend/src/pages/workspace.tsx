@@ -1,3 +1,5 @@
+import { ErrorHumano } from "@/components/ui/error-humano"
+import { explicar } from "@/lib/explicar"
 import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { Link, useLocation, useParams, useSearchParams } from "react-router"
 import { ArrowLeft, Lock, RefreshCw } from "lucide-react"
@@ -46,16 +48,29 @@ function useWorkspace(sessionId: string) {
 function SessionMissing({ error }: { error: ApiFailure }) {
   const { state, open } = useOpenSession()
   const missing = error.code === "SESSION_NOT_FOUND"
+  const exp = error.code ? explicar(error.code, { detalle: error.message }) : null
   return (
     <main id="contenido" className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-5 px-4">
-      <h1 className="type-title text-4xl">{missing ? "Esta sesión no existe" : "Mission Control no está disponible"}</h1>
-      <p className="text-ink-soft">
-        {missing
-          ? "El identificador no corresponde a ninguna sesión de este navegador. Puedes recuperar tu sesión más reciente o crear una."
-          : error.kind === "unreachable"
-            ? "El servidor local no responde. Inícialo con npm run api en orchestor/frontend y vuelve a intentarlo."
-            : `${error.message} (${error.code})`}
-      </p>
+      <h1 className="type-title text-4xl">{missing ? "Esta sesión no existe" : (exp?.titulo ?? "Mission Control no está disponible")}</h1>
+      <div className="text-ink-soft space-y-2">
+        {missing ? (
+          <p>El identificador no corresponde a ninguna sesión de este navegador. Puedes recuperar tu sesión más reciente o crear una.</p>
+        ) : error.kind === "unreachable" ? (
+          <p>El servidor local no responde. Inícialo con npm run api en orchestor/frontend y vuelve a intentarlo.</p>
+        ) : exp ? (
+          <>
+            <p className="font-semibold text-ink">{exp.titulo}</p>
+            <p>{exp.detalle}</p>
+            {exp.queHacer ? <p className="text-cobalt font-medium">Qué hacer: {exp.queHacer}</p> : null}
+            <details className="text-xs text-ink-soft cursor-pointer">
+              <summary className="hover:text-ink">Detalles técnicos</summary>
+              <span className="font-mono text-[11px] ml-1">{error.message} ({error.code})</span>
+            </details>
+          </>
+        ) : (
+          <p>{error.message} ({error.code})</p>
+        )}
+      </div>
       <div className="flex flex-wrap gap-3">
         <Button onClick={open} disabled={state.status === "opening"}>
           {state.status === "opening" ? "Abriendo sesión…" : "Abrir sesión de orquestación"}
@@ -294,9 +309,9 @@ export default function WorkspacePage() {
             {!project ? (
               <Empty>Esta sesión no tiene proyecto. Elige un proyecto registrado para ver su plan, su DAG y sus recibos.</Empty>
             ) : project.status === "UNAVAILABLE" ? (
-              <Empty>
-                El motor no pudo abrir este proyecto: <span className="type-data">{project.reason}</span>.
-              </Empty>
+              <div className="py-2">
+                <ErrorHumano codigo={project.reason ?? "PROJECT_UNAVAILABLE"} />
+              </div>
             ) : (
               <>
                 <p className="measure text-[0.95rem]">{project.plan.objective}</p>
