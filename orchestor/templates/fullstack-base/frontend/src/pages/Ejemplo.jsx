@@ -11,6 +11,32 @@ export default function Ejemplo() {
   const [formStock, setFormStock] = useState('');
   const [formDesc, setFormDesc] = useState('');
 
+  const [productos, setProductos] = useState([
+    { id: 1, nombre: 'Agua mineral 1L', categoria: 'Bebidas', precio: 12.50, stock: 40, estado: 'Disponible', badge: 'insignia-exito' },
+    { id: 2, nombre: 'Zumo de naranja', categoria: 'Bebidas', precio: 2.20, stock: 15, estado: 'Disponible', badge: 'insignia-exito' },
+    { id: 3, nombre: 'Patatas fritas artesanas', categoria: 'Snacks', precio: 1.80, stock: 5, estado: 'Bajo stock', badge: 'insignia-aviso' },
+    { id: 4, nombre: 'Detergente ecológico', categoria: 'Limpieza', precio: 8.95, stock: 0, estado: 'Agotado', badge: 'insignia-error' },
+  ]);
+
+  const descontarStock = (id) => {
+    setProductos((prev) =>
+      prev.map((p) => {
+        if (p.id !== id || p.stock <= 0) return p;
+        const nuevoStock = p.stock - 1;
+        let nuevoEstado = p.estado;
+        let nuevoBadge = p.badge;
+        if (nuevoStock === 0) {
+          nuevoEstado = 'Agotado';
+          nuevoBadge = 'insignia-error';
+        } else if (nuevoStock < 10) {
+          nuevoEstado = 'Bajo stock';
+          nuevoBadge = 'insignia-aviso';
+        }
+        return { ...p, stock: nuevoStock, estado: nuevoEstado, badge: nuevoBadge };
+      })
+    );
+  };
+
   const nombreError = formEnviado && !formNombre.trim();
 
   let precioMensajeError = '';
@@ -247,17 +273,17 @@ export default function Ejemplo() {
       </section>
 
       {/* Sección 4: Tabla de datos */}
-      <section className="tarjeta">
+      <section className="tarjeta" aria-labelledby="titulo-tabla-datos">
         <div className="tarjeta-cabecera">
           <div>
-            <h2 className="tarjeta-titulo">4. Tabla de Datos</h2>
+            <h2 id="titulo-tabla-datos" className="tarjeta-titulo">4. Tabla de Datos</h2>
             <p className="tarjeta-subtitulo">Filas alternas, cabecera fija, valores numéricos tabulares alineados a la derecha.</p>
           </div>
           <button type="button" className="btn btn-secundario btn-sm">Exportar CSV</button>
         </div>
 
         <div className="tabla-contenedor">
-          <table className="tabla">
+          <table className="tabla" aria-label="Tabla de productos">
             <thead>
               <tr>
                 <th>ID</th>
@@ -267,45 +293,42 @@ export default function Ejemplo() {
                 <th className="num">Stock</th>
                 <th className="num">Valor Total</th>
                 <th>Estado</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>#1</td>
-                <td><strong>Agua mineral 1L</strong></td>
-                <td>Bebidas</td>
-                <td className="num">{formatearMoneda(12.50)}</td>
-                <td className="num">40</td>
-                <td className="num">{formatearMoneda(500.00)}</td>
-                <td><span className="insignia insignia-exito">Disponible</span></td>
-              </tr>
-              <tr>
-                <td>#2</td>
-                <td><strong>Zumo de naranja</strong></td>
-                <td>Bebidas</td>
-                <td className="num">{formatearMoneda(2.20)}</td>
-                <td className="num">15</td>
-                <td className="num">{formatearMoneda(33.00)}</td>
-                <td><span className="insignia insignia-exito">Disponible</span></td>
-              </tr>
-              <tr>
-                <td>#3</td>
-                <td><strong>Patatas fritas artesanas</strong></td>
-                <td>Snacks</td>
-                <td className="num">{formatearMoneda(1.80)}</td>
-                <td className="num">5</td>
-                <td className="num">{formatearMoneda(9.00)}</td>
-                <td><span className="insignia insignia-aviso">Bajo stock</span></td>
-              </tr>
-              <tr>
-                <td>#4</td>
-                <td><strong>Detergente ecológico</strong></td>
-                <td>Limpieza</td>
-                <td className="num">{formatearMoneda(8.95)}</td>
-                <td className="num">0</td>
-                <td className="num">{formatearMoneda(0.00)}</td>
-                <td><span className="insignia insignia-error">Agotado</span></td>
-              </tr>
+              {productos.map((prod) => {
+                const estaAgotado = prod.stock <= 0;
+                return (
+                  <tr key={prod.id}>
+                    <td>#{prod.id}</td>
+                    <td><strong>{prod.nombre}</strong></td>
+                    <td>{prod.categoria}</td>
+                    <td className="num">{formatearMoneda(prod.precio)}</td>
+                    <td className="num">{prod.stock}</td>
+                    <td className="num">{formatearMoneda(prod.precio * prod.stock)}</td>
+                    <td><span className={`insignia ${prod.badge}`}>{prod.estado}</span></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secundario btn-sm"
+                        disabled={estaAgotado}
+                        title={estaAgotado ? 'No se puede descontar: producto agotado' : `Descontar stock de ${prod.nombre}`}
+                        aria-label={`Descontar stock de ${prod.nombre}`}
+                        aria-describedby={estaAgotado ? `motivo-agotado-${prod.id}` : undefined}
+                        onClick={() => descontarStock(prod.id)}
+                      >
+                        Descontar
+                      </button>
+                      {estaAgotado && (
+                        <span id={`motivo-agotado-${prod.id}`} style={{ display: 'none' }}>
+                          No se puede descontar stock porque el producto está agotado
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -188,3 +188,37 @@ Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `compo
   ```bash
   npm --prefix frontend run build
   ```
+
+## Probar componentes
+
+Para validar componentes que consumen la API o presentan interacciones complejas, la plantilla incluye el helper `mockFetch` en `tests/helpers/mockFetch.js`:
+
+```javascript
+import { mockFetch } from './helpers/mockFetch.js';
+
+const restore = mockFetch({
+  'GET /api/productos': { status: 200, body: [{ id: 1, nombre: 'Agua' }] },
+});
+
+render(<ListaProductos />);
+expect(await screen.findByText('Agua')).toBeDefined();
+expect(restore.llamadas[0].url).toBe('/api/productos');
+restore();
+```
+
+Cualquier ruta no declarada responde `404` con `{ error }`, lo que evidencia de inmediato cualquier endpoint olvidado o mal configurado.
+
+### Reglas para consultas de Testing Library
+1. **Prioridad 1 (`getByRole` con `name`):** Es la forma recomendada para elementos interactivos y semánticos (`button`, `combobox`, `table`, `alert`). Identifica elementos de manera unívoca.
+   > **Advertencia (colisiones por etiqueta):** Usar `getByLabelText(/categoría/i)` falla con *multiple elements found* si la pantalla incluye tanto el campo del formulario como una sección o bloque con nombre accesible similar (ej. un `<section>` con `aria-label="Resumen por categoría"`, demostrado en `tests/Ejemplo.test.jsx`). La forma robusta y específica es `getByRole('combobox', { name: /categoría/i })`.
+2. **Prioridad 2 (`getByLabelText`):** Empléalo solo cuando la etiqueta sea estrictamente única en todo el árbol DOM (ej. «Nombre del producto»).
+3. **Prioridad 3 (`getByText`):** Para textos estáticos, encabezados o descripciones informativas.
+
+### Acciones desactivadas según el estado
+Las operaciones imposibles deben desactivarse directamente en la interfaz, no depender únicamente del rechazo HTTP del backend. Por ejemplo, en una fila de producto con stock 0, el botón de acción «Descontar» debe tener el atributo `disabled` y proveer una explicación accesible mediante `title` o `aria-describedby`:
+
+```html
+<button type="button" class="btn btn-sm" disabled title="No se puede descontar: producto agotado">
+  Descontar
+</button>
+```
