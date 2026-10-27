@@ -103,6 +103,14 @@ describe("extractEvidence", () => {
 })
 
 describe("ChatPanel interaction and states", () => {
+  test("F13 phased composer shows the objective length and the API's human rejection", async () => {
+    const user = userEvent.setup()
+    render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false}
+      error={{ code: "OBJECTIVE_TOO_LONG", message: "La orden supera el máximo de 1200 caracteres." } as any} mode="phased" />)
+    await user.type(screen.getByRole("textbox", { name: "Mensaje para ORCHESTOR" }), "Una orden")
+    expect(screen.getByText("9/1200 caracteres")).toBeInTheDocument()
+    expect(screen.getByText(/La orden supera el máximo de 1200 caracteres/)).toBeInTheDocument()
+  })
   test("F11B shows the accepted test network mode", () => {
     const { rerender } = render(<ChatPanel messages={[]} objectives={[]} onSend={vi.fn()} sending={false} error={null} mode="phased"
       runEvents={[{ id: 1, type: "run_started", mode: "phased" }, { id: 2, type: "tests_started", phase: "phase-1", test_network: "unix" }] as RunEvent[]} />)

@@ -842,6 +842,7 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
               {sending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <SendHorizontal aria-hidden="true" />}
             </Button>
           </div>
+          {mode === "phased" ? <p className={`m-0 px-4 text-xs ${draft.trim().length > 1200 ? "text-alert" : "text-ink-soft"}`}>{draft.trim().length}/1200 caracteres{draft.trim().length > 1200 ? " · El objetivo supera el máximo de 1200 caracteres" : ""}</p> : null}
         </form>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 px-3.5 py-2.5">
           {mode === "single" ? <label className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-soft">Proveedor (modo de un proveedor)

@@ -70,7 +70,7 @@ const green = { build: { exit_code: 0, output: 'build passed' }, vitest: { exit_
 
 for (const [name, red] of [
   ['build', { build: { exit_code: 1, output: 'broken JSX' }, vitest: green.vitest, ok: false }],
-  ['vitest', { build: green.build, vitest: { exit_code: 1, output: 'assertion failed', total: 4, passed: 3, failed: 1 }, ok: false }],
+  ['vitest', { build: green.build, vitest: { exit_code: 1, output: 'assertion failed', total: 4, passed: 3, failed: 1, failures: [{ file: 'tests/add.test.js', test: 'add returns the sum', message: 'Expected 10, received 9' }] }, ok: false }],
 ]) test(`F12 ${name} failure forces repair with blocking finding and output`, { timeout: 90000 }, async t => {
   const h = frontendLab(t, [red, green]);
   const run = h.start();
@@ -79,9 +79,15 @@ for (const [name, red] of [
   assert.equal(run.result.phases[0].frontend_checks[0].ok, false);
   const audit = run.events.find(event => event.type === 'audit_completed' && event.engine_reason === 'TESTS_FAILED_AFTER_AUDIT_PASS');
   assert.equal(audit?.findings[0].severity, 'blocking');
+  if (name === 'vitest') {
+    assert.equal(audit.findings[0].file, 'tests/add.test.js');
+    assert.match(audit.findings[0].problem, /add returns the sum.*Expected 10, received 9/);
+    assert.deepEqual(run.result.phases[0].frontend_checks[0].vitest.failures, red.vitest.failures);
+  }
   const repairs = h.log().filter(entry => entry.phase === 'correction');
   assert.equal(repairs.length, 1);
   assert.match(JSON.stringify(repairs[0]), new RegExp(name === 'build' ? 'broken JSX' : 'assertion failed'));
+  if (name === 'vitest') assert.match(JSON.stringify(repairs[0]), /add returns the sum.*Expected 10, received 9/);
 });
 
 test('F12 all three checks green verifies and records per-cycle evidence', { timeout: 90000 }, async t => {
@@ -128,17 +134,19 @@ test('F12 build and Vitest use pinned Node scripts and write only to the private
   }
   h.runner.testSandbox.profile = () => '(deny default)';
   h.runner.verifyTestSandbox = async () => ({ profile_sha256: 'canary', observed: { write_worktree: 'EPERM', network: 'EPERM', credential: 'EPERM' } });
-  const calls = []; let collectionFailure = false;
+  const calls = []; let collectionFailure = false, assertionFailure = false;
   h.runner.spawnGroup = async (_run, command, args, options) => {
     calls.push({ command, args, options });
     if (args.includes('build')) {
       const dist = args[args.indexOf('--outDir') + 1]; mkdirSync(dist, { recursive: true }); writeFileSync(join(dist, 'index.html'), '<h1>OK</h1>');
     } else {
-      writeFileSync(args[args.indexOf('--outputFile') + 1], JSON.stringify(collectionFailure
+      writeFileSync(args[args.indexOf('--outputFile') + 1], JSON.stringify(assertionFailure
+        ? { numTotalTests: 1, numPassedTests: 0, numFailedTests: 1, testResults: [{ name: join(candidate, 'frontend/tests/category.test.jsx'), status: 'failed', message: '', assertionResults: [{ status: 'failed', fullName: 'category selects one item', failureMessages: [`\x1b[31mFound multiple elements at ${join(candidate, 'frontend/tests/category.test.jsx')}\x1b[0m`] }] }] }
+        : collectionFailure
         ? { numTotalTests: 0, numPassedTests: 0, numFailedTests: 0, testResults: [{ status: 'failed', message: 'Cannot bundle Node.js built-in node:test' }] }
         : { numTotalTests: 1, numPassedTests: 1, numFailedTests: 0 }));
     }
-    return { code: collectionFailure && args.some(arg => arg.endsWith('/vitest.mjs')) ? 1 : 0, termination: 'CONFIRMED', output: '' };
+    return { code: (collectionFailure || assertionFailure) && args.some(arg => arg.endsWith('/vitest.mjs')) ? 1 : 0, termination: 'CONFIRMED', output: '' };
   };
   const run = { id: 'argv-check', status: 'RUNNING', plannerPolicy: policy, events: [], listeners: new Set() };
   const report = await LiveRunner.prototype.frontendChecks.call(h.runner, run, 'candidate-0', { path: candidate });
@@ -165,4 +173,12 @@ test('F12 build and Vitest use pinned Node scripts and write only to the private
   const failed = await LiveRunner.prototype.frontendChecks.call(h.runner, run, 'candidate-1', { path: candidate });
   assert.equal(failed.ok, false);
   assert.match(failed.vitest.output, /Cannot bundle Node.js built-in node:test/);
+  collectionFailure = false; assertionFailure = true;
+  const assertion = await LiveRunner.prototype.frontendChecks.call(h.runner, run, 'candidate-2', { path: candidate });
+  assert.equal(assertion.ok, false);
+  assert.equal(assertion.vitest.failures[0].file, 'tests/category.test.jsx');
+  assert.equal(assertion.vitest.failures[0].test, 'category selects one item');
+  assert.match(assertion.vitest.output, /Found multiple elements/);
+  assert.doesNotMatch(JSON.stringify(assertion.vitest), /\x1b\[|\/Users\/osariii\/Documents/);
+  assert.deepEqual(run.events.findLast(event => event.type === 'frontend_tests_completed').failures, assertion.vitest.failures);
 });

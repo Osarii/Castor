@@ -1,0 +1,26 @@
+{
+  "numTotalTestSuites": 1,
+  "numPassedTestSuites": 0,
+  "numFailedTestSuites": 1,
+  "numTotalTests": 1,
+  "numPassedTests": 0,
+  "numFailedTests": 1,
+  "testResults": [
+    {
+      "name": "/candidate/frontend/tests/category.test.js",
+      "status": "failed",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "fullName": "getByLabelText categoría finds one input",
+          "status": "failed",
+          "title": "getByLabelText categoría finds one input",
+          "failureMessages": [
+            "Error: Found multiple elements with the text of: /categoría/i\n    at [ruta]:1:64"
+          ]
+        }
+      ]
+    }
+  ]
+}

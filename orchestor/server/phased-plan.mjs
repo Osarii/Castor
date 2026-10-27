@@ -3,7 +3,8 @@
 // Every phase defines verifiable objectives, isolated assignments and bounded provider invocation budgets.
 // Context flowing between phases is strictly limited to verified outputs of dependency phases.
 import { createHash } from 'node:crypto';
-import { canonicalJson, PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
+import { canonicalJson } from '../src/contracts.mjs';
+import { planAcceptsObjective } from './objective-rule.mjs';
 import { validateDependencyRequests } from './dependency-install.mjs';
 import {
   MAX_REPAIRS,
@@ -63,15 +64,6 @@ export function requireExactKeys(code, value, keys, path = '$') {
       keys: missing.map(key => at(path, key)),
     });
   }
-}
-
-function planAcceptsObjective(objective) {
-  try {
-    validatePlan({ schema: PLAN_SCHEMA, objective, disposable_only: true, tasks: [] });
-  } catch (error) {
-    return error.message === 'ORCH_M05B1_TASK_COUNT';
-  }
-  return false;
 }
 
 /**
