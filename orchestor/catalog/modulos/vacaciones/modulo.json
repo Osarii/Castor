@@ -1,0 +1,27 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "vacaciones",
+  "version": "1.0.0",
+  "titulo": "Gestión de vacaciones y permisos",
+  "descripcion": "Control de colaboradores, cálculo de saldo legal de vacaciones (12 días mínimos por 50 semanas de trabajo), solicitud de ausencias sin traslapes ni fines de semana, flujo de aprobación de jefatura y agenda de ausencias del equipo.",
+  "dependencias": ["auth"],
+  "etiquetas": ["vacaciones", "permisos", "rrhh", "colaboradores", "ausencias", "agenda"],
+  "ideas_pdf": [6],
+  "tablas": ["colaboradores", "solicitudes_ausencia", "historial"],
+  "rutas_api": [
+    "/api/colaboradores (CRUD)",
+    "GET /api/colaboradores/:id/saldo",
+    "/api/solicitudes (CRUD)",
+    "POST /api/solicitudes/:id/estado",
+    "GET /api/solicitudes/:id/historial",
+    "GET /api/vacaciones-resumen",
+    "GET /api/vacaciones-alertas"
+  ],
+  "paginas": ["/vacaciones", "/vacaciones/equipo"],
+  "roles": ["admin", "agente"],
+  "puntos_de_ajuste": [
+    "DIAS_ANUALES_LEY (12)",
+    "TIPOS_AUSENCIA",
+    "transiciones de flujoAusencias"
+  ]
+}

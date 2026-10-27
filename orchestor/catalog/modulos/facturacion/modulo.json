@@ -1,0 +1,31 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "facturacion",
+  "version": "1.0.0",
+  "titulo": "Facturación y cuentas por cobrar",
+  "descripcion": "Emisión de facturas con consecutivo FAC-XXXX, catálogo de servicios, líneas con IVA del 13 %, pagos parciales (efectivo, transferencia, SINPE Móvil), control de saldo, alertas de facturas vencidas y vista para imprimir.",
+  "dependencias": ["auth"],
+  "etiquetas": ["facturacion", "cobranza", "pagos", "iva", "sinpe", "servicios", "clientes"],
+  "ideas_pdf": [4],
+  "tablas": ["clientes_fact", "servicios", "facturas", "lineas_factura", "pagos", "historial"],
+  "rutas_api": [
+    "/api/clientes-fact (CRUD)",
+    "/api/servicios (CRUD)",
+    "/api/facturas (CRUD)",
+    "POST /api/facturas/:id/estado",
+    "GET /api/facturas/:id/lineas",
+    "POST /api/facturas/:id/pagos",
+    "GET /api/facturas/:id/pagos",
+    "GET /api/facturas/:id/historial",
+    "GET /api/facturacion-resumen",
+    "GET /api/facturacion-alertas",
+    "GET /api/facturacion-reporte"
+  ],
+  "paginas": ["/facturas", "/facturas/:id/imprimir"],
+  "roles": ["admin", "agente"],
+  "puntos_de_ajuste": [
+    "TASA_IVA (13 %)",
+    "transiciones de flujoFacturas",
+    "campos de ESQUEMA_FACTURA"
+  ]
+}
