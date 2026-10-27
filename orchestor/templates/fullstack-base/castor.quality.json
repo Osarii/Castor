@@ -1,17 +1,18 @@
 {
   "schema": "castor.quality/v1",
   "rules": [
-    { "id": "UI_NO_RAW_IDS", "applies_to": "frontend", "text": "Choose related records by a visible name or label; never require a person to type an internal ID.", "severity": "blocking" },
-    { "id": "UI_CREATE_WHAT_YOU_USE", "applies_to": "frontend", "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from.", "severity": "blocking" },
-    { "id": "UI_REMOTE_STATES", "applies_to": "frontend", "text": "Every view with remote data shows loading, empty, and error states; error messages use role=\"alert\".", "severity": "blocking" },
-    { "id": "UI_DISABLED_ACTIONS", "applies_to": "frontend", "text": "Unavailable actions are disabled and have an accessible explanation of why they cannot run.", "severity": "blocking" },
-    { "id": "UI_FORM_VALIDATION", "applies_to": "all", "text": "Form validation matches backend validation, including required fields, types, ranges, and visible errors.", "severity": "blocking" },
-    { "id": "UI_NAVIGATION", "applies_to": "frontend", "text": "Every new page is reachable from the main navigation and has a clear page title.", "severity": "blocking" },
-    { "id": "UI_COMPOSITION", "applies_to": "frontend", "text": "Place forms and tables in separate titled cards with space between sections; avoid full-width buttons except on narrow screens.", "severity": "blocking" },
-    { "id": "UI_DESIGN_SYSTEM", "applies_to": "frontend", "text": "Use the existing design system classes and components; do not add inline styles for routine layout or colors.", "severity": "blocking" },
-    { "id": "UI_MONEY_FORMAT", "applies_to": "frontend", "text": "Format monetary amounts through lib/formato.js so symbols, separators, and precision are consistent.", "severity": "blocking" },
-    { "id": "API_ERRORS", "applies_to": "backend", "text": "Backend errors use a JSON object with an error field and the correct HTTP status for the failure.", "severity": "blocking" },
-    { "id": "UI_FEEDBACK", "applies_to": "frontend", "text": "After a save or destructive action, show clear success or failure feedback and keep the interface state consistent.", "severity": "advisory" },
-    { "id": "API_INPUT_SAFETY", "applies_to": "backend", "text": "Validate request input at the API boundary and avoid exposing internal stack traces in user-facing responses.", "severity": "blocking" }
+    {"id": "UI_NO_RAW_IDS", "applies_to": "frontend", "text": "Choose related records by a visible name or label; never require a person to type an internal ID.", "severity": "blocking"},
+    {"id": "UI_CREATE_WHAT_YOU_USE", "applies_to": "frontend", "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from.", "severity": "blocking"},
+    {"id": "UI_REMOTE_STATES", "applies_to": "frontend", "text": "Every view with remote data shows loading, empty, and error states; error messages use role=\"alert\".", "severity": "blocking"},
+    {"id": "UI_DISABLED_ACTIONS", "applies_to": "frontend", "text": "Unavailable actions are disabled and have an accessible explanation of why they cannot run.", "severity": "blocking"},
+    {"id": "UI_FORM_VALIDATION", "applies_to": "all", "text": "Form validation matches backend validation, including required fields, types, ranges, and visible errors.", "severity": "blocking"},
+    {"id": "UI_NAVIGATION", "applies_to": "frontend", "text": "Every new page is reachable from the main navigation and has a clear page title.", "severity": "blocking"},
+    {"id": "UI_COMPOSITION", "applies_to": "frontend", "text": "Place forms and tables in separate titled cards with space between sections; avoid full-width buttons except on narrow screens.", "severity": "blocking"},
+    {"id": "UI_PAGE_PATTERNS", "applies_to": "frontend", "text": "Build pages with the template layout components in frontend/src/components/layout (Pagina, Seccion, TablaDatos, CampoSelect, EstadoDatos, Metricas) following the /patrones reference pages instead of improvising layout.", "severity": "blocking"},
+    {"id": "UI_DESIGN_SYSTEM", "applies_to": "frontend", "text": "Use the existing design system classes and components; do not add inline styles for routine layout or colors.", "severity": "blocking"},
+    {"id": "UI_MONEY_FORMAT", "applies_to": "frontend", "text": "Format monetary amounts through lib/formato.js so symbols, separators, and precision are consistent.", "severity": "blocking"},
+    {"id": "API_ERRORS", "applies_to": "backend", "text": "Backend errors use a JSON object with an error field and the correct HTTP status for the failure.", "severity": "blocking"},
+    {"id": "UI_FEEDBACK", "applies_to": "frontend", "text": "After a save or destructive action, show clear success or failure feedback and keep the interface state consistent.", "severity": "advisory"},
+    {"id": "API_INPUT_SAFETY", "applies_to": "backend", "text": "Validate request input at the API boundary and avoid exposing internal stack traces in user-facing responses.", "severity": "blocking"}
   ]
 }
