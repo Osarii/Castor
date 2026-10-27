@@ -1,0 +1,13 @@
+export { Pagina } from './Pagina.jsx';
+export { Seccion } from './Seccion.jsx';
+export { RejillaListaFormulario } from './RejillaListaFormulario.jsx';
+export { Metricas } from './Metricas.jsx';
+export { EstadoDatos } from './EstadoDatos.jsx';
+export { CampoSelect } from './CampoSelect.jsx';
+export { NavPatrones } from './NavPatrones.jsx';
+export { MenuAcciones } from './MenuAcciones.jsx';
+export { EstadoVacioIlustrado } from './EstadoVacioIlustrado.jsx';
+export { CabeceraPagina } from './CabeceraPagina.jsx';
+export { FormularioSecciones, FormularioSeccion } from './FormularioSecciones.jsx';
+export { DisposicionLateral } from './DisposicionLateral.jsx';
+export { TablaDatos } from './TablaDatos.jsx';
