@@ -263,3 +263,32 @@ test('valid planner readiness keeps operator authorization on phased API runs', 
   assert.equal(received.mode, 'phased');
   await api.shutdown();
 });
+
+test('F13 phased objective boundary rejects before provider calls through API and direct runner', async t => {
+  const h = lab(t);
+  const tooLong = 'x'.repeat(1201);
+  const run = h.runner.start({ projectId: h.project.id, text: tooLong, mode: 'phased', owner: 'owner-a', sessionId: 'session-a' });
+  assert.equal((await finished(run, 80000)).status, 'FAILED');
+  assert.equal(run.result.mission_reason, 'OBJECTIVE_TOO_LONG');
+  assert.deepEqual(run.result.error_detail, { length: 1201, max: 1200, min: 12 });
+  assert.equal(run.invocations, 0);
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+  const { api, post } = await apiLab(t, h);
+  const opened = await post('/api/sessions/open', {});
+  const sessionId = opened.body.session?.id ?? opened.body.id;
+  await post('/api/pair', { code: 'ABCD-EFGH' });
+  const path = `/api/sessions/${sessionId}/runs`;
+  const rejected = await post(path, { text: tooLong, project_id: h.project.id, mode: 'phased' });
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.body.error.code, 'OBJECTIVE_TOO_LONG');
+  assert.equal(rejected.body.error.detail.length, 1201);
+  assert.match(rejected.body.error.message, /máximo es 1200/);
+  const longer = await post(path, { text: 'x'.repeat(2001), project_id: h.project.id, mode: 'phased' });
+  assert.equal(longer.status, 400);
+  assert.equal(longer.body.error.code, 'OBJECTIVE_TOO_LONG');
+  let accepted = false;
+  api.liveRunner.start = () => { accepted = true; return { id: 'valid-boundary', status: 'RUNNING' }; };
+  assert.equal((await post(path, { text: 'x'.repeat(1200), project_id: h.project.id, mode: 'phased' })).status, 202);
+  assert.equal(accepted, true);
+  await api.shutdown();
+});

@@ -9,7 +9,7 @@ const COOKIE = 'orch_cid';
 const CID = /^[A-Za-z0-9_-]{43}$/;
 
 export class ApiError extends Error {
-  constructor(status, code, message) { super(code); this.status = status; this.code = code; this.publicMessage = message; }
+  constructor(status, code, message, detail = null) { super(code); this.status = status; this.code = code; this.publicMessage = message; this.detail = detail; }
 }
 
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };

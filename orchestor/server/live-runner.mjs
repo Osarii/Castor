@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { objectiveRejection } from './objective-rule.mjs';
 import { accessSync, chmodSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -16,6 +17,7 @@ import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, vali
 import { buildDependencyInstallProfile, createRegistryProxy, dependencyCandidatePaths, preflightDependencyPackages, verifyDependencyFiles, NPM_REGISTRY } from './dependency-install.mjs';
 import { codexActivity, normalizeUsage, summarizeTokenUsage } from './token-usage.mjs';
 import { planScopeWarning } from './plan-scope-warning.mjs';
+import { formatVitestFailures, sanitizeVitestDiagnostic, summarizeVitestReport } from './vitest-report.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const NODE_TEST_RUN = Boolean(process.env.NODE_TEST_CONTEXT);
@@ -396,6 +398,7 @@ export class LiveRunner {
     if (mode === 'single' && !this.single.enabled) throw new Error('SINGLE_MODE_DISABLED');
     if (mode === 'single' && (typeof this.single.codexHome !== 'string' || !this.single.codexHome.startsWith('/') || resolve(this.single.codexHome) === resolve(process.env.HOME ?? '/', '.codex'))) throw new Error('SINGLE_CODEX_HOME_REQUIRED');
     if (mode === 'phased' && this.mission.phasedManifest && this.mission.plannerPolicy) throw new Error('PHASED_CONFIG_CONFLICT');
+    const objectiveError = mode === 'phased' ? objectiveRejection(text) : null;
     const plannerPolicy = mode === 'phased' && this.mission.plannerPolicy ? this.loadPlannerPolicy() : null;
     const phased = mode === 'phased' && !plannerPolicy ? this.phasedManifest() : null;
     const executables = mode === 'mission' ? this.missionPreflight() : mode === 'gravity-codex' ? this.gravityCodexPreflight() : mode === 'phased' ? this.missionPreflight({ phasedPlan: phased?.plan, plannerPolicy }) : null;
@@ -441,7 +444,7 @@ export class LiveRunner {
     const worktree = plannerPolicy ? null : provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId, baseSha });
     const identity = worktree ? restoreWorktreeIdentity(worktree.git_identity, { repo: project.repoPath, worktree: worktree.path, name: taskId }) : sourceGit.identity;
     const repoPath = worktree?.path ?? project.repoPath;
-    const run = { id: randomUUID(), mode, executables, s0, phased, plannerPolicy, planningInvocations: 0, budget: mode === 'single' ? SINGLE_INVOCATION_BUDGET : plannerPolicy ? 1 + plannerPolicy.max_total_invocations : phased ? phased.plan.limits.max_total_invocations : s0.limits.max_provider_invocations, maxRepairs: mode === 'single' || mode === 'phased' ? null : s0.limits.max_repairs, providerTimeoutMs: mode === 'single' ? this.providerTimeoutMs : plannerPolicy ? plannerPolicy.timeout_per_invocation_ms : phased ? phased.plan.limits.timeout_per_invocation_ms : s0.limits.timeout_per_invocation_ms, testContract: mode === 'single' ? selectedSingleTestContract : plannerPolicy ? MISSION_TEST_CONTRACTS[plannerPolicy.test_contract] : phased ? MISSION_TEST_CONTRACTS[phased.plan.test_contract] : s0.test, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
+    const run = { id: randomUUID(), mode, executables, s0, phased, plannerPolicy, objectiveError, planningInvocations: 0, budget: mode === 'single' ? SINGLE_INVOCATION_BUDGET : plannerPolicy ? 1 + plannerPolicy.max_total_invocations : phased ? phased.plan.limits.max_total_invocations : s0.limits.max_provider_invocations, maxRepairs: mode === 'single' || mode === 'phased' ? null : s0.limits.max_repairs, providerTimeoutMs: mode === 'single' ? this.providerTimeoutMs : plannerPolicy ? plannerPolicy.timeout_per_invocation_ms : phased ? phased.plan.limits.timeout_per_invocation_ms : s0.limits.timeout_per_invocation_ms, testContract: mode === 'single' ? selectedSingleTestContract : plannerPolicy ? MISSION_TEST_CONTRACTS[plannerPolicy.test_contract] : phased ? MISSION_TEST_CONTRACTS[phased.plan.test_contract] : s0.test, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
     this.runs.set(run.id, run);
     this.emit(run, 'run_started', { run_id: run.id, project_id: projectId, provider, mode, provenance: 'RUNTIME', invocation_budget: run.budget });
     run.plan = plannerPolicy ? null : phased ? { schema: 'orchestor.plan/v2', mode, objective: text, phased_plan_sha256: phasedPlanHash(phased.plan), phases: phased.plan.waves, repository_root: project.repoPath, worktree_root: repoPath, invocation_budget: run.budget }
@@ -458,6 +461,10 @@ export class LiveRunner {
   }
 
   async schedule(run) {
+    if (run.objectiveError) {
+      const result = { verified: false, mode: run.mode, mission_status: 'FAILED', mission_reason: run.objectiveError.code, error: run.objectiveError.code, error_detail: run.objectiveError.detail, planning_invocations: 0, phase_invocations: 0, provider_invocations: 0 };
+      return { state: { status: 'WORKFLOW_FAILED' }, result };
+    }
     if (run.plannerPolicy?.package_roots?.length) {
       try {
         run.dependencyLocks = preflightDependencyPackages({ repo: run.project.repoPath, baseSha: run.baseSha, packageRoots: run.plannerPolicy.package_roots,
@@ -952,15 +959,14 @@ export class LiveRunner {
       const buildReport = { ...build, bytes, sha256: build.exit_code === 0 ? digest.digest('hex') : null };
       this.emit(run, 'frontend_build_completed', { phase, ...buildReport });
       const vitest = await execute('vitest', [cli('vitest'), 'run', '--configLoader', 'runner', '--config', wrapper, '--no-cache', '--fsModuleCachePath', join(temp, 'vitest-cache'), '--pool', 'threads', '--no-file-parallelism', '--maxWorkers', '1', '--reporter', 'json', '--outputFile', join(temp, 'vitest-results.json')]);
-      let counts = null, failures = '';
+      let summary = summarizeVitestReport(null);
       try {
-        const data = JSON.parse(readFileSync(join(temp, 'vitest-results.json'), 'utf8'));
-        counts = { total: data.numTotalTests, passed: data.numPassedTests, failed: data.numFailedTests };
-        failures = (data.testResults ?? []).filter(entry => entry.status === 'failed').map(entry => entry.message ?? '').filter(Boolean).join('\n');
+        summary = summarizeVitestReport(readFileSync(join(temp, 'vitest-results.json'), 'utf8'), { packageDir, sanitize: value => diagnosticText(value, Infinity).persisted });
       } catch {}
-      const testReport = { ...vitest, output: [vitest.output, diagnosticText(failures, 3000).persisted].filter(Boolean).join('\n').slice(-6000), total: counts?.total ?? null, passed: counts?.passed ?? null, failed: counts?.failed ?? null };
+      const failureText = formatVitestFailures(summary);
+      const testReport = { ...vitest, output: [sanitizeVitestDiagnostic(vitest.output), failureText].filter(Boolean).join('\n').slice(-9000), total: summary.total, passed: summary.passed, failed: summary.failed, failures: summary.failures, omitted_failures: summary.omitted_failures };
       this.emit(run, 'frontend_tests_completed', { phase, ...testReport });
-      return { build: buildReport, vitest: testReport, ok: build.exit_code === 0 && vitest.exit_code === 0 && counts?.total > 0 && counts?.failed === 0 };
+      return { build: buildReport, vitest: testReport, ok: build.exit_code === 0 && vitest.exit_code === 0 && summary.total > 0 && summary.failed === 0 };
     } finally { rmSync(tmpDir, { recursive: true, force: true }); }
   }
 
@@ -1412,7 +1418,11 @@ export class LiveRunner {
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
-        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: run.plannerPolicy?.frontend_checks ? 'Make the failing test or frontend check pass.' : 'Make npm test pass.', severity: 'blocking' }))], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
+        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => {
+          const failure = tests.frontend_checks?.vitest?.failures?.find(({ file }) => write_scope.includes(`${run.plannerPolicy.frontend_checks.package_root}${file}`) || write_scope.includes(file));
+          const matchedFile = failure && write_scope.includes(failure.file) ? failure.file : failure && `${run.plannerPolicy.frontend_checks.package_root}${failure.file}`;
+          return { file: matchedFile || write_scope[0], problem: failure ? `Vitest failed: ${failure.test}: ${failure.message}` : 'Deterministic tests fail on the integrated candidate.', fix: run.plannerPolicy?.frontend_checks ? 'Make the failing test or frontend check pass.' : 'Make npm test pass.', severity: 'blocking' };
+        })], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
       }
       previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');

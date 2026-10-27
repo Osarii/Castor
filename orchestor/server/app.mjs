@@ -14,6 +14,7 @@ import { SupervisedStore } from './supervised-store.mjs';
 import { readBridgeInbox, readBridgeReceipt } from './bridge-inbox.mjs';
 import { m0Coordinator, m0Workflow } from './m0-demo.mjs';
 import { LiveRunner, implementerContainmentReadiness } from './live-runner.mjs';
+import { objectiveRejection } from './objective-rule.mjs';
 
 export const ENGINE_CHECKPOINT = '4ca7ce3edb7130b6742b5a74a6c350b0427646c1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -269,11 +270,18 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       return send(res, 201, { ...reply, provider_invocations: 0 });
     }
     if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/runs$/.exec(path))) {
-      only(body, ['text', 'project_id', 'provider', 'mode']); const session = sessionOr404(m[1], owner); const prompt = text(body.text, 'text', 2000);
+      only(body, ['text', 'project_id', 'provider', 'mode']); const session = sessionOr404(m[1], owner);
       const projectId = body.project_id; const provider = body.provider ?? 'codex'; const mode = body.mode ?? 'single';
       if (!['single', 'mission', 'gravity-codex', 'phased'].includes(mode)) throw new ApiError(400, 'FIELD_INVALID', 'Campo mode inválido.');
       // Every real provider mode requires the operator policy before a project is read or work is started.
       security.requireOperator(cid);
+      if (mode === 'phased') {
+        const rejected = objectiveRejection(body.text);
+        if (rejected) throw new ApiError(400, rejected.code, rejected.code === 'OBJECTIVE_TOO_LONG'
+          ? `La orden tiene ${rejected.detail.length} caracteres; el máximo es ${rejected.detail.max}. Acórtala y vuelve a enviarla.`
+          : `La orden debe tener entre ${rejected.detail.min} y ${rejected.detail.max} caracteres, sin espacios al borde ni caracteres de control.`, rejected.detail);
+      }
+      const prompt = text(body.text, 'text', 2000);
       if (typeof projectId !== 'string') throw new ApiError(400, 'PROJECT_REQUIRED', 'Selecciona un proyecto desechable.');
       store.addMessage(session.id, owner, 'user', prompt); store.addObjective(session.id, owner, prompt);
       try {
@@ -335,7 +343,7 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       if (url.pathname.startsWith('/api/')) await api(req, res, url); else serveStatic(req, res, url);
     } catch (error) {
       if (res.headersSent) return res.destroy();
-      if (error instanceof ApiError) return send(res, error.status, { error: { code: error.code, message: error.publicMessage } });
+      if (error instanceof ApiError) return send(res, error.status, { error: { code: error.code, message: error.publicMessage, ...(error.detail ? { detail: error.detail } : {}) } });
       send(res, 500, { error: { code: 'ORCH_M05B3_UNEXPECTED', message: 'Error interno del servidor local.' } });
     }
   });

@@ -6,8 +6,9 @@
 //  - the Auditor judges one immutable candidate commit and answers PASS, REPAIR or BLOCK;
 //  - the engine, never the Supervisor, decides VERIFIED.
 import { createHash } from 'node:crypto';
-import { PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
+import { planAcceptsObjective } from './objective-rule.mjs';
 import { validateDependencyRequests } from './dependency-install.mjs';
+import { formatVitestFailures } from './vitest-report.mjs';
 
 export const MISSION_SCHEMA = 'orchestor.mission/v1';
 export const MISSION_IMPLEMENTERS = Object.freeze(['codex', 'antigravity']);
@@ -185,15 +186,6 @@ export function validateS0Assignments(assignments, { implementers }) {
  * S0 from an E2E manifest (the authority for a mission). Explicit `assignments` are used as given; a single
  * implementer receives exactly `authorized_files`. The manifest's implementers must equal the enabled ones.
  */
-/**
- * True when the scheduler's plan contract accepts `objective`. validatePlan checks the objective before the tasks,
- * so with an empty task list an accepted objective fails only with TASK_COUNT; any other outcome fails closed.
- */
-function planAcceptsObjective(objective) {
-  try { validatePlan({ schema: PLAN_SCHEMA, objective, disposable_only: true, tasks: [] }); } catch (error) { return error.message === 'ORCH_M05B1_TASK_COUNT'; }
-  return false;
-}
-
 export function s0FromManifest(manifest, { implementers }) {
   if (!object(manifest) || manifest.schema !== E2E_MANIFEST_SCHEMA || manifest.mode !== 'mission') fail('MISSION_MANIFEST_INVALID', { reason: 'SCHEMA' });
   if (!Array.isArray(manifest.implementers) || [...manifest.implementers].sort().join(',') !== [...implementers].sort().join(',')) fail('MISSION_MANIFEST_INVALID', { reason: 'IMPLEMENTERS_MISMATCH', manifest: manifest.implementers ?? null, enabled: implementers });
@@ -352,6 +344,7 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
     'Do not explore node_modules, dist, or .git. Do not run repository-wide recursive searches; bounded reads of named files are allowed.',
     'Create or modify every write_scope file required by your instructions. Do not finish without writing your changes. Do not run tests; the engine runs them.',
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
+    testReport?.frontend_checks?.vitest?.failures?.length ? `Frontend Vitest failures:\n${formatVitestFailures(testReport.frontend_checks.vitest)}` : '',
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
     accepted,
   ].filter(Boolean).join('\n');
