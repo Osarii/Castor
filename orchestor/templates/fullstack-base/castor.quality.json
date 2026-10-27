@@ -1,18 +1,155 @@
 {
   "schema": "castor.quality/v1",
   "rules": [
-    {"id": "UI_NO_RAW_IDS", "applies_to": "frontend", "text": "Choose related records by a visible name or label; never require a person to type an internal ID.", "severity": "blocking"},
-    {"id": "UI_CREATE_WHAT_YOU_USE", "applies_to": "frontend", "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from.", "severity": "blocking"},
-    {"id": "UI_REMOTE_STATES", "applies_to": "frontend", "text": "Every view with remote data shows loading, empty, and error states; error messages use role=\"alert\".", "severity": "blocking"},
-    {"id": "UI_DISABLED_ACTIONS", "applies_to": "frontend", "text": "Unavailable actions are disabled and have an accessible explanation of why they cannot run.", "severity": "blocking"},
-    {"id": "UI_FORM_VALIDATION", "applies_to": "all", "text": "Form validation matches backend validation, including required fields, types, ranges, and visible errors.", "severity": "blocking"},
-    {"id": "UI_NAVIGATION", "applies_to": "frontend", "text": "Every new page is reachable from the main navigation and has a clear page title.", "severity": "blocking"},
-    {"id": "UI_COMPOSITION", "applies_to": "frontend", "text": "Place forms and tables in separate titled cards with space between sections; avoid full-width buttons except on narrow screens.", "severity": "blocking"},
-    {"id": "UI_PAGE_PATTERNS", "applies_to": "frontend", "text": "Build pages with the template layout components in frontend/src/components/layout (Pagina, Seccion, TablaDatos, CampoSelect, EstadoDatos, Metricas) following the /patrones reference pages instead of improvising layout.", "severity": "blocking"},
-    {"id": "UI_DESIGN_SYSTEM", "applies_to": "frontend", "text": "Use the existing design system classes and components; do not add inline styles for routine layout or colors.", "severity": "blocking"},
-    {"id": "UI_MONEY_FORMAT", "applies_to": "frontend", "text": "Format monetary amounts through lib/formato.js so symbols, separators, and precision are consistent.", "severity": "blocking"},
-    {"id": "API_ERRORS", "applies_to": "backend", "text": "Backend errors use a JSON object with an error field and the correct HTTP status for the failure.", "severity": "blocking"},
-    {"id": "UI_FEEDBACK", "applies_to": "frontend", "text": "After a save or destructive action, show clear success or failure feedback and keep the interface state consistent.", "severity": "advisory"},
-    {"id": "API_INPUT_SAFETY", "applies_to": "backend", "text": "Validate request input at the API boundary and avoid exposing internal stack traces in user-facing responses.", "severity": "blocking"}
+    {
+      "id": "UI_NO_RAW_IDS",
+      "applies_to": "frontend",
+      "text": "Choose related records by a visible name or label; never require a person to type an internal ID.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_CREATE_WHAT_YOU_USE",
+      "applies_to": "frontend",
+      "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_REMOTE_STATES",
+      "applies_to": "frontend",
+      "text": "Every view with remote data shows loading, empty, and error states; error messages use role=\"alert\".",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_DISABLED_ACTIONS",
+      "applies_to": "frontend",
+      "text": "Unavailable actions are disabled and have an accessible explanation of why they cannot run.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_FORM_VALIDATION",
+      "applies_to": "all",
+      "text": "Form validation matches backend validation (src/lib/validar.js), including required fields, types and ranges. Forms use hooks/useFormulario so errors appear under each field, including the field errors (campos) returned by the server.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_NAVIGATION",
+      "applies_to": "frontend",
+      "text": "Every new page is registered in frontend/src/app/navegacion.js (route, label and icon) so it appears in the sidebar, APP.nombre names the app, and each page has a clear title. Template references (/estilo, /patrones) stay out of the sidebar.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_COMPOSITION",
+      "applies_to": "frontend",
+      "text": "Place forms and tables in separate titled cards with space between sections; avoid full-width buttons except on narrow screens.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_PAGE_PATTERNS",
+      "applies_to": "frontend",
+      "text": "Build pages with the template layout components in frontend/src/components/layout (Pagina, Seccion, TablaDatos, CampoSelect, EstadoDatos, Metricas) following the /patrones reference pages instead of improvising layout. List pages start with 2 to 4 Metricas (with icono) that summarize their data.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_DESIGN_SYSTEM",
+      "applies_to": "frontend",
+      "text": "Use the existing design system classes and components; do not add inline styles for routine layout or colors.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_MONEY_FORMAT",
+      "applies_to": "frontend",
+      "text": "Format monetary amounts through lib/formato.js so symbols, separators, and precision are consistent.",
+      "severity": "blocking"
+    },
+    {
+      "id": "API_ERRORS",
+      "applies_to": "backend",
+      "text": "Backend errors use a JSON object with an error field and the correct HTTP status for the failure.",
+      "severity": "blocking"
+    },
+    {
+      "id": "UI_FEEDBACK",
+      "applies_to": "frontend",
+      "text": "After a save or destructive action, show success or failure with useAvisos (components/app/Interaccion.jsx) and keep the interface state consistent; destructive actions ask first with useConfirmar.",
+      "severity": "blocking"
+    },
+    {
+      "id": "API_INPUT_SAFETY",
+      "applies_to": "backend",
+      "text": "Validate request input at the API boundary and avoid exposing internal stack traces in user-facing responses.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_COMPLETE_CRUD",
+      "applies_to": "all",
+      "text": "Every main entity in the order can be listed, created, edited and deleted from the interface (editing in a Dialogo, deleting after useConfirmar; the API answers 409 with a clear message when the record is in use), unless the order explicitly rules an operation out. Follow /patrones/crud.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_LIST_TOOLS",
+      "applies_to": "all",
+      "text": "Lists of main entities are served by crearRecurso (backend/src/lib/recurso.js) and shown with useRecurso + TablaRecurso: search box, sortable columns, pagination and CSV export. Related records are chosen in a CampoSelect filled with recursoApi(...).todos().",
+      "severity": "blocking"
+    },
+    {
+      "id": "API_UTILITIES",
+      "applies_to": "backend",
+      "text": "Backend routes use src/lib/recurso.js, validar.js and errores.js instead of hand-written CRUD, validation or error handling. Business rules go in reglas (alCrear, alActualizar, alEliminar) and throw crearError(409, message). Test each resource like tests/recurso.test.js.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_DASHBOARD",
+      "applies_to": "frontend",
+      "text": "The Inicio page becomes the app dashboard: a greeting, 2 to 4 Metricas computed from real data (crearResumen on the backend) and recent records or pending items, following /patrones/tablero.",
+      "severity": "advisory"
+    },
+    {
+      "id": "APP_DELIVERY",
+      "applies_to": "all",
+      "text": "seed.sql loads realistic Costa Rican example data and one user per role; the root README follows docs/README-APP.md without inventing research; docs/diagramas.md is regenerated with node scripts/diagramas.mjs; new settings go in .env.example.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_AUTH_ROLES",
+      "applies_to": "all",
+      "text": "If the order has users or roles: use lib/auth.js (scrypt passwords, session token, requiereSesion and requiereRol on protected routes with 401/403 JSON), set APP.autenticacion = true, give nav links `roles`, and hide actions the role cannot perform. Follow /patrones/login.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_STATE_FLOW",
+      "applies_to": "all",
+      "text": "Records with a lifecycle (order, ticket, invoice, request, booking) use crearFlujo + rutasFlujo (lib/estados.js): only allowed transitions (409 otherwise), each change logged in historial with who and when, and the UI shows the estado as an insignia with only the valid next actions.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_HISTORY",
+      "applies_to": "all",
+      "text": "Changes that matter (stock movements, payments, comments, status changes) are stored as append-only history rows with date and author, never by overwriting a total, and the detail view lists that history newest first.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_SCHEDULING",
+      "applies_to": "all",
+      "text": "If the order books time (appointments, rooms, absences, shifts): the backend uses sinTraslapes (lib/agenda.js) so overlapping ranges for the same resource get 409, and the UI uses the Agenda component (day and week, free slots visible). Follow /patrones/agenda.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_ALERTS",
+      "applies_to": "all",
+      "text": "Thresholds and due dates in the order (minimum stock, overdue invoices, SLA, expirations) are computed by crearAlertas (lib/alertas.js) and listed with ListaPendientes in a Requiere atención panel on Inicio, each linking to its record.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_REPORTS",
+      "applies_to": "all",
+      "text": "Reports use crearReporte (lib/reportes.js): date range, grouping by day, week or month in SQL, a GraficoArea or GraficoBarras plus a table with CSV export; totals in chart and table match.",
+      "severity": "advisory"
+    },
+    {
+      "id": "APP_PIPELINE",
+      "applies_to": "frontend",
+      "text": "Stage-based processes (sales pipeline, candidates, tickets, kitchen orders) offer a Kanban board grouped by estado whose cards move through the rutasFlujo endpoint, with a count per column and Historial in the detail. Follow /patrones/flujo.",
+      "severity": "advisory"
+    }
   ]
 }

@@ -48,20 +48,27 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
 
 ## Sistema de Diseño (CSS)
 
-La plantilla incluye un sistema de diseño plano (sin Tailwind ni dependencias) inspirado en la estética sobria de Castor / Linear (fondo `#08090a`, superficies `#0f1011` / `#161718`, texto `#e6e8ee`, acento `#8b8ff0`, botón primario blanco y soporte automático para tema claro con `prefers-color-scheme`).
+La plantilla incluye un sistema de diseño plano (sin Tailwind ni dependencias). La apariencia sigue la composición de Tabler y la sobriedad de shadcn/ui: neutros fríos, acento índigo (`#4f46e5`), tarjetas con borde fino, tablas limpias e insignias con punto de estado, en modo claro y oscuro.
 
-Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `components.css`) y se importan en `frontend/src/main.jsx`. Puedes ver todos los componentes en acción en la ruta `/estilo`.
+Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css`, `components.css` y `theme.css`, que define la apariencia y se carga al final) y se importan en `frontend/src/main.jsx`. Puedes ver todos los componentes en acción en la ruta `/estilo`.
+
+### Estructura de la app y navegación
+
+- La app se dibuja dentro de `Shell` (`frontend/src/components/app/Shell.jsx`): barra lateral fija en escritorio con la marca, los grupos de navegación y el cambio de tema, y menú desplegable en móvil.
+- **Cada página nueva se registra en `frontend/src/app/navegacion.js`** con `{ to, etiqueta, icono }` dentro de un grupo, y su ruta en `App.jsx`. El nombre de la app (`APP.nombre`) y su descripción también van ahí. No escribas otra barra de navegación.
+- `/estilo` y `/patrones/...` son referencias de la plantilla: no van en la barra lateral de la app.
+- Íconos: `<Icono nombre="libro" />` (`frontend/src/components/icons/Icono.jsx`). Nombres disponibles: inicio, libro, usuarios, usuario, intercambio, grafico, paquete, lista, calendario, dinero, documento, carpeta, etiqueta, tienda, ajustes, paleta, plantilla, info, alerta, check, mas, buscar, menu, cerrar, sol, luna, flecha, bandeja. Úsalos en la navegación, en las métricas (`icono`) y junto al texto de botones; nunca emojis.
 
 ### Clases reutilizables principales
 
 | Componente | Clases | Propósito |
 |---|---|---|
 | **Estructura** | `.contenedor`, `.tarjeta`, `.tarjeta-cabecera`, `.tarjeta-titulo`, `.tarjeta-cuerpo`, `.tarjeta-pie` | Layout principal y tarjetas de superficie |
-| **Navegación** | `.nav`, `.nav-interior`, `.nav-marca`, `.nav-enlaces`, `.nav-enlace`, `.activo` | Barra superior con indicador del enlace activo |
-| **Botones** | `.btn`, `.btn-primario`, `.btn-secundario`, `.btn-peligro`, `.btn-sm`, `.grupo-botones` | Acciones con estados hover, focus-visible y disabled |
+| **Navegación** | `Shell` + `app/navegacion.js` (`.app-nav-enlace`, `.activo`) | Barra lateral con grupos, íconos y enlace activo |
+| **Botones** | `.btn`, `.btn-primario`, `.btn-secundario`, `.btn-peligro`, `.btn-fantasma`, `.btn-icono`, `.btn-sm`, `.grupo-botones` | Acciones con estados hover, focus-visible y disabled |
 | **Formularios** | `.formulario`, `.campo`, `.etiqueta`, `.input`, `.select`, `.textarea`, `.mensaje-error`, `.ayuda`, `.input-error` | Campos alineados, accesibles y con feedback de error |
 | **Avisos** | `.aviso`, `.aviso-error`, `.aviso-exito`, `.aviso-aviso`, `.aviso-info` | Banners de estado o alertas devueltas por la API |
-| **Tablas** | `.tabla-contenedor`, `.tabla`, `.num` | Tablas con filas alternas y números alineados a la derecha |
+| **Tablas** | `.tabla-contenedor`, `.tabla`, `.num`, `.celda-ajustable` | Filas limpias en una línea (la tabla se desplaza si no cabe); dentro de `Seccion` ocupa todo el ancho de la tarjeta |
 | **Insignias** | `.insignia`, `.insignia-exito`, `.insignia-aviso`, `.insignia-error`, `.insignia-info` | Etiquetas redondeadas para estados |
 | **Estado vacío** | `.estado-vacio`, `.estado-vacio-icono`, `.estado-vacio-titulo`, `.estado-vacio-desc` | Vista cuando no hay datos ("No hay productos") |
 | **Carga** | `.spinner`, `.cargando` | Indicador giratorio o texto con spinner integrado |
@@ -137,6 +144,78 @@ Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `compo
 </div>
 ```
 
+## Utilidades del backend (`backend/src/lib/`)
+
+Una app completa se arma con estas piezas; no escribas CRUD, validación ni manejo de errores a mano.
+
+- **`crearRecurso(db, opciones)`** (`recurso.js`): crea el CRUD completo de una tabla. Listado con búsqueda (`?q=`), filtros exactos, orden (`?orden=&dir=`), paginación (`?pagina=&porPagina=`, respuesta `{ datos, total, pagina, porPagina, paginas }`), `?todos=1` para selectores, `GET /exportar.csv`, `GET/PUT/DELETE /:id` y `POST /`. Borrar un registro en uso responde 409.
+- **`validar(datos, esquema)`** (`validar.js`): tipos `texto`, `entero`, `numero`, `id`, `booleano`, `fecha`, `correo` y `opcion`, con `requerido`, `min`, `max` y `etiqueta`. Si algo falla responde 400 con `{ error, campos: { campo: mensaje } }`.
+- **`crearError(status, mensaje)`**, `manejadorErrores` y `rutaNoEncontrada` (`errores.js`): los errores de SQLite (UNIQUE, FOREIGN KEY, CHECK) se traducen a 409 o 400 con mensajes claros y nunca se exponen trazas.
+- **`crearResumen(db, consultas)`**: conteos y sumas para el tablero de Inicio.
+
+```js
+app.use('/api/productos', crearRecurso(db, {
+  tabla: 'productos', nombre: 'Producto',
+  esquema: {
+    nombre: { tipo: 'texto', requerido: true, max: 80, etiqueta: 'Nombre' },
+    precio: { tipo: 'numero', requerido: true, min: 1, etiqueta: 'Precio' },
+    categoria_id: { tipo: 'id', requerido: true, etiqueta: 'Categoría' },
+  },
+  seleccion: 'productos.*, categorias.nombre AS categoria',
+  desde: 'productos JOIN categorias ON categorias.id = productos.categoria_id',
+  buscarEn: ['productos.nombre', 'categorias.nombre'],
+  ordenables: ['productos.nombre', 'productos.precio'],
+  filtros: ['productos.categoria_id'],
+  reglas: { alEliminar: (db, actual) => { /* crearError(409, '…') si no se permite */ } },
+}));
+```
+
+Las pruebas siguen `backend/tests/recurso.test.js`: servidor en un socket Unix, nunca TCP.
+
+## Utilidades de negocio (para los proyectos tipo Business Solutions)
+
+| Necesidad | Backend (`backend/src/lib/`) | Frontend | Patrón |
+|---|---|---|---|
+| Usuarios, sesión y roles | `auth.js`: `prepararAuth`, `crearUsuario`, `rutasAuth` (`/login`, `/logout`, `/yo`), `requiereSesion`, `requiereRol`. Contraseñas con scrypt, token guardado solo como SHA-256, sesión de 8 h y bloqueo tras 5 intentos | `ProveedorSesion`, `useSesion`, `RutaProtegida`, `PaginaLogin` (`components/app/Sesion.jsx`); `APP.autenticacion = true` y `roles` en los enlaces de `app/navegacion.js` | `/patrones/login` |
+| Estados con flujo | `estados.js`: `crearFlujo({ transiciones, roles })` y `rutasFlujo` (`POST /:id/estado`, `GET /:id/historial`, `GET /flujo`). Transición inválida → 409; rol sin permiso → 403 | `flujoApi(base)`, `Kanban` | `/patrones/flujo` |
+| Historial / bitácora | `historial.js`: `prepararHistorial`, `registrarHistorial`, `leerHistorial` (solo agregar) | `Historial` | `/patrones/flujo` |
+| Agenda sin traslapes | `agenda.js`: `sinTraslapes({ tabla, recurso })` como `reglas` de `crearRecurso`; tipo `fechahora` en `validar` | `Agenda` (día y semana, huecos libres), `huecosDelDia` | `/patrones/agenda` |
+| Reportes por periodo | `reportes.js`: `crearReporte` (`?desde&hasta&periodo=dia|semana|mes`) | `GraficoArea`, `GraficoBarras`, `TablaRecurso` | `/patrones/tablero` |
+| Alertas | `alertas.js`: `crearAlertas([{ tipo, sql, titulo, enlace }])` | `ListaPendientes` | `/patrones/flujo` |
+
+Ejemplo con todo junto (mesa de ayuda):
+
+```js
+prepararAuth(db); prepararHistorial(db);
+const flujo = crearFlujo({ tabla: 'tickets', nombre: 'Ticket',
+  transiciones: { abierto: ['en_proceso'], en_proceso: ['resuelto', 'abierto'], resuelto: ['cerrado'], cerrado: [] },
+  roles: { cerrado: ['admin'] } });
+app.use('/api/auth', rutasAuth(db));
+app.use('/api/tickets', requiereSesion(db), rutasFlujo(db, flujo), crearRecurso(db, { tabla: 'tickets', nombre: 'Ticket', esquema: {...} }));
+app.use('/api/alertas', requiereSesion(db), crearAlertas(db, [{ tipo: 'sla', sql: "SELECT id, titulo FROM tickets WHERE estado = 'abierto' AND creado < datetime('now', '-1 day')", titulo: (t) => t.titulo, enlace: (t) => `/tickets?id=${t.id}` }]));
+```
+
+Las pruebas de referencia están en `backend/tests/negocio.test.js` y `frontend/tests/Negocio.test.jsx`.
+
+## Despliegue y documentación
+
+- **`Dockerfile`**: compila el frontend y lo sirve desde el backend en un solo contenedor (`FRONTEND_DIST`), con la base SQLite en el volumen `/datos` (`DB_PATH`). Render y Railway lo detectan solos.
+- **`.env.example`**: variables `PORT`, `DB_PATH` y `FRONTEND_DIST`. Cada variable nueva de la app se agrega aquí.
+- **`.github/workflows/ci.yml`**: pruebas del backend y del frontend, build y comprobación de que los diagramas estén al día en cada push.
+- **`node scripts/diagramas.mjs`**: genera `docs/diagramas.md` con el diagrama entidad-relación (desde `schema.sql` y las tablas de autenticación e historial si se usan) y el de arquitectura, en Mermaid.
+- **`docs/README-APP.md`**: estructura del README final de la app, con las secciones de la rúbrica. Las secciones de investigación las completa la persona; el motor no inventa entrevistas ni datos.
+
+## Utilidades del frontend
+
+- **`recursoApi('/api/productos')`** (`services/api.js`): `listar`, `todos`, `obtener`, `crear`, `actualizar`, `eliminar` y `urlCsv`. Los errores llegan como `ErrorApi` con `status` y `campos`.
+- **`useRecurso(fuente, { nombre })`** (`hooks/useRecurso.js`): estado del listado (búsqueda con espera, filtros, orden y paginación) y acciones con avisos y recarga automática.
+- **`TablaRecurso`**: la tabla conectada a `useRecurso`, con búsqueda, columnas ordenables, paginación, exportación a CSV y acciones por fila.
+- **`useFormulario({ inicial, validar })`**: valores, errores por campo (propios y del servidor) y envío.
+- **`useAvisos()`** y **`useConfirmar()`** (`components/app/Interaccion.jsx`): avisos emergentes y confirmación antes de borrar. **`Dialogo`**: ventana modal para editar sin salir del listado.
+- **`crearFuenteMemoria`** (`lib/fuenteMemoria.js`): la misma interfaz que `recursoApi`, en memoria, para patrones y pruebas.
+
+El patrón **`/patrones/crud`** («Gestión completa») une todo: métricas, alta, listado, filtro, orden, paginación, edición en diálogo, eliminación con confirmación y avisos.
+
 ## Patrones de página
 
 La plantilla proporciona componentes reutilizables de distribución en `frontend/src/components/layout` para estructurar pantallas completas de manera uniforme. Estos patrones se inspiran en las soluciones de composición de Tabler y shadcn/ui (ambos con licencia MIT; consulta la atribución completa en [`design-references/README.md`](design-references/README.md)), implementados al 100% con nuestro sistema de diseño sin requerir dependencias externas como Bootstrap o Tailwind:
@@ -148,7 +227,9 @@ La plantilla proporciona componentes reutilizables de distribución en `frontend
 - **Formulario en secciones (`FormularioSecciones`, `FormularioSeccion`):** Para configuración y formularios complejos con título y contexto explicativo a la izquierda y controles a la derecha en escritorio.
 - **Disposición con barra lateral (`DisposicionLateral`):** Para aplicaciones con múltiples módulos o secciones, con menú vertical persistente en escritorio y colapsable en móvil.
 - **Cabecera con migas de pan (`CabeceraPagina`):** Para navegación jerárquica con ruta de migas, título `h1`, descripción y acciones alineadas a la derecha.
-- **Métricas con tendencia (`Metricas`):** Tarjetas de indicadores numéricos que muestran porcentaje de variación (`tendencia.valor` y `tendencia.tipo: 'exito' | 'error' | 'neutro'`).
+- **Métricas con tendencia (`Metricas`):** Tarjetas de indicadores numéricos con ícono (`icono`) y variación (`tendencia.valor` y `tendencia.tipo: 'exito' | 'error' | 'neutro'`). Toda página de listado empieza con 2 a 4 métricas que resumen sus datos.
+- **Tablero con gráficos (`/patrones/tablero`):** saludo según la hora (`saludoSegunHora`), gráfico de área con detalle al pasar el cursor (`GraficoArea`), panel de pendientes (`ListaPendientes`), control segmentado para cambiar serie o periodo (`Segmentado`), métricas teñidas con minigráfico y número animado (`Metricas` con `tono`, `serie`, `numero` y `formato`) y gráfico de barras con umbrales (`GraficoBarras`). Los gráficos son SVG propios en `frontend/src/components/graficos/`, sin dependencias, con `titulo` y `resumen` accesibles obligatorios.
+- **Animaciones:** las páginas entran escalonadas, las líneas se trazan y las barras crecen; todo se desactiva con `prefers-reduced-motion`. No agregues librerías de animación.
 - **Estado vacío ilustrado (`EstadoVacioIlustrado`):** Para vistas sin datos con ilustración geométrica en CSS puro, sin imágenes externas ni emojis.
 
 ### Ejemplo: Listado con alta (12 líneas)
@@ -157,7 +238,7 @@ La plantilla proporciona componentes reutilizables de distribución en `frontend
 export function CatalogoPage({ productos, alCrear }) {
   return (
     <Pagina titulo="Inventario" descripcion="Control de existencias" acciones={<button className="btn btn-primario">Exportar</button>}>
-      <Metricas metricas={[{ etiqueta: 'Total', valor: productos.length }, { etiqueta: 'Agotados', valor: '0' }]} />
+      <Metricas metricas={[{ etiqueta: 'Total', valor: productos.length, icono: 'paquete' }, { etiqueta: 'Agotados', valor: '0', icono: 'alerta' }]} />
       <RejillaListaFormulario
         formulario={
           <Seccion titulo="Nuevo producto">
