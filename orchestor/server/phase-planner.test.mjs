@@ -25,6 +25,7 @@ function makeValidPolicy() {
 
 function makeValidProposal() {
   return {
+    modulos: [],
     phases: [
       {
         id: 'phase-backend',
@@ -49,7 +50,6 @@ function makeValidProposal() {
         ],
         limits: {
           max_repairs: 1,
-          max_provider_invocations: 4,
         },
         context: {
           from_phases: [],
@@ -80,7 +80,6 @@ function makeValidProposal() {
         ],
         limits: {
           max_repairs: 1,
-          max_provider_invocations: 4,
         },
         context: {
           from_phases: ['phase-backend'],
@@ -588,7 +587,7 @@ test('6.d: disallowed agent, too many phases, and repairs over policy are reject
       depends_on: ['phase-backend'],
       assignments: [{ id: `assign-${idx}`, agent: 'codex', write_scope: [`src/f${idx}.js`] }],
       objectives: [{ id: `obj-${idx}`, statement: 'test ok', verification: { kind: 'file_in_candidate', path: `src/f${idx}.js` } }],
-      limits: { max_repairs: 1, max_provider_invocations: 4 },
+      limits: { max_repairs: 1 },
       context: { from_phases: ['phase-backend'], include: ['changed_files'], max_bytes: 2048 },
     });
   }
@@ -842,8 +841,6 @@ test('F8C: every local plan bound rejects one step over and is present in the pl
     ['verification path prefix', p => { p.phases[0].objectives[0].verification.path = 'docs/check.md'; }],
     ['repairs lower', p => { p.phases[0].limits.max_repairs = -1; }],
     ['repairs policy upper', p => { p.phases[0].limits.max_repairs = 2; }],
-    ['phase invocation lower', p => { p.phases[0].limits.max_provider_invocations = 2; }],
-    ['phase invocation upper', p => { p.phases[0].limits.max_provider_invocations = 9; }],
     ['context include lower', p => { p.phases[0].context.include = []; }],
     ['context include duplicates', p => { p.phases[0].context.include.push('changed_files'); }],
     ['context include upper', p => { p.phases[0].context.include = Array(5).fill('changed_files'); }],
@@ -861,20 +858,18 @@ test('F8C: every local plan bound rejects one step over and is present in the pl
 });
 
 test('F8C: global policy budget and allowed prefixes appear in schema or prompt', () => {
-  const policy = validatePlannerPolicy({ ...makeValidPolicy(), max_total_invocations: 7 });
+  const policy = validatePlannerPolicy({ ...makeValidPolicy(), max_total_invocations: 8 });
   const proposal = makeValidProposal();
-  assert.throws(() => parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Valid operator objective', policy }), error => {
-    assert.equal(error.detail?.cause?.reason, 'MAX_TOTAL_INVOCATIONS');
-    return true;
-  });
+  const accepted = parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Valid operator objective', policy });
+  assert.deepEqual(accepted.computedBudgets, [5, 3]);
   const prompt = phasedPlannerPrompt({ objective: 'Valid operator objective', files: [], policy });
-  assert.match(prompt, /Sum of phase max_provider_invocations must not exceed 7/);
+  assert.match(prompt, /engine computes each phase budget/);
   assert.equal(phasedPlannerSchema(policy).properties.phases.maxItems, policy.max_phases);
   assert.ok(phasedPlannerSchema(policy).properties.phases.items.properties.assignments.items.properties.write_scope.items.pattern.includes('src/'));
 });
 
 test('F8C: cross-phase rules rejected by validator are explicit in prompt', () => {
-  const policy = validatePlannerPolicy(makeValidPolicy());
+  const policy = validatePlannerPolicy({ ...makeValidPolicy(), max_repairs: 2 });
   const prompt = phasedPlannerPrompt({ objective: 'Valid operator objective', files: [], policy });
   const cases = [
     ['unknown dependency', p => { p.phases[1].depends_on = ['phase-unknown']; }, 'existing phase IDs'],
@@ -885,7 +880,6 @@ test('F8C: cross-phase rules rejected by validator are explicit in prompt', () =
     ['scope overlap across independent phases', p => { p.phases[1].depends_on = []; p.phases[1].assignments[0].write_scope = ['src/db.js']; }, 'reuse a file only if it depends'],
     ['test outside scope', p => { p.phases[0].objectives[0].verification.path = 'tests/other.test.js'; }, 'dependency write_scope'],
     ['context without dependency', p => { p.phases[1].context.from_phases = []; p.phases[0].context.from_phases = ['phase-frontend']; }, 'only dependencies'],
-    ['phase invocation bound depends on assignments', p => { p.phases[0].limits.max_provider_invocations = 5; p.phases[0].limits.max_repairs = 0; }, '2 + N + R*(N + 1)'],
   ];
   for (const [name, mutate, rule] of cases) {
     const proposal = makeValidProposal();
@@ -893,6 +887,24 @@ test('F8C: cross-phase rules rejected by validator are explicit in prompt', () =
     assert.throws(() => parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Valid operator objective', policy }), { message: 'PHASED_PROPOSAL_INVALID' }, name);
     assert.ok(prompt.includes(rule), `${name}: prompt rule`);
   }
+});
+
+test('F15: engine computes phase budgets and ignores legacy proposed values', () => {
+  const policy = validatePlannerPolicy({ ...makeValidPolicy(), max_repairs: 2 });
+  const proposal = makeValidProposal();
+  proposal.phases[0].limits.max_provider_invocations = 99;
+  proposal.phases[1].limits.max_provider_invocations = 99;
+  const accepted = parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Valid operator objective', policy });
+  assert.deepEqual(accepted.proposedBudgets, [99, 99]);
+  assert.deepEqual(accepted.computedBudgets, [5, 5]);
+  assert.deepEqual(accepted.plan.phases.map(phase => phase.limits.max_provider_invocations), [5, 5]);
+  const hashWithoutLegacyValues = parsePhasedPlanProposal(JSON.stringify(makeValidProposal()), { objective: 'Valid operator objective', policy });
+  assert.equal(accepted.plan_sha256, hashWithoutLegacyValues.plan_sha256);
+  const twoAssignments = makeValidProposal();
+  twoAssignments.phases[0].limits.max_repairs = 2;
+  twoAssignments.phases[0].assignments.push({ id: 'assign-second', agent: 'antigravity', write_scope: ['src/other.js'] });
+  const two = parsePhasedPlanProposal(JSON.stringify(twoAssignments), { objective: 'Valid operator objective', policy });
+  assert.equal(two.computedBudgets[0], 10);
 });
 
 test('F8C: real-run shaped 351-character objective remains rejected by validator and schema', () => {
@@ -929,7 +941,8 @@ const fullstackProposal = () => {
   return proposal;
 };
 const fullstackRaw = (proposal, policy) => ({ schema: 'orchestor.phased-plan/v1', objective: 'Build a full stack project', test_contract: policy.test_contract,
-  limits: { max_total_invocations: policy.max_total_invocations, timeout_per_invocation_ms: policy.timeout_per_invocation_ms }, phases: proposal.phases });
+  limits: { max_total_invocations: policy.max_total_invocations, timeout_per_invocation_ms: policy.timeout_per_invocation_ms },
+  phases: proposal.phases.map(phase => ({ ...phase, limits: { ...phase.limits, max_provider_invocations: 2 + phase.assignments.length + phase.limits.max_repairs * (phase.assignments.length + 1) } })), modulos: proposal.modulos ?? [] });
 
 test('F9: backend and frontend paths validate against the operator roots, with nested test files', () => {
   const policy = fullstackPolicy();

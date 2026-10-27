@@ -20,6 +20,7 @@ import {
   requireExactKeys,
 } from './phased-plan.mjs';
 import { qualityLines } from './quality-bar.mjs';
+import { modulePromptLines, resolveModuleSelection } from './catalogo.mjs';
 
 export const MAX_PROPOSAL_BYTES = 65536;
 export const MAX_PROMPT_FILES = 400;
@@ -249,7 +250,7 @@ export function validatePlannerPolicy(policy) {
  * The 'agent' field is an enum matching policy.implementers.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function phasedPlannerSchema(policy, { quality = null } = {}) {
+export function phasedPlannerSchema(policy, { quality = null, catalog = null } = {}) {
   requireValidatedPolicy(policy, 'policy');
   const implementersEnum = [...policy.implementers];
   const id = { type: 'string', minLength: 2, maxLength: 41, pattern: '^[a-z0-9][a-z0-9-]{1,40}$' };
@@ -308,10 +309,7 @@ export function phasedPlannerSchema(policy, { quality = null } = {}) {
             }),
           }),
         },
-        limits: closedObject({
-          max_repairs: { type: 'integer', minimum: 0, maximum: policy.max_repairs },
-          max_provider_invocations: { type: 'integer', minimum: invocationBudget(1, 0), maximum: invocationBudget(policy.implementers.length, policy.max_repairs) },
-        }),
+        limits: closedObject({ max_repairs: { type: 'integer', minimum: 0, maximum: policy.max_repairs } }),
         context: closedObject({
           from_phases: {
             type: 'array',
@@ -333,6 +331,7 @@ export function phasedPlannerSchema(policy, { quality = null } = {}) {
         }),
       }),
     },
+    modulos: { type: 'array', maxItems: 12, uniqueItems: true, items: { type: 'string', enum: catalog?.modules.map(module => module.id) ?? [] } },
   });
 }
 
@@ -341,7 +340,7 @@ export function phasedPlannerSchema(policy, { quality = null } = {}) {
  * Truncates repository files to at most MAX_PROMPT_FILES (400) and indicates omitted count.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function phasedPlannerPrompt({ objective, files, policy, quality = null }) {
+export function phasedPlannerPrompt({ objective, files, policy, quality = null, catalog = null }) {
   requireValidatedPolicy(policy, 'policy');
 
   if (typeof objective !== 'string' || !objective.trim()) {
@@ -373,7 +372,8 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null }
     `Allowed Implementer Agents: ${implementersStr}`,
     `Allowed File Path Prefixes: ${prefixesStr}`,
     `Maximum Repairs Per Phase: ${policy.max_repairs}`,
-    `Maximum Provider Invocations Across Phases: ${policy.max_total_invocations}`,
+    `Maximum Provider Invocations Across Phases: ${policy.max_total_invocations} (the engine computes each phase budget; do not include max_provider_invocations)`,
+    ...(catalog ? [`Módulos disponibles (${catalog.catalog_sha256}):\n${modulePromptLines(catalog).join('\n')}`, 'Choose modules that cover the requested needs; assign implementers only missing work and adjustments. Installed module files are already tested.'] : []),
     ...(quality ? [`Quality bar (file SHA-256 ${quality.sha256}; ${quality.rules.length} rules):\n${qualityLines(quality.rules)}`] : []),
     '',
     filesBlock,
@@ -382,19 +382,20 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null }
     `1. Decompose the mission into sequential or parallel phases (at most ${policy.max_phases} phases).`,
     '2. Each phase must define verifiable objectives, assignments to authorized implementers, isolated write scopes, budget limits, and context dependencies.',
     `3. All file paths in write_scope and verification.path MUST start with an allowed prefix (${prefixesStr}).`,
-    '4. Output format: Return EXACTLY a single valid JSON object satisfying the phased planner schema: { "phases": [...] }.',
+    '4. Output format: Return EXACTLY a single valid JSON object satisfying the phased planner schema: { "phases": [...], "modulos": [] }.',
     '5. Do NOT include markdown code blocks (no ``` or ```json), explanations, notes, or any text before or after the JSON object.',
     '6. Do NOT include root schema, objective, test_contract, or global limits in your JSON reply (these are operator-controlled and will be attached by the engine).',
     '7. Phase IDs must be unique across the plan; assignment IDs and objective IDs must be unique within each phase. A phase depends_on only existing phase IDs; dependencies must form a cycle-free graph.',
     '8. Each objective statement must be one verifiable sentence of at most 300 characters, with no control characters. Titles are nonblank, at most 120 characters, with no control characters.',
     '9. File paths are explicit relative files, at most 200 characters: no traversal, hidden segments, node_modules segments, globs, control characters, or directory-only paths. Never write .env or .env.*, *.pem, *.key, package.json or package-lock.json in any allowed root. Write scopes cannot overlap within a phase. A later phase may reuse a file only if it depends on the earlier phase.',
     '10. For test_file verification, use a path under tests/ (including backend/tests/ or frontend/tests/) in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
-    `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
+    '11. Choose max_repairs within the policy. The engine computes max_provider_invocations deterministically from assignments and repairs, and enforces the global budget. Agents cannot repeat within a phase.',
     '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
     ...(quality ? ['For each assignment add "instructions" (12–600 characters) describing the missing work required by its applicable quality rules. Include rule IDs, cover needed capabilities across phases, and keep all files within write_scope. The user objective remains unchanged.'] : []),
     ...(policy.package_roots?.length ? [`13. Operator-committed npm lockfiles are installed by the engine in ${policy.package_roots.map(root => root || './').join(', ')}. Agents must not run npm install or edit package.json/package-lock.json. Request new dependencies for operator approval.`] : []),
     'If the objective requires reusing or extending an existing file and that file lacks the needed behavior, put it in an implementer write_scope. For example, extending src/services/api.js requires that file in scope even when the objective omits the frontend/ prefix.',
     'Frontend convention: pure logic uses node:test in *-lib.test.js; React components use Vitest in *.test.jsx. Keep the runners from collecting one another\'s files.',
+    ...(catalog ? ['12. Do not rewrite installed module files outside their listed puntos de ajuste. Extend modules from app-owned files and leave reusable module code intact unless a listed adjustment requires a change.'] : []),
   ].join('\n');
 }
 
@@ -404,7 +405,7 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null }
  * Returns { plan, plan_sha256 }.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function parsePhasedPlanProposal(text, { objective, policy, quality = null }) {
+export function parsePhasedPlanProposal(text, { objective, policy, quality = null, catalog = null }) {
   requireValidatedPolicy(policy, 'policy');
 
   if (typeof text !== 'string') {
@@ -438,9 +439,9 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
     fail('PHASED_PROPOSAL_INVALID', { reason: 'NOT_JSON', path: '$' });
   }
 
-  // Proposal must ONLY have the key 'phases'
+  // `modulos` is optional for older supervisors; omitted means no catalog modules.
   const presentKeys = Object.keys(parsed);
-  const unexpectedKeys = presentKeys.filter(k => k !== 'phases').sort();
+  const unexpectedKeys = presentKeys.filter(k => !['phases', 'modulos'].includes(k)).sort();
   if (unexpectedKeys.length > 0) {
     fail('PHASED_PROPOSAL_INVALID', {
       reason: 'UNEXPECTED_KEYS',
@@ -462,6 +463,11 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
       reason: 'NOT_AN_ARRAY',
       path: 'phases',
     });
+  }
+  const requestedModules = parsed.modulos ?? [];
+  const catalogIds = new Set(catalog?.modules.map(module => module.id) ?? []);
+  if (!Array.isArray(requestedModules) || requestedModules.length > 12 || new Set(requestedModules).size !== requestedModules.length || requestedModules.some(id => typeof id !== 'string' || !catalogIds.has(id))) {
+    fail('PHASED_PROPOSAL_INVALID', { reason: 'UNKNOWN_MODULE', path: 'modulos', value: requestedModules });
   }
 
   // Policy check: number of phases <= policy.max_phases
@@ -544,6 +550,23 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
   }
 
   // Engine completes schema, objective (from user), test_contract and limits (from policy)
+  const phases = parsed.phases.map((phase, index) => {
+    if (!phase || typeof phase !== 'object' || !phase.limits || typeof phase.limits !== 'object') return phase;
+    const unknown = Object.keys(phase.limits).filter(key => !['max_repairs', 'max_provider_invocations'].includes(key));
+    if (unknown.length) fail('PHASED_PROPOSAL_INVALID', { reason: 'UNEXPECTED_KEYS', path: `phases[${index}].limits`, keys: unknown });
+    return { ...phase, limits: { ...phase.limits } };
+  });
+  const proposedBudgets = phases.map(phase => phase?.limits?.max_provider_invocations ?? null);
+  for (const phase of phases) {
+    if (!phase?.limits || !Array.isArray(phase.assignments) || phase.assignments.length < 1 || phase.assignments.length > policy.implementers.length || !Number.isInteger(phase.limits.max_repairs)) continue;
+    phase.limits.max_provider_invocations = invocationBudget(phase.assignments.length, phase.limits.max_repairs);
+  }
+  while (phases.reduce((sum, phase) => sum + (phase?.limits?.max_provider_invocations ?? 0), 0) > policy.max_total_invocations) {
+    const last = phases.at(-1);
+    if (!last?.limits || last.limits.max_repairs <= 0) fail('PLAN_BUDGET_EXHAUSTED', { reason: 'PLAN_BUDGET_EXHAUSTED', limit: policy.max_total_invocations });
+    last.limits.max_repairs--;
+    last.limits.max_provider_invocations = invocationBudget(last.assignments.length, last.limits.max_repairs);
+  }
   const candidatePlan = {
     schema: 'orchestor.phased-plan/v1',
     objective,
@@ -552,7 +575,8 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
       max_total_invocations: policy.max_total_invocations,
       timeout_per_invocation_ms: policy.timeout_per_invocation_ms,
     },
-    phases: parsed.phases,
+    phases,
+    ...(catalog ? { modulos: resolveModuleSelection(catalog, requestedModules) } : {}),
   };
 
   let plan;
@@ -571,5 +595,9 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
   return Object.freeze({
     plan,
     plan_sha256,
+    proposedBudgets: Object.freeze(proposedBudgets),
+    computedBudgets: Object.freeze(plan.phases.map(phase => phase.limits.max_provider_invocations)),
+    requestedModules: Object.freeze([...requestedModules]),
+    resolvedModules: plan.modulos ?? Object.freeze([]),
   });
 }

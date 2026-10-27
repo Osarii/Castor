@@ -6,7 +6,7 @@
 // y registra lo instalado en castor.modulos.json (id, versión y SHA-256 de cada archivo).
 // La instalación es solo copia de archivos: el backend y el frontend descubren los módulos solos.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,6 +47,26 @@ export function resolverDependencias(catalogo, ids) {
   return orden;
 }
 
+/** Shared copy-only installer used by the CLI and the engine's commit-pinned catalog snapshot. */
+export function copiarArchivos(destino, archivos) {
+  const root = realpathSync(destino);
+  const files = archivos.map(file => ({ ...file, target: resolve(root, file.path) }));
+  for (const file of files) {
+    const rel = relative(root, file.target);
+    if (!rel || rel.startsWith(`..${sep}`) || rel === '..' || existsSync(file.target)) throw new Error(`No se instala: ${file.path} ya existe o sale del proyecto`);
+    for (let parent = dirname(file.target); parent !== root; parent = dirname(parent)) {
+      if (parent === dirname(parent)) throw new Error('Destino fuera del proyecto');
+      if (existsSync(parent) && (!lstatSync(parent).isDirectory() || lstatSync(parent).isSymbolicLink())) throw new Error(`No se instala: ruta no segura ${relative(root, parent)}`);
+    }
+  }
+  for (const file of files) {
+    const parents = [];
+    for (let parent = dirname(file.target); parent !== root; parent = dirname(parent)) parents.push(parent);
+    for (const parent of parents.reverse()) if (!existsSync(parent)) mkdirSync(parent, { mode: 0o755 });
+    writeFileSync(file.target, file.content, { flag: 'wx', mode: 0o644 });
+  }
+}
+
 export function instalar(proyecto, ids, { catalogo = leerCatalogo() } = {}) {
   const destino = resolve(proyecto);
   if (!existsSync(join(destino, 'backend/src/modulos.js')) || !existsSync(join(destino, 'frontend/src/modulos/index.js'))) {
@@ -57,19 +77,12 @@ export function instalar(proyecto, ids, { catalogo = leerCatalogo() } = {}) {
   const instalados = new Set(registro.modulos.map((m) => m.id));
   const plan = resolverDependencias(catalogo, ids).filter((m) => !instalados.has(m.id));
 
-  // Comprueba todo antes de copiar: ningún archivo puede existir ya en el proyecto.
-  for (const m of plan) {
-    for (const archivo of archivosDe(join(m.carpeta, 'archivos'))) {
-      if (existsSync(join(destino, archivo))) throw new Error(`No se instala ${m.id}: ${archivo} ya existe en el proyecto`);
-    }
-  }
+  const copies = plan.flatMap(m => archivosDe(join(m.carpeta, 'archivos')).map(path => ({ path, content: readFileSync(join(m.carpeta, 'archivos', path)) })));
+  // Preflight and copy is shared with the engine so no caller can overwrite a project file.
+  copiarArchivos(destino, copies);
   for (const m of plan) {
     const origen = join(m.carpeta, 'archivos');
     const archivos = archivosDe(origen);
-    for (const archivo of archivos) {
-      mkdirSync(dirname(join(destino, archivo)), { recursive: true });
-      cpSync(join(origen, archivo), join(destino, archivo));
-    }
     registro.modulos.push({
       id: m.id,
       version: m.version,
