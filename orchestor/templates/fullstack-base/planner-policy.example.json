@@ -8,5 +8,6 @@
   "allowed_prefixes": ["backend/", "frontend/"],
   "package_roots": ["backend/", "frontend/"],
   "test_network": "unix",
+  "quality_bar": "required",
   "frontend_checks": { "package_root": "frontend/", "build": true, "vitest": true }
 }

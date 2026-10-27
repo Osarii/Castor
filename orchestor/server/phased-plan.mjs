@@ -233,7 +233,10 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
     for (let j = 0; j < phase.assignments.length; j++) {
       const a = phase.assignments[j];
       const aPath = `${pPath}.assignments[${j}]`;
-      requireExactKeys('PHASED_PLAN_INVALID', a, ['id', 'agent', 'write_scope'], aPath);
+      requireExactKeys('PHASED_PLAN_INVALID', a, ['id', 'agent', 'write_scope', ...(Object.hasOwn(a ?? {}, 'instructions') ? ['instructions'] : [])], aPath);
+      if (a.instructions !== undefined && (typeof a.instructions !== 'string' || a.instructions.length < 12 || a.instructions.length > 600 || a.instructions !== a.instructions.trim() || /[\x00-\x1f\x7f]/.test(a.instructions))) {
+        fail('PHASED_PLAN_INVALID', { reason: 'INSTRUCTIONS', path: `${aPath}.instructions` });
+      }
 
       if (typeof a.id !== 'string' || !ASSIGNMENT_ID.test(a.id) || assignIds.has(a.id)) {
         fail('PHASED_PLAN_INVALID', { reason: assignIds.has(a.id) ? 'DUPLICATE_ID' : 'INVALID_ID', path: `${aPath}.id`, value: a.id });
@@ -287,6 +290,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
         id: a.id,
         agent: a.agent,
         write_scope: Object.freeze([...a.write_scope].sort()),
+        ...(a.instructions === undefined ? {} : { instructions: a.instructions }),
       }));
     }
     phaseFiles.set(phase.id, phaseFileSet);

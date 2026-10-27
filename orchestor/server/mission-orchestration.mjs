@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { planAcceptsObjective } from './objective-rule.mjs';
 import { validateDependencyRequests } from './dependency-install.mjs';
 import { formatVitestFailures } from './vitest-report.mjs';
+import { qualityLines } from './quality-bar.mjs';
 
 export const MISSION_SCHEMA = 'orchestor.mission/v1';
 export const MISSION_IMPLEMENTERS = Object.freeze(['codex', 'antigravity']);
@@ -228,10 +229,12 @@ export function supervisorSchema(s0, { dependencyRoots = [] } = {}) {
     }) } } : {}),
   });
 }
-export function auditSchema() {
+export function auditSchema(qualityRules = []) {
   return closedObject({
     verdict: { type: 'string', enum: [...AUDIT_VERDICTS] },
     findings: { type: 'array', items: closedObject({ file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' }, severity: { type: 'string', enum: ['blocking', 'advisory'] } }) },
+    ...(qualityRules.length ? { quality: { type: 'array', minItems: qualityRules.length, maxItems: qualityRules.length,
+      items: closedObject({ id: { type: 'string', enum: qualityRules.map(rule => rule.id) }, ok: { type: 'boolean' }, file: { type: 'string' }, note: { type: 'string' } }) } } : {}),
   });
 }
 
@@ -307,12 +310,13 @@ export function parseSupervisorPlan(text, { assignments: s0, dependencyRoots = [
   return Object.freeze({ schema: MISSION_SCHEMA, assignments: Object.freeze(assignments), integration_notes: value.integration_notes.trim(), plan_sha256: sha256(JSON.stringify(assignments)), ...(dependencyRoots.length ? { dependency_requests: dependencyRequests } : {}) });
 }
 
-export function implementerPrompt({ objective, assignment, worktree, acceptance, relevantFiles = [] }) {
+export function implementerPrompt({ objective, assignment, worktree, acceptance, relevantFiles = [], qualityRules = [] }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `You are the ${assignment.agent} implementer of an ORCHESTOR mission, working in the isolated Git worktree ${worktree}.`,
     `Mission objective: ${objective}`,
     `Your instructions from the Supervisor: ${assignment.instructions}`,
+    ...(qualityRules.length ? [`Quality rules for your files:\n${qualityLines(qualityRules)}`] : []),
     `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}. Do not touch any other path, do not delete files, do not commit, do not install packages.`,
     `Existing relevant files in the phase base (lines): ${relevantFiles.length ? relevantFiles.map(file => `${file.path} (${file.lines})`).join(', ') : 'none'}. Read these first. Before editing, read existing files in your write_scope and files named by your instructions using cat, sed, or equivalents.`,
     'Do not explore node_modules, dist, or .git. Do not run repository-wide recursive searches; bounded reads of named files are allowed.',
@@ -332,12 +336,13 @@ export function relevantBaseFiles(git, baseSha, assignment) {
   });
 }
 
-export function repairPrompt({ objective, assignment, findings, testReport, acceptance, previousDiff = '' }) {
+export function repairPrompt({ objective, assignment, findings, testReport, acceptance, previousDiff = '', qualityRules = [] }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
     `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
     `Independent audit findings for your files: ${JSON.stringify(findings.filter(finding => finding.severity === 'blocking'))}`,
+    ...(qualityRules.length ? [`Quality rules for your files:\n${qualityLines(qualityRules)}`] : []),
     'For each blocking finding, use its file and any supplied function or line location. Fix only those findings; do not rewrite the rest.',
     `Your previous cycle diff (at most 12000 characters):\n${String(previousDiff).slice(0, 12_000)}`,
     'Before editing, read existing files in your write_scope and files named by your instructions using cat, sed, or equivalents.',
@@ -350,11 +355,12 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [] }) {
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [], qualityRules = [] }) {
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
     `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
+    ...(qualityRules.length ? [`Check every quality rule against the candidate. Return one quality entry per ID with ok, an evidence file, and a concise note:\n${qualityLines(qualityRules)}`] : []),
     `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,
     `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
     ...(scopeWarning.length ? [`Plan scope warning: ${JSON.stringify(scopeWarning)}. These existing files were named in the objective but omitted from every write_scope. Reading without editing is valid; if an objective could not be met because a warned file needed modification, return a blocking finding on that file with problem starting PLAN_SCOPE_GAP:.`] : []),
@@ -364,18 +370,19 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
     ...(previousBlockingFindings.length ? [`Previous blocking findings: ${JSON.stringify(previousBlockingFindings)}. Check that each was resolved and that no regression occurred. Do not raise new blocking findings on unchanged code unless there is a real functional bug.`] : []),
     'Severity blocking means an unmet or incorrectly met objective, functional bug, ineffective test, unrequested behavior or API, security risk, or scope/contract violation. Severity advisory means style, import order, naming, formatting, comments, micro-refactors or preferences that do not change behavior.',
     'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
-    '- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);',
+    ...(qualityRules.length ? ['- top level: exactly the keys "verdict", "findings", and "quality"; verdict is PASS, REPAIR or BLOCK; findings has at most 50 entries;'] : ['- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);']),
     '- each finding: exactly the keys "file" (a file of the contract), "problem" (string), "fix" (string), and "severity" ("blocking" or "advisory");',
     '- PASS may have advisory findings but no blocking findings; REPAIR requires at least one blocking finding naming a contract file; BLOCK means the work cannot be accepted safely;',
     '- no other property anywhere (no summary, score, notes or metadata fields).',
-    'Minimal valid examples (shape only): {"verdict":"PASS","findings":[{"file":"src/module.js","problem":"Import order is unusual.","fix":"Move imports first when convenient.","severity":"advisory"}]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"Wrong result.","fix":"Correct the result.","severity":"blocking"}]}',
+    ...(qualityRules.length ? ['- with a quality bar, top level also has "quality": one {"id","ok","file","note"} entry for every listed rule, including compliant rules; omit none.'] : []),
+    ...(qualityRules.length ? [] : ['Minimal valid examples (shape only): {"verdict":"PASS","findings":[{"file":"src/module.js","problem":"Import order is unusual.","fix":"Move imports first when convenient.","severity":"advisory"}]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"Wrong result.","fix":"Correct the result.","severity":"blocking"}]}']),
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
   ].join('\n');
 }
 
-export function parseAuditVerdict(text) {
+export function parseAuditVerdict(text, { qualityRules = [] } = {}) {
   const value = extractJsonObject(text);
-  requireExactKeys('AUDIT_JSON_INVALID', value, ['verdict', 'findings'], '');
+  requireExactKeys('AUDIT_JSON_INVALID', value, ['verdict', 'findings', ...(qualityRules.length ? ['quality'] : [])], '');
   if (!AUDIT_VERDICTS.includes(value.verdict)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: 'verdict', value: value.verdict, allowed: AUDIT_VERDICTS });
   if (!Array.isArray(value.findings)) fail('AUDIT_JSON_INVALID', { reason: 'NOT_AN_ARRAY', path: 'findings' });
   if (value.findings.length > 50) fail('AUDIT_JSON_INVALID', { reason: 'TOO_LONG', path: 'findings', limit: 50, length: value.findings.length });
@@ -385,11 +392,27 @@ export function parseAuditVerdict(text) {
     if (!['blocking', 'advisory'].includes(entry.severity)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: `findings[${index}].severity`, value: entry.severity, allowed: ['blocking', 'advisory'] });
     return { file: entry.file.slice(0, 200), problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000), severity: entry.severity };
   });
+  let quality;
+  if (qualityRules.length) {
+    if (!Array.isArray(value.quality) || value.quality.length !== qualityRules.length) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: 'quality' });
+    const expected = new Set(qualityRules.map(rule => rule.id));
+    const seen = new Set();
+    quality = value.quality.map((entry, index) => {
+      requireExactKeys('AUDIT_JSON_INVALID', entry, ['id', 'ok', 'file', 'note'], `quality[${index}]`);
+      if (!expected.has(entry.id) || seen.has(entry.id) || typeof entry.ok !== 'boolean' ||
+        typeof entry.file !== 'string' || !entry.file || entry.file.length > 200 ||
+        typeof entry.note !== 'string' || !entry.note.trim() || entry.note.length > 300) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: `quality[${index}]` });
+      seen.add(entry.id);
+      return { id: entry.id, ok: entry.ok, file: entry.file, note: entry.note };
+    });
+    if (seen.size !== expected.size) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: 'quality' });
+  }
   const blocking = findings.filter(finding => finding.severity === 'blocking');
+  const qualityBlocking = quality?.some(answer => !answer.ok && qualityRules.find(rule => rule.id === answer.id)?.severity === 'blocking') ?? false;
   if (value.verdict === 'PASS' && blocking.length) fail('AUDIT_PASS_WITH_FINDINGS', { reason: 'PASS_WITH_FINDINGS', path: 'findings' });
-  if (value.verdict === 'REPAIR' && !findings.length) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
-  if (value.verdict === 'REPAIR' && !blocking.length) return Object.freeze({ verdict: 'PASS', findings, engine_reason: 'ADVISORY_ONLY_REPAIR' });
-  return Object.freeze({ verdict: value.verdict, findings });
+  if (value.verdict === 'REPAIR' && !findings.length && !qualityBlocking) fail('AUDIT_REPAIR_WITHOUT_FINDINGS', { reason: 'REPAIR_WITHOUT_FINDINGS', path: 'findings' });
+  if (value.verdict === 'REPAIR' && !blocking.length && !qualityBlocking) return Object.freeze({ verdict: 'PASS', findings, engine_reason: 'ADVISORY_ONLY_REPAIR', ...(quality ? { quality } : {}) });
+  return Object.freeze({ verdict: value.verdict, findings, ...(quality ? { quality } : {}) });
 }
 
 /** Routes REPAIR findings to the implementer that owns each file; a finding outside every scope forces BLOCK. */

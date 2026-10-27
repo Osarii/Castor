@@ -19,6 +19,7 @@ import {
   validatePhasedPlan,
   requireExactKeys,
 } from './phased-plan.mjs';
+import { qualityLines } from './quality-bar.mjs';
 
 export const MAX_PROPOSAL_BYTES = 65536;
 export const MAX_PROMPT_FILES = 400;
@@ -52,7 +53,7 @@ function isPathAllowed(filePath, allowedPrefixes) {
 /**
  * Validates and freezes an operator planner policy.
  * Exact keys required:
- *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network? }
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network?, quality_bar? }
  */
 export function validatePlannerPolicy(policy) {
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
@@ -73,6 +74,7 @@ export function validatePlannerPolicy(policy) {
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
       ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
       ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
+      ...(Object.hasOwn(policy, 'quality_bar') ? ['quality_bar'] : []),
     ],
     '$'
   );
@@ -218,6 +220,9 @@ export function validatePlannerPolicy(policy) {
       fail('PLANNER_POLICY_INVALID', { reason: 'FRONTEND_CHECKS', path: 'frontend_checks' });
     }
   }
+  if (policy.quality_bar !== undefined && policy.quality_bar !== 'required') {
+    fail('PLANNER_POLICY_INVALID', { reason: 'QUALITY_BAR', path: 'quality_bar', value: policy.quality_bar });
+  }
 
   const frozenPolicy = Object.freeze({
     implementers: Object.freeze([...policy.implementers]),
@@ -230,6 +235,7 @@ export function validatePlannerPolicy(policy) {
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
     test_network: policy.test_network ?? 'none',
     ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
+    ...(policy.quality_bar === undefined ? {} : { quality_bar: 'required' }),
   });
 
   VALIDATED_POLICIES.add(frozenPolicy);
@@ -243,7 +249,7 @@ export function validatePlannerPolicy(policy) {
  * The 'agent' field is an enum matching policy.implementers.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function phasedPlannerSchema(policy) {
+export function phasedPlannerSchema(policy, { quality = null } = {}) {
   requireValidatedPolicy(policy, 'policy');
   const implementersEnum = [...policy.implementers];
   const id = { type: 'string', minLength: 2, maxLength: 41, pattern: '^[a-z0-9][a-z0-9-]{1,40}$' };
@@ -286,6 +292,7 @@ export function phasedPlannerSchema(policy) {
               uniqueItems: true,
               items: writePath,
             },
+            ...(quality ? { instructions: { ...text(600), minLength: 12 } } : {}),
           }),
         },
         objectives: {
@@ -334,7 +341,7 @@ export function phasedPlannerSchema(policy) {
  * Truncates repository files to at most MAX_PROMPT_FILES (400) and indicates omitted count.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function phasedPlannerPrompt({ objective, files, policy }) {
+export function phasedPlannerPrompt({ objective, files, policy, quality = null }) {
   requireValidatedPolicy(policy, 'policy');
 
   if (typeof objective !== 'string' || !objective.trim()) {
@@ -367,6 +374,7 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
     `Allowed File Path Prefixes: ${prefixesStr}`,
     `Maximum Repairs Per Phase: ${policy.max_repairs}`,
     `Maximum Provider Invocations Across Phases: ${policy.max_total_invocations}`,
+    ...(quality ? [`Quality bar (file SHA-256 ${quality.sha256}; ${quality.rules.length} rules):\n${qualityLines(quality.rules)}`] : []),
     '',
     filesBlock,
     '',
@@ -383,6 +391,7 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
     '10. For test_file verification, use a path under tests/ (including backend/tests/ or frontend/tests/) in this phase write_scope or a dependency write_scope. context.from_phases may name only dependencies; context.include has no duplicates.',
     `11. For each phase with N assignments and R repairs, max_provider_invocations must be between 2 + N and 2 + N + R*(N + 1). Sum of phase max_provider_invocations must not exceed ${policy.max_total_invocations}. Agents cannot repeat within a phase.`,
     '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
+    ...(quality ? ['For each assignment add "instructions" (12–600 characters) describing the missing work required by its applicable quality rules. Include rule IDs, cover needed capabilities across phases, and keep all files within write_scope. The user objective remains unchanged.'] : []),
     ...(policy.package_roots?.length ? [`13. Operator-committed npm lockfiles are installed by the engine in ${policy.package_roots.map(root => root || './').join(', ')}. Agents must not run npm install or edit package.json/package-lock.json. Request new dependencies for operator approval.`] : []),
     'If the objective requires reusing or extending an existing file and that file lacks the needed behavior, put it in an implementer write_scope. For example, extending src/services/api.js requires that file in scope even when the objective omits the frontend/ prefix.',
     'Frontend convention: pure logic uses node:test in *-lib.test.js; React components use Vitest in *.test.jsx. Keep the runners from collecting one another\'s files.',
@@ -395,7 +404,7 @@ export function phasedPlannerPrompt({ objective, files, policy }) {
  * Returns { plan, plan_sha256 }.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function parsePhasedPlanProposal(text, { objective, policy }) {
+export function parsePhasedPlanProposal(text, { objective, policy, quality = null }) {
   requireValidatedPolicy(policy, 'policy');
 
   if (typeof text !== 'string') {
@@ -491,6 +500,12 @@ export function parsePhasedPlanProposal(text, { objective, policy }) {
             agent: assignment.agent,
             allowed: policy.implementers,
           });
+        }
+        if (quality && (typeof assignment?.instructions !== 'string' || assignment.instructions.length < 12 || assignment.instructions.length > 600)) {
+          fail('PHASED_PROPOSAL_INVALID', { reason: 'QUALITY_INSTRUCTIONS', path: `phases[${i}].assignments[${j}].instructions` });
+        }
+        if (!quality && Object.hasOwn(assignment ?? {}, 'instructions')) {
+          fail('PHASED_PROPOSAL_INVALID', { reason: 'UNEXPECTED_KEYS', path: `phases[${i}].assignments[${j}]`, keys: ['instructions'] });
         }
         // Write scope check
         if (Array.isArray(assignment?.write_scope)) {
