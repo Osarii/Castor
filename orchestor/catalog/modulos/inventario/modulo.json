@@ -1,0 +1,15 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "inventario",
+  "version": "1.0.0",
+  "titulo": "Inventario con movimientos",
+  "descripcion": "Artículos con SKU y stock mínimo; el stock solo cambia con entradas, salidas o ajustes registrados (nunca negativo); historial por artículo, alertas de stock mínimo, valor del inventario y reporte de salidas por periodo. Usa sesión si auth está instalado.",
+  "dependencias": [],
+  "etiquetas": ["inventario", "stock", "pymes", "comercio", "alertas", "reportes"],
+  "ideas_pdf": [1, 5, 13],
+  "tablas": ["articulos", "movimientos"],
+  "rutas_api": ["/api/articulos (CRUD)", "GET|POST /api/articulos/:id/movimientos", "GET /api/inventario-resumen", "GET /api/inventario-alertas", "GET /api/inventario-reporte"],
+  "paginas": ["/inventario"],
+  "roles": [],
+  "puntos_de_ajuste": ["campos de articulos (por ejemplo proveedor o vencimiento)", "consulta de alertas", "valor del reporte"]
+}

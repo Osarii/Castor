@@ -2,15 +2,20 @@
 // y el diagrama de arquitectura, ambos en Mermaid (GitHub los dibuja solos).
 //   node scripts/diagramas.mjs
 // Lee backend/src/schema.sql y las tablas de lib/auth.js y lib/historial.js si la app las usa.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (ruta) => (existsSync(join(raiz, ruta)) ? readFileSync(join(raiz, ruta), 'utf8') : '');
 
-const usoApp = `${leer('backend/src/app.js')}\n${leer('backend/src/server.js')}`;
-const fuentes = [leer('backend/src/schema.sql')];
+// Módulos del catálogo instalados (backend/src/modulos/<id>/index.js): sus CREATE TABLE también cuentan.
+const carpetaModulos = join(raiz, 'backend/src/modulos');
+const modulos = existsSync(carpetaModulos)
+  ? readdirSync(carpetaModulos, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => leer(`backend/src/modulos/${d.name}/index.js`)).sort()
+  : [];
+const usoApp = [leer('backend/src/app.js'), leer('backend/src/server.js'), ...modulos].join('\n');
+const fuentes = [leer('backend/src/schema.sql'), ...modulos];
 if (usoApp.includes('prepararAuth')) fuentes.push(leer('backend/src/lib/auth.js'));
 if (usoApp.includes('prepararHistorial')) fuentes.push(leer('backend/src/lib/historial.js'));
 

@@ -19,10 +19,12 @@ import PatronLogin from './pages/patrones/PatronLogin.jsx';
 import { ProveedorInteraccion } from './components/app/Interaccion.jsx';
 import { ProveedorSesion, RutaProtegida } from './components/app/Sesion.jsx';
 import { APP } from './app/navegacion.js';
+import { RUTAS_MODULOS, INICIO_MODULOS, SESION_REQUERIDA } from './modulos/index.js';
 
 export function Inicio() {
   return (
     <Pagina titulo="Inicio" descripcion="Bienvenido al proyecto base full-stack de Castor.">
+      {INICIO_MODULOS.map(({ id, Componente }) => <Componente key={id} />)}
       <div className="inicio-accesos">
         {REFERENCIAS_PLANTILLA.map((ref) => (
           <Link key={ref.to} to={ref.to} className="tarjeta acceso-tarjeta">
@@ -49,7 +51,7 @@ export function Acerca() {
 
 // Con APP.autenticacion = true toda la app pide iniciar sesión (ver components/app/Sesion.jsx).
 function ConSesion({ children }) {
-  if (!APP.autenticacion) return children;
+  if (!APP.autenticacion && !SESION_REQUERIDA) return children;
   return (
     <ProveedorSesion>
       <RutaProtegida>{children}</RutaProtegida>
@@ -78,6 +80,7 @@ export default function App() {
               <Route path="/patrones/flujo" element={<PatronFlujo />} />
               <Route path="/patrones/agenda" element={<PatronAgenda />} />
               <Route path="/patrones/login" element={<PatronLogin />} />
+              {RUTAS_MODULOS.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}
             </Routes>
           </Shell>
         </ConSesion>

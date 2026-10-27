@@ -1,0 +1,15 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "citas",
+  "version": "1.0.0",
+  "titulo": "Agenda de citas",
+  "descripcion": "Profesionales y citas sin traslapes (409 si el horario choca), agenda por día y semana con huecos libres, estados confirmada → atendida, cancelada o no asistió. Usa sesión si el módulo auth está instalado.",
+  "dependencias": [],
+  "etiquetas": ["reservas", "citas", "agenda", "calendario", "clínicas", "servicios"],
+  "ideas_pdf": [2, 6, 10],
+  "tablas": ["profesionales", "citas", "historial"],
+  "rutas_api": ["/api/profesionales (CRUD)", "/api/citas (CRUD y ?desde=&hasta=)", "POST /api/citas/:id/estado", "GET /api/citas/:id/historial"],
+  "paginas": ["/agenda"],
+  "roles": [],
+  "puntos_de_ajuste": ["Jornada en <Agenda horaInicio horaFin minutosPorHueco>", "transiciones de flujoCitas", "campos de ESQUEMA_CITA"]
+}

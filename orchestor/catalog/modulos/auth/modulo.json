@@ -1,0 +1,16 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "auth",
+  "version": "1.0.0",
+  "titulo": "Usuarios, sesión y roles",
+  "descripcion": "Login con contraseñas scrypt, sesión con token, roles admin y agente, y gestión de usuarios para admin. Activa el inicio de sesión en toda la app.",
+  "dependencias": [],
+  "etiquetas": ["usuarios", "roles", "login", "seguridad"],
+  "ideas_pdf": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+  "tablas": ["usuarios", "sesiones"],
+  "rutas_api": ["POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/yo", "GET|POST|PUT /api/usuarios", "POST /api/usuarios/:id/clave"],
+  "paginas": ["/usuarios"],
+  "roles": ["admin", "agente"],
+  "datos_demo": "admin@correo.cr / clave-admin-1 · agente@correo.cr / clave-agente-1",
+  "puntos_de_ajuste": ["ROLES en backend/src/modulos/auth/index.js y frontend/src/modulos/auth/modulo.jsx", "Usuarios sembrados en sembrar()"]
+}

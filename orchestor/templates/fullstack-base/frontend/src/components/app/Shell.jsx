@@ -6,6 +6,7 @@ import { APP, NAVEGACION } from '../../app/navegacion.js';
 import { fechaCorta } from '../../lib/saludo.js';
 import { useIndicador } from './useIndicador.js';
 import { useSesion } from './Sesion.jsx';
+import { NAVEGACION_MODULOS } from '../../modulos/index.js';
 
 function iniciales(nombre = '') {
   return nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
@@ -96,7 +97,7 @@ export function Shell({ children }) {
   const sesion = useSesion();
   const persona = sesion.usuario || APP.usuario;
   // Los enlaces con `roles` solo se muestran a quien tenga uno de esos roles.
-  const grupos = NAVEGACION
+  const grupos = [...NAVEGACION, ...NAVEGACION_MODULOS]
     .map((grupo) => ({ ...grupo, enlaces: grupo.enlaces.filter((e) => !e.roles || sesion.tieneRol(...e.roles)) }))
     .filter((grupo) => grupo.enlaces.length > 0);
 
