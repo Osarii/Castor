@@ -106,7 +106,7 @@
     {
       "id": "APP_DELIVERY",
       "applies_to": "all",
-      "text": "seed.sql loads realistic Costa Rican example data and one user per role; the root README follows docs/README-APP.md without inventing research; docs/diagramas.md is regenerated with node scripts/diagramas.mjs; new settings go in .env.example.",
+      "text": "seed.sql loads realistic Costa Rican example data and one user per role. docs/README.md follows docs/README-APP.md without inventing research, and docs/diagramas.md is regenerated with node scripts/diagramas.mjs after schema changes.",
       "severity": "blocking"
     },
     {

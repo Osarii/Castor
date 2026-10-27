@@ -1,6 +1,6 @@
 # Plantilla del README de la app
 
-Al terminar la app, el README de la raíz se reemplaza con estas secciones. Las marcadas «persona» las
+Al terminar la app, `docs/README.md` se escribe con estas secciones (el README de la raíz describe la plantilla). Las marcadas «persona» las
 completa quien presenta el proyecto con su investigación real: el motor deja el título y una nota, y nunca
 inventa entrevistas, datos ni métricas.
 
