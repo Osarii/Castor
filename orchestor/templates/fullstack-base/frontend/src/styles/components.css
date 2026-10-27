@@ -540,3 +540,671 @@
 .texto-centro {
   text-align: center;
 }
+
+/* 9. Patrones de Maquetación y Distribución */
+
+/* Pagina */
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-6);
+  width: 100%;
+}
+
+.pagina-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--espacio-4);
+  flex-wrap: wrap;
+}
+
+.pagina-titulo {
+  margin: 0;
+  font-size: var(--texto-3xl);
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+  letter-spacing: -0.02em;
+}
+
+.pagina-descripcion {
+  margin: var(--espacio-1) 0 0 0;
+  font-size: var(--texto-base);
+  color: var(--color-texto-secundario);
+}
+
+.pagina-acciones {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  flex-wrap: wrap;
+}
+
+.pagina-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-6);
+}
+
+/* Seccion */
+.seccion {
+  /* Extiende .tarjeta */
+}
+
+.seccion-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--espacio-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--espacio-4);
+}
+
+.seccion-acciones {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  flex-wrap: wrap;
+}
+
+/* RejillaListaFormulario: sin desborde en 1fr y responsivo a 1100px */
+.rejilla-lista-formulario {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: var(--espacio-6);
+  align-items: start;
+}
+
+.rejilla-col-formulario,
+.rejilla-col-listado {
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .rejilla-lista-formulario {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Metricas */
+.metricas-grid {
+  display: grid;
+  gap: var(--espacio-4);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.metrica-tarjeta {
+  padding: var(--espacio-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.metrica-etiqueta {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-secundario);
+  font-weight: var(--peso-medio);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.metrica-valor {
+  /* Se reduce con el ancho de la tarjeta para que montos largos (₡12 450 000,00) no se desborden. */
+  font-size: clamp(var(--texto-lg), 11cqi, var(--texto-3xl));
+  overflow-wrap: anywhere;
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+  font-family: var(--fuente-mono);
+  line-height: 1.1;
+  margin: var(--espacio-1) 0;
+}
+
+.metrica-detalle {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-atenuado);
+}
+
+/* EstadoDatos */
+.estado-datos-cargando {
+  padding: var(--espacio-8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--espacio-3);
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  color: var(--color-texto-secundario);
+}
+
+/* Clases de apoyo para EstadoDatos y avisos sin estilos inline */
+.aviso-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+  flex: 1;
+}
+
+.aviso-titulo {
+  color: var(--color-error);
+  font-weight: var(--peso-semibold);
+}
+
+.aviso-texto {
+  font-size: var(--texto-sm);
+}
+
+.aviso-acciones {
+  margin-top: var(--espacio-2);
+}
+
+.aviso-icono-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radio-full);
+  background-color: var(--color-error);
+  color: var(--color-texto-sobre-error);
+  font-weight: var(--peso-semibold);
+  font-size: var(--texto-xs);
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.estado-vacio-simbolo {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-texto-atenuado);
+  border-radius: var(--radio-sm);
+  display: inline-block;
+}
+
+.estado-vacio-accion {
+  margin-top: var(--espacio-2);
+}
+
+/* Campo requerido asterisco */
+.campo-requerido {
+  color: var(--color-error);
+  margin-left: 4px;
+}
+
+/* Valor resaltado para datos monetarios o clave */
+.dato-destacado {
+  color: var(--color-acento);
+  font-weight: var(--peso-semibold);
+}
+
+/* Pie de tarjeta en formularios compactos */
+.tarjeta-pie-formulario {
+  margin-top: var(--espacio-3);
+  padding-bottom: 0;
+}
+
+/* Clases de detalle para datos clave-valor */
+.lista-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--espacio-4);
+  margin: 0;
+}
+
+.item-dato {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+}
+
+.item-dato-etiqueta {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-atenuado);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: var(--peso-medio);
+}
+
+.item-dato-valor {
+  font-size: var(--texto-base);
+  color: var(--color-texto);
+  font-weight: var(--peso-medio);
+}
+
+/* Sub-navegación entre patrones */
+.nav-patrones {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-2);
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  margin-bottom: var(--espacio-4);
+  overflow-x: auto;
+}
+
+.nav-patrones-enlace {
+  padding: 6px 14px;
+  border-radius: var(--radio-sm);
+  color: var(--color-texto-secundario);
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+  transition: all var(--transicion-rapida);
+  white-space: nowrap;
+}
+
+.nav-patrones-enlace:hover {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+}
+
+.nav-patrones-enlace.activo {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+  font-weight: var(--peso-semibold);
+  box-shadow: inset 0 -2px 0 var(--color-acento);
+}
+
+/* Accesibilidad: texto solo para lectores de pantalla */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Comportamiento visual de botones en pantallas móviles */
+@media (max-width: 640px) {
+  .formulario .btn,
+  .tarjeta-pie .btn,
+  .seccion-acciones .btn,
+  .pagina-acciones .btn {
+    width: 100%;
+  }
+
+  .tarjeta-pie,
+  .seccion-acciones,
+  .pagina-acciones {
+    flex-direction: column-reverse;
+    width: 100%;
+  }
+
+  .nav-interior {
+    height: auto;
+    padding: var(--espacio-3) var(--espacio-4);
+    flex-wrap: wrap;
+  }
+
+  .nav-enlaces {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
+/* 10. Patrones adaptados de Tabler y shadcn/ui (G12) */
+
+/* Tabla de datos completa: barra superior, búsqueda y paginación */
+.tabla-datos-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  margin-bottom: var(--espacio-4);
+  flex-wrap: wrap;
+}
+
+.tabla-datos-busqueda {
+  max-width: 320px;
+  width: 100%;
+}
+
+.tabla-datos-filtros {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  flex-wrap: wrap;
+}
+
+.tabla-datos-paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  margin-top: var(--espacio-4);
+  padding-top: var(--espacio-3);
+  border-top: 1px solid var(--color-borde);
+  font-size: var(--texto-sm);
+  color: var(--color-texto-secundario);
+  flex-wrap: wrap;
+}
+
+.celda-truncada {
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Menú de acciones por fila */
+.menu-acciones-contenedor {
+  position: relative;
+  display: inline-block;
+}
+
+.menu-acciones-desplegable {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 160px;
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-sm);
+  box-shadow: var(--sombra-md);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu-acciones-item {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  width: 100%;
+  padding: 6px 10px;
+  font-size: var(--texto-sm);
+  color: var(--color-texto);
+  background: transparent;
+  border: none;
+  border-radius: var(--radio-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transicion-rapida);
+}
+
+.menu-acciones-item:hover,
+.menu-acciones-item:focus-visible {
+  background-color: var(--color-superficie-hover);
+  color: var(--color-acento);
+  outline: none;
+}
+
+.menu-acciones-item-peligro {
+  color: var(--color-error);
+}
+
+.menu-acciones-item-peligro:hover,
+.menu-acciones-item-peligro:focus-visible {
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+/* Métricas con variación porcentual / tendencia */
+.metrica-tendencia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-medio);
+  margin-top: 2px;
+}
+
+.metrica-tendencia-exito {
+  color: var(--color-exito);
+}
+
+.metrica-tendencia-error {
+  color: var(--color-error);
+}
+
+.metrica-tendencia-neutro {
+  color: var(--color-texto-atenuado);
+}
+
+/* Formulario en secciones / Ajustes */
+.formulario-secciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-8);
+  width: 100%;
+}
+
+.formulario-seccion-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: var(--espacio-8);
+  align-items: start;
+  padding-bottom: var(--espacio-6);
+  border-bottom: 1px solid var(--color-borde-suave);
+}
+
+.formulario-seccion-fila:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.formulario-seccion-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+}
+
+.formulario-seccion-titulo {
+  margin: 0;
+  font-size: var(--texto-lg);
+  font-weight: var(--peso-semibold);
+  color: var(--color-texto);
+}
+
+.formulario-seccion-desc {
+  margin: 0;
+  font-size: var(--texto-sm);
+  color: var(--color-texto-secundario);
+  line-height: var(--interlineado-normal);
+}
+
+.formulario-seccion-campos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-4);
+}
+
+@media (max-width: 860px) {
+  .formulario-seccion-fila {
+    grid-template-columns: 1fr;
+    gap: var(--espacio-4);
+  }
+}
+
+/* Estado vacío ilustrado con CSS geométrico */
+.estado-vacio-ilustrado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: var(--espacio-12) var(--espacio-6);
+  background-color: var(--color-superficie);
+  border: 1px dashed var(--color-borde-fuerte);
+  border-radius: var(--radio-md);
+  gap: var(--espacio-3);
+}
+
+.ilustracion-css {
+  width: 72px;
+  height: 72px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--espacio-2);
+}
+
+.ilustracion-circulo {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radio-full);
+  background-color: var(--color-superficie-2);
+  border: 2px dashed var(--color-borde-fuerte);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ilustracion-rectangulo {
+  width: 28px;
+  height: 20px;
+  border: 2px solid var(--color-acento);
+  border-radius: var(--radio-sm);
+  background-color: var(--color-superficie);
+}
+
+/* Cabecera con migas de pan */
+.migas-pan {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-atenuado);
+  margin-bottom: var(--espacio-2);
+}
+
+.miga-item {
+  color: var(--color-texto-secundario);
+  text-decoration: none;
+  transition: color var(--transicion-rapida);
+}
+
+.miga-item:hover {
+  color: var(--color-acento);
+}
+
+.miga-actual {
+  color: var(--color-texto);
+  font-weight: var(--peso-medio);
+}
+
+.miga-separador {
+  color: var(--color-texto-atenuado);
+}
+
+/* Disposición con barra lateral (Layout vertical) */
+.layout-lateral {
+  display: flex;
+  min-height: calc(100vh - 56px);
+  width: 100%;
+}
+
+.layout-lateral-aside {
+  width: 250px;
+  background-color: var(--color-superficie);
+  border-right: 1px solid var(--color-borde);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--espacio-4);
+  flex-shrink: 0;
+  transition: transform var(--transicion-normal);
+}
+
+.layout-lateral-principal {
+  flex: 1;
+  min-width: 0;
+  padding: var(--espacio-6) var(--espacio-6);
+}
+
+.layout-lateral-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-1);
+}
+
+.layout-lateral-item {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  padding: 8px 12px;
+  border-radius: var(--radio-sm);
+  color: var(--color-texto-secundario);
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+  transition: all var(--transicion-rapida);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.layout-lateral-item:hover {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+}
+
+.layout-lateral-item.activo {
+  color: var(--color-texto);
+  background-color: var(--color-superficie-2);
+  box-shadow: inset 3px 0 0 var(--color-acento);
+  font-weight: var(--peso-semibold);
+}
+
+.layout-lateral-toggle-movil {
+  display: none;
+  margin-bottom: var(--espacio-4);
+}
+
+@media (max-width: 860px) {
+  .layout-lateral {
+    flex-direction: column;
+  }
+
+  .layout-lateral-toggle-movil {
+    display: inline-flex;
+  }
+
+  .layout-lateral-aside {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--color-borde);
+  }
+
+  .layout-lateral-aside.colapsada {
+    display: none;
+  }
+}
+
+/* Clases de apoyo para barra lateral sin inline styles */
+.layout-lateral-marca {
+  margin-bottom: var(--espacio-4);
+}
+
+.layout-lateral-pie {
+  border-top: 1px solid var(--color-borde);
+  padding-top: var(--espacio-3);
+  margin-top: var(--espacio-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.layout-lateral-usuario {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-secundario);
+}
+
+.espaciado-seccion {
+  margin-top: var(--espacio-6);
+}

@@ -137,6 +137,46 @@ Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css` y `compo
 </div>
 ```
 
+## Patrones de página
+
+La plantilla proporciona componentes reutilizables de distribución en `frontend/src/components/layout` para estructurar pantallas completas de manera uniforme. Estos patrones se inspiran en las soluciones de composición de Tabler y shadcn/ui (ambos con licencia MIT; consulta la atribución completa en [`design-references/README.md`](design-references/README.md)), implementados al 100% con nuestro sistema de diseño sin requerir dependencias externas como Bootstrap o Tailwind:
+
+- **Listado con alta (`RejillaListaFormulario`):** Para vistas operativas de catálogo con métricas superiores (`Metricas`), formulario de creación en una columna y tabla de registros con estados (`EstadoDatos`, `CampoSelect`).
+- **Detalle (`Pagina`, `Seccion`):** Cabecera con acciones principales, datos clave organizados en una rejilla de dos columnas (`.rejilla.rejilla-2`) e historial de movimientos en una tabla cronológica.
+- **Panel ejecutivo (`Metricas`, `Seccion`):** Resumen de indicadores numéricos y dos secciones con tablas compactas para actividad reciente y alertas.
+- **Tabla de datos completa (`TablaDatos`, `MenuAcciones`):** Para tablas con búsqueda en tiempo real, selector de filtros, truncado de texto en una línea con `title`, paginación y menú desplegable de acciones por fila.
+- **Formulario en secciones (`FormularioSecciones`, `FormularioSeccion`):** Para configuración y formularios complejos con título y contexto explicativo a la izquierda y controles a la derecha en escritorio.
+- **Disposición con barra lateral (`DisposicionLateral`):** Para aplicaciones con múltiples módulos o secciones, con menú vertical persistente en escritorio y colapsable en móvil.
+- **Cabecera con migas de pan (`CabeceraPagina`):** Para navegación jerárquica con ruta de migas, título `h1`, descripción y acciones alineadas a la derecha.
+- **Métricas con tendencia (`Metricas`):** Tarjetas de indicadores numéricos que muestran porcentaje de variación (`tendencia.valor` y `tendencia.tipo: 'exito' | 'error' | 'neutro'`).
+- **Estado vacío ilustrado (`EstadoVacioIlustrado`):** Para vistas sin datos con ilustración geométrica en CSS puro, sin imágenes externas ni emojis.
+
+### Ejemplo: Listado con alta (12 líneas)
+
+```jsx
+export function CatalogoPage({ productos, alCrear }) {
+  return (
+    <Pagina titulo="Inventario" descripcion="Control de existencias" acciones={<button className="btn btn-primario">Exportar</button>}>
+      <Metricas metricas={[{ etiqueta: 'Total', valor: productos.length }, { etiqueta: 'Agotados', valor: '0' }]} />
+      <RejillaListaFormulario
+        formulario={
+          <Seccion titulo="Nuevo producto">
+            <FormularioAlta onGuardar={alCrear} />
+          </Seccion>
+        }
+        listado={
+          <Seccion titulo="Existencias">
+            <EstadoDatos vacio={productos.length === 0} accionVacio={<button className="btn btn-primario">Cargar</button>}>
+              <TablaProductos items={productos} />
+            </EstadoDatos>
+          </Seccion>
+        }
+      />
+    </Pagina>
+  );
+}
+```
+
 ## Uso con Castor / ORCHESTOR
 
 1. **Inicialización:** El operador copia esta plantilla en un nuevo repositorio de Git desechable y realiza el commit inicial.
