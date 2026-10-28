@@ -1,0 +1,10 @@
+/* Estilos para el módulo CRM */
+.texto-acento {
+  color: var(--color-primario);
+  font-weight: 600;
+}
+
+.texto-tachado {
+  text-decoration: line-through;
+  color: var(--color-texto-terciario);
+}

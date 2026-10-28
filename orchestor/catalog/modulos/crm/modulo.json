@@ -1,0 +1,31 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "crm",
+  "version": "1.0.0",
+  "titulo": "Gestión comercial (CRM)",
+  "descripcion": "Gestión de empresas, contactos y oportunidades en pipeline kanban, tareas de seguimiento con vencimiento, alertas por inactividad y reporte de ventas ganadas.",
+  "dependencias": ["auth"],
+  "etiquetas": ["crm", "ventas", "oportunidades", "contactos", "pipeline", "kanban", "empresas"],
+  "ideas_pdf": [3],
+  "tablas": ["empresas", "contactos", "oportunidades", "tareas_crm", "historial"],
+  "rutas_api": [
+    "/api/empresas (CRUD)",
+    "/api/contactos (CRUD)",
+    "/api/oportunidades (CRUD)",
+    "POST /api/oportunidades/:id/estado",
+    "GET /api/oportunidades/:id/historial",
+    "POST /api/oportunidades/:id/responsable",
+    "GET|POST /api/oportunidades/:id/tareas",
+    "POST /api/oportunidades/:id/tareas/:tareaId/estado",
+    "GET /api/crm-resumen",
+    "GET /api/crm-alertas",
+    "GET /api/crm-reporte"
+  ],
+  "paginas": ["/crm", "/crm/empresas"],
+  "roles": ["admin", "agente"],
+  "puntos_de_ajuste": [
+    "transiciones de flujoOportunidades",
+    "DIAS_INACTIVIDAD_ALERTA",
+    "campos de ESQUEMA_OPORTUNIDAD"
+  ]
+}
