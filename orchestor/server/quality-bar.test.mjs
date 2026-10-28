@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createSafeGit, repositoryIdentity, restoreWorktreeIdentity } from '../src/safe-git.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { harness, finished } from '../tests/live-runner-harness.mjs';
-import { validateQualityBar, loadQualityBar, qualityForScope, qualityFindings } from './quality-bar.mjs';
+import { validateQualityBar, loadQualityBar, qualityForScope, qualityForPhase, qualityFindings } from './quality-bar.mjs';
 import { parsePhasedPlanProposal, phasedPlannerPrompt, phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { auditSchema, auditorPrompt, implementerPrompt, repairPrompt, parseAuditVerdict } from './mission-orchestration.mjs';
 
@@ -38,7 +38,7 @@ function lab(t, { rules, auditReplies, required = true, plan = proposal } = {}) 
 test('quality file exact validation and base commit isolation', t => {
   const valid = validateQualityBar(document([rule, other]));
   assert.equal(valid.rules.length, 2);
-  for (const raw of ['{', document([rule, rule]), document([{ ...rule, id: 'bad' }]), ' '.repeat(8193)])
+  for (const raw of ['{', document([rule, rule]), document([{ ...rule, id: 'bad' }]), ' '.repeat(16385)])
     assert.throws(() => validateQualityBar(raw), { message: 'QUALITY_BAR_INVALID' });
   const h = lab(t, { rules: [rule] });
   const base = h.git.run(['rev-parse', 'HEAD']).trim();
@@ -49,8 +49,25 @@ test('quality file exact validation and base commit isolation', t => {
   assert.equal(loadQualityBar(agentGit, base).sha256, validateQualityBar(document([rule])).sha256);
 });
 
+test('quality bar supports 40 rules and filters module-specific rules by installed modules', () => {
+  const rules = Array.from({ length: 40 }, (_, index) => ({ ...rule, id: `RULE_${String(index).padStart(3, '0')}` }));
+  const forty = validateQualityBar(document(rules));
+  assert.equal(forty.rules.length, 40);
+  assert.throws(() => validateQualityBar(document([...rules, { ...rule, id: 'RULE_040' }])), { message: 'QUALITY_BAR_INVALID' });
+  const moduleRule = { ...rule, id: 'TICKETS_QUALITY', modulos: ['tickets'] };
+  const quality = validateQualityBar(document([moduleRule]));
+  assert.deepEqual(qualityForScope(quality, ['backend/api.js']), []);
+  assert.deepEqual(qualityForScope(quality, ['backend/api.js'], ['auth', 'tickets']), [quality.rules[0]]);
+  const phase = { assignments: [{ write_scope: ['backend/api.js'] }] };
+  assert.deepEqual(qualityForPhase(quality, phase), []);
+  assert.deepEqual(qualityForPhase(quality, phase, ['tickets']), [quality.rules[0]]);
+  assert.deepEqual(qualityFindings([{ id: 'TICKETS_QUALITY', ok: false, file: 'backend/api.js', note: 'missing' }], quality.rules, phase.assignments, ['tickets']), [
+    { file: 'backend/api.js', problem: 'QUALITY:TICKETS_QUALITY: missing', fix: rule.text, severity: 'blocking' },
+  ]);
+});
+
 test('missing and invalid required quality bars fail before providers or worktrees', t => {
-  for (const rules of [undefined, '{', document([rule, rule]), ' '.repeat(8193)]) {
+  for (const rules of [undefined, '{', document([rule, rule]), ' '.repeat(16385)]) {
     const h = lab(t, { rules });
     assert.throws(() => h.start(), { message: 'QUALITY_BAR_INVALID' });
     assert.equal(h.log().length, 0);

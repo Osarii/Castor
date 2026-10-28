@@ -1,0 +1,116 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { canonicalJson } from '../src/contracts.mjs';
+
+const hash = value => createHash('sha256').update(value).digest('hex');
+const secret = /(?:\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}|\bBearer\s+\S+|\bgh[pousr]-[A-Za-z0-9_-]{20,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+)\b/i;
+const absolutePath = /(?:\/(?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._ -]+|[A-Za-z]:\\(?:[^\\\s:'"`]+\\)*[^\\\s:'"`]*)/g;
+const scrub = value => String(value ?? '').replace(absolutePath, '[path]')
+  .replace(/\b[0-9a-f]{7,64}\b/gi, '[hash]').replace(/\b\d+(?:\.\d+)?\b/g, '[n]').replace(/(["'`])[^\n]*?\1/g, '[quoted]').replace(/\s+/g, ' ').trim();
+
+export function errorFingerprint({ tool, errorClass, message, objective = '' }) {
+  if (!/^(?:node-test|vitest|vite-build|quality:[A-Z0-9_]+|scope)$/.test(tool) || typeof errorClass !== 'string' || !errorClass || typeof message !== 'string') throw new Error('ERROR_MEMORY_INPUT_INVALID');
+  const objectiveText = String(objective ?? '').trim();
+  const source = objectiveText ? message.replaceAll(objectiveText, '[objective]') : message;
+  const normalized = scrub(source).toLowerCase().slice(0, 2000);
+  return { fingerprint: hash(`${tool}\n${errorClass}\n${normalized}`), tool, error_class: errorClass, message_normalized: normalized };
+}
+
+export function executionErrors({ tests, audit, objective = '' } = {}) {
+  const errors = [], add = (tool, errorClass, message) => errors.push(errorFingerprint({ tool, errorClass, message, objective }));
+  const output = String(tests?.output ?? tests?.final?.output ?? '');
+  if (/Found multiple elements with the role\s+["']alert["']/i.test(output)) add('vitest', 'multiple-elements', 'Found multiple elements with the role "alert"');
+  for (const failure of tests?.frontend_checks?.vitest?.failures ?? []) add('vitest', 'assertion', `${failure.test ?? ''} ${failure.message ?? ''}`);
+  if (/vite build|build failed|Could not resolve/i.test(output)) add('vite-build', 'build-failure', output.slice(-1200));
+  if (/not ok \d+ - /i.test(output) || tests?.final?.failed > 0) add('node-test', 'test-failure', output.slice(-1200));
+  for (const finding of audit?.findings ?? []) {
+    const quality = /^QUALITY:([A-Z0-9_]+):/.exec(finding.problem ?? '');
+    if (quality) add(`quality:${quality[1]}`, 'quality-rule', finding.problem);
+    else if (/scope|out.of.scope/i.test(finding.problem ?? '')) add('scope', 'scope-violation', finding.problem);
+  }
+  if (audit?.engine_reason === 'IMPLEMENTER_SCOPE_VIOLATION') add('scope', 'scope-violation', 'IMPLEMENTER_SCOPE_VIOLATION');
+  return [...new Map(errors.map(error => [error.fingerprint, error])).values()];
+}
+
+export function sanitizeMemoryText(value, limit) {
+  const clean = String(value ?? '').replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}\b/gi, '[secret]').replace(/\bBearer\s+\S+/gi, 'Bearer [secret]')
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]').replace(absolutePath, '[path]');
+  if (secret.test(clean)) throw new Error('ERROR_MEMORY_SECRET_REJECTED');
+  return clean.slice(0, limit);
+}
+
+export function openErrorMemory(dataDir) {
+  const file = resolve(dataDir, 'memoria-errores.db');
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS errores (
+      huella TEXT PRIMARY KEY, herramienta TEXT NOT NULL, clase TEXT NOT NULL,
+      mensaje_normalizado TEXT NOT NULL CHECK(length(mensaje_normalizado) <= 2000),
+      ejemplo_saneado TEXT NOT NULL CHECK(length(ejemplo_saneado) <= 1024), creado TEXT NOT NULL, veces_visto INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS soluciones (
+      id INTEGER PRIMARY KEY, huella TEXT NOT NULL REFERENCES errores(huella), resumen_saneado TEXT NOT NULL CHECK(length(resumen_saneado) <= 2048),
+      commit_plantilla TEXT, modulos TEXT NOT NULL, run_id TEXT NOT NULL, confirmada INTEGER NOT NULL DEFAULT 0,
+      fallida INTEGER NOT NULL DEFAULT 0, origen TEXT NOT NULL DEFAULT 'local', creada TEXT NOT NULL, actualizada TEXT NOT NULL
+    );`);
+  return {
+    db, file,
+    remember(error, example = '') {
+      const safe = sanitizeMemoryText(example, 1024), now = new Date().toISOString();
+      db.prepare(`INSERT INTO errores(huella,herramienta,clase,mensaje_normalizado,ejemplo_saneado,creado,veces_visto)
+        VALUES(?,?,?,?,?,?,1) ON CONFLICT(huella) DO UPDATE SET veces_visto=veces_visto+1, ejemplo_saneado=excluded.ejemplo_saneado`)
+        .run(error.fingerprint, error.tool, error.error_class, error.message_normalized, safe, now);
+    },
+    find(error, limit = 2) {
+      return db.prepare(`SELECT s.id,s.huella,s.resumen_saneado,s.confirmada,s.fallida,s.origen,e.herramienta,e.clase
+        FROM soluciones s JOIN errores e ON e.huella=s.huella WHERE s.huella=? AND NOT(s.fallida>=3 AND s.fallida>s.confirmada)
+        ORDER BY s.confirmada DESC,s.fallida ASC,s.id DESC LIMIT ?`).all(error.fingerprint, limit);
+    },
+    similar(error, limit = 2) {
+      return db.prepare(`SELECT s.id,s.huella,s.resumen_saneado,s.confirmada,s.fallida,s.origen,e.herramienta,e.clase
+        FROM soluciones s JOIN errores e ON e.huella=s.huella WHERE e.herramienta=? AND e.clase=? AND s.huella<>?
+        AND NOT(s.fallida>=3 AND s.fallida>s.confirmada) ORDER BY s.confirmada DESC,s.fallida ASC,s.id DESC LIMIT ?`)
+        .all(error.tool, error.error_class, error.fingerprint, limit);
+    },
+    save(error, summary, { templateCommit = null, modules = [], runId }) {
+      const safe = sanitizeMemoryText(summary, 2048), now = new Date().toISOString();
+      if (!runId) throw new Error('ERROR_MEMORY_RUN_REQUIRED');
+      return db.prepare(`INSERT INTO soluciones(huella,resumen_saneado,commit_plantilla,modulos,run_id,creada,actualizada)
+        VALUES(?,?,?,?,?,?,?)`).run(error.fingerprint, safe, templateCommit, JSON.stringify(modules), runId, now, now).lastInsertRowid;
+    },
+    outcome(id, confirmed) {
+      db.prepare(`UPDATE soluciones SET confirmada=confirmada+?,fallida=fallida+?,actualizada=? WHERE id=?`)
+        .run(confirmed ? 1 : 0, confirmed ? 0 : 1, new Date().toISOString(), id);
+    },
+    exportarMemoria() {
+      const payload = { schema: 'castor.error-memory/v1', errores: db.prepare('SELECT * FROM errores ORDER BY huella').all(), soluciones: db.prepare('SELECT * FROM soluciones ORDER BY id').all() };
+      return { ...payload, sha256: hash(canonicalJson(payload)) };
+    },
+    importarMemoria(document) {
+      const { sha256, ...payload } = document ?? {};
+      if (payload.schema !== 'castor.error-memory/v1' || !Array.isArray(payload.errores) || !Array.isArray(payload.soluciones) || hash(canonicalJson(payload)) !== sha256) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
+      const insertError = db.prepare(`INSERT OR IGNORE INTO errores(huella,herramienta,clase,mensaje_normalizado,ejemplo_saneado,creado,veces_visto) VALUES(?,?,?,?,?,?,?)`);
+      const insertSolution = db.prepare(`INSERT INTO soluciones(huella,resumen_saneado,commit_plantilla,modulos,run_id,origen,creada,actualizada,confirmada,fallida) VALUES(?,?,?,?,?,'importada',?,?,0,0)`);
+      db.exec('BEGIN');
+      try {
+        for (const error of payload.errores) {
+          if (hash(`${error.herramienta}\n${error.clase}\n${error.mensaje_normalizado}`) !== error.huella) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
+          insertError.run(error.huella, error.herramienta, error.clase, error.mensaje_normalizado, sanitizeMemoryText(error.ejemplo_saneado, 1024), error.creado, error.veces_visto);
+        }
+        for (const solution of payload.soluciones) {
+          if (!payload.errores.some(error => error.huella === solution.huella)) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
+          insertSolution.run(solution.huella, sanitizeMemoryText(solution.resumen_saneado, 2048), solution.commit_plantilla, solution.modulos, solution.run_id, solution.creada, solution.actualizada);
+        }
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      return { imported: payload.soluciones.length };
+    },
+    close() { db.close(); },
+  };
+}
+
+export const exportarMemoria = memory => memory.exportarMemoria();
+export const importarMemoria = (memory, document) => memory.importarMemoria(document);

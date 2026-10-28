@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { readRuntimeCatalog, resolveModuleSelection, modulePromptLines } from './catalogo.mjs';
+import { createSafeGit, registeredWorktreeIdentity } from '../src/safe-git.mjs';
+import { phasedPlannerPrompt, phasedPlannerSchema, parsePhasedPlanProposal, validatePlannerPolicy } from './phase-planner.mjs';
+
+const manifest = (id, dependencias = []) => ({ schema: 'castor.modulo/v1', id, version: '1.0.0', titulo: `Módulo ${id}`, descripcion: `Descripción ${id}`,
+  dependencias, etiquetas: [], ideas_pdf: [], tablas: [], rutas_api: [], paginas: [], roles: [], puntos_de_ajuste: [] });
+
+function fakeGit(modules) {
+  const blobs = new Map(), entries = [];
+  for (const [folder, ficha, filePath = `backend/src/modulos/${folder}/index.js`] of modules) {
+    const fichaPath = `orchestor/catalog/modulos/${folder}/modulo.json`;
+    blobs.set(`head:${fichaPath}`, Buffer.from(JSON.stringify(ficha)));
+    blobs.set(`head:orchestor/catalog/modulos/${folder}/archivos/${filePath}`, Buffer.from(`export const ${folder.replaceAll('-', '_')} = true;`));
+    entries.push(`100644 blob ${'a'.repeat(40)}\t${fichaPath}`, `100644 blob ${'b'.repeat(40)}\torchestor/catalog/modulos/${folder}/archivos/${filePath}`);
+  }
+  return { run(args, options = {}) {
+    if (args[0] === 'ls-tree') return `${entries.join('\0')}\0`;
+    if (args[0] === 'show') { const value = blobs.get(args[1]); if (!value) throw new Error('MISSING_BLOB'); return options.encoding === 'buffer' ? value : value.toString(); }
+    throw new Error(`unexpected git args ${args.join(' ')}`);
+  } };
+}
+
+test('runtime catalog is read from pinned Git blobs, hashes deterministically, and expands dependencies', () => {
+  const identity = registeredWorktreeIdentity({ worktree: resolve(process.cwd(), '..') });
+  const git = createSafeGit(identity);
+  const head = git.run(['rev-parse', 'HEAD']).trim();
+  const first = readRuntimeCatalog(git, head, ['backend/', 'frontend/']);
+  const second = readRuntimeCatalog(git, head, ['backend/', 'frontend/']);
+  assert.deepEqual(first.modules.map(module => module.id), ['auth', 'citas', 'inventario', 'tickets']);
+  assert.equal(first.catalog_sha256, second.catalog_sha256);
+  assert.deepEqual(resolveModuleSelection(first, ['tickets']), ['auth', 'tickets']);
+  assert.equal(modulePromptLines(first).length, 4);
+  assert.equal(modulePromptLines(first).reduce((sum, line) => sum + line.length, 0), 2259);
+  assert.ok(modulePromptLines(first).every(line => /deps=.*; tablas=.*; API=.*; páginas=.*; ajustes=/.test(line)));
+  assert.ok(first.modules.every(module => module.files.every(file => file.sha256 && file.content.length > 0)));
+  const policy = validatePlannerPolicy({ implementers: ['codex'], test_contract: 'npm test (node --test)', max_total_invocations: 20,
+    timeout_per_invocation_ms: 120_000, max_phases: 4, max_repairs: 1, allowed_prefixes: ['backend/', 'frontend/'] });
+  const proposal = { modulos: ['tickets'], phases: [{ id: 'mesa-ayuda', title: 'Mesa de ayuda', depends_on: [],
+    assignments: [{ id: 'mesa-impl', agent: 'codex', write_scope: ['backend/src/mesa.js'] }],
+    objectives: [{ id: 'mesa-test', statement: 'La mesa de ayuda queda lista.', verification: { kind: 'file_in_candidate', path: 'backend/src/mesa.js' } }],
+    limits: { max_repairs: 1 }, context: { from_phases: [], include: ['changed_files'], max_bytes: 4096 } }] };
+  const schema = phasedPlannerSchema(policy, { catalog: first });
+  assert.deepEqual(schema.properties.modulos.items.enum, ['auth', 'citas', 'inventario', 'tickets']);
+  assert.equal(parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan.modulos.join(','), 'auth,tickets');
+  assert.notEqual(parsePhasedPlanProposal(JSON.stringify({ ...proposal, modulos: [] }), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan_sha256,
+    parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan_sha256);
+  assert.throws(() => parsePhasedPlanProposal(JSON.stringify({ ...proposal, modulos: ['malicioso'] }), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }), error => {
+    assert.equal(error.message, 'PHASED_PROPOSAL_INVALID'); assert.equal(error.detail.reason, 'UNKNOWN_MODULE'); return true;
+  });
+  const prompt = phasedPlannerPrompt({ objective: 'Implementar una mesa de ayuda para solicitudes', files: [], policy, catalog: first });
+  assert.equal((prompt.match(/^- (?:auth|citas|inventario|tickets):/gm) ?? []).length, 4);
+});
+
+test('runtime catalog rejects mismatched IDs, missing dependencies, cycles, and unknown fields', () => {
+  const badCases = [
+    [['folder-a', manifest('folder-b')]],
+    [['module-a', manifest('module-a', ['missing'])]],
+    [['module-a', manifest('module-a', ['module-b'])], ['module-b', manifest('module-b', ['module-a'])]],
+    [['module-a', { ...manifest('module-a'), surprise: true }]],
+  ];
+  for (const modules of badCases) assert.throws(() => readRuntimeCatalog(fakeGit(modules), 'head', ['backend/']), { message: 'MODULE_CATALOG_INVALID' });
+});
+

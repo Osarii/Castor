@@ -15,6 +15,12 @@ node catalog/instalar.mjs <carpeta-del-proyecto> tickets  # instala tickets y su
 La instalación **solo copia archivos** (nunca sobrescribe) y anota en `castor.modulos.json` la versión y el
 SHA-256 de cada archivo. No se edita ningún archivo existente: la plantilla descubre los módulos sola.
 
+En el motor, el catálogo se lee desde el commit fijado de ORCHESTOR, nunca desde el proyecto de la misión.
+El planificador recibe fichas compactas y elige `modulos`; el motor resuelve dependencias, comprueba los
+hashes registrados, instala los archivos que faltan en un worktree y verifica las pruebas antes de usar
+ese commit como base de la primera fase. La evidencia conserva el hash del catálogo, la versión y los hashes
+por archivo. La instalación no invoca proveedores ni usa red.
+
 - Backend: `backend/src/modulos.js` carga cada `backend/src/modulos/<id>/index.js`, ordena por dependencias,
   crea sus tablas (`esquema`, `preparar`), siembra datos de ejemplo (`datos`, `sembrar`) y monta sus rutas (`montar`).
 - Frontend: `frontend/src/modulos/index.js` descubre cada `frontend/src/modulos/<id>/modulo.jsx` con

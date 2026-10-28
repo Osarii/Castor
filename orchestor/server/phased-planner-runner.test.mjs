@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
-import { createSafeGit, repositoryIdentity } from '../src/safe-git.mjs';
+import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
 import { finished, harness } from '../tests/live-runner-harness.mjs';
 import { phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { phasedPlanHash } from './phased-plan.mjs';
 import { createApi, missionOptionsFromEnv } from './app.mjs';
 import { ProviderRegistry } from './engine-view.mjs';
+import { runtimeIdentity } from './live-runner.mjs';
+import { readRuntimeCatalog } from './catalogo.mjs';
 
 const objective = 'Implement backend and frontend modules with passing tests';
 const policy = { implementers: ['codex'], test_contract: 'npm test (node --test)', max_total_invocations: 6,
@@ -19,7 +21,7 @@ const phase = (id, depends_on, files) => ({ id, title: `${id} work`, depends_on,
     verification: { kind: path.startsWith('tests/') ? 'test_file' : 'file_in_candidate', path } })),
   limits: { max_repairs: 0, max_provider_invocations: 3 },
   context: { from_phases: depends_on, include: ['changed_files'], max_bytes: 4096 } });
-const proposal = { phases: [
+const proposal = { modulos: [], phases: [
   phase('backend', [], ['src/add.js', 'tests/add.test.js']),
   phase('frontend', ['backend'], ['src/ui.js', 'tests/ui.test.js']),
 ] };
@@ -46,7 +48,7 @@ test('layered backend and frontend plan verifies six phases with candidate hando
     ['frontend/app.js'],
   ];
   const ids = ['data', 'api', 'service', 'view', 'integration', 'app'];
-  const plan = { phases: ids.map((id, index) => ({
+  const plan = { modulos: [], phases: ids.map((id, index) => ({
     ...phase(id, index ? [ids[index - 1]] : [], files[index]),
     objectives: files[index].map((path, fileIndex) => ({ id: `${id}-${fileIndex}`, statement: `Verify ${path}`,
       verification: { kind: path.includes('/tests/') ? 'test_file' : 'file_in_candidate', path } })),
@@ -61,7 +63,7 @@ test('layered backend and frontend plan verifies six phases with candidate hando
     assert.ok(run.result.phases[index].context_pack_sha256);
     assert.ok(run.result.phases[index].context_pack_bytes > 0);
   }
-  assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations, run.invocations, run.budget], [1, 18, 19, 61]);
+  assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations, run.invocations, run.budget], [1, 18, 19, 62]);
   assert.deepEqual(run.result.phases.map(entry => entry.provider_invocations), ids.map(() => 3));
 });
 
@@ -78,6 +80,108 @@ test('Claude OAuth failure in planning keeps its code, spends one invocation and
     assert.equal(run.events.some(event => event.type === 'worktree_created'), false);
     assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
   }
+});
+
+test('unknown module proposal gets one planning retry, records both attempts, and then verifies', { timeout: 120_000 }, async t => {
+  const invalid = structuredClone(proposal); invalid.modulos = ['not-in-runtime-catalog'];
+  const h = lab(t, [invalid, { ...structuredClone(proposal), modulos: [] }]);
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED', JSON.stringify({ result: run.result, events: run.events, log: h.log() }).slice(0, 9000));
+  assert.equal(run.result.planning_invocations, 2);
+  assert.equal(run.events.filter(event => event.type === 'phased_plan_rejected').length, 1);
+  assert.equal(run.events.filter(event => event.type === 'phased_plan_retry').length, 1);
+  assert.deepEqual(run.result.plan_rejections.map(item => item.attempt), [1]);
+  assert.equal(run.result.plan_rejections[0].detail.reason, 'UNKNOWN_MODULE');
+  assert.equal(run.result.phase_invocations, 6);
+  assert.equal(run.events.some(event => event.type === 'provider_started' && event.role === 'implementer'), true);
+});
+
+test('planner schema and catalog hash come from the pinned engine, not project catalog files', { timeout: 90_000 }, async t => {
+  const h = lab(t, { ...structuredClone(proposal), modulos: ['project-only'] }, {}, { ...policy, allowed_prefixes: ['backend/', 'frontend/'] });
+  const path = join(h.project.repoPath, 'catalog/modulos/project-only');
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, 'modulo.json'), JSON.stringify({ schema: 'castor.modulo/v1', id: 'project-only', version: '1', titulo: 'No confiable', descripcion: 'No usar desde el proyecto', dependencias: [], etiquetas: [], ideas_pdf: [], tablas: [], rutas_api: [], paginas: [], roles: [], puntos_de_ajuste: [] }));
+  const projectGit = createSafeGit(repositoryIdentity({ repo: h.project.repoPath }));
+  projectGit.run(['add', '--', 'catalog/modulos/project-only/modulo.json']);
+  projectGit.run(['commit', '-q', '-m', 'Project supplied catalog entry'], { config: { 'user.name': 'Fixture', 'user.email': 'fixture@invalid' } });
+  const runtime = runtimeIdentity();
+  const runtimeCatalog = readRuntimeCatalog(createSafeGit(registeredWorktreeIdentity({ worktree: runtime.root })), runtime.head, ['backend/', 'frontend/']);
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'FAILED');
+  assert.equal(run.result.mission_reason, 'UNKNOWN_MODULE');
+  assert.equal(run.result.planning_invocations, 2);
+  assert.equal(run.catalog.catalog_sha256, runtimeCatalog.catalog_sha256);
+  const planner = h.log().find(entry => entry.behavior === 'planner-proposal');
+  assert.deepEqual(planner.json_schema.properties.modulos.items.enum, runtimeCatalog.modules.map(module => module.id));
+  assert.equal(planner.json_schema.properties.modulos.items.enum.includes('project-only'), false);
+  assert.equal(run.events.find(event => event.type === 'plan_modules_resolved'), undefined);
+  assert.deepEqual(readdirSync(h.project.worktreeRoot), []);
+});
+
+test('engine installs selected module files in a tested base commit without a provider call', { timeout: 120_000 }, async t => {
+  const plannerPolicy = { ...policy, allowed_prefixes: ['backend/', 'frontend/'] };
+  const backendPhase = phase('backend', [], ['backend/data.js', 'backend/tests/data.test.js']);
+  backendPhase.objectives = backendPhase.objectives.map((item, index) => ({ ...item, verification: { kind: index ? 'test_file' : 'file_in_candidate', path: index ? 'backend/tests/data.test.js' : 'backend/data.js' } }));
+  const h = lab(t, { modulos: ['citas'], phases: [backendPhase] }, { implementation: 'impl-layout' }, plannerPolicy);
+  const testRuns = [];
+  h.runner.tests = async (run, phaseName) => { testRuns.push({ phase: phaseName, invocations: run.invocations }); return { exit_code: 0, total: 26, passed: 26, failed: 0, output: '' }; };
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2000));
+  const install = testRuns.find(entry => entry.phase === 'module-install');
+  assert.deepEqual(install, { phase: 'module-install', invocations: 1 });
+  assert.deepEqual(run.result.modules.modules.map(module => module.id), ['citas']);
+  assert.match(run.result.modules.catalog_sha256, /^[a-f0-9]{64}$/);
+  assert.match(run.result.modules.install_commit_sha, /^[a-f0-9]{40}$/);
+  const files = createSafeGit(repositoryIdentity({ repo: h.project.repoPath })).run(['ls-tree', '-r', '--name-only', run.result.modules.install_commit_sha]).trim().split('\n');
+  for (const path of Object.keys(run.result.modules.modules[0].files)) assert.ok(files.includes(path), path);
+  assert.equal(run.result.phases[0].base_sha, run.result.modules.install_commit_sha);
+  const evidence = JSON.parse(readFileSync(join(h.root, 'evidence', `${run.id}.json`), 'utf8'));
+  assert.deepEqual(evidence.result.modules, run.result.modules);
+  assert.equal(run.result.planning_invocations, 1);
+});
+
+test('verified repair is remembered for the next run and appears only in its repair prompt', { timeout: 180_000 }, async t => {
+  const plannerPolicy = { ...policy, max_total_invocations: 8, max_repairs: 1 };
+  const plan = { phases: [structuredClone(proposal.phases[0])] }; plan.phases[0].limits.max_repairs = 1;
+  const h = lab(t, plan, { implementation: 'impl-failing-test', correction: 'impl-pass' }, plannerPolicy);
+  const first = h.start();
+  assert.equal((await finished(first, 80_000)).status, 'VERIFIED', JSON.stringify({ result: first.result, events: first.events, log: h.log() }).slice(0, 9000));
+  assert.equal(first.events.some(event => event.type === 'error_memory_saved'), true);
+  const second = h.start();
+  assert.equal((await finished(second, 80_000)).status, 'VERIFIED');
+  assert.equal(second.events.some(event => event.type === 'error_memory_hit'), true);
+  const repair = h.log().filter(entry => entry.phase === 'correction').at(-1);
+  assert.match(repair.prompt, /Pistas verificadas de runs anteriores/);
+  assert.match(repair.prompt, /parecida|exacta/);
+});
+
+test('failed phase records an error but never saves a repair solution', { timeout: 90_000 }, async t => {
+  const failingPhase = phase('backend', [], ['src/add.js', 'tests/add.test.js']); failingPhase.limits.max_repairs = 1;
+  const h = lab(t, { ...structuredClone(proposal), phases: [failingPhase] },
+    { implementation: 'impl-failing-test', correction: 'impl-pass', audit_replies: [{ verdict: 'PASS', findings: [] }, { verdict: 'BLOCK', findings: [] }] }, { ...policy, max_total_invocations: 8, max_repairs: 1 });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'BLOCKED');
+  assert.equal(run.events.some(event => event.type === 'error_memory_saved'), false);
+  assert.equal(run.events.filter(event => event.type === 'tests_completed').at(-1).failed, 0);
+  const memory = h.runner.errorMemory();
+  assert.equal(memory.db.prepare('SELECT count(*) AS count FROM soluciones').get().count, 0);
+});
+
+test('error-memory hints are not surfaced when the auditor blocks without a repair', { timeout: 120_000 }, async t => {
+  const plan = { phases: [structuredClone(proposal.phases[0])] };
+  const h = lab(t, plan, { implementation: 'impl-failing-test', audit: 'audit-block' }, { ...policy, max_total_invocations: 8, max_repairs: 1 });
+  const first = h.start();
+  assert.equal((await finished(first, 80_000)).status, 'BLOCKED');
+  const memory = h.runner.errorMemory();
+  const error = memory.db.prepare('SELECT huella,herramienta,clase,mensaje_normalizado FROM errores LIMIT 1').get();
+  assert.ok(error);
+  const id = memory.save({ fingerprint: error.huella, tool: error.herramienta, error_class: error.clase, message_normalized: error.mensaje_normalizado }, 'Verified prior fix.', { runId: 'prior-verified-run' });
+  const second = h.start();
+  assert.equal((await finished(second, 80_000)).status, 'BLOCKED');
+  assert.equal(second.events.some(event => event.type === 'error_memory_hit'), false);
+  assert.equal(h.log().some(entry => entry.phase === 'correction'), false);
+  assert.equal(memory.db.prepare('SELECT id FROM soluciones WHERE id=?').get(id).id, id);
+  memory.close();
 });
 
 test('phased zero-change implementer blocks before audit and records unverified objectives', { timeout: 90_000 }, async t => {
@@ -142,7 +246,7 @@ test('free-form order plans two phases and verifies both with separate planning 
   assert.deepEqual(run.events.find(event => event.type === 'phased_plan_proposed').phases, run.phased.plan.phases);
   assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations, run.invocations], [1, 6, 7]);
   assert.deepEqual(run.result.phases.map(entry => entry.provider_invocations), [3, 3]);
-  assert.equal(run.budget, 7);
+  assert.equal(run.budget, 8);
   assert.equal(run.cliReceipts[0].phase, 'phased-planning');
   assert.equal(run.cliReceipts[0].role, 'supervisor');
   const planner = h.log().find(entry => entry.behavior === 'planner-proposal');
@@ -192,12 +296,12 @@ test('planner mode emits ordered phase lifecycle events with bounded completion 
 
 test('rejected supervisor proposals never provision implementers or invoke them', { timeout: 90_000 }, async t => {
   const variants = [
-    [value => { value.phases[0].assignments[0].write_scope[0] = 'private/secrets.js'; }, 'PATH_NOT_ALLOWED'],
-    [value => { value.objective = 'Replace the user order'; }, 'UNEXPECTED_KEYS'],
-    [value => { value.phases[0].assignments[0].agent = 'antigravity'; }, 'AGENT_NOT_ALLOWED'],
-    [() => '```json\n' + JSON.stringify(proposal) + '\n```', 'NOT_JSON'],
+    [value => { value.phases[0].assignments[0].write_scope[0] = 'private/secrets.js'; }, 'PATH_NOT_ALLOWED', 1],
+    [value => { value.objective = 'Replace the user order'; }, 'UNEXPECTED_KEYS', 2],
+    [value => { value.phases[0].assignments[0].agent = 'antigravity'; }, 'AGENT_NOT_ALLOWED', 1],
+    [value => { value.phases[0].limits.extra = true; }, 'UNEXPECTED_KEYS', 2],
   ];
-  for (const [mutate, reason] of variants) {
+  for (const [mutate, reason, planningInvocations] of variants) {
     const value = structuredClone(proposal);
     const reply = mutate(value) ?? value;
     const h = lab(t, reply);
@@ -205,10 +309,10 @@ test('rejected supervisor proposals never provision implementers or invoke them'
     const final = await finished(run, 80_000);
     assert.equal(final.status, 'FAILED');
     assert.equal(run.result.mission_reason, reason);
-    assert.equal(run.result.planning_invocations, 1);
+    assert.equal(run.result.planning_invocations, planningInvocations);
     assert.equal(run.result.phase_invocations, 0);
-    assert.equal(run.invocations, 1);
-    assert.equal(run.cliReceipts.length, 1);
+    assert.equal(run.invocations, planningInvocations);
+    assert.equal(run.cliReceipts.length, planningInvocations);
     assert.equal(run.cliReceipts[0].role, 'supervisor');
     assert.equal(run.cliReceipts[0].reply.rejection.reason ?? run.cliReceipts[0].reply.rejection.error, reason);
     assert.equal(h.log().some(entry => entry.phase === 'implementation'), false);

@@ -83,7 +83,10 @@ const hang = () => setInterval(() => {}, 1000);
 
 switch (behavior) {
   case 'planner-proposal': {
-    const proposal = scenario.planner_proposal;
+    const attempt = prompt.includes('Your previous plan was rejected:') ? 1 : 0;
+    const proposal = Array.isArray(scenario.planner_proposal)
+      ? scenario.planner_proposal[Math.min(attempt, scenario.planner_proposal.length - 1)]
+      : scenario.planner_proposal;
     if (typeof proposal === 'string') process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: proposal }) + '\n');
     else say(JSON.stringify(proposal));
     break;
@@ -129,6 +132,7 @@ test('HTTP Unix socket',async()=>{if(!process.env.ORCHESTOR_TEST_SOCKET_DIR)proc
   case 'impl-test-flood': writeTask(`import test from 'node:test';\ntest('noisy', () => { const line = 'x'.repeat(1023) + '\\n'; for (let i = 0; i < ${Number(process.env.ORCH_FAKE_FLOOD_KB ?? 40000)}; i++) process.stdout.write(line); });\n`); break;
   case 'impl-test-ignore-term': writeTask("import test from 'node:test';\nimport { appendFileSync } from 'node:fs';\nprocess.on('SIGTERM', () => {});\nappendFileSync(process.env.ORCH_FAKE_LOG, JSON.stringify({ test_pid: process.pid }) + '\\n');\ntest('stuck', () => new Promise(() => setInterval(() => {}, 1000)));\n"); break;
   case 'audit-pass': say(verdict('PASS')); break;
+  case 'audit-block': say(verdict('BLOCK')); break;
   case 'audit-fail': say(verdict('FAIL', [{ file: 'src/add.js', problem: 'wrong', fix: 'fix it' }])); break;
   case 'audit-text-pass': say('PASS - everything looks great, all tests pass.'); break;
   case 'audit-partial': {

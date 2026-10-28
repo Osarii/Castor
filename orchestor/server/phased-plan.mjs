@@ -75,7 +75,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
     fail('PHASED_PLAN_INVALID', { reason: 'ALLOWED_PREFIXES', path: 'allowedPrefixes' });
   }
   if (!object(input)) fail('PHASED_PLAN_INVALID', { reason: 'NOT_AN_OBJECT', path: '$' });
-  requireExactKeys('PHASED_PLAN_INVALID', input, ['schema', 'objective', 'test_contract', 'limits', 'phases'], '$');
+  requireExactKeys('PHASED_PLAN_INVALID', input, ['schema', 'objective', 'test_contract', 'limits', 'phases', ...(Object.hasOwn(input, 'modulos') ? ['modulos'] : [])], '$');
 
   if (input.schema !== PHASED_PLAN_SCHEMA) {
     fail('PHASED_PLAN_INVALID', { reason: 'SCHEMA', path: 'schema' });
@@ -461,6 +461,8 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
     });
   }
 
+  const modules = input.modulos ?? [];
+  if (!Array.isArray(modules) || modules.length > 12 || modules.some(id => typeof id !== 'string' || !/^[a-z][a-z0-9-]{1,40}$/.test(id)) || new Set(modules).size !== modules.length) fail('PHASED_PLAN_INVALID', { reason: 'MODULES', path: 'modulos' });
   const plan = Object.freeze({
     schema: PHASED_PLAN_SCHEMA,
     objective: normalizedObjective,
@@ -471,6 +473,7 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
     }),
     waves: Object.freeze(waves.map(w => Object.freeze([...w]))),
     phases: Object.freeze(normalizedPhases),
+    ...(Object.hasOwn(input, 'modulos') ? { modulos: Object.freeze([...modules]) } : {}),
   });
 
   VALIDATED_PLANS.add(plan);
