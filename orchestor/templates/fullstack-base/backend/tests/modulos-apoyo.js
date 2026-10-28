@@ -39,7 +39,7 @@ export async function abrirApp(t, ids) {
       res.on('data', (c) => { texto += c; });
       res.on('end', () => {
         const json = res.headers['content-type']?.includes('json') && texto ? JSON.parse(texto) : texto;
-        resolve({ status: res.statusCode, data: json });
+        resolve({ status: res.statusCode, data: json, headers: res.headers });
       });
     });
     req.on('error', reject);

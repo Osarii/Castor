@@ -152,6 +152,7 @@ Una app completa se arma con estas piezas; no escribas CRUD, validación ni mane
 - **`validar(datos, esquema)`** (`validar.js`): tipos `texto`, `entero`, `numero`, `id`, `booleano`, `fecha`, `correo` y `opcion`, con `requerido`, `min`, `max` y `etiqueta`. Si algo falla responde 400 con `{ error, campos: { campo: mensaje } }`.
 - **`crearError(status, mensaje)`**, `manejadorErrores` y `rutaNoEncontrada` (`errores.js`): los errores de SQLite (UNIQUE, FOREIGN KEY, CHECK) se traducen a 409 o 400 con mensajes claros y nunca se exponen trazas.
 - **`crearResumen(db, consultas)`**: conteos y sumas para el tablero de Inicio.
+- **`aCsv(filas, columnas)`** y **`enviarCsv(res, nombreArchivo, filas, columnas)`** (`csv.js`): exportación a CSV con separador `;` y BOM UTF-8. Antepone `'` a los textos que empiezan con `= + - @`, tabulador o retorno de carro; los números no se tocan.
 
 ```js
 app.use('/api/productos', crearRecurso(db, {

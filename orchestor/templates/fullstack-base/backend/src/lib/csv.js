@@ -3,7 +3,10 @@
 
 function celda(valor) {
   if (valor === null || valor === undefined) return '';
-  const texto = String(valor);
+  let texto = String(valor);
+  if (typeof valor !== 'number' && /^[=+\-@\t\r]/.test(texto)) {
+    texto = `'${texto}`;
+  }
   return /[";\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
