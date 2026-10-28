@@ -18,10 +18,10 @@ const ALERTAS_INVENTARIO = [
 
 export function PatronPanel() {
   const metricasData = [
-    { etiqueta: 'Ventas de la semana', valor: formatearMoneda(4850000), detalle: '+14% vs semana anterior' },
-    { etiqueta: 'Pedidos activos', valor: '12', detalle: '4 para entrega hoy' },
-    { etiqueta: 'Clientes atendidos', valor: '48', detalle: 'Región Central y Huetar' },
-    { etiqueta: 'Cumplimiento de entregas', valor: '98,5%', detalle: 'Meta mínima: 95%' },
+    { etiqueta: 'Ventas de la semana', icono: 'dinero', valor: formatearMoneda(4850000), detalle: '+14% vs semana anterior' },
+    { etiqueta: 'Pedidos activos', icono: 'paquete', valor: '12', detalle: '4 para entrega hoy' },
+    { etiqueta: 'Clientes atendidos', icono: 'usuarios', valor: '48', detalle: 'Región Central y Huetar' },
+    { etiqueta: 'Cumplimiento de entregas', icono: 'grafico', valor: '98,5%', detalle: 'Meta mínima: 95%' },
   ];
 
   const accionesCabecera = (

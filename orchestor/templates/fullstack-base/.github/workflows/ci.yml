@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Backend
+        working-directory: backend
+        run: |
+          npm ci --ignore-scripts
+          npm test
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx vitest run
+          node --test tests/*-lib.test.js
+          npx vite build
+      - name: Diagramas al día
+        run: |
+          node scripts/diagramas.mjs
+          git diff --exit-code docs/diagramas.md

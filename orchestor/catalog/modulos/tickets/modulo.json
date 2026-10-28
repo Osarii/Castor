@@ -1,0 +1,15 @@
+{
+  "schema": "castor.modulo/v1",
+  "id": "tickets",
+  "version": "1.0.0",
+  "titulo": "Mesa de ayuda (tickets)",
+  "descripcion": "Tickets con solicitante y prioridad, asignación a agentes, flujo abierto → en proceso → resuelto → cerrado (solo admin cierra), comentarios, historial, métricas de tiempo de resolución y alertas fuera de SLA.",
+  "dependencias": ["auth"],
+  "etiquetas": ["help desk", "soporte", "tickets", "kanban", "sla", "flujo"],
+  "ideas_pdf": [7],
+  "tablas": ["tickets", "comentarios", "historial"],
+  "rutas_api": ["/api/tickets (CRUD)", "POST /api/tickets/:id/estado", "POST /api/tickets/:id/asignar", "GET|POST /api/tickets/:id/comentarios", "GET /api/tickets/:id/historial", "GET /api/tickets-resumen", "GET /api/tickets-alertas"],
+  "paginas": ["/tickets"],
+  "roles": ["admin", "agente"],
+  "puntos_de_ajuste": ["SLA_HORAS", "transiciones de flujoTickets", "campos de ESQUEMA (por ejemplo categoría o área)"]
+}

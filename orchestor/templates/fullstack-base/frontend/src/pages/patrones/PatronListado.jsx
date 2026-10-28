@@ -91,10 +91,10 @@ export function PatronListado() {
   const totalAgotados = productos.filter((p) => p.stock === 0).length;
 
   const metricasData = [
-    { etiqueta: 'Total productos', valor: String(totalItems), detalle: 'En catálogo activo' },
-    { etiqueta: 'Valor en inventario', valor: formatearMoneda(valorInventario), detalle: 'Precio de lista' },
-    { etiqueta: 'Unidades en stock', valor: String(totalUnidades), detalle: 'Disponibilidad física' },
-    { etiqueta: 'Productos agotados', valor: String(totalAgotados), detalle: totalAgotados > 0 ? 'Requiere reposición' : 'Inventario completo' },
+    { etiqueta: 'Total productos', icono: 'paquete', valor: String(totalItems), detalle: 'En catálogo activo' },
+    { etiqueta: 'Valor en inventario', icono: 'dinero', valor: formatearMoneda(valorInventario), detalle: 'Precio de lista' },
+    { etiqueta: 'Unidades en stock', icono: 'lista', valor: String(totalUnidades), detalle: 'Disponibilidad física' },
+    { etiqueta: 'Productos agotados', icono: 'alerta', valor: String(totalAgotados), detalle: totalAgotados > 0 ? 'Requiere reposición' : 'Inventario completo' },
   ];
 
   return (
