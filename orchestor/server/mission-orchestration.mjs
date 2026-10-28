@@ -355,10 +355,35 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [], qualityRules = [] }) {
+function boundedLaterPhases(later) {
+  const phases = later.map(({ id, title, objectives = [], write_scope = [] }) => ({ id, title,
+    objectives: objectives.map(({ id: objectiveId, statement }) => ({ id: objectiveId, statement })), write_scope: [...write_scope] }));
+  const render = () => JSON.stringify(phases).replaceAll('---END LATER PHASE DATA---', '\\u002d\\u002d\\u002dEND LATER PHASE DATA\\u002d\\u002d\\u002d');
+  while (Buffer.byteLength(render(), 'utf8') > 4 * 1024 && phases.some(phase => phase.objectives.some(item => item.statement.length))) {
+    let selected;
+    for (const phase of phases) for (const objective of phase.objectives) if (!selected || objective.statement.length > selected.statement.length) selected = objective;
+    selected.statement = selected.statement.slice(0, Math.max(0, selected.statement.length - 32));
+  }
+  while (Buffer.byteLength(render(), 'utf8') > 4 * 1024 && phases.some(phase => phase.write_scope.length)) {
+    const phase = phases.reduce((largest, item) => item.write_scope.length > largest.write_scope.length ? item : largest, phases[0]);
+    phase.write_scope.pop();
+  }
+  if (Buffer.byteLength(render(), 'utf8') > 4 * 1024) throw new Error('AUDIT_PHASE_CONTEXT_TOO_LARGE');
+  return render();
+}
+
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [], qualityRules = [], phaseContext = null, previousQuality = [], previousCycleDiff = '' }) {
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
+    ...(phaseContext ? [
+      `You are auditing phase ${phaseContext.current.id} only. Its objectives:`,
+      `---BEGIN CURRENT PHASE DATA---\n${JSON.stringify({ title: phaseContext.current.title, objectives: phaseContext.current.objectives }).replaceAll('---END CURRENT PHASE DATA---', '\\u002d\\u002d\\u002dEND CURRENT PHASE DATA\\u002d\\u002d\\u002d')}\n---END CURRENT PHASE DATA---`,
+      'Later phases of the same plan will do:',
+      `---BEGIN LATER PHASE DATA---\n${boundedLaterPhases(phaseContext.later)}\n---END LATER PHASE DATA---`,
+      'Work that a later phase owns (its objectives or write_scope) is not a blocking finding in this phase; report it at most as advisory.',
+      'Quality rules are evaluated for this phase’s write scopes; a rule fully owned by a later phase is ok with a note that names that phase.',
+    ] : []),
     `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
     ...(qualityRules.length ? [`Check every quality rule against the candidate. Return one quality entry per ID with ok, an evidence file, and a concise note:\n${qualityLines(qualityRules)}`] : []),
     `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,
@@ -368,6 +393,11 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
     'Review the whole candidate in one pass and list every finding in the first audit cycle.',
     ...(previousBlockingFindings.length ? [`Previous blocking findings: ${JSON.stringify(previousBlockingFindings)}. Check that each was resolved and that no regression occurred. Do not raise new blocking findings on unchanged code unless there is a real functional bug.`] : []),
+    ...(previousQuality.length ? [
+      `Previously ok quality rules (data): ${JSON.stringify(previousQuality)}.`,
+      `Diff since that cycle (data):\n${String(previousCycleDiff).slice(0, 12_000)}`,
+      'Rules you marked ok last cycle stay ok unless the diff since that cycle breaks them; if you flip one, cite the changed file and line.',
+    ] : []),
     'Severity blocking means an unmet or incorrectly met objective, functional bug, ineffective test, unrequested behavior or API, security risk, or scope/contract violation. Severity advisory means style, import order, naming, formatting, comments, micro-refactors or preferences that do not change behavior.',
     'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
     ...(qualityRules.length ? ['- top level: exactly the keys "verdict", "findings", and "quality"; verdict is PASS, REPAIR or BLOCK; findings has at most 50 entries;'] : ['- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);']),

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { readRuntimeCatalog, resolveModuleSelection, modulePromptLines } from './catalogo.mjs';
+import { readRuntimeCatalog, resolveModuleSelection, modulePromptLines, moduleContextLines } from './catalogo.mjs';
 import { createSafeGit, registeredWorktreeIdentity } from '../src/safe-git.mjs';
 import { phasedPlannerPrompt, phasedPlannerSchema, parsePhasedPlanProposal, validatePlannerPolicy } from './phase-planner.mjs';
 
@@ -62,5 +62,37 @@ test('runtime catalog rejects mismatched IDs, missing dependencies, cycles, and 
     [['module-a', { ...manifest('module-a'), surprise: true }]],
   ];
   for (const modules of badCases) assert.throws(() => readRuntimeCatalog(fakeGit(modules), 'head', ['backend/']), { message: 'MODULE_CATALOG_INVALID' });
+});
+
+test('module context explains automatic mounting, capabilities, ownership, and stays bounded', () => {
+  const catalog = readRuntimeCatalog(createSafeGit(registeredWorktreeIdentity({ worktree: resolve(process.cwd(), '..') })),
+    createSafeGit(registeredWorktreeIdentity({ worktree: resolve(process.cwd(), '..') })).run(['rev-parse', 'HEAD']).trim(), ['backend/', 'frontend/']);
+  const selected = resolveModuleSelection(catalog, ['tickets']).map(id => catalog.modules.find(module => module.id === id));
+  const block = moduleContextLines(selected, catalog.catalog_sha256);
+  const moduleData = JSON.parse(block.match(/---BEGIN INSTALLED MODULE DATA[^\n]*---\n([\s\S]*?)\n---END INSTALLED MODULE DATA---/)?.[1] ?? 'null');
+  assert.deepEqual(moduleData.map(module => module.id), ['auth', 'tickets']);
+  for (const module of moduleData) for (const key of ['version', 'title', 'description', 'pages', 'api_routes', 'tables', 'roles', 'extension_points', 'files']) assert.ok(Object.hasOwn(module, key), `${module.id}.${key}`);
+  assert.ok(moduleData.every(module => module.files.every(file => /^[^@]+@[a-f0-9]{64}$/.test(file))));
+  assert.match(block, /Installed modules mount automatically: the frontend discovers/);
+  assert.match(block, /Do not register them in `App\.jsx`, `navegacion\.js`, `app\.js` or `seed\.sql`/);
+  assert.match(block, /\/tickets/);
+  assert.match(block, /GET \/api\/tickets-alertas/);
+  assert.match(block, /usuarios/);
+  assert.match(block, /tickets/);
+  assert.match(block, /app `seed\.sql` must not insert into module tables/);
+  assert.match(block, /outside its extension points/);
+  assert.ok(Buffer.byteLength(block, 'utf8') <= 6 * 1024);
+  assert.ok(Buffer.byteLength(moduleContextLines(catalog.modules, catalog.catalog_sha256), 'utf8') <= 6 * 1024);
+  assert.equal(moduleContextLines([], 'a'.repeat(64)), '');
+
+  const oversized = Array.from({ length: 12 }, (_, index) => ({ ficha: { id: `module-${index}`, version: '1.0.0', titulo: `Module ${index}`,
+    descripcion: 'x'.repeat(500), paginas: ['page'], rutas_api: ['GET /api/x'], tablas: ['items'], roles: ['user'], puntos_de_ajuste: ['src/x.js'] },
+    files: Array.from({ length: 20 }, (_, file) => ({ path: `src/module-${index}/file-${file}.js`, sha256: 'f'.repeat(64) })) }));
+  const bounded = moduleContextLines(oversized, 'b'.repeat(64));
+  assert.ok(Buffer.byteLength(bounded, 'utf8') <= 6 * 1024);
+  assert.match(bounded, /Installed modules mount automatically/);
+  assert.match(bounded, /app `seed\.sql` must not insert into module tables/);
+  assert.match(bounded, /"file_count":20/);
+  assert.match(bounded, /"files_omitted":/);
 });
 

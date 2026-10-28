@@ -533,3 +533,54 @@ test('F13 phased objective boundary rejects before provider calls through API an
   assert.equal(accepted, true);
   await api.shutdown();
 });
+
+test('phase audit receives installed-module facts and only future work; quality flips are evidence, not verdicts', { timeout: 180_000 }, async t => {
+  const plannerPolicy = { ...policy, max_total_invocations: 20, max_phases: 3, max_repairs: 1,
+    allowed_prefixes: ['backend/', 'frontend/', 'docs/'] };
+  const phases = [
+    { ...phase('backend', [], ['backend/src/server.js']), limits: { max_repairs: 0, max_provider_invocations: 3 } },
+    { ...phase('frontend', ['backend'], ['frontend/src/App.jsx']), limits: { max_repairs: 1, max_provider_invocations: 5 } },
+    { ...phase('docs', ['frontend'], ['docs/README.md']), limits: { max_repairs: 0, max_provider_invocations: 3 } },
+  ];
+  for (const item of phases) item.assignments[0].instructions = 'Implement the scoped phase objective.';
+  const frontendQuality = { id: 'FRONTEND_LABELS', ok: true, file: 'frontend/src/App.jsx', note: 'The module supplies accessible controls.' };
+  const h = lab(t, { modulos: ['tickets'], phases }, { implementation: 'impl-phase-context', correction: 'ok', phase_audit_replies: {
+    backend: [{ verdict: 'PASS', findings: [] }],
+    frontend: [
+      { verdict: 'REPAIR', findings: [{ file: 'frontend/src/App.jsx', problem: 'repair cycle fixture', fix: 'Repeat the phase', severity: 'blocking' }], quality: [frontendQuality] },
+      { verdict: 'PASS', findings: [], quality: [{ ...frontendQuality, ok: false, note: 'No source change since the prior cycle.' }] },
+    ],
+    docs: [{ verdict: 'PASS', findings: [] }],
+  } }, plannerPolicy);
+  const git = createSafeGit(repositoryIdentity({ repo: h.project.repoPath }));
+  writeFileSync(join(h.project.repoPath, 'castor.quality.json'), JSON.stringify({ schema: 'castor.quality/v1', rules: [
+    { id: 'FRONTEND_LABELS', applies_to: 'frontend', text: 'Every control has an accessible label.', severity: 'advisory' },
+  ] }));
+  git.run(['add', '--', 'castor.quality.json']);
+  git.run(['commit', '-q', '-m', 'Fixture quality bar'], { config: { 'user.name': 'Fixture', 'user.email': 'fixture@invalid' } });
+  h.runner.tests = async () => ({ exit_code: 0, total: 1, passed: 1, failed: 0, output: '' });
+
+  const run = h.start();
+  const terminal = await finished(run, 170_000);
+  const auditLogs = h.log().filter(entry => entry.phase === 'audit');
+  const frontendLogs = auditLogs.filter(entry => entry.prompt.includes('You are auditing phase frontend only'));
+  const docsLog = auditLogs.find(entry => entry.prompt.includes('You are auditing phase docs only'));
+  assert.equal(frontendLogs.length, 2);
+  assert.match(frontendLogs[0].prompt, /Installed modules mount automatically/);
+  assert.match(frontendLogs[0].prompt, /GET \/api\/tickets-alertas/);
+  assert.match(frontendLogs[0].prompt, /Do not register them in `App\.jsx`.*`seed\.sql`/);
+  assert.match(frontendLogs[0].prompt, /at most as advisory/);
+  assert.match(frontendLogs[1].prompt, /Previously ok quality rules/);
+  assert.match(frontendLogs[1].prompt, /Rules you marked ok last cycle stay ok unless the diff since that cycle breaks them/);
+  assert.match(h.log().find(entry => entry.phase === 'implementation').prompt, /app `seed\.sql` must not insert into module tables/);
+  const later = prompt => JSON.parse(prompt.match(/---BEGIN LATER PHASE DATA---\n([\s\S]*?)\n---END LATER PHASE DATA---/)?.[1] ?? 'null');
+  assert.deepEqual(later(frontendLogs[0].prompt).map(item => item.id), ['docs']);
+  assert.deepEqual(later(docsLog.prompt), []);
+  assert.equal(later(frontendLogs[0].prompt).some(item => item.id === 'backend'), false);
+  const flipped = run.events.find(event => event.type === 'quality_flipped');
+  assert.deepEqual({ phase_id: flipped.phase_id, cycle: flipped.cycle, rule_id: flipped.rule_id, file: flipped.file, file_changed_since_last_cycle: flipped.file_changed_since_last_cycle },
+    { phase_id: 'frontend', cycle: 1, rule_id: 'FRONTEND_LABELS', file: 'frontend/src/App.jsx', file_changed_since_last_cycle: false });
+  assert.equal(run.result.phases[1].status, 'VERIFIED');
+  assert.equal(terminal.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 3000));
+  assert.deepEqual(run.result.phases.map(item => item.status), ['VERIFIED', 'VERIFIED', 'VERIFIED']);
+});

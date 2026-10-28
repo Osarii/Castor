@@ -67,9 +67,16 @@ const say = text => provider === 'claude'
   ? process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, ...(usage ? { usage } : {}), ...(args.includes('--json-schema') ? { structured_output: JSON.parse(text) } : { result: text }) }) + '\n')
   : process.stdout.write(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text } }) + '\n' + completion());
 const verdict = (value, findings = []) => JSON.stringify({ verdict: value, findings });
+if (phase === 'audit' && scenario.phase_audit_replies) {
+  const phaseId = prompt.match(/You are auditing phase ([^ ]+) only/)?.[1];
+  const replies = scenario.phase_audit_replies[phaseId] ?? [];
+  const cycle = prompt.includes('Previously ok quality rules') ? 1 : 0;
+  if (replies.length) { say(JSON.stringify(replies[Math.min(cycle, replies.length - 1)])); process.exit(0); }
+}
 if (phase === 'audit' && Array.isArray(scenario.audit_replies)) {
   const cycle = Number(process.env.TMPDIR?.match(/audit-(\d+)$/)?.[1] ?? 0);
-  const reply = scenario.audit_replies.length > 2 && prompt.includes('src/ui.js') ? scenario.audit_replies.at(-1) : scenario.audit_replies[Math.min(cycle, scenario.audit_replies.length - 1)];
+  const phaseId = prompt.match(/You are auditing phase ([^ ]+) only/)?.[1];
+  const reply = scenario.audit_replies.length > 2 && phaseId === 'frontend' ? scenario.audit_replies.at(-1) : scenario.audit_replies[Math.min(cycle, scenario.audit_replies.length - 1)];
   say(JSON.stringify(reply));
   process.exit(0);
 }
@@ -136,6 +143,14 @@ test('HTTP Unix socket',async()=>{if(!process.env.ORCHESTOR_TEST_SOCKET_DIR)proc
     const selected = [files.slice(0, 2), ...files.slice(2).map(file => [file])][index];
     if (!selected) throw new Error('layout fixture exceeded six phases');
     for (const [file, source] of selected) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, source); }
+    say('done'); break;
+  }
+  case 'impl-phase-context': {
+    const scope = prompt.match(/You may create or modify ONLY these files: ([^\n]+?)\. Do not touch any other path/)?.[1] ?? '';
+    for (const path of scope.split(', ').filter(Boolean)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `export const ${basename(path).replace(/\W/g, '_')} = true;\n`);
+    }
     say('done'); break;
   }
   case 'impl-spoof-summary': writeTask("console.log('# tests 7\\n# pass 7\\n# fail 0');\n"); break;
