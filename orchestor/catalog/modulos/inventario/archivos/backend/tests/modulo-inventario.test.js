@@ -29,3 +29,38 @@ test('inventario: movimientos actualizan el stock, nunca negativo, con historial
   const reporte = (await api('GET', `/api/inventario-reporte?desde=${hoy}&hasta=${hoy}&periodo=dia`)).data;
   assert.equal(reporte.total, 5);
 });
+
+test('inventario: actividad sembrada (movimientos, stock coherente y fechas anteriores a hoy)', async (t) => {
+  const { api } = await abrirApp(t, ['inventario']);
+
+  const articulos = (await api('GET', '/api/articulos')).data.datos;
+  const queso = articulos.find((a) => a.sku === 'QTU-400');
+  assert.ok(queso, 'Queso Turrialba sembrado');
+
+  // GET /api/articulos/<id del Queso>/movimientos trae su salida y su entrada, la más reciente primero
+  const movsQueso = (await api('GET', `/api/articulos/${queso.id}/movimientos`)).data;
+  assert.equal(movsQueso.length, 2, 'queso tiene 2 movimientos');
+  assert.deepEqual(movsQueso.map((m) => m.tipo), ['salida', 'entrada'], 'la más reciente primero: salida y entrada');
+  assert.equal(movsQueso[0].stock_resultante, 0);
+  assert.equal(movsQueso[1].stock_resultante, 10);
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  const ahora = new Date().toISOString();
+
+  // Para cada artículo el último stock_resultante es igual a su stock
+  for (const art of articulos) {
+    const movs = (await api('GET', `/api/articulos/${art.id}/movimientos`)).data;
+    assert.ok(movs.length > 0, `artículo ${art.sku} tiene movimientos sembrados`);
+    assert.equal(movs[0].stock_resultante, art.stock, `último stock_resultante de ${art.sku} coincide con su stock`);
+
+    // Ninguna fecha sembrada es de hoy ni posterior a ahora
+    for (const m of movs) {
+      assert.ok(m.fecha.slice(0, 10) < hoy, `movimiento ${m.id} fecha (${m.fecha}) debe ser anterior a hoy (${hoy})`);
+      assert.ok(m.fecha <= ahora, `movimiento ${m.id} fecha (${m.fecha}) no puede ser posterior a ahora`);
+    }
+  }
+
+  // El reporte de hoy sigue en 0 sin salidas registradas hoy
+  const reporteHoy = (await api('GET', `/api/inventario-reporte?desde=${hoy}&hasta=${hoy}&periodo=dia`)).data;
+  assert.equal(reporteHoy.total, 0, 'ninguna salida sembrada afecta el reporte de hoy');
+});

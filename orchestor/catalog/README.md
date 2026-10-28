@@ -37,13 +37,14 @@ catalog/modulos/<id>/
                    ideas del PDF que cubre, tablas, rutas de API, páginas, roles y puntos de ajuste
   archivos/        se copia tal cual sobre el proyecto
     backend/src/modulos/<id>/index.js
+    backend/src/modulos/<id>/SPEC.md
     backend/tests/modulo-<id>.test.js
     frontend/src/modulos/<id>/modulo.jsx
     frontend/tests/Modulo<Id>.test.jsx
 ```
 
 La ficha es lo único que lee el planificador (unos cientos de tokens por módulo); el código entra al proyecto
-sin pasar por ningún modelo.
+sin pasar por ningún modelo. Cada módulo incluye su `SPEC.md` según las reglas descritas en [SPEC-FORMATO.md](SPEC-FORMATO.md).
 
 ## Módulos
 

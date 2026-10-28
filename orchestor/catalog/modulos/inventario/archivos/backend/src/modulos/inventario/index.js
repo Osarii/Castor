@@ -42,10 +42,36 @@ export default {
   sembrar(db) {
     if (db.prepare('SELECT COUNT(*) AS n FROM articulos').get().n > 0) return;
     const insertar = db.prepare('INSERT INTO articulos (nombre, sku, categoria, costo, stock, stock_minimo) VALUES (?, ?, ?, ?, ?, ?)');
-    insertar.run('Café Tarrazú 500 g', 'CAF-500', 'Abarrotes', 3200, 24, 10);
-    insertar.run('Salsa Lizano 700 ml', 'LIZ-700', 'Abarrotes', 1850, 4, 12);
-    insertar.run('Arroz Tío Pelón 2 kg', 'ARR-2K', 'Granos', 2100, 40, 15);
-    insertar.run('Queso Turrialba 400 g', 'QTU-400', 'Lácteos', 2600, 0, 5);
+    const a1 = insertar.run('Café Tarrazú 500 g', 'CAF-500', 'Abarrotes', 3200, 24, 10).lastInsertRowid;
+    const a2 = insertar.run('Salsa Lizano 700 ml', 'LIZ-700', 'Abarrotes', 1850, 4, 12).lastInsertRowid;
+    const a3 = insertar.run('Arroz Tío Pelón 2 kg', 'ARR-2K', 'Granos', 2100, 40, 15).lastInsertRowid;
+    const a4 = insertar.run('Queso Turrialba 400 g', 'QTU-400', 'Lácteos', 2600, 0, 5).lastInsertRowid;
+
+    const tieneUsuarios = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'usuarios'").get();
+    const admin = tieneUsuarios ? db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get() : null;
+    const usuarioId = admin?.id ?? null;
+
+    const haceDias = (d, h = 0) => new Date(Date.now() - (d * 86400000 + h * 3600000)).toISOString();
+    const insMov = db.prepare(`
+      INSERT INTO movimientos (articulo_id, tipo, cantidad, stock_resultante, nota, usuario_id, fecha)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    // Café Tarrazú: entrada inicial de 30 y salida de 6 -> stock 24
+    insMov.run(a1, 'entrada', 30, 30, 'Lote inicial proveedor', usuarioId, haceDias(5, 2));
+    insMov.run(a1, 'salida', 6, 24, 'Despacho a cafetería', usuarioId, haceDias(3, 4));
+
+    // Salsa Lizano: entrada inicial de 20 y salida de 16 -> stock 4 (bajo mínimo)
+    insMov.run(a2, 'entrada', 20, 20, 'Pedido mayorista', usuarioId, haceDias(6, 1));
+    insMov.run(a2, 'salida', 16, 4, 'Distribución semanal', usuarioId, haceDias(4, 3));
+
+    // Arroz Tío Pelón: entrada inicial de 50 y ajuste a 40 -> stock 40
+    insMov.run(a3, 'entrada', 50, 50, 'Ingreso tarima principal', usuarioId, haceDias(7, 3));
+    insMov.run(a3, 'ajuste', 40, 40, 'Ajuste por conteo físico', usuarioId, haceDias(2, 5));
+
+    // Queso Turrialba: entrada inicial de 10 y salida de 10 -> stock 0 (agotado)
+    insMov.run(a4, 'entrada', 10, 10, 'Entrega productores locales', usuarioId, haceDias(4, 2));
+    insMov.run(a4, 'salida', 10, 0, 'Venta total mostrador', usuarioId, haceDias(2, 1));
   },
   montar(app, db) {
     const conAuth = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sesiones'").get();

@@ -149,16 +149,43 @@ export default {
     // 1. Solicitud aprobada previa (vacaciones ya disfrutadas)
     const f1Inicio = haceDias(30);
     const f1Fin = haceDias(26);
-    insSol.run(col2, 'vacaciones', f1Inicio, f1Fin, calcularDiasHabiles(f1Inicio, f1Fin), 'Vacaciones familiares en Guanacaste', 'aprobada', 'Aprobado jefatura', uAdmin, haceDiasIso(40));
+    const sol1 = insSol.run(col2, 'vacaciones', f1Inicio, f1Fin, calcularDiasHabiles(f1Inicio, f1Fin), 'Vacaciones familiares en Guanacaste', 'aprobada', 'Aprobado jefatura', uAdmin, haceDiasIso(40)).lastInsertRowid;
 
     // 2. Solicitud pendiente con más de 2 días (para disparar alerta de jefatura)
     const f2Inicio = masDias(20);
     const f2Fin = masDias(24);
-    insSol.run(col2, 'vacaciones', f2Inicio, f2Fin, calcularDiasHabiles(f2Inicio, f2Fin), 'Semana de descanso programada', 'pendiente', null, null, haceDiasIso(3));
+    const sol2 = insSol.run(col2, 'vacaciones', f2Inicio, f2Fin, calcularDiasHabiles(f2Inicio, f2Fin), 'Semana de descanso programada', 'pendiente', null, null, haceDiasIso(3)).lastInsertRowid;
 
     // 3. Ausencia aprobada hoy (permiso con goce)
     const hoy = new Date().toISOString().slice(0, 10);
-    insSol.run(col1, 'permiso_con_goce', hoy, hoy, 1, 'Cita médica CCSS', 'aprobada', 'Permiso médico autorizado', uAdmin, haceDiasIso(5));
+    const sol3 = insSol.run(col1, 'permiso_con_goce', hoy, hoy, 1, 'Cita médica CCSS', 'aprobada', 'Permiso médico autorizado', uAdmin, haceDiasIso(5)).lastInsertRowid;
+
+    const adminUser = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get();
+    const agenteUser = db.prepare("SELECT id FROM usuarios WHERE rol = 'agente' ORDER BY id LIMIT 1").get();
+    if (!adminUser) return;
+    const adminId = adminUser.id;
+    const agenteId = agenteUser?.id ?? adminId;
+
+    const insHistorial = db.prepare(`
+      INSERT INTO historial (entidad, entidad_id, accion, detalle, usuario_id, fecha)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    // Solicitud 1 (aprobada previa, col2 / uAgente):
+    // Creación en fecha haceDiasIso(40), aprobación en haceDiasIso(35) (antes de f1Inicio que es hace 30 días)
+    const habiles1 = calcularDiasHabiles(f1Inicio, f1Fin);
+    insHistorial.run('solicitudes_ausencia', sol1, 'creacion', `Solicitud de vacaciones (${habiles1} días hábiles) del ${f1Inicio} al ${f1Fin}`, agenteId, haceDiasIso(40));
+    insHistorial.run('solicitudes_ausencia', sol1, 'estado', 'pendiente → aprobada', adminId, haceDiasIso(35));
+
+    // Solicitud 2 (pendiente, col2 / uAgente):
+    // Solo creación en fecha haceDiasIso(3)
+    const habiles2 = calcularDiasHabiles(f2Inicio, f2Fin);
+    insHistorial.run('solicitudes_ausencia', sol2, 'creacion', `Solicitud de vacaciones (${habiles2} días hábiles) del ${f2Inicio} al ${f2Fin}`, agenteId, haceDiasIso(3));
+
+    // Solicitud 3 (aprobada hoy, col1 / uAdmin):
+    // Creación en haceDiasIso(5), aprobación en haceDiasIso(4) (antes de hoy)
+    insHistorial.run('solicitudes_ausencia', sol3, 'creacion', `Solicitud de permiso con goce (1 días hábiles) del ${hoy} al ${hoy}`, adminId, haceDiasIso(5));
+    insHistorial.run('solicitudes_ausencia', sol3, 'estado', 'pendiente → aprobada', adminId, haceDiasIso(4));
   },
   montar(app, db) {
     const sesion = requiereSesion(db);

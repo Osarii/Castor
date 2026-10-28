@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "facturacion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Facturación y cuentas por cobrar",
   "descripcion": "Emisión de facturas con consecutivo FAC-XXXX, catálogo de servicios, líneas con IVA del 13 %, pagos parciales (efectivo, transferencia, SINPE Móvil), control de saldo, alertas de facturas vencidas y vista para imprimir.",
   "dependencias": ["auth"],

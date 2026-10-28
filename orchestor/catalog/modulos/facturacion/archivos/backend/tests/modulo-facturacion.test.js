@@ -113,3 +113,33 @@ test('facturacion: líneas, totales backend, pagos, saldo 0 a pagada, bloqueo de
   const del = await api('DELETE', `/api/facturas/${nuevaFac.id}`, undefined, admin);
   assert.equal(del.status, 409, 'facturas no se eliminan');
 });
+
+test('facturacion: actividad sembrada (historial de facturas, pagos y transiciones)', async (t) => {
+  const { db, api, entrar } = await abrirApp(t, ['facturacion']);
+  const admin = await entrar('admin@correo.cr', 'clave-admin-1');
+
+  // Historial de FAC-0003 (id 3)
+  const hist3 = (await api('GET', '/api/facturas/3/historial', undefined, admin)).data;
+  assert.equal(hist3.length, 4, 'FAC-0003 debe tener 4 registros en historial');
+  assert.deepEqual(hist3.map((h) => h.accion), ['pago', 'estado', 'estado', 'creacion'], 'del más reciente al más viejo');
+  assert.match(hist3[0].detalle, /Pago de ₡56500.*Factura cancelada en su totalidad/);
+  assert.equal(hist3[1].detalle, 'emitida → pagada');
+  assert.equal(hist3[2].detalle, 'borrador → emitida');
+  assert.equal(hist3[3].detalle, 'Factura FAC-0003 creada en borrador por ₡56500');
+
+  // Historial de FAC-0004 (borrador) solo tiene creacion
+  const hist4 = (await api('GET', '/api/facturas/4/historial', undefined, admin)).data;
+  assert.equal(hist4.length, 1);
+  assert.equal(hist4[0].accion, 'creacion');
+
+  // Fechas coherentes y no en el futuro
+  const ahora = new Date().toISOString();
+  const todos = db.prepare("SELECT h.*, f.fecha_emision FROM historial h JOIN facturas f ON f.id = h.entidad_id WHERE h.entidad = 'facturas'").all();
+  assert.ok(todos.length >= 8, 'al menos 8 registros de historial sembrados');
+  for (const h of todos) {
+    assert.ok(h.fecha <= ahora, `historial ${h.id} fecha (${h.fecha}) no puede ser posterior a ahora`);
+    if (h.accion === 'estado') {
+      assert.ok(['borrador → emitida', 'emitida → pagada'].includes(h.detalle), 'transición permitida por flujoFacturas');
+    }
+  }
+});

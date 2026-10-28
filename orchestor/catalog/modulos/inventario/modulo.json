@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "inventario",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Inventario con movimientos",
   "descripcion": "Artículos con SKU y stock mínimo; el stock solo cambia con entradas, salidas o ajustes registrados (nunca negativo); historial por artículo, alertas de stock mínimo, valor del inventario y reporte de salidas por periodo. Usa sesión si auth está instalado.",
   "dependencias": [],

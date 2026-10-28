@@ -191,6 +191,34 @@ export default {
     // Factura 4: FAC-0004 borrador
     const fac4 = insFac.run('FAC-0004', cli1, formato(hoy), masDias(30), 'borrador', 60000, 0, 60000, 60000, 'Taller de inducción').lastInsertRowid;
     insLin.run(fac4, s4, 'Capacitación de personal (exento)', 1, 60000, 0, 60000, 0, 60000);
+
+    const adminUser = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get();
+    if (!adminUser) return;
+    const uAdmin = adminUser.id;
+
+    const iso = (dias, hora = '10:00:00Z') => new Date(Date.now() - dias * 86400000).toISOString().slice(0, 10) + 'T' + hora;
+    const insHistorial = db.prepare(`
+      INSERT INTO historial (entidad, entidad_id, accion, detalle, usuario_id, fecha)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    // FAC-0001 (emitida, vencida): creación en fecha haceDias(35) y estado borrador → emitida
+    insHistorial.run('facturas', fac1, 'creacion', 'Factura FAC-0001 creada en borrador por ₡96050', uAdmin, iso(35, '08:00:00Z'));
+    insHistorial.run('facturas', fac1, 'estado', 'borrador → emitida', uAdmin, iso(35, '10:00:00Z'));
+
+    // FAC-0002 (emitida, con abono parcial): creación, estado borrador → emitida y pago parcial
+    insHistorial.run('facturas', fac2, 'creacion', 'Factura FAC-0002 creada en borrador por ₡169500', uAdmin, iso(10, '08:00:00Z'));
+    insHistorial.run('facturas', fac2, 'estado', 'borrador → emitida', uAdmin, iso(10, '10:00:00Z'));
+    insHistorial.run('facturas', fac2, 'pago', 'Pago de ₡100000 registrado por sinpe_movil (ref: SINPE-987654)', uAdmin, iso(2, '15:30:00Z'));
+
+    // FAC-0003 (pagada): creación, borrador → emitida, emitida → pagada y pago total
+    insHistorial.run('facturas', fac3, 'creacion', 'Factura FAC-0003 creada en borrador por ₡56500', uAdmin, iso(20, '08:00:00Z'));
+    insHistorial.run('facturas', fac3, 'estado', 'borrador → emitida', uAdmin, iso(20, '10:00:00Z'));
+    insHistorial.run('facturas', fac3, 'estado', 'emitida → pagada', uAdmin, iso(1, '14:00:00Z'));
+    insHistorial.run('facturas', fac3, 'pago', 'Pago de ₡56500 registrado por transferencia (ref: BCCR-TR-1234) · Factura cancelada en su totalidad', uAdmin, iso(1, '14:00:01Z'));
+
+    // FAC-0004 (borrador): solo creación
+    insHistorial.run('facturas', fac4, 'creacion', 'Factura FAC-0004 creada en borrador por ₡60000', uAdmin, new Date().toISOString());
   },
   montar(app, db) {
     const sesion = requiereSesion(db);

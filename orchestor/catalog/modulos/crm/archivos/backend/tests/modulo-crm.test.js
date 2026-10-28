@@ -142,3 +142,39 @@ test('crm: empresas, contactos, flujo de oportunidades, reasignación, tareas, a
   const delOp = await api('DELETE', `/api/oportunidades/${nuevaOp.id}`, undefined, admin);
   assert.equal(delOp.status, 409, 'oportunidades no se eliminan');
 });
+
+test('crm: actividad sembrada (historial de oportunidades, ganada termina en ganada y alerta sin_actividad)', async (t) => {
+  const { db, api, entrar } = await abrirApp(t, ['crm']);
+  const admin = await entrar('admin@correo.cr', 'clave-admin-1');
+
+  // Op 3 (ganada)
+  const hist3 = (await api('GET', '/api/oportunidades/3/historial', undefined, admin)).data;
+  assert.ok(hist3.length >= 4, 'op 3 tiene al menos 4 eventos de historial');
+  // El más reciente en fecha DESC es negociacion → ganada
+  assert.equal(hist3[0].detalle, 'negociacion → ganada');
+  assert.deepEqual(hist3.map((h) => h.detalle), [
+    'negociacion → ganada',
+    'propuesta → negociacion',
+    'calificada → propuesta',
+    'prospecto → calificada',
+  ]);
+
+  // Alerta sin_actividad sigue trayendo la oportunidad 5 y ninguna otra
+  const alertas = (await api('GET', '/api/crm-alertas', undefined, admin)).data;
+  const sinActividad = alertas.filter((a) => a.tipo === 'sin_actividad');
+  assert.equal(sinActividad.length, 1, 'exactamente una oportunidad en alerta sin_actividad');
+  assert.match(sinActividad[0].titulo, /Consultoría de procesos y trazabilidad/);
+  assert.equal(sinActividad[0].to, '/crm?id=5');
+
+  // Fechas coherentes y transiciones permitidas
+  const ahora = new Date().toISOString();
+  const todos = db.prepare("SELECT h.*, o.creado FROM historial h JOIN oportunidades o ON o.id = h.entidad_id WHERE h.entidad = 'oportunidades'").all();
+  assert.ok(todos.length >= 8, 'al menos 8 registros de historial sembrados en crm');
+  for (const h of todos) {
+    assert.ok(h.fecha >= h.creado, `historial ${h.id} fecha (${h.fecha}) debe ser >= creado (${h.creado})`);
+    assert.ok(h.fecha <= ahora, `historial ${h.id} fecha (${h.fecha}) no puede ser posterior a ahora`);
+    if (h.accion === 'estado') {
+      assert.match(h.detalle, /^(prospecto → calificada|calificada → propuesta|propuesta → negociacion|negociacion → ganada|calificada → perdida)$/);
+    }
+  }
+});
