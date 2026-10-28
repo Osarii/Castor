@@ -1,21 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { abrirApp } from './modulos-apoyo.js';
 import { calcularDiasHabiles } from '../src/modulos/vacaciones/index.js';
 
 test('vacaciones: días hábiles, traslapes, saldo insuficiente, visibilidad por rol, flujo con notas y alertas', async (t) => {
-  let ultimoContentType = null;
-  const origEmit = http.ClientRequest.prototype.emit;
-  http.ClientRequest.prototype.emit = function (event, ...args) {
-    if (event === 'response') {
-      const res = args[0];
-      ultimoContentType = res?.headers?.['content-type'];
-    }
-    return origEmit.apply(this, [event, ...args]);
-  };
-  t.after(() => { http.ClientRequest.prototype.emit = origEmit; });
-
   const { api, entrar, db } = await abrirApp(t, ['vacaciones']);
   const admin = await entrar('admin@correo.cr', 'clave-admin-1');
   const agente = await entrar('agente@correo.cr', 'clave-agente-1');
@@ -165,14 +153,14 @@ test('vacaciones: días hábiles, traslapes, saldo insuficiente, visibilidad por
   // Con admin: 200, content-type CSV y contiene todas las solicitudes (incluye a Directora de Operaciones)
   const resCsvAdmin = await api('GET', '/api/solicitudes/exportar.csv', undefined, admin);
   assert.equal(resCsvAdmin.status, 200, 'admin exporta CSV con éxito (200)');
-  assert.match(ultimoContentType, /text\/csv/, 'content-type es text/csv');
+  assert.match(resCsvAdmin.headers['content-type'], /text\/csv/, 'content-type es text/csv');
   assert.ok(resCsvAdmin.data.includes('Daniela Mora'), 'admin ve solicitudes de otros en CSV');
   assert.ok(resCsvAdmin.data.includes('Esteban Rojas'), 'admin ve solicitudes del agente en CSV');
 
   // Con agente: 200, content-type CSV y solo sus filas (no aparece otra persona)
   const resCsvAgente = await api('GET', '/api/solicitudes/exportar.csv', undefined, agente);
   assert.equal(resCsvAgente.status, 200, 'agente exporta CSV con éxito (200)');
-  assert.match(ultimoContentType, /text\/csv/, 'content-type es text/csv para agente');
+  assert.match(resCsvAgente.headers['content-type'], /text\/csv/, 'content-type es text/csv para agente');
   assert.ok(!resCsvAgente.data.includes('Daniela Mora'), 'agente no ve solicitudes de otros en CSV');
   assert.ok(resCsvAgente.data.includes('Esteban Rojas'), 'agente ve sus propias solicitudes en CSV');
 
