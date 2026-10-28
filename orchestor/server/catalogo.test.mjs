@@ -29,11 +29,11 @@ test('runtime catalog is read from pinned Git blobs, hashes deterministically, a
   const head = git.run(['rev-parse', 'HEAD']).trim();
   const first = readRuntimeCatalog(git, head, ['backend/', 'frontend/']);
   const second = readRuntimeCatalog(git, head, ['backend/', 'frontend/']);
-  assert.deepEqual(first.modules.map(module => module.id), ['auth', 'citas', 'inventario', 'tickets']);
+  assert.deepEqual(first.modules.map(module => module.id), ['auth', 'citas', 'crm', 'facturacion', 'inventario', 'tickets', 'vacaciones']);
   assert.equal(first.catalog_sha256, second.catalog_sha256);
   assert.deepEqual(resolveModuleSelection(first, ['tickets']), ['auth', 'tickets']);
-  assert.equal(modulePromptLines(first).length, 4);
-  assert.equal(modulePromptLines(first).reduce((sum, line) => sum + line.length, 0), 2259);
+  assert.equal(modulePromptLines(first).length, 7);
+  assert.equal(modulePromptLines(first).reduce((sum, line) => sum + line.length, 0), 4450);
   assert.ok(modulePromptLines(first).every(line => /deps=.*; tablas=.*; API=.*; páginas=.*; ajustes=/.test(line)));
   assert.ok(first.modules.every(module => module.files.every(file => file.sha256 && file.content.length > 0)));
   const policy = validatePlannerPolicy({ implementers: ['codex'], test_contract: 'npm test (node --test)', max_total_invocations: 20,
@@ -43,7 +43,7 @@ test('runtime catalog is read from pinned Git blobs, hashes deterministically, a
     objectives: [{ id: 'mesa-test', statement: 'La mesa de ayuda queda lista.', verification: { kind: 'file_in_candidate', path: 'backend/src/mesa.js' } }],
     limits: { max_repairs: 1 }, context: { from_phases: [], include: ['changed_files'], max_bytes: 4096 } }] };
   const schema = phasedPlannerSchema(policy, { catalog: first });
-  assert.deepEqual(schema.properties.modulos.items.enum, ['auth', 'citas', 'inventario', 'tickets']);
+  assert.deepEqual(schema.properties.modulos.items.enum, ['auth', 'citas', 'crm', 'facturacion', 'inventario', 'tickets', 'vacaciones']);
   assert.equal(parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan.modulos.join(','), 'auth,tickets');
   assert.notEqual(parsePhasedPlanProposal(JSON.stringify({ ...proposal, modulos: [] }), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan_sha256,
     parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implementar una mesa de ayuda para solicitudes', policy, catalog: first }).plan_sha256);
@@ -51,7 +51,7 @@ test('runtime catalog is read from pinned Git blobs, hashes deterministically, a
     assert.equal(error.message, 'PHASED_PROPOSAL_INVALID'); assert.equal(error.detail.reason, 'UNKNOWN_MODULE'); return true;
   });
   const prompt = phasedPlannerPrompt({ objective: 'Implementar una mesa de ayuda para solicitudes', files: [], policy, catalog: first });
-  assert.equal((prompt.match(/^- (?:auth|citas|inventario|tickets):/gm) ?? []).length, 4);
+  assert.equal((prompt.match(/^- (?:auth|citas|crm|facturacion|inventario|tickets|vacaciones):/gm) ?? []).length, 7);
 });
 
 test('runtime catalog rejects mismatched IDs, missing dependencies, cycles, and unknown fields', () => {
