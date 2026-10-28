@@ -54,7 +54,7 @@ function isPathAllowed(filePath, allowedPrefixes) {
 /**
  * Validates and freezes an operator planner policy.
  * Exact keys required:
- *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network?, error_memory?, quality_bar? }
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network?, phase_supervisor?, audit_context?, error_memory?, quality_bar? }
  */
 export function validatePlannerPolicy(policy) {
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
@@ -74,6 +74,8 @@ export function validatePlannerPolicy(policy) {
       'allowed_prefixes',
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
       ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
+      ...(Object.hasOwn(policy, 'phase_supervisor') ? ['phase_supervisor'] : []),
+      ...(Object.hasOwn(policy, 'audit_context') ? ['audit_context'] : []),
       ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
       ...(Object.hasOwn(policy, 'error_memory') ? ['error_memory'] : []),
       ...(Object.hasOwn(policy, 'quality_bar') ? ['quality_bar'] : []),
@@ -199,12 +201,24 @@ export function validatePlannerPolicy(policy) {
 
   const packageRoots = policy.package_roots;
   const frontendChecks = policy.frontend_checks;
+  let auditContext;
+  if (policy.audit_context !== undefined) {
+    requireExactKeys('PLANNER_POLICY_INVALID', policy.audit_context, ['max_file_bytes', 'max_total_bytes'], 'audit_context');
+    if (!Number.isInteger(policy.audit_context.max_file_bytes) || policy.audit_context.max_file_bytes < 1 || policy.audit_context.max_file_bytes > 1024 * 1024 ||
+        !Number.isInteger(policy.audit_context.max_total_bytes) || policy.audit_context.max_total_bytes < 1 || policy.audit_context.max_total_bytes > 4 * 1024 * 1024) {
+      fail('PLANNER_POLICY_INVALID', { reason: 'AUDIT_CONTEXT', path: 'audit_context', max_file_bytes: policy.audit_context.max_file_bytes ?? null, max_total_bytes: policy.audit_context.max_total_bytes ?? null });
+    }
+    auditContext = Object.freeze({ ...policy.audit_context });
+  }
   if (policy.error_memory !== undefined) {
     requireExactKeys('PLANNER_POLICY_INVALID', policy.error_memory, ['allow_imported'], 'error_memory');
     if (typeof policy.error_memory.allow_imported !== 'boolean') fail('PLANNER_POLICY_INVALID', { reason: 'ERROR_MEMORY', path: 'error_memory.allow_imported' });
   }
   if (policy.test_network !== undefined && !['none', 'unix'].includes(policy.test_network)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'TEST_NETWORK', path: 'test_network', value: policy.test_network });
+  }
+  if (policy.phase_supervisor !== undefined && !['model', 'derived'].includes(policy.phase_supervisor)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'PHASE_SUPERVISOR', path: 'phase_supervisor', value: policy.phase_supervisor });
   }
   if (packageRoots !== undefined && (!Array.isArray(packageRoots) || packageRoots.length > 12)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'PACKAGE_ROOTS', path: 'package_roots' });
@@ -240,6 +254,8 @@ export function validatePlannerPolicy(policy) {
     allowed_prefixes: Object.freeze([...policy.allowed_prefixes]),
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
     test_network: policy.test_network ?? 'none',
+    phase_supervisor: policy.phase_supervisor ?? 'model',
+    audit_context: auditContext ?? Object.freeze({ max_file_bytes: 24 * 1024, max_total_bytes: 96 * 1024 }),
     ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
     ...(policy.error_memory === undefined ? {} : { error_memory: Object.freeze({ allow_imported: policy.error_memory.allow_imported }) }),
     ...(policy.quality_bar === undefined ? {} : { quality_bar: 'required' }),
@@ -289,7 +305,9 @@ export function phasedPlannerSchema(policy, { quality = null, catalog = null } =
           type: 'array',
           minItems: 1,
           maxItems: policy.implementers.length,
-          items: closedObject({
+          items: {
+            type: 'object',
+            properties: {
             id,
             agent: { type: 'string', enum: implementersEnum },
             write_scope: {
@@ -299,8 +317,11 @@ export function phasedPlannerSchema(policy, { quality = null, catalog = null } =
               uniqueItems: true,
               items: writePath,
             },
-            ...(quality ? { instructions: { ...text(600), minLength: 12 } } : {}),
-          }),
+            ...(quality || policy.phase_supervisor === 'derived' ? { instructions: { ...text(600), minLength: 12 } } : {}),
+            },
+            required: ['id', 'agent', 'write_scope', ...(quality ? ['instructions'] : [])],
+            additionalProperties: false,
+          },
         },
         objectives: {
           type: 'array',
@@ -398,6 +419,7 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null, 
     '11. Choose max_repairs within the policy. The engine computes max_provider_invocations deterministically from assignments and repairs, and enforces the global budget. Agents cannot repeat within a phase.',
     '12. Prefer layers: data → API → interface → integration. State the interface contract between phases: the exported file, function or data shape that the next phase will consume.',
     ...(quality ? ['For each assignment add "instructions" (12–600 characters) describing the missing work required by its applicable quality rules. Include rule IDs, cover needed capabilities across phases, and keep all files within write_scope. The user objective remains unchanged.'] : []),
+    ...(policy.phase_supervisor === 'derived' ? ['For phase_supervisor=derived, provide 12–600 character instructions for each assignment; ORCHESTOR may use them directly without a planning call. If any assignment lacks instructions, ORCHESTOR falls back to the model for that phase.'] : []),
     ...(policy.package_roots?.length ? [`13. Operator-committed npm lockfiles are installed by the engine in ${policy.package_roots.map(root => root || './').join(', ')}. Agents must not run npm install or edit package.json/package-lock.json. Request new dependencies for operator approval.`] : []),
     'If the objective requires reusing or extending an existing file and that file lacks the needed behavior, put it in an implementer write_scope. For example, extending src/services/api.js requires that file in scope even when the objective omits the frontend/ prefix.',
     'Frontend convention: pure logic uses node:test in *-lib.test.js; React components use Vitest in *.test.jsx. Keep the runners from collecting one another\'s files.',
@@ -513,10 +535,11 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
             allowed: policy.implementers,
           });
         }
-        if (quality && (typeof assignment?.instructions !== 'string' || assignment.instructions.length < 12 || assignment.instructions.length > 600)) {
+        if ((quality && typeof assignment?.instructions !== 'string') || (assignment?.instructions !== undefined &&
+            (typeof assignment.instructions !== 'string' || assignment.instructions.length < 12 || assignment.instructions.length > 600))) {
           fail('PHASED_PROPOSAL_INVALID', { reason: 'QUALITY_INSTRUCTIONS', path: `phases[${i}].assignments[${j}].instructions` });
         }
-        if (!quality && Object.hasOwn(assignment ?? {}, 'instructions')) {
+        if (!quality && policy.phase_supervisor !== 'derived' && Object.hasOwn(assignment ?? {}, 'instructions')) {
           fail('PHASED_PROPOSAL_INVALID', { reason: 'UNEXPECTED_KEYS', path: `phases[${i}].assignments[${j}]`, keys: ['instructions'] });
         }
         // Write scope check
@@ -565,13 +588,15 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
   const proposedBudgets = phases.map(phase => phase?.limits?.max_provider_invocations ?? null);
   for (const phase of phases) {
     if (!phase?.limits || !Array.isArray(phase.assignments) || phase.assignments.length < 1 || phase.assignments.length > policy.implementers.length || !Number.isInteger(phase.limits.max_repairs)) continue;
-    phase.limits.max_provider_invocations = invocationBudget(phase.assignments.length, phase.limits.max_repairs);
+    const derived = policy.phase_supervisor === 'derived' && phase.assignments.every(assignment => typeof assignment.instructions === 'string');
+    phase.limits.max_provider_invocations = invocationBudget(phase.assignments.length, phase.limits.max_repairs) - Number(derived);
   }
   while (phases.reduce((sum, phase) => sum + (phase?.limits?.max_provider_invocations ?? 0), 0) > policy.max_total_invocations) {
     const last = phases.at(-1);
     if (!last?.limits || last.limits.max_repairs <= 0) fail('PLAN_BUDGET_EXHAUSTED', { reason: 'PLAN_BUDGET_EXHAUSTED', limit: policy.max_total_invocations });
     last.limits.max_repairs--;
-    last.limits.max_provider_invocations = invocationBudget(last.assignments.length, last.limits.max_repairs);
+    const derived = policy.phase_supervisor === 'derived' && last.assignments.every(assignment => typeof assignment.instructions === 'string');
+    last.limits.max_provider_invocations = invocationBudget(last.assignments.length, last.limits.max_repairs) - Number(derived);
   }
   const candidatePlan = {
     schema: 'orchestor.phased-plan/v1',
@@ -587,7 +612,7 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
 
   let plan;
   try {
-    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes, packageRoots: policy.package_roots ?? [] });
+    plan = validatePhasedPlan(candidatePlan, { implementers: policy.implementers, allowedPrefixes: policy.allowed_prefixes, packageRoots: policy.package_roots ?? [], phaseSupervisor: policy.phase_supervisor });
   } catch (err) {
     fail('PHASED_PROPOSAL_INVALID', {
       reason: 'PLAN_INVALID',

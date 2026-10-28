@@ -93,10 +93,10 @@ test('phased receipts and final provider states aggregate reported Claude and Co
   assert.equal(finalStates.filter(event => event.usage === null).length, 2);
   assert.deepEqual(run.result.token_usage, {
     by_provider: {
-      claude: { input_tokens: 8, output_tokens: 4, cache_read_tokens: 6, total_tokens: 12 },
-      codex: { input_tokens: 12, output_tokens: 8, cache_read_tokens: 12, total_tokens: 20 },
+      claude: { input_tokens: 8, output_tokens: 4, cache_read_tokens: 6, cache_creation_tokens: 0, total_tokens: 12 },
+      codex: { input_tokens: 12, output_tokens: 8, cache_read_tokens: 12, cache_creation_tokens: 0, total_tokens: 20 },
     },
-    total: { input_tokens: 20, output_tokens: 12, cache_read_tokens: 18, total_tokens: 32 },
+    total: { input_tokens: 20, output_tokens: 12, cache_read_tokens: 18, cache_creation_tokens: 0, total_tokens: 32 },
     unreported_invocations: 2,
   });
   assert.deepEqual(run.events.at(-1).result.token_usage, run.result.token_usage);

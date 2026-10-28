@@ -232,9 +232,9 @@ export function supervisorSchema(s0, { dependencyRoots = [] } = {}) {
 export function auditSchema(qualityRules = []) {
   return closedObject({
     verdict: { type: 'string', enum: [...AUDIT_VERDICTS] },
-    findings: { type: 'array', items: closedObject({ file: { type: 'string' }, problem: { type: 'string' }, fix: { type: 'string' }, severity: { type: 'string', enum: ['blocking', 'advisory'] } }) },
+    findings: { type: 'array', maxItems: 50, items: closedObject({ file: { type: 'string', maxLength: 200 }, problem: { type: 'string' }, fix: { type: 'string' }, severity: { type: 'string', enum: ['blocking', 'advisory'] } }) },
     ...(qualityRules.length ? { quality: { type: 'array', minItems: qualityRules.length, maxItems: qualityRules.length,
-      items: closedObject({ id: { type: 'string', enum: qualityRules.map(rule => rule.id) }, ok: { type: 'boolean' }, file: { type: 'string' }, note: { type: 'string' } }) } } : {}),
+      items: closedObject({ id: { type: 'string', enum: qualityRules.map(rule => rule.id) }, ok: { type: 'boolean' }, file: { type: 'string', minLength: 1, maxLength: 200 }, note: { type: 'string', minLength: 1, maxLength: 300 } }) } } : {}),
   });
 }
 
@@ -411,31 +411,49 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
 }
 
 export function parseAuditVerdict(text, { qualityRules = [] } = {}) {
-  const value = extractJsonObject(text);
-  requireExactKeys('AUDIT_JSON_INVALID', value, ['verdict', 'findings', ...(qualityRules.length ? ['quality'] : [])], '');
-  if (!AUDIT_VERDICTS.includes(value.verdict)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: 'verdict', value: value.verdict, allowed: AUDIT_VERDICTS });
-  if (!Array.isArray(value.findings)) fail('AUDIT_JSON_INVALID', { reason: 'NOT_AN_ARRAY', path: 'findings' });
-  if (value.findings.length > 50) fail('AUDIT_JSON_INVALID', { reason: 'TOO_LONG', path: 'findings', limit: 50, length: value.findings.length });
+  const invalid = (path, cause, detail = {}) => fail('AUDIT_JSON_INVALID', { ...detail, path, cause });
+  let value;
+  try { value = extractJsonObject(text); }
+  catch (error) { invalid(error.detail?.path ?? '$', 'TYPE', { reason: error.detail?.reason ?? error.message, ...(error.detail ?? {}) }); }
+  try { requireExactKeys('AUDIT_JSON_INVALID', value, ['verdict', 'findings', ...(qualityRules.length ? ['quality'] : [])], ''); }
+  catch (error) { invalid(error.detail?.path ?? '$', 'KEYS', { reason: error.detail?.reason, keys: error.detail?.keys, missing: error.detail?.missing }); }
+  if (!AUDIT_VERDICTS.includes(value.verdict)) invalid('verdict', 'TYPE', { reason: 'INVALID_VALUE', value: value.verdict, allowed: AUDIT_VERDICTS });
+  if (!Array.isArray(value.findings)) invalid('findings', 'TYPE', { reason: 'NOT_AN_ARRAY' });
+  if (value.findings.length > 50) invalid('findings', 'COUNT', { reason: 'TOO_LONG', limit: 50, length: value.findings.length });
   const findings = value.findings.map((entry, index) => {
-    requireExactKeys('AUDIT_JSON_INVALID', entry, ['file', 'problem', 'fix', 'severity'], `findings[${index}]`);
-    for (const key of ['file', 'problem', 'fix']) if (typeof entry[key] !== 'string') fail('AUDIT_JSON_INVALID', { reason: 'WRONG_TYPE', path: `findings[${index}].${key}`, expected: 'string' });
-    if (!['blocking', 'advisory'].includes(entry.severity)) fail('AUDIT_JSON_INVALID', { reason: 'INVALID_VALUE', path: `findings[${index}].severity`, value: entry.severity, allowed: ['blocking', 'advisory'] });
-    return { file: entry.file.slice(0, 200), problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000), severity: entry.severity };
+    const path = `findings[${index}]`;
+    try { requireExactKeys('AUDIT_JSON_INVALID', entry, ['file', 'problem', 'fix', 'severity'], path); }
+    catch (error) { invalid(error.detail?.path ?? path, 'KEYS', { reason: error.detail?.reason, keys: error.detail?.keys, missing: error.detail?.missing }); }
+    for (const key of ['file', 'problem', 'fix']) if (typeof entry[key] !== 'string') invalid(`${path}.${key}`, 'TYPE', { reason: 'WRONG_TYPE', expected: 'string' });
+    if (entry.file.length > 200) invalid(`${path}.file`, 'FILE_LENGTH', { reason: 'TOO_LONG', length: entry.file.length, max: 200 });
+    if (!['blocking', 'advisory'].includes(entry.severity)) invalid(`${path}.severity`, 'TYPE', { reason: 'INVALID_VALUE', value: entry.severity, allowed: ['blocking', 'advisory'] });
+    return { file: entry.file, problem: entry.problem.slice(0, 2000), fix: entry.fix.slice(0, 2000), severity: entry.severity };
   });
   let quality;
   if (qualityRules.length) {
-    if (!Array.isArray(value.quality) || value.quality.length !== qualityRules.length) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: 'quality' });
+    if (!Array.isArray(value.quality)) invalid('quality', 'TYPE', { reason: 'NOT_AN_ARRAY' });
+    if (value.quality.length !== qualityRules.length) invalid('quality', 'COUNT', { reason: 'QUALITY_COVERAGE', length: value.quality.length, expected: qualityRules.length });
     const expected = new Set(qualityRules.map(rule => rule.id));
     const seen = new Set();
     quality = value.quality.map((entry, index) => {
-      requireExactKeys('AUDIT_JSON_INVALID', entry, ['id', 'ok', 'file', 'note'], `quality[${index}]`);
-      if (!expected.has(entry.id) || seen.has(entry.id) || typeof entry.ok !== 'boolean' ||
-        typeof entry.file !== 'string' || !entry.file || entry.file.length > 200 ||
-        typeof entry.note !== 'string' || !entry.note.trim() || entry.note.length > 300) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: `quality[${index}]` });
+      const path = `quality[${index}]`;
+      try { requireExactKeys('AUDIT_JSON_INVALID', entry, ['id', 'ok', 'file', 'note'], path); }
+      catch (error) { invalid(error.detail?.path ?? path, 'KEYS', { reason: error.detail?.reason, keys: error.detail?.keys, missing: error.detail?.missing }); }
+      if (typeof entry.id !== 'string') invalid(`${path}.id`, 'TYPE', { reason: 'WRONG_TYPE', expected: 'string' });
+      if (!expected.has(entry.id)) invalid(`${path}.id`, 'UNKNOWN_ID', { reason: 'UNKNOWN_ID', id: entry.id });
+      if (seen.has(entry.id)) invalid(`${path}.id`, 'DUPLICATE_ID', { reason: 'DUPLICATE_ID', id: entry.id });
+      if (typeof entry.ok !== 'boolean') invalid(`${path}.ok`, 'TYPE', { reason: 'WRONG_TYPE', expected: 'boolean', id: entry.id });
+      if (typeof entry.file !== 'string') invalid(`${path}.file`, 'TYPE', { reason: 'WRONG_TYPE', expected: 'string', id: entry.id });
+      if (!entry.file.length || entry.file.length > 200) invalid(`${path}.file`, 'FILE_LENGTH', { reason: entry.file.length ? 'TOO_LONG' : 'EMPTY', id: entry.id, length: entry.file.length, max: 200 });
+      if (typeof entry.note !== 'string') invalid(`${path}.note`, 'TYPE', { reason: 'WRONG_TYPE', expected: 'string', id: entry.id });
+      if (!entry.note.trim() || entry.note.length > 300) invalid(`${path}.note`, 'NOTE_LENGTH', { reason: entry.note.trim() ? 'TOO_LONG' : 'EMPTY', id: entry.id, length: entry.note.length, max: 300 });
       seen.add(entry.id);
       return { id: entry.id, ok: entry.ok, file: entry.file, note: entry.note };
     });
-    if (seen.size !== expected.size) fail('AUDIT_JSON_INVALID', { reason: 'QUALITY_COVERAGE', path: 'quality' });
+    if (seen.size !== expected.size) {
+      const id = qualityRules.find(rule => !seen.has(rule.id))?.id;
+      invalid('quality', 'MISSING_ID', { reason: 'QUALITY_COVERAGE', ...(id ? { id } : {}) });
+    }
   }
   const blocking = findings.filter(finding => finding.severity === 'blocking');
   const qualityBlocking = quality?.some(answer => !answer.ok && qualityRules.find(rule => rule.id === answer.id)?.severity === 'blocking') ?? false;

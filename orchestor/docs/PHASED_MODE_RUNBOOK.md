@@ -67,7 +67,7 @@ El servidor API y los ejecutores de misiones se configuran mediante las siguient
 
 ### Ejemplo de política del planificador (`planner-policy.json`)
 
-El archivo de política es la autoridad contractual del operador sobre el planificador. Las claves opcionales `package_roots`, `test_network`, `frontend_checks` y `quality_bar` se validan junto con los campos requeridos.
+El archivo de política es la autoridad contractual del operador sobre el planificador. Las claves opcionales `package_roots`, `test_network`, `frontend_checks`, `quality_bar`, `phase_supervisor` y `audit_context` se validan junto con los campos requeridos.
 
 Los contratos de prueba válidos son exclusivamente `"npm test (node --test)"` y `"node --test --experimental-test-isolation=none"`. El valor de `max_repairs` puede ser como máximo 2 (en este ejemplo se utiliza 1):
 
@@ -79,7 +79,9 @@ Los contratos de prueba válidos son exclusivamente `"npm test (node --test)"` y
   "timeout_per_invocation_ms": 600000,
   "max_phases": 4,
   "max_repairs": 1,
-  "allowed_prefixes": ["src/", "server/", "tests/"]
+  "allowed_prefixes": ["src/", "server/", "tests/"],
+  "phase_supervisor": "model",
+  "audit_context": { "max_file_bytes": 24576, "max_total_bytes": 98304 }
 }
 ```
 
@@ -207,6 +209,14 @@ Las bases de datos de prueba deben usar memoria o el `TMPDIR` privado del motor.
 
 En misiones y fases, cada hallazgo del auditor lleva `severity`: `blocking` para fallos funcionales, pruebas ineficaces, comportamiento no pedido, seguridad o incumplimiento del contrato; `advisory` para estilo o preferencias sin cambio de comportamiento. Un `PASS` puede conservar recomendaciones `advisory`. Un `REPAIR` con solo recomendaciones se normaliza a `PASS` con `engine_reason: ADVISORY_ONLY_REPAIR`; las recomendaciones quedan en la evidencia. Solo los hallazgos `blocking` se envían al implementador. La auditoría `PASS` con un hallazgo `blocking` se rechaza como `AUDIT_PASS_WITH_FINDINGS`. La compuerta de pruebas y el control de scope siguen siendo obligatorios. El modo single conserva su esquema PASS/FAIL independiente.
 
+Para respuestas de auditoría por fases con calidad, `auditSchema` limita cada nota a 300 caracteres y cada ruta a 200; el parser informa `path`, `cause`, `id` y longitud cuando aplica. Una respuesta con forma inválida recibe como máximo un reintento dentro del presupuesto, con diagnóstico explícito en el prompt. `CLAUDE_RESULT_*` describe un error de la CLI y no se reintenta. `audit_retry_skipped` registra cuando el presupuesto no permite otro intento.
+
+La auditoría Claude de cada candidato phased usa contexto en línea sin herramientas cuando cabe: diff existente, contenido completo de archivos nuevos o modificados (ordenados por ruta), y rutas del resto del repositorio. Cada prompt de auditoría —incluidos los reintentos— recibe un nonce aleatorio propio; no se reutiliza el nonce de memoria de errores, que puede estar visible en un prompt de reparación. Los bloques se declaran datos no confiables y van antes del `Output contract`. Si el contenido de un archivo contiene el delimitador del prompt o `CASTOR_ERROR_MEMORY_`, el archivo se omite para impedir que cierre o falsifique bloques; los binarios, archivos grandes y omitidos por delimitadores se representan con tamaño, SHA-256 y motivo (`binary`, `size` o `delimiter`). En modo `inline`, `audit_completed.context_omitted` lista esas omisiones. Los valores por defecto son 24 KiB por archivo y 96 KiB totales. Si el bloque supera el máximo total, el auditor vuelve a `Read`, `Glob` y `Grep` y se emite `audit_context_fallback`; `audit_completed` registra `context_mode` y `context_bytes`.
+
+El parser de auditoría rechaza rutas `findings[].file` de más de 200 caracteres (`FILE_LENGTH`) en vez de truncarlas; el esquema ya impide esas respuestas y ahora el rechazo se conserva con su diagnóstico.
+
+`phase_supervisor` es `model` por defecto. Con `derived`, el motor construye el plan de supervisión de cada fase desde las `instructions` del planificado, lo valida con `parseSupervisorPlan` y evita una invocación al proveedor. Si falta una instrucción, usa el supervisor modelo para esa fase y emite `phase_supervisor_fallback`. El presupuesto de una fase derivada reserva una invocación menos; el motor sigue aplicando el límite global.
+
 El operador puede fijar estas variables al arrancar la API; valores inválidos impiden el arranque:
 
 | Variable | Valores admitidos |
@@ -220,7 +230,7 @@ Ejemplo de bajo consumo: `ORCHESTOR_CLAUDE_MODEL=haiku ORCHESTOR_CLAUDE_EFFORT=l
 
 ## 9. Consumo de tokens
 
-Cada invocación terminada de Claude, Codex o Antigravity emite `provider_state` con `final: true` y `usage` normalizado. `input_tokens` es entrada nueva sin caché, `cache_read_tokens` es entrada leída de caché, `output_tokens` es salida y `total_tokens` suma solo entrada nueva y salida. Codex informa entrada inclusiva: el motor resta `cached_input_tokens` cuando ambos datos existen. `reasoning_output_tokens`, si aparece, es informativo y ya está incluido en la salida. Si la CLI no informa consumo válido, `usage` es `null`; esto no cambia el resultado de la misión. `result.token_usage` suma únicamente las invocaciones informadas, por proveedor y en `total`; `unreported_invocations` indica cuántas faltan. Los recibos de Codex incluyen además `activity` con conteos de turnos, comandos y cambios de archivo, sin contenido.
+Cada invocación terminada de Claude, Codex o Antigravity emite `provider_state` con `final: true` y `usage` normalizado. `input_tokens` es entrada nueva sin caché, `cache_read_tokens` es entrada leída de caché, `cache_creation_tokens` es entrada escrita en caché, `output_tokens` es salida y `total_tokens` suma solo entrada nueva y salida. Claude informa `cache_creation_input_tokens`; Codex y Antigravity no exponen creación de caché en sus formatos actuales, por lo que el motor registra 0. Para Claude, el recibo y `provider_state` tienen además `billable_input_tokens = input_tokens + cache_creation_tokens`; el campo no altera la definición de `total_tokens`. Codex informa entrada inclusiva: el motor resta `cached_input_tokens` cuando ambos datos existen. `reasoning_output_tokens`, si aparece, es informativo y ya está incluido en la salida. Si la CLI no informa consumo válido, `usage` es `null`; esto no cambia el resultado de la misión. `result.token_usage` suma únicamente las invocaciones informadas, por proveedor y en `total`; `unreported_invocations` indica cuántas faltan. Los recibos de Codex incluyen además `activity` con conteos de turnos, comandos y cambios de archivo, sin contenido.
 
 Las variables opcionales `ORCHESTOR_CODEX_REPAIR_MODEL` y `ORCHESTOR_CODEX_REPAIR_EFFORT` usan los mismos valores permitidos que `ORCHESTOR_CODEX_MODEL` y `ORCHESTOR_CODEX_EFFORT`. Solo afectan a invocaciones `repair-*` de Codex; si se omiten, se usan los valores generales y los argumentos de la CLI permanecen iguales. Un valor inválido impide que arranque la API. El recibo registra el modelo y esfuerzo efectivos.
 
