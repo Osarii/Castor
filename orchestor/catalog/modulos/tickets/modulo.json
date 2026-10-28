@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "tickets",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Mesa de ayuda (tickets)",
   "descripcion": "Tickets con solicitante y prioridad, asignación a agentes, flujo abierto → en proceso → resuelto → cerrado (solo admin cierra), comentarios, historial, métricas de tiempo de resolución y alertas fuera de SLA.",
   "dependencias": ["auth"],
