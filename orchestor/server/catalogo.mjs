@@ -73,3 +73,43 @@ export function resolveModuleSelection(catalog, requested) {
 
 export const modulePromptLines = catalog => catalog.modules.map(({ ficha }) =>
   `- ${ficha.id}: ${ficha.titulo} — ${ficha.descripcion}; deps=${(ficha.dependencias ?? []).join(',') || 'ninguna'}; tablas=${ficha.tablas.join(',')}; API=${ficha.rutas_api.join(',')}; páginas=${ficha.paginas.join(',')}; ajustes=${ficha.puntos_de_ajuste.join('; ')}`);
+
+const MODULE_CONTEXT_MAX_BYTES = 6 * 1024;
+
+export function moduleContextLines(installedModules, catalogSha) {
+  if (!installedModules.length) return '';
+  const descriptions = installedModules.map(({ ficha }) => ficha.descripcion);
+  const descriptionTruncated = installedModules.map(() => false);
+  const visibleFiles = installedModules.map(({ files }) => files.length);
+  const render = () => {
+    const modules = installedModules.map(({ ficha, files }, index) => ({
+      id: ficha.id, version: ficha.version, title: ficha.titulo, description: `${descriptions[index]}${descriptionTruncated[index] ? '…' : ''}`,
+      pages: ficha.paginas, api_routes: ficha.rutas_api, tables: ficha.tablas, roles: ficha.roles,
+      extension_points: ficha.puntos_de_ajuste, file_count: files.length,
+      files: files.slice(0, visibleFiles[index]).map(({ path, sha256 }) => `${path}@${sha256}`),
+      ...(visibleFiles[index] < files.length ? { files_omitted: files.length - visibleFiles[index] } : {}),
+    }));
+    const data = JSON.stringify(modules).replaceAll('---END INSTALLED MODULE DATA---', '\\u002d\\u002d\\u002dEND INSTALLED MODULE DATA\\u002d\\u002d\\u002d');
+    return [
+      'Installed modules mount automatically: the frontend discovers `frontend/src/modulos/<id>/modulo.jsx` (routes, sidebar links, Inicio widgets, session) through `frontend/src/modulos/index.js`, and the backend discovers `backend/src/modulos/<id>/index.js` (schema, demo data, routes) through `backend/src/modulos.js`.',
+      'Do not register them in `App.jsx`, `navegacion.js`, `app.js` or `seed.sql`, and do not require that.',
+      'Implementer rule: module tables and demo data are created by the module (`schema`/`data`); app `seed.sql` must not insert into module tables; app additions belong in app-owned files.',
+      'Auditor rule: capabilities supplied by installed modules (pages, API, tables, flows, history, alerts, login) count as present; quality rules are satisfied by the module or the app; missing registration in `App.jsx` or `navegacion.js` is not a blocking finding; it is blocking if the candidate breaks or unmounts a module (for example, deletes its registry entry or changes a module file outside its extension points).',
+      `---BEGIN INSTALLED MODULE DATA (catalog ${catalogSha})---`, data, '---END INSTALLED MODULE DATA---',
+    ].join('\n');
+  };
+  let block = render();
+  while (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES && descriptions.some(value => value.length)) {
+    const index = descriptions.reduce((longest, value, i) => value.length > descriptions[longest].length ? i : longest, 0);
+    descriptions[index] = `${descriptions[index].slice(0, Math.max(0, descriptions[index].length - 32))}`;
+    descriptionTruncated[index] = true;
+    block = render();
+  }
+  while (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES && visibleFiles.some(Boolean)) {
+    const index = visibleFiles.reduce((largest, value, i) => value > visibleFiles[largest] ? i : largest, 0);
+    visibleFiles[index]--;
+    block = render();
+  }
+  if (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES) throw new Error('MODULE_CONTEXT_TOO_LARGE');
+  return `\n${block}`;
+}

@@ -1283,3 +1283,25 @@ test('the Supervisor prompt presents S0 as fixed facts, asks only for instructio
   for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS may have advisory findings']) assert.ok(audit.includes(phrase), phrase);
   for (const example of audit.split('Minimal valid examples (shape only): ')[1].split('\n')[0].split(' and ')) assert.ok(['PASS', 'REPAIR'].includes(parseAuditVerdict(example).verdict));
 });
+
+test('auditorPrompt preserves the no-phase prompt byte-for-byte and bounds future phase context', () => {
+  const args = { objective: 'Implement sample', plan: { assignments: [{ agent: 'codex', write_scope: ['frontend/src/App.jsx'] }] },
+    candidate: { candidate_sha: 'c'.repeat(40), base_sha: 'b'.repeat(40), files: [{ path: 'frontend/src/App.jsx', sha256: 'a'.repeat(64), agent: 'codex' }],
+      scope_ok: true, scope_violations: [], diff: 'diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx', diff_sha256: 'd'.repeat(64) },
+    tests: { exit_code: 0, passed: 3, total: 3 }, provider: 'Claude', previousBlockingFindings: [], scopeWarning: [], qualityRules: [] };
+  const snapshot = readFileSync(new URL('./fixtures/auditor-prompt-no-phase.txt', import.meta.url), 'utf8').replace(/\n$/, '');
+  assert.equal(auditorPrompt(args), snapshot);
+
+  const contextual = auditorPrompt({ ...args, phaseContext: { current: { id: 'frontend', title: 'Frontend', objectives: [{ id: 'ui', statement: 'Build the tickets view.' }] },
+    later: [{ id: 'docs', title: 'Documentation', objectives: [{ id: 'readme', statement: 'Write the project guide.' }], write_scope: ['docs/README.md'] }] } });
+  assert.match(contextual, /You are auditing phase frontend only/);
+  assert.match(contextual, /Build the tickets view/);
+  assert.match(contextual, /Documentation/);
+  assert.match(contextual, /Write the project guide/);
+  assert.match(contextual, /at most as advisory/);
+  const manyLater = Array.from({ length: 5 }, (_, index) => ({ id: `phase-${index}`, title: `Phase ${index}`,
+    objectives: [{ id: 'objective', statement: 'x'.repeat(300) }], write_scope: Array.from({ length: 30 }, (_, file) => `docs/${index}-${file}.md`) }));
+  const bounded = auditorPrompt({ ...args, phaseContext: { current: { id: 'now', title: 'Now', objectives: [] }, later: manyLater } });
+  const future = bounded.match(/---BEGIN LATER PHASE DATA---\n([\s\S]*?)\n---END LATER PHASE DATA---/)?.[1];
+  assert.ok(future && Buffer.byteLength(future, 'utf8') <= 4 * 1024);
+});
