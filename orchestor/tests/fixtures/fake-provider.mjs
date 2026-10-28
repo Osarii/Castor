@@ -107,6 +107,16 @@ test('HTTP Unix socket',async()=>{if(!process.env.ORCHESTOR_TEST_SOCKET_DIR)proc
     say('done'); break;
   }
   case 'impl-failing-test': writeTask("import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('broken', () => assert.equal(1, 2));\n"); break;
+  case 'impl-memory': {
+    mkdirSync('tests', { recursive: true });
+    if (phase === 'implementation') {
+      writeFileSync('tests/first.test.js', "// initial first\nexport const first = 1;\n");
+      writeFileSync('tests/second.test.js', "// initial second\nexport const second = 1;\n");
+    } else if (prompt.includes('First test fails')) writeFileSync('tests/first.test.js', "// FIX_FOR_FIRST_ONLY\nexport const first = 2;\n");
+    else if (prompt.includes('Second test fails')) writeFileSync('tests/second.test.js', "// FIX_FOR_SECOND_ONLY\nexport const second = 2;\n");
+    else throw new Error('memory repair target missing');
+    say('done'); break;
+  }
   case 'impl-ui': {
     mkdirSync('src', { recursive: true }); mkdirSync('tests', { recursive: true });
     writeFileSync('src/ui.js', "import { add } from './add.js';\nexport const label = () => String(add(2, 3));\n");

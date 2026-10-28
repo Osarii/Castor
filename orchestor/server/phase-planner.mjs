@@ -54,7 +54,7 @@ function isPathAllowed(filePath, allowedPrefixes) {
 /**
  * Validates and freezes an operator planner policy.
  * Exact keys required:
- *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network?, quality_bar? }
+ *   { implementers, test_contract, max_total_invocations, timeout_per_invocation_ms, max_phases, max_repairs, allowed_prefixes, package_roots?, test_network?, error_memory?, quality_bar? }
  */
 export function validatePlannerPolicy(policy) {
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
@@ -75,6 +75,7 @@ export function validatePlannerPolicy(policy) {
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
       ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
       ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
+      ...(Object.hasOwn(policy, 'error_memory') ? ['error_memory'] : []),
       ...(Object.hasOwn(policy, 'quality_bar') ? ['quality_bar'] : []),
     ],
     '$'
@@ -198,6 +199,10 @@ export function validatePlannerPolicy(policy) {
 
   const packageRoots = policy.package_roots;
   const frontendChecks = policy.frontend_checks;
+  if (policy.error_memory !== undefined) {
+    requireExactKeys('PLANNER_POLICY_INVALID', policy.error_memory, ['allow_imported'], 'error_memory');
+    if (typeof policy.error_memory.allow_imported !== 'boolean') fail('PLANNER_POLICY_INVALID', { reason: 'ERROR_MEMORY', path: 'error_memory.allow_imported' });
+  }
   if (policy.test_network !== undefined && !['none', 'unix'].includes(policy.test_network)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'TEST_NETWORK', path: 'test_network', value: policy.test_network });
   }
@@ -236,6 +241,7 @@ export function validatePlannerPolicy(policy) {
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
     test_network: policy.test_network ?? 'none',
     ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
+    ...(policy.error_memory === undefined ? {} : { error_memory: Object.freeze({ allow_imported: policy.error_memory.allow_imported }) }),
     ...(policy.quality_bar === undefined ? {} : { quality_bar: 'required' }),
   });
 

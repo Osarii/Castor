@@ -365,6 +365,13 @@ test('validatePlannerPolicy validates allowed_prefixes', () => {
   );
 });
 
+test('validatePlannerPolicy accepts only explicit boolean imported error-memory policy', () => {
+  assert.equal(validatePlannerPolicy({ ...makeValidPolicy(), error_memory: { allow_imported: true } }).error_memory.allow_imported, true);
+  for (const error_memory of [{ allow_imported: 'true' }, {}, { allow_imported: false, extra: true }, true]) {
+    assert.throws(() => validatePlannerPolicy({ ...makeValidPolicy(), error_memory }), { message: 'PLANNER_POLICY_INVALID' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 6.a: Valid 2-phase proposal -> plan accepted by buildContextPack, stable hash
 // ---------------------------------------------------------------------------
