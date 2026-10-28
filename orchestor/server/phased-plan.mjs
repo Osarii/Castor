@@ -70,7 +70,7 @@ export function requireExactKeys(code, value, keys, path = '$') {
  * Validates a phased plan according to the orchestor.phased-plan/v1 contract.
  * Returns a deeply frozen, normalized plan with computed waves, or throws PHASED_PLAN_INVALID with { reason, path }.
  */
-export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS, allowedPrefixes = MISSION_ROOTS, packageRoots = [] } = {}) {
+export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS, allowedPrefixes = MISSION_ROOTS, packageRoots = [], phaseSupervisor = 'model' } = {}) {
   if (!Array.isArray(allowedPrefixes) || !allowedPrefixes.length || allowedPrefixes.length > 12 || allowedPrefixes.some((root, i) => !validProjectRoot(root) || allowedPrefixes.slice(0, i).some(other => pathKey(root).startsWith(pathKey(other)) || pathKey(other).startsWith(pathKey(root))))) {
     fail('PHASED_PLAN_INVALID', { reason: 'ALLOWED_PREFIXES', path: 'allowedPrefixes' });
   }
@@ -371,8 +371,10 @@ export function validatePhasedPlan(input, { implementers = MISSION_IMPLEMENTERS,
     }
 
     const n = normalizedAssignments.length;
-    const minInv = invocationBudget(n, 0);
-    const maxInv = invocationBudget(n, phase.limits.max_repairs);
+    const derivedSupervisor = phaseSupervisor === 'derived' && phase.assignments.every(assignment => typeof assignment.instructions === 'string');
+    const supervisorInvocations = Number(derivedSupervisor);
+    const minInv = invocationBudget(n, 0) - supervisorInvocations;
+    const maxInv = invocationBudget(n, phase.limits.max_repairs) - supervisorInvocations;
 
     if (
       !Number.isInteger(phase.limits.max_provider_invocations) ||

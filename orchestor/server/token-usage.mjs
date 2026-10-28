@@ -1,11 +1,12 @@
-const fields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'total_tokens'];
+const fields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens'];
 const valid = value => Number.isFinite(value) && Number.isInteger(value) && value >= 0;
 const empty = () => Object.fromEntries(fields.map(field => [field, 0]));
 
 function usageObject(raw, provider) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const cache = provider === 'claude' ? raw.cache_read_input_tokens : provider === 'codex' ? raw.cached_input_tokens : raw.cache_read_tokens;
-  const values = { input_tokens: raw.input_tokens, output_tokens: raw.output_tokens, cache_read_tokens: cache };
+  const creation = provider === 'claude' ? raw.cache_creation_input_tokens : raw.cache_creation_tokens;
+  const values = { input_tokens: raw.input_tokens, output_tokens: raw.output_tokens, cache_read_tokens: cache, cache_creation_tokens: creation };
   if (!Object.values(values).some(valid)) return null;
   const usage = empty();
   for (const field of fields) if (valid(values[field])) usage[field] = values[field];

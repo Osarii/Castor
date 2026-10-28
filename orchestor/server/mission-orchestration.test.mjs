@@ -972,7 +972,7 @@ test('a correctly extracted reply still has to satisfy the full S0 contract (key
   assert.equal(reason(() => parseSupervisorPlan(wrap({ ...PLAN, assignments: [{ ...PLAN.assignments[0], write_scope: ['src/sum.js'] }, PLAN.assignments[1]] }), { assignments: s0() })), 'SUPERVISOR_PLAN_INVALID:UNEXPECTED_KEYS');
   assert.equal(reason(() => parseSupervisorPlan(wrap(CODEX_PLAN), { assignments: s0() })), 'SUPERVISOR_PLAN_ASSIGNMENT:UNKNOWN_ID');
   assert.equal(reason(() => parseAuditVerdict('Verdict:\n{"verdict":"PASS","findings":[]}')), 'ACCEPTED');
-  assert.equal(reason(() => parseAuditVerdict('{"verdict":"PASS","findings":[]}\nLooks good.')), 'MISSION_JSON_INVALID:TRAILING_TEXT');
+  assert.equal(reason(() => parseAuditVerdict('{"verdict":"PASS","findings":[]}\nLooks good.')), 'AUDIT_JSON_INVALID:TRAILING_TEXT');
 });
 
 test('Claude CLI replies are read only from `result`: JSON wrapper, JSON array and NDJSON; errors and missing results fail closed', () => {
@@ -1037,15 +1037,35 @@ test('unknown or missing keys are never ignored, at any level, and every cause n
     [plan({ assignments: [{ ...one, assignment_id: 7 }], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'UNKNOWN_ID', path: 'assignments[0].assignment_id', value: 7, allowed: ['codex-implementation'] }],
     [plan({ assignments: [one, one], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'DUPLICATE_ID', path: 'assignments[1].assignment_id', value: 'codex-implementation' }],
     [plan({ assignments: [], integration_notes: 'n' }), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['codex-implementation'] }],
-    [() => parseAuditVerdict('{"verdict":"PASS","findings":[],"summary":"ok"}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['summary'], missing: [] }],
-    [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'findings[0].severity', value: 'high', allowed: ['blocking', 'advisory'] }],
-    [() => parseAuditVerdict('{"verdict":"APPROVE","findings":[]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'verdict', value: 'APPROVE', allowed: ['PASS', 'REPAIR', 'BLOCK'] }],
-    [() => parseAuditVerdict('{"verdict":"PASS","findings":{}}'), { code: 'AUDIT_JSON_INVALID', reason: 'NOT_AN_ARRAY', path: 'findings' }],
+    [() => parseAuditVerdict('{"verdict":"PASS","findings":[],"summary":"ok"}'), { code: 'AUDIT_JSON_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', cause: 'KEYS', keys: ['summary'], missing: [] }],
+    [() => parseAuditVerdict('{"verdict":"REPAIR","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"high"}]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'findings[0].severity', cause: 'TYPE', value: 'high', allowed: ['blocking', 'advisory'] }],
+    [() => parseAuditVerdict('{"verdict":"APPROVE","findings":[]}'), { code: 'AUDIT_JSON_INVALID', reason: 'INVALID_VALUE', path: 'verdict', cause: 'TYPE', value: 'APPROVE', allowed: ['PASS', 'REPAIR', 'BLOCK'] }],
+    [() => parseAuditVerdict('{"verdict":"PASS","findings":{}}'), { code: 'AUDIT_JSON_INVALID', reason: 'NOT_AN_ARRAY', path: 'findings', cause: 'TYPE' }],
   ];
   for (const [fn, expected] of cases) assert.deepEqual(cause(fn), expected, JSON.stringify(expected));
   assert.equal(cause(plan({ assignments: [one], integration_notes: 'n' })), null);
   assert.equal(parseAuditVerdict('{"verdict":"BLOCK","findings":[]}').verdict, 'BLOCK');
   assert.match(cause(() => parseAuditVerdict('{"verdict":"PASS","findings":[{"file":"src/a.js","problem":"p","fix":"f","severity":"blocking"}]}')).code, /AUDIT_PASS_WITH_FINDINGS/);
+});
+
+test('audit schema limits match the parser and FS9.2 quality note reports exact path, id and length', () => {
+  const rules = [{ id: 'APP_DELIVERY', severity: 'blocking' }];
+  const schema = auditSchema(rules);
+  assert.equal(schema.properties.findings.maxItems, 50);
+  assert.equal(schema.properties.findings.items.properties.file.maxLength, 200);
+  assert.equal(schema.properties.quality.minItems, rules.length);
+  assert.equal(schema.properties.quality.maxItems, rules.length);
+  assert.equal(schema.properties.quality.items.properties.file.minLength, 1);
+  assert.equal(schema.properties.quality.items.properties.file.maxLength, 200);
+  assert.equal(schema.properties.quality.items.properties.note.minLength, 1);
+  assert.equal(schema.properties.quality.items.properties.note.maxLength, 300);
+  const reply = { verdict: 'PASS', findings: [], quality: [{ id: 'APP_DELIVERY', ok: true, file: 'docs/readme.md', note: 'x'.repeat(333) }] };
+  assert.deepEqual(schemaViolations(schema, reply), ['$.quality[0].note: too long']);
+  assert.throws(() => parseAuditVerdict(JSON.stringify(reply), { qualityRules: rules }), error => {
+    assert.equal(error.message, 'AUDIT_JSON_INVALID');
+    assert.deepEqual(error.detail, { reason: 'TOO_LONG', id: 'APP_DELIVERY', length: 333, max: 300, path: 'quality[0].note', cause: 'NOTE_LENGTH' });
+    return true;
+  });
 });
 
 test('provider-facing prompts name the exact S0 acceptance contract and Node command, forbid agents running tests or commands, and never instruct npm', () => {
@@ -1074,7 +1094,16 @@ function schemaViolations(schema, value, path = '$') {
   const typeOf = v => Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
   if (schema.type && typeOf(value) !== schema.type) return [`${path}: expected ${schema.type}`];
   if (schema.enum && !schema.enum.includes(value)) return [`${path}: not in enum`];
-  if (schema.type === 'array') return value.flatMap((item, index) => schemaViolations(schema.items, item, `${path}[${index}]`));
+  if (schema.type === 'string') {
+    if (schema.minLength !== undefined && value.length < schema.minLength) return [`${path}: too short`];
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) return [`${path}: too long`];
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) return [`${path}: pattern mismatch`];
+  }
+  if (schema.type === 'array') {
+    if (schema.minItems !== undefined && value.length < schema.minItems) return [`${path}: too few items`];
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) return [`${path}: too many items`];
+    return value.flatMap((item, index) => schemaViolations(schema.items, item, `${path}[${index}]`));
+  }
   if (schema.type !== 'object') return [];
   const out = (schema.required ?? []).filter(key => !Object.hasOwn(value, key)).map(key => `${path}.${key}: required`);
   for (const [key, item] of Object.entries(value)) {

@@ -396,6 +396,32 @@ test('free-form order plans two phases and verifies both with separate planning 
   assert.deepEqual([evidence.planning_invocations, evidence.phase_invocations], [1, 6]);
 });
 
+test('derived phase supervisor validates its plan without a model call and trims the phase budget by one', { timeout: 90_000 }, async t => {
+  const derived = { phases: [{ ...phase('backend', [], ['src/add.js', 'tests/add.test.js']),
+    assignments: [{ id: 'backend-impl', agent: 'codex', write_scope: ['src/add.js', 'tests/add.test.js'], instructions: 'Implement the backend module and passing tests within the assigned files.' }],
+    limits: { max_repairs: 0, max_provider_invocations: 3 } }] };
+  const h = lab(t, derived, {}, { ...policy, phase_supervisor: 'derived' });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1200));
+  assert.equal(run.result.phases[0].provider_invocations, 2);
+  assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations], [1, 2]);
+  assert.equal(run.events.find(event => event.type === 'mission_planned').source, 'derived');
+  assert.equal(h.log().filter(entry => entry.behavior === 'supervisor-plan').length, 0);
+  assert.equal(h.log().filter(entry => entry.behavior === 'planner-proposal').length, 1);
+});
+
+test('derived phase supervisor falls back to Claude when an assignment omits instructions', { timeout: 90_000 }, async t => {
+  const noInstructions = { phases: [{ ...phase('backend', [], ['src/add.js', 'tests/add.test.js']),
+    assignments: [{ id: 'backend-impl', agent: 'codex', write_scope: ['src/add.js', 'tests/add.test.js'] }],
+    limits: { max_repairs: 0, max_provider_invocations: 3 } }] };
+  const h = lab(t, noInstructions, {}, { ...policy, phase_supervisor: 'derived' });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'VERIFIED');
+  assert.equal(run.events.some(event => event.type === 'phase_supervisor_fallback' && event.reason === 'INSTRUCTIONS_MISSING'), true);
+  assert.equal(run.events.find(event => event.type === 'mission_planned').source, 'S0 scopes + Supervisor instructions');
+  assert.equal(h.log().filter(entry => entry.behavior === 'supervisor-plan').length, 1);
+});
+
 test('F11B fake phased mission verifies Unix HTTP and fails its tests with none', { timeout: 90_000 }, async t => {
   const onePhase = { phases: [phase('backend', [], ['src/add.js', 'tests/add.test.js'])] };
   for (const [test_network, expectedStatus] of [['unix', 'VERIFIED'], ['none', 'FAILED']]) {

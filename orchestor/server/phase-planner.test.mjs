@@ -213,6 +213,19 @@ test('validatePlannerPolicy accepts valid operator policy and freezes result', (
   assert.ok(Object.isFrozen(policy.allowed_prefixes));
 });
 
+test('phase supervisor and audit context policy are validated with stable defaults', () => {
+  const defaults = validatePlannerPolicy(makeValidPolicy());
+  assert.equal(defaults.phase_supervisor, 'model');
+  assert.deepEqual(defaults.audit_context, { max_file_bytes: 24 * 1024, max_total_bytes: 96 * 1024 });
+  const derived = validatePlannerPolicy({ ...makeValidPolicy(), phase_supervisor: 'derived', audit_context: { max_file_bytes: 4096, max_total_bytes: 8192 } });
+  assert.equal(derived.phase_supervisor, 'derived');
+  assert.deepEqual(derived.audit_context, { max_file_bytes: 4096, max_total_bytes: 8192 });
+  assert.ok(Object.isFrozen(derived.audit_context));
+  for (const phase_supervisor of ['other', null]) assert.throws(() => validatePlannerPolicy({ ...makeValidPolicy(), phase_supervisor }), { message: 'PLANNER_POLICY_INVALID' });
+  for (const audit_context of [{ max_file_bytes: 0, max_total_bytes: 2 }, { max_file_bytes: 1, max_total_bytes: 4 * 1024 * 1024 + 1 }, { max_file_bytes: 1 }, { max_file_bytes: 1, max_total_bytes: 2, extra: true }])
+    assert.throws(() => validatePlannerPolicy({ ...makeValidPolicy(), audit_context }), { message: 'PLANNER_POLICY_INVALID' });
+});
+
 test('validatePlannerPolicy rejects missing or unexpected keys', () => {
   const missing = makeValidPolicy();
   delete missing.max_repairs;
