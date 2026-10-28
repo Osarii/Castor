@@ -7,8 +7,7 @@ export const APP = {
   descripcion: 'Proyecto base',
   // true: toda la app pide iniciar sesión (backend con rutasAuth de lib/auth.js).
   autenticacion: false,
-  // Persona que usa la app (se muestra arriba a la derecha). Opcional.
-  usuario: { nombre: 'Daniela Mora', rol: 'Administración' },
+  // usuario ({ nombre, rol }) es opcional: solo para apps sin sesión; con sesión, la barra muestra la persona autenticada.
 };
 
 export const NAVEGACION = [

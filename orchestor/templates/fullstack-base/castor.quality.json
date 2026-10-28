@@ -10,7 +10,7 @@
     {
       "id": "UI_CREATE_WHAT_YOU_USE",
       "applies_to": "frontend",
-      "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from.",
+      "text": "Every record the interface requires can be created in the interface, or the interface explains where it comes from, or an installed module in src/modulos provides it.",
       "severity": "blocking"
     },
     {
@@ -34,7 +34,7 @@
     {
       "id": "UI_NAVIGATION",
       "applies_to": "frontend",
-      "text": "Every new page is registered in frontend/src/app/navegacion.js (route, label and icon) so it appears in the sidebar, APP.nombre names the app, and each page has a clear title. Template references (/estilo, /patrones) stay out of the sidebar.",
+      "text": "Every new app page is in frontend/src/app/navegacion.js (route, label, icon) to appear in sidebar (pages from installed modules register automatically and do not go in navegacion.js). APP.nombre names the app, pages have clear titles, and template references (/estilo, /patrones) stay out.",
       "severity": "blocking"
     },
     {
@@ -80,15 +80,21 @@
       "severity": "blocking"
     },
     {
+      "id": "APP_INSTALLED_MODULES",
+      "applies_to": "all",
+      "text": "Installed modules in src/modulos mount automatically (routes, sidebar links, Inicio cards, session and API). What they provide counts as part of the app and must not be re-registered in App.jsx, navegacion.js, app.js or seed.sql; do not rewrite module files outside their extension points.",
+      "severity": "blocking"
+    },
+    {
       "id": "APP_COMPLETE_CRUD",
       "applies_to": "all",
-      "text": "Every main entity in the order can be listed, created, edited and deleted from the interface (editing in a Dialogo, deleting after useConfirmar; the API answers 409 with a clear message when the record is in use), unless the order explicitly rules an operation out. Follow /patrones/crud.",
+      "text": "Every main entity in the order can be listed, created, edited and deleted from the interface (editing in a Dialogo, deleting after useConfirmar; API answers 409 with clear message when in use), unless the order rules an operation out, or an installed module provides it. Follow /patrones/crud.",
       "severity": "blocking"
     },
     {
       "id": "APP_LIST_TOOLS",
       "applies_to": "all",
-      "text": "Lists of main entities are served by crearRecurso (backend/src/lib/recurso.js) and shown with useRecurso + TablaRecurso: search box, sortable columns, pagination and CSV export. Related records are chosen in a CampoSelect filled with recursoApi(...).todos().",
+      "text": "Lists of main entities use crearRecurso (backend/src/lib/recurso.js) and useRecurso + TablaRecurso (search, sort, pagination, CSV export), with CampoSelect via recursoApi(...).todos() for related records, unless an installed module in src/modulos provides it.",
       "severity": "blocking"
     },
     {
@@ -100,43 +106,43 @@
     {
       "id": "APP_DASHBOARD",
       "applies_to": "frontend",
-      "text": "The Inicio page becomes the app dashboard: a greeting, 2 to 4 Metricas computed from real data (crearResumen on the backend) and recent records or pending items, following /patrones/tablero.",
+      "text": "The Inicio page becomes the app dashboard: a greeting, 2 to 4 Metricas from real data (crearResumen on backend), and recent records, pending items, or installed module inicio cards, following /patrones/tablero.",
       "severity": "advisory"
     },
     {
       "id": "APP_DELIVERY",
       "applies_to": "all",
-      "text": "seed.sql loads realistic Costa Rican example data and one user per role. docs/README.md follows docs/README-APP.md without inventing research, and docs/diagramas.md is regenerated with node scripts/diagramas.mjs after schema changes.",
+      "text": "seed.sql loads realistic Costa Rican data only for app tables; users and module data are seeded by modules (auth seeds each role), never seed.sql. docs/README.md follows docs/README-APP.md without inventing research; docs/diagramas.md is regenerated with scripts/diagramas.mjs after schema changes.",
       "severity": "blocking"
     },
     {
       "id": "APP_AUTH_ROLES",
       "applies_to": "all",
-      "text": "If the order has users or roles: use lib/auth.js (scrypt passwords, session token, requiereSesion and requiereRol on protected routes with 401/403 JSON), set APP.autenticacion = true, give nav links `roles`, and hide actions the role cannot perform. Follow /patrones/login.",
+      "text": "If the order has users or roles: use lib/auth.js (scrypt passwords, session token, requiereSesion and requiereRol on protected routes with 401/403 JSON), set APP.autenticacion = true, give nav links `roles`, and hide forbidden actions, or an installed module provides it. Follow /patrones/login.",
       "severity": "blocking"
     },
     {
       "id": "APP_STATE_FLOW",
       "applies_to": "all",
-      "text": "Records with a lifecycle (order, ticket, invoice, request, booking) use crearFlujo + rutasFlujo (lib/estados.js): only allowed transitions (409 otherwise), each change logged in historial with who and when, and the UI shows the estado as an insignia with only the valid next actions.",
+      "text": "Records with a lifecycle (order, ticket, invoice, request, booking) use crearFlujo + rutasFlujo (lib/estados.js): only allowed transitions (409 otherwise), changes in historial with who/when, and UI shows estado as insignia with only the valid next actions, or an installed module provides it.",
       "severity": "blocking"
     },
     {
       "id": "APP_HISTORY",
       "applies_to": "all",
-      "text": "Changes that matter (stock movements, payments, comments, status changes) are stored as append-only history rows with date and author, never by overwriting a total, and the detail view lists that history newest first.",
+      "text": "Changes that matter (stock movements, payments, comments, status changes) are stored as append-only history rows with date and author, never by overwriting a total, and the detail view lists that history newest first, or an installed module provides it.",
       "severity": "blocking"
     },
     {
       "id": "APP_SCHEDULING",
       "applies_to": "all",
-      "text": "If the order books time (appointments, rooms, absences, shifts): the backend uses sinTraslapes (lib/agenda.js) so overlapping ranges for the same resource get 409, and the UI uses the Agenda component (day and week, free slots visible). Follow /patrones/agenda.",
+      "text": "If the order books time (appointments, rooms, absences, shifts): the backend uses sinTraslapes (lib/agenda.js) so overlapping ranges for same resource get 409, and UI uses the Agenda component (day and week, free slots visible), or an installed module provides it. Follow /patrones/agenda.",
       "severity": "blocking"
     },
     {
       "id": "APP_ALERTS",
       "applies_to": "all",
-      "text": "Thresholds and due dates in the order (minimum stock, overdue invoices, SLA, expirations) are computed by crearAlertas (lib/alertas.js) and listed with ListaPendientes in a Requiere atención panel on Inicio, each linking to its record.",
+      "text": "Thresholds and due dates in the order (minimum stock, overdue invoices, SLA, expirations) are computed by crearAlertas (lib/alertas.js) and listed with ListaPendientes in a Requiere atención panel on Inicio, each linking to its record, or an installed module provides it.",
       "severity": "blocking"
     },
     {
@@ -148,7 +154,7 @@
     {
       "id": "APP_PIPELINE",
       "applies_to": "frontend",
-      "text": "Stage-based processes (sales pipeline, candidates, tickets, kitchen orders) offer a Kanban board grouped by estado whose cards move through the rutasFlujo endpoint, with a count per column and Historial in the detail. Follow /patrones/flujo.",
+      "text": "Stage-based processes (sales pipeline, candidates, tickets, kitchen orders) offer a Kanban board grouped by estado whose cards move through the rutasFlujo endpoint, with a count per column and Historial in detail, or an installed module provides it. Follow /patrones/flujo.",
       "severity": "advisory"
     }
   ]
