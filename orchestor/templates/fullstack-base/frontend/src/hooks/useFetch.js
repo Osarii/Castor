@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
+import { api } from '../services/api.js';
 
+// Hook para peticiones GET.
+// - Con un string (ruta), pasa por services/api.js y lleva la sesión activa.
+// - Si se usa una función, debe ser estable (definida fuera del componente o con useCallback); si no, se vuelven a pedir los datos en cada render.
 export function useFetch(target) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -12,10 +16,7 @@ export function useFetch(target) {
 
     const execute = typeof target === 'function'
       ? target()
-      : fetch(target).then((res) => {
-          if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-          return res.json();
-        });
+      : api.get(target);
 
     Promise.resolve(execute)
       .then((result) => {

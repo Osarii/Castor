@@ -72,13 +72,39 @@ export default {
   sembrar(db) {
     if (db.prepare('SELECT COUNT(*) AS n FROM tickets').get().n > 0) return;
     const hace = (h) => new Date(Date.now() - h * 3600000).toISOString();
-    const agente = db.prepare("SELECT id FROM usuarios WHERE rol = 'agente' ORDER BY id LIMIT 1").get()?.id ?? null;
+    const admin = db.prepare("SELECT id, nombre FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get();
+    const agente = db.prepare("SELECT id, nombre FROM usuarios WHERE rol = 'agente' ORDER BY id LIMIT 1").get();
+    const agenteId = agente?.id ?? null;
+
     const insertar = db.prepare('INSERT INTO tickets (titulo, descripcion, solicitante, prioridad, estado, agente_id, creado, resuelto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    insertar.run('No imprime la impresora de recepción', 'Muestra error de papel atascado.', 'Hotel Arenal', 'alta', 'abierto', null, hace(30), null);
-    insertar.run('Correo rebotado en ventas', 'Los correos a clientes vuelven con error 550.', 'Ferretería El Roble', 'media', 'abierto', null, hace(3), null);
-    insertar.run('Licencia de antivirus vencida', null, 'Clínica Santa Ana', 'alta', 'en_proceso', agente, hace(52), null);
-    insertar.run('Usuario nuevo para contabilidad', null, 'Soda La Esquina', 'baja', 'en_proceso', agente, hace(8), null);
-    insertar.run('Wifi lento en la sala de juntas', null, 'Coopetarrazú', 'media', 'resuelto', agente, hace(70), hace(50));
+    const t1 = insertar.run('No imprime la impresora de recepción', 'Muestra error de papel atascado.', 'Hotel Arenal', 'alta', 'abierto', null, hace(30), null);
+    const t2 = insertar.run('Correo rebotado en ventas', 'Los correos a clientes vuelven con error 550.', 'Ferretería El Roble', 'media', 'abierto', null, hace(3), null);
+    const t3 = insertar.run('Licencia de antivirus vencida', null, 'Clínica Santa Ana', 'alta', 'en_proceso', agenteId, hace(52), null);
+    const t4 = insertar.run('Usuario nuevo para contabilidad', null, 'Soda La Esquina', 'baja', 'en_proceso', agenteId, hace(8), null);
+    const t5 = insertar.run('Wifi lento en la sala de juntas', null, 'Coopetarrazú', 'media', 'resuelto', agenteId, hace(70), hace(50));
+
+    if (!admin || !agente) return;
+
+    const insertarHistorial = db.prepare('INSERT INTO historial (entidad, entidad_id, accion, detalle, usuario_id, fecha) VALUES (?, ?, ?, ?, ?, ?)');
+    const insertarComentario = db.prepare('INSERT INTO comentarios (ticket_id, usuario_id, texto, fecha) VALUES (?, ?, ?, ?)');
+
+    // Ticket #3 («Licencia de antivirus vencida», en proceso desde hace 52 h):
+    // Asignación por el admin, cambio de estado del agente y comentario del agente unas 2 h después de crearse.
+    insertarHistorial.run('tickets', t3.lastInsertRowid, 'asignacion', `Asignado a ${agente.nombre}`, admin.id, hace(51));
+    insertarHistorial.run('tickets', t3.lastInsertRowid, 'estado', 'abierto → en_proceso', agente.id, hace(50));
+    insertarComentario.run(t3.lastInsertRowid, agente.id, 'Cotización de renovación solicitada al proveedor de antivirus.', hace(50));
+
+    // Ticket #4 («Usuario nuevo para contabilidad», en proceso desde hace 8 h):
+    // Asignación y cambio de estado del agente unos 30 min después de crearse, sin comentario.
+    insertarHistorial.run('tickets', t4.lastInsertRowid, 'asignacion', `Asignado a ${agente.nombre}`, admin.id, hace(7.7));
+    insertarHistorial.run('tickets', t4.lastInsertRowid, 'estado', 'abierto → en_proceso', agente.id, hace(7.5));
+
+    // Ticket #5 («Wifi lento en la sala de juntas», resuelto):
+    // Asignación, cambio de estado a en_proceso, comentario del agente unas 4 h después de crearse y cambio a resuelto con fecha hace(50).
+    insertarHistorial.run('tickets', t5.lastInsertRowid, 'asignacion', `Asignado a ${agente.nombre}`, admin.id, hace(68));
+    insertarHistorial.run('tickets', t5.lastInsertRowid, 'estado', 'abierto → en_proceso', agente.id, hace(66));
+    insertarComentario.run(t5.lastInsertRowid, agente.id, 'Canal 5 GHz reconfigurado en punto de acceso principal.', hace(66));
+    insertarHistorial.run('tickets', t5.lastInsertRowid, 'estado', 'en_proceso → resuelto', agente.id, hace(50));
   },
   montar(app, db) {
     const sesion = requiereSesion(db);
