@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
 
 function lab() {
@@ -53,8 +53,9 @@ test('the profile confines exec, writes and reads; keychain access is opt-in and
     const withKeychain = buildAgySandboxProfile({ ...base, keychainCli: true });
     assert.ok(!/\(deny process-exec\* [^\n]*"\/usr\/bin\/security"/.test(withKeychain));
     assert.throws(() => buildAgySandboxProfile({ ...base, keychainCli: 'yes' }), /AGY_KEYCHAIN_OPTION/);
-    assert.throws(() => buildAgySandboxProfile({ ...base, worktree: homedir() }), /AGY_WORKTREE/);
-    assert.throws(() => buildAgySandboxProfile({ ...base, worktree: '/Users' }), /AGY_WORKTREE/);
+    assert.throws(() => buildAgySandboxProfile({ ...base, home: l.worktree }), /AGY_WORKTREE/);
+    assert.throws(() => buildAgySandboxProfile({ ...base, worktree: dirname(homedir()) }), /AGY_WORKTREE/);
+    assert.throws(() => buildAgySandboxProfile({ ...base, worktree: '/' }), /AGY_WORKTREE/);
     assert.throws(() => buildAgySandboxProfile({ ...base, worktree: 'relative' }), /AGY_WORKTREE/);
     assert.throws(() => buildAgySandboxProfile({ ...base, binary: join(l.root, 'agy') }), /AGY_BINARY_DIR/);
     assert.equal(userCacheDir().endsWith('/C'), true);

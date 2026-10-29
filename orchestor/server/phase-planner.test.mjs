@@ -1054,3 +1054,16 @@ test('Claude profile is validated, defaults to standard, and puts stable planner
   assert.ok(Buffer.byteLength(prefix) > 300);
   assert.equal(prefix, leanSecond.slice(0, leanSecond.indexOf('Mission Objective:')));
 });
+
+test('active spec policy adds one app SPEC to write_scope before hashing the plan', () => {
+  const active = validatePlannerPolicy({ ...makeValidPolicy(), allowed_prefixes: ['src/', 'tests/', 'backend/'], spec_files: 'advisory' });
+  const proposal = makeValidProposal();
+  const parsed = parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implement the planned application changes', policy: active });
+  assert.deepEqual(parsed.spec_scope.map(({ phase_id, assignment_id, path }) => [phase_id, assignment_id, path]), [
+    ['phase-backend', 'assign-backend', 'backend/SPEC.md'], ['phase-frontend', 'assign-frontend', 'backend/SPEC.md'],
+  ]);
+  assert.equal(parsed.plan.phases[0].assignments.filter(item => item.write_scope.includes('backend/SPEC.md')).length, 1);
+  for (const phase of proposal.phases) phase.assignments[0].write_scope.push('backend/SPEC.md');
+  const explicit = parsePhasedPlanProposal(JSON.stringify(proposal), { objective: 'Implement the planned application changes', policy: active });
+  assert.equal(parsed.plan_sha256, explicit.plan_sha256);
+});

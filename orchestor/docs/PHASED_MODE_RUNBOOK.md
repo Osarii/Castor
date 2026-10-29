@@ -85,6 +85,20 @@ Los contratos de prueba válidos son exclusivamente `"npm test (node --test)"` y
 }
 ```
 
+### SPEC.md por área
+
+`spec_files` acepta `off` (predeterminado), `advisory` y `required`. `off` conserva los prompts existentes. Los modos activos validan los specs de las áreas tocadas; `advisory` reporta errores como advertencias y `required` los convierte en bloqueos reparables. `spec_context` limita cada spec a 4096 bytes y todos los bloques a 32 KiB por defecto.
+
+Las rutas reconocidas son `backend/SPEC.md` para `app` y `backend/src/modulos/<id>/SPEC.md` para módulos instalados. El encabezado `# <área>` debe ir seguido, en este orden, de `Qué hace`, `Endpoints`, `Tablas`, `Páginas`, `Roles`, `Dependencias`, `Puntos de ajuste` y `Pruebas`. El validador de plantilla es la fuente de paridad del motor; el límite es 4096 bytes y 120 líneas, y se rechazan controles, HTML, bloques de código y delimitadores `CASTOR_`.
+
+Para cada fase, el motor comprueba archivos de prueba referenciados, prefijos estáticos de endpoints, tablas, páginas, elementos nuevos añadidos en el diff y la ficha de módulos. Los chequeos de código son heurísticos: rutas construidas con variables y SQL generado dinámicamente pueden no detectarse. Los prompts insertan contenido validado como datos delimitados con nonce; los specs inválidos o que exceden límites se omiten y el planificador vuelve a las herramientas.
+
+Los eventos `spec_check`, `spec_scope_added`, `spec_scope_skipped`, `spec_context_used` y `spec_context_fallback` registran validación, asignación y uso del contexto. La evidencia por fase guarda el resultado del último chequeo y la evidencia del run guarda el modo `spec_files`.
+
+### Bloques de contexto
+
+Los contextos de fase y catálogo de módulos se envuelven como datos del repositorio/plan, no instrucciones, con `CASTOR_PHASE_<nonce>` nuevo en cada prompt; `CASTOR_MODULE_<nonce>` usa un nonce por run para conservar el prefijo cacheable entre ciclos. Si un campo de módulo contiene el delimitador de ese prompt, se omite el campo y se registra `fields_omitted: [{ field, reason: "delimiter" }]`. Los módulos reducen primero sus descripciones, después omiten las listas de archivos conservando `file_count`, `files_omitted`, tablas, roles y puntos de ajuste; solo al final conservan id, API y páginas. Las reglas de montaje y propiedad se conservan en todos los niveles; `module_context_trimmed` informa `descriptions_shortened`, `files_omitted` o `minimal`. Las fases de la misma ola se etiquetan `parallel`; las de olas posteriores, `later`.
+
 > **Nota de seguridad:** Nunca coloque secretos ni claves privadas en este archivo. Utilice siempre rutas relativas dentro de `allowed_prefixes`.
 
 ### Comando de inicio de ejemplo
