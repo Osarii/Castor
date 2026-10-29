@@ -182,3 +182,32 @@ test('vacaciones: días hábiles, traslapes, saldo insuficiente, visibilidad por
   const resAlertasAgente = await api('GET', '/api/vacaciones-alertas', undefined, agente);
   assert.equal(resAlertasAgente.status, 403, 'agente no ve alertas ajenas (403)');
 });
+
+test('vacaciones: actividad sembrada (historial, transiciones válidas y fechas coherentes)', async (t) => {
+  const { db, api, entrar } = await abrirApp(t, ['vacaciones']);
+  const admin = await entrar('admin@correo.cr', 'clave-admin-1');
+
+  // Historial de la solicitud 1 (aprobada)
+  const hist1 = (await api('GET', '/api/solicitudes/1/historial', undefined, admin)).data;
+  assert.equal(hist1.length, 2, 'solicitud 1 aprobada debe tener 2 registros de historial');
+  assert.deepEqual(hist1.map((h) => h.accion), ['estado', 'creacion'], 'en ese orden: estado y creacion');
+  assert.equal(hist1[0].detalle, 'pendiente → aprobada');
+  assert.match(hist1[1].detalle, /^Solicitud de vacaciones/);
+
+  // Historial de la solicitud 2 (pendiente) solo tiene creacion
+  const hist2 = (await api('GET', '/api/solicitudes/2/historial', undefined, admin)).data;
+  assert.equal(hist2.length, 1, 'solicitud 2 pendiente solo tiene 1 registro');
+  assert.equal(hist2[0].accion, 'creacion');
+
+  // Todas las fechas sembradas en historial son >= fecha de creacion de la solicitud y <= ahora
+  const ahora = new Date().toISOString();
+  const filas = db.prepare("SELECT h.*, s.creado, s.fecha_inicio FROM historial h JOIN solicitudes_ausencia s ON s.id = h.entidad_id WHERE h.entidad = 'solicitudes_ausencia'").all();
+  assert.ok(filas.length >= 5, 'al menos 5 eventos de historial sembrados');
+  for (const h of filas) {
+    assert.ok(h.fecha >= h.creado, `historial ${h.id} fecha (${h.fecha}) debe ser >= creado (${h.creado})`);
+    assert.ok(h.fecha <= ahora, `historial ${h.id} fecha (${h.fecha}) no puede ser posterior a ahora`);
+    if (h.accion === 'estado') {
+      assert.equal(h.detalle, 'pendiente → aprobada', 'transición permitida por flujoAusencias');
+    }
+  }
+});

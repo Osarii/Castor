@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "auth",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Usuarios, sesión y roles",
   "descripcion": "Login con contraseñas scrypt, sesión con token, roles admin y agente, y gestión de usuarios para admin. Activa el inicio de sesión en toda la app.",
   "dependencias": [],

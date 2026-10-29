@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "citas",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Agenda de citas",
   "descripcion": "Profesionales y citas sin traslapes (409 si el horario choca), agenda por día y semana con huecos libres, estados confirmada → atendida, cancelada o no asistió. Usa sesión si el módulo auth está instalado.",
   "dependencias": [],

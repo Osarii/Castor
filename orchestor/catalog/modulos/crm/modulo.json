@@ -1,7 +1,7 @@
 {
   "schema": "castor.modulo/v1",
   "id": "crm",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "titulo": "Gestión comercial (CRM)",
   "descripcion": "Gestión de empresas, contactos y oportunidades en pipeline kanban, tareas de seguimiento con vencimiento, alertas por inactividad y reporte de ventas ganadas.",
   "dependencias": ["auth"],

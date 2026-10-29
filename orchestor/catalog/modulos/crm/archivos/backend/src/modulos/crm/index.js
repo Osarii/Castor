@@ -159,22 +159,22 @@ export default {
     ).lastInsertRowid;
 
     // 3. Oportunidad ganada este mes
-    insOp.run(
+    const op3 = insOp.run(
       'Licenciamiento de analítica médica Cima',
       emp3, con3, 4200000, agente, formatoFecha(hoy), 'ganada', haceDias(15), haceDias(3), new Date().toISOString()
-    );
+    ).lastInsertRowid;
 
     // 4. Oportunidad perdida
-    insOp.run(
+    const op4 = insOp.run(
       'Automatización de inventario rural',
       emp2, con2, 3500000, admin, formatoFecha(hoy), 'perdida', haceDias(30), haceDias(25), haceDias(25)
-    );
+    ).lastInsertRowid;
 
     // 5. Oportunidad inactiva (sin actividad en más de 14 días)
-    insOp.run(
+    const op5 = insOp.run(
       'Consultoría de procesos y trazabilidad',
       emp1, con1, 6000000, admin, masDias(40), 'prospecto', haceDias(20), haceDias(20), null
-    );
+    ).lastInsertRowid;
 
     // Tareas
     const insTarea = db.prepare('INSERT INTO tareas_crm (oportunidad_id, titulo, vencimiento, estado) VALUES (?, ?, ?, ?)');
@@ -184,6 +184,39 @@ export default {
     insTarea.run(op2, 'Reunión con gerencia general para firma', masDias(3), 'pendiente');
     // Tarea hecha
     insTarea.run(op1, 'Llamada inicial de levantamiento', haceDias(4).slice(0, 10), 'hecha');
+
+    const uAdmin = db.prepare("SELECT id, nombre FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get();
+    const uAgente = db.prepare("SELECT id, nombre FROM usuarios WHERE rol = 'agente' ORDER BY id LIMIT 1").get();
+    if (!uAdmin) return;
+    const adminId = uAdmin.id;
+    const agenteId = uAgente?.id ?? adminId;
+
+    const insHistorial = db.prepare(`
+      INSERT INTO historial (entidad, entidad_id, accion, detalle, usuario_id, fecha)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    // Op 1 (propuesta, creado hace 5 días, actualizado hace 2 días)
+    insHistorial.run('oportunidades', op1, 'estado', 'prospecto → calificada', adminId, haceDias(4));
+    insHistorial.run('oportunidades', op1, 'estado', 'calificada → propuesta', adminId, haceDias(2));
+
+    // Op 2 (negociación, responsable agente, creado hace 8 días, actualizado hace 1 día)
+    insHistorial.run('oportunidades', op2, 'reasignacion', `Responsable asignado a ${uAgente?.nombre ?? 'Esteban Rojas'}`, adminId, haceDias(7));
+    insHistorial.run('oportunidades', op2, 'estado', 'prospecto → calificada', agenteId, haceDias(6));
+    insHistorial.run('oportunidades', op2, 'estado', 'calificada → propuesta', agenteId, haceDias(4));
+    insHistorial.run('oportunidades', op2, 'estado', 'propuesta → negociacion', agenteId, haceDias(1));
+
+    // Op 3 (ganada, creado hace 15 días, actualizado hace 3 días, cerrado hoy)
+    insHistorial.run('oportunidades', op3, 'estado', 'prospecto → calificada', agenteId, haceDias(12));
+    insHistorial.run('oportunidades', op3, 'estado', 'calificada → propuesta', agenteId, haceDias(9));
+    insHistorial.run('oportunidades', op3, 'estado', 'propuesta → negociacion', agenteId, haceDias(6));
+    insHistorial.run('oportunidades', op3, 'estado', 'negociacion → ganada', agenteId, haceDias(3));
+
+    // Op 4 (perdida, creado hace 30 días, cerrado hace 25 días)
+    insHistorial.run('oportunidades', op4, 'estado', 'prospecto → calificada', adminId, haceDias(28));
+    insHistorial.run('oportunidades', op4, 'estado', 'calificada → perdida', adminId, haceDias(25));
+
+    // Op 5: Permanece sin historial reciente para activar la alerta sin_actividad
   },
   montar(app, db) {
     const sesion = requiereSesion(db);

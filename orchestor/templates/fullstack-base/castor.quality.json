@@ -34,7 +34,7 @@
     {
       "id": "UI_NAVIGATION",
       "applies_to": "frontend",
-      "text": "Every new app page is in frontend/src/app/navegacion.js (route, label, icon) to appear in sidebar (pages from installed modules register automatically and do not go in navegacion.js). APP.nombre names the app, pages have clear titles, and template references (/estilo, /patrones) stay out.",
+      "text": "Every new app page is in frontend/src/app/navegacion.js (route, label, icon); installed module pages register themselves. APP.nombre names the app, pages have clear titles. Remove template links (/estilo, /patrones) from Inicio and routes, but keep the INICIO_MODULOS cards.",
       "severity": "blocking"
     },
     {
@@ -156,6 +156,18 @@
       "applies_to": "frontend",
       "text": "Stage-based processes (sales pipeline, candidates, tickets, kitchen orders) offer a Kanban board grouped by estado whose cards move through the rutasFlujo endpoint, with a count per column and Historial in detail, or an installed module provides it. Follow /patrones/flujo.",
       "severity": "advisory"
+    },
+    {
+      "id": "UI_COMPONENT_TESTS",
+      "applies_to": "frontend",
+      "text": "Component tests (*.test.jsx) import from vitest and @testing-library/react only, never node:test or node:assert; Vitest cannot bundle them. Pure logic tests use node:test in *-lib.test.js.",
+      "severity": "blocking"
+    },
+    {
+      "id": "APP_SPECS",
+      "applies_to": "all",
+      "severity": "advisory",
+      "text": "Keep the SPEC.md of each area you change current: backend/SPEC.md for app code, backend/src/modulos/<id>/SPEC.md for a module. Use the fixed sections and list only endpoints, tables, pages and test files that exist; at most 4096 bytes."
     }
   ]
 }
