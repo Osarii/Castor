@@ -151,7 +151,7 @@ test('audit severity normalizes advisory-only repairs while preserving every fin
 
 test('operator CLI model and effort are validated and omitted flags preserve argv exactly', async t => {
   const { cliOptionsFromEnv } = await import('./app.mjs');
-  assert.deepEqual(cliOptionsFromEnv({}), { claude: { model: null, effort: null }, codex: { model: null, effort: null, repairModel: null, repairEffort: null } });
+  assert.deepEqual(cliOptionsFromEnv({}), { claude: { model: null, effort: null, plannerModel: null, plannerEffort: null, auditorModel: null, auditorEffort: null }, codex: { model: null, effort: null, repairModel: null, repairEffort: null } });
   const dir = mkdtempSync(join(tmpdir(), 'orchestor-cli-options-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const runner = new LiveRunner(dir);
   const claude = ['-p', 'prompt', '--output-format', 'json'];
@@ -166,8 +166,14 @@ test('operator CLI model and effort are validated and omitted flags preserve arg
   assert.deepEqual(repair.providerArgs('codex', codex, 'implementation'), configured.providerArgs('codex', codex));
   assert.deepEqual(repair.providerArgs('codex', codex, 'repair-1'), ['exec', '--json', '--model', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="low"', 'prompt']);
   assert.deepEqual(runner.providerArgs('codex', codex, 'repair-1'), codex);
+  const inherited = cliOptionsFromEnv({ ORCHESTOR_CLAUDE_MODEL: 'sonnet', ORCHESTOR_CLAUDE_EFFORT: 'low', ORCHESTOR_CLAUDE_AUDITOR_MODEL: 'opus' });
+  assert.deepEqual([inherited.claude.plannerModel, inherited.claude.plannerEffort, inherited.claude.auditorModel, inherited.claude.auditorEffort], ['sonnet', 'low', 'opus', 'low']);
+  const roles = new LiveRunner(dir, { cli: cliOptionsFromEnv({ ORCHESTOR_CLAUDE_MODEL: 'haiku', ORCHESTOR_CLAUDE_EFFORT: 'low', ORCHESTOR_CLAUDE_PLANNER_MODEL: 'opus', ORCHESTOR_CLAUDE_AUDITOR_MODEL: 'sonnet' }) });
+  assert.deepEqual(roles.providerArgs('claude', claude, 'planning', 'supervisor'), [...claude, '--model', 'opus', '--effort', 'low']);
+  assert.deepEqual(roles.providerArgs('claude', claude, 'audit-0-retry', 'auditor'), [...claude, '--model', 'sonnet', '--effort', 'low']);
   for (const [provider, field, value] of [
     ['claude', 'model', 'haiku --dangerously-skip-permissions'], ['claude', 'effort', 'low" -c x=y'],
+    ['claude', 'plannerModel', 'haiku --help'], ['claude', 'plannerEffort', 'low" -c x=y'], ['claude', 'auditorModel', 'gpt-4'], ['claude', 'auditorEffort', 'low" -c x=y'],
     ['codex', 'model', 'gpt-6-luna --help'], ['codex', 'effort', 'low" -c x=y'],
     ['codex', 'repairModel', 'gpt-6-luna --help'], ['codex', 'repairEffort', 'low" -c x=y'],
   ]) assert.throws(() => new LiveRunner(dir, { cli: { [provider]: { [field]: value } } }), { message: `${provider}_${field}_INVALID`.toUpperCase() });
@@ -384,7 +390,7 @@ test('a PASS with advisory findings cannot bypass failing deterministic tests', 
   assert.equal(run.result.audit.verdict, 'REPAIR');
   assert.equal(run.result.audit.engine_reason, 'TESTS_FAILED_AFTER_AUDIT_PASS');
   assert.deepEqual(run.result.audit.findings.filter(entry => entry.severity === 'advisory'), [advisory]);
-  assert.equal(run.result.audit.findings.filter(entry => entry.severity === 'blocking').length, 2);
+  assert.deepEqual(run.result.audit.findings.filter(entry => entry.severity === 'blocking').map(entry => entry.file), ['tests/sum.test.js']);
   assert.equal(run.events.filter(event => event.type === 'provider_started').length, 4);
 });
 
@@ -1333,4 +1339,27 @@ test('auditorPrompt preserves the no-phase prompt byte-for-byte and bounds futur
   const bounded = auditorPrompt({ ...args, phaseContext: { current: { id: 'now', title: 'Now', objectives: [] }, later: manyLater } });
   const future = bounded.match(/---BEGIN LATER PHASE DATA---\n([\s\S]*?)\n---END LATER PHASE DATA---/)?.[1];
   assert.ok(future && Buffer.byteLength(future, 'utf8') <= 4 * 1024);
+});
+
+test('lean inline audit sends stat and deleted diff without duplicate changed-file content; tools keeps full diff', () => {
+  const args = { objective: 'Build an API', plan: { assignments: [{ agent: 'codex', write_scope: ['backend/api.js'] }] },
+    candidate: { candidate_sha: 'b', base_sha: 'a', files: [], scope_ok: true, diff_sha256: 'c', diff: 'FULL_DIFF_SENTINEL' },
+    tests: { exit_code: 0, passed: 1, total: 1 }, qualityRules: [{ id: 'API_RULE', severity: 'blocking', text: 'Provide an API.' }],
+    phaseContext: { current: { id: 'backend', title: 'Backend', objectives: [] }, later: [] }, moduleContext: 'MODULE_STATIC_SENTINEL' };
+  const inline = auditorPrompt({ ...args, lean: true, inlineDiff: { stat: ' backend/api.js | 3 ++', deleted: 'DELETED_FILE_DIFF_SENTINEL' } });
+  assert.match(inline, /backend\/api\.js \| 3 \+\+/);
+  assert.match(inline, /DELETED_FILE_DIFF_SENTINEL/);
+  assert.match(inline, /Diff \(sha256 c/);
+  assert.doesNotMatch(inline, /FULL_DIFF_SENTINEL/);
+  assert.match(inline, /passing quality rule, keep note at most 60 characters/);
+  const tools = auditorPrompt({ ...args, lean: true });
+  assert.match(tools, /FULL_DIFF_SENTINEL/);
+  const standard = auditorPrompt(args);
+  assert.match(standard, /FULL_DIFF_SENTINEL/);
+  assert.doesNotMatch(standard, /passing quality rule, keep note at most 60 characters/);
+  const second = auditorPrompt({ ...args, candidate: { ...args.candidate, candidate_sha: 'd' }, lean: true });
+  const stableBytes = Buffer.byteLength(tools.slice(0, tools.indexOf('Mission objective:')), 'utf8');
+  assert.ok(stableBytes > 500);
+  assert.equal(tools.slice(0, tools.indexOf('Mission objective:')), second.slice(0, second.indexOf('Mission objective:')));
+  assert.ok(tools.indexOf('MODULE_STATIC_SENTINEL') < tools.indexOf('Mission objective:'));
 });

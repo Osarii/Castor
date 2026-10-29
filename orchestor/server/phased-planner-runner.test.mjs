@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
 import { finished, harness } from '../tests/live-runner-harness.mjs';
 import { phasedPlannerSchema, validatePlannerPolicy } from './phase-planner.mjs';
 import { phasedPlanHash } from './phased-plan.mjs';
-import { createApi, missionOptionsFromEnv } from './app.mjs';
+import { cliOptionsFromEnv, createApi, missionOptionsFromEnv } from './app.mjs';
 import { ProviderRegistry } from './engine-view.mjs';
 import { runtimeIdentity } from './live-runner.mjs';
 import { readRuntimeCatalog } from './catalogo.mjs';
@@ -65,6 +65,179 @@ test('layered backend and frontend plan verifies six phases with candidate hando
   }
   assert.deepEqual([run.result.planning_invocations, run.result.phase_invocations, run.invocations, run.budget], [1, 18, 19, 62]);
   assert.deepEqual(run.result.phases.map(entry => entry.provider_invocations), ids.map(() => 3));
+});
+
+test('Claude planner and auditor roles use effective CLI settings in retries, events, receipts and evidence', { timeout: 120_000 }, async t => {
+  const plan = structuredClone(proposal);
+  for (const entry of plan.phases) { entry.assignments[0].instructions = 'Implement only these files.'; entry.limits.max_repairs = 1; }
+  const h = lab(t, plan, { audit_replies: [{ verdict: 'PASS', findings: [], extra: true }, { verdict: 'PASS', findings: [] }, { verdict: 'PASS', findings: [] }] }, { ...policy, max_repairs: 1, phase_supervisor: 'derived' });
+  h.runner.cli = cliOptionsFromEnv({ ORCHESTOR_CLAUDE_MODEL: 'haiku', ORCHESTOR_CLAUDE_EFFORT: 'low', ORCHESTOR_CLAUDE_PLANNER_MODEL: 'opus', ORCHESTOR_CLAUDE_AUDITOR_MODEL: 'sonnet' });
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED', JSON.stringify({ result: run.result, events: run.events }).slice(-4000));
+  const receipts = run.cliReceipts.filter(entry => entry.provider === 'claude');
+  const planner = receipts.find(entry => entry.role === 'supervisor');
+  const auditors = receipts.filter(entry => entry.role === 'auditor');
+  assert.ok(planner.arguments.includes('--model') && planner.arguments.includes('opus'));
+  assert.equal(planner.effort, 'low');
+  assert.equal(auditors.length, 3);
+  assert.equal(auditors.some(entry => entry.phase.endsWith('-retry')), true);
+  for (const receipt of auditors) {
+    assert.equal(receipt.arguments[receipt.arguments.indexOf('--model') + 1], 'sonnet');
+    assert.deepEqual([receipt.model, receipt.effort], ['sonnet', 'low']);
+  }
+  assert.equal(run.events.filter(event => event.type === 'provider_started' && event.role === 'supervisor').every(event => event.model === 'opus' && event.effort === 'low'), true);
+  assert.equal(run.events.filter(event => event.type === 'provider_started' && event.role === 'auditor').every(event => event.model === 'sonnet' && event.effort === 'low'), true);
+  assert.deepEqual(run.result.claude_roles, { planner: { model: 'opus', effort: 'low', invocations: 1 }, auditor: { model: 'sonnet', effort: 'low', invocations: 3 } });
+  const evidence = JSON.parse(readFileSync(join(h.root, 'evidence', `${run.id}.json`), 'utf8'));
+  assert.deepEqual(evidence.claude_roles, run.result.claude_roles);
+});
+
+test('lean Claude profile scopes system prompts to phased calls and records the profile', { timeout: 120_000 }, async t => {
+  const plan = { phases: [structuredClone(proposal.phases[0])] };
+  const lean = lab(t, plan, {}, { ...policy, claude_profile: 'lean' });
+  const run = lean.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED');
+  const claude = run.cliReceipts.filter(receipt => receipt.provider === 'claude');
+  assert.deepEqual(claude.map(receipt => receipt.role), ['supervisor', 'supervisor', 'auditor']);
+  for (const receipt of claude) {
+    const index = receipt.arguments.indexOf('--system-prompt');
+    assert.ok(index >= 0);
+    assert.ok(receipt.arguments[index + 1].length <= 600);
+    for (const flag of ['--safe-mode', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--json-schema']) assert.ok(receipt.arguments.includes(flag), flag);
+    assert.equal(receipt.arguments.includes('--bare'), false);
+  }
+  const leanAuditPrompt = lean.log().find(entry => entry.phase === 'audit').prompt;
+  assert.match(leanAuditPrompt, /stat and deleted files/);
+  assert.doesNotMatch(leanAuditPrompt, /diff --git /);
+  assert.match(leanAuditPrompt, /All the context you need is in this prompt/);
+  assert.equal(leanAuditPrompt.trim().endsWith('Reply with the JSON object only.'), true);
+  assert.equal(run.events.find(event => event.type === 'claude_profile_applied').profile, 'lean');
+  assert.equal(run.result.claude_profile, 'lean');
+  assert.equal(JSON.parse(readFileSync(join(lean.root, 'evidence', `${run.id}.json`), 'utf8')).result.claude_profile, 'lean');
+
+  const standard = lab(t, plan, {}, policy);
+  const standardRun = standard.start();
+  assert.equal((await finished(standardRun, 110_000)).status, 'VERIFIED');
+  assert.equal(standardRun.cliReceipts.filter(receipt => receipt.provider === 'claude').every(receipt => !receipt.arguments.includes('--system-prompt')), true);
+  assert.match(standard.log().find(entry => entry.phase === 'audit').prompt, /Diff \(sha256 [a-f0-9]{64}\):\ndiff --git /);
+  assert.equal(standardRun.events.find(event => event.type === 'claude_profile_applied').profile, 'standard');
+
+  const single = harness(t, { implementation: 'impl-pass', audit: 'audit-pass' });
+  const singleRun = single.start('codex');
+  assert.equal((await finished(singleRun, 110_000)).status, 'VERIFIED');
+  assert.equal(singleRun.cliReceipts.filter(receipt => receipt.provider === 'claude').every(receipt => !receipt.arguments.includes('--system-prompt')), true);
+});
+
+test('lean audits the first failed-test cycle, repairs, then audits the passing cycle', { timeout: 120_000 }, async t => {
+  const plan = { phases: [structuredClone(proposal.phases[0])] }; plan.phases[0].limits.max_repairs = 1;
+  const h = lab(t, plan, { implementation: 'impl-failing-test', correction: 'impl-pass' }, { ...policy, max_total_invocations: 8, max_repairs: 1, claude_profile: 'lean' });
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2500));
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_skipped'), []);
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_completed').map(event => event.cycle), [0, 1]);
+  assert.equal(h.log().filter(entry => entry.phase === 'audit').length, 2);
+  assert.equal(h.log().filter(entry => entry.phase === 'correction').length, 1);
+  assert.equal(run.cliReceipts.filter(entry => entry.role === 'auditor').length, 2);
+  assert.equal(run.result.planning_invocations, 1);
+  assert.equal(run.result.phase_invocations, 5);
+});
+
+test('lean audits a failed first and final test cycle without emitting audit_skipped', { timeout: 90_000 }, async t => {
+  const plan = { phases: [structuredClone(proposal.phases[0])] };
+  const h = lab(t, plan, { implementation: 'impl-failing-test' }, { ...policy, claude_profile: 'lean' });
+  const run = h.start();
+  assert.equal((await finished(run, 80_000)).status, 'FAILED');
+  assert.equal(run.result.mission_status, 'FAILED');
+  assert.equal(run.events.some(event => event.type === 'audit_skipped'), false);
+  assert.equal(run.events.find(event => event.type === 'audit_completed').provider, 'claude');
+  assert.equal(run.cliReceipts.some(receipt => receipt.role === 'auditor'), true);
+});
+
+test('lean keeps the first audit, skips only the second failed-test cycle, then audits cycle two', { timeout: 180_000 }, async t => {
+  const phasePlan = structuredClone(proposal); phasePlan.phases = [phasePlan.phases[0]]; phasePlan.phases[0].limits.max_repairs = 2;
+  const h = lab(t, phasePlan, { implementation: 'impl-pass', correction: 'impl-pass', audit_replies: [
+    { verdict: 'PASS', findings: [] }, { verdict: 'PASS', findings: [] },
+  ] }, { ...policy, max_total_invocations: 10, max_repairs: 2, claude_profile: 'lean' });
+  let testCycle = 0; const testCalls = [];
+  h.runner.tests = async (_run, phase) => {
+    const cycle = testCycle++;
+    const failed = cycle < 2;
+    testCalls.push({ phase, cycle, failed });
+    return { exit_code: failed ? 1 : 0, total: 1, passed: failed ? 0 : 1, failed: Number(failed),
+      output: failed ? `not ok 1 - tests/add.test.js cycle ${cycle} failure` : 'ok 1 - deterministic' };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 160_000)).status, 'VERIFIED', JSON.stringify({ testCalls, testCycle, result: run.result, events: run.events.filter(event => ['phased_plan_proposed', 'audit_completed', 'audit_skipped', 'repair_requested', 'phase_completed'].includes(event.type)) }).slice(0, 9000));
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_completed' && event.provider === 'claude').map(event => event.cycle), [0, 2]);
+  assert.equal(h.log().filter(entry => entry.phase === 'audit').length, 2);
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_skipped').map(({ cycle, reason, previous_audit_cycle }) => [cycle, reason, previous_audit_cycle]), [[1, 'TESTS_FAILED', 0]]);
+});
+
+test('lean skips the final failed-test audit and fails the phase with the engine reason', { timeout: 120_000 }, async t => {
+  const plan = structuredClone(proposal); plan.phases = [plan.phases[0]]; plan.phases[0].limits.max_repairs = 1;
+  const h = lab(t, plan, { implementation: 'impl-pass', correction: 'impl-pass', audit: 'audit-pass' },
+    { ...policy, max_total_invocations: 8, max_repairs: 1, claude_profile: 'lean' });
+  let testCalls = 0;
+  h.runner.tests = async () => {
+    testCalls++;
+    return { exit_code: 1, total: 1, passed: 0, failed: 1, output: 'not ok 1 - tests/add.test.js' };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'FAILED');
+  assert.equal(testCalls, 2);
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_completed' && event.provider === 'claude').map(event => event.cycle), [0]);
+  assert.deepEqual(run.events.filter(event => event.type === 'audit_skipped').map(({ cycle, reason, previous_audit_cycle }) => [cycle, reason, previous_audit_cycle]), [[1, 'TESTS_FAILED', 0]]);
+  assert.equal(run.result.phases[0].status, 'FAILED');
+  assert.equal(run.result.phases[0].reason, 'TESTS_FAILED_BEFORE_AUDIT');
+});
+
+test('failed Vitest file routes the test repair only to its owning assignment', { timeout: 180_000 }, async t => {
+  const frontendPolicy = { ...policy, implementers: ['codex', 'antigravity'], max_total_invocations: 12, max_repairs: 1,
+    allowed_prefixes: ['frontend/'], package_roots: ['frontend/'], claude_profile: 'lean',
+    frontend_checks: { package_root: 'frontend/', build: true, vitest: true } };
+  const phasePlan = { modulos: [], phases: [{ ...structuredClone(proposal.phases[0]), depends_on: [],
+    assignments: [
+      { id: 'app-impl', agent: 'codex', write_scope: ['frontend/src/app.js', 'frontend/tests/app.test.jsx'] },
+      { id: 'view-impl', agent: 'antigravity', write_scope: ['frontend/src/view.js', 'frontend/tests/view.test.jsx'] },
+    ],
+    objectives: [
+      { id: 'app', statement: 'The app source and test exist', verification: { kind: 'file_in_candidate', path: 'frontend/src/app.js' } },
+      { id: 'view', statement: 'The view source and test exist', verification: { kind: 'file_in_candidate', path: 'frontend/src/view.js' } },
+    ], limits: { max_repairs: 1, max_provider_invocations: 10 },
+  }] };
+  const h = lab(t, phasePlan, { audit: 'audit-pass' }, frontendPolicy);
+  mkdirSync(join(h.project.repoPath, 'frontend'), { recursive: true });
+  writeFileSync(join(h.project.repoPath, 'frontend/package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
+  writeFileSync(join(h.project.repoPath, 'frontend/package-lock.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'fixture', version: '1.0.0' } } }));
+  const fixtureGit = createSafeGit(repositoryIdentity({ repo: h.project.repoPath }));
+  fixtureGit.run(['add', '--', 'frontend/package.json', 'frontend/package-lock.json']);
+  fixtureGit.run(['commit', '-q', '-m', 'Add frontend lockfile fixture'], { config: { 'user.name': 'Fixture', 'user.email': 'fixture@invalid' } });
+  h.runner.mission.implementers = ['codex', 'antigravity'];
+  const realPreflight = h.runner.missionPreflight.bind(h.runner);
+  h.runner.missionPreflight = options => {
+    if (!options.phasedPlan) return realPreflight({ ...options, plannerPolicy: { ...options.plannerPolicy, implementers: ['codex'] } });
+    const codexOnly = structuredClone(options.phasedPlan);
+    for (const phase of codexOnly.phases) phase.assignments = phase.assignments.filter(assignment => assignment.agent === 'codex');
+    return { ...realPreflight({ ...options, phasedPlan: codexOnly }), antigravity: { path: '/unused/fake-agy', sha256: 'fixture' } };
+  };
+  const calls = [];
+  h.runner.implementer = async (_run, agent, slot, _prompt, phase) => {
+    calls.push([agent, phase]);
+    if (phase !== 'implementation') return;
+    for (const file of slot.assignment.write_scope) {
+      const path = join(slot.worktree.path, file); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, '// owned by this assignment\n');
+    }
+  };
+  let frontendCycle = 0;
+  h.runner.tests = async () => ({ exit_code: 0, total: 1, passed: 1, failed: 0, output: 'ok 1 - backend' });
+  h.runner.frontendChecks = async () => {
+    const fail = frontendCycle++ === 0;
+    return { build: { exit_code: 0, output: 'ok' }, vitest: { exit_code: fail ? 1 : 0, total: 1, passed: fail ? 0 : 1, failed: Number(fail),
+      failures: fail ? [{ file: 'tests/view.test.jsx', test: 'renders view', message: 'missing label' }] : [], output: fail ? 'not ok 1 - renders view' : 'ok 1 - renders view' }, ok: !fail };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 160_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 3000));
+  assert.deepEqual(calls.filter(([, phase]) => phase.startsWith('repair-')), [['antigravity', 'repair-1']]);
 });
 
 test('Claude OAuth failure in planning keeps its code, spends one invocation and provisions nothing', { timeout: 90_000 }, async t => {
@@ -369,6 +542,25 @@ async function apiLab(t, h) {
   const post = (path, body) => call('POST', path, body, { cookie, origin, 'x-orchestor-csrf': boot.body.csrf });
   return { api, call: (method, path) => call(method, path, undefined, { cookie }), post };
 }
+
+test('mission readiness exposes inherited effective Claude role settings', async t => {
+  const names = ['ORCHESTOR_CLAUDE_MODEL', 'ORCHESTOR_CLAUDE_EFFORT', 'ORCHESTOR_CLAUDE_PLANNER_MODEL', 'ORCHESTOR_CLAUDE_PLANNER_EFFORT', 'ORCHESTOR_CLAUDE_AUDITOR_MODEL', 'ORCHESTOR_CLAUDE_AUDITOR_EFFORT'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  Object.assign(process.env, { ORCHESTOR_CLAUDE_MODEL: 'sonnet', ORCHESTOR_CLAUDE_EFFORT: 'low', ORCHESTOR_CLAUDE_AUDITOR_MODEL: 'opus' });
+  try {
+    const h = lab(t);
+    const { api, call } = await apiLab(t, h);
+    try {
+      const { body } = await call('GET', '/api/mission/readiness');
+      assert.deepEqual([body.claude_planner_model, body.claude_planner_effort, body.claude_auditor_model, body.claude_auditor_effort], ['sonnet', 'low', 'opus', 'low']);
+    } finally {
+      await api.shutdown();
+    }
+  } finally {
+    for (const name of names) if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name];
+  }
+});
 
 test('free-form order plans two phases and verifies both with separate planning evidence', { timeout: 90_000 }, async t => {
   const h = lab(t);

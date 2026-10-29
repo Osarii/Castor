@@ -372,7 +372,43 @@ function boundedLaterPhases(later) {
   return render();
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [], qualityRules = [], phaseContext = null, previousQuality = [], previousCycleDiff = '' }) {
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', previousBlockingFindings = [], scopeWarning = [], qualityRules = [], phaseContext = null, previousQuality = [], previousCycleDiff = '', lean = false, inlineDiff = null, moduleContext = '', moduleReviewInstruction = '' }) {
+  if (lean) return [
+    `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
+    'Severity blocking means an unmet or incorrectly met objective, functional bug, ineffective test, unrequested behavior or API, security risk, or scope/contract violation. Severity advisory means style, import order, naming, formatting, comments, micro-refactors or preferences that do not change behavior.',
+    'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
+    ...(qualityRules.length ? ['- top level: exactly the keys "verdict", "findings", and "quality"; verdict is PASS, REPAIR or BLOCK; findings has at most 50 entries;'] : ['- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);']),
+    '- each finding: exactly the keys "file" (a file of the contract), "problem" (string), "fix" (string), and "severity" ("blocking" or "advisory");',
+    '- PASS may have advisory findings but no blocking findings; REPAIR requires at least one blocking finding naming a contract file; BLOCK means the work cannot be accepted safely;',
+    '- no other property anywhere (no summary, score, notes or metadata fields).',
+    ...(qualityRules.length ? ['- with a quality bar, top level also has "quality": one {"id","ok","file","note"} entry for every listed rule, including compliant rules; omit none.'] : []),
+    ...(qualityRules.length ? [] : ['Minimal valid examples (shape only): {"verdict":"PASS","findings":[{"file":"src/module.js","problem":"Import order is unusual.","fix":"Move imports first when convenient.","severity":"advisory"}]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"Wrong result.","fix":"Correct the result.","severity":"blocking"}]}']),
+    'Work that a later phase owns (its objectives or write_scope) is not a blocking finding in this phase; report it at most as advisory.',
+    'Quality rules are evaluated for this phase’s write scopes; a rule fully owned by a later phase is ok with a note that names that phase.',
+    `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
+    ...(qualityRules.length ? [`Check every quality rule against the candidate. Return one quality entry per ID with ok, an evidence file, and a concise note:\n${qualityLines(qualityRules)}`, 'For each passing quality rule, keep note at most 60 characters (for example, the evidence file). For failing rules, explain fully in at most 300 characters.'] : []),
+    moduleContext,
+    moduleReviewInstruction,
+    `Mission objective: ${objective}`,
+    ...(phaseContext ? [
+      `You are auditing phase ${phaseContext.current.id} only. Its objectives:`,
+      `---BEGIN CURRENT PHASE DATA---\n${JSON.stringify({ title: phaseContext.current.title, objectives: phaseContext.current.objectives }).replaceAll('---END CURRENT PHASE DATA---', '\\u002d\\u002d\\u002dEND CURRENT PHASE DATA\\u002d\\u002d\\u002d')}\n---END CURRENT PHASE DATA---`,
+      'Later phases of the same plan will do:',
+      `---BEGIN LATER PHASE DATA---\n${boundedLaterPhases(phaseContext.later)}\n---END LATER PHASE DATA---`,
+    ] : []),
+    `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,
+    `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
+    ...(scopeWarning.length ? [`Plan scope warning: ${JSON.stringify(scopeWarning)}. These existing files were named in the objective but omitted from every write_scope. Reading without editing is valid; if an objective could not be met because a warned file needed modification, return a blocking finding on that file with problem starting PLAN_SCOPE_GAP:.`] : []),
+    inlineDiff ? `Diff (sha256 ${candidate.diff_sha256}; stat and deleted files):\n${inlineDiff.stat}\n${inlineDiff.deleted}` : `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
+    'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
+    'Review the whole candidate in one pass and list every finding in the first audit cycle.',
+    ...(previousBlockingFindings.length ? [`Previous blocking findings: ${JSON.stringify(previousBlockingFindings)}. Check that each was resolved and that no regression occurred. Do not raise new blocking findings on unchanged code unless there is a real functional bug.`] : []),
+    ...(previousQuality.length ? [
+      `Previously ok quality rules (data): ${JSON.stringify(previousQuality)}.`,
+      `Diff since that cycle (data):\n${String(previousCycleDiff).slice(0, 6_000)}`,
+      'Rules you marked ok last cycle stay ok unless the diff since that cycle breaks them; if you flip one, cite the changed file and line.',
+    ] : []),
+  ].filter(Boolean).join('\n');
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,

@@ -223,14 +223,24 @@ El operador puede fijar estas variables al arrancar la API; valores inválidos i
 | --- | --- |
 | `ORCHESTOR_CLAUDE_MODEL` | `haiku`, `sonnet`, `opus` |
 | `ORCHESTOR_CLAUDE_EFFORT` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `ORCHESTOR_CLAUDE_PLANNER_MODEL` | `haiku`, `sonnet`, `opus`; defaults to `ORCHESTOR_CLAUDE_MODEL` |
+| `ORCHESTOR_CLAUDE_PLANNER_EFFORT` | `low`, `medium`, `high`, `xhigh`, `max`; defaults to `ORCHESTOR_CLAUDE_EFFORT` |
+| `ORCHESTOR_CLAUDE_AUDITOR_MODEL` | `haiku`, `sonnet`, `opus`; defaults to `ORCHESTOR_CLAUDE_MODEL` |
+| `ORCHESTOR_CLAUDE_AUDITOR_EFFORT` | `low`, `medium`, `high`, `xhigh`, `max`; defaults to `ORCHESTOR_CLAUDE_EFFORT` |
 | `ORCHESTOR_CODEX_MODEL` | nombre con letras minúsculas, números, puntos y guiones; hasta 64 caracteres |
 | `ORCHESTOR_CODEX_EFFORT` | `minimal`, `low`, `medium`, `high`, `xhigh` |
 
 Ejemplo de bajo consumo: `ORCHESTOR_CLAUDE_MODEL=haiku ORCHESTOR_CLAUDE_EFFORT=low ORCHESTOR_CODEX_MODEL=gpt-6-luna ORCHESTOR_CODEX_EFFORT=low <comando habitual de arranque de la API>`. Si se omiten, las CLI reciben los mismos argumentos que antes. La configuración efectiva se incluye en los recibos, eventos `provider_started` y el endpoint de estado.
 
+Las variables del planificador (rol `supervisor`, incluido el supervisor de cada fase) y del auditor (rol `auditor`, incluido su reintento) heredan por separado modelo y esfuerzo globales. Un valor explícito solo reemplaza su campo correspondiente. Por ejemplo, `ORCHESTOR_CLAUDE_AUDITOR_MODEL=sonnet ORCHESTOR_CLAUDE_EFFORT=low` fija Sonnet/low para auditar y conserva el modelo global para planificar. El endpoint `/api/mission/readiness` expone `claude_planner_model`, `claude_planner_effort`, `claude_auditor_model` y `claude_auditor_effort`; cada evidencia también guarda `claude_roles` con modelo, esfuerzo e invocaciones de cada rol.
+
 ## 9. Consumo de tokens
 
 Cada invocación terminada de Claude, Codex o Antigravity emite `provider_state` con `final: true` y `usage` normalizado. `input_tokens` es entrada nueva sin caché, `cache_read_tokens` es entrada leída de caché, `cache_creation_tokens` es entrada escrita en caché, `output_tokens` es salida y `total_tokens` suma solo entrada nueva y salida. Claude informa `cache_creation_input_tokens`; Codex y Antigravity no exponen creación de caché en sus formatos actuales, por lo que el motor registra 0. Para Claude, el recibo y `provider_state` tienen además `billable_input_tokens = input_tokens + cache_creation_tokens`; el campo no altera la definición de `total_tokens`. Codex informa entrada inclusiva: el motor resta `cached_input_tokens` cuando ambos datos existen. `reasoning_output_tokens`, si aparece, es informativo y ya está incluido en la salida. Si la CLI no informa consumo válido, `usage` es `null`; esto no cambia el resultado de la misión. `result.token_usage` suma únicamente las invocaciones informadas, por proveedor y en `total`; `unreported_invocations` indica cuántas faltan. Los recibos de Codex incluyen además `activity` con conteos de turnos, comandos y cambios de archivo, sin contenido.
+
+### Perfil de Claude por fases
+
+La política admite `claude_profile: "standard" | "lean"` y usa `standard` si se omite. El motor emite `claude_profile_applied` y guarda el perfil en el resultado y la evidencia. `standard` conserva los argumentos y prompts anteriores. `lean` añade un prompt de sistema fijo y corto a las llamadas de planificación, supervisión y auditoría de Claude, sin cambiar las restricciones de herramientas ni el sandbox. Ordena primero las instrucciones estables del planificador y auditor. En auditoría en línea, sustituye el diff completo por el resumen `git diff --stat` y el diff de archivos borrados; el contenido de los archivos cambiados sigue en el bloque con nonce. En modo con herramientas conserva el diff completo. Limita a 6000 caracteres el diff del ciclo anterior y pide notas breves para reglas de calidad cumplidas, sin cambiar el esquema. El primer ciclo auditable de cada fase se audita aunque fallen las pruebas. En ciclos posteriores con pruebas deterministas o comprobaciones de frontend fallidas, repara sin gastar otra auditoría y emite `audit_skipped` con `TESTS_FAILED` y `previous_audit_cycle`; el siguiente ciclo compara calidad con la última auditoría efectiva.
 
 Las variables opcionales `ORCHESTOR_CODEX_REPAIR_MODEL` y `ORCHESTOR_CODEX_REPAIR_EFFORT` usan los mismos valores permitidos que `ORCHESTOR_CODEX_MODEL` y `ORCHESTOR_CODEX_EFFORT`. Solo afectan a invocaciones `repair-*` de Codex; si se omiten, se usan los valores generales y los argumentos de la CLI permanecen iguales. Un valor inválido impide que arranque la API. El recibo registra el modelo y esfuerzo efectivos.
 

@@ -226,6 +226,7 @@ const baseEnv = () => ({ HOME: process.env.HOME, USER: process.env.USER ?? '', L
  * the OS guarantee is the write-deny profile below.
  */
 const CLAUDE_READ_ONLY = ['--output-format', 'json', '--permission-mode', 'plan', '--no-session-persistence', '--restricted', '--safe-mode', '--disable-slash-commands', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--tools', 'Read', 'Glob', 'Grep'];
+const LEAN_CLAUDE_SYSTEM = Object.freeze({ supervisor: 'You are the read-only planner for ORCHESTOR. Follow the user message and reply only with JSON matching the provided schema.', auditor: 'You are the read-only auditor for ORCHESTOR. Follow the user message and reply only with JSON matching the provided schema.' });
 const AUDIT_FILE_MAX_BYTES = 24 * 1024;
 const AUDIT_CONTEXT_MAX_BYTES = 96 * 1024;
 export function inlinePhaseAuditContext(candidate, nonce, { maxFileBytes = AUDIT_FILE_MAX_BYTES, maxTotalBytes = AUDIT_CONTEXT_MAX_BYTES } = {}) {
@@ -309,8 +310,8 @@ export class LiveRunner {
     this.providerInvocations = 0;
     this.dataDir = resolve(dataDir);
     this.single = { enabled: false, codexHome: null, ...single };
-    this.cli = { claude: { model: null, effort: null, ...cli.claude }, codex: { model: null, effort: null, repairModel: null, repairEffort: null, ...cli.codex } };
-    const allowed = { claude: { model: /^(haiku|sonnet|opus)$/, effort: /^(low|medium|high|xhigh|max)$/ }, codex: { model: /^[a-z0-9][a-z0-9.-]{0,63}$/, effort: /^(minimal|low|medium|high|xhigh)$/, repairModel: /^[a-z0-9][a-z0-9.-]{0,63}$/, repairEffort: /^(minimal|low|medium|high|xhigh)$/ } };
+    this.cli = { claude: { model: null, effort: null, plannerModel: null, plannerEffort: null, auditorModel: null, auditorEffort: null, ...cli.claude }, codex: { model: null, effort: null, repairModel: null, repairEffort: null, ...cli.codex } };
+    const allowed = { claude: { model: /^(haiku|sonnet|opus)$/, effort: /^(low|medium|high|xhigh|max)$/, plannerModel: /^(haiku|sonnet|opus)$/, plannerEffort: /^(low|medium|high|xhigh|max)$/, auditorModel: /^(haiku|sonnet|opus)$/, auditorEffort: /^(low|medium|high|xhigh|max)$/ }, codex: { model: /^[a-z0-9][a-z0-9.-]{0,63}$/, effort: /^(minimal|low|medium|high|xhigh)$/, repairModel: /^[a-z0-9][a-z0-9.-]{0,63}$/, repairEffort: /^(minimal|low|medium|high|xhigh)$/ } };
     for (const provider of ['claude', 'codex']) for (const field of Object.keys(allowed[provider])) {
       const value = this.cli[provider][field];
       if (value !== null && (typeof value !== 'string' || !allowed[provider][field].test(value))) throw new Error(`${provider}_${field}_INVALID`.toUpperCase());
@@ -323,12 +324,24 @@ export class LiveRunner {
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
   }
 
-  providerArgs(provider, args, phase = '') {
+  effectiveProviderConfig(provider, phase = '', role = '') {
     let { model, effort } = this.cli[provider] ?? {};
+    if (provider === 'claude' && role === 'supervisor') {
+      model = this.cli.claude.plannerModel ?? model;
+      effort = this.cli.claude.plannerEffort ?? effort;
+    } else if (provider === 'claude' && role === 'auditor') {
+      model = this.cli.claude.auditorModel ?? model;
+      effort = this.cli.claude.auditorEffort ?? effort;
+    }
     if (provider === 'codex' && phase.startsWith('repair-')) {
       model = this.cli.codex.repairModel ?? model;
       effort = this.cli.codex.repairEffort ?? effort;
     }
+    return { model, effort };
+  }
+
+  providerArgs(provider, args, phase = '', role = '') {
+    const { model, effort } = this.effectiveProviderConfig(provider, phase, role);
     if (!model && !effort) return args;
     if (provider === 'claude') return [...args, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
     if (provider === 'codex') return [...args.slice(0, -1), ...(model ? ['--model', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), args.at(-1)];
@@ -492,6 +505,7 @@ export class LiveRunner {
     run.qualityBar = qualityBar;
     this.runs.set(run.id, run);
     this.emit(run, 'run_started', { run_id: run.id, project_id: projectId, provider, mode, provenance: 'RUNTIME', invocation_budget: run.budget });
+    if (mode === 'phased') this.emit(run, 'claude_profile_applied', { profile: run.plannerPolicy?.claude_profile ?? 'standard' });
     run.plan = plannerPolicy ? null : phased ? { schema: 'orchestor.plan/v2', mode, objective: text, phased_plan_sha256: phasedPlanHash(phased.plan), phases: phased.plan.waves, repository_root: project.repoPath, worktree_root: repoPath, invocation_budget: run.budget }
       : mode !== 'single'
       ? { schema: 'orchestor.plan/v2', mode, objective: text, repository_root: project.repoPath, worktree_root: repoPath, allowed_paths: s0.assignments.flatMap(entry => entry.write_scope), s0: { assignments: s0.assignments, manifest_sha256: s0.manifest_sha256, objective_sha256: sha256(normalizeObjective(text)), limits: s0.limits, test_command: s0.test.command, test_script: s0.test.script }, test_command: s0.test.command, supervisor: mode === 'mission' ? 'claude' : 'antigravity', implementers: mode === 'mission' ? [...this.mission.implementers] : ['codex'], auditor: mode === 'mission' ? 'claude' : 'antigravity', max_repairs: run.maxRepairs, invocation_budget: run.budget, executables: Object.fromEntries(Object.entries(executables).map(([name, value]) => [name, { path: value.path, sha256: value.sha256 }])) }
@@ -1152,8 +1166,8 @@ export class LiveRunner {
       throw refusal('IMPLEMENTER_CONTAINMENT_UNPROVEN', { reason: 'CODEX_DANGER_FULL_ACCESS_OUTSIDE_PROFILE' });
     }
     this.providerInvocations++; run.invocations++;
-    const repairCli = provider === 'codex' && phase.startsWith('repair-') ? this.cli.codex : null;
-    const receipt = { provider, role, agent, phase, model: repairCli?.repairModel ?? this.cli[provider]?.model ?? (provider === 'antigravity' ? this.mission.agy.model : null), effort: repairCli?.repairEffort ?? this.cli[provider]?.effort ?? (provider === 'antigravity' ? this.mission.agy.effort : null), command: executable.path, executable_sha256: executable.sha256, cwd,
+    const effective = this.effectiveProviderConfig(provider, phase, role);
+    const receipt = { provider, role, agent, phase, model: effective.model ?? (provider === 'antigravity' ? this.mission.agy.model : null), effort: effective.effort ?? (provider === 'antigravity' ? this.mission.agy.effort : null), command: executable.path, executable_sha256: executable.sha256, cwd,
       arguments: args.map((value, index) => index === promptIndex ? '[PROMPT]' : value.length > 400 ? `[${value.length} chars, sha256 ${sha256(value)}]` : value),
       prompt_sha256: sha256(args[promptIndex]), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
     run.cliReceipts.push(receipt);
@@ -1202,7 +1216,8 @@ export class LiveRunner {
     const tmpDir = join(this.dataDir, 'claude-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
     const profile = buildClaudeReadOnlyProfile({ tmpDir: realpathSync(tmpDir) });
     const executable = run.executables?.claude ?? resolveExecutable('claude');
-    const args = this.providerArgs('claude', ['-p', profile, executable.path, '-p', prompt, ...CLAUDE_READ_ONLY.slice(0, -4), '--tools', ...(tools.length ? tools : ['']), '--json-schema', jsonSchema]);
+    const args = this.providerArgs('claude', ['-p', profile, executable.path, '-p', prompt, ...CLAUDE_READ_ONLY.slice(0, -4), '--tools', ...(tools.length ? tools : ['']), '--json-schema', jsonSchema,
+      ...(run.mode === 'phased' && run.plannerPolicy?.claude_profile === 'lean' ? ['--system-prompt', LEAN_CLAUDE_SYSTEM[role]] : [])], phase, role);
     this.emit(run, 'sandbox_applied', { agent: 'claude', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
     const { stdout } = await this.invoke(run, { provider: 'claude', role, phase, command: sandbox, args, promptIndex: 4, cwd, env: { ...baseEnv(), TMPDIR: realpathSync(tmpDir) }, executable, sandboxProfile: profile });
     // Invocations are sequential, so the last receipt is this one.
@@ -1521,6 +1536,7 @@ export class LiveRunner {
     let candidate = null, tests = null, audit = null, immutable = false;
     let auditContextMode = 'tools', auditContextBytes = 0, auditContextOmitted = [];
     let previousBlockingFindings = [];
+    let previousAuditCycle = null;
     for (let cycle = 0; ; cycle++) {
       const incomplete = plan.assignments.flatMap(assignment => {
         const scope = slots[assignment.agent].scope;
@@ -1548,20 +1564,51 @@ export class LiveRunner {
       }
       audit = null; immutable = this.candidateFingerprint(candidate) === before;
       let findings;
+      const failedTestFindings = () => {
+        const vitestFailures = tests.frontend_checks?.vitest?.failures ?? [];
+        const knownFiles = new Set(vitestFailures.map(({ file }) => {
+          const root = run.plannerPolicy?.frontend_checks?.package_root ?? '';
+          return plan.assignments.some(assignment => assignment.write_scope.includes(file)) ? file : `${root}${file}`;
+        }));
+        const output = String(tests.output ?? '');
+        for (const file of plan.assignments.flatMap(assignment => assignment.write_scope)) {
+          if (output.includes(file) || candidate?.path && output.includes(join(candidate.path, file))) knownFiles.add(file);
+        }
+        const targeted = plan.assignments.filter(assignment => assignment.write_scope.some(file => knownFiles.has(file)));
+        const owners = targeted.length ? targeted : plan.assignments;
+        return owners.map(({ write_scope }) => {
+          const failure = vitestFailures.find(({ file }) => write_scope.includes(`${run.plannerPolicy.frontend_checks.package_root}${file}`) || write_scope.includes(file));
+          const matchedFile = failure && write_scope.includes(failure.file) ? failure.file : failure && `${run.plannerPolicy.frontend_checks.package_root}${failure.file}`;
+          const file = matchedFile ?? write_scope.find(path => knownFiles.has(path)) ?? write_scope[0];
+          return { file, problem: failure ? `Vitest failed: ${failure.test}: ${failure.message}` : knownFiles.has(file) ? `Deterministic test failed: ${file}` : 'Deterministic tests fail on the integrated candidate.', fix: run.plannerPolicy?.frontend_checks ? 'Make the failing test or frontend check pass.' : 'Make npm test pass.', severity: 'blocking' };
+        });
+      };
       if (!immutable) { audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_TESTS' }; }
       else if (!candidate.scope_ok) {
         // Out-of-scope work never reaches the candidate; the owner must remove it before an audit is spent.
         findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.`, severity: 'blocking' }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
+      } else if (run.plannerPolicy?.claude_profile === 'lean' && previousAuditCycle !== null && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0 && tests.frontend_checks?.ok !== false)) {
+        audit = { verdict: 'REPAIR', findings: failedTestFindings(), engine_reason: 'TESTS_FAILED_BEFORE_AUDIT' };
+        this.emit(run, 'audit_skipped', { phase_id: phaseContext.current.id, cycle, reason: 'TESTS_FAILED', previous_audit_cycle: previousAuditCycle });
       } else {
-        const previousCycle = summary.cycles.at(-1);
+        const previousCycle = run.plannerPolicy?.claude_profile === 'lean' ? summary.cycles.findLast(entry => entry.audit.quality) : summary.cycles.at(-1);
         auditContextMode = 'tools'; auditContextBytes = 0;
         const previousQuality = previousCycle?.audit.quality?.filter(entry => entry.ok) ?? [];
         const previousCycleDiff = previousQuality.length && previousCycle?.candidate_sha ? candidate.git.run(['diff', previousCycle.candidate_sha, candidate.candidate_sha]) : '';
         const changedSinceLastCycle = new Set(previousQuality.length && previousCycle?.candidate_sha
           ? candidate.git.run(['diff', '--name-only', previousCycle.candidate_sha, candidate.candidate_sha]).trim().split('\n').filter(Boolean) : []);
         let auditor = null, refusal = null;
-        const baseAuditPrompt = auditorPrompt({ objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', previousBlockingFindings, scopeWarning: run.planScopeWarning ?? [], qualityRules, phaseContext, previousQuality, previousCycleDiff }) + moduleContextBlock + (installedModules.length ? '\nReview every changed installed-module file. Report a finding for each changed file unless the change is explicitly justified by that module’s puntos_de_ajuste.' : '');
+        const invocationCountBeforeAudit = run.invocations;
+        const leanAudit = run.plannerPolicy?.claude_profile === 'lean';
+        const moduleReviewInstruction = installedModules.length ? 'Review every changed installed-module file. Report a finding for each changed file unless the change is explicitly justified by that module’s puntos_de_ajuste.' : '';
+        const auditArgs = { objective, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude', previousBlockingFindings, scopeWarning: run.planScopeWarning ?? [], qualityRules, phaseContext, previousQuality, previousCycleDiff,
+          lean: leanAudit, ...(leanAudit ? { moduleContext: moduleContextBlock, moduleReviewInstruction } : {}) };
+        const baseAuditPrompt = auditorPrompt(auditArgs) + (leanAudit ? '' : moduleContextBlock + (moduleReviewInstruction ? `\n${moduleReviewInstruction}` : ''));
+        const inlineAuditPrompt = leanAudit && phaseContext && orchestrator === 'claude' ? auditorPrompt({ ...auditArgs, inlineDiff: {
+          stat: candidate.git.run(['diff', '--stat', candidate.base_sha, candidate.candidate_sha]),
+          deleted: candidate.git.run(['diff', '--diff-filter=D', candidate.base_sha, candidate.candidate_sha]),
+        } }) : baseAuditPrompt;
         let auditPromptText = baseAuditPrompt, auditTools = ['Read', 'Glob', 'Grep'];
         for (let attempt = 1; attempt <= 2; attempt++) {
           auditPromptText = baseAuditPrompt; auditTools = ['Read', 'Glob', 'Grep']; auditContextMode = 'tools'; auditContextBytes = 0; auditContextOmitted = [];
@@ -1575,7 +1622,8 @@ export class LiveRunner {
             else {
               auditContextMode = 'inline'; auditContextOmitted = inline.omitted; auditTools = [];
               const insertion = `\nAll the context you need is in this prompt. You have no tools.\n${inline.block}`;
-              const outputContract = auditPromptText.indexOf('\nOutput contract');
+              auditPromptText = inlineAuditPrompt;
+              const outputContract = leanAudit ? -1 : auditPromptText.indexOf('\nOutput contract');
               auditPromptText = outputContract < 0 ? `${auditPromptText}${insertion}`
                 : `${auditPromptText.slice(0, outputContract)}${insertion}${auditPromptText.slice(outputContract)}`;
             }
@@ -1583,7 +1631,7 @@ export class LiveRunner {
           try {
             const retryNote = attempt === 2 ? `\n\nYour previous audit reply was rejected: ${formatAuditRetryError(refusal)}. Return the complete corrected audit JSON.` : '';
             auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}${attempt === 2 ? '-retry' : ''}`, cwd: candidate.path,
-              prompt: auditPromptText + retryNote, schema: auditSchema(qualityRules), ...(auditContextMode === 'inline' ? { tools: auditTools } : {}) });
+              prompt: auditPromptText + retryNote + (leanAudit ? '\nReply with the JSON object only.' : ''), schema: auditSchema(qualityRules), ...(auditContextMode === 'inline' ? { tools: auditTools } : {}) });
           } catch (error) {
             if (!error.message.startsWith('CLAUDE_RESULT')) throw error;
             refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, attempt, provider: orchestrator }); break;
@@ -1601,6 +1649,7 @@ export class LiveRunner {
             this.emit(run, 'audit_retry', { cycle, attempt: 2, cause: error.detail?.cause ?? null, path: error.detail?.path ?? '$' });
           }
         }
+        if (run.invocations > invocationCountBeforeAudit) previousAuditCycle = cycle;
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         for (const answer of audit.quality ?? []) if (previousQuality.some(entry => entry.id === answer.id) && !answer.ok) this.emit(run, 'quality_flipped', {
           phase_id: phaseContext?.current.id ?? null, cycle, rule_id: answer.id, file: answer.file,
@@ -1616,11 +1665,7 @@ export class LiveRunner {
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
-        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...plan.assignments.map(({ write_scope }) => {
-          const failure = tests.frontend_checks?.vitest?.failures?.find(({ file }) => write_scope.includes(`${run.plannerPolicy.frontend_checks.package_root}${file}`) || write_scope.includes(file));
-          const matchedFile = failure && write_scope.includes(failure.file) ? failure.file : failure && `${run.plannerPolicy.frontend_checks.package_root}${failure.file}`;
-          return { file: matchedFile || write_scope[0], problem: failure ? `Vitest failed: ${failure.test}: ${failure.message}` : 'Deterministic tests fail on the integrated candidate.', fix: run.plannerPolicy?.frontend_checks ? 'Make the failing test or frontend check pass.' : 'Make npm test pass.', severity: 'blocking' };
-        })], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
+        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: [...audit.findings, ...failedTestFindings()], engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
       }
       previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');
@@ -1645,7 +1690,7 @@ export class LiveRunner {
         }
       }
       if (run.mode === 'phased') (run.phasedAudits ??= []).push({ verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, ...(audit.quality ? { quality: audit.quality } : {}) });
-      this.emit(run, 'audit_completed', { provider: candidate?.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, ...(audit.quality ? { quality: audit.quality } : {}), ...(phaseContext ? { context_mode: auditContextMode, context_bytes: auditContextBytes, ...(auditContextMode === 'inline' ? { context_omitted: auditContextOmitted } : {}) } : {}), candidate_sha: candidate?.candidate_sha ?? null, immutable, scope_violations: candidate?.scope_violations ?? [] });
+      this.emit(run, 'audit_completed', { provider: candidate?.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') && audit.engine_reason !== 'TESTS_FAILED_BEFORE_AUDIT' ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, ...(audit.quality ? { quality: audit.quality } : {}), ...(phaseContext ? { context_mode: auditContextMode, context_bytes: auditContextBytes, ...(auditContextMode === 'inline' ? { context_omitted: auditContextOmitted } : {}) } : {}), candidate_sha: candidate?.candidate_sha ?? null, immutable, scope_violations: candidate?.scope_violations ?? [] });
       summary.cycles.push({ cycle, candidate_sha: candidate?.candidate_sha ?? null, manifest_sha256: candidate?.manifest_sha256 ?? null, diff_sha256: candidate?.diff_sha256 ?? null, tests: tests ? { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed } : null, ...(tests?.frontend_checks ? { frontend_checks: tests.frontend_checks } : {}), audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, ...(audit.quality ? { quality: audit.quality } : {}) }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= maxRepairs) break;
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
@@ -1660,7 +1705,9 @@ export class LiveRunner {
         await implement(assignment.agent, repairPrompt({ objective, assignment: { ...assignment, instructions: [assignment.instructions, s0.find(item => item.id === assignment.id)?.instructions].filter(Boolean).join('\n') }, findings: routes[assignment.agent], testReport: tests, acceptance: testContract.command, previousDiff, qualityRules: qualityForScope({ rules: qualityRules }, assignment.write_scope, run.installedModules) }) + contextBlock + moduleContextBlock + memoryBlock, `repair-${cycle + 1}`);
       }
     }
-    const decision = audit?.engine_reason === 'PLAN_SCOPE_GAP' ? { status: 'FAILED', reason: 'PLAN_SCOPE_GAP' } : candidate ? missionVerdict({ tests, candidate, audit, immutable }) : { status: 'BLOCKED', reason: 'IMPLEMENTER_INCOMPLETE' };
+    const decision = audit?.engine_reason === 'PLAN_SCOPE_GAP' ? { status: 'FAILED', reason: 'PLAN_SCOPE_GAP' }
+      : audit?.engine_reason === 'TESTS_FAILED_BEFORE_AUDIT' ? { status: 'FAILED', reason: 'TESTS_FAILED_BEFORE_AUDIT' }
+      : candidate ? missionVerdict({ tests, candidate, audit, immutable }) : { status: 'BLOCKED', reason: 'IMPLEMENTER_INCOMPLETE' };
     if (memory) for (const use of memoryUses) try {
       const after = memoryCycles.find(item => item.cycle === use.cycle);
       memory.outcome(use.id, !after?.fingerprints.includes(use.fingerprint));
@@ -1703,7 +1750,7 @@ export class LiveRunner {
     if (status === 'VERIFIED' && run.stopRequested) status = 'FAILED';
       try { for (const agent of run.implementerCacheAgents ?? []) rmSync(join(this.dataDir, 'implementer-cache', `${run.id}-${agent}`), { recursive: true, force: true }); }
     catch (error) { if (status === 'VERIFIED') status = 'FAILED'; result = { ...result, implementer_cache_cleanup: 'FAILED', cleanup_error: error.code ?? error.message }; }
-    run.status = status; run.finished_at = new Date().toISOString(); run.result = { ...result, token_usage: summarizeTokenUsage(run.cliReceipts) }; run.abort = null;
+    run.status = status; run.finished_at = new Date().toISOString(); run.result = { ...result, ...(run.mode === 'phased' ? { claude_profile: run.plannerPolicy?.claude_profile ?? 'standard' } : {}), claude_roles: this.claudeRoleEvidence(run), token_usage: summarizeTokenUsage(run.cliReceipts) }; run.abort = null;
     const finalEvent = { id: run.events.length + 1, type: 'run_finished', at: new Date().toISOString(), status, result: run.result, provider_invocations: run.invocations };
     try { run.onFinish?.(finalEvent); run.chatMessagePersisted = true; } catch { run.chatMessagePersisted = false; }
     run.events.push(finalEvent);
@@ -1718,8 +1765,16 @@ export class LiveRunner {
     const result = run.result;
     mkdirSync(this.evidenceDir, { recursive: true, mode: 0o700 });
     const file = join(this.evidenceDir, `${run.id}.json`);
-    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, modules: result.modules ?? null, plan_rejections: run.planRejections ?? [], error_memory_fingerprints: run.errorMemoryFingerprints ?? [], dependency_lockfiles: run.dependencyLocks ?? [], implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, ...(run.plannerPolicy ? { planning_invocations: run.planningInvocations, phase_invocations: run.invocations - run.planningInvocations } : {}), invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, modules: result.modules ?? null, plan_rejections: run.planRejections ?? [], error_memory_fingerprints: run.errorMemoryFingerprints ?? [], dependency_lockfiles: run.dependencyLocks ?? [], implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, claude_roles: result.claude_roles, provider_invocations: run.invocations, ...(run.plannerPolicy ? { planning_invocations: run.planningInvocations, phase_invocations: run.invocations - run.planningInvocations } : {}), invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
     chmodSync(file, 0o600);
+  }
+
+  claudeRoleEvidence(run) {
+    return Object.fromEntries(['planner', 'auditor'].map(role => {
+      const config = this.effectiveProviderConfig('claude', '', role === 'planner' ? 'supervisor' : 'auditor');
+      const receipts = run.cliReceipts.filter(item => item.provider === 'claude' && item.role === (role === 'planner' ? 'supervisor' : 'auditor'));
+      return [role, { model: receipts.at(-1)?.model ?? config.model ?? null, effort: receipts.at(-1)?.effort ?? config.effort ?? null, invocations: receipts.length }];
+    }));
   }
 
   /** Ends a run at once; its process groups are reaped in the background (see run.terminated). */

@@ -75,6 +75,7 @@ export function validatePlannerPolicy(policy) {
       ...(Object.hasOwn(policy, 'package_roots') ? ['package_roots'] : []),
       ...(Object.hasOwn(policy, 'test_network') ? ['test_network'] : []),
       ...(Object.hasOwn(policy, 'phase_supervisor') ? ['phase_supervisor'] : []),
+      ...(Object.hasOwn(policy, 'claude_profile') ? ['claude_profile'] : []),
       ...(Object.hasOwn(policy, 'audit_context') ? ['audit_context'] : []),
       ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
       ...(Object.hasOwn(policy, 'error_memory') ? ['error_memory'] : []),
@@ -243,6 +244,9 @@ export function validatePlannerPolicy(policy) {
   if (policy.quality_bar !== undefined && policy.quality_bar !== 'required') {
     fail('PLANNER_POLICY_INVALID', { reason: 'QUALITY_BAR', path: 'quality_bar', value: policy.quality_bar });
   }
+  if (policy.claude_profile !== undefined && !['standard', 'lean'].includes(policy.claude_profile)) {
+    fail('PLANNER_POLICY_INVALID', { reason: 'CLAUDE_PROFILE', path: 'claude_profile', value: policy.claude_profile });
+  }
 
   const frozenPolicy = Object.freeze({
     implementers: Object.freeze([...policy.implementers]),
@@ -255,6 +259,7 @@ export function validatePlannerPolicy(policy) {
     ...(packageRoots === undefined ? {} : { package_roots: Object.freeze(packageRoots.map(root => root === './' ? '' : root)) }),
     test_network: policy.test_network ?? 'none',
     phase_supervisor: policy.phase_supervisor ?? 'model',
+    claude_profile: policy.claude_profile ?? 'standard',
     audit_context: auditContext ?? Object.freeze({ max_file_bytes: 24 * 1024, max_total_bytes: 96 * 1024 }),
     ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
     ...(policy.error_memory === undefined ? {} : { error_memory: Object.freeze({ allow_imported: policy.error_memory.allow_imported }) }),
@@ -390,7 +395,7 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null, 
   const implementersStr = policy.implementers.join(', ');
   const prefixesStr = policy.allowed_prefixes.join(', ');
 
-  return [
+  const lines = [
     'You are the Supervisor for ORCHESTOR phased planning. Propose a multi-phase plan for the mission.',
     '',
     `Mission Objective: ${normalizedObjective}`,
@@ -424,7 +429,12 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null, 
     'If the objective requires reusing or extending an existing file and that file lacks the needed behavior, put it in an implementer write_scope. For example, extending src/services/api.js requires that file in scope even when the objective omits the frontend/ prefix.',
     'Frontend convention: pure logic uses node:test in *-lib.test.js; React components use Vitest in *.test.jsx. Keep the runners from collecting one another\'s files.',
     ...(catalog ? ['12. Do not rewrite installed module files outside their listed puntos de ajuste. Extend modules from app-owned files and leave reusable module code intact unless a listed adjustment requires a change.'] : []),
-  ].join('\n');
+  ];
+  if (policy.claude_profile === 'lean') {
+    const filesAt = lines.indexOf(filesBlock);
+    return [...lines.slice(0, 2), ...lines.slice(3, filesAt), lines[2], ...lines.slice(filesAt)].join('\n');
+  }
+  return lines.join('\n');
 }
 
 /**
