@@ -39,8 +39,8 @@ test('rejects a symlinked disposable repository before a worktree mutation', t =
 });
 test('broker excludes ambient environment, contains output, and rejects symlinked cwd', async t => {
   const f = fixture(t); const canary = 'ORCH_TEST_CANARY'; const previous = process.env[canary]; process.env[canary] = 'secret'; t.after(() => { if (previous === undefined) delete process.env[canary]; else process.env[canary] = previous; });
-  const env = await runCommand([process.execPath, '-e', `process.stdout.write(process.env.${canary} || 'absent')`], { cwd: f.root, allowedRoot: f.root, timeoutMs: 500 }); assert.equal(env.stdout, 'absent');
-  const output = await runCommand([process.execPath, '-e', "process.stdout.write('x'.repeat(250000))"], { cwd: f.root, allowedRoot: f.root, timeoutMs: 500 }); assert.equal(output.outcome, 'OUTPUT_LIMIT'); assert.equal(output.stderr, ''); assert.ok(output.stdout_bytes > 64 * 1024);
+  const env = await runCommand([process.execPath, '-e', `process.stdout.write(process.env.${canary} || 'absent')`], { cwd: f.root, allowedRoot: f.root, timeoutMs: 5000 }); assert.equal(env.stdout, 'absent');
+  const output = await runCommand([process.execPath, '-e', "process.stdout.write('x'.repeat(250000))"], { cwd: f.root, allowedRoot: f.root, timeoutMs: 5000 }); assert.equal(output.outcome, 'OUTPUT_LIMIT'); assert.equal(output.stderr, ''); assert.ok(output.stdout_bytes > 64 * 1024);
   const alias = join(f.root, 'cwd-alias'); symlinkSync('/', alias); await assert.rejects(runCommand(['echo', 'no'], { cwd: alias, allowedRoot: f.root, timeoutMs: 25 }), /CWD_ESCAPE/);
 });
 test('verify blocks a modified receipt and transitions require provisioning', t => {

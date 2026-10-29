@@ -128,6 +128,30 @@ test('lean Claude profile scopes system prompts to phased calls and records the 
   assert.equal(singleRun.cliReceipts.filter(receipt => receipt.provider === 'claude').every(receipt => !receipt.arguments.includes('--system-prompt')), true);
 });
 
+test('spec_files advisory uses valid SPEC context for planning and replaces touched-area paths in the inline audit', { timeout: 120_000 }, async t => {
+  const plan = { phases: [phase('docs', [], ['docs/README.md'])] };
+  const h = lab(t, plan, { implementation: 'impl-phase-context' }, { ...policy, allowed_prefixes: [...policy.allowed_prefixes, 'backend/', 'docs/'], spec_files: 'advisory' });
+  const spec = '# app\n\n## Qué hace\nDescribe la aplicación y su comportamiento actual.\n\n## Endpoints\n- ninguno\n\n## Tablas\n- ninguno\n\n## Páginas\n- ninguno\n\n## Roles\n- ninguno\n\n## Dependencias\n- ninguno\n\n## Puntos de ajuste\n- ninguno\n\n## Pruebas\n- ninguno\n';
+  mkdirSync(join(h.project.repoPath, 'backend'), { recursive: true });
+  writeFileSync(join(h.project.repoPath, 'backend/SPEC.md'), spec);
+  const git = createSafeGit(repositoryIdentity({ repo: h.project.repoPath }));
+  git.run(['add', '--', 'backend/SPEC.md']);
+  git.run(['commit', '-q', '-m', 'Add app specification'], { config: { 'user.name': 'Fixture', 'user.email': 'fixture@invalid' } });
+  h.runner.tests = async () => ({ exit_code: 0, total: 1, passed: 1, failed: 0, output: '' });
+  const run = h.start();
+  assert.equal((await finished(run, 110_000)).status, 'VERIFIED');
+  const planner = h.log().find(entry => entry.behavior === 'planner-proposal');
+  assert.match(planner.prompt, /---CASTOR_SPEC_[a-f0-9]{24} BEGIN backend\/SPEC\.md---/);
+  assert.equal(planner.tools[0], '');
+  const audit = h.log().find(entry => entry.phase === 'audit');
+  assert.match(audit.prompt, /---CASTOR_SPEC_[a-f0-9]{24} BEGIN backend\/SPEC\.md---/);
+  assert.match(audit.prompt, /Other repository files \(0\):/);
+  assert.match(audit.prompt, /Engine spec check \(data\):/);
+  assert.ok(run.events.some(event => event.type === 'spec_context_used' && event.role === 'planner'));
+  assert.ok(run.events.some(event => event.type === 'spec_context_used' && event.role === 'auditor'));
+  assert.deepEqual(run.events.find(event => event.type === 'spec_check').areas, []);
+});
+
 test('lean audits the first failed-test cycle, repairs, then audits the passing cycle', { timeout: 120_000 }, async t => {
   const plan = { phases: [structuredClone(proposal.phases[0])] }; plan.phases[0].limits.max_repairs = 1;
   const h = lab(t, plan, { implementation: 'impl-failing-test', correction: 'impl-pass' }, { ...policy, max_total_invocations: 8, max_repairs: 1, claude_profile: 'lean' });
@@ -791,7 +815,7 @@ test('phase audit receives installed-module facts and only future work; quality 
   assert.match(frontendLogs[1].prompt, /Previously ok quality rules/);
   assert.match(frontendLogs[1].prompt, /Rules you marked ok last cycle stay ok unless the diff since that cycle breaks them/);
   assert.match(h.log().find(entry => entry.phase === 'implementation').prompt, /app `seed\.sql` must not insert into module tables/);
-  const later = prompt => JSON.parse(prompt.match(/---BEGIN LATER PHASE DATA---\n([\s\S]*?)\n---END LATER PHASE DATA---/)?.[1] ?? 'null');
+  const later = prompt => JSON.parse(prompt.match(/Later phases \(relation is parallel or later\): (.*)/)?.[1] ?? 'null');
   assert.deepEqual(later(frontendLogs[0].prompt).map(item => item.id), ['docs']);
   assert.deepEqual(later(docsLog.prompt), []);
   assert.equal(later(frontendLogs[0].prompt).some(item => item.id === 'backend'), false);
@@ -801,4 +825,41 @@ test('phase audit receives installed-module facts and only future work; quality 
   assert.equal(run.result.phases[1].status, 'VERIFIED');
   assert.equal(terminal.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 3000));
   assert.deepEqual(run.result.phases.map(item => item.status), ['VERIFIED', 'VERIFIED', 'VERIFIED']);
+});
+
+test('runner derives parallel and later phase relations from plan waves', { timeout: 180_000 }, async t => {
+  const phases = [phase('backend', [], ['backend/src/server.js']), phase('frontend', [], ['frontend/src/App.jsx']), phase('docs', ['backend', 'frontend'], ['docs/README.md'])];
+  const h = lab(t, { modulos: [], phases }, { implementation: 'impl-phase-context' }, { ...policy, max_phases: 3, max_total_invocations: 12, allowed_prefixes: ['backend/', 'frontend/', 'docs/'] });
+  h.runner.tests = async () => ({ exit_code: 0, total: 1, passed: 1, failed: 0, output: '' });
+  const run = h.start();
+  assert.equal((await finished(run, 170_000)).status, 'VERIFIED', JSON.stringify(run.result));
+  const prompt = h.log().find(e => e.phase === 'audit' && e.prompt.includes('phase backend only')).prompt;
+  const later = JSON.parse(prompt.match(/Later phases \(relation is parallel or later\): (.*)/)[1]);
+  assert.deepEqual(later.map(({ id, relation }) => [id, relation]), [['frontend', 'parallel'], ['docs', 'later']]);
+});
+
+test('runner emits module trim levels and keeps lean module nonce stable within each run', { timeout: 240_000 }, async t => {
+  const item = phase('backend', [], ['backend/src/server.js']);
+  item.limits = { max_repairs: 1, max_provider_invocations: 5 };
+  const h = lab(t, { modulos: ['auth', 'citas', 'crm', 'facturacion', 'inventario', 'tickets', 'vacaciones'], phases: [item] },
+    { implementation: 'impl-phase-context', correction: 'impl-phase-context', audit_replies: [
+      { verdict: 'REPAIR', findings: [{ file: 'backend/src/server.js', problem: 'Repeat fixture', fix: 'Repeat', severity: 'blocking' }] },
+      { verdict: 'PASS', findings: [] },
+    ] }, { ...policy, max_repairs: 1, max_total_invocations: 8, claude_profile: 'lean', allowed_prefixes: ['backend/', 'frontend/'] });
+  h.runner.tests = async () => ({ exit_code: 0, total: 1, passed: 1, failed: 0, output: '' });
+  const prefixes = [];
+  for (let i = 0; i < 2; i++) {
+    const before = h.log().filter(e => e.phase === 'audit').length;
+    const run = h.start();
+    assert.equal((await finished(run, 110_000)).status, 'VERIFIED', JSON.stringify(run.result));
+    const audits = h.log().filter(e => e.phase === 'audit').slice(before);
+    assert.equal(audits.length, 2);
+    prefixes.push(audits[0].prompt.split('Mission objective:')[0]);
+    assert.equal(prefixes[i], audits[1].prompt.split('Mission objective:')[0]);
+    assert.match(prefixes[i], /---CASTOR_MODULE_[a-f0-9]{24} BEGIN/);
+    const events = run.events.filter(e => e.type === 'module_context_trimmed' && e.role === 'auditor');
+    assert.equal(events.length, 2);
+    assert.ok(events.every(e => e.level === 'files_omitted' && e.phase_id === 'backend'));
+  }
+  assert.notEqual(prefixes[0].match(/CASTOR_MODULE_([a-f0-9]{24})/)[1], prefixes[1].match(/CASTOR_MODULE_([a-f0-9]{24})/)[1]);
 });

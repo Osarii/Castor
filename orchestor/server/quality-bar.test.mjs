@@ -124,6 +124,13 @@ test('phased Claude auditor receives inline candidate data without tools; policy
   assert.equal(event.reason, 'TOTAL_CONTEXT_LIMIT');
   assert.equal(fallbackRun.events.find(item => item.type === 'audit_completed').context_mode, 'tools');
   assert.ok(fallback.log().find(entry => entry.phase === 'audit').tools.includes('Read'));
+
+  const malformed = { verdict: 'PASS', findings: [], quality: [{ id: rule.id, ok: true, file: 'src/add.js', note: 'x'.repeat(333) }] };
+  const retryFallback = lab(t, { rules: [rule], auditReplies: [malformed, { verdict: 'PASS', findings: [], quality: [{ id: rule.id, ok: true, file: 'src/add.js', note: 'pass' }] }],
+    plannerPolicy: { ...inlinePolicy, max_total_invocations: 10, audit_context: { max_file_bytes: 24 * 1024, max_total_bytes: 1 } } });
+  const retryFallbackRun = retryFallback.start();
+  assert.equal((await finished(retryFallbackRun, 80_000)).status, 'VERIFIED');
+  assert.equal(retryFallbackRun.events.filter(item => item.type === 'audit_context_fallback' && item.cycle === 0).length, 1);
 });
 
 test('inline audit delimiters use a fresh nonce, resist the repair prompt nonce, and report omissions', { timeout: 120_000 }, async t => {
@@ -284,4 +291,27 @@ test('auditor omission is rejected and cannot verify the phase', { timeout: 90_0
 test('engine has no product-specific vocabulary', () => {
   const files = ['quality-bar.mjs', 'phase-planner.mjs', 'phased-plan.mjs', 'mission-orchestration.mjs', 'live-runner.mjs'];
   for (const file of files) assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), 'utf8'), /producto|categoría/i, file);
+});
+
+test('lean runner preserves cycle zero quality and diff across a skipped audit', { timeout: 180_000 }, async t => {
+  const plan = structuredClone(proposal);
+  plan.phases[0].limits = { max_repairs: 2, max_provider_invocations: 7 };
+  const quality = [{ id: rule.id, ok: true, file: 'src/add.js', note: 'Cycle zero evidence.' }];
+  const h = lab(t, { rules: [rule], plan, plannerPolicy: { ...policy, claude_profile: 'lean', max_repairs: 2, max_total_invocations: 10 },
+    implementation: 'impl-failing-test', auditReplies: [{ verdict: 'REPAIR', findings: [{ file: 'tests/add.test.js', problem: 'Fix broken test', fix: 'Use a passing test', severity: 'blocking' }], quality }, { verdict: 'PASS', findings: [], quality }] });
+  let cycle = 0;
+  h.runner.tests = async () => {
+    const failed = cycle++ === 1;
+    return { exit_code: Number(failed), total: 1, passed: Number(!failed), failed: Number(failed), output: failed ? 'not ok 1 - tests/add.test.js' : 'ok 1 - fixed' };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 170_000)).status, 'VERIFIED', JSON.stringify(run.result));
+  assert.deepEqual(run.events.filter(e => e.type === 'audit_skipped').map(e => e.cycle), [1]);
+  const audits = h.log().filter(e => e.phase === 'audit');
+  assert.equal(audits.length, 2);
+  assert.deepEqual(JSON.parse(audits[1].prompt.match(/Previously ok quality rules \(data\): (.*)\./)[1]), quality);
+  const candidates = run.events.filter(e => e.type === 'candidate_created');
+  const diff = h.git.run(['diff', candidates[0].candidate_sha, candidates[2].candidate_sha]);
+  assert.match(diff, /broken/);
+  assert.ok(audits[1].prompt.includes(`Diff since that cycle (data):\n${diff.slice(0, 6000)}`));
 });

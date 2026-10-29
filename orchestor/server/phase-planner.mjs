@@ -80,6 +80,8 @@ export function validatePlannerPolicy(policy) {
       ...(Object.hasOwn(policy, 'frontend_checks') ? ['frontend_checks'] : []),
       ...(Object.hasOwn(policy, 'error_memory') ? ['error_memory'] : []),
       ...(Object.hasOwn(policy, 'quality_bar') ? ['quality_bar'] : []),
+      ...(Object.hasOwn(policy, 'spec_files') ? ['spec_files'] : []),
+      ...(Object.hasOwn(policy, 'spec_context') ? ['spec_context'] : []),
     ],
     '$'
   );
@@ -247,6 +249,14 @@ export function validatePlannerPolicy(policy) {
   if (policy.claude_profile !== undefined && !['standard', 'lean'].includes(policy.claude_profile)) {
     fail('PLANNER_POLICY_INVALID', { reason: 'CLAUDE_PROFILE', path: 'claude_profile', value: policy.claude_profile });
   }
+  if (policy.spec_files !== undefined && !['off', 'advisory', 'required'].includes(policy.spec_files)) fail('PLANNER_POLICY_INVALID', { reason: 'SPEC_FILES', path: 'spec_files', value: policy.spec_files });
+  let specContext = { max_spec_bytes: 4096, max_total_bytes: 32 * 1024 };
+  if (policy.spec_context !== undefined) {
+    requireExactKeys('PLANNER_POLICY_INVALID', policy.spec_context, ['max_spec_bytes', 'max_total_bytes'], 'spec_context');
+    if (!Number.isInteger(policy.spec_context.max_spec_bytes) || policy.spec_context.max_spec_bytes < 1 || policy.spec_context.max_spec_bytes > 4096 ||
+      !Number.isInteger(policy.spec_context.max_total_bytes) || policy.spec_context.max_total_bytes < 1 || policy.spec_context.max_total_bytes > 32 * 1024) fail('PLANNER_POLICY_INVALID', { reason: 'SPEC_CONTEXT', path: 'spec_context' });
+    specContext = { ...policy.spec_context };
+  }
 
   const frozenPolicy = Object.freeze({
     implementers: Object.freeze([...policy.implementers]),
@@ -264,6 +274,8 @@ export function validatePlannerPolicy(policy) {
     ...(frontendChecks === undefined ? {} : { frontend_checks: Object.freeze({ ...frontendChecks }) }),
     ...(policy.error_memory === undefined ? {} : { error_memory: Object.freeze({ allow_imported: policy.error_memory.allow_imported }) }),
     ...(policy.quality_bar === undefined ? {} : { quality_bar: 'required' }),
+    spec_files: policy.spec_files ?? 'off',
+    spec_context: Object.freeze(specContext),
   });
 
   VALIDATED_POLICIES.add(frozenPolicy);
@@ -372,7 +384,7 @@ export function phasedPlannerSchema(policy, { quality = null, catalog = null } =
  * Truncates repository files to at most MAX_PROMPT_FILES (400) and indicates omitted count.
  * Requires policy to have passed validatePlannerPolicy.
  */
-export function phasedPlannerPrompt({ objective, files, policy, quality = null, catalog = null }) {
+export function phasedPlannerPrompt({ objective, files, policy, quality = null, catalog = null, specContext = '' }) {
   requireValidatedPolicy(policy, 'policy');
 
   if (typeof objective !== 'string' || !objective.trim()) {
@@ -406,6 +418,7 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null, 
     `Maximum Repairs Per Phase: ${policy.max_repairs}`,
     `Maximum Provider Invocations Across Phases: ${policy.max_total_invocations} (the engine computes each phase budget; do not include max_provider_invocations)`,
     ...(catalog ? [`Módulos disponibles (${catalog.catalog_sha256}):\n${modulePromptLines(catalog).join('\n')}`, 'Choose modules that cover the requested needs; assign implementers only missing work and adjustments. Installed module files are already tested.'] : []),
+    ...(specContext ? [specContext, 'All the context you need is in this prompt. You have no tools.'] : []),
     ...(quality ? [`Quality bar (file SHA-256 ${quality.sha256}; ${quality.rules.length} rules):\n${qualityLines(quality.rules)}`] : []),
     '',
     filesBlock,
@@ -414,6 +427,7 @@ export function phasedPlannerPrompt({ objective, files, policy, quality = null, 
     `1. Decompose the mission into sequential or parallel phases (at most ${policy.max_phases} phases).`,
     '2. Each phase must define verifiable objectives, assignments to authorized implementers, isolated write scopes, budget limits, and context dependencies.',
     `3. All file paths in write_scope and verification.path MUST start with an allowed prefix (${prefixesStr}).`,
+    ...(policy.spec_files !== 'off' ? ['For every phase that touches an area, include that area’s SPEC.md in exactly one assignment write_scope, owned by the assignment touching the most files in that area.'] : []),
     '4. Output format: Return EXACTLY a single valid JSON object satisfying the phased planner schema: { "phases": [...], "modulos": [] }.',
     '5. Do NOT include markdown code blocks (no ``` or ```json), explanations, notes, or any text before or after the JSON object.',
     '6. Do NOT include root schema, objective, test_contract, or global limits in your JSON reply (these are operator-controlled and will be attached by the engine).',
@@ -595,6 +609,29 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
     if (unknown.length) fail('PHASED_PROPOSAL_INVALID', { reason: 'UNEXPECTED_KEYS', path: `phases[${index}].limits`, keys: unknown });
     return { ...phase, limits: { ...phase.limits } };
   });
+  const specScope = [];
+  if (policy.spec_files !== 'off') {
+    const selected = catalog ? resolveModuleSelection(catalog, requestedModules) : [];
+    const areaFor = path => path.startsWith('docs/') || path.endsWith('/SPEC.md') || path === 'SPEC.md' ? null :
+      selected.find(id => catalog?.modules.find(module => module.id === id)?.files.some(file => file.path === path) ||
+        path.startsWith(`backend/src/modulos/${id}/`) || path.startsWith(`frontend/src/modulos/${id}/`)) ?? 'app';
+    for (let i = 0; i < phases.length; i++) {
+      const phase = phases[i], areas = [...new Set(phase.assignments.flatMap(assignment => assignment.write_scope.map(areaFor)).filter(Boolean))];
+      for (const area of areas) {
+        const path = area === 'app' ? 'backend/SPEC.md' : `backend/src/modulos/${area}/SPEC.md`;
+        if (phase.assignments.some(assignment => assignment.write_scope.includes(path))) continue;
+        const owner = phase.assignments.map((assignment, order) => ({ assignment, order,
+          count: assignment.write_scope.filter(file => areaFor(file) === area).length })).filter(entry => entry.count).sort((a, b) => b.count - a.count || a.order - b.order)[0];
+        const earlier = phases.slice(0, i).some(previous => previous.assignments.some(assignment => assignment.write_scope.includes(path)));
+        if (earlier && !phase.depends_on.some(id => phases.slice(0, i).find(previous => previous.id === id)?.assignments.some(assignment => assignment.write_scope.includes(path)))) {
+          specScope.push({ phase_id: phase.id, path, reason: 'PARALLEL_OVERLAP' });
+          continue;
+        }
+        owner.assignment.write_scope.push(path);
+        specScope.push({ phase_id: phase.id, assignment_id: owner.assignment.id, path });
+      }
+    }
+  }
   const proposedBudgets = phases.map(phase => phase?.limits?.max_provider_invocations ?? null);
   for (const phase of phases) {
     if (!phase?.limits || !Array.isArray(phase.assignments) || phase.assignments.length < 1 || phase.assignments.length > policy.implementers.length || !Number.isInteger(phase.limits.max_repairs)) continue;
@@ -640,5 +677,6 @@ export function parsePhasedPlanProposal(text, { objective, policy, quality = nul
     computedBudgets: Object.freeze(plan.phases.map(phase => phase.limits.max_provider_invocations)),
     requestedModules: Object.freeze([...requestedModules]),
     resolvedModules: plan.modulos ?? Object.freeze([]),
+    spec_scope: Object.freeze(specScope),
   });
 }
