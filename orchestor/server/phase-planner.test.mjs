@@ -1036,3 +1036,21 @@ test('F9: direct phased validation rejects case-insensitive overlapping roots', 
     return true;
   });
 });
+
+test('Claude profile is validated, defaults to standard, and puts stable planner policy before the objective only in lean', () => {
+  const base = makeValidPolicy();
+  const standard = validatePlannerPolicy(base);
+  const lean = validatePlannerPolicy({ ...base, claude_profile: 'lean' });
+  assert.equal(standard.claude_profile, 'standard');
+  assert.equal(lean.claude_profile, 'lean');
+  assert.throws(() => validatePlannerPolicy({ ...base, claude_profile: 'fast' }), error => error.message === 'PLANNER_POLICY_INVALID' && error.detail.reason === 'CLAUDE_PROFILE');
+  const files = ['src/api.js'];
+  const standardPrompt = phasedPlannerPrompt({ objective: 'First objective', files, policy: standard });
+  const leanFirst = phasedPlannerPrompt({ objective: 'First objective', files, policy: lean });
+  const leanSecond = phasedPlannerPrompt({ objective: 'Second objective', files, policy: lean });
+  assert.ok(standardPrompt.indexOf('Mission Objective:') < standardPrompt.indexOf('Test Acceptance Contract:'));
+  assert.ok(leanFirst.indexOf('Test Acceptance Contract:') < leanFirst.indexOf('Mission Objective:'));
+  const prefix = leanFirst.slice(0, leanFirst.indexOf('Mission Objective:'));
+  assert.ok(Buffer.byteLength(prefix) > 300);
+  assert.equal(prefix, leanSecond.slice(0, leanSecond.indexOf('Mission Objective:')));
+});
