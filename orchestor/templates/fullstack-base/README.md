@@ -48,9 +48,30 @@ Este repositorio contiene la plantilla base mínima full-stack que el **operador
 
 ## Sistema de Diseño (CSS)
 
-La plantilla incluye un sistema de diseño plano (sin Tailwind ni dependencias). La apariencia sigue la composición de Tabler y la sobriedad de shadcn/ui: neutros fríos, acento índigo (`#4f46e5`), tarjetas con borde fino, tablas limpias e insignias con punto de estado, en modo claro y oscuro.
+La plantilla incluye un sistema de diseño propio acompañado de **Tailwind CSS** (`4.3.3`) conectado a los tokens de la plantilla. La apariencia sigue la composición de Tabler y la sobriedad de shadcn/ui: neutros fríos, acento índigo (`#4f46e5`), tarjetas con borde fino, tablas limpias e insignias con punto de estado, en modo claro y oscuro.
 
-Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css`, `components.css` y `theme.css`, que define la apariencia y se carga al final) y se importan en `frontend/src/main.jsx`. Puedes ver todos los componentes en acción en la ruta `/estilo`.
+Los estilos residen en `frontend/src/styles/` (`tokens.css`, `base.css`, `components.css`, `theme.css` y `tailwind.css`, sin preflight) y se importan en `frontend/src/main.jsx`. Puedes ver todos los componentes en acción en la ruta `/estilo`.
+
+### Tailwind
+
+`frontend/src/styles/tailwind.css` importa únicamente `tailwindcss/theme.css` y `tailwindcss/utilities.css` (sin preflight, para respetar `base.css`) y expone los tokens de `tokens.css` y `theme.css` mediante `@theme reference inline`. Todas las utilidades de tokens apuntan a `var(--color-*)`, por lo que cambian en vivo con `data-paleta` en `<html>` y con el modo claro u oscuro sin recompilar:
+
+- **Superficies y bordes:** `bg-fondo`, `bg-superficie`, `bg-superficie-2`, `bg-superficie-hover`, `bg-lateral`, `border-borde`, `border-borde-suave`, `border-borde-fuerte`.
+- **Texto y acento:** `text-texto`, `text-texto-secundario`, `text-texto-atenuado`, `bg-acento`, `bg-acento-hover`, `bg-acento-suave`, `text-acento`, `text-acento-texto`, `text-sobre-acento`, `text-secundario`, `text-apoyo`.
+- **Estados semánticos:** `text-exito`, `bg-exito`, `bg-exito-bg`, `border-exito-borde`, `text-aviso`, `bg-aviso`, `bg-aviso-bg`, `border-aviso-borde`, `text-error`, `bg-error`, `bg-error-bg`, `border-error-borde`, `text-info`, `bg-info`, `bg-info-bg`, `border-info-borde`.
+- **Escalas del sistema:** radios (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-full`), sombras (`shadow-sm`, `shadow-md`, `shadow-lg`), tipografía (`font-sans`, `font-mono`, `text-xs`…`text-3xl`, `font-normal`, `font-medium`, `font-semibold`) y espaciado (`p-1`…`p-16`, `gap-1`…`gap-16`).
+
+- **Animaciones del tema (`@theme`):** `animate-efecto-pulso`, `animate-efecto-borde` (`-lento`, `-rapido`), `animate-efecto-entrada` (`-rapida`, `-lenta`), `animate-efecto-marquesina` (`-lenta`, `-rapida`), `animate-efecto-destello` (`-lento`, `-rapido`) y `animate-efecto-halo` (`-lento`, `-rapido`), combinables con `motion-reduce:animate-none`.
+
+```jsx
+<div className="rounded-lg border border-borde bg-superficie p-6 shadow-sm">
+  <h3 className="text-lg font-semibold text-texto">Resumen operativo</h3>
+  <p className="mt-1 text-sm text-texto-secundario">Los colores siguen a data-paleta y al modo.</p>
+  <button type="button" className="mt-4 inline-flex items-center gap-2 rounded-sm bg-acento px-4 py-2 text-sm font-medium text-sobre-acento hover:bg-acento-hover">
+    Confirmar
+  </button>
+</div>
+```
 
 ### Estructura de la app y navegación
 
@@ -232,6 +253,35 @@ La plantilla proporciona componentes reutilizables de distribución en `frontend
 - **Tablero con gráficos (`/patrones/tablero`):** saludo según la hora (`saludoSegunHora`), gráfico de área con detalle al pasar el cursor (`GraficoArea`), panel de pendientes (`ListaPendientes`), control segmentado para cambiar serie o periodo (`Segmentado`), métricas teñidas con minigráfico y número animado (`Metricas` con `tono`, `serie`, `numero` y `formato`) y gráfico de barras con umbrales (`GraficoBarras`). Los gráficos son SVG propios en `frontend/src/components/graficos/`, sin dependencias, con `titulo` y `resumen` accesibles obligatorios.
 - **Animaciones:** las páginas entran escalonadas, las líneas se trazan y las barras crecen; todo se desactiva con `prefers-reduced-motion`. No agregues librerías de animación.
 - **Estado vacío ilustrado (`EstadoVacioIlustrado`):** Para vistas sin datos con ilustración geométrica en CSS puro, sin imágenes externas ni emojis.
+
+## Efectos (`frontend/src/components/efectos/` y `/patrones/efectos`)
+
+Componentes animados inspirados en Magic UI (MIT, ver `components/efectos/LICENCIA-MAGICUI.md`), escritos en JSX con utilidades de Tailwind conectadas a los tokens y animaciones `@theme` (`--animate-efecto-*` en `styles/tailwind.css`), sin hojas CSS adicionales, sin colores fijos en las clases (`bg-[#...]`), sin dependencias externas ni `style={{`:
+
+- **`Contador`:** `<Contador valor={1480} decimales={0} prefijo="" sufijo="" formato={fn} tono="neutro|acento|exito|aviso|apoyo" />` (`data-tono`; reutiliza `useContador.js`).
+- **`BordeLuz`:** `<BordeLuz velocidad="lenta|media|rapida" tono="acento|exito|apoyo" tamano="sm|md|lg">{children}</BordeLuz>` (`data-velocidad`, `data-tono`, `data-tamano`).
+- **`TarjetaFoco`:** `<TarjetaFoco titulo="..." subtitulo="..." tono="acento|apoyo|exito" intensidad="media|alta">{children}</TarjetaFoco>` (`data-zona`, `data-activo`, `data-tono`, `data-intensidad`).
+- **`Aparecer`:** `<Aparecer direccion="arriba|abajo|izquierda|derecha" demora="0|1|2|3" duracion="rapida|media|lenta">{children}</Aparecer>` (`data-visible`, `data-direccion`, `data-demora`, `data-duracion`).
+- **`RejillaBento` / `TarjetaBento`:** `<RejillaBento columnas="2|3|4" items={...}><TarjetaBento span="1|2|3" fila="1|2" tono="neutro|acento|apoyo" titulo="..." descripcion="..." insignia="..." /></RejillaBento>` (`data-columnas`, `data-span`, `data-fila`, `data-tono`).
+- **`ListaAnimada`:** `<ListaAnimada items={[{ id, titulo, descripcion, meta, tono }]} velocidad="rapida|media|lenta" direccion="arriba" vacio="..." />` (`data-velocidad`, `data-direccion`, `data-orden`, `data-tono`).
+- **`Marquesina`:** `<Marquesina items={[...]} velocidad="lenta|media|rapida" direccion="izquierda|derecha" pausarAlPasar />` (`data-velocidad`, `data-direccion`, `data-pausa`).
+- **`FondoPatron`:** `<FondoPatron variante="puntos|cuadricula|hexagonos" mascara="radial|arriba|ninguna" tono="acento|neutro|secundario" densidad="baja|media|alta">{children}</FondoPatron>` (`data-variante`, `data-mascara`, `data-tono`, `data-densidad`).
+- **`TextoBrillo`:** `<TextoBrillo velocidad="lenta|media|rapida" tono="acento|neutro" como="span">{children}</TextoBrillo>` (`data-velocidad`, `data-tono`).
+- **`TextoDegradado`:** `<TextoDegradado velocidad="lenta|media|rapida" variante="acento|aurora|amanecer" como="span">{children}</TextoDegradado>` (`data-velocidad`, `data-variante`).
+
+### Paletas configurables (`APP.paleta` en `app/navegacion.js` y `data-paleta` en `<html>`)
+
+Todas las paletas están definidas en `frontend/src/styles/tokens.css`, fueron armadas a mano a partir de sus valores hex (no extraídas de la sección Explore de Coolors, que no se abrió), cumplen contraste WCAG AA (>= 4.5:1 en claro y oscuro) y no alteran los botones primarios de la plantilla:
+
+| Paleta (`data-paleta`) | Tipo de aplicación | Acento claro / oscuro | Origen real | Enlace Coolors (armado a mano) |
+|---|---|---|---|---|
+| `violeta` (por defecto) | SaaS, productividad, mesas de ayuda y herramientas técnicas | `#585cd1` / `#8b8ff0` | Armada a mano a partir de los hex base de `tokens.css` (`6d419ca`) | https://coolors.co/585cd1-484cb8-3730a3-8b8ff0-c7d2fe |
+| `oceano` | Finanzas, banca, logística, salud y portales institucionales | `#0369a1` / `#38bdf8` | Armada a mano a partir de `#0369a1`, `#075985`, `#38bdf8`, `#bae6fd`, `#475569` | https://coolors.co/0369a1-075985-38bdf8-bae6fd-475569 |
+| `bosque` | Agroindustria, cooperativas, sostenibilidad, inventario y campo | `#15803d` / `#4ade80` | Armada a mano a partir de `#15803d`, `#166534`, `#4ade80`, `#bbf7d0`, `#4d5d53` | https://coolors.co/15803d-166534-4ade80-bbf7d0-4d5d53 |
+| `arena` | Comercio, cafeterías, gastronomía, hotelería y cultura | `#b45309` / `#f59e0b` | Armada a mano a partir de `#b45309`, `#92400e`, `#f59e0b`, `#fde68a`, `#57534e` | https://coolors.co/b45309-92400e-f59e0b-fde68a-57534e |
+| `pastel-menta` | Clínicas, bienestar, citas médicas, educación e infancia | `#95d5b2` / `#95d5b2` | Armada a mano a partir de `#95d5b2`, `#74c69d`, `#d8f3dc`, `#1b4332`, `#406054` | https://coolors.co/95d5b2-74c69d-d8f3dc-1b4332-52796f |
+| `pastel-lavanda` | Estudios creativos, eventos, moda, belleza y portafolios | `#c8b6ff` / `#c8b6ff` | Armada a mano a partir de `#c8b6ff`, `#b8c0ff`, `#e7c6ff`, `#4a1d96`, `#5a527a` | https://coolors.co/c8b6ff-b8c0ff-e7c6ff-3c096c-5a527a |
+| `coral` | Marketing, campañas comerciales, entregas y deportes | `#be123c` / `#fb7185` | Armada a mano a partir de `#be123c`, `#9f1239`, `#fb7185`, `#fecdd3`, `#57534e` | https://coolors.co/be123c-9f1239-fb7185-fecdd3-57534e |
 
 ### Ejemplo: Listado con alta (12 líneas)
 

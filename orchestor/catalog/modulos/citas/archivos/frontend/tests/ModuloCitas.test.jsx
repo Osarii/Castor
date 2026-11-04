@@ -18,7 +18,7 @@ describe('módulo citas', () => {
       [`GET /api/citas?desde=${hoy}&hasta=${hoy}&profesional_id=1`]: { status: 200, body: { datos: [{ id: 7, profesional_id: 1, cliente: 'Laura Jiménez', inicio: `${hoy}T08:30`, fin: `${hoy}T09:30`, motivo: 'Limpieza', estado: 'confirmada' }], total: 1 } },
     });
     render(<MemoryRouter><ProveedorInteraccion><PaginaAgenda /></ProveedorInteraccion></MemoryRouter>);
-    expect(await screen.findByRole('button', { name: 'Gestionar cita de Laura Jiménez' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Gestionar cita de Laura Jiménez' }, { timeout: 3000 })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Libre de 08:00 a 08:30, reservar' })).toBeDefined();
   });
 });

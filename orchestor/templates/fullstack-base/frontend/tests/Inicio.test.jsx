@@ -19,6 +19,22 @@ vi.mock("../src/modulos/index.js", () => ({
 import { Inicio } from "../src/App.jsx";
 
 describe("Inicio", () => {
+  it("muestra el saludo con saludo.js arriba de las tarjetas INICIO_MODULOS", () => {
+    render(
+      <MemoryRouter>
+        <Inicio />
+      </MemoryRouter>
+    );
+
+    const saludo = screen.getByRole("heading", {
+      level: 2,
+      name: /Buenos días|Buenas tardes|Buenas noches/,
+    });
+    const tarjeta = screen.getByTestId("tarjeta-modulo-prueba");
+    expect(saludo).toBeDefined();
+    expect(saludo.compareDocumentPosition(tarjeta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("conserva y renderiza las tarjetas de los módulos instalados (INICIO_MODULOS)", () => {
     render(
       <MemoryRouter>

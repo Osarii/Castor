@@ -1208,3 +1208,12 @@
 .espaciado-seccion {
   margin-top: var(--espacio-6);
 }
+
+/* Vitrina de efectos: cada muestra enseña el acento de su propia paleta, no el de la activa. */
+.vitrina-muestra[data-paleta-muestra="violeta"] { background: #585cd1; }
+.vitrina-muestra[data-paleta-muestra="oceano"] { background: #0369a1; }
+.vitrina-muestra[data-paleta-muestra="bosque"] { background: #15803d; }
+.vitrina-muestra[data-paleta-muestra="arena"] { background: #b45309; }
+.vitrina-muestra[data-paleta-muestra="pastel-menta"] { background: #95d5b2; }
+.vitrina-muestra[data-paleta-muestra="pastel-lavanda"] { background: #c8b6ff; }
+.vitrina-muestra[data-paleta-muestra="coral"] { background: #be123c; }

@@ -16,14 +16,21 @@ import PatronCrud from './pages/patrones/PatronCrud.jsx';
 import PatronFlujo from './pages/patrones/PatronFlujo.jsx';
 import PatronAgenda from './pages/patrones/PatronAgenda.jsx';
 import PatronLogin from './pages/patrones/PatronLogin.jsx';
+import PatronEfectos from './pages/patrones/PatronEfectos.jsx';
 import { ProveedorInteraccion } from './components/app/Interaccion.jsx';
 import { ProveedorSesion, RutaProtegida } from './components/app/Sesion.jsx';
 import { APP } from './app/navegacion.js';
 import { RUTAS_MODULOS, INICIO_MODULOS, SESION_REQUERIDA } from './modulos/index.js';
 
+import { saludoSegunHora, fechaCorta } from './lib/saludo.js';
+
 export function Inicio() {
   return (
     <Pagina titulo="Inicio" descripcion="Bienvenido al proyecto base full-stack de Castor.">
+      <div className="tarjeta inicio-saludo">
+        <h2 className="tarjeta-titulo">{saludoSegunHora()}</h2>
+        <p className="tarjeta-subtitulo">{fechaCorta()} · Resumen de {APP.nombre}</p>
+      </div>
       {INICIO_MODULOS.map(({ id, Componente }) => <Componente key={id} />)}
       <div className="inicio-accesos">
         {REFERENCIAS_PLANTILLA.map((ref) => (
@@ -80,6 +87,7 @@ export default function App() {
               <Route path="/patrones/flujo" element={<PatronFlujo />} />
               <Route path="/patrones/agenda" element={<PatronAgenda />} />
               <Route path="/patrones/login" element={<PatronLogin />} />
+              <Route path="/patrones/efectos" element={<PatronEfectos />} />
               {RUTAS_MODULOS.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}
             </Routes>
           </Shell>

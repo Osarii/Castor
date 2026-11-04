@@ -14,6 +14,7 @@ const PATRONES = [
   { to: '/patrones/flujo', etiqueta: 'Proceso por etapas' },
   { to: '/patrones/agenda', etiqueta: 'Agenda' },
   { to: '/patrones/login', etiqueta: 'Inicio de sesión' },
+  { to: '/patrones/efectos', etiqueta: 'Efectos y paletas' },
 ];
 
 export function NavPatrones() {
