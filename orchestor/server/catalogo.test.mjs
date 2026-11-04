@@ -112,20 +112,92 @@ test('module context explains automatic mounting, capabilities, ownership, and s
 });
 
 
-test('seven real modules retain tables roles and extension points after omitting files', () => {
+const f24Modules = [
+  {
+    id: 'notificaciones', title: 'Bandeja de notificaciones',
+    description: 'Reúne las alertas de tickets, CRM, inventario, facturación y vacaciones junto con los avisos propios de cada usuario, sus enlaces internos y su estado de lectura.',
+    pages: ['/notificaciones'],
+    api_routes: ['/api/notificaciones (CRUD)', 'GET /api/notificaciones/conteo', 'POST /api/notificaciones/:id/leida',
+      'POST /api/notificaciones/leidas', 'GET /api/notificaciones/vistas', 'POST /api/notificaciones/vistas'],
+    tables: ['notificaciones', 'notificaciones_vistas'], roles: ['admin', 'agente'],
+    extension_points: ['FUENTES_ALERTAS', 'barraSuperior'],
+  },
+  {
+    id: 'importacion', title: 'Importación y validación de CSV',
+    description: 'Valida archivos CSV fila por fila, detecta duplicados, datos incompletos e identificaciones sospechosas, calcula un puntaje de calidad y permite descargar las filas limpias.',
+    pages: ['/importaciones', '/importaciones/:id'],
+    api_routes: ['POST /api/importaciones', 'GET /api/importaciones', 'GET /api/importaciones/:id',
+      'GET /api/importaciones/:id/filas', 'POST /api/importaciones/:id/estado', 'GET /api/importaciones/:id/limpio.csv'],
+    tables: ['importaciones', 'importacion_filas'], roles: ['admin', 'agente'],
+    extension_points: ['ESQUEMA_IMPORTACION', 'lector CSV'],
+  },
+].map(({ id, title, description, pages, api_routes, tables, roles, extension_points }) => ({
+  ficha: { id, version: '1.0.0', titulo: title, descripcion: description, paginas: pages, rutas_api: api_routes,
+    tablas: tables, roles, puntos_de_ajuste: extension_points },
+  files: ['backend/src/modulos', 'backend/tests', 'frontend/src/modulos', 'frontend/tests', 'frontend/src/pages']
+    .map((dir, index) => ({ path: `${dir}/${id}/${['index.js', 'modulo.test.js', 'modulo.jsx', 'modulo.test.jsx', 'pagina.jsx'][index]}`, sha256: 'd'.repeat(64) })),
+}));
+
+function realCatalog() {
   const git = createSafeGit(registeredWorktreeIdentity({ worktree: resolve(process.cwd(), '..') }));
-  const catalog = readRuntimeCatalog(git, git.run(['rev-parse', 'HEAD']).trim(), ['backend/', 'frontend/']);
+  return readRuntimeCatalog(git, git.run(['rev-parse', 'HEAD']).trim(), ['backend/', 'frontend/']);
+}
+
+function moduleBlock(modules, catalog, nonce = 'f24-measurement-nonce') {
   let level;
-  const block = moduleContextLines(catalog.modules, catalog.catalog_sha256, { onTrim: value => { level = value; } });
-  assert.equal(catalog.modules.length, 7);
-  assert.equal(level, 'files_omitted');
-  assert.ok(Buffer.byteLength(block) <= 6144);
+  const block = moduleContextLines(modules, catalog.catalog_sha256, { nonce, onTrim: value => { level = value; } });
+  return { block, level, bytes: Buffer.byteLength(block, 'utf8') };
+}
+
+test('real catalog keeps module capabilities within the limit at any catalog size', t => {
+  const catalog = realCatalog();
+  const { block, level } = moduleBlock(catalog.modules, catalog);
   const data = JSON.parse(block.match(/BEGIN catalog=.*---\n(.*)\n---CASTOR_MODULE_/)[1]);
-  for (const [index, module] of data.entries()) {
-    assert.deepEqual(module.tables, catalog.modules[index].ficha.tablas);
-    assert.deepEqual(module.roles, catalog.modules[index].ficha.roles);
-    assert.deepEqual(module.extension_points, catalog.modules[index].ficha.puntos_de_ajuste);
-    assert.deepEqual(module.files, []);
-    assert.equal(module.files_omitted, module.file_count);
+  const byId = new Map(catalog.modules.map(module => [module.id, module.ficha]));
+  assert.notEqual(level, 'minimal');
+  assert.ok(Buffer.byteLength(block, 'utf8') <= 6144);
+  for (const module of data) {
+    const ficha = byId.get(module.id);
+    assert.ok(ficha, module.id);
+    assert.deepEqual(module.tables, ficha.tablas, module.id);
+    assert.deepEqual(module.roles, ficha.roles, module.id);
+    assert.deepEqual(module.extension_points, ficha.puntos_de_ajuste, module.id);
   }
+  t.diagnostic(`real catalog: ${catalog.modules.length} modules, ${Buffer.byteLength(block, 'utf8')} bytes, ${level}`);
+});
+
+test('7, 8 and 9 module contexts fit and retain their expected capability levels', t => {
+  const catalog = realCatalog();
+  const seven = catalog.modules.filter(({ id }) => !['notificaciones', 'importacion'].includes(id)).slice(0, 7);
+  assert.equal(seven.length, 7);
+  const measured = [seven, [...seven, f24Modules[0]], [...seven, ...f24Modules]].map(modules => moduleBlock(modules, catalog));
+  assert.deepEqual(measured.map(({ level }) => level), ['files_omitted', 'files_omitted', 'capabilities']);
+  assert.ok(measured.every(({ bytes }) => bytes <= 6144));
+  const nineData = JSON.parse(measured[2].block.match(/BEGIN catalog=.*---\n(.*)\n---CASTOR_MODULE_/)[1]);
+  for (const module of nineData) {
+    for (const key of ['tables', 'roles', 'extension_points', 'pages', 'api_routes']) assert.ok(Object.hasOwn(module, key), `${module.id}.${key}`);
+    for (const key of ['version', 'title', 'description', 'file_count']) assert.ok(!Object.hasOwn(module, key), `${module.id}.${key}`);
+  }
+  t.diagnostic('modules | bytes | level');
+  measured.forEach(({ bytes, level }, i) => t.diagnostic(`${i + 7} | ${bytes} | ${level}`));
+});
+
+test('real seven-module context restores deterministic descriptions after omitting files', t => {
+  const catalog = realCatalog();
+  const seven = catalog.modules.filter(({ id }) => !['notificaciones', 'importacion'].includes(id)).slice(0, 7);
+  assert.equal(seven.length, 7);
+  const emptyDescriptions = seven.map(module => ({ ...module, ficha: { ...module.ficha, descripcion: '' } }));
+  const before = moduleBlock(emptyDescriptions, catalog);
+  const after = moduleBlock(seven, catalog);
+  const repeated = moduleBlock(seven, catalog);
+  const beforeData = JSON.parse(before.block.match(/BEGIN catalog=.*---\n(.*)\n---CASTOR_MODULE_/)[1]);
+  const afterData = JSON.parse(after.block.match(/BEGIN catalog=.*---\n(.*)\n---CASTOR_MODULE_/)[1]);
+  assert.equal(before.level, 'files_omitted');
+  assert.equal(after.level, 'files_omitted');
+  assert.ok(after.bytes <= 6144);
+  assert.ok(afterData.some(module => module.description.length > 1));
+  const descriptions = new Map(seven.map(module => [module.ficha.id, module.ficha.descripcion]));
+  assert.ok(afterData.some(module => module.description.startsWith(descriptions.get(module.id).slice(0, 10))));
+  assert.deepEqual(after.block, repeated.block);
+  t.diagnostic(`descriptions before: ${before.bytes} bytes; after: ${after.bytes} bytes`);
 });
