@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -159,5 +160,62 @@ func TestVersionOneRequiresReexport(t *testing.T) {
 	var version int
 	if err := d.QueryRow("SELECT version FROM esquema_version").Scan(&version); err != nil || version != 1 {
 		t.Fatalf("v1 was modified: version=%d err=%v", version, err)
+	}
+}
+
+func TestAbrirLectura(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/lectura ?#ñ.db"
+	original := dir + "/original.db"
+	d, err := Abrir(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if err := os.Rename(original, path); err != nil {
+		t.Fatal(err)
+	}
+	read, err := AbrirLectura(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	if read.Stats().MaxOpenConnections != 4 {
+		t.Fatal("read pool must allow four connections")
+	}
+	if _, err := read.Exec("INSERT INTO casos(fingerprint) VALUES('forbidden')"); err == nil {
+		t.Fatal("read-only connection allowed a write")
+	}
+	missing := t.TempDir() + "/missing.db"
+	if d, err := AbrirLectura(missing); err == nil {
+		d.Close()
+		t.Fatal("missing database opened")
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("read-only open created a database")
+	}
+}
+func TestAbrirLecturaRejectsVersion(t *testing.T) {
+	path := t.TempDir() + "/v1.db"
+	d, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("CREATE TABLE esquema_version(version INTEGER); INSERT INTO esquema_version VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if d, err := AbrirLectura(path); err == nil {
+		d.Close()
+		t.Fatal("read-only open accepted old schema")
+	}
+	d, err = sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var version int
+	if err := d.QueryRow("SELECT version FROM esquema_version").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("read-only open modified version: %d %v", version, err)
 	}
 }

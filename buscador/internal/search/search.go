@@ -1,0 +1,257 @@
+package search
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+type Consulta struct {
+	Texto string
+	K     int
+}
+type Resultado struct {
+	Casos    []Caso                 `json:"casos"`
+	Canales  map[string]EstadoCanal `json:"canales"`
+	Duracion time.Duration          `json:"duracion"`
+}
+type Caso struct {
+	ID          int64          `json:"id"`
+	Fingerprint string         `json:"fingerprint"`
+	Tool        string         `json:"tool"`
+	ErrorClass  string         `json:"error_class"`
+	ErrorCode   string         `json:"error_code"`
+	Mensaje     string         `json:"mensaje"`
+	Ejemplo     string         `json:"ejemplo"`
+	Score       float64        `json:"score"`
+	Rangos      map[string]int `json:"rangos"`
+	Soluciones  []Solucion     `json:"soluciones"`
+	Fuentes     []Fuente       `json:"fuentes"`
+}
+type Solucion struct {
+	RID               int64  `json:"rid"`
+	ID                string `json:"id"`
+	Fingerprint       string `json:"fingerprint"`
+	Summary           string `json:"summary"`
+	Modules           string `json:"modules"`
+	RunID             string `json:"run_id"`
+	Confirmations     int    `json:"confirmations"`
+	Failures          int    `json:"failures"`
+	Origin            string `json:"origin"`
+	LocallyReviewed   bool   `json:"locally_reviewed"`
+	VerifiedByRuntime bool   `json:"verified_by_runtime"`
+	CreatedAt         string `json:"created_at"`
+	UpdatedAt         string `json:"updated_at"`
+}
+type Fuente struct {
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+	URL         string `json:"url"`
+	Title       string `json:"title"`
+	Excerpt     string `json:"excerpt"`
+	SourceType  string `json:"source_type"`
+	RetrievedAt string `json:"retrieved_at"`
+	Verified    bool   `json:"verified"`
+}
+type EstadoCanal struct {
+	Usado      bool          `json:"usado"`
+	Resultados int           `json:"resultados"`
+	Motivo     string        `json:"motivo"`
+	Duracion   time.Duration `json:"duracion"`
+}
+type Embedder interface {
+	EmbedQuery(context.Context, string) ([]float32, error)
+}
+type Opciones struct {
+	Pesos              map[string]float64
+	RRFK               float64
+	Timeout            time.Duration
+	CandidatosPorCanal int
+	Modelo             string
+}
+type salidaCanal struct {
+	casos   []Caso
+	estado  EstadoCanal
+	dbError bool
+}
+type canal func(context.Context, *sql.Conn, string) (salidaCanal, error)
+type Motor struct {
+	db      *sql.DB
+	emb     Embedder
+	opt     Opciones
+	pesos   [3]float64
+	canales [3]canal
+}
+
+var nombres = [3]string{"exacto", "lexico", "semantico"}
+
+func Nuevo(db *sql.DB, emb Embedder, opt Opciones) *Motor {
+	if opt.RRFK <= 0 || math.IsNaN(opt.RRFK) || math.IsInf(opt.RRFK, 0) {
+		opt.RRFK = 60
+	}
+	if opt.Timeout <= 0 {
+		opt.Timeout = 5 * time.Second
+	}
+	if opt.CandidatosPorCanal <= 0 {
+		opt.CandidatosPorCanal = 50
+	}
+	if opt.Modelo == "" {
+		opt.Modelo = "nomic-embed-text"
+		if model, ok := emb.(interface{ Model() string }); ok {
+			opt.Modelo = model.Model()
+		}
+	}
+	m := &Motor{db: db, emb: emb, opt: opt, pesos: [3]float64{10, 2, 1}}
+	for i, name := range nombres {
+		if weight, ok := opt.Pesos[name]; ok && weight >= 0 && !math.IsNaN(weight) && !math.IsInf(weight, 0) {
+			m.pesos[i] = weight
+		}
+	}
+	m.opt.Pesos = nil
+	m.canales = [3]canal{m.exacto, m.lexico, m.semantico}
+	return m
+}
+
+func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, err error) {
+	start := time.Now()
+	defer func() { result.Duracion = time.Since(start) }()
+	result.Casos = []Caso{}
+	result.Canales = make(map[string]EstadoCanal, 3)
+	if strings.TrimSpace(c.Texto) == "" || utf8.RuneCountInString(c.Texto) > 2000 {
+		return result, fmt.Errorf("consulta inválida: debe tener entre 1 y 2000 caracteres")
+	}
+	if c.K == 0 {
+		c.K = 5
+	}
+	if c.K < 1 {
+		c.K = 1
+	}
+	if c.K > 20 {
+		c.K = 20
+	}
+	ctx, cancel := context.WithTimeout(parent, m.opt.Timeout)
+	defer cancel()
+	type mensaje struct {
+		indice int
+		salida salidaCanal
+	}
+	done := make(chan mensaje, 3)
+	for i, run := range m.canales {
+		go func(i int, run canal) {
+			begin := time.Now()
+			out := salidaCanal{}
+			conn, dbErr := m.db.Conn(ctx)
+			if dbErr == nil {
+				out, dbErr = run(ctx, conn, c.Texto)
+				conn.Close()
+			}
+			if ctx.Err() != nil {
+				out = salidaCanal{estado: EstadoCanal{Motivo: "timeout"}}
+			} else if dbErr != nil {
+				out = salidaCanal{estado: EstadoCanal{Motivo: "error de base de datos"}, dbError: true}
+			}
+			out.estado.Duracion = time.Since(begin)
+			out.estado.Resultados = len(out.casos)
+			done <- mensaje{i, out}
+		}(i, run)
+	}
+	var outputs [3]salidaCanal
+	var finished [3]bool
+	receive := func(msg mensaje) { outputs[msg.indice] = msg.salida; finished[msg.indice] = true }
+	for count := 0; count < 3; count++ {
+		select {
+		case msg := <-done:
+			receive(msg)
+		case <-ctx.Done():
+			// Keep channels already completed even if the deadline wins the select.
+			for draining := true; draining; {
+				select {
+				case msg := <-done:
+					receive(msg)
+				default:
+					draining = false
+				}
+			}
+			for i := range outputs {
+				if !finished[i] {
+					outputs[i].estado = EstadoCanal{Motivo: "timeout", Duracion: time.Since(start)}
+				}
+			}
+			count = 3
+		}
+	}
+	failures := 0
+	for i, out := range outputs {
+		result.Canales[nombres[i]] = out.estado
+		if out.dbError {
+			failures++
+		}
+	}
+	if failures == 3 {
+		return result, fmt.Errorf("los tres canales fallaron por errores de base de datos")
+	}
+	result.Casos = m.fusionar(outputs, c.K)
+	if len(result.Casos) > 0 {
+		if loadErr := m.relaciones(ctx, result.Casos); loadErr != nil {
+			motivo := "datos relacionados incompletos: error de base de datos"
+			if ctx.Err() != nil {
+				motivo = "datos relacionados incompletos: timeout"
+			}
+			for name, state := range result.Canales {
+				if state.Usado {
+					if state.Motivo != "" {
+						state.Motivo += "; "
+					}
+					state.Motivo += motivo
+					result.Canales[name] = state
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+func (m *Motor) fusionar(outputs [3]salidaCanal, k int) []Caso {
+	docs := make(map[int64]*Caso)
+	for i, output := range outputs {
+		if !output.estado.Usado {
+			continue
+		}
+		for position, candidate := range output.casos {
+			doc := docs[candidate.ID]
+			if doc == nil {
+				copy := candidate
+				copy.Score = 0
+				copy.Rangos = map[string]int{"exacto": 0, "lexico": 0, "semantico": 0}
+				copy.Soluciones, copy.Fuentes = []Solucion{}, []Fuente{}
+				doc = &copy
+				docs[candidate.ID] = doc
+			}
+			if doc.Rangos[nombres[i]] != 0 {
+				continue
+			}
+			rank := position + 1
+			doc.Rangos[nombres[i]] = rank
+			doc.Score += m.pesos[i] / (m.opt.RRFK + float64(rank))
+		}
+	}
+	cases := make([]Caso, 0, len(docs))
+	for _, doc := range docs {
+		cases = append(cases, *doc)
+	}
+	sort.Slice(cases, func(i, j int) bool {
+		if cases[i].Score != cases[j].Score {
+			return cases[i].Score > cases[j].Score
+		}
+		return cases[i].ID < cases[j].ID
+	})
+	if len(cases) > k {
+		cases = cases[:k]
+	}
+	return cases
+}

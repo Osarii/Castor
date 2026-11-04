@@ -175,3 +175,25 @@ func TestPingMissingModel(t *testing.T) {
 		t.Fatalf("missing pull guidance: %v", err)
 	}
 }
+
+func TestEmbeddingCountMismatch(t *testing.T) {
+	for _, count := range []int{1, 3} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				vectors := make([][]float32, count)
+				for i := range vectors {
+					vectors[i] = vector()
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
+			}))
+			defer server.Close()
+			client, err := New(server.URL, DefaultModel, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if vectors, err := client.EmbedDocuments(context.Background(), []string{"first", "second"}); err == nil || vectors != nil {
+				t.Fatalf("count=%d: vectors returned or missing error: %v", count, err)
+			}
+		})
+	}
+}

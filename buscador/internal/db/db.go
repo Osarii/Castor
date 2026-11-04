@@ -3,7 +3,9 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 
 	"github.com/asg017/sqlite-vec-go-bindings/cgo"
 	_ "github.com/mattn/go-sqlite3"
@@ -72,3 +74,30 @@ CREATE TRIGGER soluciones_au AFTER UPDATE ON soluciones BEGIN INSERT INTO soluci
 -- casos_vec.rowid = casos.id; el INTEGER PRIMARY KEY conserva el vínculo tras VACUUM.
 CREATE VIRTUAL TABLE casos_vec USING vec0(embedding float[768]);
 `
+
+// AbrirLectura validates an existing database without creating or modifying it.
+func AbrirLectura(ruta string) (*sql.DB, error) {
+	path, err := filepath.Abs(ruta)
+	if err != nil {
+		return nil, fmt.Errorf("ruta de SQLite: %w", err)
+	}
+	uri := url.URL{Scheme: "file", Path: path}
+	uri.RawQuery = "mode=ro"
+	vec.Auto()
+	d, err := sql.Open("sqlite3", uri.String())
+	if err != nil {
+		return nil, fmt.Errorf("abrir SQLite de lectura: %w", err)
+	}
+	d.SetMaxOpenConns(4)
+	d.SetMaxIdleConns(4)
+	var version int
+	if err = d.QueryRow("SELECT version FROM esquema_version LIMIT 1").Scan(&version); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("leer versión del esquema en solo lectura: %w", err)
+	}
+	if version != SchemaVersion {
+		d.Close()
+		return nil, fmt.Errorf("versión de esquema incompatible: base=%d, requerida=%d; hay que volver a exportar con -forzar", version, SchemaVersion)
+	}
+	return d, nil
+}

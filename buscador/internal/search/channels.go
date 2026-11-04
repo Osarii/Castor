@@ -1,0 +1,206 @@
+package search
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+)
+
+const caseFields = "c.id,c.fingerprint,COALESCE(c.tool,''),COALESCE(c.error_class,''),COALESCE(c.error_code,''),COALESCE(c.message_normalized,''),COALESCE(c.example_sanitized,'')"
+
+var codeToken = regexp.MustCompile(`[A-Za-z0-9_.-]+`)
+
+func codes(text string) []string {
+	tokens := []string{}
+	seen := map[string]bool{}
+	for _, token := range codeToken.FindAllString(text, -1) {
+		if len(token) < 3 || len(token) > 64 {
+			continue
+		}
+		eligible := false
+		for _, r := range token {
+			if unicode.IsUpper(r) || unicode.IsDigit(r) {
+				eligible = true
+				break
+			}
+		}
+		token = strings.ToLower(token)
+		if eligible && !seen[token] {
+			tokens = append(tokens, token)
+			seen[token] = true
+			if len(tokens) == 20 {
+				break
+			}
+		}
+	}
+	return tokens
+}
+func matchText(text string) string {
+	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	terms := []string{}
+	for _, word := range words {
+		if utf8.RuneCountInString(word) < 2 {
+			continue
+		}
+		terms = append(terms, `"`+strings.ReplaceAll(word, `"`, `""`)+`"`)
+		if len(terms) == 32 {
+			break
+		}
+	}
+	return strings.Join(terms, " OR ")
+}
+func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
+
+func readCases(ctx context.Context, conn *sql.Conn, query string, limit int, args ...any) ([]Caso, error) {
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []Caso{}
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var c Caso
+		if err := rows.Scan(&c.ID, &c.Fingerprint, &c.Tool, &c.ErrorClass, &c.ErrorCode, &c.Mensaje, &c.Ejemplo); err != nil {
+			return nil, err
+		}
+		if !seen[c.ID] {
+			result = append(result, c)
+			seen[c.ID] = true
+		}
+		if len(result) >= limit {
+			break
+		}
+	}
+	return result, rows.Err()
+}
+
+func (m *Motor) exacto(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
+	tokens := codes(text)
+	if len(tokens) == 0 {
+		return salidaCanal{estado: EstadoCanal{Motivo: "sin códigos en la consulta"}}, nil
+	}
+	params := make([]any, 0, len(tokens)*2+1)
+	for twice := 0; twice < 2; twice++ {
+		for _, token := range tokens {
+			params = append(params, token)
+		}
+	}
+	params = append(params, m.opt.CandidatosPorCanal)
+	query := "SELECT " + caseFields + " FROM casos c WHERE lower(c.error_code) IN (" + placeholders(len(tokens)) + ") OR lower(c.fingerprint) IN (" + placeholders(len(tokens)) + ") ORDER BY c.id LIMIT ?"
+	cases, err := readCases(ctx, conn, query, m.opt.CandidatosPorCanal, params...)
+	return salidaCanal{casos: cases, estado: EstadoCanal{Usado: true}}, err
+}
+
+func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
+	match := matchText(text)
+	if match == "" {
+		return salidaCanal{estado: EstadoCanal{Motivo: "sin palabras en la consulta"}}, nil
+	}
+	cases, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM casos_fts JOIN casos c ON c.id=casos_fts.rowid WHERE casos_fts MATCH ? ORDER BY bm25(casos_fts),c.id LIMIT ?", m.opt.CandidatosPorCanal, match, m.opt.CandidatosPorCanal)
+	if err != nil {
+		return salidaCanal{}, err
+	}
+	solutions, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM soluciones_fts JOIN soluciones s ON s.rid=soluciones_fts.rowid JOIN casos c ON c.fingerprint=s.fingerprint WHERE soluciones_fts MATCH ? ORDER BY bm25(soluciones_fts),c.id,s.rid", m.opt.CandidatosPorCanal, match)
+	if err != nil {
+		return salidaCanal{}, err
+	}
+	// Each BM25 list contributes its best position for a case.
+	type ranked struct {
+		doc  Caso
+		rank int
+	}
+	best := map[int64]ranked{}
+	for _, list := range [][]Caso{cases, solutions} {
+		for i, c := range list {
+			old, exists := best[c.ID]
+			if !exists || i+1 < old.rank {
+				best[c.ID] = ranked{c, i + 1}
+			}
+		}
+	}
+	merged := make([]ranked, 0, len(best))
+	for _, candidate := range best {
+		merged = append(merged, candidate)
+	}
+	sort.Slice(merged, func(i, j int) bool {
+		if merged[i].rank != merged[j].rank {
+			return merged[i].rank < merged[j].rank
+		}
+		return merged[i].doc.ID < merged[j].doc.ID
+	})
+	cases = []Caso{}
+	for _, candidate := range merged {
+		cases = append(cases, candidate.doc)
+		if len(cases) == m.opt.CandidatosPorCanal {
+			break
+		}
+	}
+	return salidaCanal{casos: cases, estado: EstadoCanal{Usado: true}}, nil
+}
+
+func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
+	if m.emb == nil {
+		return salidaCanal{estado: EstadoCanal{Motivo: "sin embedder"}}, nil
+	}
+	vector, err := m.emb.EmbedQuery(ctx, text)
+	if err != nil {
+		motivo := "error del embedder"
+		if errors.Is(err, context.DeadlineExceeded) {
+			motivo = "timeout"
+		}
+		return salidaCanal{estado: EstadoCanal{Motivo: motivo}}, nil
+	}
+	nonzero := false
+	if len(vector) != 768 {
+		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
+	}
+	for _, n := range vector {
+		if math.IsNaN(float64(n)) || math.IsInf(float64(n), 0) {
+			return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
+		}
+		nonzero = nonzero || n != 0
+	}
+	if !nonzero {
+		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
+	}
+	var total, vectors, covered, other int
+	err = conn.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM casos),(SELECT count(*) FROM casos_vec),
+		(SELECT count(*) FROM embeddings_meta m JOIN casos_vec v ON v.rowid=m.caso_id JOIN casos c ON c.id=m.caso_id WHERE m.modelo=? AND m.dimension=768),
+		(SELECT count(*) FROM embeddings_meta WHERE modelo<>?)`, m.opt.Modelo, m.opt.Modelo).Scan(&total, &vectors, &covered, &other)
+	if err != nil {
+		return salidaCanal{}, err
+	}
+	state := EstadoCanal{Usado: true}
+	reasons := []string{}
+	if vectors == 0 {
+		reasons = append(reasons, "casos_vec vacía")
+	}
+	if other > 0 {
+		reasons = append(reasons, "modelo distinto de "+m.opt.Modelo)
+	}
+	if covered < total || vectors < total {
+		reasons = append(reasons, fmt.Sprintf("cobertura %d/%d", covered, total))
+	}
+	state.Motivo = strings.Join(reasons, "; ")
+	if vectors == 0 {
+		return salidaCanal{estado: state}, nil
+	}
+	blob, err := vec.SerializeFloat32(vector)
+	if err != nil {
+		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
+	}
+	cases, err := readCases(ctx, conn, "SELECT "+caseFields+` FROM
+		(SELECT rowid,distance FROM casos_vec WHERE embedding MATCH ? AND k=?) AS nearest
+		JOIN casos c ON c.id=nearest.rowid ORDER BY nearest.distance,c.id`, m.opt.CandidatosPorCanal, blob, m.opt.CandidatosPorCanal)
+	return salidaCanal{casos: cases, estado: state}, err
+}

@@ -32,9 +32,12 @@ type fixture struct {
 
 type embedHook func(http.ResponseWriter, *http.Request, int, []string) bool
 
-func newOllama(t *testing.T, hook embedHook) *fixture {
+func newOllama(t *testing.T, hook embedHook, available ...[]string) *fixture {
 	t.Helper()
 	f := &fixture{models: []string{"nomic-embed-text:latest", "otro-modelo:latest"}}
+	if len(available) > 0 {
+		f.models = available[0]
+	}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/api/tags" {
 			models := make([]map[string]string, 0, len(f.models))
@@ -386,8 +389,7 @@ func TestCLIPingBeforeOpeningAndSIGINT(t *testing.T) {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
 	t.Run("missing model leaves database untouched", func(t *testing.T) {
-		f := newOllama(t, nil)
-		f.models = nil
+		f := newOllama(t, nil, []string{})
 		for _, exists := range []bool{false, true} {
 			path := filepath.Join(t.TempDir(), "do-not-open.db")
 			sentinel := []byte("fixture: not a SQLite database")
@@ -456,7 +458,9 @@ func TestCLIPingBeforeOpeningAndSIGINT(t *testing.T) {
 		// Allow signal delivery while the fake Ollama holds the active request.
 		time.Sleep(100 * time.Millisecond)
 		close(release)
-		if err := command.Wait(); err != nil {
+		if err := command.Wait(); err == nil {
+			t.Fatal("SIGINT CLI exited with success")
+		} else if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 130 {
 			t.Fatalf("SIGINT CLI: %v %s", err, stderr.String())
 		}
 		if f.requests.Load() != 1 || stdout.Len() != 0 {
@@ -477,4 +481,131 @@ func TestCLIPingBeforeOpeningAndSIGINT(t *testing.T) {
 		}
 		counts(t, path, 2)
 	})
+
+	t.Run("SIGINT logs active batch error", func(t *testing.T) {
+		path := fixtureDB(t, 6)
+		started, release := make(chan struct{}), make(chan struct{})
+		defer func() {
+			select {
+			case <-release:
+			default:
+				close(release)
+			}
+		}()
+		f := newOllama(t, func(w http.ResponseWriter, r *http.Request, n int, _ []string) bool {
+			if n == 1 {
+				close(started)
+				select {
+				case <-release:
+				case <-r.Context().Done():
+				}
+			}
+			fmt.Fprint(w, `{"embeddings":[]}`)
+			return true
+		})
+		command := exec.CommandContext(ctx, binary, "-db", path, "-ollama", f.server.URL, "-lote", "2")
+		var stdout, stderr bytes.Buffer
+		command.Stdout, command.Stderr = &stdout, &stderr
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if command.ProcessState == nil {
+				command.Process.Kill()
+				command.Wait()
+			}
+		}()
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("CLI did not start batch")
+		}
+		if err := command.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		close(release)
+		if err := command.Wait(); err == nil {
+			t.Fatal("interrupted CLI succeeded")
+		} else if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 130 {
+			t.Fatalf("expected exit 130: %v %s", err, stderr.String())
+		}
+		if stdout.Len() != 0 {
+			t.Fatalf("unexpected stdout: %s", stdout.String())
+		}
+		lines := bytes.Split(bytes.TrimSpace(stderr.Bytes()), []byte("\n"))
+		var last struct{ Level, Msg, Error string }
+		for _, line := range lines {
+			if !json.Valid(line) {
+				t.Fatalf("invalid JSON log: %s", line)
+			}
+		}
+		if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.Level != "ERROR" || last.Msg != "generación fallida" || !strings.Contains(last.Error, "cantidad de vectores") {
+			t.Fatalf("batch error was lost on interrupt: %s err=%v", stderr.String(), err)
+		}
+		counts(t, path, 0)
+	})
+
+	t.Run("second SIGINT exits immediately", func(t *testing.T) {
+		path := fixtureDB(t, 6)
+		started := make(chan struct{})
+		f := newOllama(t, func(_ http.ResponseWriter, r *http.Request, n int, _ []string) bool {
+			if n == 1 {
+				close(started)
+				<-r.Context().Done()
+			}
+			return true
+		})
+		command := exec.CommandContext(ctx, binary, "-db", path, "-ollama", f.server.URL, "-lote", "2")
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if command.ProcessState == nil {
+				command.Process.Kill()
+				command.Wait()
+			}
+		}()
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("CLI did not start batch")
+		}
+		if err := command.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if err := command.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- command.Wait() }()
+		select {
+		case err := <-done:
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 130 {
+				t.Fatalf("second SIGINT: %v %s", err, stderr.String())
+			}
+		case <-time.After(2 * time.Second):
+			command.Process.Kill()
+			<-done
+			t.Fatal("second SIGINT waited for active batch")
+		}
+		counts(t, path, 0)
+	})
+}
+
+func TestVerifyRejectsOrphan(t *testing.T) {
+	path := fixtureDB(t, 1)
+	d := openDB(t, path)
+	if _, err := d.Exec("PRAGMA foreign_keys=OFF"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("INSERT INTO embeddings_meta(caso_id,modelo,texto_sha256,dimension,fecha_utc) VALUES(999,'fixture','hash',768,'2026-11-04T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(d); err == nil || !strings.Contains(err.Error(), "huérfanos=1") {
+		t.Fatalf("missing orphan integrity error: %v", err)
+	}
 }

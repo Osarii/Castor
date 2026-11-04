@@ -25,11 +25,35 @@ func main() {
 		logger.Error("generación fallida", "error", err.Error())
 		os.Exit(1)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	_, err = embeddings.Run(ctx, client, embeddings.Options{Path: *path, BatchSize: *batch, Limit: *limit}, logger)
+	ctx, cancel := context.WithCancel(context.Background())
+	interrupts := make(chan os.Signal, 2)
+	signal.Notify(interrupts, os.Interrupt)
+	defer signal.Stop(interrupts)
+	defer cancel()
+	finished := make(chan struct{})
+	go func() {
+		select {
+		case <-interrupts:
+			cancel()
+		case <-finished:
+			return
+		}
+		select {
+		case <-interrupts:
+			os.Exit(130)
+		case <-finished:
+			return
+		}
+	}()
+	stats, err := embeddings.Run(ctx, client, embeddings.Options{Path: *path, BatchSize: *batch, Limit: *limit}, logger)
+	close(finished)
 	if err != nil {
 		logger.Error("generación fallida", "error", err.Error())
+	}
+	if stats.Interrupted || ctx.Err() != nil {
+		os.Exit(130)
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }
