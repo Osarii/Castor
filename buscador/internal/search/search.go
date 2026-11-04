@@ -3,13 +3,16 @@ package search
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"errors"
 	"math"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
+
+var ErrConsultaInvalida = errors.New("consulta inválida: debe tener entre 1 y 2000 caracteres")
+var ErrBaseDatos = errors.New("los tres canales fallaron por errores de base de datos")
 
 type Consulta struct {
 	Texto string
@@ -123,7 +126,7 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	result.Casos = []Caso{}
 	result.Canales = make(map[string]EstadoCanal, 3)
 	if strings.TrimSpace(c.Texto) == "" || utf8.RuneCountInString(c.Texto) > 2000 {
-		return result, fmt.Errorf("consulta inválida: debe tener entre 1 y 2000 caracteres")
+		return result, ErrConsultaInvalida
 	}
 	if c.K == 0 {
 		c.K = 5
@@ -193,7 +196,7 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 		}
 	}
 	if failures == 3 {
-		return result, fmt.Errorf("los tres canales fallaron por errores de base de datos")
+		return result, ErrBaseDatos
 	}
 	result.Casos = m.fusionar(outputs, c.K)
 	if len(result.Casos) > 0 {

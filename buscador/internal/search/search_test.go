@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	localdb "orchestor/buscador/internal/db"
+	"orchestor/buscador/internal/testfixture"
 )
 
 type embedderFunc func(context.Context, string) ([]float32, error)
@@ -31,80 +31,6 @@ func queryVector(context.Context, string) ([]float32, error) {
 	v := make([]float32, 768)
 	v[0] = 1
 	return v, nil
-}
-
-func fixtureDB(t testing.TB, count int) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "fixture.db")
-	d, err := localdb.Abrir(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tx, err := d.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for id := 1; id <= count; id++ {
-		code, message := fmt.Sprintf("E%04d", id), "archivo módulo general"
-		switch id {
-		case 1:
-			code, message = "TS2307", "Importación de módulo ausente"
-		case 2:
-			message = strings.Repeat("TS2307 ", 15)
-		case 3:
-			message = "Conexión inválida al servidor"
-		case 4:
-			message = "Salida inusual"
-		case 5:
-			message = "Objeto extraviado"
-		case 6:
-			message = "Huérfano general"
-		}
-		fp := fmt.Sprintf("%064x", id)
-		if _, err := tx.Exec("INSERT INTO casos(id,fingerprint,tool,error_class,error_code,message_normalized,example_sanitized,embedding_text) VALUES(?,?,'node','RuntimeError',?,?,?,?)", id, fp, code, message, "ejemplo sanitizado", message); err != nil {
-			t.Fatal(err)
-		}
-		if id != 6 {
-			summary := "Reiniciar entorno general"
-			if id == 4 {
-				summary = "quasar recuperación exclusiva"
-			}
-			if _, err := tx.Exec("INSERT INTO soluciones(rid,id,fingerprint,summary_sanitized,modules,confirmations,failures,locally_reviewed,verified_by_runtime) VALUES(?,?,?,?,?,1,0,1,0)", id, fmt.Sprintf("s%d", id), fp, summary, `["node"]`); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := tx.Exec("INSERT INTO fuentes(id,fingerprint,url,title,verified) VALUES(?,?,?,'Referencia',1)", fmt.Sprintf("f%d", id), fp, "https://example.invalid/reference"); err != nil {
-			t.Fatal(err)
-		}
-		v := make([]float32, 768)
-		v[1] = 1
-		if id == 5 {
-			v[1] = 0
-			v[0] = 1
-		}
-		blob, err := vec.SerializeFloat32(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec("INSERT INTO casos_vec(rowid,embedding) VALUES(?,?)", id, blob); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec("INSERT INTO embeddings_meta(caso_id,modelo,texto_sha256,dimension,fecha_utc) VALUES(?,'nomic-embed-text','fixture',768,'2026-11-04T00:00:00Z')", id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for rid := count + 1; rid <= count+2; rid++ {
-		if _, err := tx.Exec("INSERT INTO soluciones(rid,id,fingerprint,summary_sanitized,confirmations,failures) VALUES(?,?,?,'Ajustar configuración',?,?)", rid, fmt.Sprintf("s%d", rid), fmt.Sprintf("%064x", 1), 10+(rid-count-1)*2, 2+(rid-count-1)*2); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 func reader(t testing.TB, path string) *sql.DB {
@@ -139,7 +65,7 @@ func find(cases []Caso, id int64) *Caso {
 }
 
 func TestExactAndLexical(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	m := Nuevo(reader(t, path), nil, Opciones{})
 	result, err := m.Buscar(context.Background(), Consulta{Texto: "TS2307"})
 	if err != nil || len(result.Casos) == 0 || result.Casos[0].ID != 1 || result.Casos[0].Rangos["exacto"] != 1 {
@@ -176,7 +102,7 @@ func TestExactAndLexical(t *testing.T) {
 }
 
 func TestQuerySanitizationAndK(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	d := reader(t, path)
 	m := Nuevo(d, nil, Opciones{})
 	for _, q := range []string{`"`, "a AND b", "NEAR(x y)", `NEAR( "foo`, "message_normalized:foo", "foo*", "-bar", "^baz", "()", `'; DROP TABLE casos; --`, strings.Repeat("á", 2000)} {
@@ -232,7 +158,7 @@ func TestQuerySanitizationAndK(t *testing.T) {
 }
 
 func TestLexicalQueryDoesNotFilterColumn(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	update(t, path, "UPDATE casos SET example_sanitized='foo' WHERE id=7")
 	m := Nuevo(reader(t, path), nil, Opciones{})
 	result, err := m.Buscar(context.Background(), Consulta{Texto: "message_normalized:foo"})
@@ -249,7 +175,7 @@ func TestLexicalQueryDoesNotFilterColumn(t *testing.T) {
 }
 
 func TestSemanticAndCoverage(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	d := reader(t, path)
 	m := Nuevo(d, embedderFunc(queryVector), Opciones{})
 	result, err := m.Buscar(context.Background(), Consulta{Texto: "galaxia", K: 1})
@@ -271,7 +197,7 @@ func TestSemanticAndCoverage(t *testing.T) {
 func TestDegradationAndTimeout(t *testing.T) {
 	for _, kind := range []string{"nil", "failure", "deadline", "empty", "slow", "invalid vector"} {
 		t.Run(kind, func(t *testing.T) {
-			path := fixtureDB(t, 30)
+			path := testfixture.Crear(t, 30)
 			var emb Embedder = embedderFunc(queryVector)
 			finished := make(chan struct{})
 			switch kind {
@@ -364,7 +290,7 @@ func TestWeightedRRFAndTies(t *testing.T) {
 }
 
 func TestParallelChannels(t *testing.T) {
-	m := Nuevo(reader(t, fixtureDB(t, 30)), nil, Opciones{})
+	m := Nuevo(reader(t, testfixture.Crear(t, 30)), nil, Opciones{})
 	var mutex sync.Mutex
 	connections := map[*sql.Conn]bool{}
 	for i := range m.canales {
@@ -392,7 +318,7 @@ func TestParallelChannels(t *testing.T) {
 }
 
 func TestConcurrentSearchAndDatabaseFailures(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	d := reader(t, path)
 	m := Nuevo(d, embedderFunc(queryVector), Opciones{})
 	var group sync.WaitGroup
@@ -420,7 +346,7 @@ func TestConcurrentSearchAndDatabaseFailures(t *testing.T) {
 }
 
 func TestBuscarCLI(t *testing.T) {
-	path := fixtureDB(t, 30)
+	path := testfixture.Crear(t, 30)
 	binary := filepath.Join(t.TempDir(), "buscar")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -457,7 +383,7 @@ func TestBuscarCLI(t *testing.T) {
 }
 
 func BenchmarkBuscar(b *testing.B) {
-	path := fixtureDB(b, 3562)
+	path := testfixture.Crear(b, 3562)
 	m := Nuevo(reader(b, path), embedderFunc(queryVector), Opciones{})
 	b.ReportAllocs()
 	b.ResetTimer()

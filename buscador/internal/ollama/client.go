@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -19,6 +20,8 @@ const (
 	DefaultTimeout = 60 * time.Second
 	Dimension      = 768
 )
+
+var ErrModeloNoDescargado = errors.New("modelo no descargado")
 
 type Client struct {
 	base, model string
@@ -59,7 +62,7 @@ func (c *Client) Ping(ctx context.Context) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("modelo no descargado; corra `ollama pull %s`", c.model)
+	return fmt.Errorf("%w; corra `ollama pull %s`", ErrModeloNoDescargado, c.model)
 }
 
 func (c *Client) EmbedDocuments(ctx context.Context, texts []string) ([][]float32, error) {

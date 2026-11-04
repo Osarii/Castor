@@ -1,0 +1,857 @@
+components:
+  schemas:
+    BaseSalud:
+      additionalProperties: false
+      properties:
+        casos:
+          minimum: 0
+          type: integer
+        cobertura:
+          pattern: ^[0-9]+/[0-9]+$
+          type: string
+        esquema:
+          const: 2
+          type: integer
+        modelo:
+          type: string
+        vectores:
+          minimum: 0
+          type: integer
+      required:
+        - esquema
+        - casos
+        - vectores
+        - cobertura
+        - modelo
+      type: object
+    Caso:
+      additionalProperties: false
+      properties:
+        ejemplo:
+          type: string
+        error_class:
+          type: string
+        error_code:
+          type: string
+        fingerprint:
+          type: string
+        fuentes:
+          items:
+            $ref: '#/components/schemas/Fuente'
+          type: array
+        id:
+          type: integer
+        mensaje:
+          type: string
+        rangos:
+          additionalProperties: false
+          properties:
+            exacto:
+              minimum: 0
+              type: integer
+            lexico:
+              minimum: 0
+              type: integer
+            semantico:
+              minimum: 0
+              type: integer
+          required:
+            - exacto
+            - lexico
+            - semantico
+          type: object
+        score:
+          minimum: 0
+          type: number
+        soluciones:
+          items:
+            $ref: '#/components/schemas/Solucion'
+          type: array
+        tool:
+          type: string
+      required:
+        - id
+        - fingerprint
+        - tool
+        - error_class
+        - error_code
+        - mensaje
+        - ejemplo
+        - score
+        - rangos
+        - soluciones
+        - fuentes
+      type: object
+    EntradaBusqueda:
+      additionalProperties: false
+      properties:
+        k:
+          default: 5
+          description: 'Opcional: 0 usa 5; otros valores se ajustan al rango 1 a 20.'
+          type: integer
+        texto:
+          maxLength: 2000
+          minLength: 1
+          pattern: \S
+          type: string
+      required:
+        - texto
+      type: object
+    Error:
+      additionalProperties: false
+      properties:
+        error:
+          minLength: 1
+          type: string
+      required:
+        - error
+      type: object
+    EstadoCanal:
+      additionalProperties: false
+      properties:
+        duracion:
+          description: Nanosegundos; campo conservado por compatibilidad.
+          minimum: 0
+          type: integer
+        duracion_ms:
+          minimum: 0
+          type: number
+        motivo:
+          type: string
+        resultados:
+          minimum: 0
+          type: integer
+        usado:
+          type: boolean
+      required:
+        - usado
+        - resultados
+        - motivo
+        - duracion
+        - duracion_ms
+      type: object
+    Fuente:
+      additionalProperties: false
+      properties:
+        excerpt:
+          type: string
+        fingerprint:
+          type: string
+        id:
+          type: string
+        retrieved_at:
+          type: string
+        source_type:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        verified:
+          type: boolean
+      required:
+        - id
+        - fingerprint
+        - url
+        - title
+        - excerpt
+        - source_type
+        - retrieved_at
+        - verified
+      type: object
+    OllamaSalud:
+      additionalProperties: false
+      properties:
+        disponible:
+          type: boolean
+        latencia_ms:
+          minimum: 0
+          type: number
+        modelo_descargado:
+          type: boolean
+        url:
+          type: string
+        verificado_hace_s:
+          minimum: 0
+          type: number
+      required:
+        - url
+        - disponible
+        - modelo_descargado
+        - latencia_ms
+        - verificado_hace_s
+      type: object
+    Resultado:
+      additionalProperties: false
+      properties:
+        canales:
+          additionalProperties: false
+          properties:
+            exacto:
+              $ref: '#/components/schemas/EstadoCanal'
+            lexico:
+              $ref: '#/components/schemas/EstadoCanal'
+            semantico:
+              $ref: '#/components/schemas/EstadoCanal'
+          required:
+            - exacto
+            - lexico
+            - semantico
+          type: object
+        casos:
+          items:
+            $ref: '#/components/schemas/Caso'
+          maxItems: 20
+          type: array
+        duracion:
+          description: Nanosegundos.
+          minimum: 0
+          type: integer
+        duracion_ms:
+          minimum: 0
+          type: number
+      required:
+        - casos
+        - canales
+        - duracion
+        - duracion_ms
+      type: object
+    Salud:
+      additionalProperties: false
+      properties:
+        base:
+          $ref: '#/components/schemas/BaseSalud'
+        estado:
+          enum:
+            - ok
+            - degradado
+            - error
+          type: string
+        ollama:
+          $ref: '#/components/schemas/OllamaSalud'
+        version:
+          type: string
+      required:
+        - estado
+        - version
+        - base
+        - ollama
+      type: object
+    Solucion:
+      additionalProperties: false
+      properties:
+        confirmations:
+          type: integer
+        created_at:
+          type: string
+        failures:
+          type: integer
+        fingerprint:
+          type: string
+        id:
+          type: string
+        locally_reviewed:
+          type: boolean
+        modules:
+          description: JSON almacenado como texto, según la biblioteca search de B3.
+          type: string
+        origin:
+          type: string
+        rid:
+          type: integer
+        run_id:
+          type: string
+        summary:
+          type: string
+        updated_at:
+          type: string
+        verified_by_runtime:
+          type: boolean
+      required:
+        - id
+        - fingerprint
+        - summary
+        - modules
+        - run_id
+        - origin
+        - created_at
+        - updated_at
+        - rid
+        - confirmations
+        - failures
+        - locally_reviewed
+        - verified_by_runtime
+      type: object
+info:
+  description: 'Contrato para Gravity y el futuro MCP. POST /search acepta hasta 16 KiB, rechaza campos desconocidos y aplica 5 s de timeout total. Concurrencia predeterminada: 16. No hay autenticación; el servidor escucha solo en loopback. Los logs registran largo y SHA-256 truncado a 12 caracteres, nunca el texto. Todas las respuestas usan CSP, nosniff y no-referrer.'
+  title: Castor Buscador API
+  version: 0.4.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+openapi: 3.1.0
+paths:
+  /health:
+    get:
+      operationId: salud
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                degradado:
+                  value:
+                    base:
+                      casos: 30
+                      cobertura: 30/30
+                      esquema: 2
+                      modelo: nomic-embed-text
+                      vectores: 30
+                    estado: degradado
+                    ollama:
+                      disponible: false
+                      latencia_ms: 1.2
+                      modelo_descargado: false
+                      url: http://127.0.0.1:11434
+                      verificado_hace_s: 0.1
+                    version: 0.4.0
+                ok:
+                  value:
+                    base:
+                      casos: 30
+                      cobertura: 30/30
+                      esquema: 2
+                      modelo: nomic-embed-text
+                      vectores: 30
+                    estado: ok
+                    ollama:
+                      disponible: true
+                      latencia_ms: 1.2
+                      modelo_descargado: true
+                      url: http://127.0.0.1:11434
+                      verificado_hace_s: 0.1
+                    version: 0.4.0
+              schema:
+                $ref: '#/components/schemas/Salud'
+          description: Estado de la base y de Ollama. Solo el Ping se cachea 30 segundos; su timeout es 2 segundos.
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "405":
+          content:
+            application/json:
+              example:
+                error: Método no permitido
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Método no permitido
+          headers:
+            Allow:
+              description: Métodos admitidos por la ruta.
+              schema:
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "500":
+          content:
+            application/json:
+              example:
+                error: Error interno de búsqueda
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Error interno de búsqueda
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "503":
+          content:
+            application/json:
+              example:
+                base:
+                  casos: 0
+                  cobertura: 0/0
+                  esquema: 2
+                  modelo: ""
+                  vectores: 0
+                estado: error
+                ollama:
+                  disponible: false
+                  latencia_ms: 1.2
+                  modelo_descargado: false
+                  url: http://127.0.0.1:11434
+                  verificado_hace_s: 0.1
+                version: 0.4.0
+              schema:
+                $ref: '#/components/schemas/Salud'
+          description: La base no responde.
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+      summary: Salud y cobertura de la base
+    options:
+      operationId: corsSalud
+      responses:
+        "204":
+          description: Preflight CORS. Solo se permiten orígenes HTTP exactos de localhost, 127.0.0.1 o [::1], con cualquier puerto válido; sin credenciales ni comodín.
+          headers:
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Allow:
+              schema:
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+  /search:
+    options:
+      operationId: corsBusqueda
+      responses:
+        "204":
+          description: Preflight CORS. Solo se permiten orígenes HTTP exactos de localhost, 127.0.0.1 o [::1], con cualquier puerto válido; sin credenciales ni comodín.
+          headers:
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Allow:
+              schema:
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "404":
+          content:
+            application/json:
+              example:
+                error: Ruta no encontrada
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Ruta no encontrada
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+    post:
+      operationId: buscar
+      requestBody:
+        content:
+          application/json:
+            example:
+              k: 5
+              texto: TS2307
+            schema:
+              $ref: '#/components/schemas/EntradaBusqueda'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                canales:
+                  exacto:
+                    duracion: 1e+06
+                    duracion_ms: 1
+                    motivo: ""
+                    resultados: 1
+                    usado: true
+                  lexico:
+                    duracion: 1e+06
+                    duracion_ms: 1
+                    motivo: ""
+                    resultados: 1
+                    usado: true
+                  semantico:
+                    duracion: 1e+06
+                    duracion_ms: 1
+                    motivo: error del embedder
+                    resultados: 0
+                    usado: false
+                casos:
+                  - ejemplo: ejemplo sanitizado
+                    error_class: RuntimeError
+                    error_code: TS2307
+                    fingerprint: "0000000000000000000000000000000000000000000000000000000000000001"
+                    fuentes: []
+                    id: 1
+                    mensaje: Importación de módulo ausente
+                    rangos:
+                      exacto: 1
+                      lexico: 0
+                      semantico: 0
+                    score: 0.16393442622950818
+                    soluciones: []
+                    tool: node
+                duracion: 4e+06
+                duracion_ms: 4
+              schema:
+                $ref: '#/components/schemas/Resultado'
+          description: Resultados híbridos; un timeout conserva resultados parciales y señala los canales pendientes.
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "400":
+          content:
+            application/json:
+              example:
+                error: Solicitud JSON o consulta inválida
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Solicitud JSON o consulta inválida
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "404":
+          content:
+            application/json:
+              example:
+                error: Ruta no encontrada
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Ruta no encontrada
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "405":
+          content:
+            application/json:
+              example:
+                error: Método no permitido
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Método no permitido
+          headers:
+            Allow:
+              description: Métodos admitidos por la ruta.
+              schema:
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "413":
+          content:
+            application/json:
+              example:
+                error: El cuerpo supera los 16 KB
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: El cuerpo supera los 16 KB
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "415":
+          content:
+            application/json:
+              example:
+                error: Se requiere Content-Type application/json
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Se requiere Content-Type application/json
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "500":
+          content:
+            application/json:
+              example:
+                error: Error interno de búsqueda
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Error interno de búsqueda
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "503":
+          content:
+            application/json:
+              example:
+                error: La base de datos no está disponible
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: La base de datos no está disponible
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Retry-After:
+              description: Solo se envía si el semáforo de búsquedas está lleno.
+              schema:
+                const: "1"
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+      summary: Búsqueda híbrida
+servers:
+  - url: http://127.0.0.1:8080
