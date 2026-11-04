@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Castor · Buscador de errores (Mock de desarrollo)</title>
+  <link rel="icon" type="image/svg+xml" href="../dist/assets/logo.svg">
+  <link rel="stylesheet" href="../dist/styles.css">
+  <link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+  <a href="#contenido-principal" class="skip-link visually-hidden">Saltar al contenido principal</a>
+
+  <aside class="dev-toolbar" aria-label="Controles del entorno de prueba">
+    <div class="container dev-toolbar-inner">
+      <span class="dev-tag">Modo Mock (Sin servidor)</span>
+      <div class="dev-controls">
+        <div class="dev-control-item">
+          <label for="mock-health-select">Estado /health:</label>
+          <select id="mock-health-select" class="dev-select">
+            <option value="ok" selected>Verde · ok (Búsqueda completa)</option>
+            <option value="degradado">Ámbar · degradado (Sin Ollama)</option>
+            <option value="error">Rojo · error</option>
+          </select>
+        </div>
+        <div class="dev-control-item">
+          <label for="mock-scenario-select">Respuesta /search:</label>
+          <select id="mock-scenario-select" class="dev-select">
+            <option value="normal" selected>Con resultados (3 casos)</option>
+            <option value="degradado">Degradado (Semántica timeout)</option>
+            <option value="empty">Sin resultados (0 casos)</option>
+            <option value="api-error">Error de la API (HTTP 400)</option>
+            <option value="network-error">Error de red</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <img src="../dist/assets/logo.svg" alt="" width="28" height="28" class="brand-logo">
+        <div class="brand-titles">
+          <h1 class="site-title">Castor · Buscador de errores</h1>
+          <p class="site-subtitle">Motor híbrido de diagnóstico sobre errores técnicos verificados</p>
+        </div>
+      </div>
+
+      <div id="health-badge" class="health-badge" data-state="cargando" role="status" aria-live="polite">
+        <span class="health-dot" aria-hidden="true"></span>
+        <div class="health-info">
+          <span id="health-text" class="health-text">Verificando estado del motor…</span>
+          <span id="health-meta" class="health-meta" hidden></span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido-principal" class="container main-content" tabindex="-1">
+    <search aria-label="Buscador de errores técnicos">
+      <form id="search-form" class="search-card" action="/search" method="POST" novalidate>
+        <div class="field-group">
+          <div class="label-row">
+            <label for="search-input" class="field-label">Registro o mensaje de error</label>
+            <span id="search-hint" class="field-hint">Pegá el stack trace, código o salida de consola (Ctrl+Enter o Cmd+Enter para buscar)</span>
+          </div>
+          <textarea
+            id="search-input"
+            name="texto"
+            class="search-textarea"
+            rows="5"
+            maxlength="2000"
+            required
+            aria-describedby="search-hint"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="Pegá aquí el error de consola, por ejemplo: npm ERR! code ERESOLVE unable to resolve dependency tree..."
+          ></textarea>
+        </div>
+
+        <div class="examples-bar" aria-label="Ejemplos rápidos">
+          <span class="examples-label">Probar con ejemplo:</span>
+          <div class="examples-list">
+            <button type="button" class="chip-btn" data-example="npm ERR! code ERESOLVE&#10;npm ERR! ERESOLVE unable to resolve dependency tree">
+              <code>npm ERR! code ERESOLVE</code>
+            </button>
+            <button type="button" class="chip-btn" data-example="psql: error: connection to server at &quot;localhost&quot; (127.0.0.1), port 5432 failed: FATAL: password authentication failed for user &quot;postgres&quot;">
+              <code>FATAL: password authentication failed</code>
+            </button>
+            <button type="button" class="chip-btn" data-example="TypeError: Cannot read properties of undefined (reading 'map') at App.jsx:24:18">
+              <code>TypeError: Cannot read properties</code>
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <div class="k-selector-group">
+            <label for="k-select" class="k-label">Resultados (K):</label>
+            <select id="k-select" name="k" class="k-select">
+              <option value="5" selected>5 casos</option>
+              <option value="10">10 casos</option>
+              <option value="20">20 casos</option>
+            </select>
+          </div>
+
+          <div class="submit-group">
+            <button type="submit" id="search-submit" class="btn-primary">
+              <span class="spinner" id="search-spinner" hidden aria-hidden="true"></span>
+              <span id="search-submit-text">Buscar</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </search>
+
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <section id="diagnostics-section" class="diagnostics-bar" aria-label="Diagnóstico de búsqueda" hidden>
+      <div class="diag-summary">
+        <span class="diag-label">Diagnóstico:</span>
+        <strong id="diag-total-time" class="diag-time">0 ms</strong>
+      </div>
+      <ul id="diag-channels" class="diag-channels" role="list"></ul>
+    </section>
+
+    <section id="results-region" class="results-region" aria-label="Resultados de la búsqueda">
+      <div id="state-container" class="state-card" data-state="empty">
+        <h2 id="state-title" class="state-title">Listo para buscar</h2>
+        <p id="state-message" class="state-message">
+          Pegá un fragmento de registro o mensaje de error arriba, o seleccioná uno de los ejemplos rápidos para consultar la base verificada de Castor.
+        </p>
+      </div>
+
+      <ol id="results-list" class="results-list" role="list" hidden></ol>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Castor · Motor de búsqueda híbrida (Exacto + BM25 + Semántico)</span>
+      <span>Ejecución 100 % local</span>
+    </div>
+  </footer>
+
+  <script type="module" src="./mock-init.js"></script>
+</body>
+</html>
+

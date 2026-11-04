@@ -1,0 +1,278 @@
+/**
+ * Datos simulados realistas para probar la interfaz de Castor sin servidor Go.
+ * Incluye casos con múltiples soluciones, canales híbridos, intento XSS en texto
+ * y URL maliciosa (`javascript:`) para comprobar visualmente la sanitización.
+ */
+
+export const MOCK_HEALTH_STATES = {
+  ok: {
+    estado: 'ok',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'nomic-embed-text',
+    },
+    ollama: {
+      disponible: true,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 8.4,
+    },
+  },
+  degradado: {
+    estado: 'degradado',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'nomic-embed-text',
+    },
+    ollama: {
+      disponible: false,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 0,
+    },
+  },
+  error: {
+    estado: 'error',
+    base: {
+      casos: 0,
+      vectores: 0,
+      cobertura: 0,
+      modelo: 'nomic-embed-text',
+    },
+    ollama: {
+      disponible: false,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 0,
+    },
+  },
+};
+
+export const MOCK_CASOS = [
+  {
+    id: 1042,
+    fingerprint: 'npm:ERESOLVE:peer-dependency-conflict-react-18',
+    tool: 'npm',
+    error_class: 'DependencyResolutionError',
+    error_code: 'ERESOLVE',
+    mensaje: 'npm ERR! code ERESOLVE unable to resolve dependency tree when installing packages with conflicting peerDependencies',
+    ejemplo: `npm ERR! code ERESOLVE
+npm ERR! ERESOLVE unable to resolve dependency tree
+npm ERR!
+npm ERR! While resolving: frontend-app@0.1.0
+npm ERR! Found: react@18.3.1
+npm ERR! node_modules/react
+npm ERR!   react@"^18.3.1" from the root project
+npm ERR!
+npm ERR! Could not resolve dependency:
+npm ERR! peer react@"^17.0.0" from legacy-chart-component@2.4.0`,
+    score: 0.2098,
+    rangos: {
+      exacto: 1,
+      lexico: 1,
+      semantico: 2,
+    },
+    soluciones: [
+      {
+        rid: 501,
+        id: 'sol-npm-eresolve-1',
+        fingerprint: 'npm:ERESOLVE:peer-dependency-conflict-react-18',
+        summary: 'Update the conflicting package to a version compatible with React 18, or explicitly declare an override in package.json under the "overrides" field so npm forces the root React version across sub-dependencies.',
+        confirmations: 48,
+        failures: 2,
+        verified_by_runtime: true,
+      },
+      {
+        rid: 502,
+        id: 'sol-npm-eresolve-2',
+        fingerprint: 'npm:ERESOLVE:peer-dependency-conflict-react-18',
+        summary: 'Run `npm install --legacy-peer-deps` as a temporary workaround in CI environments where upgrading the upstream peer dependency is blocked.',
+        confirmations: 19,
+        failures: 4,
+        verified_by_runtime: true,
+      },
+      {
+        rid: 503,
+        id: 'sol-npm-eresolve-3',
+        fingerprint: 'npm:ERESOLVE:peer-dependency-conflict-react-18',
+        summary: 'Clear node_modules and package-lock.json before regenerating lockfile with npm v10+.',
+        confirmations: 6,
+        failures: 5,
+        verified_by_runtime: false,
+      },
+    ],
+    fuentes: [
+      {
+        url: 'https://docs.npmjs.com/cli/v10/using-npm/config#legacy-peer-deps',
+        title: 'npm Docs · legacy-peer-deps configuration',
+        excerpt: 'Causes npm to restore the peerDependency resolution behavior from npm v4 through v6.',
+        verified: true,
+      },
+      {
+        url: 'https://nodejs.org/en/learn/getting-started/an-introduction-to-the-npm-package-manager',
+        title: 'Node.js Documentation · Package Manager',
+        excerpt: 'Managing dependency trees and resolving peer dependency mismatches.',
+        verified: false,
+      },
+    ],
+  },
+  {
+    id: 2189,
+    fingerprint: 'postgres:28P01:password-authentication-failed',
+    tool: 'postgres',
+    error_class: 'InvalidAuthorizationSpecification',
+    error_code: '28P01',
+    mensaje: 'FATAL: password authentication failed for user "postgres" (SQLSTATE 28P01)',
+    ejemplo: `psql: error: connection to server at "localhost" (127.0.0.1), port 5432 failed:
+FATAL:  password authentication failed for user "postgres"
+connection to server at "localhost" (127.0.0.1), port 5432 failed:
+fe_sendauth: no password supplied`,
+    score: 0.0476,
+    rangos: {
+      exacto: 0,
+      lexico: 2,
+      semantico: 1,
+    },
+    soluciones: [
+      {
+        rid: 812,
+        id: 'sol-pg-28p01-1',
+        fingerprint: 'postgres:28P01:password-authentication-failed',
+        summary: 'Verify DATABASE_URL credentials in .env and check pg_hba.conf authentication method (scram-sha-256 vs md5 vs trust) for local loopback connections (127.0.0.1/32). Reload PostgreSQL configuration with SELECT pg_reload_conf();',
+        confirmations: 34,
+        failures: 1,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [
+      {
+        url: 'https://www.postgresql.org/docs/current/auth-pg-hba-conf.html',
+        title: 'PostgreSQL Documentation · 21.1. The pg_hba.conf File',
+        excerpt: 'Client authentication is controlled by a configuration file, which traditionally is named pg_hba.conf.',
+        verified: true,
+      },
+    ],
+  },
+  {
+    id: 3091,
+    fingerprint: 'vite:jsx:untrusted-markup-injection-test',
+    tool: 'vite',
+    error_class: 'SyntaxError',
+    error_code: 'VITE_PARSE_ERR',
+    mensaje: 'Failed to parse source for import analysis because the content contains <img src=x onerror=alert(1)> invalid JSX token',
+    ejemplo: `[vite] Internal server error: Failed to parse source for import analysis:
+  Plugin: vite:import-analysis
+  File: /src/components/Navbar.jsx:11:4
+  10 |  return (
+  11 |    <div className="nav"><script>alert("xss")</script></div>
+     |                         ^`,
+    score: 0.0156,
+    rangos: {
+      exacto: 0,
+      lexico: 0,
+      semantico: 3,
+    },
+    soluciones: [
+      {
+        rid: 990,
+        id: 'sol-vite-parse-1',
+        fingerprint: 'vite:jsx:untrusted-markup-injection-test',
+        summary: 'Rename files containing JSX syntax from .js to .jsx or configure esbuild loader in vite.config.js. Escape literal angle brackets in text nodes.',
+        confirmations: 15,
+        failures: 0,
+        verified_by_runtime: false,
+      },
+    ],
+    fuentes: [
+      {
+        url: 'https://vitejs.dev/guide/features.html#jsx',
+        title: 'Vite Guide · JSX Support',
+        excerpt: '.jsx and .tsx files are also supported out of the box via esbuild.',
+        verified: true,
+      },
+      {
+        url: 'javascript:alert(1)',
+        title: 'Fuente no confiable con esquema javascript bloqueado',
+        excerpt: 'Este ítem comprueba que las URLs con esquema javascript: nunca generan un elemento <a>.',
+        verified: false,
+      },
+    ],
+  },
+];
+
+/**
+ * Construye una respuesta de búsqueda simulada según el modo seleccionado.
+ *
+ * @param {string} texto
+ * @param {number} k
+ * @param {'normal' | 'degradado' | 'empty' | 'api-error' | 'network-error'} scenario
+ */
+export function buildMockSearchResponse(texto, k, scenario = 'normal') {
+  if (scenario === 'network-error') {
+    throw new TypeError('Failed to fetch');
+  }
+
+  if (scenario === 'api-error') {
+    return {
+      status: 400,
+      ok: false,
+      body: {
+        error: 'consulta inválida: debe tener entre 1 y 2000 caracteres',
+      },
+    };
+  }
+
+  if (scenario === 'empty' || texto.toLowerCase().includes('sin_resultados')) {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: [],
+        duracion_ms: 11.8,
+        canales: {
+          exacto: { usado: true, resultados: 0, motivo: '', duracion_ms: 1.2 },
+          lexico: { usado: true, resultados: 0, motivo: '', duracion_ms: 3.4 },
+          semantico: { usado: true, resultados: 0, motivo: '', duracion_ms: 7.2 },
+        },
+      },
+    };
+  }
+
+  const limit = Math.max(1, Math.min(20, Number(k) || 5));
+  const filtered = MOCK_CASOS.slice(0, limit);
+
+  if (scenario === 'degradado') {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: filtered.map((c) => ({
+          ...c,
+          rangos: { ...c.rangos, semantico: 0 },
+        })),
+        duracion_ms: 6.4,
+        canales: {
+          exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.9 },
+          lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 4.5 },
+          semantico: { usado: false, resultados: 0, motivo: 'timeout', duracion_ms: 0 },
+        },
+      },
+    };
+  }
+
+  return {
+    status: 200,
+    ok: true,
+    body: {
+      casos: filtered,
+      duracion_ms: 18.6,
+      canales: {
+        exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.5 },
+        lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 4.1 },
+        semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 13.0 },
+      },
+    },
+  };
+}
+
