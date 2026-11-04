@@ -78,7 +78,8 @@ const MODULE_CONTEXT_MAX_BYTES = 6 * 1024;
 
 export function moduleContextLines(installedModules, catalogSha, { nonce = randomBytes(12).toString('hex'), specFiles = false, onTrim = null } = {}) {
   if (!installedModules.length) return '';
-  const descriptions = installedModules.map(({ ficha }) => ficha.descripcion);
+  const originalDescriptions = installedModules.map(({ ficha }) => ficha.descripcion);
+  const descriptions = [...originalDescriptions];
   const descriptionTruncated = installedModules.map(() => false);
   const visibleFiles = installedModules.map(({ files }) => files.filter(({ path }) => !(specFiles && path.endsWith('/SPEC.md'))).length);
   let level = 'full';
@@ -99,7 +100,9 @@ export function moduleContextLines(installedModules, catalogSha, { nonce = rando
     const modules = installedModules.map(dataFor);
     const data = level === 'minimal'
       ? JSON.stringify(modules.map(({ id, api_routes, pages, fields_omitted }) => ({ id, api_routes, pages, ...(fields_omitted ? { fields_omitted } : {}) })))
-      : JSON.stringify(modules);
+      : level === 'capabilities'
+        ? JSON.stringify(modules.map(({ id, pages, api_routes, tables, roles, extension_points, fields_omitted }) => ({ id, pages, api_routes, tables, roles, extension_points, ...(fields_omitted ? { fields_omitted } : {}) })))
+        : JSON.stringify(modules);
     return [
       'Installed modules mount automatically: the frontend discovers `frontend/src/modulos/<id>/modulo.jsx` (routes, sidebar links, Inicio widgets, session) through `frontend/src/modulos/index.js`, and the backend discovers `backend/src/modulos/<id>/index.js` (schema, demo data, routes) through `backend/src/modulos.js`.',
       'Do not register them in `App.jsx`, `navegacion.js`, `app.js` or `seed.sql`, and do not require that.',
@@ -123,8 +126,23 @@ export function moduleContextLines(installedModules, catalogSha, { nonce = rando
     block = render();
   }
   if (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES) {
+    level = 'capabilities';
+    block = render();
+  }
+  if (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES) {
     level = 'minimal';
     block = render();
+  }
+  if (level === 'files_omitted') {
+    descriptions.splice(0, descriptions.length, ...originalDescriptions);
+    descriptionTruncated.fill(false);
+    block = render();
+    while (Buffer.byteLength(block, 'utf8') + 1 > MODULE_CONTEXT_MAX_BYTES && descriptions.some(Boolean)) {
+      const index = descriptions.reduce((longest, value, i) => value.length > descriptions[longest].length ? i : longest, 0);
+      descriptions[index] = Array.from(descriptions[index]).slice(0, -1).join('');
+      descriptionTruncated[index] = true;
+      block = render();
+    }
   }
   onTrim?.(level);
   return `\n${block}`;
