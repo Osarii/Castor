@@ -232,8 +232,8 @@ func TestCORSAndStatics(t *testing.T) {
 		if w.Code != tc.status {
 			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body.String())
 		}
-		if tc.path == "/" && !strings.Contains(w.Body.String(), "Interfaz en construcción") {
-			t.Fatal("embedded placeholder missing")
+		if tc.path == "/" && (!strings.Contains(w.Body.String(), "Castor · Buscador de errores") || !strings.Contains(w.Body.String(), `src="./app.js"`)) {
+			t.Fatal("embedded UI missing")
 		}
 		if tc.status != 200 && !json.Valid(w.Body.Bytes()) {
 			t.Fatal("non-JSON routing error")
