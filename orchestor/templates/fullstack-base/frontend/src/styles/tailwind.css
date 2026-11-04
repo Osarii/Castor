@@ -1,0 +1,207 @@
+/* ==========================================================================
+   Tailwind CSS v4 — Conectado a los tokens de Castor sin Preflight (G26)
+   Se importa después de theme.css. No incluye preflight porque base.css ya
+   define el reset de la plantilla.
+   Usa `@theme reference inline` para referenciar las variables `--color-*`
+   y demás tokens de tokens.css / theme.css sin reemitirlos en `:root`
+   (evitando pisarlos o crear referencias circulares `--color-x: var(--color-x)`)
+   e inyectando `var(--color-...)` directamente en cada utilidad generada.
+   ========================================================================== */
+
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source inline("bg-fondo bg-superficie bg-superficie-2 bg-superficie-hover bg-lateral text-texto text-texto-secundario text-texto-atenuado border-borde border-borde-suave border-borde-fuerte bg-acento bg-acento-hover text-acento text-acento-texto text-sobre-acento bg-acento-suave text-secundario bg-secundario text-apoyo bg-apoyo bg-exito text-exito bg-exito-bg border-exito-borde bg-aviso text-aviso bg-aviso-bg border-aviso-borde bg-error text-error bg-error-bg border-error-borde text-texto-sobre-error bg-info text-info bg-info-bg border-info-borde");
+
+@theme reference inline {
+  /* Superficies */
+  --color-fondo: var(--color-fondo);
+  --color-superficie: var(--color-superficie);
+  --color-superficie-2: var(--color-superficie-2);
+  --color-superficie-hover: var(--color-superficie-hover);
+  --color-lateral: var(--color-lateral);
+
+  /* Bordes */
+  --color-borde: var(--color-borde);
+  --color-borde-suave: var(--color-borde-suave);
+  --color-borde-fuerte: var(--color-borde-fuerte);
+
+  /* Texto */
+  --color-texto: var(--color-texto);
+  --color-texto-secundario: var(--color-texto-secundario);
+  --color-texto-atenuado: var(--color-texto-atenuado);
+
+  /* Acento, secundario y apoyo (cambian en vivo con data-paleta y modo claro/oscuro) */
+  --color-acento: var(--color-acento);
+  --color-acento-hover: var(--color-acento-hover);
+  --color-acento-suave: var(--color-acento-suave);
+  --color-acento-texto: var(--color-acento-texto);
+  --color-sobre-acento: var(--color-sobre-acento);
+  --color-secundario: var(--color-secundario);
+  --color-apoyo: var(--color-apoyo);
+
+  /* Botón primario */
+  --color-btn-primario-bg: var(--color-btn-primario-bg);
+  --color-btn-primario-texto: var(--color-btn-primario-texto);
+  --color-btn-primario-hover: var(--color-btn-primario-hover);
+
+  /* Estados semánticos */
+  --color-exito: var(--color-exito);
+  --color-exito-bg: var(--color-exito-bg);
+  --color-exito-borde: var(--color-exito-borde);
+
+  --color-error: var(--color-error);
+  --color-error-bg: var(--color-error-bg);
+  --color-error-borde: var(--color-error-borde);
+  --color-texto-sobre-error: var(--color-texto-sobre-error);
+
+  --color-aviso: var(--color-aviso);
+  --color-aviso-bg: var(--color-aviso-bg);
+  --color-aviso-borde: var(--color-aviso-borde);
+
+  --color-info: var(--color-info);
+  --color-info-bg: var(--color-info-bg);
+  --color-info-borde: var(--color-info-borde);
+
+  /* Sombras */
+  --shadow-sm: var(--sombra-sm);
+  --shadow-md: var(--sombra-md);
+  --shadow-lg: var(--sombra-lg);
+  --shadow-foco: var(--sombra-foco);
+
+  /* Radios */
+  --radius-sm: var(--radio-sm);
+  --radius-md: var(--radio-md);
+  --radius-lg: var(--radio-lg, var(--radio-md));
+  --radius-full: var(--radio-full);
+
+  /* Tipografía */
+  --font-sans: var(--fuente-sans);
+  --font-mono: var(--fuente-mono);
+
+  --font-weight-normal: var(--peso-normal);
+  --font-weight-medium: var(--peso-medio);
+  --font-weight-medio: var(--peso-medio);
+  --font-weight-semibold: var(--peso-semibold);
+
+  --text-xs: var(--texto-xs);
+  --text-sm: var(--texto-sm);
+  --text-base: var(--texto-base);
+  --text-lg: var(--texto-lg);
+  --text-xl: var(--texto-xl);
+  --text-2xl: var(--texto-2xl);
+  --text-3xl: var(--texto-3xl);
+
+  --leading-compacto: var(--interlineado-compacto);
+  --leading-normal: var(--interlineado-normal);
+  --leading-amplio: var(--interlineado-amplio);
+
+  /* Espaciado (escala de 4px de tokens.css) */
+  --spacing-1: var(--espacio-1);
+  --spacing-2: var(--espacio-2);
+  --spacing-3: var(--espacio-3);
+  --spacing-4: var(--espacio-4);
+  --spacing-5: var(--espacio-5);
+  --spacing-6: var(--espacio-6);
+  --spacing-8: var(--espacio-8);
+  --spacing-10: var(--espacio-10);
+  --spacing-12: var(--espacio-12);
+  --spacing-16: var(--espacio-16);
+
+  /* Contenedor máximo */
+  --container-maximo: var(--ancho-maximo);
+}
+
+@theme {
+  /* Animaciones del Style Pack «efectos» (solo transform, opacity y offset-distance) */
+  --animate-efecto-pulso: efecto-pulso-suave 2.4s ease-in-out infinite;
+  --animate-efecto-borde: efecto-borde-recorrido 6s linear infinite;
+  --animate-efecto-borde-lento: efecto-borde-recorrido 10s linear infinite;
+  --animate-efecto-borde-rapido: efecto-borde-recorrido 3.2s linear infinite;
+  --animate-efecto-entrada: efecto-entrada-escalonada 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-efecto-entrada-rapida: efecto-entrada-escalonada 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-efecto-entrada-lenta: efecto-entrada-escalonada 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-efecto-marquesina: efecto-marquesina-desplazar 22s linear infinite;
+  --animate-efecto-marquesina-lenta: efecto-marquesina-desplazar 34s linear infinite;
+  --animate-efecto-marquesina-rapida: efecto-marquesina-desplazar 12s linear infinite;
+  --animate-efecto-destello: efecto-destello-barrido 3.4s ease-in-out infinite;
+  --animate-efecto-destello-lento: efecto-destello-barrido 5.5s ease-in-out infinite;
+  --animate-efecto-destello-rapido: efecto-destello-barrido 1.9s ease-in-out infinite;
+  --animate-efecto-halo: efecto-halo-respirar 3.6s ease-in-out infinite;
+  --animate-efecto-halo-lento: efecto-halo-respirar 6s ease-in-out infinite;
+  --animate-efecto-halo-rapido: efecto-halo-respirar 2s ease-in-out infinite;
+
+  @keyframes efecto-pulso-suave {
+    0%, 100% {
+      transform: scale(0.92);
+      opacity: 0.55;
+    }
+    50% {
+      transform: scale(1.18);
+      opacity: 1;
+    }
+  }
+
+  @keyframes efecto-borde-recorrido {
+    0% {
+      offset-distance: 0%;
+      opacity: 0.75;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      offset-distance: 100%;
+      opacity: 0.75;
+    }
+  }
+
+  @keyframes efecto-entrada-escalonada {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0) scale(0.98);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes efecto-marquesina-desplazar {
+    0% {
+      transform: translate3d(0, 0, 0);
+    }
+    100% {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+
+  @keyframes efecto-destello-barrido {
+    0% {
+      transform: translate3d(-120%, 0, 0);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      transform: translate3d(120%, 0, 0);
+      opacity: 0;
+    }
+  }
+
+  @keyframes efecto-halo-respirar {
+    0%, 100% {
+      transform: scale(0.96);
+      opacity: 0.35;
+    }
+    50% {
+      transform: scale(1.04);
+      opacity: 0.85;
+    }
+  }
+}

@@ -5,6 +5,8 @@
 export const APP = {
   nombre: 'Castor App',
   descripcion: 'Proyecto base',
+  // Paleta de color activa en <html data-paleta="..."> (violeta, oceano, bosque, arena, pastel-menta, pastel-lavanda, coral).
+  paleta: 'violeta',
   // true: toda la app pide iniciar sesión (backend con rutasAuth de lib/auth.js).
   autenticacion: false,
   // usuario ({ nombre, rol }) es opcional: solo para apps sin sesión; con sesión, la barra muestra la persona autenticada.

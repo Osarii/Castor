@@ -20,7 +20,7 @@ export function useContador(objetivo, duracion = 900) {
     let cuadro;
     const inicio = performance.now();
     const paso = (ahora) => {
-      const t = Math.min(1, (ahora - inicio) / duracion);
+      const t = Math.max(0, Math.min(1, (ahora - inicio) / duracion));
       const suavizado = 1 - (1 - t) ** 4;
       setValor(objetivo * suavizado);
       if (t < 1) cuadro = requestAnimationFrame(paso);

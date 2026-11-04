@@ -52,7 +52,7 @@
     {
       "id": "UI_DESIGN_SYSTEM",
       "applies_to": "frontend",
-      "text": "Use the existing design system classes and components; do not add inline styles for routine layout or colors.",
+      "text": "Style new UI with Tailwind utilities wired to template tokens (bg-superficie, text-acento-texto, border-borde, etc.) and existing components; do not add inline styles, fixed color classes (bg-[#...], text-indigo-600), or new .css files.",
       "severity": "blocking"
     },
     {
@@ -106,7 +106,7 @@
     {
       "id": "APP_DASHBOARD",
       "applies_to": "frontend",
-      "text": "The Inicio page becomes the app dashboard: a greeting, 2 to 4 Metricas from real data (crearResumen on backend), and recent records, pending items, or installed module inicio cards, following /patrones/tablero.",
+      "text": "The Inicio page becomes the app dashboard: keep the greeting (saludo.js) and the INICIO_MODULOS cards, remove template links, and add 2 to 4 Metricas from real data (crearResumen on backend) plus recent records or pending items when applicable, following /patrones/tablero.",
       "severity": "advisory"
     },
     {
@@ -167,7 +167,13 @@
       "id": "APP_SPECS",
       "applies_to": "all",
       "severity": "advisory",
-      "text": "Keep the SPEC.md of each area you change current: backend/SPEC.md for app code, backend/src/modulos/<id>/SPEC.md for a module. Use the fixed sections and list only endpoints, tables, pages and test files that exist; at most 4096 bytes."
+      "text": "Keep the SPEC.md of each area you change current: backend/SPEC.md for app code, backend/src/modulos/<id>/SPEC.md for a module. Use the fixed sections, list every added test file in ## Pruebas, and list only endpoints, tables, pages and test files that exist; at most 4096 bytes."
+    },
+    {
+      "id": "UI_EFFECTS",
+      "applies_to": "frontend",
+      "severity": "advisory",
+      "text": "For visual polish, animated counters, bento grids, marquees or spotlight cards, use frontend/src/components/efectos (see /patrones/efectos) and the @theme animations (animate-efecto-*) in tailwind.css instead of custom @keyframes, set APP.paleta for color themes, and use motion-reduce:."
     }
   ]
 }

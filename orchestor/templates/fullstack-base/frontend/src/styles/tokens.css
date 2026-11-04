@@ -23,7 +23,10 @@
   --color-acento: #8b8ff0;
   --color-acento-hover: #9fa3f5;
   --color-acento-suave: rgba(139, 143, 240, 0.12);
+  --color-acento-texto: #c7d2fe;
+  --color-sobre-acento: #08090a;
   --color-secundario: #9aa3b5;
+  --color-apoyo: #38bdf8;
 
   /* Botón primario: blanco sobre fondo oscuro */
   --color-btn-primario-bg: #ffffff;
@@ -120,7 +123,10 @@
     --color-acento: #585cd1;
     --color-acento-hover: #484cb8;
     --color-acento-suave: rgba(88, 92, 209, 0.10);
+    --color-acento-texto: #3730a3;
+    --color-sobre-acento: #ffffff;
     --color-secundario: #5c6475;
+    --color-apoyo: #0369a1;
 
     --color-btn-primario-bg: #0f1115;
     --color-btn-primario-texto: #ffffff;
@@ -167,7 +173,10 @@
   --color-acento: #585cd1;
   --color-acento-hover: #484cb8;
   --color-acento-suave: rgba(88, 92, 209, 0.10);
+  --color-acento-texto: #3730a3;
+  --color-sobre-acento: #ffffff;
   --color-secundario: #5c6475;
+  --color-apoyo: #0369a1;
 
   --color-btn-primario-bg: #0f1115;
   --color-btn-primario-texto: #ffffff;
@@ -213,7 +222,10 @@
   --color-acento: #8b8ff0;
   --color-acento-hover: #9fa3f5;
   --color-acento-suave: rgba(139, 143, 240, 0.12);
+  --color-acento-texto: #c7d2fe;
+  --color-sobre-acento: #08090a;
   --color-secundario: #9aa3b5;
+  --color-apoyo: #38bdf8;
 
   --color-btn-primario-bg: #ffffff;
   --color-btn-primario-texto: #08090a;
@@ -239,4 +251,274 @@
   --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --sombra-md: 0 4px 12px rgba(0, 0, 0, 0.5);
   --sombra-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+/* ==========================================================================
+   Catálogo de paletas configurables (data-paleta="<nombre>" en <html>)
+   Origen real: armadas a mano a partir de sus valores hex (no extraídas de la
+   sección Explore de Coolors, que no se abrió); los enlaces https://coolors.co/...
+   se armaron a mano concatenando esos hex para visualización y se verificó el
+   contraste WCAG AA (>= 4.5:1) tanto para --color-sobre-acento sobre --color-acento
+   como para --color-acento-texto sobre las superficies claras y oscuras de tokens.css.
+   Ninguna paleta modifica --color-btn-primario-bg, --color-btn-primario-texto ni
+   --color-btn-primario-hover.
+   ========================================================================== */
+
+/* 1. Paleta «violeta» (por defecto, idéntica a los tokens base de 6d419ca)
+   Tipo de app: SaaS, productividad, mesas de ayuda y herramientas técnicas.
+   Origen: armada a mano a partir de los hex base de tokens.css (#585cd1, #484cb8, #3730a3, #8b8ff0, #9fa3f5, #c7d2fe, #5c6475, #9aa3b5, #0369a1, #38bdf8).
+   Enlace Coolors (armado a mano): https://coolors.co/585cd1-484cb8-3730a3-8b8ff0-c7d2fe */
+:root[data-paleta="violeta"]:not([data-theme="dark"]),
+:root[data-paleta="violeta"][data-theme="light"] {
+  --color-acento: #585cd1;
+  --color-acento-hover: #484cb8;
+  --color-acento-suave: rgba(88, 92, 209, 0.10);
+  --color-acento-texto: #3730a3;
+  --color-sobre-acento: #ffffff;
+  --color-secundario: #5c6475;
+  --color-apoyo: #0369a1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="violeta"]:not([data-theme="light"]) {
+    --color-acento: #8b8ff0;
+    --color-acento-hover: #9fa3f5;
+    --color-acento-suave: rgba(139, 143, 240, 0.12);
+    --color-acento-texto: #c7d2fe;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #9aa3b5;
+    --color-apoyo: #38bdf8;
+  }
+}
+
+:root[data-paleta="violeta"][data-theme="dark"] {
+  --color-acento: #8b8ff0;
+  --color-acento-hover: #9fa3f5;
+  --color-acento-suave: rgba(139, 143, 240, 0.12);
+  --color-acento-texto: #c7d2fe;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #9aa3b5;
+  --color-apoyo: #38bdf8;
+}
+
+/* 2. Paleta «oceano» (fría y corporativa)
+   Tipo de app: finanzas, banca, logística, salud y portales institucionales.
+   Origen: armada a mano a partir de estos hex (#0369a1, #075985, #38bdf8, #7dd3fc, #bae6fd, #475569, #94a3b8, #0f766e, #2dd4bf) con verificación WCAG AA (5.93:1 con #ffffff).
+   Enlace Coolors (armado a mano): https://coolors.co/0369a1-075985-38bdf8-bae6fd-475569 */
+:root[data-paleta="oceano"]:not([data-theme="dark"]),
+:root[data-paleta="oceano"][data-theme="light"] {
+  --color-acento: #0369a1;
+  --color-acento-hover: #075985;
+  --color-acento-suave: rgba(3, 105, 161, 0.10);
+  --color-acento-texto: #075985;
+  --color-sobre-acento: #ffffff;
+  --color-secundario: #475569;
+  --color-apoyo: #0f766e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="oceano"]:not([data-theme="light"]) {
+    --color-acento: #38bdf8;
+    --color-acento-hover: #7dd3fc;
+    --color-acento-suave: rgba(56, 189, 248, 0.14);
+    --color-acento-texto: #bae6fd;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #94a3b8;
+    --color-apoyo: #2dd4bf;
+  }
+}
+
+:root[data-paleta="oceano"][data-theme="dark"] {
+  --color-acento: #38bdf8;
+  --color-acento-hover: #7dd3fc;
+  --color-acento-suave: rgba(56, 189, 248, 0.14);
+  --color-acento-texto: #bae6fd;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #94a3b8;
+  --color-apoyo: #2dd4bf;
+}
+
+/* 3. Paleta «bosque» (sobria y natural)
+   Tipo de app: agroindustria, cooperativas, sostenibilidad, inventario y medioambiente.
+   Origen: armada a mano a partir de estos hex (#15803d, #166534, #4ade80, #86efac, #bbf7d0, #4d5d53, #9ca3af, #92400e, #fbbf24) con verificación WCAG AA (5.02:1 con #ffffff).
+   Enlace Coolors (armado a mano): https://coolors.co/15803d-166534-4ade80-bbf7d0-4d5d53 */
+:root[data-paleta="bosque"]:not([data-theme="dark"]),
+:root[data-paleta="bosque"][data-theme="light"] {
+  --color-acento: #15803d;
+  --color-acento-hover: #166534;
+  --color-acento-suave: rgba(21, 128, 61, 0.10);
+  --color-acento-texto: #166534;
+  --color-sobre-acento: #ffffff;
+  --color-secundario: #4d5d53;
+  --color-apoyo: #92400e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="bosque"]:not([data-theme="light"]) {
+    --color-acento: #4ade80;
+    --color-acento-hover: #86efac;
+    --color-acento-suave: rgba(74, 222, 128, 0.14);
+    --color-acento-texto: #bbf7d0;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #9ca3af;
+    --color-apoyo: #fbbf24;
+  }
+}
+
+:root[data-paleta="bosque"][data-theme="dark"] {
+  --color-acento: #4ade80;
+  --color-acento-hover: #86efac;
+  --color-acento-suave: rgba(74, 222, 128, 0.14);
+  --color-acento-texto: #bbf7d0;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #9ca3af;
+  --color-apoyo: #fbbf24;
+}
+
+/* 4. Paleta «arena» (cálida y editorial)
+   Tipo de app: comercio, cafeterías, gastronomía, hotelería, cultura y arquitectura.
+   Origen: armada a mano a partir de estos hex (#b45309, #92400e, #f59e0b, #fbbf24, #fde68a, #57534e, #a8a29e, #0f766e, #2dd4bf) con verificación WCAG AA (5.02:1 con #ffffff).
+   Enlace Coolors (armado a mano): https://coolors.co/b45309-92400e-f59e0b-fde68a-57534e */
+:root[data-paleta="arena"]:not([data-theme="dark"]),
+:root[data-paleta="arena"][data-theme="light"] {
+  --color-acento: #b45309;
+  --color-acento-hover: #92400e;
+  --color-acento-suave: rgba(180, 83, 9, 0.10);
+  --color-acento-texto: #92400e;
+  --color-sobre-acento: #ffffff;
+  --color-secundario: #57534e;
+  --color-apoyo: #0f766e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="arena"]:not([data-theme="light"]) {
+    --color-acento: #f59e0b;
+    --color-acento-hover: #fbbf24;
+    --color-acento-suave: rgba(245, 158, 11, 0.14);
+    --color-acento-texto: #fde68a;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #a8a29e;
+    --color-apoyo: #2dd4bf;
+  }
+}
+
+:root[data-paleta="arena"][data-theme="dark"] {
+  --color-acento: #f59e0b;
+  --color-acento-hover: #fbbf24;
+  --color-acento-suave: rgba(245, 158, 11, 0.14);
+  --color-acento-texto: #fde68a;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #a8a29e;
+  --color-apoyo: #2dd4bf;
+}
+
+/* 5. Paleta «pastel-menta» (pastel suave y fresca)
+   Tipo de app: clínicas, bienestar, citas médicas, educación e infancia.
+   Origen: armada a mano a partir de estos hex (#95d5b2, #74c69d, #b7e4c7, #d8f3dc, #1b4332, #406054, #95b8a6, #2d6a4f) con verificación WCAG AA (> 11:1 en botón/acento y >= 9.88:1 en texto).
+   Enlace Coolors (armado a mano): https://coolors.co/95d5b2-74c69d-d8f3dc-1b4332-52796f */
+:root[data-paleta="pastel-menta"]:not([data-theme="dark"]),
+:root[data-paleta="pastel-menta"][data-theme="light"] {
+  --color-acento: #95d5b2;
+  --color-acento-hover: #74c69d;
+  --color-acento-suave: rgba(149, 213, 178, 0.22);
+  --color-acento-texto: #1b4332;
+  --color-sobre-acento: #0f1115;
+  --color-secundario: #406054;
+  --color-apoyo: #2d6a4f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="pastel-menta"]:not([data-theme="light"]) {
+    --color-acento: #95d5b2;
+    --color-acento-hover: #b7e4c7;
+    --color-acento-suave: rgba(149, 213, 178, 0.16);
+    --color-acento-texto: #d8f3dc;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #95b8a6;
+    --color-apoyo: #74c69d;
+  }
+}
+
+:root[data-paleta="pastel-menta"][data-theme="dark"] {
+  --color-acento: #95d5b2;
+  --color-acento-hover: #b7e4c7;
+  --color-acento-suave: rgba(149, 213, 178, 0.16);
+  --color-acento-texto: #d8f3dc;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #95b8a6;
+  --color-apoyo: #74c69d;
+}
+
+/* 6. Paleta «pastel-lavanda» (pastel creativa)
+   Tipo de app: estudios creativos, eventos, moda, belleza, cultura y portafolios.
+   Origen: armada a mano a partir de estos hex (#c8b6ff, #b8c0ff, #dcd0ff, #e7c6ff, #4a1d96, #5a527a, #b0a8c9, #6d28d9) con verificación WCAG AA (> 10.4:1 en acento y >= 9.82:1 en texto).
+   Enlace Coolors (armado a mano): https://coolors.co/c8b6ff-b8c0ff-e7c6ff-3c096c-5a527a */
+:root[data-paleta="pastel-lavanda"]:not([data-theme="dark"]),
+:root[data-paleta="pastel-lavanda"][data-theme="light"] {
+  --color-acento: #c8b6ff;
+  --color-acento-hover: #b8c0ff;
+  --color-acento-suave: rgba(200, 182, 255, 0.22);
+  --color-acento-texto: #4a1d96;
+  --color-sobre-acento: #0f1115;
+  --color-secundario: #5a527a;
+  --color-apoyo: #6d28d9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="pastel-lavanda"]:not([data-theme="light"]) {
+    --color-acento: #c8b6ff;
+    --color-acento-hover: #dcd0ff;
+    --color-acento-suave: rgba(200, 182, 255, 0.16);
+    --color-acento-texto: #e7c6ff;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #b0a8c9;
+    --color-apoyo: #b8c0ff;
+  }
+}
+
+:root[data-paleta="pastel-lavanda"][data-theme="dark"] {
+  --color-acento: #c8b6ff;
+  --color-acento-hover: #dcd0ff;
+  --color-acento-suave: rgba(200, 182, 255, 0.16);
+  --color-acento-texto: #e7c6ff;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #b0a8c9;
+  --color-apoyo: #b8c0ff;
+}
+
+/* 7. Paleta «coral» (vibrante y de alto contraste)
+   Tipo de app: marketing, campañas comerciales, entregas, deportes y entretenimiento.
+   Origen: armada a mano a partir de estos hex (#be123c, #9f1239, #fb7185, #fda4af, #fecdd3, #57534e, #a8a29e, #c2410c, #fb923c) con verificación WCAG AA (6.29:1 con #ffffff).
+   Enlace Coolors (armado a mano): https://coolors.co/be123c-9f1239-fb7185-fecdd3-57534e */
+:root[data-paleta="coral"]:not([data-theme="dark"]),
+:root[data-paleta="coral"][data-theme="light"] {
+  --color-acento: #be123c;
+  --color-acento-hover: #9f1239;
+  --color-acento-suave: rgba(190, 18, 60, 0.10);
+  --color-acento-texto: #9f1239;
+  --color-sobre-acento: #ffffff;
+  --color-secundario: #57534e;
+  --color-apoyo: #c2410c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-paleta="coral"]:not([data-theme="light"]) {
+    --color-acento: #fb7185;
+    --color-acento-hover: #fda4af;
+    --color-acento-suave: rgba(251, 113, 133, 0.14);
+    --color-acento-texto: #fecdd3;
+    --color-sobre-acento: #08090a;
+    --color-secundario: #a8a29e;
+    --color-apoyo: #fb923c;
+  }
+}
+
+:root[data-paleta="coral"][data-theme="dark"] {
+  --color-acento: #fb7185;
+  --color-acento-hover: #fda4af;
+  --color-acento-suave: rgba(251, 113, 133, 0.14);
+  --color-acento-texto: #fecdd3;
+  --color-sobre-acento: #08090a;
+  --color-secundario: #a8a29e;
+  --color-apoyo: #fb923c;
 }
