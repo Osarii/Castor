@@ -9,7 +9,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 func Abrir(ruta string) (*sql.DB, error) {
 	vec.Auto()
@@ -32,7 +32,7 @@ func Abrir(ruta string) (*sql.DB, error) {
 		}
 		if version != SchemaVersion {
 			db.Close()
-			return nil, fmt.Errorf("versión de esquema incompatible: base=%d, requerida=%d", version, SchemaVersion)
+			return nil, fmt.Errorf("versión de esquema incompatible: base=%d, requerida=%d; hay que volver a exportar con -forzar", version, SchemaVersion)
 		}
 		return db, nil
 	}
@@ -53,8 +53,9 @@ func Abrir(ruta string) (*sql.DB, error) {
 const schema = `
 CREATE TABLE esquema_version (version INTEGER NOT NULL);
 CREATE TABLE exportacion (id INTEGER PRIMARY KEY, fecha_utc TEXT NOT NULL, conteos_json TEXT NOT NULL, version_esquema INTEGER NOT NULL);
-INSERT INTO esquema_version VALUES (1);
+INSERT INTO esquema_version VALUES (2);
 CREATE TABLE casos (id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, tool TEXT, error_class TEXT, error_code TEXT, message_normalized TEXT, example_sanitized TEXT, first_seen_at TEXT, last_seen_at TEXT, seen_count INTEGER, provenance TEXT, review_status TEXT, embedding_text TEXT, embedding BLOB, created_at TEXT);
+CREATE TABLE embeddings_meta (caso_id INTEGER PRIMARY KEY REFERENCES casos(id), modelo TEXT NOT NULL, texto_sha256 TEXT NOT NULL, dimension INTEGER NOT NULL, fecha_utc TEXT NOT NULL);
 CREATE INDEX casos_error_code_idx ON casos(error_code);
 CREATE TABLE soluciones (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, fingerprint TEXT, summary_sanitized TEXT, modules TEXT, run_id TEXT, confirmations INTEGER, failures INTEGER, origin TEXT, locally_reviewed INTEGER, verified_by_runtime INTEGER, created_at TEXT, updated_at TEXT);
 CREATE INDEX soluciones_fingerprint_idx ON soluciones(fingerprint);

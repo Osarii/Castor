@@ -137,3 +137,27 @@ func TestStableKeysAfterVacuum(t *testing.T) {
 		t.Fatalf("VACUUM changed links: case=%d/%d solution=%d/%d vec=%d", keptCaseID, caseID, keptSolutionRID, solutionRID, vectorRowID)
 	}
 }
+
+func TestVersionOneRequiresReexport(t *testing.T) {
+	path := t.TempDir() + "/v1.db"
+	d, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("CREATE TABLE esquema_version(version INTEGER NOT NULL); INSERT INTO esquema_version VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if _, err := Abrir(path); err == nil || !strings.Contains(err.Error(), "volver a exportar con -forzar") {
+		t.Fatalf("missing reexport guidance for v1: %v", err)
+	}
+	d, err = sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var version int
+	if err := d.QueryRow("SELECT version FROM esquema_version").Scan(&version); err != nil || version != 1 {
+		t.Fatalf("v1 was modified: version=%d err=%v", version, err)
+	}
+}
