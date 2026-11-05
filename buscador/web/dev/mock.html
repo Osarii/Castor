@@ -28,6 +28,8 @@
           <label for="mock-scenario-select">Respuesta /search:</label>
           <select id="mock-scenario-select" class="dev-select">
             <option value="normal" selected>Con resultados (3 casos)</option>
+            <option value="reranker-ok">Con reranker activo</option>
+            <option value="reranker-down">Reranker caído (timeout)</option>
             <option value="degradado">Degradado (Semántica timeout)</option>
             <option value="empty">Sin resultados (0 casos)</option>
             <option value="api-error">Error de la API (HTTP 400)</option>

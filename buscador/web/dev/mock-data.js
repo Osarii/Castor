@@ -242,6 +242,46 @@ export function buildMockSearchResponse(texto, k, scenario = 'normal') {
   const limit = Math.max(1, Math.min(20, Number(k) || 5));
   const filtered = MOCK_CASOS.slice(0, limit);
 
+  if (scenario === 'reranker-ok') {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: filtered.map((c, idx) => ({
+          ...c,
+          rangos: { ...c.rangos, reranker: idx + 1 },
+        })),
+        duracion_ms: 42.1,
+        canales: {
+          exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.5 },
+          lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 4.1 },
+          semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 13.0 },
+          reranker: { usado: true, resultados: 3, motivo: '', duracion_ms: 23.5 },
+        },
+      },
+    };
+  }
+
+  if (scenario === 'reranker-down') {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: filtered.map((c) => ({
+          ...c,
+          rangos: { ...c.rangos, reranker: 0 },
+        })),
+        duracion_ms: 21.8,
+        canales: {
+          exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.5 },
+          lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 4.1 },
+          semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 13.0 },
+          reranker: { usado: false, resultados: 0, motivo: 'timeout', duracion_ms: 3.2 },
+        },
+      },
+    };
+  }
+
   if (scenario === 'degradado') {
     return {
       status: 200,

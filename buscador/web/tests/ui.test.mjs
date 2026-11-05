@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   validateHttpUrl,
   formatDurationMs,
   getActiveRankBadges,
   formatChannelDiagnostic,
+  getDiagnosticChannelsList,
   formatHealthStatus,
 } from '../dist/format.js';
 
@@ -16,6 +20,25 @@ import {
   renderDiagnosticsBar,
 } from '../dist/dom.js';
 
+import {
+  validateBenchmarkPayload,
+  sortConfigurations,
+  findBestConfiguration,
+  computeBeforeAfterComparison,
+  clampPercentage,
+  ratioToClampedPercent,
+  scaleLatencyWidthPercent,
+  classifyQueryRank,
+} from '../dev/benchmark-logic.js';
+
+import {
+  renderRankingTableBody,
+  buildGroupedHitsSvg,
+  renderQueriesDetailTableBody,
+} from '../dev/benchmark-dom.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 /**
  * Implementación mínima de DOM (sin dependencias externas) para probar
  * de forma determinista el armado de nodos en Node.js con `node --test`.
@@ -24,13 +47,24 @@ class FakeElement {
   constructor(tagName) {
     this.tagName = String(tagName).toUpperCase();
     this.className = '';
-    this.textContent = '';
+    this._textContent = '';
     this.attributes = new Map();
     this.children = [];
     this.listeners = new Map();
     this.hidden = false;
     this.disabled = false;
     this.type = '';
+  }
+
+  get textContent() {
+    return this._textContent;
+  }
+
+  set textContent(val) {
+    this._textContent = String(val ?? '');
+    if (this._textContent === '') {
+      this.children = [];
+    }
   }
 
   setAttribute(name, value) {
@@ -81,6 +115,9 @@ class FakeElement {
 function createFakeDocument() {
   return {
     createElement(tagName) {
+      return new FakeElement(tagName);
+    },
+    createElementNS(_ns, tagName) {
       return new FakeElement(tagName);
     },
   };
@@ -336,4 +373,270 @@ test('formatHealthStatus traduce ok, degradado y error según especificación', 
   assert.equal(formatDurationMs(0.4), '< 1 ms');
   assert.equal(formatDurationMs(150.6), '151 ms');
 });
+
+test('reranker en tarjetas: insignia presente cuando rangos.reranker > 0 y ausente con 0 o sin el campo', () => {
+  const doc = createFakeDocument();
+
+  // 1. Sin el campo reranker (API B4 actual)
+  const cardWithoutField = buildCaseCard(doc, {
+    id: 1,
+    tool: 'npm',
+    error_code: 'E1',
+    mensaje: 'Sin reranker',
+    rangos: { exacto: 1, lexico: 2, semantico: 0 },
+  });
+  assert.deepEqual(
+    cardWithoutField.findByClass('rank-badge').map((b) => b.textContent),
+    ['Exacto #1', 'Texto #2']
+  );
+
+  // 2. Con rangos.reranker === 0
+  const cardZeroReranker = buildCaseCard(doc, {
+    id: 2,
+    tool: 'npm',
+    error_code: 'E2',
+    mensaje: 'Reranker en cero',
+    rangos: { exacto: 0, lexico: 1, semantico: 2, reranker: 0 },
+  });
+  assert.deepEqual(
+    cardZeroReranker.findByClass('rank-badge').map((b) => b.textContent),
+    ['Texto #1', 'Semántica #2']
+  );
+
+  // 3. Con rangos.reranker > 0
+  const cardActiveReranker = buildCaseCard(doc, {
+    id: 3,
+    tool: 'npm',
+    error_code: 'E3',
+    mensaje: 'Reranker activo',
+    rangos: { exacto: 0, lexico: 3, semantico: 2, reranker: 1 },
+  });
+  const badges = cardActiveReranker.findByClass('rank-badge');
+  assert.deepEqual(
+    badges.map((b) => b.textContent),
+    ['Texto #3', 'Semántica #2', 'Reranker #1']
+  );
+  assert.equal(badges[2].getAttribute('data-channel'), 'reranker');
+});
+
+test('barra de diagnóstico con reranker (usado y no usado) y sin él', () => {
+  const doc = createFakeDocument();
+  const sectionEl = doc.createElement('section');
+  const totalTimeEl = doc.createElement('strong');
+  const channelsListEl = doc.createElement('ul');
+
+  // Sin campo reranker: exactamente 3 píldoras
+  renderDiagnosticsBar(
+    doc,
+    { sectionEl, totalTimeEl, channelsListEl },
+    {
+      duracion_ms: 10,
+      canales: {
+        exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+        lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 3 },
+        semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 6 },
+      },
+    }
+  );
+  assert.equal(channelsListEl.children.length, 3);
+
+  // Con reranker usado: 4 píldoras
+  renderDiagnosticsBar(
+    doc,
+    { sectionEl, totalTimeEl, channelsListEl },
+    {
+      duracion_ms: 35,
+      canales: {
+        exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+        lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 3 },
+        semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 6 },
+        reranker: { usado: true, resultados: 3, motivo: '', duracion_ms: 25 },
+      },
+    }
+  );
+  assert.equal(channelsListEl.children.length, 4);
+  assert.equal(channelsListEl.children[3].getAttribute('data-channel'), 'reranker');
+  assert.equal(channelsListEl.children[3].getAttribute('data-used'), 'true');
+  assert.equal(channelsListEl.children[3].textContent, 'Reranker: 3 resultados (25 ms)');
+
+  // Con reranker no usado (caído / timeout): en ámbar (data-used="false") con motivo
+  const listWithFailedReranker = getDiagnosticChannelsList({
+    exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+    lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 3 },
+    semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 6 },
+    reranker: { usado: false, resultados: 0, motivo: 'timeout', duracion_ms: 0 },
+  });
+  assert.equal(listWithFailedReranker.length, 4);
+  assert.equal(listWithFailedReranker[3].usado, false);
+  assert.equal(listWithFailedReranker[3].text, 'Reranker: no usado · timeout');
+});
+
+test('benchmark: ordenar el ranking deja siempre las omitidas al final y resalta la mejor', () => {
+  const sampleConfigs = [
+    {
+      nombre: 'omitida_ollama',
+      estado: 'omitida',
+      motivo: 'sin modelo',
+      metricas: null,
+    },
+    {
+      nombre: 'base',
+      estado: 'ok',
+      metricas: { hit1: 0.4, hit3: 0.65, hit5: 0.75, mrr10: 0.55, p50_ms: 60, p95_ms: 110 },
+    },
+    {
+      nombre: 'rerank_top15',
+      estado: 'ok',
+      metricas: { hit1: 0.64, hit3: 0.87, hit5: 0.91, mrr10: 0.76, p50_ms: 112, p95_ms: 190 },
+    },
+    {
+      nombre: 'solo_lexico',
+      estado: 'ok',
+      metricas: { hit1: 0.35, hit3: 0.52, hit5: 0.6, mrr10: 0.45, p50_ms: 6, p95_ms: 14 },
+    },
+  ];
+
+  // Orden por defecto: Hit@3 descendente
+  const byHit3Desc = sortConfigurations(sampleConfigs, 'hit3', 'desc');
+  assert.deepEqual(
+    byHit3Desc.map((c) => c.nombre),
+    ['rerank_top15', 'base', 'solo_lexico', 'omitida_ollama']
+  );
+
+  // Orden por p50_ms ascendente: las omitidas siguen al final
+  const byP50Asc = sortConfigurations(sampleConfigs, 'p50_ms', 'asc');
+  assert.deepEqual(
+    byP50Asc.map((c) => c.nombre),
+    ['solo_lexico', 'base', 'rerank_top15', 'omitida_ollama']
+  );
+
+  const best = findBestConfiguration(sampleConfigs);
+  assert.equal(best.nombre, 'rerank_top15');
+
+  const comp = computeBeforeAfterComparison(sampleConfigs);
+  assert.ok(comp);
+  assert.equal(comp.baseConfig.nombre, 'base');
+  assert.equal(comp.bestConfig.nombre, 'rerank_top15');
+  assert.equal(comp.diffPoints, 22);
+  assert.equal(comp.formattedDiff, '+22 pp');
+});
+
+test('benchmark: escalas de gráficas acotan valores entre 0 y 100 % sin desbordar', () => {
+  assert.equal(clampPercentage(-15), 0);
+  assert.equal(clampPercentage(0), 0);
+  assert.equal(clampPercentage(54.36), 54.4);
+  assert.equal(clampPercentage(145.8), 100);
+  assert.equal(clampPercentage(NaN), 0);
+
+  assert.equal(ratioToClampedPercent(-0.2), 0);
+  assert.equal(ratioToClampedPercent(0.778), 77.8);
+  assert.equal(ratioToClampedPercent(1.35), 100);
+
+  assert.equal(scaleLatencyWidthPercent(50, 200), 25);
+  assert.equal(scaleLatencyWidthPercent(300, 200), 100);
+  assert.equal(scaleLatencyWidthPercent(-10, 200), 0);
+
+  // Verificar que el SVG generado tiene barras con data-percent en [0, 100]
+  const doc = createFakeDocument();
+  const svg = buildGroupedHitsSvg(doc, [
+    {
+      nombre: 'desborde_test',
+      estado: 'ok',
+      metricas: { hit1: -0.5, hit3: 0.75, hit5: 1.8, mrr10: 0.5, p50_ms: 10, p95_ms: 20 },
+    },
+  ]);
+  const rects = svg.findByTag('RECT');
+  assert.equal(rects.length, 3);
+  for (const r of rects) {
+    const pct = Number(r.getAttribute('data-percent'));
+    assert.ok(pct >= 0 && pct <= 100, `Porcentaje fuera de [0, 100]: ${pct}`);
+  }
+});
+
+test('benchmark: clasificación de rango devuelve ✅ para 1, 🟡 para 2–5 y ❌ para 0 o > 5', () => {
+  const r1 = classifyQueryRank(1);
+  assert.equal(r1.icon, '✅');
+  assert.equal(r1.status, 'hit1');
+  assert.equal(r1.isFailure, false);
+
+  for (const r of [2, 3, 4, 5]) {
+    const res = classifyQueryRank(r);
+    assert.equal(res.icon, '🟡');
+    assert.equal(res.status, 'top5');
+    assert.equal(res.isFailure, false);
+  }
+
+  for (const r of [0, 6, 10, -1, null]) {
+    const res = classifyQueryRank(r);
+    assert.equal(res.icon, '❌');
+    assert.equal(res.status, 'miss');
+    assert.equal(res.isFailure, true);
+  }
+});
+
+test('benchmark: validación del JSON acepta resultados-ejemplo.json y rechaza esquemas inválidos', () => {
+  const examplePath = path.join(__dirname, '../dev/resultados-ejemplo.json');
+  const rawJson = JSON.parse(fs.readFileSync(examplePath, 'utf8'));
+
+  const validRes = validateBenchmarkPayload(rawJson);
+  assert.equal(validRes.valid, true);
+  assert.equal(validRes.data.configuraciones.length, 10);
+
+  assert.equal(validateBenchmarkPayload(null).valid, false);
+  assert.equal(validateBenchmarkPayload({}).valid, false);
+  assert.equal(
+    validateBenchmarkPayload({
+      generado_utc: '2026-11-06T00:00:00Z',
+      base: { casos: 3562 },
+      consultas_total: 90,
+      k: 5,
+      configuraciones: [{ nombre: 'mal', estado: 'ok', metricas: null }],
+    }).valid,
+    false
+  );
+});
+
+test('benchmark: ningún módulo usa innerHTML y payloads XSS en nombres o consultas se asignan como textContent', () => {
+  const doc = createFakeDocument();
+  const tbodyRank = doc.createElement('tbody');
+  const tbodyQueries = doc.createElement('tbody');
+  const xssString = '<img src=x onerror=alert("xss")>';
+
+  const maliciousConfig = {
+    nombre: xssString,
+    descripcion: '<script>alert(1)</script>',
+    estado: 'ok',
+    metricas: { hit1: 0.5, hit3: 0.7, hit5: 0.8, mrr10: 0.6, p50_ms: 20, p95_ms: 40 },
+    consultas: [
+      {
+        n: 1,
+        consulta: xssString,
+        idioma: 'es',
+        tipo: 'sintoma',
+        esperado: xssString,
+        rango: 0,
+        top: [
+          {
+            fingerprint: xssString,
+            error_code: 'ERR_XSS',
+            tool: 'npm',
+            rangos: { exacto: 1, lexico: 0, semantico: 0, reranker: 1 },
+          },
+        ],
+      },
+    ],
+  };
+
+  renderRankingTableBody(doc, tbodyRank, [maliciousConfig], 'hit3', 'desc');
+  assert.equal(tbodyRank.findByTag('IMG').length, 0);
+  assert.equal(tbodyRank.findByTag('SCRIPT').length, 0);
+
+  renderQueriesDetailTableBody(doc, tbodyQueries, maliciousConfig, true);
+  assert.equal(tbodyQueries.findByTag('IMG').length, 0);
+  assert.equal(tbodyQueries.findByTag('SCRIPT').length, 0);
+  const queryTexts = tbodyQueries.findByClass('query-text');
+  assert.equal(queryTexts.length, 1);
+  assert.equal(queryTexts[0].textContent, xssString);
+});
+
 

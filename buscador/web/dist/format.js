@@ -7,9 +7,11 @@ const CHANNEL_LABELS = {
   exacto: 'Exacto',
   lexico: 'Texto',
   semantico: 'Semántica',
+  reranker: 'Reranker',
 };
 
-const CHANNEL_ORDER = ['exacto', 'lexico', 'semantico'];
+const CHANNEL_ORDER = ['exacto', 'lexico', 'semantico', 'reranker'];
+const BASE_CHANNELS = ['exacto', 'lexico', 'semantico'];
 
 /**
  * Valida que una URL sea segura y use únicamente protocolo http: o https:.
@@ -130,6 +132,30 @@ export function formatChannelDiagnostic(key, canal) {
     usado: false,
     text: `${label}: ${unusedWord}${reasonSuffix}`,
   };
+}
+
+/**
+ * Devuelve la lista ordenada de diagnósticos de canales para mostrar en la barra.
+ * Los tres canales base (exacto, lexico, semantico) siempre se incluyen;
+ * `reranker` se incluye únicamente si `canales.reranker` está presente en la respuesta.
+ *
+ * @param {Record<string, any> | null | undefined} canales
+ * @returns {Array<{ key: string, label: string, usado: boolean, text: string }>}
+ */
+export function getDiagnosticChannelsList(canales) {
+  const safeCanales = canales && typeof canales === 'object' ? canales : {};
+  const list = [];
+  for (const key of BASE_CHANNELS) {
+    list.push(formatChannelDiagnostic(key, safeCanales[key]));
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(safeCanales, 'reranker') &&
+    safeCanales.reranker !== undefined &&
+    safeCanales.reranker !== null
+  ) {
+    list.push(formatChannelDiagnostic('reranker', safeCanales.reranker));
+  }
+  return list;
 }
 
 /**
