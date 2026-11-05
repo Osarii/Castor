@@ -401,7 +401,7 @@ func TestMidSearchFailureSkipsWholeConfiguration(t *testing.T) {
 
 func TestVersionTwoMetadataReviewFilterAndLogType(t *testing.T) {
 	all, err := LeerConsultas("../../benchmark/consultas-v2.yaml")
-	if err != nil || len(all) != 90 {
+	if err != nil || len(all) != 93 {
 		t.Fatal(len(all), err)
 	}
 	reviewed, logs, noted, origins := 0, 0, 0, 0
