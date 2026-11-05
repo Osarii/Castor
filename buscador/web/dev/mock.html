@@ -54,6 +54,10 @@
           <label for="mock-scenario-select">Respuesta /search:</label>
           <select id="mock-scenario-select" class="dev-select">
             <option value="normal" selected>Con resultados (3 casos)</option>
+            <option value="vaga">Consulta vaga (aviso + 5 herramientas)</option>
+            <option value="especifica-dispersa">Específica con resultados dispersos</option>
+            <option value="docker">Docker seleccionado (filtro activo)</option>
+            <option value="especifica">Consulta específica (1 sola herramienta)</option>
             <option value="reranker-ok">Con reranker activo</option>
             <option value="reranker-down">Reranker caído (timeout)</option>
             <option value="degradado">Degradado (Semántica timeout)</option>
@@ -61,6 +65,12 @@
             <option value="api-error">Error de la API (HTTP 400)</option>
             <option value="network-error">Error de red</option>
           </select>
+        </div>
+        <div class="dev-control-item">
+          <span>Consultas B8:</span>
+          <button type="button" class="dev-btn" id="mock-btn-vague">Probar consulta vaga</button>
+          <button type="button" class="dev-btn" id="mock-btn-specific-dispersed">Probar específica dispersa</button>
+          <button type="button" class="dev-btn" id="mock-btn-specific">Probar consulta específica</button>
         </div>
         <div class="dev-control-item">
           <span>Capturas de ejemplo:</span>
@@ -213,6 +223,9 @@
     </section>
 
     <section id="results-region" class="results-region" aria-label="Resultados de la búsqueda">
+      <div id="vague-notice-slot"></div>
+      <div id="tool-filter-slot"></div>
+
       <div id="state-container" class="state-card" data-state="empty">
         <h2 id="state-title" class="state-title">Listo para buscar</h2>
         <p id="state-message" class="state-message">

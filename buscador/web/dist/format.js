@@ -529,3 +529,17 @@ export function formatHealthStatus(payload) {
   };
 }
 
+export {
+  CANONICAL_FAMILIES,
+  STOPWORDS,
+  contarPalabrasUtiles,
+  detectarHerramienta,
+  detectarCodigoOMensajeError,
+  esConsultaVaga,
+  normalizarFamiliaHerramienta,
+  extraerFamiliasHerramientas,
+  debeMostrarSelectorHerramientas,
+  motivoDelAviso,
+} from './herramientas.js';
+
+

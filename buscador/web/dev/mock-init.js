@@ -266,12 +266,112 @@ for (const btn of sampleButtons) {
 
 const autoSample = params.get('autoSample');
 const autoVote = params.get('autoVote');
+const isVagueParam = params.get('vague') === '1';
+const isVagueDockerParam = params.get('vagueDocker') === '1';
+const isSpecificParam = params.get('specific') === '1';
+const isSpecificDispersedParam = params.get('specificDispersed') === '1';
 const initialEmpty = params.get('initialEmpty') === '1';
+
+const btnVague = document.getElementById('mock-btn-vague');
+const btnSpecific = document.getElementById('mock-btn-specific');
+const btnSpecificDispersed = document.getElementById('mock-btn-specific-dispersed');
+
+if (btnVague) {
+  btnVague.addEventListener('click', () => {
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'la construcción de mi proyecto no funciona como debería, algo no está bien';
+      currentSearchScenario = 'vaga';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'vaga';
+      }
+      appController.executeSearch();
+    }
+  });
+}
+
+if (btnSpecificDispersed) {
+  btnSpecificDispersed.addEventListener('click', () => {
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'ECONNREFUSED 127.0.0.1:5432';
+      currentSearchScenario = 'especifica-dispersa';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'especifica-dispersa';
+      }
+      appController.executeSearch();
+    }
+  });
+}
+
+if (btnSpecific) {
+  btnSpecific.addEventListener('click', () => {
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'docker no levanta el contenedor con exit code 137';
+      currentSearchScenario = 'especifica';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'especifica';
+      }
+      appController.executeSearch();
+    }
+  });
+}
 
 if (autoSample) {
   window.setTimeout(() => {
     loadSampleCaptureFromPath(`./capturas/${autoSample}`);
   }, 220);
+} else if (isVagueParam || isVagueDockerParam) {
+  window.setTimeout(async () => {
+    await appController.refreshHealth();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'la construcción de mi proyecto no funciona como debería, algo no está bien';
+      currentSearchScenario = 'vaga';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'vaga';
+      }
+      await appController.executeSearch();
+
+      if (isVagueDockerParam) {
+        window.setTimeout(() => {
+          const dockerBtn = /** @type {HTMLButtonElement | null} */ (
+            document.querySelector('.tool-filter-btn[data-family="Docker"]')
+          );
+          if (dockerBtn) {
+            dockerBtn.click();
+          }
+        }, 120);
+      }
+    }
+  }, 150);
+} else if (isSpecificDispersedParam) {
+  window.setTimeout(async () => {
+    await appController.refreshHealth();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'ECONNREFUSED 127.0.0.1:5432';
+      currentSearchScenario = 'especifica-dispersa';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'especifica-dispersa';
+      }
+      await appController.executeSearch();
+    }
+  }, 150);
+} else if (isSpecificParam) {
+  window.setTimeout(async () => {
+    await appController.refreshHealth();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'docker no levanta el contenedor con exit code 137';
+      currentSearchScenario = 'especifica';
+      if (scenarioSelect) {
+        scenarioSelect.value = 'especifica';
+      }
+      await appController.executeSearch();
+    }
+  }, 150);
 } else if (!initialEmpty) {
   window.setTimeout(async () => {
     await appController.refreshHealth();
