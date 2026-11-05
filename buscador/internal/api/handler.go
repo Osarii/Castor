@@ -16,6 +16,7 @@ import (
 	"net/url"
 	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/search"
+	"orchestor/buscador/internal/vision"
 	"os"
 	"path"
 	"strconv"
@@ -27,19 +28,25 @@ import (
 
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
 
+type LectorImagen interface {
+	Extraer(context.Context, []byte) (vision.Resultado, error)
+}
 type Opciones struct {
+	Vision          LectorImagen
 	MaxConcurrentes int
 	Logger          *slog.Logger
 	Estaticos       fs.FS
 }
 type handler struct {
-	motor    *search.Motor
-	salud    SaludFunc
-	log      *slog.Logger
-	slots    chan struct{}
-	static   fs.FS
-	files    http.Handler
-	sequence atomic.Uint64
+	motor       *search.Motor
+	salud       SaludFunc
+	log         *slog.Logger
+	slots       chan struct{}
+	static      fs.FS
+	files       http.Handler
+	sequence    atomic.Uint64
+	vision      LectorImagen
+	visionSlots chan struct{}
 }
 type responseWriter struct {
 	http.ResponseWriter
@@ -63,6 +70,9 @@ type requestInfo struct {
 	k, results, length int
 	hash               string
 	channels           []string
+	imageBytes         int
+	imageType          string
+	width, height      int
 }
 
 func Nuevo(motor *search.Motor, salud SaludFunc, opt Opciones) http.Handler {
@@ -72,7 +82,7 @@ func Nuevo(motor *search.Motor, salud SaludFunc, opt Opciones) http.Handler {
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	}
-	h := &handler{motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos}
+	h := &handler{motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos, vision: opt.Vision, visionSlots: make(chan struct{}, 2)}
 	if opt.Estaticos != nil {
 		h.files = http.FileServer(http.FS(opt.Estaticos))
 	}
@@ -115,6 +125,10 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 		if status == 0 {
 			status = 200
 		}
+		if r.URL.Path == "/imagen/texto" {
+			h.log.Info("request", "metodo", r.Method, "ruta", r.URL.Path, "estado", status, "dur_ms", float64(time.Since(start))/float64(time.Millisecond), "request_id", id, "imagen_bytes", info.imageBytes, "imagen_tipo", info.imageType, "imagen_ancho", info.width, "imagen_alto", info.height)
+			return
+		}
 		h.log.Info("request", "metodo", r.Method, "ruta", r.URL.Path, "estado", status,
 			"dur_ms", float64(time.Since(start))/float64(time.Millisecond), "k", info.k,
 			"resultados", info.results, "canales_usados", info.channels, "request_id", id,
@@ -122,7 +136,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	}()
 	methods := ""
 	switch r.URL.Path {
-	case "/search":
+	case "/search", "/imagen/texto":
 		methods = "POST, OPTIONS"
 	case "/health":
 		methods = "GET, OPTIONS"
@@ -164,6 +178,8 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/search":
 		h.search(w, r, &info)
+	case "/imagen/texto":
+		h.imagenTexto(w, r, &info)
 	case "/health":
 		state := Salud{Estado: "error", Version: Version, Base: BaseSalud{Esquema: localdb.SchemaVersion, Cobertura: "0/0"}}
 		if h.salud != nil {

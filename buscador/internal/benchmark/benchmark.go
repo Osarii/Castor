@@ -85,6 +85,7 @@ type Reporte struct {
 }
 type Opciones struct {
 	Ollama, Reranker string
+	KeepAlive        string
 	K, Repeticiones  int
 	Configs          []Config
 	IncluirRevisar   bool
@@ -136,7 +137,11 @@ func Run(ctx context.Context, db *sql.DB, queries []Consulta, opt Opciones) (Rep
 			return out, ctx.Err()
 		}
 		result := ResultadoConfig{Nombre: config.Nombre, Descripcion: config.Descripcion, Estado: "omitida", PorIdioma: map[string]Grupo{}, PorTipo: map[string]Grupo{}, Consultas: []Detalle{}}
-		client, err := ollama.New(opt.Ollama, config.Opciones.Modelo, 3*time.Second)
+		keepAlive := opt.KeepAlive
+		if keepAlive == "" {
+			keepAlive = ollama.DefaultKeepAlive
+		}
+		client, err := ollama.New(opt.Ollama, config.Opciones.Modelo, 3*time.Second, keepAlive)
 		if err != nil {
 			return out, err
 		}

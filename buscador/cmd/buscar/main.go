@@ -16,7 +16,11 @@ import (
 	"orchestor/buscador/internal/search"
 )
 
+var version = "dev"
+
 type config struct {
+	Version                             bool
+	KeepAlive                           string
 	Path, Query, Base, Modelo, Reranker string
 	K                                   int
 	Disabled                            bool
@@ -33,6 +37,8 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.Base, "ollama", ollama.DefaultBase, "URL base de Ollama")
 	flags.StringVar(&c.Modelo, "modelo", "bge-m3", "Perfil de embeddings")
 	flags.StringVar(&c.Reranker, "reranker", os.Getenv("CASTOR_RERANKER"), "URL del reranker; vacío lo desactiva")
+	flags.BoolVar(&c.Version, "version", false, "Muestra la versión")
+	flags.StringVar(&c.KeepAlive, "ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
 	flags.BoolVar(&c.Disabled, "sin-semantica", false, "Desactiva el canal semántico")
 	flags.DurationVar(&c.Timeout, "timeout", 5*time.Second, "Timeout total")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
@@ -50,6 +56,14 @@ func main() {
 		logger.Error("configuración inválida", "error", err.Error())
 		os.Exit(1)
 	}
+	if c.Version {
+		fmt.Println(version)
+		return
+	}
+	if _, err := ollama.ParseKeepAlive(c.KeepAlive); err != nil {
+		logger.Error("configuración inválida", "error", err.Error())
+		os.Exit(1)
+	}
 	d, err := localdb.AbrirLectura(c.Path)
 	if err != nil {
 		logger.Error("búsqueda fallida", "error", err.Error())
@@ -58,7 +72,7 @@ func main() {
 	defer d.Close()
 	var embedder search.Embedder
 	if !c.Disabled {
-		client, err := ollama.New(c.Base, c.Modelo, c.Timeout)
+		client, err := ollama.New(c.Base, c.Modelo, c.Timeout, c.KeepAlive)
 		if err != nil {
 			logger.Error("configuración inválida", "error", err.Error())
 			os.Exit(1)

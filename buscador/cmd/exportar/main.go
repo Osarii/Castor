@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -18,11 +19,18 @@ type config struct {
 	} `json:"mcpServers"`
 }
 
+var version = "dev"
+
 func main() {
 	salida := flag.String("salida", "castor-busqueda.db", "Ruta de salida SQLite")
 	force := flag.Bool("forzar", false, "Reemplaza una base existente")
 	mcp := flag.String("mcp-config", "", "Ruta de configuración MCP (por defecto ~/.gemini/config/mcp_config.json)")
+	showVersion := flag.Bool("version", false, "Muestra la versión")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if *mcp == "" {
 		home, e := os.UserHomeDir()

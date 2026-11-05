@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -10,6 +11,8 @@ import (
 	"orchestor/buscador/internal/embeddings"
 	"orchestor/buscador/internal/ollama"
 )
+
+var version = "dev"
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -19,8 +22,14 @@ func main() {
 	batch := flag.Int("lote", 32, "Casos por lote (1 a 256)")
 	timeout := flag.Duration("timeout", ollama.DefaultTimeout, "Timeout por solicitud (por ejemplo 60s)")
 	limit := flag.Int("limite", 0, "Máximo de casos a procesar (0 = sin límite)")
+	keepAlive := flag.String("ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
+	showVersion := flag.Bool("version", false, "Muestra la versión")
 	flag.Parse()
-	client, err := ollama.New(*base, *model, *timeout)
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+	client, err := ollama.New(*base, *model, *timeout, *keepAlive)
 	if err != nil {
 		logger.Error("generación fallida", "error", err.Error())
 		os.Exit(1)

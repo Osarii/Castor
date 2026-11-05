@@ -25,7 +25,12 @@ func main() {
 	repetitions := flag.Int("repeticiones", 3, "Repeticiones por consulta para latencia")
 	selection := flag.String("configs", "todas", "Nombres separados por comas o todas")
 	includeReview := flag.Bool("incluir-revisar", false, "Incluye consultas marcadas revisar: true")
+	keepAlive := flag.String("ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
 	flag.Parse()
+	if _, err := ollama.ParseKeepAlive(*keepAlive); err != nil {
+		logger.Error("configuración inválida", "error", err.Error())
+		os.Exit(1)
+	}
 	run := func() error {
 		configs, err := benchmark.Configuraciones(*selection)
 		if err != nil {
@@ -42,7 +47,7 @@ func main() {
 		defer db.Close()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		report, err := benchmark.Run(ctx, db, consultas, benchmark.Opciones{Ollama: *ollamaURL, Reranker: *rerankerURL, K: *k, Repeticiones: *repetitions, Configs: configs, IncluirRevisar: *includeReview})
+		report, err := benchmark.Run(ctx, db, consultas, benchmark.Opciones{Ollama: *ollamaURL, Reranker: *rerankerURL, K: *k, Repeticiones: *repetitions, Configs: configs, IncluirRevisar: *includeReview, KeepAlive: *keepAlive})
 		if err != nil {
 			return err
 		}

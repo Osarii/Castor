@@ -9,7 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,9 +21,11 @@ import (
 )
 
 func TestConfiguration(t *testing.T) {
-	for _, name := range []string{"CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER"} {
+	for _, name := range []string{"CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER", "CASTOR_VISION_MODELO", "CASTOR_OLLAMA_KEEP_ALIVE"} {
 		t.Setenv(name, "")
 	}
+	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
+	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
 	defaults, err := configuration(nil)
 	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" {
 		t.Fatalf("defaults: %+v %v", defaults, err)
@@ -54,7 +60,7 @@ func TestConfiguration(t *testing.T) {
 		}
 	}
 	server := httpServer(defaults.Listen, http.NotFoundHandler())
-	if server.Addr != "127.0.0.1:8080" || server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.WriteTimeout != 15*time.Second || server.IdleTimeout != 60*time.Second {
+	if server.Addr != "127.0.0.1:8080" || server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.WriteTimeout != 45*time.Second || server.IdleTimeout != 60*time.Second {
 		t.Fatalf("server timeouts: %+v", server)
 	}
 }
@@ -133,7 +139,7 @@ func TestRunLogsEffectiveConfigurationAndHealth(t *testing.T) {
 		io.WriteString(w, `{"models":[{"name":"bge-m3:latest"}]}`)
 	}))
 	defer fake.Close()
-	cfg := config{Modelo: "bge-m3", DB: testfixture.Crear(t, 30), Ollama: fake.URL, Listen: "127.0.0.1:0", SinSemantica: true, MaxConcurrentes: 16}
+	cfg := config{KeepAlive: "30m", Modelo: "bge-m3", DB: testfixture.Crear(t, 30), Ollama: fake.URL, Listen: "127.0.0.1:0", SinSemantica: true, MaxConcurrentes: 16}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	logs := &startupLog{cancel: cancel}
@@ -158,7 +164,7 @@ func TestRunConfiguredRerankerDownStartsDegraded(t *testing.T) {
 	defer ollama.Close()
 	ranker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "unavailable", 500) }))
 	defer ranker.Close()
-	cfg := config{DB: testfixture.Crear(t, 30), Ollama: ollama.URL, Modelo: "bge-m3", Reranker: ranker.URL, Listen: "127.0.0.1:0", MaxConcurrentes: 16}
+	cfg := config{KeepAlive: "30m", DB: testfixture.Crear(t, 30), Ollama: ollama.URL, Modelo: "bge-m3", Reranker: ranker.URL, Listen: "127.0.0.1:0", MaxConcurrentes: 16}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	logs := &startupLog{cancel: cancel}
@@ -166,12 +172,18 @@ func TestRunConfiguredRerankerDownStartsDegraded(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	byMessage := map[string][]byte{}
+	for _, line := range lines {
+		var record struct{ Msg string }
+		json.Unmarshal([]byte(line), &record)
+		byMessage[record.Msg] = []byte(line)
+	}
 	var configured struct {
 		Modelo, Reranker string
 		StopWords        bool `json:"stopwords"`
 		And              bool `json:"lexico_and_primero"`
 	}
-	if err := json.Unmarshal([]byte(lines[0]), &configured); err != nil || configured.Modelo != "bge-m3" || configured.Reranker != ranker.URL || !configured.StopWords || !configured.And {
+	if err := json.Unmarshal(byMessage["configuración efectiva"], &configured); err != nil || configured.Modelo != "bge-m3" || configured.Reranker != ranker.URL || !configured.StopWords || !configured.And {
 		t.Fatal(configured, err)
 	}
 	var record struct {
@@ -183,7 +195,154 @@ func TestRunConfiguredRerankerDownStartsDegraded(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal([]byte(lines[1]), &record); err != nil || record.Salud.Estado != "degradado" || record.Salud.Reranker.URL != ranker.URL || record.Salud.Reranker.Disponible {
+	if err := json.Unmarshal(byMessage["salud inicial"], &record); err != nil || record.Salud.Estado != "degradado" || record.Salud.Reranker.URL != ranker.URL || record.Salud.Reranker.Disponible {
 		t.Fatal(record, err)
+	}
+}
+
+type eventLog struct{ events chan map[string]any }
+
+func (w *eventLog) Write(data []byte) (int, error) {
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		return 0, err
+	}
+	w.events <- record
+	return len(data), nil
+}
+func TestWarmupDoesNotBlockAndFailureKeepsServerAlive(t *testing.T) {
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	var chats atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			io.WriteString(w, `{"models":[{"name":"bge-m3"},{"name":"qwen2.5vl:7b"}]}`)
+		case "/api/embed":
+			var input struct {
+				Input []string
+				Keep  any `json:"keep_alive"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+				t.Error(err)
+			}
+			if len(input.Input) != 1 || input.Input[0] != "warmup" || input.Keep != "30m" {
+				t.Error("bad warmup payload")
+			}
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+			http.Error(w, "SECRET failure", 400)
+		case "/api/chat":
+			chats.Add(1)
+			http.Error(w, "vision must not warm up", 500)
+		default:
+			http.Error(w, "unexpected", 501)
+		}
+	}))
+	defer fake.Close()
+	ranker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "failed", 500) }))
+	defer ranker.Close()
+	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
+	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
+	t.Setenv("CASTOR_RERANKER", ranker.URL)
+	cfg, err := configuration([]string{"-db", testfixture.Crear(t, 30), "-ollama", fake.URL, "-escuchar", "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := version
+	version = "fixture-version"
+	defer func() { version = prior }()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	logs := &eventLog{events: make(chan map[string]any, 100)}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil))) }()
+	var address string
+	select {
+	case record := <-logs.events:
+		address = record["escuchar"].(string)
+	case <-ctx.Done():
+		t.Fatal("no listener")
+	}
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("warmup not started")
+	}
+	client := &http.Client{Timeout: time.Second}
+	resp, err := client.Get("http://" + address + "/health")
+	if err != nil {
+		t.Fatal("warmup blocked HTTP", err)
+	}
+	var health struct {
+		Version, Estado string
+		Vision          *struct{ Disponible bool }
+	}
+	json.NewDecoder(resp.Body).Decode(&health)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || health.Version != "fixture-version" || health.Vision == nil || !health.Vision.Disponible {
+		t.Fatal(health)
+	}
+	close(release)
+	failed := map[string]bool{}
+	for len(failed) < 2 {
+		select {
+		case record := <-logs.events:
+			if record["msg"] == "calentamiento" && record["estado"] == "falló" {
+				failed[record["canal"].(string)] = true
+			}
+		case <-ctx.Done():
+			t.Fatal("warmup failure not logged")
+		}
+	}
+	resp, err = client.Get("http://" + address + "/health")
+	if err != nil {
+		t.Fatal("failed warmup stopped server", err)
+	}
+	resp.Body.Close()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if chats.Load() != 0 {
+		t.Fatal("vision model warmed up")
+	}
+}
+func TestLinkedVersion(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "servidor")
+	command := exec.Command("go", "build", "-tags", "sqlite_fts5", "-ldflags", "-X main.version=version-inyectada", "-o", binary, ".")
+	command.Env = append(os.Environ(), "CGO_ENABLED=1")
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	command = exec.Command(binary, "--version")
+	command.Env = append(os.Environ(), "CASTOR_OLLAMA_KEEP_ALIVE=invalid", "CASTOR_DB=/no-base-real.db")
+	out, err := command.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "version-inyectada" {
+		t.Fatal(err, string(out))
+	}
+}
+func TestVisionAndKeepAliveFlags(t *testing.T) {
+	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
+	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
+	c, err := configuration(nil)
+	if err != nil || c.KeepAlive != "30m" || c.VisionModelo != "qwen2.5vl:7b" {
+		t.Fatal(c, err)
+	}
+	t.Setenv("CASTOR_VISION_MODELO", "")
+	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "-1")
+	c, err = configuration(nil)
+	if err != nil || c.KeepAlive != "-1" || c.VisionModelo != "" {
+		t.Fatal(c, err)
+	}
+	c, err = configuration([]string{"-vision-modelo", "custom:7b", "-ollama-keep-alive", "2h"})
+	if err != nil || c.VisionModelo != "custom:7b" || c.KeepAlive != "2h" {
+		t.Fatal(c, err)
+	}
+	if _, err := configuration([]string{"-ollama-keep-alive", "invalid"}); err == nil {
+		t.Fatal("bad keep alive accepted")
 	}
 }
