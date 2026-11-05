@@ -8,6 +8,8 @@ import {
   validateImageFile,
   formatVisionHealth,
   formatVisionResponse,
+  formatFeedbackHealth,
+  hasStoredSolutionVote,
 } from './format.js';
 import { buildCaseCard, renderDiagnosticsBar } from './dom.js';
 
@@ -155,10 +157,12 @@ export function initApp(config = {}) {
   let isSearching = false;
   let visionVisible = false;
   let visionAvailable = false;
+  let feedbackEnabled = false;
   let isReadingImage = false;
   let activeImageAbortController = /** @type {AbortController | null} */ (null);
   let elapsedTimer = null;
   let elapsedSeconds = 0;
+  const customStorage = config.storage;
 
   function announce(message) {
     if (announcerEl) {
@@ -252,6 +256,76 @@ export function initApp(config = {}) {
     }
 
     updateVisionControlsInteractivity();
+  }
+
+  function applyFeedbackHealth(payload) {
+    const fbState = formatFeedbackHealth(payload);
+    feedbackEnabled = fbState.enabled;
+
+    if (!resultsList) {
+      return;
+    }
+
+    const rows =
+      typeof resultsList.querySelectorAll === 'function'
+        ? resultsList.querySelectorAll('.solution-feedback-row')
+        : typeof resultsList.findByClass === 'function'
+          ? resultsList.findByClass('solution-feedback-row')
+          : [];
+
+    for (const row of rows) {
+      row.hidden = !feedbackEnabled;
+      const solId = row.getAttribute ? row.getAttribute('data-solution-id') : '';
+      const alreadyVoted = solId ? hasStoredSolutionVote(solId, customStorage) : false;
+
+      const btnsGroups =
+        typeof row.querySelectorAll === 'function'
+          ? row.querySelectorAll('.feedback-buttons')
+          : typeof row.findByClass === 'function'
+            ? row.findByClass('feedback-buttons')
+            : [];
+      const btns =
+        typeof row.querySelectorAll === 'function'
+          ? row.querySelectorAll('.feedback-btn')
+          : typeof row.findByClass === 'function'
+            ? row.findByClass('feedback-btn')
+            : [];
+
+      const shouldShowButtons = feedbackEnabled && !alreadyVoted;
+      for (const g of btnsGroups) {
+        g.hidden = !shouldShowButtons;
+      }
+      for (const b of btns) {
+        b.hidden = !shouldShowButtons;
+      }
+    }
+  }
+
+  async function submitSolutionFeedback(votePayload) {
+    const response = await fetchFn('/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        solucion_id: votePayload.solucion_id,
+        fingerprint: votePayload.fingerprint,
+        funciono: Boolean(votePayload.funciono),
+      }),
+    });
+
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+
+    return {
+      status: response.status,
+      body,
+    };
   }
 
   function cancelImageReading() {
@@ -469,6 +543,7 @@ export function initApp(config = {}) {
       }
 
       applyVisionHealth(payload);
+      applyFeedbackHealth(payload);
     } catch {
       healthBadge.setAttribute('data-state', 'error');
       healthText.textContent = 'Sin conexión con el servidor (/health)';
@@ -564,6 +639,10 @@ export function initApp(config = {}) {
         for (const caso of casos) {
           const cardEl = buildCaseCard(doc, caso, {
             onCopy: (summaryText, btnEl) => copySolutionToClipboard(summaryText, btnEl, announcerEl),
+            onVote: submitSolutionFeedback,
+            onAnnounce: announce,
+            feedbackEnabled,
+            storage: customStorage,
           });
           resultsList.appendChild(cardEl);
         }

@@ -15,6 +15,11 @@ import {
   validateImageFile,
   formatVisionHealth,
   formatVisionResponse,
+  VOTE_STORAGE_PREFIX,
+  formatFeedbackHealth,
+  hasStoredSolutionVote,
+  saveStoredSolutionVote,
+  formatFeedbackResponse,
 } from '../dist/format.js';
 
 import { initApp } from '../dist/app.js';
@@ -67,7 +72,12 @@ class FakeElement {
   }
 
   get textContent() {
-    return this._textContent;
+    if (this._textContent) {
+      return this._textContent;
+    }
+    return this.children
+      .map((c) => (c && c.tagName !== 'TITLE' ? c.textContent : ''))
+      .join('');
   }
 
   set textContent(val) {
@@ -1023,6 +1033,396 @@ test('B6-UI: etiquetas SVG con nombres largos ajustan el margen izquierdo o reco
     }
   }
 });
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(key) {
+      return map.has(String(key)) ? map.get(String(key)) : null;
+    },
+    setItem(key, val) {
+      map.set(String(key), String(val));
+    },
+    removeItem(key) {
+      map.delete(String(key));
+    },
+    map,
+  };
+}
+
+test('B7-UI: sin feedback en /health (o con disponible: false), los botones de voto no se muestran', async () => {
+  assert.equal(formatFeedbackHealth(null).available, false);
+  assert.equal(formatFeedbackHealth({ estado: 'ok' }).available, false);
+  assert.equal(
+    formatFeedbackHealth({ estado: 'ok', feedback: { disponible: false } }).available,
+    false
+  );
+  assert.equal(
+    formatFeedbackHealth({ estado: 'ok', feedback: { disponible: true } }).available,
+    true
+  );
+
+  const doc = createFakeAppDocument();
+  let currentHealth = { estado: 'ok', base: { casos: 3562 } };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => currentHealth,
+        };
+      }
+      if (String(url).endsWith('/search')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            duracion_ms: 8.2,
+            canales: {
+              exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+              lexico: { usado: true, resultados: 1, motivo: '', duracion_ms: 3 },
+              semantico: { usado: true, resultados: 1, motivo: '', duracion_ms: 4 },
+            },
+            casos: [
+              {
+                id: 1,
+                fingerprint: 'npm:ERESOLVE:react-18',
+                tool: 'npm',
+                error_code: 'ERESOLVE',
+                mensaje: 'peer dependency conflict',
+                rangos: { exacto: 1, lexico: 1, semantico: 1 },
+                soluciones: [
+                  {
+                    id: 's123',
+                    summary: 'Update peer dependency',
+                    confirmations: 3,
+                    failures: 1,
+                    verified_by_runtime: true,
+                  },
+                ],
+                fuentes: [],
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  // 1. Sin campo feedback en /health: no hay botones de voto
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'npm ERR! ERESOLVE';
+  await app.executeSearch();
+
+  const resultsList = doc.getElementById('results-list');
+  assert.equal(resultsList.findByClass('feedback-btn').length, 0);
+  assert.equal(resultsList.findByClass('solution-feedback-row').length, 0);
+
+  // 2. Con feedback.disponible: false: tampoco se muestran los botones
+  currentHealth = {
+    estado: 'ok',
+    base: { casos: 3562 },
+    feedback: { disponible: false },
+  };
+  await app.refreshHealth();
+  await app.executeSearch();
+  assert.equal(resultsList.findByClass('feedback-btn').length, 0);
+
+  // 3. Con feedback.disponible: true: se muestran los dos botones y la nota de privacidad
+  currentHealth = {
+    estado: 'ok',
+    base: { casos: 3562 },
+    feedback: { disponible: true },
+  };
+  await app.refreshHealth();
+  await app.executeSearch();
+  const feedbackButtons = resultsList.findByClass('feedback-btn');
+  assert.equal(feedbackButtons.length, 2);
+  assert.equal(feedbackButtons[0].textContent, 'Sí, funcionó');
+  assert.equal(feedbackButtons[1].textContent, 'No funcionó');
+  const privacyNotes = resultsList.findByClass('solution-feedback-privacy');
+  assert.equal(privacyNotes.length, 1);
+  assert.equal(
+    privacyNotes[0].textContent,
+    'Tu voto es anónimo y solo ayuda a ordenar mejor las soluciones'
+  );
+});
+
+test('B7-UI: al votar se envía { solucion_id, fingerprint, funciono }, se reemplazan los botones y se actualizan contadores', async () => {
+  const doc = createFakeDocument();
+  const storage = createMemoryStorage();
+  const sentPayloads = [];
+  const announcedMessages = [];
+
+  let resolveVoteRequest;
+  const solNode = buildSolutionItem(
+    doc,
+    {
+      id: 's123',
+      fingerprint: 'npm:ERESOLVE:react-18',
+      summary: 'Run npm install --legacy-peer-deps',
+      confirmations: 3,
+      failures: 1,
+      verified_by_runtime: true,
+    },
+    {
+      isPrimary: true,
+      feedbackEnabled: true,
+      caseFingerprint: 'npm:ERESOLVE:react-18',
+      storage,
+      onAnnounce: (msg) => announcedMessages.push(msg),
+      onVote: (payload) => {
+        sentPayloads.push(payload);
+        return new Promise((resolve) => {
+          resolveVoteRequest = resolve;
+        });
+      },
+    }
+  );
+
+  const buttons = solNode.findByClass('feedback-btn');
+  assert.equal(buttons.length, 2);
+  const yesBtn = buttons[0];
+  const noBtn = buttons[1];
+
+  // Verificar íconos SVG locales y nombres accesibles claros
+  assert.equal(yesBtn.findByTag('SVG').length, 1);
+  assert.equal(noBtn.findByTag('SVG').length, 1);
+  assert.ok(yesBtn.getAttribute('aria-label').includes('Marcar que la solución funcionó'));
+
+  // Simular click en "Sí, funcionó"
+  const clickHandlers = yesBtn.listeners.get('click') || [];
+  assert.equal(clickHandlers.length, 1);
+  const votePromise = clickHandlers[0]();
+
+  // Mientras se envía, ambos botones quedan deshabilitados
+  assert.equal(yesBtn.disabled, true);
+  assert.equal(noBtn.disabled, true);
+  assert.deepEqual(sentPayloads, [
+    {
+      solucion_id: 's123',
+      fingerprint: 'npm:ERESOLVE:react-18',
+      funciono: true,
+    },
+  ]);
+
+  // Resolver respuesta 200 del servidor
+  resolveVoteRequest({
+    status: 200,
+    body: {
+      solucion_id: 's123',
+      confirmations: 4,
+      failures: 1,
+    },
+  });
+  await votePromise;
+
+  // Los botones se ocultan y aparece "Gracias por tu respuesta"
+  const controlsWrap = solNode.findByClass('solution-feedback-controls')[0];
+  assert.equal(controlsWrap.hidden, true);
+
+  const statusSpan = solNode.findByClass('solution-feedback-status')[0];
+  assert.equal(statusSpan.hidden, false);
+  assert.equal(statusSpan.textContent, 'Gracias por tu respuesta');
+
+  // Los contadores se actualizan con los valores del servidor
+  const confSpan = solNode.findByClass('sol-confirmations')[0];
+  const failSpan = solNode.findByClass('sol-failures')[0];
+  assert.equal(confSpan.textContent, 'Confirmaciones: 4');
+  assert.equal(failSpan.textContent, 'Fallas: 1');
+
+  // El voto quedó guardado en localStorage bajo castor.voto.s123 y anunciado por aria-live
+  assert.equal(storage.getItem(`${VOTE_STORAGE_PREFIX}s123`), 'si');
+  assert.ok(announcedMessages.includes('Gracias por tu respuesta'));
+});
+
+test('B7-UI: el voto guardado en localStorage (castor.voto.<solucion_id>) oculta los botones; si localStorage lanza excepción no rompe la interfaz', async () => {
+  const doc = createFakeDocument();
+  const storage = createMemoryStorage();
+
+  // Guardar voto previo para s999
+  saveStoredSolutionVote('s999', true, storage);
+  assert.equal(storage.getItem('castor.voto.s999'), 'si');
+  assert.equal(hasStoredSolutionVote('s999', storage), true);
+
+  // Al construir la solución con voto ya registrado en localStorage, no debe crear el bloque de botones
+  const solAlreadyVoted = buildSolutionItem(
+    doc,
+    {
+      id: 's999',
+      summary: 'Solución ya votada antes',
+      confirmations: 10,
+      failures: 0,
+    },
+    {
+      isPrimary: true,
+      feedbackEnabled: true,
+      caseFingerprint: 'pg:28P01',
+      storage,
+      onVote: async () => ({ status: 200, body: { solucion_id: 's999', confirmations: 11, failures: 0 } }),
+    }
+  );
+  assert.equal(solAlreadyVoted.findByClass('feedback-btn').length, 0);
+  assert.equal(solAlreadyVoted.findByClass('solution-feedback-controls')[0].hidden, true);
+  assert.equal(
+    solAlreadyVoted.findByClass('solution-feedback-status')[0].textContent,
+    'Gracias por tu respuesta'
+  );
+
+  // Simular un localStorage que lanza SecurityError en getItem y setItem
+  const brokenStorage = {
+    getItem() {
+      throw new Error('SecurityError: localStorage disabled');
+    },
+    setItem() {
+      throw new Error('QuotaExceededError / SecurityError');
+    },
+  };
+
+  assert.equal(hasStoredSolutionVote('s500', brokenStorage), false);
+  assert.equal(saveStoredSolutionVote('s500', false, brokenStorage), false);
+
+  const solWithBrokenStorage = buildSolutionItem(
+    doc,
+    {
+      id: 's500',
+      summary: 'Solución cuando localStorage falla',
+      confirmations: 2,
+      failures: 1,
+    },
+    {
+      isPrimary: true,
+      feedbackEnabled: true,
+      caseFingerprint: 'vite:parse',
+      storage: brokenStorage,
+      onVote: async () => ({
+        status: 200,
+        body: { solucion_id: 's500', confirmations: 2, failures: 2 },
+      }),
+    }
+  );
+
+  const btns = solWithBrokenStorage.findByClass('feedback-btn');
+  assert.equal(btns.length, 2, 'Los botones siguen mostrándose aunque localStorage falle');
+
+  // Votar "No funcionó" con brokenStorage no debe lanzar excepción
+  const noClick = btns[1].listeners.get('click')[0];
+  await noClick();
+
+  const statusSpan = solWithBrokenStorage.findByClass('solution-feedback-status')[0];
+  assert.equal(statusSpan.textContent, 'Gracias por tu respuesta');
+  const failSpan = solWithBrokenStorage.findByClass('sol-failures')[0];
+  assert.equal(failSpan.textContent, 'Fallas: 2');
+});
+
+test('B7-UI: con 409 se muestra «Ya votaste por esta solución» y se ocultan los botones; con 503 o 429 se muestra el error y los botones quedan activos', async () => {
+  const doc = createFakeDocument();
+  const storage = createMemoryStorage();
+  let currentResponse = {
+    status: 503,
+    body: { error: 'el servidor no acepta votos ahora' },
+  };
+
+  const solNode = buildSolutionItem(
+    doc,
+    {
+      id: 's777',
+      summary: 'Verificar pg_hba.conf',
+      confirmations: 8,
+      failures: 1,
+    },
+    {
+      isPrimary: true,
+      feedbackEnabled: true,
+      caseFingerprint: 'postgres:28P01',
+      storage,
+      onVote: async () => currentResponse,
+    }
+  );
+
+  const [yesBtn, noBtn] = solNode.findByClass('feedback-btn');
+  const controlsWrap = solNode.findByClass('solution-feedback-controls')[0];
+  const statusSpan = solNode.findByClass('solution-feedback-status')[0];
+  const errorEl = solNode.findByClass('feedback-error')[0];
+
+  // 1. Error 503: muestra el mensaje del JSON y reactiva los botones
+  await yesBtn.listeners.get('click')[0]();
+  assert.equal(controlsWrap.hidden, false);
+  assert.equal(yesBtn.disabled, false);
+  assert.equal(noBtn.disabled, false);
+  assert.equal(errorEl.hidden, false);
+  assert.equal(errorEl.getAttribute('data-kind'), 'error');
+  assert.equal(errorEl.textContent, 'el servidor no acepta votos ahora');
+  assert.equal(storage.getItem('castor.voto.s777'), null);
+
+  // 2. Error 429: muestra el mensaje del JSON y mantiene los botones activos
+  currentResponse = {
+    status: 429,
+    body: { error: 'demasiados votos seguidos' },
+  };
+  await noBtn.listeners.get('click')[0]();
+  assert.equal(controlsWrap.hidden, false);
+  assert.equal(yesBtn.disabled, false);
+  assert.equal(noBtn.disabled, false);
+  assert.equal(errorEl.hidden, false);
+  assert.equal(errorEl.getAttribute('data-kind'), 'error');
+  assert.equal(errorEl.textContent, 'demasiados votos seguidos');
+
+  // 3. Error 409: muestra «Ya votaste por esta solución», oculta los botones y recuerda en localStorage
+  currentResponse = {
+    status: 409,
+    body: { error: 'voto duplicado' },
+  };
+  await yesBtn.listeners.get('click')[0]();
+  assert.equal(controlsWrap.hidden, true);
+  assert.equal(statusSpan.hidden, false);
+  assert.equal(statusSpan.getAttribute('data-kind'), 'already-voted');
+  assert.equal(statusSpan.textContent, 'Ya votaste por esta solución');
+  assert.equal(storage.getItem('castor.voto.s777'), 'si');
+});
+
+test('B7-UI: ayuda.html no tiene código inline, style=, on...=, blob: ni URLs externas, y todas las anclas del índice existen', () => {
+  const ayudaPath = path.join(__dirname, '../dist/ayuda.html');
+  const html = fs.readFileSync(ayudaPath, 'utf8');
+
+  // 1. Sin código inline, style=, manejadores on...=, blob: ni URLs http(s):// en atributos src/href
+  assert.equal(/style\s*=/i.test(html), false, 'ayuda.html no debe tener atributos style=');
+  assert.equal(/\bon[a-z]+\s*=/i.test(html), false, 'ayuda.html no debe tener atributos on...=');
+  assert.equal(/blob:/i.test(html), false, 'ayuda.html no debe usar blob:');
+  assert.equal(
+    /(?:src|href)\s*=\s*["']https?:\/\//i.test(html),
+    false,
+    'ayuda.html no debe cargar ni enlazar recursos externos con http(s)://'
+  );
+
+  // 2. Verificar que ningún <script> tenga contenido inline
+  const scriptMatches = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptMatches.length >= 1, 'ayuda.html debe enlazar su script local');
+  for (const match of scriptMatches) {
+    assert.equal(match[1].trim(), '', 'Ningún <script> en ayuda.html debe contener código inline');
+  }
+
+  // 3. Extraer todas las anclas href="#..." y verificar que exista id="..." en ayuda.html
+  const anchorRefs = [...html.matchAll(/href\s*=\s*["']#([^"']+)["']/gi)].map((m) => m[1]);
+  assert.ok(anchorRefs.length >= 8, `Se esperaban al menos 8 anclas en ayuda.html, se encontraron: ${anchorRefs.length}`);
+
+  const idsInDocument = new Set(
+    [...html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1])
+  );
+
+  for (const anchor of anchorRefs) {
+    assert.ok(
+      idsInDocument.has(anchor),
+      `El ancla #${anchor} referenciada en ayuda.html no tiene un elemento con id="${anchor}"`
+    );
+  }
+});
+
 
 
 

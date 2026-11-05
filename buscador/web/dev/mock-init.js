@@ -8,6 +8,7 @@ import {
   MOCK_HEALTH_STATES,
   buildMockSearchResponse,
   buildMockImageResponse,
+  buildMockFeedbackResponse,
 } from './mock-data.js';
 
 window.__CASTOR_DISABLE_AUTO_INIT__ = true;
@@ -21,9 +22,31 @@ if (params.get('viewport') === '360') {
   document.documentElement.setAttribute('data-viewport', '360');
 }
 
+function clearStoredVotes() {
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('castor.voto.')) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+if (params.get('clearVotes') === '1') {
+  clearStoredVotes();
+}
+
 let currentHealthMode = params.get('health') || 'ok';
 let currentSearchScenario = params.get('scenario') || 'normal';
 let currentImageScenario = params.get('imageScenario') || 'ok';
+let currentFeedbackScenario = params.get('feedbackScenario') || '200';
 
 /**
  * Espera `ms` milisegundos respetando `AbortSignal`.
@@ -123,6 +146,29 @@ async function mockFetch(url, options = {}) {
     };
   }
 
+  if (path.endsWith('/feedback')) {
+    await delayWithAbort(110, options.signal);
+    let parsedVote = {};
+    try {
+      if (options.body) {
+        parsedVote = JSON.parse(String(options.body));
+      }
+    } catch {
+      // ignore
+    }
+
+    const simulated = buildMockFeedbackResponse(
+      parsedVote,
+      /** @type {any} */ (currentFeedbackScenario)
+    );
+
+    return {
+      ok: simulated.ok,
+      status: simulated.status,
+      json: async () => simulated.body,
+    };
+  }
+
   return {
     ok: false,
     status: 404,
@@ -136,12 +182,14 @@ const appController = initApp({
 });
 
 const healthSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-health-select'));
+const feedbackSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-feedback-select'));
+const clearVotesBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mock-clear-votes-btn'));
 const imageSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-image-select'));
 const scenarioSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-scenario-select'));
 
 if (healthSelect) {
   healthSelect.value = currentHealthMode;
-  healthSelect.addEventListener('change', (e) => {
+  healthSelect.addEventListener('change', async (e) => {
     currentHealthMode = e.target.value;
     if (currentHealthMode === 'degradado') {
       currentSearchScenario = 'degradado';
@@ -154,7 +202,28 @@ if (healthSelect) {
         scenarioSelect.value = 'normal';
       }
     }
-    appController.refreshHealth();
+    await appController.refreshHealth();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput && searchInput.value.trim()) {
+      await appController.executeSearch();
+    }
+  });
+}
+
+if (feedbackSelect) {
+  feedbackSelect.value = currentFeedbackScenario;
+  feedbackSelect.addEventListener('change', (e) => {
+    currentFeedbackScenario = e.target.value;
+  });
+}
+
+if (clearVotesBtn) {
+  clearVotesBtn.addEventListener('click', () => {
+    clearStoredVotes();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput && searchInput.value.trim()) {
+      appController.executeSearch();
+    }
   });
 }
 
@@ -196,6 +265,7 @@ for (const btn of sampleButtons) {
 }
 
 const autoSample = params.get('autoSample');
+const autoVote = params.get('autoVote');
 const initialEmpty = params.get('initialEmpty') === '1';
 
 if (autoSample) {
@@ -203,9 +273,23 @@ if (autoSample) {
     loadSampleCaptureFromPath(`./capturas/${autoSample}`);
   }, 220);
 } else if (!initialEmpty) {
-  const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
-  if (searchInput) {
-    searchInput.value = 'npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree';
-    appController.executeSearch();
-  }
+  window.setTimeout(async () => {
+    await appController.refreshHealth();
+    const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+    if (searchInput) {
+      searchInput.value = 'npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree';
+      await appController.executeSearch();
+
+      if (autoVote === 'yes' || autoVote === 'no') {
+        const selector =
+          autoVote === 'yes'
+            ? '.feedback-btn[data-vote="yes"]'
+            : '.feedback-btn[data-vote="no"]';
+        const firstVoteBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector(selector));
+        if (firstVoteBtn) {
+          firstVoteBtn.click();
+        }
+      }
+    }
+  }, 150);
 }

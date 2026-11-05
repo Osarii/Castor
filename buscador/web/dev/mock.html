@@ -19,12 +19,25 @@
         <div class="dev-control-item">
           <label for="mock-health-select">Estado /health:</label>
           <select id="mock-health-select" class="dev-select">
-            <option value="ok" selected>Verde · ok (Visión disponible)</option>
+            <option value="ok" selected>Verde · ok (Visión + Feedback)</option>
+            <option value="feedback-off">Feedback no disponible (disponible: false)</option>
+            <option value="sin-feedback">Sin campo feedback (oculta votos)</option>
             <option value="vision-off">Visión no disponible (disponible: false)</option>
             <option value="sin-vision">Sin campo vision (oculta capturas)</option>
             <option value="degradado">Ámbar · degradado (Sin Ollama)</option>
             <option value="error">Rojo · error</option>
           </select>
+        </div>
+        <div class="dev-control-item">
+          <label for="mock-feedback-select">Respuesta /feedback:</label>
+          <select id="mock-feedback-select" class="dev-select">
+            <option value="200" selected>200 OK · Suma voto</option>
+            <option value="404">HTTP 404 · Solución no existe</option>
+            <option value="409">HTTP 409 · Ya votaste</option>
+            <option value="429">HTTP 429 · Demasiados votos</option>
+            <option value="503">HTTP 503 · No acepta votos</option>
+          </select>
+          <button type="button" id="mock-clear-votes-btn" class="dev-btn">Borrar votos guardados</button>
         </div>
         <div class="dev-control-item">
           <label for="mock-image-select">Respuesta /imagen/texto:</label>
@@ -68,11 +81,15 @@
         </div>
       </div>
 
-      <div id="health-badge" class="health-badge" data-state="cargando" role="status" aria-live="polite">
-        <span class="health-dot" aria-hidden="true"></span>
-        <div class="health-info">
-          <span id="health-text" class="health-text">Verificando estado del motor…</span>
-          <span id="health-meta" class="health-meta" hidden></span>
+      <div class="header-actions">
+        <a href="../dist/ayuda.html" class="header-help-link">Ayuda</a>
+
+        <div id="health-badge" class="health-badge" data-state="cargando" role="status" aria-live="polite">
+          <span class="health-dot" aria-hidden="true"></span>
+          <div class="health-info">
+            <span id="health-text" class="health-text">Verificando estado del motor…</span>
+            <span id="health-meta" class="health-meta" hidden></span>
+          </div>
         </div>
       </div>
     </div>

@@ -11,7 +11,12 @@ import {
   formatDurationMs,
   getActiveRankBadges,
   getDiagnosticChannelsList,
+  hasStoredSolutionVote,
+  saveStoredSolutionVote,
+  formatFeedbackResponse,
 } from './format.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
  * Crea un elemento DOM asignando clase y texto seguro con `textContent`.
@@ -34,15 +39,69 @@ function createEl(doc, tagName, className, text) {
 }
 
 /**
+ * Crea un ícono SVG local decorativo (`aria-hidden="true"`) para los botones de voto.
+ *
+ * @param {Document} doc
+ * @param {'yes' | 'no'} kind
+ * @returns {Element}
+ */
+function createFeedbackIconSvg(doc, kind) {
+  const createSvgNode = (tag) =>
+    doc.createElementNS ? doc.createElementNS(SVG_NS, tag) : doc.createElement(tag);
+
+  const svg = createSvgNode('svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', 'feedback-icon');
+
+  const path = createSvgNode('path');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute(
+    'd',
+    kind === 'yes' ? 'M2.5 8.5L6.2 12.2L13.5 4.5' : 'M4 4L12 12M12 4L4 12'
+  );
+
+  svg.appendChild(path);
+  return svg;
+}
+
+/**
  * Construye el bloque DOM de una solución individual, incluyendo estadísticas,
- * marca de verificación en runtime y botón para copiar al portapapeles.
+ * marca de verificación en runtime, botón para copiar al portapapeles y
+ * controles de retroalimentación («¿Te sirvió esta solución?»).
  *
  * @param {Document} doc
  * @param {any} solucion
- * @param {(summaryText: string, buttonEl: HTMLButtonElement) => void} [onCopy]
+ * @param {((summaryText: string, buttonEl: HTMLButtonElement) => void) | {
+ *   onCopy?: (summaryText: string, buttonEl: HTMLButtonElement) => void,
+ *   onVote?: (payload: { solucion_id: string, fingerprint: string, funciono: boolean }) => Promise<{ status: number, body: any }>,
+ *   onAnnounce?: (msg: string) => void,
+ *   feedbackEnabled?: boolean,
+ *   caseFingerprint?: string,
+ *   storage?: Storage | null
+ * }} [onCopyOrOptions]
+ * @param {{
+ *   onVote?: (payload: { solucion_id: string, fingerprint: string, funciono: boolean }) => Promise<{ status: number, body: any }>,
+ *   onAnnounce?: (msg: string) => void,
+ *   feedbackEnabled?: boolean,
+ *   caseFingerprint?: string,
+ *   storage?: Storage | null
+ * }} [extraOptions]
  * @returns {HTMLElement}
  */
-export function buildSolutionItem(doc, solucion, onCopy) {
+export function buildSolutionItem(doc, solucion, onCopyOrOptions, extraOptions = {}) {
+  const opts =
+    typeof onCopyOrOptions === 'function'
+      ? { ...extraOptions, onCopy: onCopyOrOptions }
+      : { ...(onCopyOrOptions || {}), ...extraOptions };
+
   const container = createEl(doc, 'div', 'solution-item');
 
   const summaryText = solucion && typeof solucion.summary === 'string'
@@ -64,26 +123,27 @@ export function buildSolutionItem(doc, solucion, onCopy) {
     meta.appendChild(verifiedBadge);
   }
 
-  const confirmations = solucion && Number.isFinite(Number(solucion.confirmations))
+  let confirmations = solucion && Number.isFinite(Number(solucion.confirmations))
     ? Math.max(0, Math.trunc(Number(solucion.confirmations)))
     : 0;
-  const failures = solucion && Number.isFinite(Number(solucion.failures))
+  let failures = solucion && Number.isFinite(Number(solucion.failures))
     ? Math.max(0, Math.trunc(Number(solucion.failures)))
     : 0;
 
   const confirmPill = createEl(
     doc,
     'span',
-    'stats-pill',
+    'stats-pill stats-confirmations sol-confirmations',
     `Confirmaciones: ${confirmations}`
   );
   const failurePill = createEl(
     doc,
     'span',
-    'stats-pill',
+    'stats-pill stats-failures sol-failures',
     `Fallas: ${failures}`
   );
 
+  meta.setAttribute('data-stats-summary', `Confirmaciones: ${confirmations} · Fallas: ${failures}`);
   meta.appendChild(confirmPill);
   meta.appendChild(failurePill);
   footer.appendChild(meta);
@@ -92,9 +152,9 @@ export function buildSolutionItem(doc, solucion, onCopy) {
   copyBtn.type = 'button';
   copyBtn.setAttribute('aria-label', 'Copiar solución al portapapeles');
 
-  if (typeof onCopy === 'function' && summaryText) {
+  if (typeof opts.onCopy === 'function' && summaryText) {
     copyBtn.addEventListener('click', () => {
-      onCopy(summaryText, copyBtn);
+      opts.onCopy(summaryText, copyBtn);
     });
   } else if (!summaryText) {
     copyBtn.disabled = true;
@@ -102,6 +162,203 @@ export function buildSolutionItem(doc, solucion, onCopy) {
 
   footer.appendChild(copyBtn);
   container.appendChild(footer);
+
+  // Bloque «¿Te sirvió esta solución?» (visible únicamente si feedbackEnabled === true)
+  const solucionId =
+    solucion && typeof solucion.id === 'string' && solucion.id.trim()
+      ? solucion.id.trim()
+      : solucion && solucion.rid !== undefined
+        ? String(solucion.rid)
+        : '';
+  const fingerprint =
+    (solucion && typeof solucion.fingerprint === 'string' && solucion.fingerprint.trim()) ||
+    (typeof opts.caseFingerprint === 'string' ? opts.caseFingerprint.trim() : '');
+
+  const feedbackEnabled = opts.feedbackEnabled === true;
+  if (!feedbackEnabled || !solucionId) {
+    return container;
+  }
+
+  const alreadyVoted = hasStoredSolutionVote(solucionId, opts.storage);
+
+  const feedbackRow = createEl(doc, 'div', 'solution-feedback-row');
+  feedbackRow.setAttribute('data-solution-id', solucionId);
+
+  const feedbackMain = createEl(doc, 'div', 'solution-feedback-main');
+  const promptEl = createEl(doc, 'span', 'feedback-prompt', '¿Te sirvió esta solución?');
+  feedbackMain.appendChild(promptEl);
+
+  const buttonsGroup = createEl(doc, 'div', 'feedback-buttons solution-feedback-controls');
+
+  const statusEl = createEl(doc, 'span', 'feedback-status solution-feedback-status');
+  statusEl.setAttribute('role', 'status');
+  statusEl.setAttribute('aria-live', 'polite');
+  statusEl.hidden = true;
+
+  const privacyNote = createEl(
+    doc,
+    'p',
+    'feedback-privacy-note solution-feedback-privacy',
+    'Tu voto es anónimo y solo ayuda a ordenar mejor las soluciones'
+  );
+
+  const errorEl = createEl(doc, 'p', 'feedback-error');
+  errorEl.setAttribute('role', 'status');
+  errorEl.setAttribute('aria-live', 'polite');
+  errorEl.hidden = true;
+
+  if (alreadyVoted) {
+    buttonsGroup.hidden = true;
+    promptEl.hidden = true;
+    statusEl.textContent = 'Gracias por tu respuesta';
+    statusEl.setAttribute('data-state', 'voted');
+    statusEl.setAttribute('data-kind', 'ok');
+    statusEl.hidden = false;
+    feedbackMain.appendChild(buttonsGroup);
+    feedbackMain.appendChild(statusEl);
+    feedbackRow.appendChild(feedbackMain);
+    feedbackRow.appendChild(privacyNote);
+    feedbackRow.appendChild(errorEl);
+    container.appendChild(feedbackRow);
+    return container;
+  }
+
+  const yesBtn = createEl(doc, 'button', 'feedback-btn feedback-btn-yes');
+  yesBtn.type = 'button';
+  yesBtn.setAttribute('data-vote', 'yes');
+  yesBtn.setAttribute('aria-label', 'Sí, funcionó — Marcar que la solución funcionó');
+  yesBtn.appendChild(createFeedbackIconSvg(doc, 'yes'));
+  yesBtn.appendChild(createEl(doc, 'span', 'feedback-btn-label', 'Sí, funcionó'));
+
+  const noBtn = createEl(doc, 'button', 'feedback-btn feedback-btn-no');
+  noBtn.type = 'button';
+  noBtn.setAttribute('data-vote', 'no');
+  noBtn.setAttribute('aria-label', 'No funcionó — Marcar que la solución no funcionó');
+  noBtn.appendChild(createFeedbackIconSvg(doc, 'no'));
+  noBtn.appendChild(createEl(doc, 'span', 'feedback-btn-label', 'No funcionó'));
+
+  buttonsGroup.appendChild(yesBtn);
+  buttonsGroup.appendChild(noBtn);
+  feedbackMain.appendChild(buttonsGroup);
+  feedbackMain.appendChild(statusEl);
+
+  feedbackRow.appendChild(feedbackMain);
+  feedbackRow.appendChild(privacyNote);
+  feedbackRow.appendChild(errorEl);
+
+  async function handleVoteClick(funciono) {
+    if (!solucionId || typeof opts.onVote !== 'function') {
+      return;
+    }
+
+    yesBtn.disabled = true;
+    noBtn.disabled = true;
+    errorEl.hidden = true;
+    errorEl.textContent = '';
+
+    try {
+      const response = await opts.onVote({
+        solucion_id: solucionId,
+        fingerprint,
+        funciono,
+      });
+
+      const formatted = formatFeedbackResponse(
+        response && typeof response.status === 'number' ? response.status : 0,
+        response ? response.body : null
+      );
+
+      if (formatted.outcome === 'ok') {
+        saveStoredSolutionVote(solucionId, funciono, opts.storage);
+
+        if (formatted.confirmations !== null) {
+          confirmations = formatted.confirmations;
+        } else if (funciono) {
+          confirmations += 1;
+        }
+        if (formatted.failures !== null) {
+          failures = formatted.failures;
+        } else if (!funciono) {
+          failures += 1;
+        }
+
+        confirmPill.textContent = `Confirmaciones: ${confirmations}`;
+        failurePill.textContent = `Fallas: ${failures}`;
+        const combinedSummary = `Confirmaciones: ${confirmations} · Fallas: ${failures}`;
+        meta.setAttribute('data-stats-summary', combinedSummary);
+
+        buttonsGroup.textContent = '';
+        buttonsGroup.hidden = true;
+        yesBtn.hidden = true;
+        noBtn.hidden = true;
+        promptEl.hidden = true;
+
+        statusEl.textContent = formatted.message;
+        statusEl.setAttribute('data-state', 'voted');
+        statusEl.setAttribute('data-kind', 'ok');
+        statusEl.setAttribute('data-counters', combinedSummary);
+        statusEl.hidden = false;
+
+        if (typeof opts.onAnnounce === 'function') {
+          opts.onAnnounce(formatted.message);
+        }
+        return;
+      }
+
+      if (formatted.outcome === 'already-voted') {
+        saveStoredSolutionVote(solucionId, funciono, opts.storage);
+        buttonsGroup.textContent = '';
+        buttonsGroup.hidden = true;
+        yesBtn.hidden = true;
+        noBtn.hidden = true;
+        promptEl.hidden = true;
+
+        statusEl.textContent = formatted.message;
+        statusEl.setAttribute('data-state', 'conflict');
+        statusEl.setAttribute('data-kind', 'already-voted');
+        statusEl.hidden = false;
+
+        if (typeof opts.onAnnounce === 'function') {
+          opts.onAnnounce(formatted.message);
+        }
+        return;
+      }
+
+      // Error recuperable (400, 404, 429, 503): reactivar botones y mostrar el error
+      yesBtn.disabled = false;
+      noBtn.disabled = false;
+      errorEl.textContent = formatted.message;
+      errorEl.setAttribute('data-kind', 'error');
+      errorEl.hidden = false;
+
+      if (typeof opts.onAnnounce === 'function') {
+        opts.onAnnounce(formatted.message);
+      }
+    } catch {
+      const fallback = formatFeedbackResponse(503, {
+        error: 'No se pudo enviar tu respuesta por un error de red.',
+      });
+      yesBtn.disabled = false;
+      noBtn.disabled = false;
+      errorEl.textContent = fallback.message;
+      errorEl.setAttribute('data-kind', 'error');
+      errorEl.hidden = false;
+
+      if (typeof opts.onAnnounce === 'function') {
+        opts.onAnnounce(fallback.message);
+      }
+    }
+  }
+
+  yesBtn.addEventListener('click', () => {
+    return handleVoteClick(true);
+  });
+
+  noBtn.addEventListener('click', () => {
+    return handleVoteClick(false);
+  });
+
+  container.appendChild(feedbackRow);
 
   return container;
 }
@@ -155,7 +412,13 @@ export function buildSourceItem(doc, fuente) {
  *
  * @param {Document} doc
  * @param {any} caso
- * @param {{ onCopy?: (summaryText: string, buttonEl: HTMLButtonElement) => void }} [options]
+ * @param {{
+ *   onCopy?: (summaryText: string, buttonEl: HTMLButtonElement) => void,
+ *   onVote?: (payload: { solucion_id: string, fingerprint: string, funciono: boolean }) => Promise<{ status: number, body: any }>,
+ *   onAnnounce?: (msg: string) => void,
+ *   feedbackEnabled?: boolean,
+ *   storage?: Storage | null
+ * }} [options]
  * @returns {HTMLLIElement}
  */
 export function buildCaseCard(doc, caso, options = {}) {
@@ -219,11 +482,22 @@ export function buildCaseCard(doc, caso, options = {}) {
 
   // 4. Soluciones: primera visible, adicionales dentro de <details>
   const soluciones = Array.isArray(caso && caso.soluciones) ? caso.soluciones : [];
+  const caseFingerprint = caso && typeof caso.fingerprint === 'string' ? caso.fingerprint : '';
+
   if (soluciones.length > 0) {
     const solutionsSection = createEl(doc, 'section', 'solutions-section');
     solutionsSection.appendChild(createEl(doc, 'h3', 'section-subtitle', 'Soluciones verificadas'));
 
-    const firstSolutionEl = buildSolutionItem(doc, soluciones[0], options.onCopy);
+    const sharedSolutionOpts = {
+      onCopy: options.onCopy,
+      onVote: options.onVote,
+      onAnnounce: options.onAnnounce,
+      feedbackEnabled: options.feedbackEnabled === true,
+      caseFingerprint,
+      storage: options.storage,
+    };
+
+    const firstSolutionEl = buildSolutionItem(doc, soluciones[0], sharedSolutionOpts);
     solutionsSection.appendChild(firstSolutionEl);
 
     if (soluciones.length > 1) {
@@ -237,7 +511,7 @@ export function buildCaseCard(doc, caso, options = {}) {
 
       const extraList = createEl(doc, 'div', 'extra-solutions-list');
       for (let i = 1; i < soluciones.length; i += 1) {
-        extraList.appendChild(buildSolutionItem(doc, soluciones[i], options.onCopy));
+        extraList.appendChild(buildSolutionItem(doc, soluciones[i], sharedSolutionOpts));
       }
       details.appendChild(extraList);
       solutionsSection.appendChild(details);
@@ -299,4 +573,3 @@ export function renderDiagnosticsBar(doc, elements, resultado) {
     elements.sectionEl.hidden = false;
   }
 }
-

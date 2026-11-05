@@ -23,6 +23,50 @@ export const MOCK_HEALTH_STATES = {
       modelo: 'qwen3-vl:4b',
       disponible: true,
     },
+    feedback: {
+      disponible: true,
+    },
+  },
+  'feedback-off': {
+    estado: 'ok',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'bge-m3',
+    },
+    ollama: {
+      disponible: true,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 8.4,
+    },
+    vision: {
+      url: 'http://192.168.1.145:11434',
+      modelo: 'qwen3-vl:4b',
+      disponible: true,
+    },
+    feedback: {
+      disponible: false,
+    },
+  },
+  'sin-feedback': {
+    estado: 'ok',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'bge-m3',
+    },
+    ollama: {
+      disponible: true,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 8.4,
+    },
+    vision: {
+      url: 'http://192.168.1.145:11434',
+      modelo: 'qwen3-vl:4b',
+      disponible: true,
+    },
   },
   'vision-off': {
     estado: 'ok',
@@ -42,6 +86,9 @@ export const MOCK_HEALTH_STATES = {
       modelo: 'qwen3-vl:4b',
       disponible: false,
     },
+    feedback: {
+      disponible: true,
+    },
   },
   'sin-vision': {
     estado: 'ok',
@@ -55,6 +102,9 @@ export const MOCK_HEALTH_STATES = {
       disponible: true,
       url: 'http://127.0.0.1:11434',
       latencia_ms: 8.4,
+    },
+    feedback: {
+      disponible: true,
     },
   },
   degradado: {
@@ -73,6 +123,9 @@ export const MOCK_HEALTH_STATES = {
     vision: {
       url: 'http://192.168.1.145:11434',
       modelo: 'qwen3-vl:4b',
+      disponible: true,
+    },
+    feedback: {
       disponible: true,
     },
   },
@@ -444,4 +497,101 @@ export function buildMockSearchResponse(texto, k, scenario = 'normal') {
     },
   };
 }
+
+/**
+ * Construye una respuesta simulada para POST /feedback según el escenario elegido.
+ *
+ * @param {{ solucion_id?: string, fingerprint?: string, funciono?: boolean }} payload
+ * @param {'200' | '400' | '404' | '409' | '429' | '503'} [scenario='200']
+ * @returns {{ status: number, ok: boolean, body: Record<string, any> }}
+ */
+export function buildMockFeedbackResponse(payload = {}, scenario = '200') {
+  const solucionId = String(payload.solucion_id || '').trim();
+  const fingerprint = String(payload.fingerprint || '').trim();
+
+  if (
+    scenario === '400' ||
+    !solucionId ||
+    !fingerprint ||
+    typeof payload.funciono !== 'boolean'
+  ) {
+    return {
+      status: 400,
+      ok: false,
+      body: {
+        error: 'solicitud inválida: faltan campos obligatorios (solucion_id, fingerprint, funciono)',
+      },
+    };
+  }
+
+  if (scenario === '404') {
+    return {
+      status: 404,
+      ok: false,
+      body: {
+        error: 'la solución indicada no existe en la base de casos',
+      },
+    };
+  }
+
+  if (scenario === '409') {
+    return {
+      status: 409,
+      ok: false,
+      body: {
+        error: 'Ya votaste por esta solución desde este navegador',
+      },
+    };
+  }
+
+  if (scenario === '429') {
+    return {
+      status: 429,
+      ok: false,
+      body: {
+        error: 'demasiados votos seguidos; esperá unos segundos antes de volver a intentar',
+      },
+    };
+  }
+
+  if (scenario === '503') {
+    return {
+      status: 503,
+      ok: false,
+      body: {
+        error: 'el servidor no acepta votos ahora',
+      },
+    };
+  }
+
+  // Buscar contadores actuales en MOCK_CASOS para sumarle 1 según funciono
+  let baseConfirmations = 0;
+  let baseFailures = 0;
+
+  for (const caso of MOCK_CASOS) {
+    if (!Array.isArray(caso.soluciones)) {
+      continue;
+    }
+    const found = caso.soluciones.find((s) => s.id === solucionId);
+    if (found) {
+      baseConfirmations = Number(found.confirmations) || 0;
+      baseFailures = Number(found.failures) || 0;
+      break;
+    }
+  }
+
+  const confirmations = payload.funciono ? baseConfirmations + 1 : baseConfirmations;
+  const failures = payload.funciono ? baseFailures : baseFailures + 1;
+
+  return {
+    status: 200,
+    ok: true,
+    body: {
+      solucion_id: solucionId,
+      confirmations,
+      failures,
+    },
+  };
+}
+
 
