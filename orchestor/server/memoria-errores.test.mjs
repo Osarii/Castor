@@ -4,8 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { canonicalJson } from '../src/contracts.mjs';
 import { errorFingerprint, executionErrors, openErrorMemory, sanitizeMemoryText } from './memoria-errores.mjs';
+import { errorMemoryAttribution } from './live-runner.mjs';
 
 test('FS6 and FS8a role=alert variants share one normalized fingerprint', () => {
   const first = executionErrors({ tests: { output: 'Found multiple elements with the role "alert".' } });
@@ -173,4 +175,140 @@ test('imported solutions stay out of similar hints until explicit local review',
     source.close(); target.close();
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('legacy database migrates idempotently to v2 without losing rows', () => {
+  const root = mkdtempSync(join(tmpdir(), 'castor-memory-v1-'));
+  const file = join(root, 'memoria-errores.db'), db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE errores (huella TEXT PRIMARY KEY, herramienta TEXT NOT NULL, clase TEXT NOT NULL, mensaje_normalizado TEXT NOT NULL, ejemplo_saneado TEXT NOT NULL, creado TEXT NOT NULL, veces_visto INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE soluciones (id INTEGER PRIMARY KEY, huella TEXT NOT NULL REFERENCES errores(huella), resumen_saneado TEXT NOT NULL, commit_plantilla TEXT, modulos TEXT NOT NULL, run_id TEXT NOT NULL, confirmada INTEGER NOT NULL DEFAULT 0, fallida INTEGER NOT NULL DEFAULT 0, origen TEXT NOT NULL DEFAULT 'local', creada TEXT NOT NULL, actualizada TEXT NOT NULL);
+    INSERT INTO errores VALUES ('h','vitest','assertion','message','','now',3);
+    INSERT INTO soluciones VALUES (1,'h','safe',NULL,'[]','run',0,0,'local','now','now');`);
+  db.close();
+  try {
+    for (let i = 0; i < 2; i++) {
+      const memory = openErrorMemory(root);
+      assert.equal(memory.db.prepare('PRAGMA user_version').get().user_version, 2);
+      assert.equal(memory.db.prepare('SELECT count(*) AS n FROM errores').get().n, 1);
+      assert.equal(memory.db.prepare('SELECT count(*) AS n FROM soluciones').get().n, 1);
+      assert.equal(memory.db.prepare('SELECT count(*) AS n FROM apariciones').get().n, 0);
+      memory.close();
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('appearances are unique per fingerprint, run and cycle; components are validated', () => {
+  const root = mkdtempSync(join(tmpdir(), 'castor-memory-appearances-')), memory = openErrorMemory(root);
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'src/a.test.js failed' });
+    const row = { runId: 'run-1', cycle: 0, agent: 'codex', model: 'gpt-5-codex', component: 'src/a.test.js', allowedPrefixes: ['src/'] };
+    memory.remember(error, '', row); memory.remember(error, '', row);
+    memory.remember(error, '', { ...row, cycle: 1 });
+    assert.equal(memory.db.prepare('SELECT count(*) AS n FROM apariciones').get().n, 2);
+    memory.remember(error, '', { ...row, cycle: 2, component: 'src/b.test.js' });
+    assert.deepEqual(memory.porAgente().filter(entry => entry.agente === 'codex').map(({ agente, componente, apariciones }) => ({ agente, componente, apariciones })), [
+      { agente: 'codex', componente: 'src/a.test.js', apariciones: 2 },
+      { agente: 'codex', componente: 'src/b.test.js', apariciones: 1 },
+    ]);
+    for (const component of ['/etc/passwd', '../x', 'src/.git/hooks/x', 'src/a\u0007.js']) {
+      memory.remember(error, '', { ...row, runId: component, cycle: 0, component });
+      assert.equal(memory.db.prepare('SELECT componente FROM apariciones WHERE run_id=?').get(component).componente, null);
+    }
+  } finally { memory.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('appearance fields whitelist agents and models; non-integer cycles update only the error', () => {
+  const root = mkdtempSync(join(tmpdir(), 'castor-memory-appearance-values-')), memory = openErrorMemory(root);
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'appearance values' });
+    const base = { runId: 'run', cycle: 0, component: 'src/a.js' };
+    for (const [runId, agent, model, expectedAgent, expectedModel] of [
+      ['bad-agent', 'hacker', 'gpt-5', null, 'gpt-5'],
+      ['bad-model', 'codex', 'a b; drop', 'codex', null],
+      ['default-model', 'codex', 'cli-default', 'codex', null],
+      ['good-model', 'codex', 'gpt-5', 'codex', 'gpt-5'],
+    ]) {
+      memory.remember(error, '', { ...base, runId, agent, model });
+      assert.deepEqual({ ...memory.db.prepare('SELECT agente,modelo FROM apariciones WHERE run_id=?').get(runId) }, { agente: expectedAgent, modelo: expectedModel });
+    }
+    for (const cycle of [undefined, '1', 1.5]) memory.remember(error, '', { ...base, runId: `invalid-${String(cycle)}`, cycle });
+    assert.equal(memory.db.prepare('SELECT count(*) AS n FROM apariciones WHERE run_id LIKE \'invalid-%\'').get().n, 0);
+    assert.equal(memory.db.prepare('SELECT veces_visto FROM errores WHERE huella=?').get(error.fingerprint).veces_visto, 7);
+  } finally { memory.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('v2 round-trips appearances and hashes; v1 imports without appearances', () => {
+  const roots = [mkdtempSync(join(tmpdir(), 'castor-memory-v2-a-')), mkdtempSync(join(tmpdir(), 'castor-memory-v2-b-')), mkdtempSync(join(tmpdir(), 'castor-memory-v1-import-'))];
+  const source = openErrorMemory(roots[0]), target = openErrorMemory(roots[1]), legacyTarget = openErrorMemory(roots[2]);
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'round trip' });
+    source.remember(error, '', { runId: '12345678-1234-4123-8123-123456789abc', cycle: 0, agent: 'codex', model: 'gpt-5-codex', component: 'src/a.js' });
+    const doc = source.exportarMemoria();
+    assert.equal(doc.schema, 'castor.error-memory/v2');
+    assert.deepEqual(target.importarMemoria(doc), { imported: 0, rejected: 0 });
+    assert.deepEqual(target.exportarMemoria(), doc);
+    const { sha256: _hash, apariciones, ...v1Payload } = doc;
+    v1Payload.schema = 'castor.error-memory/v1';
+    const v1 = { ...v1Payload, sha256: createHash('sha256').update(canonicalJson(v1Payload)).digest('hex') };
+    assert.deepEqual(legacyTarget.importarMemoria(v1), { imported: 0, rejected: 0 });
+    assert.deepEqual(legacyTarget.exportarMemoria().apariciones, []);
+  } finally { source.close(); target.close(); legacyTarget.close(); for (const root of roots) rmSync(root, { recursive: true, force: true }); }
+});
+
+test('v1 import rejects a correctly hashed document with appearances', () => {
+  const roots = [mkdtempSync(join(tmpdir(), 'castor-memory-v1-extra-a-')), mkdtempSync(join(tmpdir(), 'castor-memory-v1-extra-b-'))];
+  const source = openErrorMemory(roots[0]), target = openErrorMemory(roots[1]);
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'v1 extra field' });
+    source.remember(error, '', { runId: '12345678-1234-4123-8123-123456789abc', cycle: 0, component: 'src/a.js' });
+    const { sha256: _oldHash, ...payload } = source.exportarMemoria();
+    payload.schema = 'castor.error-memory/v1';
+    const document = { ...payload, sha256: createHash('sha256').update(canonicalJson(payload)).digest('hex') };
+    assert.throws(() => target.importarMemoria(document), { message: 'ERROR_MEMORY_IMPORT_HASH_INVALID' });
+  } finally { source.close(); target.close(); for (const root of roots) rmSync(root, { recursive: true, force: true }); }
+});
+
+test('v2 import rejects a correctly hashed document missing appearances', () => {
+  const roots = [mkdtempSync(join(tmpdir(), 'castor-memory-v2-missing-a-')), mkdtempSync(join(tmpdir(), 'castor-memory-v2-missing-b-'))];
+  const source = openErrorMemory(roots[0]), target = openErrorMemory(roots[1]);
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'v2 missing field' });
+    source.remember(error);
+    const { sha256: _oldHash, apariciones: _removed, ...payload } = source.exportarMemoria();
+    const document = { ...payload, sha256: createHash('sha256').update(canonicalJson(payload)).digest('hex') };
+    assert.throws(() => target.importarMemoria(document), { message: 'ERROR_MEMORY_IMPORT_HASH_INVALID' });
+  } finally { source.close(); target.close(); for (const root of roots) rmSync(root, { recursive: true, force: true }); }
+});
+
+test('v2 import rejects dangerous components and stores them as NULL', () => {
+  const sourceRoot = mkdtempSync(join(tmpdir(), 'castor-memory-v2-path-source-')), source = openErrorMemory(sourceRoot);
+  const roots = [];
+  try {
+    const error = errorFingerprint({ tool: 'vitest', errorClass: 'assertion', message: 'unsafe imported component' });
+    source.remember(error, '', { runId: '12345678-1234-4123-8123-123456789abc', cycle: 0, agent: 'codex', model: 'gpt-5', component: 'src/a.js' });
+    const { sha256: _oldHash, ...base } = source.exportarMemoria();
+    for (const [index, component] of ['/etc/passwd', '../x', 'src/.git/hooks/x', 'src/a\u0007.js'].entries()) {
+      const root = mkdtempSync(join(tmpdir(), `castor-memory-v2-path-${index}-`)); roots.push(root);
+      const target = openErrorMemory(root), payload = { ...base, apariciones: base.apariciones.map(row => ({ ...row, componente: component })) };
+      try {
+        assert.deepEqual(target.importarMemoria({ ...payload, sha256: createHash('sha256').update(canonicalJson(payload)).digest('hex') }), { imported: 0, rejected: 0 });
+        assert.equal(target.db.prepare('SELECT componente FROM apariciones').get().componente, null, component);
+      } finally { target.close(); }
+    }
+  } finally { source.close(); rmSync(sourceRoot, { recursive: true, force: true }); for (const root of roots) rmSync(root, { recursive: true, force: true }); }
+});
+
+test('error attribution follows scoped implementers and implementation receipts', () => {
+  const assignments = [{ agent: 'codex', write_scope: ['src/a.js'] }, { agent: 'claude', write_scope: ['src/b.js'] }];
+  const receipts = [{ role: 'implementer', agent: 'codex', model: 'gpt-5-codex' }, { role: 'auditor', agent: 'claude', model: 'sonnet' }];
+  assert.deepEqual(errorMemoryAttribution({ paths: ['src/a.js'], assignments, implementers: ['codex', 'claude'], receipts }), { agent: 'codex', model: 'gpt-5-codex', component: 'src/a.js' });
+  assert.equal(errorMemoryAttribution({ paths: ['src/a.js', 'src/b.js'], assignments, implementers: ['codex', 'claude'], receipts }).agent, 'varios');
+  assert.deepEqual(errorMemoryAttribution({ paths: [], assignments, implementers: ['codex', 'claude'], receipts }), { agent: null, model: null, component: null });
+  assert.equal(errorMemoryAttribution({ paths: [], assignments, implementers: ['codex'], receipts }).agent, 'codex');
+  assert.equal(errorMemoryAttribution({ paths: ['src/b.js'], assignments, implementers: ['codex', 'claude'], receipts: [
+    { role: 'implementer', agent: 'claude', model: 'sonnet' }, { role: 'auditor', agent: 'claude', model: 'opus' },
+  ] }).model, 'sonnet');
+  assert.equal(errorMemoryAttribution({ paths: ['src/a.js'], assignments: [{ agent: 'claude', write_scope: ['src/a.js'] }], implementers: ['claude'], receipts: [
+    { role: 'implementer', agent: 'claude', model: 'cli-default' },
+  ] }).model, null);
 });
