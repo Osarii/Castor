@@ -100,6 +100,42 @@ components:
       required:
         - texto
       type: object
+    EntradaFeedback:
+      type: object
+      additionalProperties: false
+      required: [solucion_id, fingerprint, funciono]
+      properties:
+        solucion_id:
+          type: string
+          minLength: 1
+          pattern: \S
+          description: ID exportado de la solución (soluciones[].id), no su rid local.
+        fingerprint:
+          type: string
+          minLength: 1
+          pattern: \S
+        funciono:
+          type: boolean
+    Feedback:
+      type: object
+      additionalProperties: false
+      required: [solucion_id, confirmations, failures]
+      properties:
+        solucion_id:
+          type: string
+        confirmations:
+          type: integer
+          description: Confirmaciones exportadas más votos locales positivos.
+        failures:
+          type: integer
+          description: Fallos exportados más votos locales negativos.
+    FeedbackSalud:
+      type: object
+      additionalProperties: false
+      required: [disponible]
+      properties:
+        disponible:
+          type: boolean
     EntradaImagen:
       additionalProperties: false
       properties:
@@ -249,6 +285,8 @@ components:
     Salud:
       additionalProperties: false
       properties:
+        feedback:
+          $ref: '#/components/schemas/FeedbackSalud'
         base:
           $ref: '#/components/schemas/BaseSalud'
         estado:
@@ -268,6 +306,7 @@ components:
           $ref: '#/components/schemas/VisionSalud'
           description: Sólo aparece si se configura un modelo de visión. Se consulta /api/tags con caché de 30 s; su caída no degrada el estado general.
       required:
+        - feedback
         - estado
         - version
         - base
@@ -365,12 +404,124 @@ components:
         - disponible
       type: object
 info:
-  description: Contrato para Gravity y el futuro MCP. Búsquedas JSON con límite de 16 KiB y timeout de 5 s; capturas multipart hasta 5 MiB y timeout de 30 s. Sólo loopback; CORS local exacto. Logs sin consultas, imágenes ni texto extraído.
+  description: Contrato para Gravity y el futuro MCP. Búsquedas JSON con límite de 16 KiB y timeout de 5 s; capturas multipart hasta 5 MiB y timeout de visión de 75 s por defecto (CASTOR_VISION_TIMEOUT); CASTOR_VISION_NUM_CTX controla options.num_ctx (3072). Sólo loopback; CORS local exacto. Logs sin consultas, imágenes ni texto extraído.
   title: Castor Buscador API
-  version: 0.6.0
+  version: 0.7.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 openapi: 3.1.0
 paths:
+  /feedback:
+    post:
+      operationId: votarSolucion
+      summary: Registra un voto anónimo y devuelve los contadores totales.
+      description: >-
+        Requiere CASTOR_VOTOS_DB. Cookie castor_votante de 128 bits, HttpOnly,
+        SameSite=Strict, Path=/ y un año de vida; sólo su hash salado se persiste.
+        JSON hasta 16 KiB; comparte el semáforo de búsquedas. Origin debe ser
+        propio o un localhost permitido por CORS. Máximo 10 votos por minuto
+        por votante y por IP (limitadores en memoria). No cambia el ranking de casos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntradaFeedback'
+            example: {solucion_id: s123, fingerprint: fp123, funciono: true}
+      responses:
+        "200":
+          description: Voto registrado; contadores exportados más locales.
+          headers:
+            Set-Cookie:
+              description: Se emite al crear el votante; Secure cuando se sirve sobre TLS.
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+              example: {solucion_id: s123, confirmations: 4, failures: 1}
+        "400":
+          description: Solicitud JSON inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Solicitud JSON inválida
+        "403":
+          description: Origen no permitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Origen no permitido
+        "404":
+          description: La solución no existe en ese caso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: La solución no existe en ese caso
+        "405":
+          description: Método no permitido
+          headers:
+            Allow:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Método no permitido
+        "409":
+          description: Ese votante ya votó por esa solución
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Ese votante ya votó por esa solución
+        "413":
+          description: El cuerpo supera los 16 KB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: El cuerpo supera los 16 KB
+        "415":
+          description: Se requiere Content-Type application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Se requiere Content-Type application/json
+        "429":
+          description: Demasiados votos; espere antes de volver a votar
+          headers:
+            Retry-After:
+              description: Segundos para reintentar; en 503 se emite si el semáforo está lleno.
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Demasiados votos; espere antes de volver a votar
+        "503":
+          description: Los votos no están disponibles
+          headers:
+            Retry-After:
+              description: Segundos para reintentar; en 503 se emite si el semáforo está lleno.
+              schema: {type: integer, minimum: 1}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Los votos no están disponibles
   /health:
     get:
       operationId: salud
@@ -387,6 +538,8 @@ paths:
                       esquema: 3
                       modelo: bge-m3
                       vectores: 30
+                    feedback:
+                      disponible: false
                     estado: ok
                     ollama:
                       disponible: true
@@ -407,6 +560,8 @@ paths:
                       esquema: 3
                       modelo: nomic-embed-text
                       vectores: 30
+                    feedback:
+                      disponible: false
                     estado: degradado
                     ollama:
                       disponible: false
@@ -423,6 +578,8 @@ paths:
                       esquema: 3
                       modelo: nomic-embed-text
                       vectores: 30
+                    feedback:
+                      disponible: true
                     estado: ok
                     ollama:
                       disponible: true
@@ -439,6 +596,8 @@ paths:
                       esquema: 3
                       modelo: bge-m3
                       vectores: 30
+                    feedback:
+                      disponible: false
                     estado: degradado
                     ollama:
                       disponible: true
@@ -453,7 +612,7 @@ paths:
                     version: 0.4.0
               schema:
                 $ref: '#/components/schemas/Salud'
-          description: Estado de la base y los servicios configurados. Los sondeos de Ollama, reranker y visión comparten caché de 30 segundos y tienen timeout de 2 segundos cada uno. La visión no disponible no degrada el estado general.
+          description: Estado de la base y los servicios configurados. Los sondeos de Ollama, reranker y visión comparten caché de 30 segundos y tienen timeout de 2 segundos cada uno. La visión no disponible no degrada el estado general. feedback.disponible comprueba la escritura de votos en cada solicitud; es false si no se configura CASTOR_VOTOS_DB.
           headers:
             Content-Security-Policy:
               description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
@@ -547,6 +706,8 @@ paths:
                   esquema: 3
                   modelo: ""
                   vectores: 0
+                feedback:
+                  disponible: false
                 estado: error
                 ollama:
                   disponible: false
@@ -687,7 +848,7 @@ paths:
               schema:
                 type: string
     post:
-      description: Un único campo imagen. La imagen permanece sólo en memoria y se envía al Ollama configurado, sin redirecciones. Timeout de 30 s; semáforo independiente de dos capturas. No se guarda ni se registra la imagen o el texto extraído.
+      description: Un único campo imagen. La imagen permanece sólo en memoria y se envía al Ollama configurado, sin redirecciones. Timeout propio de Ollama de 75 s por defecto (CASTOR_VISION_TIMEOUT, duración positiva); el contexto HTTP cancela al desconectarse el cliente. options.num_ctx vale 3072 (CASTOR_VISION_NUM_CTX, entero positivo). No se precalienta visión al arrancar. Escritura HTTP de al menos timeout más 15 s; semáforo independiente de dos capturas. No se guarda ni se registra la imagen o el texto extraído.
       operationId: extraerTextoImagen
       requestBody:
         content:
@@ -926,10 +1087,10 @@ paths:
           content:
             application/json:
               example:
-                error: La lectura de la captura superó el tiempo de espera
+                error: La lectura superó el tiempo de espera; el modelo de visión pudo estar cargándose. Intente de nuevo en unos segundos
               schema:
                 $ref: '#/components/schemas/Error'
-          description: La lectura de la captura superó el tiempo de espera
+          description: La lectura superó el tiempo de espera; el modelo de visión pudo estar cargándose. Intente de nuevo en unos segundos
           headers:
             Content-Security-Policy:
               description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'

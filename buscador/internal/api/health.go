@@ -45,7 +45,11 @@ type OpcionesSalud struct {
 	RerankerURL             string
 	PingReranker            func(context.Context) error
 }
+type FeedbackSalud struct {
+	Disponible bool `json:"disponible"`
+}
 type Salud struct {
+	Feedback FeedbackSalud  `json:"feedback"`
 	Vision   *VisionSalud   `json:"vision,omitempty"`
 	Reranker *RerankerSalud `json:"reranker,omitempty"`
 	Estado   string         `json:"estado"`

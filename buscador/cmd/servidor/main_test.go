@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -18,16 +19,17 @@ import (
 	"time"
 
 	"orchestor/buscador/internal/testfixture"
+	"orchestor/buscador/internal/vision"
 )
 
 func TestConfiguration(t *testing.T) {
-	for _, name := range []string{"CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER", "CASTOR_VISION_MODELO", "CASTOR_OLLAMA_KEEP_ALIVE"} {
+	for _, name := range []string{"CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX", "CASTOR_VOTOS_DB", "CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER", "CASTOR_VISION_MODELO", "CASTOR_OLLAMA_KEEP_ALIVE"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
 	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
 	defaults, err := configuration(nil)
-	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" {
+	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" || defaults.VotosDB != "" {
 		t.Fatalf("defaults: %+v %v", defaults, err)
 	}
 	opt := defaults.opcionesBusqueda()
@@ -43,11 +45,12 @@ func TestConfiguration(t *testing.T) {
 	if err != nil || disabled.Reranker != "" || disabled.Modelo != "nomic-embed-text" {
 		t.Fatal(disabled, err)
 	}
+	t.Setenv("CASTOR_VOTOS_DB", "local-votos.db")
 	t.Setenv("CASTOR_DB", "environment.db")
 	t.Setenv("CASTOR_OLLAMA", "http://127.0.0.1:11435")
 	t.Setenv("CASTOR_ESCUCHAR", "127.0.0.1:9000")
 	env, err := configuration(nil)
-	if err != nil || env.Listen != "127.0.0.1:9000" || env.DB != "environment.db" || env.Ollama != "http://127.0.0.1:11435" {
+	if err != nil || env.Listen != "127.0.0.1:9000" || env.DB != "environment.db" || env.VotosDB != "local-votos.db" || env.Ollama != "http://127.0.0.1:11435" {
 		t.Fatalf("env: %+v %v", env, err)
 	}
 	flags, err := configuration([]string{"-db", "flag.db", "-ollama", "http://127.0.0.1:12345", "-escuchar", "[::1]:7000", "-sin-semantica", "-max-concurrentes", "2"})
@@ -59,8 +62,8 @@ func TestConfiguration(t *testing.T) {
 			t.Errorf("accepted unsafe configuration: %v", args)
 		}
 	}
-	server := httpServer(defaults.Listen, http.NotFoundHandler())
-	if server.Addr != "127.0.0.1:8080" || server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.WriteTimeout != 45*time.Second || server.IdleTimeout != 60*time.Second {
+	server := httpServer(defaults.Listen, http.NotFoundHandler(), defaults.VisionTimeout)
+	if server.Addr != "127.0.0.1:8080" || server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.WriteTimeout != 90*time.Second || server.IdleTimeout != 60*time.Second {
 		t.Fatalf("server timeouts: %+v", server)
 	}
 }
@@ -73,7 +76,7 @@ func TestGracefulShutdown(t *testing.T) {
 	})
 	fixture := httptest.NewUnstartedServer(handler)
 	defer fixture.Close()
-	server := httpServer(fixture.Listener.Addr().String(), handler)
+	server := httpServer(fixture.Listener.Addr().String(), handler, vision.DefaultTimeout)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
@@ -324,6 +327,12 @@ func TestLinkedVersion(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(out)) != "version-inyectada" {
 		t.Fatal(err, string(out))
 	}
+	command = exec.Command(binary)
+	command.Env = append(os.Environ(), "CASTOR_VISION_TIMEOUT=invalid", "CASTOR_DB="+filepath.Join(t.TempDir(), "no-creada.db"))
+	out, err = command.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "CASTOR_VISION_TIMEOUT debe ser una duración positiva") {
+		t.Fatal("invalid timeout did not fail at startup", err, string(out))
+	}
 }
 func TestVisionAndKeepAliveFlags(t *testing.T) {
 	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
@@ -345,4 +354,113 @@ func TestVisionAndKeepAliveFlags(t *testing.T) {
 	if _, err := configuration([]string{"-ollama-keep-alive", "invalid"}); err == nil {
 		t.Fatal("bad keep alive accepted")
 	}
+}
+
+func TestRunFeedbackDatabase(t *testing.T) {
+	for _, kind := range []string{"enabled", "invalid", "search database"} {
+		t.Run(kind, func(t *testing.T) {
+			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"models":[{"name":"bge-m3"}]}`) }))
+			defer fake.Close()
+			searchPath := testfixture.Crear(t, 30)
+			before, err := os.ReadFile(searchPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			votes := filepath.Join(t.TempDir(), "votos.db")
+			if kind == "invalid" {
+				votes = filepath.Join(t.TempDir(), "missing", "votos.db")
+			}
+			if kind == "search database" {
+				votes = searchPath
+			}
+			cfg := config{VotosDB: votes, KeepAlive: "30m", DB: searchPath, Modelo: "bge-m3", Ollama: fake.URL, Listen: "127.0.0.1:0", SinSemantica: true, MaxConcurrentes: 16}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			logs := &eventLog{events: make(chan map[string]any, 100)}
+			done := make(chan error, 1)
+			go func() { done <- run(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil))) }()
+			defer func() {
+				cancel()
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			}()
+			address := ""
+			for address == "" {
+				select {
+				case record := <-logs.events:
+					if record["msg"] == "configuración efectiva" {
+						address = record["escuchar"].(string)
+					}
+				case <-ctx.Done():
+					t.Fatal("no listener")
+				}
+			}
+			client := &http.Client{Timeout: time.Second}
+			resp, err := client.Get("http://" + address + "/health")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var health struct{ Feedback struct{ Disponible bool } }
+			err = json.NewDecoder(resp.Body).Decode(&health)
+			resp.Body.Close()
+			if err != nil || health.Feedback.Disponible != (kind == "enabled") {
+				t.Fatal(health, err)
+			}
+			data := fmt.Sprintf(`{"solucion_id":"s1","fingerprint":"%064x","funciono":true}`, 1)
+			resp, err = client.Post("http://"+address+"/feedback", "application/json", strings.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			want := 503
+			if kind == "enabled" {
+				want = 200
+			}
+			if resp.StatusCode != want {
+				t.Fatal(resp.StatusCode)
+			}
+			after, err := os.ReadFile(searchPath)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatal("search database changed", err)
+			}
+		})
+	}
+}
+
+func TestVisionEnvironmentConfiguration(t *testing.T) {
+	t.Setenv("CASTOR_VISION_TIMEOUT", "")
+	t.Setenv("CASTOR_VISION_NUM_CTX", "")
+	cfg, err := configuration(nil)
+	if err != nil || cfg.VisionTimeout != 75*time.Second {
+		t.Fatal(cfg, err)
+	}
+	t.Setenv("CASTOR_VISION_TIMEOUT", "90s")
+	t.Setenv("CASTOR_VISION_NUM_CTX", "2048")
+	cfg, err = configuration(nil)
+	if err != nil || cfg.VisionTimeout != 90*time.Second {
+		t.Fatal(cfg, err)
+	}
+	if httpServer("", nil, cfg.VisionTimeout).WriteTimeout != 105*time.Second {
+		t.Fatal("HTTP truncates vision timeout")
+	}
+	for _, bad := range []string{"bad", "0s", "-1s"} {
+		t.Setenv("CASTOR_VISION_TIMEOUT", bad)
+		if _, err = configuration(nil); err == nil || !strings.Contains(err.Error(), "CASTOR_VISION_TIMEOUT") {
+			t.Fatal("unclear invalid duration error", err)
+		}
+	}
+	t.Setenv("CASTOR_VISION_TIMEOUT", "75s")
+	t.Setenv("CASTOR_VISION_NUM_CTX", "bad")
+	if _, err = configuration(nil); err == nil || !strings.Contains(err.Error(), "CASTOR_VISION_NUM_CTX") {
+		t.Fatal(err)
+	}
+}
+
+func TestMain(m *testing.M) {
+	// La configuración del operador nunca debe dirigir pruebas a sus bases ni modelos.
+	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX"} {
+		os.Unsetenv(name)
+	}
+	os.Exit(m.Run())
 }

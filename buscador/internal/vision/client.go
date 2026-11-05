@@ -11,13 +11,16 @@ import (
 	"net"
 	"net/http"
 	"orchestor/buscador/internal/ollama"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const DefaultModel = "qwen2.5vl:7b"
-const DefaultTimeout = 30 * time.Second
+const DefaultTimeout = 75 * time.Second
+const DefaultNumCtx = 3072
 const Prompt = "Extract ONLY the error text visible in this screenshot (error codes and error messages), as plain text, one error per line, without explanations. Omit shell prompts and decorative UI text. If there is no error, answer exactly: SIN_ERROR"
 
 var ErrNoDisponible = errors.New("visión no disponible")
@@ -29,12 +32,38 @@ type Resultado struct {
 	DuracionMS float64 `json:"duracion_ms"`
 }
 type Client struct {
+	numCtx      int
 	base, model string
 	keepAlive   any
 	http        *http.Client
 }
 
+// Entorno valida los límites al arrancar, antes de abrir la base o llamar a Ollama.
+func Entorno() (time.Duration, int, error) {
+	timeout := DefaultTimeout
+	if raw := os.Getenv("CASTOR_VISION_TIMEOUT"); raw != "" {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil || parsed <= 0 {
+			return 0, 0, errors.New("CASTOR_VISION_TIMEOUT debe ser una duración positiva, por ejemplo 75s")
+		}
+		timeout = parsed
+	}
+	numCtx := DefaultNumCtx
+	if raw := os.Getenv("CASTOR_VISION_NUM_CTX"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 {
+			return 0, 0, errors.New("CASTOR_VISION_NUM_CTX debe ser un entero positivo, por ejemplo 3072")
+		}
+		numCtx = parsed
+	}
+	return timeout, numCtx, nil
+}
+
 func New(base, model string, timeout time.Duration, keepAlive ...string) (*Client, error) {
+	_, numCtx, err := Entorno()
+	if err != nil {
+		return nil, err
+	}
 	if err := ollama.ValidarBase(base); err != nil {
 		return nil, err
 	}
@@ -49,7 +78,7 @@ func New(base, model string, timeout time.Duration, keepAlive ...string) (*Clien
 	if err != nil {
 		return nil, err
 	}
-	return &Client{base: base, model: model, keepAlive: keep, http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{numCtx: numCtx, base: base, model: model, keepAlive: keep, http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 func (c *Client) request(ctx context.Context, method, path string, payload []byte) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(payload))
@@ -116,7 +145,7 @@ var fenceLine = regexp.MustCompile("(?m)^[ \t]*```[A-Za-z0-9_+-]*[ \t]*\r?$")
 func (c *Client) Extraer(ctx context.Context, data []byte) (Resultado, error) {
 	start := time.Now()
 	result := Resultado{Modelo: c.model}
-	payload, err := json.Marshal(map[string]any{"model": c.model, "stream": false, "think": false, "keep_alive": c.keepAlive, "options": map[string]any{"temperature": 0, "num_predict": 1500}, "messages": []any{map[string]any{"role": "user", "content": Prompt, "images": []string{base64.StdEncoding.EncodeToString(data)}}}})
+	payload, err := json.Marshal(map[string]any{"model": c.model, "stream": false, "think": false, "keep_alive": c.keepAlive, "options": map[string]any{"temperature": 0, "num_predict": 1500, "num_ctx": c.numCtx}, "messages": []any{map[string]any{"role": "user", "content": Prompt, "images": []string{base64.StdEncoding.EncodeToString(data)}}}})
 	if err != nil {
 		return result, ErrNoDisponible
 	}

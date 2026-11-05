@@ -20,6 +20,7 @@ import (
 	"orchestor/buscador"
 	"orchestor/buscador/internal/api"
 	localdb "orchestor/buscador/internal/db"
+	"orchestor/buscador/internal/feedback"
 	"orchestor/buscador/internal/ollama"
 	"orchestor/buscador/internal/rerank"
 	"orchestor/buscador/internal/search"
@@ -29,6 +30,8 @@ import (
 var version = "dev"
 
 type config struct {
+	VisionTimeout           time.Duration
+	VotosDB                 string
 	Version                 bool
 	KeepAlive, VisionModelo string
 	DB, Ollama, Listen      string
@@ -44,7 +47,7 @@ func configuration(args []string) (config, error) {
 		}
 		return fallback
 	}
-	c := config{}
+	c := config{VotosDB: os.Getenv("CASTOR_VOTOS_DB")}
 	flags := flag.NewFlagSet("servidor", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&c.DB, "db", env("CASTOR_DB", "castor-busqueda.db"), "Base local SQLite")
@@ -67,6 +70,11 @@ func configuration(args []string) (config, error) {
 	if c.Version {
 		return c, nil
 	}
+	visionTimeout, _, err := vision.Entorno()
+	if err != nil {
+		return c, err
+	}
+	c.VisionTimeout = visionTimeout
 	if _, err := ollama.ParseKeepAlive(c.KeepAlive); err != nil {
 		return c, err
 	}
@@ -83,9 +91,10 @@ func configuration(args []string) (config, error) {
 func (c config) opcionesBusqueda() search.Opciones {
 	return search.Opciones{Timeout: 5 * time.Second, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second}
 }
-func httpServer(address string, handler http.Handler) *http.Server {
+func httpServer(address string, handler http.Handler, visionTimeout time.Duration) *http.Server {
+	writeTimeout := max(45*time.Second, visionTimeout+15*time.Second)
 	return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second}
+		ReadTimeout: 10 * time.Second, WriteTimeout: writeTimeout, IdleTimeout: 60 * time.Second}
 }
 func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
 	done := make(chan error, 1)
@@ -114,6 +123,9 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 	}
 }
 func run(ctx context.Context, c config, logger *slog.Logger) error {
+	if c.VisionTimeout == 0 {
+		c.VisionTimeout = vision.DefaultTimeout
+	}
 	client, err := ollama.New(c.Ollama, c.Modelo, 5*time.Second, c.KeepAlive)
 	if err != nil {
 		return err
@@ -127,7 +139,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	var visionClient *vision.Client
 	if c.VisionModelo != "" {
-		visionClient, err = vision.New(c.Ollama, c.VisionModelo, vision.DefaultTimeout, c.KeepAlive)
+		visionClient, err = vision.New(c.Ollama, c.VisionModelo, c.VisionTimeout, c.KeepAlive)
 		if err != nil {
 			return err
 		}
@@ -165,6 +177,16 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if visionClient != nil {
 		handlerOptions.Vision = visionClient
 	}
+	if c.VotosDB != "" {
+		votos, err := feedback.Abrir(c.VotosDB)
+		if err != nil {
+			logger.Warn("No se pudo abrir la base de votos; feedback deshabilitado")
+		} else {
+			defer votos.Close()
+			handlerOptions.Votos = votos
+			handlerOptions.BaseBusqueda = db
+		}
+	}
 	handler := api.Nuevo(motor, salud, handlerOptions)
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
@@ -176,10 +198,15 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	background, cancel := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	tasks.Add(2)
-	go func() { defer tasks.Done(); logger.Info("salud inicial", "salud", salud(background)) }()
+	go func() {
+		defer tasks.Done()
+		state := salud(background)
+		state.Feedback.Disponible = handlerOptions.Votos.Disponible(background)
+		logger.Info("salud inicial", "salud", state)
+	}()
 	go func() { defer tasks.Done(); warmup(background, emb, ranker, logger) }()
 	defer func() { cancel(); tasks.Wait() }()
-	return serve(ctx, httpServer(c.Listen, handler), listener)
+	return serve(ctx, httpServer(c.Listen, handler, c.VisionTimeout), listener)
 }
 func warmup(ctx context.Context, emb search.Embedder, ranker *rerank.Client, logger *slog.Logger) {
 	logResult := func(kind string, start time.Time, err error) {
