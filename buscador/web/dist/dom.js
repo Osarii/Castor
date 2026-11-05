@@ -10,10 +10,8 @@ import {
   validateHttpUrl,
   formatDurationMs,
   getActiveRankBadges,
-  formatChannelDiagnostic,
+  getDiagnosticChannelsList,
 } from './format.js';
-
-const CHANNEL_ORDER = ['exacto', 'lexico', 'semantico'];
 
 /**
  * Crea un elemento DOM asignando clase y texto seguro con `textContent`.
@@ -289,14 +287,10 @@ export function renderDiagnosticsBar(doc, elements, resultado) {
   elements.totalTimeEl.textContent = `Tiempo total: ${formatDurationMs(resultado.duracion_ms)}`;
   elements.channelsListEl.textContent = '';
 
-  const canales = resultado.canales && typeof resultado.canales === 'object'
-    ? resultado.canales
-    : {};
-
-  for (const key of CHANNEL_ORDER) {
-    const diag = formatChannelDiagnostic(key, canales[key]);
+  const diagList = getDiagnosticChannelsList(resultado.canales);
+  for (const diag of diagList) {
     const li = createEl(doc, 'li', 'diag-pill', diag.text);
-    li.setAttribute('data-channel', key);
+    li.setAttribute('data-channel', diag.key);
     li.setAttribute('data-used', String(diag.usado));
     elements.channelsListEl.appendChild(li);
   }

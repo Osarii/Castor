@@ -69,3 +69,19 @@ html[data-viewport="360"] .btn-primary {
   background-color: var(--bg-surface);
   font-size: 0.75rem;
 }
+
+.dev-btn {
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brand-primary);
+  background-color: var(--bg-surface);
+  color: var(--brand-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dev-btn:hover {
+  background-color: var(--brand-tint);
+  color: var(--brand-tint-text);
+}

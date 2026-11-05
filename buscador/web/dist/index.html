@@ -54,6 +54,55 @@
           ></textarea>
         </div>
 
+        <section id="vision-section" class="vision-section" aria-label="Buscar desde una captura de pantalla" hidden>
+          <div id="vision-dropzone" class="vision-dropzone" data-disabled="false">
+            <div class="vision-dropzone-content">
+              <div class="vision-dropzone-texts">
+                <span class="vision-dropzone-title">¿Tenés una captura de pantalla del error?</span>
+                <span class="vision-dropzone-hint">Arrastrá y soltá la imagen aquí, pegala con <kbd>Ctrl+V</kbd> / <kbd>Cmd+V</kbd> o seleccioná un archivo (PNG, JPEG o WebP, máx. 5 MB).</span>
+              </div>
+              <div class="vision-dropzone-actions">
+                <input
+                  type="file"
+                  id="vision-file-input"
+                  accept="image/png,image/jpeg,image/webp"
+                  class="visually-hidden"
+                >
+                <button type="button" id="vision-upload-btn" class="btn-secondary">Subir captura</button>
+              </div>
+            </div>
+            <p class="vision-privacy-note">La imagen se procesa en tu red local y no se guarda</p>
+          </div>
+
+          <p id="vision-disabled-note" class="vision-notice" data-kind="disabled" hidden></p>
+
+          <div id="vision-preview-box" class="vision-preview-box" hidden>
+            <div class="vision-preview-main">
+              <img id="vision-preview-img" class="vision-preview-thumb" alt="Miniatura de la captura seleccionada" width="72" height="54">
+              <div class="vision-preview-info">
+                <span id="vision-preview-name" class="vision-preview-name">captura.png</span>
+                <span id="vision-preview-size" class="vision-preview-size"></span>
+              </div>
+            </div>
+            <button type="button" id="vision-remove-btn" class="btn-ghost-danger">Quitar</button>
+          </div>
+
+          <div id="vision-reading-box" class="vision-reading-box" role="status" aria-live="polite" hidden>
+            <div class="vision-reading-header">
+              <span id="vision-reading-status" class="vision-reading-text">Leyendo la captura… esto puede tardar hasta 30 segundos</span>
+              <div class="vision-reading-meta">
+                <span id="vision-elapsed" class="vision-elapsed">0 s</span>
+                <button type="button" id="vision-cancel-btn" class="btn-cancel">Cancelar</button>
+              </div>
+            </div>
+            <progress id="vision-progress" class="vision-progress" aria-labelledby="vision-reading-status"></progress>
+          </div>
+
+          <div id="vision-feedback" class="vision-notice" role="status" aria-live="polite" hidden>
+            <span id="vision-feedback-text"></span>
+          </div>
+        </section>
+
         <div class="examples-bar" aria-label="Ejemplos rápidos">
           <span class="examples-label">Probar con ejemplo:</span>
           <div class="examples-list">

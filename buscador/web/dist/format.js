@@ -7,9 +7,186 @@ const CHANNEL_LABELS = {
   exacto: 'Exacto',
   lexico: 'Texto',
   semantico: 'Semántica',
+  reranker: 'Reranker',
 };
 
-const CHANNEL_ORDER = ['exacto', 'lexico', 'semantico'];
+const CHANNEL_ORDER = ['exacto', 'lexico', 'semantico', 'reranker'];
+const BASE_CHANNELS = ['exacto', 'lexico', 'semantico'];
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+/**
+ * Valida en el cliente un archivo de captura de pantalla antes de enviarlo.
+ * Comprueba que sea PNG, JPEG o WebP y que no supere 5 MB.
+ *
+ * @param {{ type?: unknown, size?: unknown, name?: unknown } | null | undefined} file
+ * @returns {{ valid: boolean, error: string }}
+ */
+export function validateImageFile(file) {
+  if (!file || typeof file !== 'object') {
+    return {
+      valid: false,
+      error: 'Seleccioná una imagen válida (PNG, JPEG o WebP).',
+    };
+  }
+
+  const mimeType = typeof file.type === 'string' ? file.type.toLowerCase().trim() : '';
+  if (!ALLOWED_IMAGE_TYPES.includes(mimeType)) {
+    return {
+      valid: false,
+      error: 'Formato no soportado: usá una imagen PNG, JPEG o WebP.',
+    };
+  }
+
+  const size = Number(file.size);
+  if (!Number.isFinite(size) || size <= 0) {
+    return {
+      valid: false,
+      error: 'El archivo de imagen está vacío.',
+    };
+  }
+
+  if (size > MAX_IMAGE_BYTES) {
+    return {
+      valid: false,
+      error: 'La imagen supera el tamaño máximo permitido de 5 MB.',
+    };
+  }
+
+  return {
+    valid: true,
+    error: '',
+  };
+}
+
+/**
+ * Evalúa el bloque `vision` de GET /health.
+ * - Si el campo `vision` no existe (API actual), devuelve `visible: false` para ocultar la función.
+ * - Si `vision.disponible === false`, devuelve `visible: true, available: false` con explicación.
+ * - Si `vision.disponible === true`, devuelve `visible: true, available: true`.
+ *
+ * @param {any} payload
+ * @returns {{ visible: boolean, available: boolean, message: string, model: string }}
+ */
+export function formatVisionHealth(payload) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !Object.prototype.hasOwnProperty.call(payload, 'vision') ||
+    payload.vision === null ||
+    payload.vision === undefined ||
+    typeof payload.vision !== 'object'
+  ) {
+    return {
+      visible: false,
+      available: false,
+      message: '',
+      model: '',
+    };
+  }
+
+  const vision = payload.vision;
+  const model = typeof vision.modelo === 'string' ? vision.modelo.trim() : '';
+  const available = Boolean(vision.disponible);
+
+  if (!available) {
+    return {
+      visible: true,
+      available: false,
+      message:
+        'La lectura de capturas está deshabilitada porque el servicio de visión local no está disponible en este momento.',
+      model,
+    };
+  }
+
+  return {
+    visible: true,
+    available: true,
+    message: '',
+    model,
+  };
+}
+
+/**
+ * Traduce la respuesta de POST /imagen/texto (200 OK o errores 400, 413, 415, 503, 504)
+ * en un estado estructurado para la interfaz.
+ *
+ * @param {number} status
+ * @param {any} payload
+ * @returns {{
+ *   kind: 'extracted' | 'no-error' | 'error',
+ *   texto: string,
+ *   notice: string,
+ *   status: number
+ * }}
+ */
+export function formatVisionResponse(status, payload) {
+  const code = Number(status) || 0;
+  const safePayload = payload && typeof payload === 'object' ? payload : {};
+
+  if (code >= 200 && code < 300) {
+    if (safePayload.sin_error === true) {
+      return {
+        kind: 'no-error',
+        texto: '',
+        notice: 'No se encontró ningún error en la captura',
+        status: code,
+      };
+    }
+
+    const extracted = typeof safePayload.texto === 'string' ? safePayload.texto.trim() : '';
+    if (!extracted) {
+      return {
+        kind: 'no-error',
+        texto: '',
+        notice: 'No se encontró ningún error en la captura',
+        status: code,
+      };
+    }
+
+    return {
+      kind: 'extracted',
+      texto: extracted,
+      notice: 'Revisá el texto: el modelo puede confundir letras o números',
+      status: code,
+    };
+  }
+
+  const defaultMessages = {
+    400: 'Solicitud de imagen inválida (código 400).',
+    413: 'La imagen supera el límite de 5 MB (código 413).',
+    415: 'Formato no soportado: usá PNG, JPEG o WebP (código 415).',
+    503: 'Servicio de lectura de imágenes no disponible.',
+    504: 'Tiempo de espera agotado al leer la captura (código 504).',
+  };
+
+  const rawError =
+    typeof safePayload.error === 'string' && safePayload.error.trim()
+      ? safePayload.error.trim()
+      : defaultMessages[code] || `Error al procesar la captura (HTTP ${code}).`;
+
+  if (code === 503) {
+    const fallbackNote =
+      'La lectura de capturas no está disponible ahora; podés copiar el texto del error a mano';
+    const combined = rawError.includes(fallbackNote)
+      ? rawError
+      : `${rawError}. ${fallbackNote}.`;
+    return {
+      kind: 'error',
+      texto: '',
+      notice: combined,
+      status: code,
+    };
+  }
+
+  return {
+    kind: 'error',
+    texto: '',
+    notice: rawError,
+    status: code,
+  };
+}
 
 /**
  * Valida que una URL sea segura y use únicamente protocolo http: o https:.
@@ -130,6 +307,30 @@ export function formatChannelDiagnostic(key, canal) {
     usado: false,
     text: `${label}: ${unusedWord}${reasonSuffix}`,
   };
+}
+
+/**
+ * Devuelve la lista ordenada de diagnósticos de canales para mostrar en la barra.
+ * Los tres canales base (exacto, lexico, semantico) siempre se incluyen;
+ * `reranker` se incluye únicamente si `canales.reranker` está presente en la respuesta.
+ *
+ * @param {Record<string, any> | null | undefined} canales
+ * @returns {Array<{ key: string, label: string, usado: boolean, text: string }>}
+ */
+export function getDiagnosticChannelsList(canales) {
+  const safeCanales = canales && typeof canales === 'object' ? canales : {};
+  const list = [];
+  for (const key of BASE_CHANNELS) {
+    list.push(formatChannelDiagnostic(key, safeCanales[key]));
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(safeCanales, 'reranker') &&
+    safeCanales.reranker !== undefined &&
+    safeCanales.reranker !== null
+  ) {
+    list.push(formatChannelDiagnostic('reranker', safeCanales.reranker));
+  }
+  return list;
 }
 
 /**

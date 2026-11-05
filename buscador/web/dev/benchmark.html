@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Castor · Resultados del Benchmark (B5)</title>
+  <link rel="icon" type="image/svg+xml" href="../dist/assets/logo.svg">
+  <link rel="stylesheet" href="../dist/styles.css">
+  <link rel="stylesheet" href="./benchmark.css">
+</head>
+<body>
+  <a href="#contenido-benchmark" class="skip-link visually-hidden">Saltar al reporte del benchmark</a>
+
+  <aside class="bench-toolbar no-print" aria-label="Carga de archivo y controles de vista">
+    <div class="container bench-toolbar-inner">
+      <div class="bench-toolbar-left">
+        <span class="bench-tag">Benchmark B5</span>
+        <button type="button" id="btn-load-default" class="bench-btn">Cargar ./resultados.json</button>
+        <button type="button" id="btn-load-example" class="bench-btn">Cargar ejemplo (10 configs)</button>
+        <label for="file-input-json" class="bench-file-label">
+          <span>Abrir resultados.json local…</span>
+          <input type="file" id="file-input-json" accept=".json,application/json" class="visually-hidden">
+        </label>
+      </div>
+      <div class="bench-toolbar-right">
+        <button type="button" id="btn-print-report" class="bench-btn bench-btn-primary">Imprimir / Guardar PDF</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="example-banner" class="example-banner" role="status" aria-live="polite" hidden>
+    <div class="container example-banner-inner">
+      <strong class="example-badge">DATOS DE EJEMPLO</strong>
+      <span id="example-banner-text">
+        Estás visualizando <code>resultados-ejemplo.json</code> (datos simulados para desarrollo). Para ver una corrida real, cargá <code>resultados.json</code> generado por <code>cmd/benchmark</code>.
+      </span>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <img src="../dist/assets/logo.svg" alt="" width="28" height="28" class="brand-logo">
+        <div class="brand-titles">
+          <h1 class="site-title">Castor · Evaluación de configuraciones (Benchmark)</h1>
+          <p class="site-subtitle">Comparativa de precisión (Hit@K, MRR@10), brecha por idioma (ES vs EN) y latencia</p>
+        </div>
+      </div>
+
+      <dl class="bench-meta-grid" aria-label="Metadatos de la corrida">
+        <div class="meta-item">
+          <dt>Fecha (UTC)</dt>
+          <dd id="meta-date">—</dd>
+        </div>
+        <div class="meta-item">
+          <dt>Base verificada</dt>
+          <dd id="meta-cases">—</dd>
+        </div>
+        <div class="meta-item">
+          <dt>Consultas</dt>
+          <dd id="meta-queries">—</dd>
+        </div>
+        <div class="meta-item">
+          <dt>Corte K</dt>
+          <dd id="meta-k">—</dd>
+        </div>
+      </dl>
+    </div>
+  </header>
+
+  <main id="contenido-benchmark" class="container main-content" tabindex="-1">
+    <div id="bench-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="bench-error-card" class="state-card" data-state="error" role="alert" hidden>
+      <h2 id="bench-error-title" class="state-title">No se pudo cargar el archivo de resultados</h2>
+      <p id="bench-error-msg" class="state-message"></p>
+    </div>
+
+    <div id="bench-dashboard" class="bench-dashboard" hidden>
+      <!-- 7. Antes y después (Reporte semanal) -->
+      <section class="bench-section" aria-labelledby="heading-before-after">
+        <div class="section-header">
+          <h2 id="heading-before-after" class="section-title">Resumen ejecutivo · Antes y después</h2>
+          <p class="section-desc">Comparación directa de Hit@3 entre la configuración <code>base</code> y la mejor configuración evaluada.</p>
+        </div>
+        <div id="before-after-container"></div>
+      </section>
+
+      <!-- 2. Ranking de configuraciones -->
+      <section class="bench-section" aria-labelledby="heading-ranking">
+        <div class="section-header">
+          <h2 id="heading-ranking" class="section-title">Ranking de configuraciones</h2>
+          <p class="section-desc">Hacé clic o presioná Enter sobre cualquier encabezado de métrica para reordenar. Las configuraciones omitidas permanecen al final.</p>
+        </div>
+
+        <div class="table-scroll-wrapper" tabindex="0" role="region" aria-labelledby="heading-ranking">
+          <table class="bench-table" id="ranking-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-pos">#</th>
+                <th scope="col" class="col-config" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="nombre">
+                    <span>Configuración</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="hit1">
+                    <span>Hit@1</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="descending">
+                  <button type="button" class="sort-btn is-active" data-sort="hit3">
+                    <span>Hit@3</span>
+                    <span class="sort-indicator" aria-hidden="true">↓</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="hit5">
+                    <span>Hit@5</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="mrr10">
+                    <span>MRR@10</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="p50_ms">
+                    <span>p50</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+                <th scope="col" class="col-num" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="p95_ms">
+                    <span>p95</span>
+                    <span class="sort-indicator" aria-hidden="true">↕</span>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="ranking-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. Gráfica de barras agrupadas: Hit@1, Hit@3 y Hit@5 -->
+      <section class="bench-section" aria-labelledby="heading-hits-chart">
+        <div class="section-header-row">
+          <div>
+            <h2 id="heading-hits-chart" class="section-title">Precisión acumulada: Hit@1, Hit@3 y Hit@5</h2>
+            <p class="section-desc">Escala de 0 a 100 % (paleta Okabe-Ito distinguible con daltonismo).</p>
+          </div>
+          <ul class="chart-legend" role="list" aria-label="Leyenda de métricas Hit@K">
+            <li class="legend-item"><span class="legend-swatch swatch-hit1" aria-hidden="true"></span><span>Hit@1</span></li>
+            <li class="legend-item"><span class="legend-swatch swatch-hit3" aria-hidden="true"></span><span>Hit@3</span></li>
+            <li class="legend-item"><span class="legend-swatch swatch-hit5" aria-hidden="true"></span><span>Hit@5</span></li>
+          </ul>
+        </div>
+        <div id="chart-hits-container" class="svg-chart-box"></div>
+      </section>
+
+      <!-- 4. Español contra inglés: Hit@3 por idioma -->
+      <section class="bench-section" aria-labelledby="heading-lang-chart">
+        <div class="section-header-row">
+          <div>
+            <h2 id="heading-lang-chart" class="section-title">Español contra inglés (Hit@3 por idioma)</h2>
+            <p class="section-desc">Comparación del desempeño en consultas en español frente a consultas en inglés.</p>
+          </div>
+          <ul class="chart-legend" role="list" aria-label="Leyenda por idioma">
+            <li class="legend-item"><span class="legend-swatch swatch-lang-es" aria-hidden="true"></span><span>Español (ES)</span></li>
+            <li class="legend-item"><span class="legend-swatch swatch-lang-en" aria-hidden="true"></span><span>Inglés (EN)</span></li>
+          </ul>
+        </div>
+        <div id="chart-lang-container" class="svg-chart-box"></div>
+      </section>
+
+      <!-- 5. Latencia: p50 y p95 -->
+      <section class="bench-section" aria-labelledby="heading-latency-chart">
+        <div class="section-header-row">
+          <div>
+            <h2 id="heading-latency-chart" class="section-title">Latencia por configuración (p50 y p95 en ms)</h2>
+            <p class="section-desc">Ordenado de menor a mayor latencia mediana (p50).</p>
+          </div>
+          <ul class="chart-legend" role="list" aria-label="Leyenda de latencia">
+            <li class="legend-item"><span class="legend-swatch swatch-p50" aria-hidden="true"></span><span>Mediana (p50)</span></li>
+            <li class="legend-item"><span class="legend-swatch swatch-p95" aria-hidden="true"></span><span>Percentil 95 (p95)</span></li>
+          </ul>
+        </div>
+        <div id="chart-latency-container" class="svg-chart-box"></div>
+      </section>
+
+      <!-- 6. Detalle por consulta -->
+      <section class="bench-section" aria-labelledby="heading-queries-detail">
+        <div class="section-header-row">
+          <div>
+            <h2 id="heading-queries-detail" class="section-title">Detalle por consulta</h2>
+            <p class="section-desc">Expandí cualquier fila para inspeccionar el top-5 devuelto y los canales que aportaron cada resultado.</p>
+          </div>
+
+          <div class="queries-controls no-print">
+            <div class="control-pair">
+              <label for="select-detail-config" class="control-label">Configuración:</label>
+              <select id="select-detail-config" class="k-select"></select>
+            </div>
+
+            <div class="control-pair checkbox-pair">
+              <input type="checkbox" id="check-only-failures" class="filter-checkbox">
+              <label for="check-only-failures" class="control-label">Solo fallos (❌ r=0 o &gt;5)</label>
+            </div>
+          </div>
+        </div>
+
+        <p id="queries-count-summary" class="queries-count-summary"></p>
+
+        <div class="table-scroll-wrapper" tabindex="0" role="region" aria-labelledby="heading-queries-detail">
+          <table class="bench-table queries-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-q-num">#</th>
+                <th scope="col" class="col-q-main">Consulta y candidatos Top-5</th>
+                <th scope="col" class="col-q-lang">Idioma</th>
+                <th scope="col" class="col-q-type">Tipo</th>
+                <th scope="col" class="col-q-rank">Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="queries-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Castor · Panel de Benchmark y Evaluación Híbrida (B5)</span>
+      <span>Sin dependencias externas · SVG nativo</span>
+    </div>
+  </footer>
+
+  <script type="module" src="./benchmark.js"></script>
+</body>
+</html>
+
