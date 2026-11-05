@@ -314,7 +314,7 @@ export function detectarHerramienta(texto) {
     }
   }
 
-  // 2. Extraer palabras individuales y buscar en el mapa
+  // 2. Extraer palabras individuales y buscar en el mapa con el mismo límite de palabra que normalización
   const words = lower
     .replace(/[^\p{L}\p{N}+#_.-]+/gu, ' ')
     .split(/\s+/)
@@ -322,8 +322,9 @@ export function detectarHerramienta(texto) {
     .filter(Boolean);
 
   for (const word of words) {
-    if (CANONICAL_FAMILIES[word]) {
-      return CANONICAL_FAMILIES[word];
+    const matched = coincidirFamiliaCanonica(word);
+    if (matched) {
+      return matched;
     }
   }
 
@@ -406,9 +407,41 @@ export function esConsultaVaga(texto) {
 }
 
 /**
+ * Busca si un texto o token coincide con alguna familia canónica por prefijo,
+ * exigiendo límite de palabra ('-', '_', '.', '/', ':', espacio o fin de texto)
+ * y quedándose con la clave más larga coincidente.
+ *
+ * @param {string} token
+ * @returns {string | null}
+ */
+export function coincidirFamiliaCanonica(token) {
+  if (typeof token !== 'string' || !token) {
+    return null;
+  }
+  const lower = token.toLowerCase();
+  let bestMatch = null;
+  let maxKeyLen = 0;
+
+  for (const [key, canonical] of Object.entries(CANONICAL_FAMILIES)) {
+    if (lower.startsWith(key)) {
+      const isBoundary =
+        lower.length === key.length ||
+        /[-_./:\s]/.test(lower.charAt(key.length));
+
+      if (isBoundary && key.length > maxKeyLen) {
+        maxKeyLen = key.length;
+        bestMatch = canonical;
+      }
+    }
+  }
+
+  return bestMatch;
+}
+
+/**
  * Normaliza el campo `tool` de un caso a su familia canónica.
  * Compara con las herramientas conocidas respetando límites de palabra
- * (`-`, `_`, `.`, `/`, espacio o fin de texto) y selecciona la clave más larga.
+ * (`-`, `_`, `.`, `/`, `:`, espacio o fin de texto) y selecciona la clave más larga.
  *
  * @param {unknown} rawTool
  * @returns {string} Familia normalizada (por ej. 'Docker', 'Google Cloud', 'PostgreSQL', 'Ruby')
@@ -422,28 +455,9 @@ export function normalizarFamiliaHerramienta(rawTool) {
     return 'General';
   }
 
-  const lowerTrimmed = trimmed.toLowerCase();
-
-  // Buscar la clave más larga que coincida con lowerTrimmed terminando en un límite
-  // (límite: '-', '_', '.', '/', espacio o fin del texto)
-  let bestMatch = null;
-  let maxKeyLen = 0;
-
-  for (const [key, canonical] of Object.entries(CANONICAL_FAMILIES)) {
-    if (lowerTrimmed.startsWith(key)) {
-      const isBoundary =
-        lowerTrimmed.length === key.length ||
-        /[-_./\s]/.test(lowerTrimmed.charAt(key.length));
-
-      if (isBoundary && key.length > maxKeyLen) {
-        maxKeyLen = key.length;
-        bestMatch = canonical;
-      }
-    }
-  }
-
-  if (bestMatch) {
-    return bestMatch;
+  const match = coincidirFamiliaCanonica(trimmed);
+  if (match) {
+    return match;
   }
 
   // Capitalización por defecto si no está en la tabla

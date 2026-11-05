@@ -537,6 +537,7 @@ export {
   detectarCodigoOMensajeError,
   esConsultaVaga,
   normalizarFamiliaHerramienta,
+  coincidirFamiliaCanonica,
   extraerFamiliasHerramientas,
   debeMostrarSelectorHerramientas,
   motivoDelAviso,
