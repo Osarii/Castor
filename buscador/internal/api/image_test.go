@@ -171,7 +171,7 @@ func TestImageUnavailableTimeoutAndSemaphore(t *testing.T) {
 	defer slow.Close()
 	h = visionHandler(t, slow, 20*time.Millisecond, nil)
 	response := upload(h, data, "image", false)
-	if response.Code != 504 {
+	if response.Code != 504 || !strings.Contains(response.Body.String(), "modelo de visión pudo estar cargándose") || !strings.Contains(response.Body.String(), "Intente de nuevo en unos segundos") {
 		t.Fatal(response.Code, response.Body.String())
 	}
 	loadContract(t).validate(t, "Error", response.Body.Bytes())
@@ -315,4 +315,22 @@ func TestCurlImageFixtureExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("curl -sS '%s/health'\n%s", healthy.URL, out)
+}
+
+func TestImageColdStartScaled(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		select {
+		case <-time.After(400 * time.Millisecond):
+			fmt.Fprint(w, `{"message":{"content":"error después de la carga"}}`)
+		case <-r.Context().Done():
+		}
+	}))
+	defer fake.Close()
+	// La carga de 40 s y el timeout de 75 s se escalan por 100.
+	response := upload(visionHandler(t, fake, vision.DefaultTimeout/100, nil), pngImage(t, 2, 2), "capture.png", false)
+	if response.Code != 200 {
+		t.Fatal("cold start returned", response.Code, response.Body.String())
+	}
+	loadContract(t).validate(t, "TextoImagen", response.Body.Bytes())
 }

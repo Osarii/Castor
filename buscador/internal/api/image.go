@@ -11,7 +11,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"orchestor/buscador/internal/vision"
 	"time"
 )
 
@@ -108,12 +107,11 @@ func (h *handler) imagenTexto(w http.ResponseWriter, r *http.Request, info *requ
 		jsonError(w, 400, "La imagen está corrupta")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), vision.DefaultTimeout)
-	defer cancel()
+	ctx := r.Context()
 	result, err := h.vision.Extraer(ctx, data)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-			jsonError(w, 504, "La lectura de la captura superó el tiempo de espera")
+			jsonError(w, 504, "La lectura superó el tiempo de espera; el modelo de visión pudo estar cargándose. Intente de nuevo en unos segundos")
 		} else {
 			jsonError(w, 503, "El modelo de visión no está disponible")
 		}

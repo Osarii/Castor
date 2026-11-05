@@ -1,5 +1,5 @@
 VERSION ?= $(shell git describe --tags --always --dirty)
-COMMANDS := exportar enriquecer embeddings buscar servidor
+COMMANDS := exportar enriquecer embeddings buscar servidor votos
 RELEASE_DIR := dist/castor-buscador-$(VERSION)-darwin-amd64
 
 .PHONY: test vet build release clean $(COMMANDS) benchmark
@@ -28,7 +28,7 @@ release:
 	cp README.md "$(RELEASE_DIR)/README.md"
 	cp api/openapi.yaml "$(RELEASE_DIR)/api/openapi.yaml"
 	cp datos/descripciones-es.jsonl "$(RELEASE_DIR)/datos/descripciones-es.jsonl"
-	cd "$(RELEASE_DIR)" && LC_ALL=C shasum -a 256 README.md api/openapi.yaml buscar datos/descripciones-es.jsonl embeddings enriquecer exportar servidor > SHA256SUMS
+	cd "$(RELEASE_DIR)" && LC_ALL=C shasum -a 256 README.md api/openapi.yaml buscar datos/descripciones-es.jsonl embeddings enriquecer exportar servidor votos > SHA256SUMS
 	LC_ALL=C tar -czf "$(RELEASE_DIR).tar.gz" -C dist "castor-buscador-$(VERSION)-darwin-amd64"
 
 clean:

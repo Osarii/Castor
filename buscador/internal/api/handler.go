@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	localdb "orchestor/buscador/internal/db"
+	"orchestor/buscador/internal/feedback"
 	"orchestor/buscador/internal/search"
 	"orchestor/buscador/internal/vision"
 	"os"
@@ -32,21 +34,26 @@ type LectorImagen interface {
 	Extraer(context.Context, []byte) (vision.Resultado, error)
 }
 type Opciones struct {
+	Votos           *feedback.Almacen
+	BaseBusqueda    *sql.DB
 	Vision          LectorImagen
 	MaxConcurrentes int
 	Logger          *slog.Logger
 	Estaticos       fs.FS
 }
 type handler struct {
-	motor       *search.Motor
-	salud       SaludFunc
-	log         *slog.Logger
-	slots       chan struct{}
-	static      fs.FS
-	files       http.Handler
-	sequence    atomic.Uint64
-	vision      LectorImagen
-	visionSlots chan struct{}
+	votos        *feedback.Almacen
+	baseBusqueda *sql.DB
+	limite       limiteVotos
+	motor        *search.Motor
+	salud        SaludFunc
+	log          *slog.Logger
+	slots        chan struct{}
+	static       fs.FS
+	files        http.Handler
+	sequence     atomic.Uint64
+	vision       LectorImagen
+	visionSlots  chan struct{}
 }
 type responseWriter struct {
 	http.ResponseWriter
@@ -82,7 +89,7 @@ func Nuevo(motor *search.Motor, salud SaludFunc, opt Opciones) http.Handler {
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	}
-	h := &handler{motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos, vision: opt.Vision, visionSlots: make(chan struct{}, 2)}
+	h := &handler{votos: opt.Votos, baseBusqueda: opt.BaseBusqueda, motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos, vision: opt.Vision, visionSlots: make(chan struct{}, 2)}
 	if opt.Estaticos != nil {
 		h.files = http.FileServer(http.FS(opt.Estaticos))
 	}
@@ -136,7 +143,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	}()
 	methods := ""
 	switch r.URL.Path {
-	case "/search", "/imagen/texto":
+	case "/search", "/imagen/texto", "/feedback":
 		methods = "POST, OPTIONS"
 	case "/health":
 		methods = "GET, OPTIONS"
@@ -176,6 +183,8 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/feedback":
+		h.feedback(w, r)
 	case "/search":
 		h.search(w, r, &info)
 	case "/imagen/texto":
@@ -185,6 +194,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 		if h.salud != nil {
 			state = h.salud(r.Context())
 		}
+		state.Feedback.Disponible = h.votos.Disponible(r.Context())
 		status := 200
 		if state.Estado == "error" {
 			status = 503
@@ -268,6 +278,7 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, info *requestIn
 		}
 		return
 	}
+	h.sumarVotos(ctx, &result)
 	info.results = len(result.Casos)
 	for _, name := range []string{"exacto", "lexico", "semantico", "reranker"} {
 		if result.Canales[name].Usado {

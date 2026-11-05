@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 )
 
 func TestExtractionPayloadAndNormalization(t *testing.T) {
+	t.Setenv("CASTOR_VISION_NUM_CTX", "2048")
 	for _, tc := range []struct {
 		name, text, want, keep string
 		sin                    bool
@@ -41,6 +43,7 @@ func TestExtractionPayloadAndNormalization(t *testing.T) {
 					Options       struct {
 						Temperature float64
 						Predict     int `json:"num_predict"`
+						Context     int `json:"num_ctx"`
 					}
 					Messages []struct {
 						Role, Content string
@@ -61,7 +64,7 @@ func TestExtractionPayloadAndNormalization(t *testing.T) {
 						t.Error("missing payload field", key)
 					}
 				}
-				if req.Model != DefaultModel || req.Stream || req.Think || req.Options.Temperature != 0 || req.Options.Predict != 1500 || len(req.Messages) != 1 || req.Messages[0].Role != "user" || req.Messages[0].Content != Prompt || !reflect.DeepEqual(req.Messages[0].Images, []string{base64.StdEncoding.EncodeToString(image)}) {
+				if req.Model != DefaultModel || req.Stream || req.Think || req.Options.Temperature != 0 || req.Options.Predict != 1500 || req.Options.Context != 2048 || len(req.Messages) != 1 || req.Messages[0].Role != "user" || req.Messages[0].Content != Prompt || !reflect.DeepEqual(req.Messages[0].Images, []string{base64.StdEncoding.EncodeToString(image)}) {
 					t.Error("payload violates extraction contract")
 				}
 				if tc.keep == "-1" {
@@ -133,4 +136,79 @@ func TestPingErrorsTimeoutAndRedirect(t *testing.T) {
 			t.Fatal("invalid base accepted")
 		}
 	}
+}
+
+func TestColdStartTimeoutScaled(t *testing.T) {
+	t.Setenv("CASTOR_VISION_TIMEOUT", "")
+	t.Setenv("CASTOR_VISION_NUM_CTX", "")
+	timeout, numCtx, err := Entorno()
+	if err != nil || timeout != 75*time.Second || numCtx != 3072 {
+		t.Fatal(timeout, numCtx, err)
+	}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Options struct {
+				NumCtx int `json:"num_ctx"`
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Options.NumCtx != 3072 {
+			t.Error("default num_ctx missing", err)
+		}
+		select {
+		case <-time.After(400 * time.Millisecond):
+			fmt.Fprint(w, `{"message":{"content":"error frío"}}`)
+		case <-r.Context().Done():
+		}
+	}))
+	defer fake.Close()
+	client, err := New(fake.URL, DefaultModel, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.http.Timeout != 75*time.Second {
+		t.Fatal("wrong default timeout")
+	}
+	// Escala 1 segundo de carga a 10 milisegundos para evitar esperar 40 segundos.
+	client.http.Timeout = client.http.Timeout / 100
+	result, err := client.Extraer(context.Background(), []byte("image"))
+	if err != nil || result.Texto != "error frío" {
+		t.Fatal("cold start rejected", err)
+	}
+}
+func TestVisionContextCancellation(t *testing.T) {
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		close(started)
+		<-r.Context().Done()
+		close(cancelled)
+	}))
+	defer fake.Close()
+	client, err := New(fake.URL, DefaultModel, DefaultTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := client.Extraer(ctx, []byte("image")); done <- err }()
+	<-started
+	cancel()
+	if err = <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("client disconnect not propagated")
+	}
+}
+
+func TestMain(m *testing.M) {
+	// La configuración del operador nunca debe dirigir pruebas a sus bases ni modelos.
+	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX"} {
+		os.Unsetenv(name)
+	}
+	os.Exit(m.Run())
 }

@@ -98,11 +98,11 @@ En ese caso `/health` no incluye `vision` y la interfaz oculta esa función.
 
 El flag gana a la variable de entorno. Una variable `CASTOR_VISION_MODELO` definida
 como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vacío está apagado.
-`--version` funciona en los cinco comandos y termina antes de abrir bases o servicios.
+`--version` funciona en los seis comandos y termina antes de abrir bases o servicios.
 
 | Comando | Flag | Variable de entorno | Predeterminado / función |
 |---|---|---|---|
-| Los cinco | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
+| exportar, enriquecer, embeddings, buscar, servidor | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
 | exportar | `-salida` | — | `castor-busqueda.db` |
 | exportar | `-forzar` | — | false; reemplaza el destino existente |
 | exportar | `-mcp-config` | — | `~/.gemini/config/mcp_config.json` |
@@ -127,9 +127,12 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 | servidor | `-escuchar` | `CASTOR_ESCUCHAR` | `127.0.0.1:8080`; sólo localhost, 127.0.0.1 o ::1 |
 | servidor | `-modelo` | — | `bge-m3` |
 | servidor | `-reranker` | `CASTOR_RERANKER` | Vacío; URL del endpoint `/v1/rerank` |
+| servidor, votos | — | `CASTOR_VOTOS_DB` | Sin valor deshabilita votos; ruta a una SQLite aparte, por ejemplo `votos.db` |
 | servidor | `-sin-semantica` | — | false |
-| servidor | `-max-concurrentes` | — | 16 búsquedas; capturas usan su propio límite fijo de 2 |
+| servidor | `-max-concurrentes` | — | 16 búsquedas o votos; capturas usan su propio límite fijo de 2 |
 | servidor | `-vision-modelo` | `CASTOR_VISION_MODELO` | `qwen2.5vl:7b`; vacío apaga capturas |
+| servidor | — | `CASTOR_VISION_TIMEOUT` | `75s`; duración positiva para la solicitud de visión a Ollama, incluida la carga |
+| servidor | — | `CASTOR_VISION_NUM_CTX` | `3072`; entero positivo, se envía como `options.num_ctx` |
 | embeddings, buscar, servidor, benchmark | `-ollama-keep-alive` | `CASTOR_OLLAMA_KEEP_ALIVE` | `30m`; duración de Go o `-1` |
 | benchmark, desde fuentes | `-db` | — | `castor-busqueda.db`, sólo lectura |
 | benchmark | `-consultas` | — | `benchmark/consultas-v1.yaml`; puede usarse v2 |
@@ -154,8 +157,9 @@ Contrato completo: [api/openapi.yaml](api/openapi.yaml).
 |---|---|
 | `GET /` | Interfaz web embebida al compilar |
 | `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s |
-| `POST /imagen/texto` | Un solo campo multipart `imagen`; PNG/JPEG/WebP por bytes, hasta 5 MiB y 4096×4096; timeout de 30 s |
-| `GET /health` | Estado de la base, versión del binario, Ollama, reranker y visión opcionales |
+| `POST /imagen/texto` | Un solo campo multipart `imagen`; PNG/JPEG/WebP por bytes, hasta 5 MiB y 4096×4096; timeout de 75 s por defecto |
+| `POST /feedback` | JSON `{solucion_id, fingerprint, funciono}`; voto anónimo con cookie, hasta 16 KiB |
+| `GET /health` | Estado de la base, versión, Ollama, reranker y visión opcionales; siempre `feedback.disponible` |
 
 ```sh
 curl -sS -H 'Content-Type: application/json' -d '{"texto":"La base de datos no conecta","k":5}' http://127.0.0.1:8080/search
@@ -167,13 +171,63 @@ La captura devuelve `{texto, sin_error, modelo, duracion_ms}`. Si no hay error v
 `texto` es vacío y `sin_error` es true. El texto se limpia de vallas de código y se
 recorta a 2000 caracteres. Errores: 400 (formulario/imagen/dimensiones), 413 (tamaño),
 415 (tipo), 503 (modelo apagado/caído o capacidad llena) y 504 (timeout).
-Un semáforo lleno devuelve `Retry-After: 5` para capturas y `1` para búsquedas.
+Un semáforo lleno devuelve `Retry-After: 5` para capturas y `1` para búsquedas y votos.
 
 Los sondeos de servicios se cachean 30 s. La caída de visión no degrada el estado
 general; la del reranker configurado sí lo degrada. La base inaccesible devuelve 503.
 El apagado con SIGINT o SIGTERM deja terminar solicitudes durante un máximo de 10 s.
-La escritura HTTP permite 45 s para cubrir la carga y lectura de una captura;
+La solicitud de visión tiene un timeout propio de 75 s (`CASTOR_VISION_TIMEOUT`).
+El contexto HTTP cancela Ollama cuando el cliente se desconecta. El 504 explica
+que el modelo pudo estar cargándose y sugiere reintentar en unos segundos.
+`CASTOR_VISION_NUM_CTX=3072` cubre aproximadamente 1100 tokens de entrada y
+1500 de salida, con menor KV cache. No se precalienta visión al arrancar, para
+conservar `bge-m3` en VRAM. Ambas variables se validan al iniciar el servidor.
+La escritura HTTP permite el mayor de 45 s o el timeout de visión más 15 s
+(90 s por defecto) para cubrir la carga y lectura de una captura;
 ReadHeaderTimeout es 5 s, ReadTimeout 10 s e IdleTimeout 60 s.
+
+## Votos «¿Te sirvió?»
+
+El feedback está deshabilitado sin `CASTOR_VOTOS_DB`. Para activarlo:
+
+```sh
+CASTOR_VOTOS_DB="$PWD/votos.db" bin/servidor -db castor-busqueda.db
+```
+
+`votos.db` es una SQLite independiente con WAL y versión en `PRAGMA user_version`.
+No debe apuntar a la base de búsqueda: ésta se mantiene en sólo lectura y puede
+reemplazarse durante la actualización nocturna sin perder los votos.
+Si los votos no se pueden escribir, `/feedback` responde 503 y `/health` informa
+`feedback.disponible: false`. Su fallo de lectura no impide buscar: se conservan
+los contadores exportados y se registra sólo un aviso genérico.
+
+```sh
+curl -sS -b cookies.txt -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"solucion_id":"s123","fingerprint":"<fingerprint del caso>","funciono":true}' \
+  http://127.0.0.1:8080/feedback
+CASTOR_VOTOS_DB="$PWD/votos.db" bin/votos exportar --salida votos.jsonl
+```
+
+Usa el `id` de la solución devuelto por `/search`, no su `rid`. Un voto positivo
+suma a `confirmations` y uno negativo a `failures`; la respuesta devuelve los
+totales exportados más locales. `/search` suma con una consulta agrupada y ordena
+las soluciones por `confirmations - failures`, con desempate por `rid`.
+El ranking de los casos permanece igual.
+
+La cookie `castor_votante` contiene 128 bits aleatorios, dura un año y usa
+`HttpOnly`, `SameSite=Strict` y `Path=/` (también `Secure` sobre TLS). En la base
+sólo se guarda SHA-256 de la sal local más la cookie; la sal se genera una vez y
+se conserva en `votos.db`. No se guarda ni se registra la cookie en claro, la IP,
+el user agent o la consulta. La IP sólo se usa en el limitador en memoria;
+reiniciar el servidor reinicia esos límites. No se acepta `X-Forwarded-For`.
+Borrar la cookie crea otro votante anónimo; no es una identidad autenticada.
+
+Errores: 400 (JSON/campos/tipos), 403 (Origin ajeno), 404 (solución o fingerprint),
+409 (ya votó esa cookie por esa solución), 413 (cuerpo), 415 (requiere JSON),
+429 (más de 10 votos/minuto por votante o por IP, con `Retry-After`) y
+503 (apagado, base inaccesible o semáforo lleno). El exportador abre sólo para
+lectura, no sobrescribe una salida existente y emite únicamente `solucion_id`,
+`fingerprint`, `funciono` y `creado_utc`, sin el identificador del votante.
 
 ## Calidad medida
 
@@ -206,8 +260,8 @@ make build
 make release
 ```
 
-`make build` coloca exportar, enriquecer, embeddings, buscar y servidor en `bin/`.
-`make release` compila los mismos cinco para **darwin-amd64**, con CGO,
+`make build` coloca exportar, enriquecer, embeddings, buscar, servidor y votos en `bin/`.
+`make release` compila los mismos seis para **darwin-amd64**, con CGO,
 `-trimpath` y `-ldflags "-s -w -X main.version=$(VERSION)"`.
 El destino es `dist/castor-buscador-<VERSION>-darwin-amd64/`, más su `.tar.gz`.
 Incluye binarios, este README, `api/openapi.yaml`, `datos/descripciones-es.jsonl`
@@ -221,7 +275,7 @@ shasum -a 256 -c SHA256SUMS
 La versión de `/health` coincide con la del binario. Las fuentes con `go run` reportan `dev`.
 La release se construye en macOS con compilador C para amd64. `make clean` elimina
 sólo `bin/` y `dist/`; no borra bases. `make benchmark` compila el comando adicional a
-`bin/benchmark`, que no forma parte de la distribución de los cinco comandos.
+`bin/benchmark`, que no forma parte de la distribución de los seis comandos.
 
 ## Problemas comunes
 
