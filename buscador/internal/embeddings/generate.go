@@ -11,6 +11,7 @@ import (
 
 	vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	localdb "orchestor/buscador/internal/db"
+	"orchestor/buscador/internal/modelos"
 	"orchestor/buscador/internal/ollama"
 )
 
@@ -105,7 +106,7 @@ func Run(ctx context.Context, client *ollama.Client, opt Options, logger *slog.L
 }
 
 func documents(d *sql.DB, model string) ([]document, int, error) {
-	rows, err := d.Query("SELECT c.id,c.embedding_text,m.modelo,m.texto_sha256 FROM casos c LEFT JOIN embeddings_meta m ON m.caso_id=c.id ORDER BY c.id")
+	rows, err := d.Query("SELECT c.id,c.embedding_text,m.modelo,m.texto_sha256 FROM casos c LEFT JOIN embeddings_meta m ON m.caso_id=c.id AND m.modelo=? ORDER BY c.id", model)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -131,6 +132,13 @@ func documents(d *sql.DB, model string) ([]document, int, error) {
 }
 
 func saveBatch(d *sql.DB, model string, docs []document, vectors [][]float32) error {
+	perfil, ok := modelos.Obtener(model)
+	if !ok {
+		return fmt.Errorf("perfil de embeddings desconocido")
+	}
+	if len(docs) != len(vectors) {
+		return fmt.Errorf("cantidad de vectores inválida")
+	}
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -141,16 +149,16 @@ func saveBatch(d *sql.DB, model string, docs []document, vectors [][]float32) er
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec("DELETE FROM casos_vec WHERE rowid=?", doc.id); err != nil {
+		if _, err = tx.Exec("DELETE FROM "+perfil.Tabla+" WHERE rowid=?", doc.id); err != nil {
 			return err
 		}
-		if _, err = tx.Exec("INSERT INTO casos_vec(rowid,embedding) VALUES(?,?)", doc.id, blob); err != nil {
+		if _, err = tx.Exec("INSERT INTO "+perfil.Tabla+"(rowid,embedding) VALUES(?,?)", doc.id, blob); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`INSERT INTO embeddings_meta(caso_id,modelo,texto_sha256,dimension,fecha_utc)
-			VALUES(?,?,?,?,?) ON CONFLICT(caso_id) DO UPDATE SET modelo=excluded.modelo,
+			VALUES(?,?,?,?,?) ON CONFLICT(caso_id,modelo) DO UPDATE SET
 			texto_sha256=excluded.texto_sha256,dimension=excluded.dimension,fecha_utc=excluded.fecha_utc`,
-			doc.id, model, doc.hash, ollama.Dimension, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			doc.id, model, doc.hash, perfil.Dimension, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return err
 		}
 	}
@@ -158,21 +166,27 @@ func saveBatch(d *sql.DB, model string, docs []document, vectors [][]float32) er
 }
 
 func verify(d *sql.DB) error {
-	var vectors, metadata, orphans, unmatched int
-	if err := d.QueryRow("SELECT count(*) FROM casos_vec").Scan(&vectors); err != nil {
+	var orphans int
+	if err := d.QueryRow("SELECT count(*) FROM embeddings_meta m LEFT JOIN casos c ON c.id=m.caso_id WHERE c.id IS NULL OR m.modelo NOT IN ('nomic-embed-text','bge-m3')").Scan(&orphans); err != nil {
 		return err
 	}
-	if err := d.QueryRow("SELECT count(*) FROM embeddings_meta").Scan(&metadata); err != nil {
-		return err
+	if orphans != 0 {
+		return fmt.Errorf("integridad de embeddings inválida: huérfanos=%d o modelos desconocidos", orphans)
 	}
-	if err := d.QueryRow("SELECT count(*) FROM embeddings_meta m LEFT JOIN casos c ON c.id=m.caso_id WHERE c.id IS NULL").Scan(&orphans); err != nil {
-		return err
-	}
-	if err := d.QueryRow("SELECT count(*) FROM casos_vec v LEFT JOIN embeddings_meta m ON m.caso_id=v.rowid WHERE m.caso_id IS NULL").Scan(&unmatched); err != nil {
-		return err
-	}
-	if vectors != metadata || orphans != 0 || unmatched != 0 {
-		return fmt.Errorf("integridad de embeddings inválida: vectores=%d metadatos=%d huérfanos=%d sin_metadatos=%d", vectors, metadata, orphans, unmatched)
+	for _, p := range modelos.Todos() {
+		var vectors, metadata, unmatched int
+		if err := d.QueryRow("SELECT count(*) FROM " + p.Tabla).Scan(&vectors); err != nil {
+			return err
+		}
+		if err := d.QueryRow("SELECT count(*) FROM embeddings_meta WHERE modelo=?", p.Nombre).Scan(&metadata); err != nil {
+			return err
+		}
+		if err := d.QueryRow("SELECT count(*) FROM "+p.Tabla+" v LEFT JOIN embeddings_meta m ON m.caso_id=v.rowid AND m.modelo=? WHERE m.caso_id IS NULL OR m.dimension<>?", p.Nombre, p.Dimension).Scan(&unmatched); err != nil {
+			return err
+		}
+		if vectors != metadata || unmatched != 0 {
+			return fmt.Errorf("integridad de embeddings inválida para %s: vectores=%d metadatos=%d sin_metadatos=%d", p.Nombre, vectors, metadata, unmatched)
+		}
 	}
 	return nil
 }

@@ -1,0 +1,1094 @@
+{
+  "La base de datos no conecta": [
+    {
+      "id": 1,
+      "score": 0.04891591750396616,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 5,
+      "score": 0.01639344262295082,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 1
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.015873015873015872,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 3,
+      "score": 0.015625,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 4,
+      "score": 0.015384615384615385,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 5
+      }
+    },
+    {
+      "id": 6,
+      "score": 0.015151515151515152,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 6
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.014925373134328358,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.014705882352941176,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.014492753623188406,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.014285714285714285,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.014084507042253521,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.013888888888888888,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.0136986301369863,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.013513513513513514,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.013333333333333334,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.013157894736842105,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.012987012987012988,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.01282051282051282,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.012658227848101266,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.0125,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 20
+      }
+    }
+  ],
+  "TS2307": [
+    {
+      "id": 1,
+      "score": 0.18006345848757271,
+      "rangos": {
+        "exacto": 1,
+        "lexico": 0,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.04865990111891751,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 5,
+      "score": 0.01639344262295082,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 1
+      }
+    },
+    {
+      "id": 3,
+      "score": 0.015625,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 4,
+      "score": 0.015384615384615385,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 5
+      }
+    },
+    {
+      "id": 6,
+      "score": 0.015151515151515152,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 6
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.014925373134328358,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.014705882352941176,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.014492753623188406,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.014285714285714285,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.014084507042253521,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.013888888888888888,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.0136986301369863,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.013513513513513514,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.013333333333333334,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.013157894736842105,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.012987012987012988,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.01282051282051282,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.012658227848101266,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.0125,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 20
+      }
+    }
+  ],
+  "TS2307 conexión módulo": [
+    {
+      "id": 1,
+      "score": 0.20305196423469912,
+      "rangos": {
+        "exacto": 1,
+        "lexico": 27,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.04865990111891751,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 3,
+      "score": 0.04788306451612903,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 2,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.046671404880360104,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 3,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.04595588235294118,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 4,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.04526198439241918,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 5,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.04458874458874459,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 6,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.043935253310910236,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 7,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.04330065359477124,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 8,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.042684137383363116,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 9,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.04208494208494208,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 10,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.041502347417840375,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 11,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.04093567251461988,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 12,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.04038427326098559,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 13,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.039847539847539845,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 14,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.039324894514767936,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 15,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.038815789473684206,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 16,
+        "semantico": 20
+      }
+    },
+    {
+      "id": 21,
+      "score": 0.038319704986371654,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 17,
+        "semantico": 21
+      }
+    },
+    {
+      "id": 22,
+      "score": 0.037836147592245156,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 18,
+        "semantico": 22
+      }
+    },
+    {
+      "id": 23,
+      "score": 0.03736464846728687,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 19,
+        "semantico": 23
+      }
+    }
+  ],
+  "conexion": [
+    {
+      "id": 3,
+      "score": 0.04841188524590164,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 5,
+      "score": 0.01639344262295082,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 1
+      }
+    },
+    {
+      "id": 1,
+      "score": 0.016129032258064516,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.015873015873015872,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 4,
+      "score": 0.015384615384615385,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 5
+      }
+    },
+    {
+      "id": 6,
+      "score": 0.015151515151515152,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 6
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.014925373134328358,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.014705882352941176,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.014492753623188406,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.014285714285714285,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.014084507042253521,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.013888888888888888,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.0136986301369863,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.013513513513513514,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.013333333333333334,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.013157894736842105,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.012987012987012988,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.01282051282051282,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.012658227848101266,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.0125,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 20
+      }
+    }
+  ],
+  "general": [
+    {
+      "id": 1,
+      "score": 0.04891591750396616,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.047619047619047616,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 3,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 6,
+      "score": 0.04740957966764418,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 2,
+        "semantico": 6
+      }
+    },
+    {
+      "id": 3,
+      "score": 0.04639423076923077,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 5,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 5,
+      "score": 0.046244188891607536,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 7,
+        "semantico": 1
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.04617537313432836,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 4,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.045008912655971484,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 6,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.04390451832907076,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 8,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.0432712215320911,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 9,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.04265593561368209,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 10,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.04205790297339593,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 11,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.04147640791476408,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 12,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.040910773787486115,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 13,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.040360360360360364,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 14,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.039824561403508776,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 15,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.0393028024606972,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 16,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.0387945387945388,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 17,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.038299253489126904,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 18,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.03781645569620253,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 19,
+        "semantico": 20
+      }
+    },
+    {
+      "id": 21,
+      "score": 0.03734567901234568,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 20,
+        "semantico": 21
+      }
+    }
+  ],
+  "quasar": [
+    {
+      "id": 4,
+      "score": 0.048171500630517027,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 1,
+        "semantico": 5
+      }
+    },
+    {
+      "id": 5,
+      "score": 0.01639344262295082,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 1
+      }
+    },
+    {
+      "id": 1,
+      "score": 0.016129032258064516,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 2
+      }
+    },
+    {
+      "id": 2,
+      "score": 0.015873015873015872,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 3
+      }
+    },
+    {
+      "id": 3,
+      "score": 0.015625,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 4
+      }
+    },
+    {
+      "id": 6,
+      "score": 0.015151515151515152,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 6
+      }
+    },
+    {
+      "id": 7,
+      "score": 0.014925373134328358,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 7
+      }
+    },
+    {
+      "id": 8,
+      "score": 0.014705882352941176,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 8
+      }
+    },
+    {
+      "id": 9,
+      "score": 0.014492753623188406,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 9
+      }
+    },
+    {
+      "id": 10,
+      "score": 0.014285714285714285,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 10
+      }
+    },
+    {
+      "id": 11,
+      "score": 0.014084507042253521,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 11
+      }
+    },
+    {
+      "id": 12,
+      "score": 0.013888888888888888,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 12
+      }
+    },
+    {
+      "id": 13,
+      "score": 0.0136986301369863,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 13
+      }
+    },
+    {
+      "id": 14,
+      "score": 0.013513513513513514,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 14
+      }
+    },
+    {
+      "id": 15,
+      "score": 0.013333333333333334,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 15
+      }
+    },
+    {
+      "id": 16,
+      "score": 0.013157894736842105,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 16
+      }
+    },
+    {
+      "id": 17,
+      "score": 0.012987012987012988,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 17
+      }
+    },
+    {
+      "id": 18,
+      "score": 0.01282051282051282,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 18
+      }
+    },
+    {
+      "id": 19,
+      "score": 0.012658227848101266,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 19
+      }
+    },
+    {
+      "id": 20,
+      "score": 0.0125,
+      "rangos": {
+        "exacto": 0,
+        "lexico": 0,
+        "semantico": 20
+      }
+    }
+  ]
+}

@@ -70,7 +70,18 @@ type EstadoCanal struct {
 type Embedder interface {
 	EmbedQuery(context.Context, string) ([]float32, error)
 }
+type Reranker interface {
+	Rerank(context.Context, string, []string) ([]float64, error)
+}
 type Opciones struct {
+	StopWords        bool
+	LexicoAndPrimero bool
+	// nil conserva la búsqueda en soluciones; false permite medir sin ella.
+	LexicoSoluciones   *bool
+	Reranker           Reranker
+	RerankTopN         int
+	RerankMaxRunas     int
+	RerankTimeout      time.Duration
 	Pesos              map[string]float64
 	RRFK               float64
 	Timeout            time.Duration
@@ -108,6 +119,19 @@ func Nuevo(db *sql.DB, emb Embedder, opt Opciones) *Motor {
 		if model, ok := emb.(interface{ Model() string }); ok {
 			opt.Modelo = model.Model()
 		}
+	}
+	if opt.RerankMaxRunas <= 0 {
+		opt.RerankMaxRunas = 700
+	}
+	if opt.RerankTopN <= 0 {
+		opt.RerankTopN = 30
+	}
+	if opt.RerankTimeout <= 0 {
+		opt.RerankTimeout = 3 * time.Second
+	}
+	if opt.LexicoSoluciones != nil {
+		value := *opt.LexicoSoluciones
+		opt.LexicoSoluciones = &value
 	}
 	m := &Motor{db: db, emb: emb, opt: opt, pesos: [3]float64{10, 2, 1}}
 	for i, name := range nombres {
@@ -198,7 +222,11 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	if failures == 3 {
 		return result, ErrBaseDatos
 	}
-	result.Casos = m.fusionar(outputs, c.K)
+	pool := c.K
+	if m.opt.Reranker != nil && pool < m.opt.RerankTopN {
+		pool = m.opt.RerankTopN
+	}
+	result.Casos = m.fusionar(outputs, pool)
 	if len(result.Casos) > 0 {
 		if loadErr := m.relaciones(ctx, result.Casos); loadErr != nil {
 			motivo := "datos relacionados incompletos: error de base de datos"
@@ -215,6 +243,12 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 				}
 			}
 		}
+	}
+	if m.opt.Reranker != nil {
+		m.rerank(ctx, c.Texto, &result)
+	}
+	if len(result.Casos) > c.K {
+		result.Casos = result.Casos[:c.K]
 	}
 	return result, nil
 }

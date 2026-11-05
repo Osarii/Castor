@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -364,6 +365,7 @@ func TestBuscarCLI(t *testing.T) {
 			args = append(args, "-ollama", server.URL)
 		}
 		command := exec.CommandContext(ctx, binary, args...)
+		command.Env = append(os.Environ(), "CASTOR_RERANKER=")
 		var stdout, stderr bytes.Buffer
 		command.Stdout, command.Stderr = &stdout, &stderr
 		if err := command.Run(); err != nil {
