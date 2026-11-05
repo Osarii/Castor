@@ -827,3 +827,33 @@ consultas:
     alternativos: []
     revisar: true
     nota: "copia casi literal el mensaje"
+  # Casos difíciles agregados el 2026-11-04: solo el síntoma, en español, sin códigos ni términos clave.
+  - n: 91
+    consulta: "mi servicio en kubernetes a veces responde lentisimo aunque el cpu del nodo esta casi sin usar"
+    idioma: es
+    tipo: dificil
+    esperado: bc9c817331caa9987421ef06da7f2b81c6c452f10704cbc054ee45724e125202
+    error_code: "K8S_CPU_CFS_QUOTA_THROTTLING_LATENCY_SPIKE"
+    origen: "claude: caso difícil"
+    alternativos: []
+    revisar: false
+  - n: 92
+    consulta: "mi programa en go se congela para siempre cuando un lector vuelve a pedir el candado mientras otro quiere escribir"
+    idioma: es
+    tipo: dificil
+    esperado: 9a4217d8b453f5e5afbad8e57d47de36f76c728ab18fd60ac6b32398a6a14504
+    error_code: "GO_RWMUTEX_WRITER_STARVATION_DEADLOCK"
+    origen: "claude: caso difícil"
+    alternativos: []
+    revisar: false
+  - n: 93
+    consulta: "a veces dos procesos creen que tienen el mismo candado distribuido y se pisan los datos"
+    idioma: es
+    tipo: dificil
+    esperado: 8068c98838c2686b4250355eaba2e275e41625a4f26e06404ed5962ddc3674a8
+    error_code: "DISTRIBUTED_LOCK_EXPIRED_PREMATURELY"
+    origen: "claude: caso difícil"
+    alternativos:
+      - cf1c01b5e9c2cc253bbdef60266a0515c478b289f607ec18ac348af7f2f93aec  # REDIS_REDLOCK_CLOCK_DRIFT_VIOLATION
+      - d4fd28e20e88ffb63c6e544dd05ff0e49ecfa2709e5b758ae172b3309fcccdbe  # REDIS_REDLOCK_SPLIT_BRAIN_CLOCK_DRIFT
+    revisar: false
