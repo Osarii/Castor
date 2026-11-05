@@ -1795,6 +1795,15 @@ test('B8-UI: tabla de normalización con casos reales (Google Cloud, Supabase, R
     { input: 'apache-kafka', expected: 'Kafka' }, // Elegido Kafka: representa el broker de mensajería específico
     { input: 'docker-cli', expected: 'Docker' },
     { input: 'rustc / lifetimes', expected: 'Rust' },
+    { input: 'tsc', expected: 'TypeScript' },
+    { input: 'apache2', expected: 'Apache' },
+    { input: 'apache2-utils', expected: 'Apache' },
+    { input: 'httpd', expected: 'Apache' },
+    { input: 'rubygems', expected: 'Ruby' },
+    { input: 'java script', expected: 'JavaScript' },
+    { input: 'java-script', expected: 'JavaScript' },
+    { input: 'type script', expected: 'TypeScript' },
+    { input: 'type-script', expected: 'TypeScript' },
   ];
 
   for (const { input, expected } of table) {
@@ -2209,6 +2218,254 @@ test('B8-UI sección 3: consulta específica con resultados dispersos muestra av
   const motivos = card.findByClass('vague-notice-motivo-item').map((el) => el.textContent);
   assert.deepEqual(motivos, ['Los resultados mezclan varias herramientas']);
 });
+
+test('B8-mini: sinónimos nuevos en detectarHerramienta y normalizarFamiliaHerramienta', () => {
+  // 1. Detección en consultas compuestas (detectarHerramienta)
+  assert.equal(detectarHerramienta('error de java script en el navegador'), 'JavaScript');
+  assert.equal(detectarHerramienta('error de java-script en el cliente'), 'JavaScript');
+  assert.equal(detectarHerramienta('error de java en el backend'), 'Java');
+  assert.equal(detectarHerramienta('falla en type script con tipos estrictos'), 'TypeScript');
+  assert.equal(detectarHerramienta('falla en type-script con tipos estrictos'), 'TypeScript');
+  assert.equal(detectarHerramienta('compilar usando tsc en terminal'), 'TypeScript');
+  assert.equal(detectarHerramienta('servidor apache2 no arranca'), 'Apache');
+  assert.equal(detectarHerramienta('demonio httpd caido'), 'Apache');
+  assert.equal(detectarHerramienta('paquete rubygems dañado'), 'Ruby');
+
+  // Límite de palabra en detección
+  assert.equal(detectarHerramienta('comando tscx inexistente'), null);
+
+  // 2. Normalización de familias (normalizarFamiliaHerramienta)
+  assert.equal(normalizarFamiliaHerramienta('tsc'), 'TypeScript');
+  assert.equal(normalizarFamiliaHerramienta('tscx'), 'Tscx');
+  assert.equal(normalizarFamiliaHerramienta('apache2'), 'Apache');
+  assert.equal(normalizarFamiliaHerramienta('apache2-utils'), 'Apache');
+  assert.equal(normalizarFamiliaHerramienta('apache2x'), 'Apache2x');
+  assert.equal(normalizarFamiliaHerramienta('httpd'), 'Apache');
+  assert.equal(normalizarFamiliaHerramienta('rubygems'), 'Ruby');
+  assert.equal(normalizarFamiliaHerramienta('rubygemsextra'), 'Rubygemsextra');
+  assert.equal(normalizarFamiliaHerramienta('java script'), 'JavaScript');
+  assert.equal(normalizarFamiliaHerramienta('java-script'), 'JavaScript');
+  assert.equal(normalizarFamiliaHerramienta('java'), 'Java');
+  assert.equal(normalizarFamiliaHerramienta('type script'), 'TypeScript');
+  assert.equal(normalizarFamiliaHerramienta('type-script'), 'TypeScript');
+});
+
+test('B8-mini mutación 1: motivoDelAviso ignora la familia General al calcular dispersión', () => {
+  // Con 2 familias reales (Docker, Nginx) y casos General/vacíos/nulos:
+  // no debe considerarse dispersa (solo 2 familias válidas, umbral es 3)
+  const casosConGeneral = [
+    { tool: 'Docker' },
+    { tool: 'Nginx' },
+    { tool: 'General' },
+    { tool: '' },
+    { tool: null },
+  ];
+
+  // Si vaga: false y sólo hay 2 familias reales + General, el aviso debe ser null
+  const res = motivoDelAviso({ vaga: false, casosPrimeros5: casosConGeneral, filtroActivo: false });
+  assert.equal(res, null, 'No debe mostrar aviso disperso cuando hay 2 familias y el resto es General');
+
+  // Si vaga: true y 2 familias reales + General, el aviso debe ser "vaga", no "ambas"
+  const resVaga = motivoDelAviso({ vaga: true, casosPrimeros5: casosConGeneral, filtroActivo: false });
+  assert.equal(resVaga, 'vaga', 'Debe ser solo "vaga" y no "ambas"');
+});
+
+test('B8-mini mutación 2: normalizarFamiliaHerramienta exige límite de palabra (isBoundary) para no absorber prefijos no relacionados', () => {
+  // Sin isBoundary:
+  // - "nextauth.js" empezaría con "next" y se clasificaría erróneamente como "Next.js"
+  // - "tscx" empezaría con "tsc" o "ts" y se clasificaría como "TypeScript"
+  // - "rubygemsextra" se clasificaría como "Ruby"
+  // - "apache2x" se clasificaría como "Apache"
+  assert.equal(normalizarFamiliaHerramienta('nextauth.js'), 'Nextauth.js');
+  assert.equal(normalizarFamiliaHerramienta('tscx'), 'Tscx');
+  assert.equal(normalizarFamiliaHerramienta('apache2x'), 'Apache2x');
+  assert.equal(normalizarFamiliaHerramienta('rubygemsextra'), 'Rubygemsextra');
+
+  // Y con límite exacto o válido (- _ . / \s) sí debe normalizar a la familia
+  assert.equal(normalizarFamiliaHerramienta('tsc'), 'TypeScript');
+  assert.equal(normalizarFamiliaHerramienta('apache2'), 'Apache');
+  assert.equal(normalizarFamiliaHerramienta('apache2-utils'), 'Apache');
+  assert.equal(normalizarFamiliaHerramienta('rubygems'), 'Ruby');
+});
+
+test('B8-mini mutación 3: app.js pasa filtroActivo=true al tener familia seleccionada para suprimir el aviso', async () => {
+  const doc = createFakeAppDocument();
+
+  // Búsqueda inicial con resultados dispersos (Docker, Nginx, PostgreSQL)
+  const mockDispersed = {
+    casos: [
+      { id: 1, tool: 'Docker', mensaje: 'd1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'Nginx', mensaje: 'n1', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'PostgreSQL', mensaje: 'p1', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  // La búsqueda tras filtrar por Docker aún devuelve múltiples herramientas (ej. backend híbrido)
+  const mockStillMultiple = {
+    casos: [
+      { id: 10, tool: 'Docker', mensaje: 'd10', rangos: { exacto: 1, lexico: 1, semantico: 1 } },
+      { id: 11, tool: 'Nginx', mensaje: 'n11', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 12, tool: 'PostgreSQL', mensaje: 'p12', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 12,
+    canales: {
+      exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 2 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  let searchCount = 0;
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        searchCount += 1;
+        return { ok: true, status: 200, json: async () => (searchCount === 1 ? mockDispersed : mockStillMultiple) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'ECONNREFUSED 127.0.0.1:5432';
+  await app.executeSearch();
+
+  const vagueSlot = doc.getElementById('vague-notice-slot');
+  assert.equal(vagueSlot.children.length, 1, 'Antes de filtrar, con resultados dispersos se ve el aviso');
+
+  // Seleccionar la familia Docker
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const dockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.ok(dockerBtn);
+  await dockerBtn.listeners.get('click')[0]();
+
+  // Con filtro activo (filtroActivo: true), motivoDelAviso DEBE devolver null y ocultar el aviso
+  assert.equal(
+    vagueSlot.children.length,
+    0,
+    'Con filtro activo, el aviso debe suprimirse aunque los resultados sigan teniendo 3 familias'
+  );
+});
+
+test('B8-mini mutación 4: originalFamilies en app.js no se recalcula desde los resultados filtrados', async () => {
+  const doc = createFakeAppDocument();
+
+  // Primera búsqueda: resultados dispersos con Docker, Git y Nginx
+  const mockInitial = {
+    casos: [
+      { id: 1, tool: 'Docker', mensaje: 'd1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'Git', mensaje: 'g1', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'Nginx', mensaje: 'n1', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  // Segunda búsqueda (filtrada por Docker): devuelve únicamente casos de Docker
+  const mockOnlyDocker = {
+    casos: [
+      { id: 10, tool: 'Docker', mensaje: 'd10', rangos: { exacto: 1, lexico: 1, semantico: 1 } },
+      { id: 11, tool: 'Docker', mensaje: 'd11', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+    ],
+    duracion_ms: 8,
+    canales: {
+      exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+      lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 2 },
+      semantico: { usado: true, resultados: 2, motivo: '', duracion_ms: 5 },
+    },
+  };
+
+  let searchCount = 0;
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        searchCount += 1;
+        return { ok: true, status: 200, json: async () => (searchCount === 1 ? mockInitial : mockOnlyDocker) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'fallo en despliegue';
+  await app.executeSearch();
+
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const getFamilyButtons = () =>
+    filterSlot
+      .findByClass('tool-filter-btn')
+      .map((b) => b.getAttribute('data-family'))
+      .filter((fam) => Boolean(fam) && fam !== 'otra');
+
+  assert.deepEqual(getFamilyButtons(), ['Docker', 'Git', 'Nginx']);
+
+  // Seleccionar la familia Docker
+  const dockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.ok(dockerBtn);
+  await dockerBtn.listeners.get('click')[0]();
+
+  // Tras el filtrado, aunque mockOnlyDocker solo tiene casos Docker, los botones deben conservar
+  // las familias de la búsqueda original (Docker, Git, Nginx) y no reducirse a ['Docker']
+  assert.deepEqual(
+    getFamilyButtons(),
+    ['Docker', 'Git', 'Nginx'],
+    'Los botones deben preservar las familias originales y no recalcularse desde los resultados filtrados'
+  );
+});
+
+test('B8-mini regresión: normalización de los 2167 valores reales de tool de Castor', () => {
+  const toolsPath = path.join(__dirname, 'fixtures', 'tools-2167.json');
+  assert.ok(fs.existsSync(toolsPath), 'El archivo de 2167 herramientas debe existir');
+  const rawTools = JSON.parse(fs.readFileSync(toolsPath, 'utf8'));
+  assert.equal(rawTools.length, 2167, 'Deben ser exactamente 2167 valores de tool');
+
+  for (const raw of rawTools) {
+    const family = normalizarFamiliaHerramienta(raw);
+    assert.ok(family && typeof family === 'string' && family.trim().length > 0);
+
+    const lower = raw.toLowerCase().trim();
+    // Invariantes clave verificados en auditorías:
+    if (lower.startsWith('google') || lower.startsWith('gcloud')) {
+      assert.notEqual(family, 'Go', `"${raw}" no debe clasificarse como Go (dio ${family})`);
+    }
+    if (lower.startsWith('json') || lower.startsWith('jwt')) {
+      assert.notEqual(family, 'JavaScript', `"${raw}" no debe clasificarse como JavaScript (dio ${family})`);
+    }
+    if (lower.startsWith('bundler')) {
+      assert.notEqual(family, 'Bun', `"${raw}" no debe clasificarse como Bun (dio ${family})`);
+    }
+    if (lower.startsWith('github-actions') || lower.startsWith('github actions')) {
+      assert.equal(family, 'GitHub Actions', `"${raw}" debe ser GitHub Actions`);
+    }
+    if (lower.startsWith('gitlab')) {
+      assert.equal(family, 'GitLab', `"${raw}" debe ser GitLab`);
+    }
+    if (lower.startsWith('postgrest')) {
+      assert.notEqual(family, 'PostgreSQL', `"${raw}" no debe ser PostgreSQL (dio ${family})`);
+    }
+  }
+});
+
 
 
 
