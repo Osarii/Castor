@@ -20,11 +20,13 @@ import (
 	"orchestor/buscador/internal/api"
 	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/ollama"
+	"orchestor/buscador/internal/rerank"
 	"orchestor/buscador/internal/search"
 )
 
 type config struct {
 	DB, Ollama, Listen string
+	Modelo, Reranker   string
 	SinSemantica       bool
 	MaxConcurrentes    int
 }
@@ -42,6 +44,8 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.DB, "db", env("CASTOR_DB", "castor-busqueda.db"), "Base local SQLite")
 	flags.StringVar(&c.Ollama, "ollama", env("CASTOR_OLLAMA", ollama.DefaultBase), "URL de Ollama")
 	flags.StringVar(&c.Listen, "escuchar", env("CASTOR_ESCUCHAR", "127.0.0.1:8080"), "Dirección local")
+	flags.StringVar(&c.Modelo, "modelo", "bge-m3", "Perfil de embeddings")
+	flags.StringVar(&c.Reranker, "reranker", os.Getenv("CASTOR_RERANKER"), "URL del reranker; vacío lo desactiva")
 	flags.BoolVar(&c.SinSemantica, "sin-semantica", false, "Desactiva búsqueda semántica")
 	flags.IntVar(&c.MaxConcurrentes, "max-concurrentes", 16, "Búsquedas simultáneas")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
@@ -56,6 +60,9 @@ func configuration(args []string) (config, error) {
 		return c, fmt.Errorf("max-concurrentes debe ser mayor que cero")
 	}
 	return c, nil
+}
+func (c config) opcionesBusqueda() search.Opciones {
+	return search.Opciones{Timeout: 5 * time.Second, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second}
 }
 func httpServer(address string, handler http.Handler) *http.Server {
 	return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
@@ -88,9 +95,16 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 	}
 }
 func run(ctx context.Context, c config, logger *slog.Logger) error {
-	client, err := ollama.New(c.Ollama, ollama.DefaultModel, 5*time.Second)
+	client, err := ollama.New(c.Ollama, c.Modelo, 5*time.Second)
 	if err != nil {
 		return err
+	}
+	var ranker *rerank.Client
+	if c.Reranker != "" {
+		ranker, err = rerank.New(c.Reranker, 3*time.Second)
+		if err != nil {
+			return err
+		}
 	}
 	db, err := localdb.AbrirLectura(c.DB)
 	if err != nil {
@@ -101,11 +115,17 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if !c.SinSemantica {
 		emb = client
 	}
-	motor := search.Nuevo(db, emb, search.Opciones{Timeout: 5 * time.Second})
+	options := c.opcionesBusqueda()
+	healthOptions := api.OpcionesSalud{Modelo: c.Modelo, RerankerURL: c.Reranker}
+	if ranker != nil {
+		options.Reranker = ranker
+		healthOptions.PingReranker = ranker.Ping
+	}
+	motor := search.Nuevo(db, emb, options)
 	salud := api.NuevaSalud(db, c.Ollama, func(ctx context.Context) (bool, bool) {
 		err := client.Ping(ctx)
 		return err == nil || errors.Is(err, ollama.ErrModeloNoDescargado), err == nil
-	})
+	}, healthOptions)
 	static, err := fs.Sub(buscador.Archivos, "web/dist")
 	if err != nil {
 		return err
@@ -117,7 +137,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer listener.Close()
 	logger.Info("configuración efectiva", "db", c.DB, "ollama", c.Ollama, "escuchar", listener.Addr().String(),
-		"sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
+		"modelo", c.Modelo, "reranker", c.Reranker, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
 	logger.Info("salud inicial", "salud", salud(ctx))
 	return serve(ctx, httpServer(c.Listen, handler), listener)
 }

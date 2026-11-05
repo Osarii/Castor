@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"orchestor/buscador/internal/modelos"
 )
 
 const caseFields = "c.id,c.fingerprint,COALESCE(c.tool,''),COALESCE(c.error_class,''),COALESCE(c.error_code,''),COALESCE(c.message_normalized,''),COALESCE(c.example_sanitized,'')"
@@ -102,19 +103,52 @@ func (m *Motor) exacto(ctx context.Context, conn *sql.Conn, text string) (salida
 }
 
 func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
+	if m.opt.StopWords {
+		text = sinStopWords(text)
+	}
 	match := matchText(text)
 	if match == "" {
 		return salidaCanal{estado: EstadoCanal{Motivo: "sin palabras en la consulta"}}, nil
 	}
+	passes := []string{match}
+	if m.opt.LexicoAndPrimero {
+		passes = []string{strings.ReplaceAll(match, " OR ", " AND "), match}
+	}
+	cases := []Caso{}
+	seen := map[int64]bool{}
+	for _, pass := range passes {
+		ordered, err := m.lexicalPass(ctx, conn, pass)
+		if err != nil {
+			return salidaCanal{}, err
+		}
+		for _, c := range ordered {
+			if !seen[c.ID] {
+				cases = append(cases, c)
+				seen[c.ID] = true
+			}
+			if len(cases) == m.opt.CandidatosPorCanal {
+				break
+			}
+		}
+		if len(cases) == m.opt.CandidatosPorCanal {
+			break
+		}
+	}
+	return salidaCanal{casos: cases, estado: EstadoCanal{Usado: true}}, nil
+}
+func (m *Motor) lexicalPass(ctx context.Context, conn *sql.Conn, match string) ([]Caso, error) {
 	cases, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM casos_fts JOIN casos c ON c.id=casos_fts.rowid WHERE casos_fts MATCH ? ORDER BY bm25(casos_fts),c.id LIMIT ?", m.opt.CandidatosPorCanal, match, m.opt.CandidatosPorCanal)
 	if err != nil {
-		return salidaCanal{}, err
+		return nil, err
 	}
-	solutions, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM soluciones_fts JOIN soluciones s ON s.rid=soluciones_fts.rowid JOIN casos c ON c.fingerprint=s.fingerprint WHERE soluciones_fts MATCH ? ORDER BY bm25(soluciones_fts),c.id,s.rid", m.opt.CandidatosPorCanal, match)
-	if err != nil {
-		return salidaCanal{}, err
+	var solutions []Caso
+	if m.opt.LexicoSoluciones == nil || *m.opt.LexicoSoluciones {
+		solutions, err = readCases(ctx, conn, "SELECT "+caseFields+" FROM soluciones_fts JOIN soluciones s ON s.rid=soluciones_fts.rowid JOIN casos c ON c.fingerprint=s.fingerprint WHERE soluciones_fts MATCH ? ORDER BY bm25(soluciones_fts),c.id,s.rid LIMIT ?", m.opt.CandidatosPorCanal, match, m.opt.CandidatosPorCanal*4)
+		if err != nil {
+			return nil, err
+		}
 	}
-	// Each BM25 list contributes its best position for a case.
+	// Cada lista BM25 aporta su mejor posición; se conserva el desempate histórico por id.
 	type ranked struct {
 		doc  Caso
 		rank int
@@ -129,8 +163,8 @@ func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salida
 		}
 	}
 	merged := make([]ranked, 0, len(best))
-	for _, candidate := range best {
-		merged = append(merged, candidate)
+	for _, c := range best {
+		merged = append(merged, c)
 	}
 	sort.Slice(merged, func(i, j int) bool {
 		if merged[i].rank != merged[j].rank {
@@ -139,18 +173,19 @@ func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salida
 		return merged[i].doc.ID < merged[j].doc.ID
 	})
 	cases = []Caso{}
-	for _, candidate := range merged {
-		cases = append(cases, candidate.doc)
-		if len(cases) == m.opt.CandidatosPorCanal {
-			break
-		}
+	for _, c := range merged {
+		cases = append(cases, c.doc)
 	}
-	return salidaCanal{casos: cases, estado: EstadoCanal{Usado: true}}, nil
+	return cases, nil
 }
 
 func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
 	if m.emb == nil {
 		return salidaCanal{estado: EstadoCanal{Motivo: "sin embedder"}}, nil
+	}
+	perfil, ok := modelos.Obtener(m.opt.Modelo)
+	if !ok {
+		return salidaCanal{estado: EstadoCanal{Motivo: "perfil de embeddings desconocido"}}, nil
 	}
 	vector, err := m.emb.EmbedQuery(ctx, text)
 	if err != nil {
@@ -161,7 +196,7 @@ func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (sal
 		return salidaCanal{estado: EstadoCanal{Motivo: motivo}}, nil
 	}
 	nonzero := false
-	if len(vector) != 768 {
+	if len(vector) != perfil.Dimension {
 		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
 	}
 	for _, n := range vector {
@@ -174,16 +209,16 @@ func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (sal
 		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
 	}
 	var total, vectors, covered, other int
-	err = conn.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM casos),(SELECT count(*) FROM casos_vec),
-		(SELECT count(*) FROM embeddings_meta m JOIN casos_vec v ON v.rowid=m.caso_id JOIN casos c ON c.id=m.caso_id WHERE m.modelo=? AND m.dimension=768),
-		(SELECT count(*) FROM embeddings_meta WHERE modelo<>?)`, m.opt.Modelo, m.opt.Modelo).Scan(&total, &vectors, &covered, &other)
+	err = conn.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM casos),(SELECT count(*) FROM `+perfil.Tabla+`),
+ (SELECT count(*) FROM embeddings_meta m JOIN `+perfil.Tabla+` v ON v.rowid=m.caso_id JOIN casos c ON c.id=m.caso_id WHERE m.modelo=? AND m.dimension=?),
+ (SELECT count(*) FROM embeddings_meta WHERE modelo<>? AND dimension=?)`, m.opt.Modelo, perfil.Dimension, m.opt.Modelo, perfil.Dimension).Scan(&total, &vectors, &covered, &other)
 	if err != nil {
 		return salidaCanal{}, err
 	}
 	state := EstadoCanal{Usado: true}
 	reasons := []string{}
 	if vectors == 0 {
-		reasons = append(reasons, "casos_vec vacía")
+		reasons = append(reasons, perfil.Tabla+" vacía")
 	}
 	if other > 0 {
 		reasons = append(reasons, "modelo distinto de "+m.opt.Modelo)
@@ -200,7 +235,7 @@ func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (sal
 		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
 	}
 	cases, err := readCases(ctx, conn, "SELECT "+caseFields+` FROM
-		(SELECT rowid,distance FROM casos_vec WHERE embedding MATCH ? AND k=?) AS nearest
+		(SELECT rowid,distance FROM `+perfil.Tabla+` WHERE embedding MATCH ? AND k=?) AS nearest
 		JOIN casos c ON c.id=nearest.rowid ORDER BY nearest.distance,c.id`, m.opt.CandidatosPorCanal, blob, m.opt.CandidatosPorCanal)
 	return salidaCanal{casos: cases, estado: state}, err
 }

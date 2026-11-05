@@ -11,7 +11,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 func Abrir(ruta string) (*sql.DB, error) {
 	vec.Auto()
@@ -55,9 +55,9 @@ func Abrir(ruta string) (*sql.DB, error) {
 const schema = `
 CREATE TABLE esquema_version (version INTEGER NOT NULL);
 CREATE TABLE exportacion (id INTEGER PRIMARY KEY, fecha_utc TEXT NOT NULL, conteos_json TEXT NOT NULL, version_esquema INTEGER NOT NULL);
-INSERT INTO esquema_version VALUES (2);
+INSERT INTO esquema_version VALUES (3);
 CREATE TABLE casos (id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, tool TEXT, error_class TEXT, error_code TEXT, message_normalized TEXT, example_sanitized TEXT, first_seen_at TEXT, last_seen_at TEXT, seen_count INTEGER, provenance TEXT, review_status TEXT, embedding_text TEXT, embedding BLOB, created_at TEXT);
-CREATE TABLE embeddings_meta (caso_id INTEGER PRIMARY KEY REFERENCES casos(id), modelo TEXT NOT NULL, texto_sha256 TEXT NOT NULL, dimension INTEGER NOT NULL, fecha_utc TEXT NOT NULL);
+CREATE TABLE embeddings_meta (caso_id INTEGER NOT NULL REFERENCES casos(id), modelo TEXT NOT NULL, texto_sha256 TEXT NOT NULL, dimension INTEGER NOT NULL, fecha_utc TEXT NOT NULL, PRIMARY KEY(caso_id,modelo));
 CREATE INDEX casos_error_code_idx ON casos(error_code);
 CREATE TABLE soluciones (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, fingerprint TEXT, summary_sanitized TEXT, modules TEXT, run_id TEXT, confirmations INTEGER, failures INTEGER, origin TEXT, locally_reviewed INTEGER, verified_by_runtime INTEGER, created_at TEXT, updated_at TEXT);
 CREATE INDEX soluciones_fingerprint_idx ON soluciones(fingerprint);
@@ -73,6 +73,8 @@ CREATE TRIGGER soluciones_ad AFTER DELETE ON soluciones BEGIN INSERT INTO soluci
 CREATE TRIGGER soluciones_au AFTER UPDATE ON soluciones BEGIN INSERT INTO soluciones_fts(soluciones_fts,rowid,summary_sanitized) VALUES('delete',old.rid,old.summary_sanitized); INSERT INTO soluciones_fts(rowid,summary_sanitized) VALUES(new.rid,new.summary_sanitized); END;
 -- casos_vec.rowid = casos.id; el INTEGER PRIMARY KEY conserva el vínculo tras VACUUM.
 CREATE VIRTUAL TABLE casos_vec USING vec0(embedding float[768]);
+-- casos_vec_bge_m3.rowid = casos.id.
+CREATE VIRTUAL TABLE casos_vec_bge_m3 USING vec0(embedding float[1024]);
 `
 
 // AbrirLectura validates an existing database without creating or modifying it.

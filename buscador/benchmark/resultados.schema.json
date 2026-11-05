@@ -1,0 +1,351 @@
+{
+  "type": "object",
+  "properties": {
+    "generado_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "base": {
+      "type": "object",
+      "properties": {
+        "casos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "esquema": {
+          "const": 3
+        }
+      },
+      "required": [
+        "casos",
+        "esquema"
+      ],
+      "additionalProperties": false
+    },
+    "consultas_total": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "k": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "configuraciones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "ok",
+              "omitida"
+            ]
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "metricas": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/metricas"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "por_idioma": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "hit1": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "hit3": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "hit5": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "mrr10": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "hit1",
+                "hit3",
+                "hit5",
+                "mrr10",
+                "n"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "por_tipo": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "hit1": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "hit3": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "hit5": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "mrr10": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "hit1",
+                "hit3",
+                "hit5",
+                "mrr10",
+                "n"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "consultas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "consulta": {
+                  "type": "string"
+                },
+                "idioma": {
+                  "enum": [
+                    "es",
+                    "en"
+                  ]
+                },
+                "tipo": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "esperado": {
+                  "type": "string"
+                },
+                "rango": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "top": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "fingerprint": {
+                        "type": "string"
+                      },
+                      "error_code": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "rangos": {
+                        "type": "object",
+                        "properties": {
+                          "exacto": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lexico": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "semantico": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "reranker": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "exacto",
+                          "lexico",
+                          "semantico"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "fingerprint",
+                      "error_code",
+                      "tool",
+                      "rangos"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 5
+                }
+              },
+              "required": [
+                "n",
+                "consulta",
+                "idioma",
+                "tipo",
+                "esperado",
+                "rango",
+                "top"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nombre",
+          "descripcion",
+          "estado",
+          "motivo",
+          "metricas",
+          "por_idioma",
+          "por_tipo",
+          "consultas"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "estado": {
+                  "const": "omitida"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "motivo": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "metricas": {
+                  "type": "null"
+                },
+                "por_idioma": {
+                  "maxProperties": 0
+                },
+                "por_tipo": {
+                  "maxProperties": 0
+                },
+                "consultas": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "motivo": {
+                  "const": ""
+                },
+                "metricas": {
+                  "$ref": "#/$defs/metricas"
+                },
+                "consultas": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "generado_utc",
+    "base",
+    "consultas_total",
+    "k",
+    "configuraciones"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "metricas": {
+      "type": "object",
+      "properties": {
+        "hit1": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "hit3": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "hit5": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mrr10": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "p50_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "hit1",
+        "hit3",
+        "hit5",
+        "mrr10",
+        "p50_ms",
+        "p95_ms"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

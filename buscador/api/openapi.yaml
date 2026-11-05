@@ -10,7 +10,7 @@ components:
           pattern: ^[0-9]+/[0-9]+$
           type: string
         esquema:
-          const: 2
+          const: 3
           type: integer
         modelo:
           type: string
@@ -50,6 +50,9 @@ components:
               minimum: 0
               type: integer
             lexico:
+              minimum: 0
+              type: integer
+            reranker:
               minimum: 0
               type: integer
             semantico:
@@ -191,6 +194,8 @@ components:
               $ref: '#/components/schemas/EstadoCanal'
             lexico:
               $ref: '#/components/schemas/EstadoCanal'
+            reranker:
+              $ref: '#/components/schemas/EstadoCanal'
             semantico:
               $ref: '#/components/schemas/EstadoCanal'
           required:
@@ -216,6 +221,21 @@ components:
         - duracion
         - duracion_ms
       type: object
+    RerankerSalud:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+        disponible:
+          type: boolean
+        latencia_ms:
+          type: number
+          minimum: 0
+      required:
+        - url
+        - disponible
+        - latencia_ms
     Salud:
       additionalProperties: false
       properties:
@@ -229,6 +249,9 @@ components:
           type: string
         ollama:
           $ref: '#/components/schemas/OllamaSalud'
+        reranker:
+          description: Presente si se configura el reranker; caché compartida de 30 s. Si no responde, estado degradado.
+          $ref: '#/components/schemas/RerankerSalud'
         version:
           type: string
       required:
@@ -297,12 +320,32 @@ paths:
           content:
             application/json:
               examples:
+                reranker_caido:
+                  value:
+                    estado: degradado
+                    version: 0.4.0
+                    base:
+                      esquema: 3
+                      casos: 30
+                      vectores: 30
+                      cobertura: 30/30
+                      modelo: bge-m3
+                    ollama:
+                      url: http://127.0.0.1:11434
+                      disponible: true
+                      modelo_descargado: true
+                      latencia_ms: 1.2
+                      verificado_hace_s: 0
+                    reranker:
+                      url: http://127.0.0.1:11435/v1/rerank
+                      disponible: false
+                      latencia_ms: 2.1
                 degradado:
                   value:
                     base:
                       casos: 30
                       cobertura: 30/30
-                      esquema: 2
+                      esquema: 3
                       modelo: nomic-embed-text
                       vectores: 30
                     estado: degradado
@@ -318,7 +361,7 @@ paths:
                     base:
                       casos: 30
                       cobertura: 30/30
-                      esquema: 2
+                      esquema: 3
                       modelo: nomic-embed-text
                       vectores: 30
                     estado: ok
@@ -331,7 +374,7 @@ paths:
                     version: 0.4.0
               schema:
                 $ref: '#/components/schemas/Salud'
-          description: Estado de la base y de Ollama. Solo el Ping se cachea 30 segundos; su timeout es 2 segundos.
+          description: Estado de la base, Ollama y el reranker opcional. Los sondeos de ambos servicios comparten caché de 30 segundos y tienen timeout de 2 segundos cada uno. Un reranker configurado no disponible produce estado degradado.
           headers:
             Content-Security-Policy:
               description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
@@ -422,7 +465,7 @@ paths:
                 base:
                   casos: 0
                   cobertura: 0/0
-                  esquema: 2
+                  esquema: 3
                   modelo: ""
                   vectores: 0
                 estado: error

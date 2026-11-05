@@ -219,3 +219,31 @@ func TestAbrirLecturaRejectsVersion(t *testing.T) {
 		t.Fatalf("read-only open modified version: %d %v", version, err)
 	}
 }
+
+func TestVersionTwoRequiresReexport(t *testing.T) {
+	path := t.TempDir() + "/v2.db"
+	d, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("CREATE TABLE esquema_version(version INTEGER);INSERT INTO esquema_version VALUES(2)"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, open := range []func(string) (*sql.DB, error){Abrir, AbrirLectura} {
+		if db, err := open(path); err == nil {
+			db.Close()
+			t.Fatal("v2 accepted")
+		} else if !strings.Contains(err.Error(), "volver a exportar con -forzar") {
+			t.Fatal(err)
+		}
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("v2 changed")
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/search"
 	"os"
 	"path"
@@ -164,7 +165,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	case "/search":
 		h.search(w, r, &info)
 	case "/health":
-		state := Salud{Estado: "error", Version: Version, Base: BaseSalud{Esquema: 2, Cobertura: "0/0"}}
+		state := Salud{Estado: "error", Version: Version, Base: BaseSalud{Esquema: localdb.SchemaVersion, Cobertura: "0/0"}}
 		if h.salud != nil {
 			state = h.salud(r.Context())
 		}
@@ -252,7 +253,7 @@ func (h *handler) search(w http.ResponseWriter, r *http.Request, info *requestIn
 		return
 	}
 	info.results = len(result.Casos)
-	for _, name := range []string{"exacto", "lexico", "semantico"} {
+	for _, name := range []string{"exacto", "lexico", "semantico", "reranker"} {
 		if result.Canales[name].Usado {
 			info.channels = append(info.channels, name)
 		}

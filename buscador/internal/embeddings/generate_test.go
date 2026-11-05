@@ -34,7 +34,7 @@ type embedHook func(http.ResponseWriter, *http.Request, int, []string) bool
 
 func newOllama(t *testing.T, hook embedHook, available ...[]string) *fixture {
 	t.Helper()
-	f := &fixture{models: []string{"nomic-embed-text:latest", "otro-modelo:latest"}}
+	f := &fixture{models: []string{"nomic-embed-text:latest", "bge-m3:latest"}}
 	if len(available) > 0 {
 		f.models = available[0]
 	}
@@ -72,8 +72,13 @@ func newOllama(t *testing.T, hook embedHook, available ...[]string) *fixture {
 		vectors := make([][]float32, len(req.Input))
 		for i, text := range req.Input {
 			vectors[i] = fixedVector(1)
+			if req.Model == "bge-m3" {
+				vectors[i] = make([]float32, 1024)
+				vectors[i][1] = 1
+			}
 			if strings.Contains(text, "caso-000") || strings.Contains(text, "rojo") {
-				vectors[i] = fixedVector(0)
+				vectors[i][1] = 0
+				vectors[i][0] = 1
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
@@ -126,7 +131,7 @@ func counts(t *testing.T, path string, want int) {
 	t.Helper()
 	d := openDB(t, path)
 	defer d.Close()
-	for _, table := range []string{"casos_vec", "embeddings_meta"} {
+	for _, table := range []string{"casos_vec", "embeddings_meta WHERE modelo='nomic-embed-text'"} {
 		var got int
 		if err := d.QueryRow("SELECT count(*) FROM " + table).Scan(&got); err != nil || got != want {
 			t.Fatalf("%s count=%d want=%d err=%v", table, got, want, err)
@@ -179,13 +184,13 @@ func TestResumeTextAndModelChanges(t *testing.T) {
 		t.Fatalf("non UTC date: %s err=%v", date, err)
 	}
 	d.Close()
-	stats, err = Run(context.Background(), f.client(t, "otro-modelo"), opt, logger())
+	stats, err = Run(context.Background(), f.client(t, "bge-m3"), opt, logger())
 	if err != nil || stats.Ready != 100 || f.requests.Load() != 9 || f.texts.Load() != 201 {
 		t.Fatalf("changed model: stats=%+v requests=%d texts=%d err=%v", stats, f.requests.Load(), f.texts.Load(), err)
 	}
 	d = openDB(t, path)
 	var changed int
-	if err := d.QueryRow("SELECT count(*) FROM embeddings_meta WHERE modelo='otro-modelo'").Scan(&changed); err != nil || changed != 100 {
+	if err := d.QueryRow("SELECT count(*) FROM embeddings_meta WHERE modelo='bge-m3'").Scan(&changed); err != nil || changed != 100 {
 		t.Fatalf("changed=%d err=%v", changed, err)
 	}
 	d.Close()
@@ -275,7 +280,7 @@ func TestRollbackPreservesPreviousEmbeddings(t *testing.T) {
 	if err := d.QueryRow("SELECT embedding FROM casos_vec WHERE rowid=1").Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`CREATE TRIGGER fixture_fail BEFORE INSERT ON embeddings_meta WHEN NEW.caso_id=2 AND NEW.modelo='otro-modelo' BEGIN SELECT RAISE(ABORT,'fixture failure'); END`); err != nil {
+	if _, err := d.Exec(`CREATE TRIGGER fixture_fail BEFORE INSERT ON embeddings_meta WHEN NEW.caso_id=2 AND NEW.modelo='bge-m3' BEGIN SELECT RAISE(ABORT,'fixture failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()
@@ -283,12 +288,13 @@ func TestRollbackPreservesPreviousEmbeddings(t *testing.T) {
 	f = newOllama(t, func(w http.ResponseWriter, _ *http.Request, _ int, input []string) bool {
 		vectors := make([][]float32, len(input))
 		for i := range vectors {
-			vectors[i] = fixedVector(1)
+			vectors[i] = make([]float32, 1024)
+			vectors[i][1] = 1
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
 		return true
 	})
-	stats, err := Run(context.Background(), f.client(t, "otro-modelo"), opt, logger())
+	stats, err := Run(context.Background(), f.client(t, "bge-m3"), opt, logger())
 	if err == nil || stats.Ready != 0 || stats.Failed != 4 {
 		t.Fatalf("stats=%+v err=%v", stats, err)
 	}
@@ -388,6 +394,30 @@ func TestCLIPingBeforeOpeningAndSIGINT(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
+	t.Run("BGE CLI resumes its own profile", func(t *testing.T) {
+		path := fixtureDB(t, 6)
+		f := newOllama(t, nil)
+		for i := 0; i < 2; i++ {
+			command := exec.CommandContext(ctx, binary, "-db", path, "-modelo", "bge-m3", "-ollama", f.server.URL)
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatal(err, string(output))
+			}
+		}
+		if f.requests.Load() != 1 || f.texts.Load() != 6 {
+			t.Fatal(f.requests.Load(), f.texts.Load())
+		}
+		d := openDB(t, path)
+		var n int
+		if err := d.QueryRow("SELECT count(*) FROM casos_vec_bge_m3").Scan(&n); err != nil || n != 6 {
+			t.Fatal(n, err)
+		}
+		if err := d.QueryRow("SELECT count(*) FROM embeddings_meta WHERE modelo='bge-m3' AND dimension=1024").Scan(&n); err != nil || n != 6 {
+			t.Fatal(n, err)
+		}
+		if err := verify(d); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("missing model leaves database untouched", func(t *testing.T) {
 		f := newOllama(t, nil, []string{})
 		for _, exists := range []bool{false, true} {
@@ -607,5 +637,52 @@ func TestVerifyRejectsOrphan(t *testing.T) {
 	}
 	if err := verify(d); err == nil || !strings.Contains(err.Error(), "huérfanos=1") {
 		t.Fatalf("missing orphan integrity error: %v", err)
+	}
+}
+
+func TestResumePerProfile(t *testing.T) {
+	path := fixtureDB(t, 5)
+	f := newOllama(t, nil)
+	opt := Options{Path: path, BatchSize: 2, Limit: 3}
+	nomic, bge := f.client(t, "nomic-embed-text"), f.client(t, "bge-m3")
+	for _, client := range []*ollama.Client{nomic, bge} {
+		stats, err := Run(context.Background(), client, opt, logger())
+		if err != nil || stats.Ready != 3 {
+			t.Fatal(stats, err)
+		}
+	}
+	opt.Limit = 0
+	for _, client := range []*ollama.Client{nomic, bge} {
+		stats, err := Run(context.Background(), client, opt, logger())
+		if err != nil || stats.Ready != 2 {
+			t.Fatal(stats, err)
+		}
+		stats, err = Run(context.Background(), client, opt, logger())
+		if err != nil || stats.Ready != 0 {
+			t.Fatal(stats, err)
+		}
+	}
+	if f.requests.Load() != 6 || f.texts.Load() != 10 {
+		t.Fatal(f.requests.Load(), f.texts.Load())
+	}
+	d := openDB(t, path)
+	for _, table := range []string{"casos_vec", "casos_vec_bge_m3"} {
+		var n int
+		if err := d.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 5 {
+			t.Fatal(table, n, err)
+		}
+	}
+	if err := verify(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("UPDATE casos SET embedding_text='cambió' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	for _, client := range []*ollama.Client{nomic, bge} {
+		stats, err := Run(context.Background(), client, opt, logger())
+		if err != nil || stats.Ready != 1 {
+			t.Fatal(stats, err)
+		}
 	}
 }

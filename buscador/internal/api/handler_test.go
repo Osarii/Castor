@@ -27,7 +27,9 @@ import (
 	"gopkg.in/yaml.v3"
 	"orchestor/buscador"
 	localdb "orchestor/buscador/internal/db"
+	"orchestor/buscador/internal/modelos"
 	"orchestor/buscador/internal/ollama"
+	"orchestor/buscador/internal/rerank"
 	"orchestor/buscador/internal/search"
 	"orchestor/buscador/internal/testfixture"
 )
@@ -521,5 +523,137 @@ func TestCurlFixtureExamples(t *testing.T) {
 		} else {
 			t.Logf("curl -sS --max-time 10 '%s'\n%s", tc.url, output)
 		}
+	}
+}
+
+func TestRerankerResponseContract(t *testing.T) {
+	d, _ := fixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Documents []string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		results := make([]map[string]any, len(req.Documents))
+		for i := range results {
+			results[i] = map[string]any{"index": i, "relevance_score": float64(i) - 100}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"results": results})
+	}))
+	defer server.Close()
+	client, err := rerank.New(server.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	handler := Nuevo(search.Nuevo(d, nil, search.Opciones{Reranker: client, RerankTopN: 3}), nil, Opciones{Logger: logger})
+	response := request(handler, "POST", "/search", `{"texto":"general","k":5}`, "application/json")
+	if response.Code != 200 {
+		t.Fatal(response.Code, response.Body.String())
+	}
+	loadContract(t).validate(t, "Resultado", response.Body.Bytes())
+	var found search.Resultado
+	if err := json.Unmarshal(response.Body.Bytes(), &found); err != nil || !found.Canales["reranker"].Usado {
+		t.Fatal(found, err)
+	}
+	for i, c := range found.Casos {
+		rank := 0
+		if i < 3 {
+			rank = i + 1
+		}
+		if c.Rangos["reranker"] != rank {
+			t.Fatal(c)
+		}
+	}
+	var record struct {
+		Canales []string `json:"canales_usados"`
+	}
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+		t.Fatal(err)
+	}
+	present := false
+	for _, c := range record.Canales {
+		present = present || c == "reranker"
+	}
+	if !present {
+		t.Fatal("reranker missing from request log", record)
+	}
+}
+
+func TestRerankerHealthSharedCacheAndSelectedProfile(t *testing.T) {
+	db, path := fixture(t)
+	writer, err := localdb.Abrir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vector := "[1," + strings.Repeat("0,", 1022) + "0]"
+	for id := 1; id <= 3; id++ {
+		if _, err := writer.Exec("INSERT INTO casos_vec_bge_m3(rowid,embedding) VALUES(?,?)", id, vector); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Exec("INSERT INTO embeddings_meta VALUES(?,'bge-m3','fixture',1024,'2026-11-04T00:00:00Z')", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Close()
+	var calls, pings atomic.Int32
+	var available atomic.Bool
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if !available.Load() {
+			http.Error(w, "SECRET unavailable", 500)
+			return
+		}
+		fmt.Fprint(w, `{"results":[{"index":0,"relevance_score":0}]}`)
+	}))
+	defer fake.Close()
+	client, err := rerank.New(fake.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	perfil, _ := modelos.Obtener("bge-m3")
+	checker := &healthChecker{db: db, url: "http://ollama.invalid", perfil: perfil, ping: func(context.Context) (bool, bool) { pings.Add(1); return true, true }, rerankerURL: fake.URL, pingReranker: client.Ping}
+	h := Nuevo(nil, checker.check, Opciones{Logger: discardLogger()})
+	responses := make(chan *httptest.ResponseRecorder, 12)
+	var group sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		group.Add(1)
+		go func() { defer group.Done(); responses <- request(h, "GET", "/health", "", "") }()
+	}
+	group.Wait()
+	close(responses)
+	contract := loadContract(t)
+	for response := range responses {
+		contract.validate(t, "Salud", response.Body.Bytes())
+		var state Salud
+		if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil || response.Code != 200 || state.Estado != "degradado" || state.Reranker == nil || state.Reranker.Disponible || state.Reranker.URL != fake.URL || state.Base.Modelo != "bge-m3" || state.Base.Vectores != 3 || state.Base.Cobertura != "3/30" {
+			t.Fatal(state, err)
+		}
+	}
+	if calls.Load() != 1 || pings.Load() != 1 {
+		t.Fatal("cache missed", calls.Load(), pings.Load())
+	}
+	available.Store(true)
+	if state := checker.check(context.Background()); state.Estado != "degradado" || calls.Load() != 1 {
+		t.Fatal("cache not retained", state)
+	}
+	checker.mu.Lock()
+	checker.checkedAt = time.Now().Add(-31 * time.Second)
+	checker.mu.Unlock()
+	state := checker.check(context.Background())
+	if state.Estado != "ok" || state.Reranker == nil || !state.Reranker.Disponible || calls.Load() != 2 || pings.Load() != 2 {
+		t.Fatal(state, calls.Load(), pings.Load())
+	}
+	state.Reranker.URL = "mutated"
+	if checker.check(context.Background()).Reranker.URL != fake.URL {
+		t.Fatal("cached object leaked mutable pointer")
+	}
+	fake.Close()
+	checker.mu.Lock()
+	checker.checkedAt = time.Now().Add(-31 * time.Second)
+	checker.mu.Unlock()
+	state = checker.check(context.Background())
+	if state.Estado != "degradado" || state.Reranker.Disponible {
+		t.Fatal("closed reranker not degraded", state)
 	}
 }

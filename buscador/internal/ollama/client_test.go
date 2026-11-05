@@ -197,3 +197,45 @@ func TestEmbeddingCountMismatch(t *testing.T) {
 		})
 	}
 }
+
+func TestBGEProfileWithoutPrefixes(t *testing.T) {
+	var inputs [][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model string
+			Input []string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if req.Model != "bge-m3" {
+			t.Error("wrong model")
+		}
+		inputs = append(inputs, req.Input)
+		vectors := make([][]float32, len(req.Input))
+		for i := range vectors {
+			vectors[i] = make([]float32, 1024)
+			vectors[i][0] = 1
+		}
+		json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
+	}))
+	defer server.Close()
+	client, err := New(server.URL, "bge-m3", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := "  conexión á ] "
+	if _, err := client.EmbedDocuments(context.Background(), []string{text}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := client.EmbedQuery(context.Background(), text)
+	if err != nil || len(v) != 1024 {
+		t.Fatal(len(v), err)
+	}
+	if !reflect.DeepEqual(inputs, [][]string{{text}, {text}}) {
+		t.Fatalf("unexpected prefixes or text normalization: %q", inputs)
+	}
+	if _, err := New(server.URL, "unknown", time.Second); err == nil {
+		t.Fatal("unknown profile accepted")
+	}
+}

@@ -17,12 +17,25 @@ import (
 )
 
 func TestConfiguration(t *testing.T) {
-	for _, name := range []string{"CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR"} {
+	for _, name := range []string{"CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER"} {
 		t.Setenv(name, "")
 	}
 	defaults, err := configuration(nil)
-	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 {
+	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" {
 		t.Fatalf("defaults: %+v %v", defaults, err)
+	}
+	opt := defaults.opcionesBusqueda()
+	if opt.Modelo != "bge-m3" || !opt.StopWords || !opt.LexicoAndPrimero || opt.Reranker != nil || opt.RerankTopN != 30 || opt.RerankMaxRunas != 700 || opt.RerankTimeout != 3*time.Second {
+		t.Fatal(opt)
+	}
+	t.Setenv("CASTOR_RERANKER", "http://127.0.0.1:11435/v1/rerank")
+	configured, err := configuration(nil)
+	if err != nil || configured.Reranker != "http://127.0.0.1:11435/v1/rerank" {
+		t.Fatal(configured, err)
+	}
+	disabled, err := configuration([]string{"-reranker", "", "-modelo", "nomic-embed-text"})
+	if err != nil || disabled.Reranker != "" || disabled.Modelo != "nomic-embed-text" {
+		t.Fatal(disabled, err)
 	}
 	t.Setenv("CASTOR_DB", "environment.db")
 	t.Setenv("CASTOR_OLLAMA", "http://127.0.0.1:11435")
@@ -117,10 +130,10 @@ func (w *startupLog) Write(data []byte) (int, error) {
 }
 func TestRunLogsEffectiveConfigurationAndHealth(t *testing.T) {
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"models":[{"name":"nomic-embed-text:latest"}]}`)
+		io.WriteString(w, `{"models":[{"name":"bge-m3:latest"}]}`)
 	}))
 	defer fake.Close()
-	cfg := config{DB: testfixture.Crear(t, 30), Ollama: fake.URL, Listen: "127.0.0.1:0", SinSemantica: true, MaxConcurrentes: 16}
+	cfg := config{Modelo: "bge-m3", DB: testfixture.Crear(t, 30), Ollama: fake.URL, Listen: "127.0.0.1:0", SinSemantica: true, MaxConcurrentes: 16}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	logs := &startupLog{cancel: cancel}
@@ -137,5 +150,40 @@ func TestRunLogsEffectiveConfigurationAndHealth(t *testing.T) {
 	}
 	if len(records) != 2 || records[0]["msg"] != "configuración efectiva" || !strings.HasPrefix(records[0]["escuchar"].(string), "127.0.0.1:") || records[1]["msg"] != "salud inicial" || records[1]["salud"].(map[string]any)["estado"] != "ok" {
 		t.Fatalf("startup logging: %s", logs.String())
+	}
+}
+
+func TestRunConfiguredRerankerDownStartsDegraded(t *testing.T) {
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"models":[{"name":"bge-m3"}]}`) }))
+	defer ollama.Close()
+	ranker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "unavailable", 500) }))
+	defer ranker.Close()
+	cfg := config{DB: testfixture.Crear(t, 30), Ollama: ollama.URL, Modelo: "bge-m3", Reranker: ranker.URL, Listen: "127.0.0.1:0", MaxConcurrentes: 16}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	logs := &startupLog{cancel: cancel}
+	if err := run(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil))); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	var configured struct {
+		Modelo, Reranker string
+		StopWords        bool `json:"stopwords"`
+		And              bool `json:"lexico_and_primero"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &configured); err != nil || configured.Modelo != "bge-m3" || configured.Reranker != ranker.URL || !configured.StopWords || !configured.And {
+		t.Fatal(configured, err)
+	}
+	var record struct {
+		Salud struct {
+			Estado   string
+			Reranker struct {
+				URL        string
+				Disponible bool
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &record); err != nil || record.Salud.Estado != "degradado" || record.Salud.Reranker.URL != ranker.URL || record.Salud.Reranker.Disponible {
+		t.Fatal(record, err)
 	}
 }
