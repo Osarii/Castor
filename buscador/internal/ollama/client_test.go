@@ -239,3 +239,35 @@ func TestBGEProfileWithoutPrefixes(t *testing.T) {
 		t.Fatal("unknown profile accepted")
 	}
 }
+
+func TestKeepAlivePayloadAndValidation(t *testing.T) {
+	for _, value := range []string{"30m", "1h30m", "0", "-1"} {
+		t.Run(value, func(t *testing.T) {
+			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req map[string]any
+				json.NewDecoder(r.Body).Decode(&req)
+				want := any(value)
+				if value == "-1" {
+					want = float64(-1)
+				}
+				if req["keep_alive"] != want {
+					t.Error("wrong keep_alive")
+				}
+				json.NewEncoder(w).Encode(map[string]any{"embeddings": [][]float32{vector()}})
+			}))
+			defer fake.Close()
+			client, err := New(fake.URL, DefaultModel, time.Second, value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.EmbedQuery(context.Background(), "warmup"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for _, value := range []string{"", "bad", "30", "forever"} {
+		if _, err := New(DefaultBase, DefaultModel, time.Second, value); err == nil {
+			t.Fatal("invalid keep_alive accepted")
+		}
+	}
+}

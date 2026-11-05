@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,13 +23,18 @@ import (
 	"orchestor/buscador/internal/ollama"
 	"orchestor/buscador/internal/rerank"
 	"orchestor/buscador/internal/search"
+	"orchestor/buscador/internal/vision"
 )
 
+var version = "dev"
+
 type config struct {
-	DB, Ollama, Listen string
-	Modelo, Reranker   string
-	SinSemantica       bool
-	MaxConcurrentes    int
+	Version                 bool
+	KeepAlive, VisionModelo string
+	DB, Ollama, Listen      string
+	Modelo, Reranker        string
+	SinSemantica            bool
+	MaxConcurrentes         int
 }
 
 func configuration(args []string) (config, error) {
@@ -46,10 +52,23 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.Listen, "escuchar", env("CASTOR_ESCUCHAR", "127.0.0.1:8080"), "Dirección local")
 	flags.StringVar(&c.Modelo, "modelo", "bge-m3", "Perfil de embeddings")
 	flags.StringVar(&c.Reranker, "reranker", os.Getenv("CASTOR_RERANKER"), "URL del reranker; vacío lo desactiva")
+	visionModel := vision.DefaultModel
+	if value, ok := os.LookupEnv("CASTOR_VISION_MODELO"); ok {
+		visionModel = value
+	}
+	flags.StringVar(&c.VisionModelo, "vision-modelo", visionModel, "Modelo de visión; vacío desactiva capturas")
+	flags.StringVar(&c.KeepAlive, "ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
+	flags.BoolVar(&c.Version, "version", false, "Muestra la versión")
 	flags.BoolVar(&c.SinSemantica, "sin-semantica", false, "Desactiva búsqueda semántica")
 	flags.IntVar(&c.MaxConcurrentes, "max-concurrentes", 16, "Búsquedas simultáneas")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return c, fmt.Errorf("flags inválidos")
+	}
+	if c.Version {
+		return c, nil
+	}
+	if _, err := ollama.ParseKeepAlive(c.KeepAlive); err != nil {
+		return c, err
 	}
 	host, port, err := net.SplitHostPort(c.Listen)
 	n, portErr := strconv.Atoi(port)
@@ -66,7 +85,7 @@ func (c config) opcionesBusqueda() search.Opciones {
 }
 func httpServer(address string, handler http.Handler) *http.Server {
 	return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+		ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second}
 }
 func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
 	done := make(chan error, 1)
@@ -95,13 +114,20 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 	}
 }
 func run(ctx context.Context, c config, logger *slog.Logger) error {
-	client, err := ollama.New(c.Ollama, c.Modelo, 5*time.Second)
+	client, err := ollama.New(c.Ollama, c.Modelo, 5*time.Second, c.KeepAlive)
 	if err != nil {
 		return err
 	}
 	var ranker *rerank.Client
 	if c.Reranker != "" {
 		ranker, err = rerank.New(c.Reranker, 3*time.Second)
+		if err != nil {
+			return err
+		}
+	}
+	var visionClient *vision.Client
+	if c.VisionModelo != "" {
+		visionClient, err = vision.New(c.Ollama, c.VisionModelo, vision.DefaultTimeout, c.KeepAlive)
 		if err != nil {
 			return err
 		}
@@ -116,10 +142,15 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		emb = client
 	}
 	options := c.opcionesBusqueda()
-	healthOptions := api.OpcionesSalud{Modelo: c.Modelo, RerankerURL: c.Reranker}
+	healthOptions := api.OpcionesSalud{Version: version, Modelo: c.Modelo, RerankerURL: c.Reranker}
 	if ranker != nil {
 		options.Reranker = ranker
 		healthOptions.PingReranker = ranker.Ping
+	}
+	if visionClient != nil {
+		healthOptions.VisionURL = c.Ollama
+		healthOptions.VisionModelo = c.VisionModelo
+		healthOptions.PingVision = visionClient.Ping
 	}
 	motor := search.Nuevo(db, emb, options)
 	salud := api.NuevaSalud(db, c.Ollama, func(ctx context.Context) (bool, bool) {
@@ -130,16 +161,48 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	handler := api.Nuevo(motor, salud, api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger, Estaticos: static})
+	handlerOptions := api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger, Estaticos: static}
+	if visionClient != nil {
+		handlerOptions.Vision = visionClient
+	}
+	handler := api.Nuevo(motor, salud, handlerOptions)
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
 	logger.Info("configuración efectiva", "db", c.DB, "ollama", c.Ollama, "escuchar", listener.Addr().String(),
-		"modelo", c.Modelo, "reranker", c.Reranker, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
-	logger.Info("salud inicial", "salud", salud(ctx))
+		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
+	background, cancel := context.WithCancel(ctx)
+	var tasks sync.WaitGroup
+	tasks.Add(2)
+	go func() { defer tasks.Done(); logger.Info("salud inicial", "salud", salud(background)) }()
+	go func() { defer tasks.Done(); warmup(background, emb, ranker, logger) }()
+	defer func() { cancel(); tasks.Wait() }()
 	return serve(ctx, httpServer(c.Listen, handler), listener)
+}
+func warmup(ctx context.Context, emb search.Embedder, ranker *rerank.Client, logger *slog.Logger) {
+	logResult := func(kind string, start time.Time, err error) {
+		state := "ok"
+		if err != nil {
+			state = "falló"
+		}
+		logger.Info("calentamiento", "canal", kind, "estado", state, "dur_ms", float64(time.Since(start))/float64(time.Millisecond))
+	}
+	if emb != nil {
+		timed, cancel := context.WithTimeout(ctx, 5*time.Second)
+		start := time.Now()
+		_, err := emb.EmbedQuery(timed, "warmup")
+		cancel()
+		logResult("embeddings", start, err)
+	}
+	if ranker != nil {
+		timed, cancel := context.WithTimeout(ctx, 3*time.Second)
+		start := time.Now()
+		_, err := ranker.Rerank(timed, "warmup", []string{"warmup"})
+		cancel()
+		logResult("reranker", start, err)
+	}
 }
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -147,6 +210,10 @@ func main() {
 	if err != nil {
 		logger.Error("configuración inválida", "error", err.Error())
 		os.Exit(1)
+	}
+	if cfg.Version {
+		fmt.Println(version)
+		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

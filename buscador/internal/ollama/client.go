@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"net/url"
 	"orchestor/buscador/internal/modelos"
 	"strings"
 	"time"
@@ -29,13 +28,20 @@ type Client struct {
 	perfil      modelos.Perfil
 	http        *http.Client
 	retryDelay  time.Duration
+	keepAlive   any
 }
 
-func New(base, model string, timeout time.Duration) (*Client, error) {
-	u, err := url.Parse(base)
-	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
-		u.User != nil || u.Path != "" || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(base, "#") {
-		return nil, fmt.Errorf("URL de Ollama inválida: use http:// o https:// con host, sin credenciales, ruta ni query")
+func New(base, model string, timeout time.Duration, keepAlive ...string) (*Client, error) {
+	if err := ValidarBase(base); err != nil {
+		return nil, err
+	}
+	value := DefaultKeepAlive
+	if len(keepAlive) > 0 {
+		value = keepAlive[0]
+	}
+	keep, err := ParseKeepAlive(value)
+	if err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(model) == "" || timeout <= 0 {
 		return nil, fmt.Errorf("modelo y timeout de Ollama deben ser válidos")
@@ -44,7 +50,7 @@ func New(base, model string, timeout time.Duration) (*Client, error) {
 	if !ok {
 		return nil, fmt.Errorf("perfil de embeddings desconocido")
 	}
-	return &Client{base: base, model: model, perfil: perfil, retryDelay: 250 * time.Millisecond,
+	return &Client{base: base, model: model, perfil: perfil, retryDelay: 250 * time.Millisecond, keepAlive: keep,
 		http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
@@ -91,7 +97,7 @@ func (c *Client) embed(ctx context.Context, input []string) ([][]float32, error)
 	if len(input) == 0 {
 		return [][]float32{}, nil
 	}
-	payload, err := json.Marshal(map[string]any{"model": c.model, "input": input, "truncate": true})
+	payload, err := json.Marshal(map[string]any{"model": c.model, "input": input, "truncate": true, "keep_alive": c.keepAlive})
 	if err != nil {
 		return nil, fmt.Errorf("Ollama: preparar lote")
 	}

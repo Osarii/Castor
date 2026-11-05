@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"orchestor/buscador/internal/enrich"
 	"os"
@@ -10,10 +11,17 @@ import (
 	"syscall"
 )
 
+var version = "dev"
+
 func main() {
 	path := flag.String("db", "castor-busqueda.db", "Base local existente")
 	descriptions := flag.String("descripciones", "datos/descripciones-es.jsonl", "Descripciones ES en JSONL")
+	showVersion := flag.Bool("version", false, "Muestra la versión")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

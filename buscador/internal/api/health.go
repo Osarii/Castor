@@ -11,7 +11,7 @@ import (
 	"orchestor/buscador/internal/modelos"
 )
 
-const Version = "0.4.0"
+const Version = "dev"
 
 type BaseSalud struct {
 	Esquema   int    `json:"esquema"`
@@ -32,12 +32,21 @@ type RerankerSalud struct {
 	Disponible bool    `json:"disponible"`
 	LatenciaMS float64 `json:"latencia_ms"`
 }
+type VisionSalud struct {
+	URL        string `json:"url"`
+	Modelo     string `json:"modelo"`
+	Disponible bool   `json:"disponible"`
+}
 type OpcionesSalud struct {
-	Modelo       string
-	RerankerURL  string
-	PingReranker func(context.Context) error
+	Version                 string
+	VisionURL, VisionModelo string
+	PingVision              func(context.Context) error
+	Modelo                  string
+	RerankerURL             string
+	PingReranker            func(context.Context) error
 }
 type Salud struct {
+	Vision   *VisionSalud   `json:"vision,omitempty"`
 	Reranker *RerankerSalud `json:"reranker,omitempty"`
 	Estado   string         `json:"estado"`
 	Version  string         `json:"version"`
@@ -47,16 +56,20 @@ type Salud struct {
 type SaludFunc func(context.Context) Salud
 type PingFunc func(context.Context) (disponible, modeloDescargado bool)
 type healthChecker struct {
-	db             *sql.DB
-	url            string
-	ping           PingFunc
-	mu             sync.Mutex
-	checkedAt      time.Time
-	cached         OllamaSalud
-	perfil         modelos.Perfil
-	rerankerURL    string
-	pingReranker   func(context.Context) error
-	cachedReranker *RerankerSalud
+	db                      *sql.DB
+	url                     string
+	ping                    PingFunc
+	mu                      sync.Mutex
+	checkedAt               time.Time
+	cached                  OllamaSalud
+	perfil                  modelos.Perfil
+	rerankerURL             string
+	pingReranker            func(context.Context) error
+	cachedReranker          *RerankerSalud
+	version                 string
+	visionURL, visionModelo string
+	pingVision              func(context.Context) error
+	cachedVision            *VisionSalud
 }
 
 func NuevaSalud(db *sql.DB, url string, ping PingFunc, opciones ...OpcionesSalud) SaludFunc {
@@ -67,12 +80,19 @@ func NuevaSalud(db *sql.DB, url string, ping PingFunc, opciones ...OpcionesSalud
 			opt.Modelo = "nomic-embed-text"
 		}
 	}
+	if opt.Version == "" {
+		opt.Version = Version
+	}
 	perfil, _ := modelos.Obtener(opt.Modelo)
-	h := &healthChecker{db: db, url: url, ping: ping, perfil: perfil, rerankerURL: opt.RerankerURL, pingReranker: opt.PingReranker}
+	h := &healthChecker{db: db, url: url, ping: ping, perfil: perfil, rerankerURL: opt.RerankerURL, pingReranker: opt.PingReranker, version: opt.Version, visionURL: opt.VisionURL, visionModelo: opt.VisionModelo, pingVision: opt.PingVision}
 	return h.check
 }
 func (h *healthChecker) check(ctx context.Context) Salud {
-	out := Salud{Estado: "error", Version: Version, Base: BaseSalud{Esquema: localdb.SchemaVersion, Cobertura: "0/0"}}
+	version := h.version
+	if version == "" {
+		version = Version
+	}
+	out := Salud{Estado: "error", Version: version, Base: BaseSalud{Esquema: localdb.SchemaVersion, Cobertura: "0/0"}}
 	dbCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var base BaseSalud
@@ -98,13 +118,13 @@ func (h *healthChecker) check(ctx context.Context) Salud {
 			out.Estado = "degradado"
 		}
 	}
-	out.Ollama, out.Reranker = h.services(ctx)
+	out.Ollama, out.Reranker, out.Vision = h.services(ctx)
 	if out.Estado != "error" && out.Ollama.Disponible && out.Ollama.ModeloDescargado && (out.Reranker == nil || out.Reranker.Disponible) {
 		out.Estado = "ok"
 	}
 	return out
 }
-func (h *healthChecker) services(ctx context.Context) (OllamaSalud, *RerankerSalud) {
+func (h *healthChecker) services(ctx context.Context) (OllamaSalud, *RerankerSalud, *VisionSalud) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.checkedAt.IsZero() || time.Since(h.checkedAt) >= 30*time.Second {
@@ -128,13 +148,28 @@ func (h *healthChecker) services(ctx context.Context) (OllamaSalud, *RerankerSal
 			state.LatenciaMS = float64(time.Since(start)) / float64(time.Millisecond)
 			h.cachedReranker = &state
 		}
+		if h.visionModelo != "" {
+			state := VisionSalud{URL: h.visionURL, Modelo: h.visionModelo}
+			if h.pingVision != nil {
+				pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				state.Disponible = h.pingVision(pingCtx) == nil
+				cancel()
+			}
+			h.cachedVision = &state
+		}
 		h.checkedAt = time.Now()
 	}
 	out := h.cached
 	out.VerificadoHaceS = time.Since(h.checkedAt).Seconds()
+	var reranker *RerankerSalud
+	var vision *VisionSalud
 	if h.cachedReranker != nil {
 		copy := *h.cachedReranker
-		return out, &copy
+		reranker = &copy
 	}
-	return out, nil
+	if h.cachedVision != nil {
+		copy := *h.cachedVision
+		vision = &copy
+	}
+	return out, reranker, vision
 }

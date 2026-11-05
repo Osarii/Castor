@@ -100,6 +100,16 @@ components:
       required:
         - texto
       type: object
+    EntradaImagen:
+      additionalProperties: false
+      properties:
+        imagen:
+          description: PNG, JPEG o WebP validado por bytes; máximo 5 MiB y 4096×4096 píxeles.
+          format: binary
+          type: string
+      required:
+        - imagen
+      type: object
     Error:
       additionalProperties: false
       properties:
@@ -184,6 +194,21 @@ components:
         - latencia_ms
         - verificado_hace_s
       type: object
+    RerankerSalud:
+      additionalProperties: false
+      properties:
+        disponible:
+          type: boolean
+        latencia_ms:
+          minimum: 0
+          type: number
+        url:
+          type: string
+      required:
+        - url
+        - disponible
+        - latencia_ms
+      type: object
     Resultado:
       additionalProperties: false
       properties:
@@ -221,21 +246,6 @@ components:
         - duracion
         - duracion_ms
       type: object
-    RerankerSalud:
-      type: object
-      additionalProperties: false
-      properties:
-        url:
-          type: string
-        disponible:
-          type: boolean
-        latencia_ms:
-          type: number
-          minimum: 0
-      required:
-        - url
-        - disponible
-        - latencia_ms
     Salud:
       additionalProperties: false
       properties:
@@ -250,10 +260,13 @@ components:
         ollama:
           $ref: '#/components/schemas/OllamaSalud'
         reranker:
-          description: Presente si se configura el reranker; caché compartida de 30 s. Si no responde, estado degradado.
           $ref: '#/components/schemas/RerankerSalud'
+          description: Presente si se configura el reranker; caché compartida de 30 s. Si no responde, estado degradado.
         version:
           type: string
+        vision:
+          $ref: '#/components/schemas/VisionSalud'
+          description: Sólo aparece si se configura un modelo de visión. Se consulta /api/tags con caché de 30 s; su caída no degrada el estado general.
       required:
         - estado
         - version
@@ -305,10 +318,56 @@ components:
         - locally_reviewed
         - verified_by_runtime
       type: object
+    TextoImagen:
+      additionalProperties: false
+      allOf:
+        - else:
+            properties:
+              texto:
+                minLength: 1
+          if:
+            properties:
+              sin_error:
+                const: true
+          then:
+            properties:
+              texto:
+                const: ""
+      properties:
+        duracion_ms:
+          minimum: 0
+          type: number
+        modelo:
+          type: string
+        sin_error:
+          type: boolean
+        texto:
+          maxLength: 2000
+          type: string
+      required:
+        - texto
+        - sin_error
+        - modelo
+        - duracion_ms
+      type: object
+    VisionSalud:
+      additionalProperties: false
+      properties:
+        disponible:
+          type: boolean
+        modelo:
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - modelo
+        - disponible
+      type: object
 info:
-  description: 'Contrato para Gravity y el futuro MCP. POST /search acepta hasta 16 KiB, rechaza campos desconocidos y aplica 5 s de timeout total. Concurrencia predeterminada: 16. No hay autenticación; el servidor escucha solo en loopback. Los logs registran largo y SHA-256 truncado a 12 caracteres, nunca el texto. Todas las respuestas usan CSP, nosniff y no-referrer.'
+  description: Contrato para Gravity y el futuro MCP. Búsquedas JSON con límite de 16 KiB y timeout de 5 s; capturas multipart hasta 5 MiB y timeout de 30 s. Sólo loopback; CORS local exacto. Logs sin consultas, imágenes ni texto extraído.
   title: Castor Buscador API
-  version: 0.4.0
+  version: 0.6.0
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 openapi: 3.1.0
 paths:
@@ -320,26 +379,26 @@ paths:
           content:
             application/json:
               examples:
-                reranker_caido:
+                con_vision:
                   value:
-                    estado: degradado
-                    version: 0.4.0
                     base:
-                      esquema: 3
                       casos: 30
-                      vectores: 30
                       cobertura: 30/30
+                      esquema: 3
                       modelo: bge-m3
+                      vectores: 30
+                    estado: ok
                     ollama:
-                      url: http://127.0.0.1:11434
                       disponible: true
-                      modelo_descargado: true
                       latencia_ms: 1.2
-                      verificado_hace_s: 0
-                    reranker:
-                      url: http://127.0.0.1:11435/v1/rerank
-                      disponible: false
-                      latencia_ms: 2.1
+                      modelo_descargado: true
+                      url: http://127.0.0.1:11434
+                      verificado_hace_s: 0.1
+                    version: af97183-dirty
+                    vision:
+                      disponible: true
+                      modelo: qwen2.5vl:7b
+                      url: http://127.0.0.1:11434
                 degradado:
                   value:
                     base:
@@ -372,9 +431,29 @@ paths:
                       url: http://127.0.0.1:11434
                       verificado_hace_s: 0.1
                     version: 0.4.0
+                reranker_caido:
+                  value:
+                    base:
+                      casos: 30
+                      cobertura: 30/30
+                      esquema: 3
+                      modelo: bge-m3
+                      vectores: 30
+                    estado: degradado
+                    ollama:
+                      disponible: true
+                      latencia_ms: 1.2
+                      modelo_descargado: true
+                      url: http://127.0.0.1:11434
+                      verificado_hace_s: 0
+                    reranker:
+                      disponible: false
+                      latencia_ms: 2.1
+                      url: http://127.0.0.1:11435/v1/rerank
+                    version: 0.4.0
               schema:
                 $ref: '#/components/schemas/Salud'
-          description: Estado de la base, Ollama y el reranker opcional. Los sondeos de ambos servicios comparten caché de 30 segundos y tienen timeout de 2 segundos cada uno. Un reranker configurado no disponible produce estado degradado.
+          description: Estado de la base y los servicios configurados. Los sondeos de Ollama, reranker y visión comparten caché de 30 segundos y tienen timeout de 2 segundos cada uno. La visión no disponible no degrada el estado general.
           headers:
             Content-Security-Policy:
               description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
@@ -539,6 +618,340 @@ paths:
               description: Identificador correlacionable con logs JSON sin texto de consulta.
               schema:
                 type: string
+  /imagen/texto:
+    options:
+      operationId: corsBusqueda
+      responses:
+        "204":
+          description: Preflight CORS. Solo se permiten orígenes HTTP exactos de localhost, 127.0.0.1 o [::1], con cualquier puerto válido; sin credenciales ni comodín.
+          headers:
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Allow:
+              schema:
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "404":
+          content:
+            application/json:
+              example:
+                error: Ruta no encontrada
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Ruta no encontrada
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+    post:
+      description: Un único campo imagen. La imagen permanece sólo en memoria y se envía al Ollama configurado, sin redirecciones. Timeout de 30 s; semáforo independiente de dos capturas. No se guarda ni se registra la imagen o el texto extraído.
+      operationId: extraerTextoImagen
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EntradaImagen'
+        description: Archivo de hasta 5 MiB; el cuerpo multipart permite 64 KiB adicionales para sus cabeceras y delimitadores.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                error:
+                  value:
+                    duracion_ms: 2600.5
+                    modelo: qwen2.5vl:7b
+                    sin_error: false
+                    texto: |-
+                      npm ERR! code ERESOLVE
+                      npm ERR! ERESOLVE unable to resolve dependency tree
+                sin_error:
+                  value:
+                    duracion_ms: 1200
+                    modelo: qwen2.5vl:7b
+                    sin_error: true
+                    texto: ""
+              schema:
+                $ref: '#/components/schemas/TextoImagen'
+          description: Texto extraído para revisar antes de llamar a /search; no se ejecuta una búsqueda automáticamente.
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "400":
+          content:
+            application/json:
+              example:
+                error: Falta el campo imagen, hay campos adicionales, la imagen está corrupta o supera las dimensiones máximas
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Falta el campo imagen, hay campos adicionales, la imagen está corrupta o supera las dimensiones máximas
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "405":
+          content:
+            application/json:
+              example:
+                error: Método no permitido
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Método no permitido
+          headers:
+            Allow:
+              schema:
+                const: POST, OPTIONS
+                type: string
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "413":
+          content:
+            application/json:
+              example:
+                error: La imagen supera los 5 MB
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: La imagen supera los 5 MB
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "415":
+          content:
+            application/json:
+              example:
+                error: Sólo se acepta multipart/form-data con PNG, JPEG o WebP
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Sólo se acepta multipart/form-data con PNG, JPEG o WebP
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "500":
+          content:
+            application/json:
+              example:
+                error: Error interno del servidor
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Error interno del servidor
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "503":
+          content:
+            application/json:
+              example:
+                error: Visión apagada, modelo no disponible o las dos lecturas simultáneas ocupadas
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Visión apagada, modelo no disponible o las dos lecturas simultáneas ocupadas
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Retry-After:
+              description: Sólo cuando el semáforo de dos capturas está lleno.
+              schema:
+                const: "5"
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+        "504":
+          content:
+            application/json:
+              example:
+                error: La lectura de la captura superó el tiempo de espera
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: La lectura de la captura superó el tiempo de espera
+          headers:
+            Content-Security-Policy:
+              description: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Vary:
+              description: Origin
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: nosniff
+              schema:
+                type: string
+            X-Request-ID:
+              description: Identificador correlacionable con logs JSON sin texto de consulta.
+              schema:
+                type: string
+      summary: Extraer texto de errores desde una captura
   /search:
     options:
       operationId: corsBusqueda
