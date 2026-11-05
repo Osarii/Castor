@@ -451,6 +451,49 @@ test('error memory saves each repair-only diff and skips empty repair diffs', { 
   assert.equal(empty.runner.errorMemory().db.prepare('SELECT count(*) AS n FROM soluciones').get().n, 0);
 });
 
+test('runner stores auditor-reported file attribution for its implementer', { timeout: 120_000 }, async t => {
+  const phase = structuredClone(proposal.phases[0]); phase.limits.max_repairs = 1;
+  const plannerPolicy = { ...policy, max_total_invocations: 8, max_repairs: 1 };
+  const h = lab(t, { phases: [phase] }, { implementation: 'impl-pass', correction: 'impl-pass', audit_replies: [
+    { verdict: 'REPAIR', findings: [{ file: 'src/add.js', problem: 'Assertion failed', fix: 'Fix the assertion.', severity: 'blocking' }] },
+    { verdict: 'PASS', findings: [] },
+  ] }, plannerPolicy);
+  h.runner.cli.codex.model = 'gpt-5';
+  let cycle = 0;
+  h.runner.tests = async () => {
+    const failed = cycle++ === 0;
+    return { exit_code: failed ? 1 : 0, total: 1, passed: failed ? 0 : 1, failed: failed ? 1 : 0,
+      output: failed ? 'not ok 1 - test failure' : 'ok 1 - deterministic' };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 100_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2500));
+  const rows = h.runner.errorMemory().db.prepare('SELECT a.run_id,a.ciclo,a.agente,a.modelo,a.componente FROM apariciones a').all().map(row => ({ ...row }));
+  assert.deepEqual(rows, [{ run_id: run.id, ciclo: 0, agente: 'codex', modelo: 'gpt-5', componente: 'src/add.js' }]);
+});
+
+test('appearance insert failure emits skipped, preserves the cycle, and keeps the error upsert', { timeout: 120_000 }, async t => {
+  const phase = structuredClone(proposal.phases[0]); phase.limits.max_repairs = 1;
+  const plannerPolicy = { ...policy, max_total_invocations: 8, max_repairs: 1 };
+  const h = lab(t, { phases: [phase] }, { implementation: 'impl-pass', correction: 'impl-pass', audit_replies: [
+    { verdict: 'REPAIR', findings: [{ file: 'src/add.js', problem: 'Assertion failed', fix: 'Fix the assertion.', severity: 'blocking' }] },
+    { verdict: 'PASS', findings: [] },
+  ] }, plannerPolicy);
+  const memory = h.runner.errorMemory();
+  memory.db.exec(`CREATE TRIGGER reject_appearance BEFORE INSERT ON apariciones BEGIN SELECT RAISE(ABORT, 'APPEARANCE_TEST_FAILURE'); END`);
+  let cycle = 0;
+  h.runner.tests = async () => {
+    const failed = cycle++ === 0;
+    return { exit_code: failed ? 1 : 0, total: 1, passed: failed ? 0 : 1, failed: failed ? 1 : 0,
+      output: failed ? 'not ok 1 - test failure' : 'ok 1 - deterministic' };
+  };
+  const run = h.start();
+  assert.equal((await finished(run, 100_000)).status, 'VERIFIED', JSON.stringify(run.result).slice(0, 2500));
+  assert.equal(run.events.find(event => event.type === 'error_memory_skipped')?.reason, 'APPEARANCE_TEST_FAILURE');
+  assert.equal(memory.db.prepare('SELECT veces_visto FROM errores').get().veces_visto, 1);
+  assert.equal(memory.db.prepare('SELECT count(*) AS n FROM apariciones').get().n, 0);
+  memory.close();
+});
+
 test('module install failures retain sanitized test output, stage and counts', { timeout: 180_000 }, async t => {
   const modulePhase = structuredClone(proposal.phases[0]);
   modulePhase.assignments[0].write_scope = ['backend/add.js', 'backend/tests/add.test.js'];

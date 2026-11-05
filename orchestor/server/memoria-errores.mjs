@@ -22,6 +22,12 @@ function referencedMemoryPaths(raw) {
 }
 const scrub = value => String(value ?? '').replace(absolutePath, '[path]')
   .replace(/\b[0-9a-f]{7,64}\b/gi, '[hash]').replace(/\b\d+(?:\.\d+)?\b/g, '[n]').replace(/(["'`])[^\n]*?\1/g, '[quoted]').replace(/\s+/g, ' ').trim();
+const safeComponent = (value, roots = []) => {
+  if (typeof value !== 'string') return null;
+  const path = value.normalize('NFKC'), allowed = roots.length ? roots : [`${path.split('/')[0]}/`];
+  return validPhasedPath(path, allowed.map(prefix => prefix.normalize('NFKC'))) ? path : null;
+};
+const safeModel = value => typeof value === 'string' && value !== 'cli-default' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value) ? value : null;
 
 export function errorFingerprint({ tool, errorClass, message, objective = '' }) {
   if (!/^(?:node-test|vitest|vite-build|quality:[A-Z0-9_]+|scope)$/.test(tool) || typeof errorClass !== 'string' || !errorClass || typeof message !== 'string') throw new Error('ERROR_MEMORY_INPUT_INVALID');
@@ -82,13 +88,23 @@ export function openErrorMemory(dataDir) {
       fallida INTEGER NOT NULL DEFAULT 0, origen TEXT NOT NULL DEFAULT 'local', creada TEXT NOT NULL, actualizada TEXT NOT NULL
     );`);
   if (!db.prepare('PRAGMA table_info(soluciones)').all().some(column => column.name === 'revisada_local')) db.exec('ALTER TABLE soluciones ADD COLUMN revisada_local INTEGER NOT NULL DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS apariciones (
+    id INTEGER PRIMARY KEY, huella TEXT NOT NULL REFERENCES errores(huella), run_id TEXT NOT NULL,
+    ciclo INTEGER NOT NULL, agente TEXT, modelo TEXT, componente TEXT, creada TEXT NOT NULL,
+    UNIQUE(huella, run_id, ciclo)
+  ); PRAGMA user_version=2;`);
   return {
     db, file,
-    remember(error, example = '') {
+    remember(error, example = '', { runId, cycle, agent = null, model = null, component = null, allowedPrefixes = [] } = {}) {
       const safe = sanitizeMemoryText(example, 1024), now = new Date().toISOString();
       db.prepare(`INSERT INTO errores(huella,herramienta,clase,mensaje_normalizado,ejemplo_saneado,creado,veces_visto)
         VALUES(?,?,?,?,?,?,1) ON CONFLICT(huella) DO UPDATE SET veces_visto=veces_visto+1, ejemplo_saneado=excluded.ejemplo_saneado`)
         .run(error.fingerprint, error.tool, error.error_class, error.message_normalized, safe, now);
+      if (runId && Number.isInteger(cycle)) db.prepare(`INSERT INTO apariciones(huella,run_id,ciclo,agente,modelo,componente,creada)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(huella,run_id,ciclo) DO NOTHING`)
+        .run(error.fingerprint, runId, cycle, ['codex', 'claude', 'antigravity', 'varios'].includes(agent) ? agent : null,
+          safeModel(model),
+          safeComponent(component, allowedPrefixes), now);
     },
     find(error, limit = 2, { allowImported = false, allowedPrefixes = [] } = {}) {
       return db.prepare(`SELECT s.id,s.huella,s.resumen_saneado,s.confirmada,s.fallida,s.origen,e.herramienta,e.clase
@@ -118,14 +134,20 @@ export function openErrorMemory(dataDir) {
         .run(new Date().toISOString(), id).changes === 1;
     },
     exportarMemoria() {
-      const payload = { schema: 'castor.error-memory/v1', errores: db.prepare('SELECT * FROM errores ORDER BY huella').all(), soluciones: db.prepare('SELECT * FROM soluciones ORDER BY id').all() };
+      const payload = { schema: 'castor.error-memory/v2', errores: db.prepare('SELECT * FROM errores ORDER BY huella').all(), soluciones: db.prepare('SELECT * FROM soluciones ORDER BY id').all(), apariciones: db.prepare('SELECT * FROM apariciones ORDER BY id').all() };
       return { ...payload, sha256: hash(canonicalJson(payload)) };
+    },
+    porAgente() {
+      return db.prepare(`SELECT agente,componente,COUNT(*) AS apariciones FROM apariciones GROUP BY agente,componente ORDER BY agente,componente`).all();
     },
     importarMemoria(document, { allowedPrefixes = [] } = {}) {
       const { sha256, ...payload } = document ?? {};
-      if (payload.schema !== 'castor.error-memory/v1' || !Array.isArray(payload.errores) || !Array.isArray(payload.soluciones) || hash(canonicalJson(payload)) !== sha256) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
+      const legacy = payload.schema === 'castor.error-memory/v1';
+      if ((!legacy && payload.schema !== 'castor.error-memory/v2') || !Array.isArray(payload.errores) || !Array.isArray(payload.soluciones) ||
+          (legacy ? Object.hasOwn(payload, 'apariciones') : !Array.isArray(payload.apariciones)) || hash(canonicalJson(payload)) !== sha256) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
       const insertError = db.prepare(`INSERT OR IGNORE INTO errores(huella,herramienta,clase,mensaje_normalizado,ejemplo_saneado,creado,veces_visto) VALUES(?,?,?,?,?,?,?)`);
       const insertSolution = db.prepare(`INSERT INTO soluciones(huella,resumen_saneado,commit_plantilla,modulos,run_id,origen,creada,actualizada,confirmada,fallida) VALUES(?,?,?,?,?,'importada',?,?,0,0)`);
+      const insertAppearance = db.prepare(`INSERT OR IGNORE INTO apariciones(huella,run_id,ciclo,agente,modelo,componente,creada) VALUES(?,?,?,?,?,?,?)`);
       let imported = 0, rejected = 0;
       db.exec('BEGIN');
       try {
@@ -142,6 +164,16 @@ export function openErrorMemory(dataDir) {
             if (!['ERROR_MEMORY_INSTRUCTION_REJECTED', 'ERROR_MEMORY_PATH_NOT_ALLOWED', 'ERROR_MEMORY_SECRET_REJECTED', 'ERROR_MEMORY_BOUNDARY_REJECTED'].includes(error.message)) throw error;
             rejected++;
           }
+        }
+        for (const appearance of payload.apariciones ?? []) {
+          if (!payload.errores.some(error => error.huella === appearance.huella) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(appearance.run_id ?? '') ||
+              !Number.isInteger(appearance.ciclo) || appearance.ciclo < 0 || typeof appearance.creada !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(appearance.creada) ||
+              new Date(appearance.creada).toISOString() !== appearance.creada) throw new Error('ERROR_MEMORY_IMPORT_HASH_INVALID');
+          const component = safeComponent(appearance.componente, allowedPrefixes);
+          insertAppearance.run(appearance.huella, appearance.run_id, appearance.ciclo,
+            ['codex', 'claude', 'antigravity', 'varios'].includes(appearance.agente) ? appearance.agente : null,
+            safeModel(appearance.modelo),
+            component, appearance.creada);
         }
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }

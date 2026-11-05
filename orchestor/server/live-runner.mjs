@@ -134,6 +134,13 @@ const errorPathsIn = (error, output, scopes) => {
   const paths = [...text.matchAll(/(?:^|\s)((?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.(?:[cm]?[jt]sx?|vue|svelte))(?=[:\s]|$)/gm)].map(([, path]) => path);
   return [...new Set(paths)].filter(path => scopes.includes(path));
 };
+export function errorMemoryAttribution({ paths, assignments, implementers, receipts }) {
+  const owners = [...new Set(assignments.filter(assignment => assignment.write_scope.some(path => paths.includes(path))).map(assignment => assignment.agent))];
+  const uniqueImplementers = [...new Set(implementers)];
+  const agent = uniqueImplementers.length === 1 ? uniqueImplementers[0] : owners.length === 1 ? owners[0] : owners.length > 1 ? 'varios' : null;
+  const receipt = agent && agent !== 'varios' ? receipts.findLast(item => item.role === 'implementer' && item.agent === agent) : null;
+  return { agent, model: !receipt || !receipt.model || receipt.model === 'cli-default' ? null : receipt.model, component: paths[0] ?? null };
+}
 // Mirrors the immutable WORKTREE_NAME boundary in safe-git.mjs; that module is source-hash pinned.
 const PHASED_WORKTREE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -1764,9 +1771,19 @@ export class LiveRunner {
       previousBlockingFindings = audit.findings.filter(finding => finding.severity === 'blocking');
       try { memory = this.errorMemory(); } catch { memory = null; }
       const errorItems = executionErrors({ tests, audit, objective });
-      if (memory) for (const item of errorItems) try { memory.remember(item, sanitized(item.message_normalized)); } catch {}
+      const scopedPaths = plan.assignments.flatMap(assignment => assignment.write_scope);
+      const testPathsByError = Object.fromEntries(errorItems.map(item => [item.fingerprint, errorPathsIn(item, tests?.output, scopedPaths)]));
+      const attributionPathsByError = Object.fromEntries(errorItems.map(item => [item.fingerprint, errorPathsIn(item,
+        `${tests?.output ?? ''}\n${(audit.findings ?? []).map(finding => finding.file ?? '').join('\n')}`, scopedPaths)]));
+      const appearanceCycle = run.errorMemoryCycleCounter ?? 0;
+      run.errorMemoryCycleCounter = appearanceCycle + 1;
+      if (memory) for (const item of errorItems) try {
+        const attribution = errorMemoryAttribution({ paths: attributionPathsByError[item.fingerprint], assignments: plan.assignments, implementers, receipts: run.cliReceipts });
+        const allowedPrefixes = run.plannerPolicy?.allowed_prefixes ?? [...new Set(plan.assignments.flatMap(assignment => assignment.write_scope.map(path => `${path.split('/')[0]}/`)))];
+        memory.remember(item, sanitized(item.message_normalized), { runId: run.id, cycle: appearanceCycle, ...attribution, allowedPrefixes });
+      } catch (error) { this.emit(run, 'error_memory_skipped', { fingerprint: item.fingerprint, reason: error.message }); }
       memoryCycles.push({ cycle, candidate_sha: candidate?.candidate_sha ?? null, fingerprints: errorItems.map(item => item.fingerprint), errors: errorItems,
-        paths: Object.fromEntries(errorItems.map(item => [item.fingerprint, errorPathsIn(item, tests?.output, plan.assignments.flatMap(assignment => assignment.write_scope))])) });
+        paths: testPathsByError });
       run.errorMemoryFingerprints = [...new Set([...(run.errorMemoryFingerprints ?? []), ...errorItems.map(item => item.fingerprint)])];
       let memoryHints = [];
       if (audit.verdict === 'REPAIR' && memory) {
