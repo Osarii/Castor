@@ -384,6 +384,210 @@ fe_sendauth: no password supplied`,
 ];
 
 /**
+ * Casos dispersos que abarcan 5 herramientas distintas para probar
+ * consultas vagas y la botonera «¿Tu error es de alguna de estas herramientas?».
+ */
+export const MOCK_CASOS_DISPERSOS = [
+  {
+    id: 4001,
+    fingerprint: 'docker:137:container-oom-killed',
+    tool: 'docker',
+    error_class: 'ResourceExhaustionError',
+    error_code: 'EXIT_137',
+    mensaje: 'Container killed with exit code 137: out of memory (OOMKilled)',
+    ejemplo: 'docker run: container process exited with code 137 (OOMKilled). Out of memory in cgroup.',
+    score: 0.18,
+    rangos: { exacto: 0, lexico: 1, semantico: 1 },
+    soluciones: [
+      {
+        id: 'sol-docker-oom',
+        summary: 'Incrementá la memoria asignada al contenedor con el flag `--memory="2g"` o ajustá el límite en docker-compose.yml.',
+        confirmations: 24,
+        failures: 1,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 4002,
+    fingerprint: 'nginx:502:bad-gateway-upstream-websocket',
+    tool: 'nginx / websockets',
+    error_class: 'BadGatewayError',
+    error_code: 'HTTP_502',
+    mensaje: '502 Bad Gateway: failed to connect to upstream WebSocket backend on 127.0.0.1:3000',
+    ejemplo: '[error] 1421#0: *12 connect() failed (111: Connection refused) while connecting to upstream, request: "GET /ws"',
+    score: 0.15,
+    rangos: { exacto: 0, lexico: 2, semantico: 2 },
+    soluciones: [
+      {
+        id: 'sol-nginx-502',
+        summary: 'Verificá que el servicio backend esté escuchando en el puerto configurado y agregá las directivas `proxy_http_version 1.1;` y `proxy_set_header Upgrade $http_upgrade;`.',
+        confirmations: 19,
+        failures: 0,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 4003,
+    fingerprint: 'postgres:28P01:password-authentication-failed',
+    tool: 'PostgreSQL',
+    error_class: 'InvalidAuthorizationSpecification',
+    error_code: '28P01',
+    mensaje: 'FATAL: password authentication failed for user "postgres" (SQLSTATE 28P01)',
+    ejemplo: 'psql: error: connection to server at "localhost" (127.0.0.1), port 5432 failed: FATAL: password authentication failed',
+    score: 0.12,
+    rangos: { exacto: 0, lexico: 3, semantico: 3 },
+    soluciones: [
+      {
+        id: 'sol-pg-auth',
+        summary: 'Revisá la contraseña en tu archivo .env y el método de autenticación configurado en pg_hba.conf para conexiones locales.',
+        confirmations: 31,
+        failures: 2,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 4004,
+    fingerprint: 'redis:WRONGTYPE:operation-against-wrong-kind',
+    tool: 'redis',
+    error_class: 'RedisCommandError',
+    error_code: 'WRONGTYPE',
+    mensaje: 'WRONGTYPE Operation against a key holding the wrong kind of value',
+    ejemplo: '(error) WRONGTYPE Operation against a key holding the wrong kind of value when calling HSET on a string key',
+    score: 0.09,
+    rangos: { exacto: 0, lexico: 4, semantico: 4 },
+    soluciones: [
+      {
+        id: 'sol-redis-wrongtype',
+        summary: 'Usá `TYPE <clave>` en redis-cli para verificar el tipo de dato asignado antes de llamar al comando.',
+        confirmations: 14,
+        failures: 1,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 4005,
+    fingerprint: 'nodejs:ERR_REQUIRE_ESM:must-use-import',
+    tool: 'node.js',
+    error_class: 'ModuleLoadError',
+    error_code: 'ERR_REQUIRE_ESM',
+    mensaje: 'Error [ERR_REQUIRE_ESM]: require() of ES Module not supported',
+    ejemplo: 'Error [ERR_REQUIRE_ESM]: require() of ES Module /app/index.js from /app/server.js not supported.',
+    score: 0.07,
+    rangos: { exacto: 0, lexico: 5, semantico: 5 },
+    soluciones: [
+      {
+        id: 'sol-node-esm',
+        summary: 'Cambiá la llamada `require()` por `import` dinámico `await import(...)` o agregá `"type": "module"` en package.json.',
+        confirmations: 42,
+        failures: 3,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 4006,
+    fingerprint: 'git:conflict:local-changes-overwritten',
+    tool: 'git',
+    error_class: 'WorkingTreeConflict',
+    error_code: 'MERGE_CONFLICT',
+    mensaje: 'error: Your local changes to the following files would be overwritten by merge',
+    ejemplo: 'error: Your local changes to the following files would be overwritten by merge:\n  src/index.js\nPlease commit your changes or stash them before you merge.',
+    score: 0.05,
+    rangos: { exacto: 0, lexico: 6, semantico: 6 },
+    soluciones: [
+      {
+        id: 'sol-git-stash',
+        summary: 'Ejecutá `git stash` para guardar temporalmente tus cambios locales, hacé `git pull` y luego `git stash pop`.',
+        confirmations: 38,
+        failures: 0,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+];
+
+/**
+ * Casos específicos de una sola herramienta (Docker) para probar
+ * búsquedas que no son vagas y donde los resultados no están dispersos.
+ */
+export const MOCK_CASOS_DOCKER = [
+  {
+    id: 5001,
+    fingerprint: 'docker:137:oom-container',
+    tool: 'docker',
+    error_class: 'OOMKilled',
+    error_code: 'EXIT_137',
+    mensaje: 'docker run: container killed with exit code 137 (OOMKilled)',
+    ejemplo: 'docker run: container process exited with code 137 (OOMKilled). Out of memory in cgroup.',
+    score: 0.28,
+    rangos: { exacto: 1, lexico: 1, semantico: 1 },
+    soluciones: [
+      {
+        id: 'sol-docker-1',
+        summary: 'Incrementá la memoria asignada al contenedor con `--memory="2g"` o en docker-compose.yml.',
+        confirmations: 24,
+        failures: 1,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 5002,
+    fingerprint: 'docker:port:bind-failed-already-allocated',
+    tool: 'docker',
+    error_class: 'PortBindingError',
+    error_code: 'PORT_ALLOC',
+    mensaje: 'docker: Error response from daemon: Bind for 0.0.0.0:8080 failed: port is already allocated',
+    ejemplo: 'docker: Error response from daemon: driver failed programming external connectivity on endpoint web (0.0.0.0:8080): Bind for 0.0.0.0:8080 failed: port is already allocated.',
+    score: 0.22,
+    rangos: { exacto: 0, lexico: 2, semantico: 2 },
+    soluciones: [
+      {
+        id: 'sol-docker-2',
+        summary: 'Buscá qué proceso está ocupando el puerto con `lsof -i :8080` y cerralo, o cambiá el puerto externo a `-p 8081:8080`.',
+        confirmations: 18,
+        failures: 0,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+  {
+    id: 5003,
+    fingerprint: 'docker:daemon:cannot-connect-sock',
+    tool: 'docker',
+    error_class: 'DaemonConnectionError',
+    error_code: 'DAEMON_DOWN',
+    mensaje: 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?',
+    ejemplo: 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?',
+    score: 0.19,
+    rangos: { exacto: 0, lexico: 3, semantico: 3 },
+    soluciones: [
+      {
+        id: 'sol-docker-3',
+        summary: 'Iniciá el servicio Docker Desktop o corré `sudo systemctl start docker` en Linux.',
+        confirmations: 33,
+        failures: 2,
+        verified_by_runtime: true,
+      },
+    ],
+    fuentes: [],
+  },
+];
+
+
+/**
  * Construye una respuesta de búsqueda simulada según el modo seleccionado.
  *
  * @param {string} texto
@@ -422,6 +626,66 @@ export function buildMockSearchResponse(texto, k, scenario = 'normal') {
   }
 
   const limit = Math.max(1, Math.min(20, Number(k) || 5));
+  const lowerText = String(texto || '').toLowerCase();
+
+  if (lowerText.startsWith('docker:') || scenario === 'docker') {
+    const list = MOCK_CASOS_DOCKER.slice(0, limit);
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: list,
+        duracion_ms: 15.2,
+        canales: {
+          exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.1 },
+          lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3.2 },
+          semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 8.5 },
+        },
+      },
+    };
+  }
+
+  if (
+    scenario === 'vaga' ||
+    scenario === 'especifica-dispersa' ||
+    lowerText.includes('no funciona') ||
+    lowerText.includes('la base no conecta') ||
+    lowerText.includes('algo no está bien') ||
+    lowerText.includes('algo no esta bien')
+  ) {
+    const list = MOCK_CASOS_DISPERSOS.slice(0, limit);
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: list,
+        duracion_ms: 22.4,
+        canales: {
+          exacto: { usado: false, resultados: 0, motivo: 'sin código exacto', duracion_ms: 0 },
+          lexico: { usado: true, resultados: 6, motivo: '', duracion_ms: 4.5 },
+          semantico: { usado: true, resultados: 6, motivo: '', duracion_ms: 14.1 },
+        },
+      },
+    };
+  }
+
+  if (scenario === 'especifica' || lowerText.includes('docker no levanta')) {
+    const list = MOCK_CASOS_DOCKER.slice(0, limit);
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        casos: list,
+        duracion_ms: 12.1,
+        canales: {
+          exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1.0 },
+          lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 2.8 },
+          semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7.2 },
+        },
+      },
+    };
+  }
+
   const filtered = MOCK_CASOS.slice(0, limit);
 
   if (scenario === 'reranker-ok') {

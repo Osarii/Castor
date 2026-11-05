@@ -1416,6 +1416,177 @@
     border: 1px solid var(--status-err-border);
   }
 
+  /* Vague Query Notice (B8-UI) */
+  .vague-notice-card {
+    background-color: var(--status-warn-bg);
+    border: 1px solid var(--status-warn-border);
+    color: var(--status-warn-text);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.25rem;
+    box-shadow: var(--shadow-sm);
+    margin-block-end: 1rem;
+  }
+
+  .vague-notice-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .vague-notice-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+  }
+
+  .vague-notice-icon {
+    font-size: 1.25rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+  }
+
+  .vague-notice-message {
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.45;
+    color: var(--status-warn-text);
+  }
+
+  .vague-notice-motivos {
+    margin: 0;
+    padding-inline-start: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--status-warn-text);
+  }
+
+  .vague-notice-motivo-item {
+    list-style-type: disc;
+  }
+
+  .vague-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-start: 0.25rem;
+  }
+
+  .vague-notice-help-link {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--brand-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .vague-notice-help-link:hover {
+    color: var(--brand-hover);
+  }
+
+  .vague-notice-dismiss {
+    min-height: 32px;
+    padding: 0.25rem 0.85rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .vague-notice-dismiss:hover {
+    background-color: var(--bg-subtle);
+  }
+
+  /* Tool Filter Bar («¿Tu error es de…?» - B8-UI) */
+  .tool-filter-section {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 0.875rem 1.25rem;
+    box-shadow: var(--shadow-sm);
+    margin-block-end: 1rem;
+  }
+
+  .tool-filter-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .tool-filter-title {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  .tool-filter-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tool-filter-btn {
+    min-height: 34px;
+    padding: 0.3rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-size: 0.84375rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .tool-filter-btn:hover {
+    background-color: var(--brand-tint);
+    border-color: var(--brand-primary);
+    color: var(--brand-tint-text);
+  }
+
+  .tool-filter-btn.is-active,
+  .tool-filter-btn[aria-pressed="true"] {
+    background-color: var(--brand-primary);
+    border-color: var(--brand-primary);
+    color: var(--brand-on-primary);
+  }
+
+  .tool-filter-other {
+    border-style: dashed;
+    color: var(--text-secondary);
+  }
+
+  .tool-filter-clear {
+    background-color: var(--status-err-bg);
+    border-color: var(--status-err-border);
+    color: var(--status-err-text);
+    font-weight: 600;
+  }
+
+  .tool-filter-clear:hover {
+    background-color: var(--status-err-border);
+  }
+
+  .tool-filter-hint {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--brand-primary);
+    background-color: var(--brand-tint);
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--brand-primary);
+    align-self: flex-start;
+  }
+
   /* Help Page (dist/ayuda.html) */
   .help-toc-card {
     background-color: var(--bg-surface);

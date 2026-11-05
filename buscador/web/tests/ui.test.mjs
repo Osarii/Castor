@@ -20,6 +20,14 @@ import {
   hasStoredSolutionVote,
   saveStoredSolutionVote,
   formatFeedbackResponse,
+  esConsultaVaga,
+  normalizarFamiliaHerramienta,
+  extraerFamiliasHerramientas,
+  debeMostrarSelectorHerramientas,
+  detectarHerramienta,
+  detectarCodigoOMensajeError,
+  contarPalabrasUtiles,
+  motivoDelAviso,
 } from '../dist/format.js';
 
 import { initApp } from '../dist/app.js';
@@ -29,6 +37,8 @@ import {
   buildSourceItem,
   buildSolutionItem,
   renderDiagnosticsBar,
+  buildVagueNotice,
+  buildToolFilterBar,
 } from '../dist/dom.js';
 
 import {
@@ -706,13 +716,18 @@ function createFakeAppDocument() {
     ['state-title', 'h2'],
     ['state-message', 'p'],
     ['results-list', 'ol'],
+    ['vague-notice-slot', 'div'],
+    ['tool-filter-slot', 'div'],
   ];
 
   for (const [id, tag] of ids) {
     const el = new FakeElement(tag);
     el.id = id;
     el.value = '';
-    el.focus = () => {};
+    el.focused = false;
+    el.focus = function () {
+      this.focused = true;
+    };
     el.click = () => {};
     byId.set(id, el);
   }
@@ -1422,6 +1437,780 @@ test('B7-UI: ayuda.html no tiene código inline, style=, on...=, blob: ni URLs e
     );
   }
 });
+
+test('B8-UI: esConsultaVaga evalúa al menos 14 casos (vagas, con herramienta, con código de error, largas, sinónimos y mayúsculas)', () => {
+  // 1. «la base no conecta» -> vaga (pocas palabras útiles, sin tool, sin código)
+  const c1 = esConsultaVaga('la base no conecta');
+  assert.equal(c1.vaga, true);
+  assert.deepEqual(c1.motivos, [
+    'No mencionás la herramienta',
+    'No hay un mensaje ni un código de error',
+  ]);
+
+  // 2. «docker no levanta el contenedor» -> no vaga (nombra herramienta docker)
+  const c2 = esConsultaVaga('docker no levanta el contenedor');
+  assert.equal(c2.vaga, false);
+
+  // 3. «ERR_REQUIRE_ESM al importar» -> no vaga (trae código de error)
+  const c3 = esConsultaVaga('ERR_REQUIRE_ESM al importar');
+  assert.equal(c3.vaga, false);
+
+  // 4. Consulta larga y detallada sin herramienta (>= 8 palabras útiles) -> no vaga por el largo
+  const c4 = esConsultaVaga(
+    'intentando compilar el proyecto modular despues de actualizar los paquetes principales y los modulos secundarios pero falla la vinculacion de tipos'
+  );
+  assert.equal(c4.vaga, false);
+
+  // 5. Sinónimos y mayúsculas: PostgreSQL con código 28P01 -> no vaga
+  const c5 = esConsultaVaga('postgresql da error 28P01');
+  assert.equal(c5.vaga, false);
+
+  // 6. Sinónimo k8s -> no vaga
+  const c6 = esConsultaVaga('k8s pod crashloop');
+  assert.equal(c6.vaga, false);
+
+  // 7. «falla la aplicación al iniciar» -> vaga
+  const c7 = esConsultaVaga('falla la aplicación al iniciar');
+  assert.equal(c7.vaga, true);
+
+  // 8. «algo no está bien en mi proyecto» -> vaga
+  const c8 = esConsultaVaga('algo no está bien en mi proyecto');
+  assert.equal(c8.vaga, true);
+
+  // 9. «node.js memory leak» -> no vaga
+  const c9 = esConsultaVaga('node.js memory leak');
+  assert.equal(c9.vaga, false);
+
+  // 10. «TS2307 no encuentra modulo» -> no vaga (código TS2307)
+  const c10 = esConsultaVaga('TS2307 no encuentra modulo');
+  assert.equal(c10.vaga, false);
+
+  // 11. «fatal: remote origin already exists» -> no vaga (prefijo fatal y git)
+  const c11 = esConsultaVaga('fatal: remote origin already exists');
+  assert.equal(c11.vaga, false);
+
+  // 12. «github actions workflow failed» -> no vaga (herramienta multi-palabra)
+  const c12 = esConsultaVaga('github actions workflow failed');
+  assert.equal(c12.vaga, false);
+
+  // 13. «npm ERR! code ERESOLVE» -> no vaga
+  const c13 = esConsultaVaga('npm ERR! code ERESOLVE');
+  assert.equal(c13.vaga, false);
+
+  // 14. «VITE: parsing failed» -> no vaga (Vite en mayúsculas)
+  const c14 = esConsultaVaga('VITE: parsing failed');
+  assert.equal(c14.vaga, false);
+
+  // 15. Texto vacío o nulo -> vaga
+  assert.equal(esConsultaVaga('').vaga, true);
+  assert.equal(esConsultaVaga(null).vaga, true);
+});
+
+test('B8-UI: normalización de familias, conteo y límite máximo de 6 familias ordenadas por frecuencia', () => {
+  assert.equal(normalizarFamiliaHerramienta('nginx / websockets'), 'Nginx');
+  assert.equal(normalizarFamiliaHerramienta('PostgreSQL'), 'PostgreSQL');
+  assert.equal(normalizarFamiliaHerramienta('postgresql'), 'PostgreSQL');
+  assert.equal(normalizarFamiliaHerramienta('postgres'), 'PostgreSQL');
+  assert.equal(normalizarFamiliaHerramienta('node.js'), 'Node.js');
+  assert.equal(normalizarFamiliaHerramienta('nodejs'), 'Node.js');
+  assert.equal(normalizarFamiliaHerramienta('docker'), 'Docker');
+  assert.equal(normalizarFamiliaHerramienta('k8s'), 'Kubernetes');
+  assert.equal(normalizarFamiliaHerramienta('git'), 'Git');
+
+  const casos = [
+    { tool: 'docker' },
+    { tool: 'docker' },
+    { tool: 'docker' },
+    { tool: 'nginx / websockets' },
+    { tool: 'nginx' },
+    { tool: 'postgres' },
+    { tool: 'PostgreSQL' },
+    { tool: 'redis' },
+    { tool: 'node.js' },
+    { tool: 'git' },
+    { tool: 'vite' },
+  ];
+
+  const families = extraerFamiliasHerramientas(casos, 6);
+  assert.equal(families.length, 6, 'Debe devolver un máximo de 6 familias');
+  assert.equal(families[0], 'Docker', 'La primera familia debe ser Docker con 3 apariciones');
+  assert.ok(families.includes('Nginx'));
+  assert.ok(families.includes('PostgreSQL'));
+
+  // debeMostrarSelectorHerramientas:
+  // Con esVaga: true, siempre true
+  assert.equal(debeMostrarSelectorHerramientas({ esVaga: true, casosPrimeros5: [] }), true);
+
+  // Con esVaga: false pero 3 o más herramientas distintas en los primeros 5: true
+  const casosDispersos = [
+    { tool: 'docker' },
+    { tool: 'nginx' },
+    { tool: 'postgres' },
+    { tool: 'docker' },
+    { tool: 'redis' },
+  ];
+  assert.equal(
+    debeMostrarSelectorHerramientas({ esVaga: false, casosPrimeros5: casosDispersos }),
+    true
+  );
+
+  // Con esVaga: false y menos de 3 herramientas en los primeros 5: false
+  const casosHomogeneos = [
+    { tool: 'docker' },
+    { tool: 'docker' },
+    { tool: 'docker' },
+    { tool: 'docker' },
+    { tool: 'docker' },
+  ];
+  assert.equal(
+    debeMostrarSelectorHerramientas({ esVaga: false, casosPrimeros5: casosHomogeneos }),
+    false
+  );
+});
+
+test('B8-UI: el aviso de consulta vaga se muestra solo si es vaga, enlaza a ayuda.html#consulta y se descarta con Entendido', async () => {
+  const doc = createFakeAppDocument();
+  let searchedText = '';
+
+  const mockPayload = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'nginx', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'postgres', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url, opts = {}) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        const body = JSON.parse(opts.body);
+        searchedText = body.texto;
+        if (searchedText.includes('docker no levanta')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              casos: [
+                { id: 1, tool: 'docker', mensaje: 'd1', rangos: { exacto: 1, lexico: 1, semantico: 1 } },
+                { id: 2, tool: 'docker', mensaje: 'd2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+              ],
+              duracion_ms: 5,
+              canales: {
+                exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+                lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 1 },
+                semantico: { usado: true, resultados: 2, motivo: '', duracion_ms: 3 },
+              },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => mockPayload };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+
+  // 1. Consulta vaga: muestra el aviso amable
+  doc.getElementById('search-input').value = 'la base no conecta';
+  await app.executeSearch();
+
+  const vagueSlot = doc.getElementById('vague-notice-slot');
+  const cards = vagueSlot.findByClass('vague-notice-card');
+  assert.equal(cards.length, 1);
+
+  const msgEl = cards[0].findByClass('vague-notice-message')[0];
+  assert.ok(msgEl.textContent.includes('Tu búsqueda es muy general'));
+
+  const helpLinks = cards[0].findByClass('vague-notice-help-link');
+  assert.equal(helpLinks.length, 1);
+  assert.equal(helpLinks[0].getAttribute('href'), './ayuda.html#consulta');
+
+  // Descartar aviso
+  const dismissBtn = cards[0].findByClass('vague-notice-dismiss')[0];
+  dismissBtn.listeners.get('click')[0]();
+  assert.equal(cards[0].hidden, true);
+
+  // 2. Consulta específica: no muestra el aviso
+  doc.getElementById('search-input').value = 'docker no levanta el contenedor con exit code 137';
+  await app.executeSearch();
+  assert.equal(vagueSlot.children.length, 0);
+});
+
+test('B8-UI: selector de herramientas «¿Tu error es de…?» envía Familia: consulta, actualiza textarea, marca aria-pressed y Quitar filtro restaura', async () => {
+  const doc = createFakeAppDocument();
+  let lastSearchBody = null;
+
+  const mockDispersed = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'nginx / websockets', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'PostgreSQL', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+      { id: 4, tool: 'redis', mensaje: 'm4', rangos: { exacto: 0, lexico: 4, semantico: 4 } },
+      { id: 5, tool: 'node.js', mensaje: 'm5', rangos: { exacto: 0, lexico: 5, semantico: 5 } },
+    ],
+    duracion_ms: 15,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 5, motivo: '', duracion_ms: 4 },
+      semantico: { usado: true, resultados: 5, motivo: '', duracion_ms: 11 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url, opts = {}) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        lastSearchBody = JSON.parse(opts.body);
+        return { ok: true, status: 200, json: async () => mockDispersed };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+
+  // Búsqueda vaga con resultados dispersos
+  doc.getElementById('search-input').value = 'la aplicación no conecta';
+  await app.executeSearch();
+
+  // K=20 enviado internamente al backend
+  assert.equal(lastSearchBody.k, 20);
+
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const groups = filterSlot.findByTag('DIV').filter((el) => el.getAttribute('role') === 'group');
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].getAttribute('aria-label'), 'Elegí la herramienta de tu error');
+
+  const toolBtns = filterSlot.findByClass('tool-filter-btn');
+  const dockerBtn = toolBtns.find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.ok(dockerBtn, 'Debe existir un botón para la familia Docker');
+  assert.equal(dockerBtn.getAttribute('aria-pressed'), 'false');
+
+  // 1. Simular click en Docker
+  await dockerBtn.listeners.get('click')[0]();
+
+  // Se envía 'Docker: la aplicación no conecta'
+  assert.equal(lastSearchBody.texto, 'Docker: la aplicación no conecta');
+  assert.equal(doc.getElementById('search-input').value, 'Docker: la aplicación no conecta');
+
+  // En la barra re-renderizada, el botón Docker tiene aria-pressed="true"
+  const newDockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.equal(newDockerBtn.getAttribute('aria-pressed'), 'true');
+
+  // Existe botón «Quitar filtro»
+  const clearBtn = filterSlot.findByClass('tool-filter-clear')[0];
+  assert.ok(clearBtn, 'Debe existir el botón Quitar filtro');
+
+  // 2. Simular click en «Quitar filtro»
+  await clearBtn.listeners.get('click')[0]();
+
+  // Se restaura la consulta original
+  assert.equal(lastSearchBody.texto, 'la aplicación no conecta');
+  assert.equal(doc.getElementById('search-input').value, 'la aplicación no conecta');
+
+  // 3. Simular click en «Otra»
+  const otherBtn = filterSlot.findByClass('tool-filter-other')[0];
+  assert.ok(otherBtn);
+  otherBtn.listeners.get('click')[0]();
+
+  const hintEl = filterSlot.findByClass('tool-filter-hint')[0];
+  assert.equal(hintEl.hidden, false);
+  assert.equal(hintEl.textContent, 'Escribí el nombre de la herramienta al principio');
+});
+
+test('B8-UI: búsquedas específicas con una sola herramienta no muestran aviso ni botones (UI idéntica)', async () => {
+  const doc = createFakeAppDocument();
+
+  const mockSingleTool = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'd1', rangos: { exacto: 1, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'docker', mensaje: 'd2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'docker', mensaje: 'd3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 8,
+    canales: {
+      exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 2 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 5 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      return { ok: true, status: 200, json: async () => mockSingleTool };
+    },
+  });
+
+  await app.refreshHealth();
+
+  doc.getElementById('search-input').value = 'docker run daemon error 137';
+  await app.executeSearch();
+
+  // No debe haber aviso ni botones de filtro
+  assert.equal(doc.getElementById('vague-notice-slot').children.length, 0);
+  assert.equal(doc.getElementById('tool-filter-slot').children.length, 0);
+
+  // Las tarjetas se muestran normalmente
+  const resultsList = doc.getElementById('results-list');
+  assert.equal(resultsList.hidden, false);
+  assert.equal(resultsList.children.length, 3);
+});
+
+test('B8-UI: tabla de normalización con casos reales (Google Cloud, Supabase, Ruby, GitHub Actions, GitLab, JSON/JWT, Kafka, Rust, Docker)', () => {
+  const table = [
+    { input: 'google-cloud / cloud-run', expected: 'Google Cloud' },
+    { input: 'Google Cloud Storage', expected: 'Google Cloud' },
+    { input: 'google / oauth2', expected: 'Google Cloud' },
+    { input: 'google-antigravity-sdk', expected: 'Google Cloud' },
+    { input: 'gotrue', expected: 'Supabase' },
+    { input: 'json-schema', expected: 'JSON' },
+    { input: 'JSON-RPC 2.0 / error', expected: 'JSON' },
+    { input: 'JSON Web Token (JWT) / auth', expected: 'JWT' },
+    { input: 'bundler-audit', expected: 'Ruby' },
+    { input: 'github-actions / workflow', expected: 'GitHub Actions' },
+    { input: 'gitlab-ci / pipeline', expected: 'GitLab' },
+    { input: 'postgrest', expected: 'Supabase' },
+    { input: 'PostgREST / Supabase Data API', expected: 'Supabase' },
+    { input: 'apache-kafka', expected: 'Kafka' }, // Elegido Kafka: representa el broker de mensajería específico
+    { input: 'docker-cli', expected: 'Docker' },
+    { input: 'rustc / lifetimes', expected: 'Rust' },
+  ];
+
+  for (const { input, expected } of table) {
+    const result = normalizarFamiliaHerramienta(input);
+    assert.equal(result, expected, `Para "${input}" se esperaba "${expected}" pero dio "${result}"`);
+  }
+});
+
+test('B8-UI mutación 1: con K=5 se pintan 5 tarjetas aunque /search devuelva 20 casos', async () => {
+  const doc = createFakeAppDocument();
+  doc.getElementById('k-select').value = '5';
+
+  const twentyCases = Array.from({ length: 20 }, (_, i) => ({
+    id: i + 1,
+    tool: `tool-${i % 4}`,
+    mensaje: `Mensaje de error ${i + 1}`,
+    rangos: { exacto: 0, lexico: i + 1, semantico: i + 1 },
+    soluciones: [{ id: `s${i + 1}`, texto: `Solución ${i + 1}` }],
+  }));
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            casos: twentyCases,
+            duracion_ms: 10,
+            canales: {
+              exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+              lexico: { usado: true, resultados: 20, motivo: '', duracion_ms: 3 },
+              semantico: { usado: true, resultados: 20, motivo: '', duracion_ms: 7 },
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'error conectando al servidor';
+  await app.executeSearch();
+
+  const resultsList = doc.getElementById('results-list');
+  assert.equal(resultsList.children.length, 5, 'Debe pintar exactamente 5 tarjetas (userK), no 20');
+});
+
+test('B8-UI mutación 2: cambiar de una familia a otra envía Git: <consulta original> sin acumular prefijos', async () => {
+  const doc = createFakeAppDocument();
+  let lastSearchQuery = '';
+
+  const mockDispersed = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'git', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'nginx', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+      { id: 4, tool: 'postgres', mensaje: 'm4', rangos: { exacto: 0, lexico: 4, semantico: 4 } },
+    ],
+    duracion_ms: 12,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 4, motivo: '', duracion_ms: 4 },
+      semantico: { usado: true, resultados: 4, motivo: '', duracion_ms: 8 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url, opts = {}) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        lastSearchQuery = JSON.parse(opts.body).texto;
+        return { ok: true, status: 200, json: async () => mockDispersed };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'falla al iniciar la aplicacion';
+  await app.executeSearch();
+
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const dockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.ok(dockerBtn);
+  await dockerBtn.listeners.get('click')[0]();
+
+  assert.equal(lastSearchQuery, 'Docker: falla al iniciar la aplicacion');
+  assert.equal(doc.getElementById('search-input').value, 'Docker: falla al iniciar la aplicacion');
+
+  // Ahora pulsar directamente en Git (las familias originales siguen visibles)
+  const gitBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Git');
+  assert.ok(gitBtn, 'El botón Git debe permanecer visible para cambiar de familia directo');
+  await gitBtn.listeners.get('click')[0]();
+
+  // No debe acumular Git: Docker: ... sino enviar Git: falla al iniciar la aplicacion
+  assert.equal(lastSearchQuery, 'Git: falla al iniciar la aplicacion');
+  assert.equal(doc.getElementById('search-input').value, 'Git: falla al iniciar la aplicacion');
+});
+
+test('B8-UI mutación 3: con filtro activo y resultados de una sola familia sigue viéndose Quitar filtro', async () => {
+  const doc = createFakeAppDocument();
+
+  const mockDispersed = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'git', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'nginx', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  const mockPureDocker = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'd1', rangos: { exacto: 1, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'docker', mensaje: 'd2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+    ],
+    duracion_ms: 8,
+    canales: {
+      exacto: { usado: true, resultados: 1, motivo: '', duracion_ms: 1 },
+      lexico: { usado: true, resultados: 2, motivo: '', duracion_ms: 2 },
+      semantico: { usado: true, resultados: 2, motivo: '', duracion_ms: 5 },
+    },
+  };
+
+  let searchCount = 0;
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      if (String(url).endsWith('/search')) {
+        searchCount += 1;
+        return { ok: true, status: 200, json: async () => (searchCount === 1 ? mockDispersed : mockPureDocker) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'problema inesperado en el build';
+  await app.executeSearch();
+
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const dockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  assert.ok(dockerBtn);
+  await dockerBtn.listeners.get('click')[0]();
+
+  // Con selectedToolFamily !== null, la barra y el botón Quitar filtro deben seguir presentes
+  assert.equal(filterSlot.children.length, 1, 'La barra de herramientas debe seguir montada');
+  const clearBtn = filterSlot.findByClass('tool-filter-clear')[0];
+  assert.ok(clearBtn, 'El botón Quitar filtro debe seguir visible aunque el resultado sea de 1 sola familia');
+});
+
+test('B8-UI mutación 4: Entendido vale para toda la búsqueda actual (filtrar y desfiltrar no lo reabre; búsqueda nueva sí)', async () => {
+  const doc = createFakeAppDocument();
+
+  const mockPayload = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'nginx', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'postgres', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      return { ok: true, status: 200, json: async () => mockPayload };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'la base no conecta';
+  await app.executeSearch();
+
+  const vagueSlot = doc.getElementById('vague-notice-slot');
+  assert.equal(vagueSlot.children.length, 1, 'Aviso visible');
+
+  // Descartar con «Entendido»
+  const dismissBtn = vagueSlot.findByClass('vague-notice-dismiss')[0];
+  assert.ok(dismissBtn);
+  dismissBtn.listeners.get('click')[0]();
+
+  // Elegir familia Docker
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const dockerBtn = filterSlot.findByClass('tool-filter-btn').find((b) => b.getAttribute('data-family') === 'Docker');
+  await dockerBtn.listeners.get('click')[0]();
+  assert.equal(vagueSlot.children.length, 0, 'Aviso oculto tras elegir familia');
+
+  // Quitar filtro: no debe reaparecer el aviso
+  const clearBtn = filterSlot.findByClass('tool-filter-clear')[0];
+  await clearBtn.listeners.get('click')[0]();
+  assert.equal(vagueSlot.children.length, 0, 'Aviso no debe volver tras quitar filtro en la misma búsqueda');
+
+  // Nueva búsqueda manual escrita por el usuario: sí vuelve a aparecer el aviso
+  doc.getElementById('search-input').value = 'otra falla que no funciona';
+  await app.executeSearch();
+  assert.equal(vagueSlot.children.length, 1, 'Una búsqueda nueva manual vuelve a mostrar el aviso');
+});
+
+test('B8-UI mutación 5: Otra anuncia exactamente «Escribí el nombre de la herramienta al principio» y enfoca el input', async () => {
+  const doc = createFakeAppDocument();
+
+  const mockPayload = {
+    casos: [
+      { id: 1, tool: 'docker', mensaje: 'm1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'nginx', mensaje: 'm2', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'postgres', mensaje: 'm3', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+    ],
+    duracion_ms: 10,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 3, motivo: '', duracion_ms: 3 },
+      semantico: { usado: true, resultados: 3, motivo: '', duracion_ms: 7 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      return { ok: true, status: 200, json: async () => mockPayload };
+    },
+  });
+
+  await app.refreshHealth();
+  doc.getElementById('search-input').value = 'servidor caido';
+  await app.executeSearch();
+
+  const searchInput = doc.getElementById('search-input');
+  searchInput.focused = false;
+
+  const filterSlot = doc.getElementById('tool-filter-slot');
+  const otherBtn = filterSlot.findByClass('tool-filter-other')[0];
+  assert.ok(otherBtn);
+  otherBtn.listeners.get('click')[0]();
+
+  assert.equal(
+    doc.getElementById('sr-announcer').textContent,
+    'Escribí el nombre de la herramienta al principio',
+    'El anuncio debe ser exactamente el texto especificado'
+  );
+  assert.equal(searchInput.focused, true, 'El campo de búsqueda debe recibir foco al pulsar Otra');
+});
+
+test('B8-UI mutación 6: límite estricto de 8 palabras útiles (< 8 es vaga, >= 8 no) y español no confunde fatal', () => {
+  // 7 palabras útiles (todas fuera de stopwords, sin herramienta, sin código de error)
+  const q7 = 'camino puente arbol piedra viento nube sendero';
+  const res7 = esConsultaVaga(q7);
+  assert.equal(res7.vaga, true, 'Con 7 palabras útiles debe ser vaga (< 8)');
+
+  // 8 palabras útiles (todas fuera de stopwords, sin herramienta, sin código de error)
+  const q8 = 'camino puente arbol piedra viento nube sendero colina';
+  const res8 = esConsultaVaga(q8);
+  assert.equal(res8.vaga, false, 'Con 8 palabras útiles NO debe ser vaga');
+
+  // Comprobación de palabras vacías intermedias
+  const q7ConStopwords = 'el camino sobre un puente hacia el arbol con piedra y viento en la nube del sendero';
+  assert.equal(esConsultaVaga(q7ConStopwords).vaga, true, '7 palabras útiles con stopwords debe ser vaga');
+
+  // En español: «funciona fatal» no debe tomarse como mensaje de error (fatal en minúsculas sin dos puntos)
+  const qFatal = 'esto funciona fatal';
+  assert.equal(detectarCodigoOMensajeError(qFatal), false, '«funciona fatal» en minúsculas no es línea de error');
+  assert.equal(esConsultaVaga(qFatal).vaga, true, '«esto funciona fatal» es consulta vaga');
+
+  // FATAL en mayúsculas o fatal: con dos puntos sí es línea de error
+  assert.equal(detectarCodigoOMensajeError('FATAL: connection timeout'), true);
+  assert.equal(detectarCodigoOMensajeError('fatal: Not a valid object name'), true);
+});
+
+test('B8-UI mutación 7: umbral estricto de dispersión (2 da false, 3 da true, General no cuenta)', () => {
+  // Con 2 familias en el top 5 (no vaga): debe ser false
+  const dosFamilias = [
+    { tool: 'Docker' },
+    { tool: 'Docker' },
+    { tool: 'Nginx' },
+    { tool: 'Nginx' },
+    { tool: 'Docker' },
+  ];
+  assert.equal(
+    debeMostrarSelectorHerramientas({ esVaga: false, casosPrimeros5: dosFamilias }),
+    false,
+    '2 familias distintas no debe mostrar selector'
+  );
+
+  // Con 3 familias en el top 5 (no vaga): debe ser true
+  const tresFamilias = [
+    { tool: 'Docker' },
+    { tool: 'Nginx' },
+    { tool: 'PostgreSQL' },
+    { tool: 'Docker' },
+    { tool: 'Nginx' },
+  ];
+  assert.equal(
+    debeMostrarSelectorHerramientas({ esVaga: false, casosPrimeros5: tresFamilias }),
+    true,
+    '3 familias distintas sí debe mostrar selector'
+  );
+
+  // Casos sin tool («General») no deben contarse como familia adicional
+  const dosMasGeneral = [
+    { tool: 'Docker' },
+    { tool: 'Nginx' },
+    { tool: '' },
+    { tool: null },
+    { tool: 'General' },
+  ];
+  assert.equal(
+    debeMostrarSelectorHerramientas({ esVaga: false, casosPrimeros5: dosMasGeneral }),
+    false,
+    'General no debe sumar como familia adicional para alcanzar el umbral de 3'
+  );
+});
+
+test('B8-UI sección 3: regla pura motivoDelAviso({ vaga, casosPrimeros5, filtroActivo })', () => {
+  const casos3 = [{ tool: 'Docker' }, { tool: 'Nginx' }, { tool: 'PostgreSQL' }];
+  const casos2 = [{ tool: 'Docker' }, { tool: 'Nginx' }, { tool: 'Docker' }];
+
+  // 1. Consulta vaga y dispersa
+  assert.equal(motivoDelAviso({ vaga: true, casosPrimeros5: casos3, filtroActivo: false }), 'ambas');
+
+  // 2. Consulta vaga pero no dispersa
+  assert.equal(motivoDelAviso({ vaga: true, casosPrimeros5: casos2, filtroActivo: false }), 'vaga');
+
+  // 3. Consulta específica pero dispersa
+  assert.equal(motivoDelAviso({ vaga: false, casosPrimeros5: casos3, filtroActivo: false }), 'dispersa');
+
+  // 4. Consulta específica con filtro activo: no muestra aviso por dispersión
+  assert.equal(motivoDelAviso({ vaga: false, casosPrimeros5: casos3, filtroActivo: true }), null);
+
+  // 5. Consulta específica no dispersa
+  assert.equal(motivoDelAviso({ vaga: false, casosPrimeros5: casos2, filtroActivo: false }), null);
+});
+
+test('B8-UI sección 3: consulta específica con resultados dispersos muestra aviso con texto de dispersión', async () => {
+  const doc = createFakeAppDocument();
+
+  const mockDispersed = {
+    casos: [
+      { id: 1, tool: 'Docker', mensaje: 'd1', rangos: { exacto: 0, lexico: 1, semantico: 1 } },
+      { id: 2, tool: 'Nginx', mensaje: 'n1', rangos: { exacto: 0, lexico: 2, semantico: 2 } },
+      { id: 3, tool: 'PostgreSQL', mensaje: 'p1', rangos: { exacto: 0, lexico: 3, semantico: 3 } },
+      { id: 4, tool: 'Redis', mensaje: 'r1', rangos: { exacto: 0, lexico: 4, semantico: 4 } },
+      { id: 5, tool: 'Node.js', mensaje: 'j1', rangos: { exacto: 0, lexico: 5, semantico: 5 } },
+    ],
+    duracion_ms: 14,
+    canales: {
+      exacto: { usado: false, resultados: 0, motivo: '', duracion_ms: 0 },
+      lexico: { usado: true, resultados: 5, motivo: '', duracion_ms: 4 },
+      semantico: { usado: true, resultados: 5, motivo: '', duracion_ms: 10 },
+    },
+  };
+
+  const app = initApp({
+    doc,
+    pollIntervalMs: 0,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ estado: 'ok', base: { casos: 3562 } }) };
+      }
+      return { ok: true, status: 200, json: async () => mockDispersed };
+    },
+  });
+
+  await app.refreshHealth();
+
+  // Consulta específica (tiene código exacto ECONNREFUSED)
+  doc.getElementById('search-input').value = 'ECONNREFUSED 127.0.0.1:5432';
+  await app.executeSearch();
+
+  const vagueSlot = doc.getElementById('vague-notice-slot');
+  assert.equal(vagueSlot.children.length, 1, 'Debe mostrar el aviso por dispersión');
+
+  const card = vagueSlot.findByClass('vague-notice-card')[0];
+  const msgEl = card.findByClass('vague-notice-message')[0];
+  assert.equal(
+    msgEl.textContent,
+    'Encontramos errores de varias herramientas distintas. Si nos decís cuál usabas o pegás el mensaje de error exacto, los resultados mejoran.'
+  );
+
+  const motivos = card.findByClass('vague-notice-motivo-item').map((el) => el.textContent);
+  assert.deepEqual(motivos, ['Los resultados mezclan varias herramientas']);
+});
+
+
 
 
 

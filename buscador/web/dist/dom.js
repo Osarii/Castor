@@ -573,3 +573,192 @@ export function renderDiagnosticsBar(doc, elements, resultado) {
     elements.sectionEl.hidden = false;
   }
 }
+
+/**
+ * Construye el aviso amable cuando una consulta es muy general (vaga).
+ * Incluye el mensaje explicativo, lista de motivos, enlace a la sección de ayuda
+ * y botón descartable «Entendido».
+ *
+ * @param {Document} doc
+ * @param {{
+ *   motivos?: string[],
+ *   onDismiss?: () => void,
+ *   helpHref?: string
+ * }} options
+ * @returns {HTMLElement}
+ */
+export function buildVagueNotice(doc, options = {}) {
+  const aside = createEl(doc, 'aside', 'vague-notice-card');
+  aside.setAttribute('role', 'status');
+  aside.setAttribute('aria-live', 'polite');
+
+  const contentWrap = createEl(doc, 'div', 'vague-notice-content');
+
+  const headerRow = createEl(doc, 'div', 'vague-notice-header');
+  const iconSpan = createEl(doc, 'span', 'vague-notice-icon', '💡');
+  iconSpan.setAttribute('aria-hidden', 'true');
+  headerRow.appendChild(iconSpan);
+
+  const titleEl = createEl(
+    doc,
+    'p',
+    'vague-notice-message',
+    options.message ||
+      'Tu búsqueda es muy general. Para mejores resultados, contanos qué herramienta usabas y pegá el mensaje de error exacto si lo tenés.'
+  );
+  headerRow.appendChild(titleEl);
+  contentWrap.appendChild(headerRow);
+
+  const motivos = Array.isArray(options.motivos) && options.motivos.length > 0
+    ? options.motivos
+    : ['No mencionás la herramienta', 'No hay un mensaje ni un código de error'];
+
+  const listEl = createEl(doc, 'ul', 'vague-notice-motivos');
+  listEl.setAttribute('role', 'list');
+  for (const motivo of motivos) {
+    const li = createEl(doc, 'li', 'vague-notice-motivo-item', motivo);
+    listEl.appendChild(li);
+  }
+  contentWrap.appendChild(listEl);
+
+  const actionsRow = createEl(doc, 'div', 'vague-notice-actions');
+
+  const helpLink = createEl(
+    doc,
+    'a',
+    'vague-notice-help-link',
+    'Cómo escribir una buena consulta'
+  );
+  helpLink.setAttribute('href', options.helpHref || './ayuda.html#consulta');
+  actionsRow.appendChild(helpLink);
+
+  const dismissBtn = createEl(
+    doc,
+    'button',
+    'btn-secondary vague-notice-dismiss',
+    'Entendido'
+  );
+  dismissBtn.type = 'button';
+  dismissBtn.setAttribute('aria-label', 'Descartar aviso de búsqueda general');
+
+  if (typeof options.onDismiss === 'function') {
+    dismissBtn.addEventListener('click', () => {
+      aside.hidden = true;
+      options.onDismiss();
+    });
+  } else {
+    dismissBtn.addEventListener('click', () => {
+      aside.hidden = true;
+    });
+  }
+  actionsRow.appendChild(dismissBtn);
+
+  contentWrap.appendChild(actionsRow);
+  aside.appendChild(contentWrap);
+
+  return aside;
+}
+
+/**
+ * Construye la barra de botones «¿Tu error es de…?» para filtrar por familia de herramienta.
+ *
+ * @param {Document} doc
+ * @param {{
+ *   families: string[],
+ *   selectedFamily?: string | null,
+ *   onSelectFamily?: (family: string) => void,
+ *   onClearFilter?: () => void,
+ *   onOther?: (hintEl: HTMLElement) => void
+ * }} options
+ * @returns {HTMLElement}
+ */
+export function buildToolFilterBar(doc, options = {}) {
+  const container = createEl(doc, 'section', 'tool-filter-section');
+  container.setAttribute('aria-label', 'Sugerencias de herramientas');
+
+  const inner = createEl(doc, 'div', 'tool-filter-inner');
+
+  const title = createEl(
+    doc,
+    'span',
+    'tool-filter-title',
+    '¿Tu error es de alguna de estas herramientas?'
+  );
+  inner.appendChild(title);
+
+  const group = createEl(doc, 'div', 'tool-filter-buttons');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Elegí la herramienta de tu error');
+
+  const families = Array.isArray(options.families) ? options.families.slice(0, 6) : [];
+  const selectedFamily = options.selectedFamily || null;
+
+  for (const family of families) {
+    const isSelected = family.toLowerCase() === (selectedFamily || '').toLowerCase();
+    const btn = createEl(
+      doc,
+      'button',
+      `tool-filter-btn${isSelected ? ' is-active' : ''}`,
+      family
+    );
+    btn.type = 'button';
+    btn.setAttribute('data-family', family);
+    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+    if (typeof options.onSelectFamily === 'function') {
+      btn.addEventListener('click', (event) => options.onSelectFamily(family, event));
+    }
+
+    group.appendChild(btn);
+  }
+
+  // Botón «Otra»
+  const otherBtn = createEl(doc, 'button', 'tool-filter-btn tool-filter-other', 'Otra');
+  otherBtn.type = 'button';
+  otherBtn.setAttribute('data-family', 'otra');
+
+  const hintEl = createEl(
+    doc,
+    'p',
+    'tool-filter-hint',
+    'Escribí el nombre de la herramienta al principio'
+  );
+  hintEl.setAttribute('role', 'status');
+  hintEl.setAttribute('aria-live', 'polite');
+  hintEl.hidden = true;
+
+  if (typeof options.onOther === 'function') {
+    otherBtn.addEventListener('click', () => {
+      hintEl.hidden = false;
+      options.onOther(hintEl);
+    });
+  } else {
+    otherBtn.addEventListener('click', () => {
+      hintEl.hidden = false;
+    });
+  }
+  group.appendChild(otherBtn);
+
+  // Botón «Quitar filtro» (visible únicamente si hay una familia seleccionada)
+  if (selectedFamily) {
+    const clearBtn = createEl(
+      doc,
+      'button',
+      'tool-filter-btn tool-filter-clear',
+      'Quitar filtro'
+    );
+    clearBtn.type = 'button';
+    clearBtn.setAttribute('aria-label', 'Quitar filtro de herramienta');
+    if (typeof options.onClearFilter === 'function') {
+      clearBtn.addEventListener('click', (event) => options.onClearFilter(event));
+    }
+    group.appendChild(clearBtn);
+  }
+
+  inner.appendChild(group);
+  inner.appendChild(hintEl);
+  container.appendChild(inner);
+
+  return container;
+}
+

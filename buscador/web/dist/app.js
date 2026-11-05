@@ -10,8 +10,18 @@ import {
   formatVisionResponse,
   formatFeedbackHealth,
   hasStoredSolutionVote,
+  esConsultaVaga,
+  extraerFamiliasHerramientas,
+  debeMostrarSelectorHerramientas,
+  motivoDelAviso,
+  CANONICAL_FAMILIES,
 } from './format.js';
-import { buildCaseCard, renderDiagnosticsBar } from './dom.js';
+import {
+  buildCaseCard,
+  renderDiagnosticsBar,
+  buildVagueNotice,
+  buildToolFilterBar,
+} from './dom.js';
 
 const HEALTH_POLL_INTERVAL_MS = 30000;
 
@@ -153,6 +163,8 @@ export function initApp(config = {}) {
   const stateTitle = doc.getElementById('state-title');
   const stateMessage = doc.getElementById('state-message');
   const resultsList = doc.getElementById('results-list');
+  const vagueNoticeSlot = doc.getElementById('vague-notice-slot');
+  const toolFilterSlot = doc.getElementById('tool-filter-slot');
 
   let isSearching = false;
   let visionVisible = false;
@@ -164,6 +176,32 @@ export function initApp(config = {}) {
   let elapsedSeconds = 0;
   const customStorage = config.storage;
 
+  let originalQueryText = '';
+  let selectedToolFamily = null;
+  let originalFamilies = [];
+  let isVagueNoticeDismissed = false;
+
+  function extraerTextoBase(texto, familia) {
+    if (typeof texto !== 'string') {
+      return '';
+    }
+    const trimmed = texto.trim();
+    if (!trimmed) {
+      return '';
+    }
+    if (familia && trimmed.toLowerCase().startsWith(`${familia.toLowerCase()}:`)) {
+      return trimmed.slice(familia.length + 1).trim();
+    }
+    const match = trimmed.match(/^([A-Za-z0-9._-]+):\s*(.*)$/);
+    if (match) {
+      const candidate = match[1].toLowerCase();
+      if (CANONICAL_FAMILIES[candidate] || candidate === (familia || '').toLowerCase()) {
+        return match[2].trim();
+      }
+    }
+    return trimmed;
+  }
+
   function announce(message) {
     if (announcerEl) {
       announcerEl.textContent = message;
@@ -171,6 +209,12 @@ export function initApp(config = {}) {
   }
 
   function showState(stateType, title, message) {
+    if (vagueNoticeSlot) {
+      vagueNoticeSlot.textContent = '';
+    }
+    if (toolFilterSlot) {
+      toolFilterSlot.textContent = '';
+    }
     if (resultsList) {
       resultsList.hidden = true;
       resultsList.textContent = '';
@@ -554,12 +598,36 @@ export function initApp(config = {}) {
     }
   }
 
-  async function executeSearch() {
+  async function executeSearch(forcedQuery, triggerOpts = {}) {
     if (isSearching || !searchInput || !kSelect) {
       return;
     }
 
-    const texto = searchInput.value.trim();
+    let texto = '';
+    if (typeof forcedQuery === 'string') {
+      texto = forcedQuery.trim();
+      searchInput.value = texto;
+      if (triggerOpts.family) {
+        selectedToolFamily = triggerOpts.family;
+        if (!originalQueryText) {
+          originalQueryText = extraerTextoBase(texto, triggerOpts.family);
+        }
+      } else if (triggerOpts.clearFilter) {
+        selectedToolFamily = null;
+        originalQueryText = texto;
+      }
+    } else {
+      texto = searchInput.value.trim();
+      if (selectedToolFamily && texto.startsWith(`${selectedToolFamily}: `)) {
+        // El usuario mantuvo el prefijo de familia
+      } else {
+        selectedToolFamily = null;
+        originalQueryText = texto;
+        originalFamilies = [];
+        isVagueNoticeDismissed = false;
+      }
+    }
+
     if (!texto) {
       if (diagSection) {
         diagSection.hidden = true;
@@ -576,18 +644,22 @@ export function initApp(config = {}) {
       return;
     }
 
-    const kValue = Number(kSelect.value) || 5;
+    const baseForAnalysis = selectedToolFamily ? texto : (originalQueryText || texto);
+    const vagueAnalysis = esConsultaVaga(baseForAnalysis);
+
+    const userK = Math.max(1, Math.min(20, Number(kSelect.value) || 5));
     setLoading(true);
     announce('Buscando errores similares…');
 
     try {
+      // Se pide K=20 internamente a /search para tener variedad y armar los filtros
       const response = await fetchFn('/search', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ texto, k: kValue }),
+        body: JSON.stringify({ texto, k: 20 }),
       });
 
       let data = null;
@@ -600,6 +672,12 @@ export function initApp(config = {}) {
       if (!response.ok) {
         if (diagSection) {
           diagSection.hidden = true;
+        }
+        if (vagueNoticeSlot) {
+          vagueNoticeSlot.textContent = '';
+        }
+        if (toolFilterSlot) {
+          toolFilterSlot.textContent = '';
         }
         const apiErrorMsg = data && typeof data.error === 'string' && data.error.trim()
           ? data.error.trim()
@@ -619,8 +697,14 @@ export function initApp(config = {}) {
         data
       );
 
-      const casos = data && Array.isArray(data.casos) ? data.casos : [];
-      if (casos.length === 0) {
+      const allCasos = data && Array.isArray(data.casos) ? data.casos : [];
+      if (allCasos.length === 0) {
+        if (vagueNoticeSlot) {
+          vagueNoticeSlot.textContent = '';
+        }
+        if (toolFilterSlot) {
+          toolFilterSlot.textContent = '';
+        }
         showState(
           'no-results',
           'Sin resultados para esta consulta',
@@ -634,9 +718,97 @@ export function initApp(config = {}) {
         stateContainer.hidden = true;
       }
 
+      // 1. Manejo del aviso de consulta vaga o resultados dispersos
+      const primeros5 = allCasos.slice(0, 5);
+      const avisoMotivo = motivoDelAviso({
+        vaga: vagueAnalysis.vaga,
+        casosPrimeros5: primeros5,
+        filtroActivo: Boolean(selectedToolFamily),
+      });
+
+      if (vagueNoticeSlot) {
+        vagueNoticeSlot.textContent = '';
+        if (avisoMotivo && !isVagueNoticeDismissed) {
+          let message = 'Tu búsqueda es muy general. Para mejores resultados, contanos qué herramienta usabas y pegá el mensaje de error exacto si lo tenés.';
+          let motivos = [];
+
+          if (avisoMotivo === 'dispersa') {
+            message = 'Encontramos errores de varias herramientas distintas. Si nos decís cuál usabas o pegás el mensaje de error exacto, los resultados mejoran.';
+            motivos = ['Los resultados mezclan varias herramientas'];
+          } else if (avisoMotivo === 'ambas') {
+            motivos = [...vagueAnalysis.motivos, 'Los resultados mezclan varias herramientas'];
+          } else {
+            motivos = vagueAnalysis.motivos;
+          }
+
+          const noticeCard = buildVagueNotice(doc, {
+            message,
+            motivos,
+            onDismiss: () => {
+              isVagueNoticeDismissed = true;
+            },
+          });
+          vagueNoticeSlot.appendChild(noticeCard);
+        }
+      }
+
+      // 2. Manejo de botones «¿Tu error es de…?»
+      const shouldShowTools =
+        debeMostrarSelectorHerramientas({
+          esVaga: vagueAnalysis.vaga,
+          casosPrimeros5: primeros5,
+        }) || selectedToolFamily !== null;
+
+      if (toolFilterSlot) {
+        toolFilterSlot.textContent = '';
+        if (shouldShowTools) {
+          if (!selectedToolFamily) {
+            originalFamilies = extraerFamiliasHerramientas(allCasos, 6);
+          }
+
+          const baseFamilies = originalFamilies.length > 0
+            ? originalFamilies
+            : extraerFamiliasHerramientas(allCasos, 6);
+          const topFamilies = [...baseFamilies];
+          if (
+            selectedToolFamily &&
+            !topFamilies.some((f) => f.toLowerCase() === selectedToolFamily.toLowerCase())
+          ) {
+            topFamilies.unshift(selectedToolFamily);
+          }
+
+          const filterBar = buildToolFilterBar(doc, {
+            families: topFamilies,
+            selectedFamily: selectedToolFamily,
+            onSelectFamily: (family) => {
+              const base = originalQueryText || extraerTextoBase(texto, selectedToolFamily);
+              return executeSearch(`${family}: ${base}`, { family });
+            },
+            onClearFilter: () => {
+              const base = originalQueryText || extraerTextoBase(texto, selectedToolFamily);
+              return executeSearch(base, { clearFilter: true });
+            },
+            onOther: () => {
+              if (searchInput) {
+                if (typeof searchInput.focus === 'function') {
+                  searchInput.focus();
+                }
+                if (typeof searchInput.setSelectionRange === 'function') {
+                  searchInput.setSelectionRange(0, 0);
+                }
+              }
+              announce('Escribí el nombre de la herramienta al principio');
+            },
+          });
+          toolFilterSlot.appendChild(filterBar);
+        }
+      }
+
+      // 3. Renderizar los primeros userK casos que eligió el usuario
+      const visibleCasos = allCasos.slice(0, userK);
       if (resultsList) {
         resultsList.textContent = '';
-        for (const caso of casos) {
+        for (const caso of visibleCasos) {
           const cardEl = buildCaseCard(doc, caso, {
             onCopy: (summaryText, btnEl) => copySolutionToClipboard(summaryText, btnEl, announcerEl),
             onVote: submitSolutionFeedback,
@@ -649,11 +821,17 @@ export function initApp(config = {}) {
         resultsList.hidden = false;
       }
 
-      const plural = casos.length === 1 ? '1 caso encontrado' : `${casos.length} casos encontrados`;
+      const plural = visibleCasos.length === 1 ? '1 caso mostrado' : `${visibleCasos.length} casos mostrados`;
       announce(`Búsqueda completada: ${plural}.`);
     } catch {
       if (diagSection) {
         diagSection.hidden = true;
+      }
+      if (vagueNoticeSlot) {
+        vagueNoticeSlot.textContent = '';
+      }
+      if (toolFilterSlot) {
+        toolFilterSlot.textContent = '';
       }
       showState(
         'error',
