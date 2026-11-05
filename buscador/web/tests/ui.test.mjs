@@ -2466,9 +2466,40 @@ test('B8-mini regresión: normalización de los 2167 valores reales de tool de C
   }
 });
 
+test('B8-pulido: índice de ayuda.html no repite numeración en los textos de los enlaces', () => {
+  const ayudaPath = path.join(__dirname, '../dist/ayuda.html');
+  const html = fs.readFileSync(ayudaPath, 'utf8');
 
+  const tocMatch = html.match(/<ol\b[^>]*class="[^"]*help-toc-list[^"]*"[^>]*>([\s\S]*?)<\/ol>/i);
+  assert.ok(tocMatch, 'Debe existir la lista del índice con clase help-toc-list');
 
+  const links = [...tocMatch[1].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => m[1].trim());
+  assert.ok(links.length >= 8, 'El índice debe contener al menos 8 enlaces');
 
+  for (const text of links) {
+    assert.equal(
+      /^\d+\./.test(text),
+      false,
+      `El texto del enlace "${text}" no debe empezar con un número y punto (la numeración ya la provee el <ol>)`
+    );
+  }
+});
 
+test('B8-pulido: normalizarFamiliaHerramienta reconoce ":" como límite de palabra en "java script: x"', () => {
+  assert.equal(normalizarFamiliaHerramienta('java script: x'), 'JavaScript');
+  assert.equal(normalizarFamiliaHerramienta('type script: x'), 'TypeScript');
+});
 
+test('B8-pulido: detectarHerramienta unifica límite de palabra con normalización (apache2-utils detecta Apache)', () => {
+  // Detecta Apache con sufijos delimitados por guion o dos puntos
+  assert.equal(detectarHerramienta('apache2-utils'), 'Apache');
+  assert.equal(detectarHerramienta('apache2: error de configuracion'), 'Apache');
+  assert.equal(detectarHerramienta('apache2:error'), 'Apache');
 
+  // Sin romper límites de palabra ni falsos positivos
+  assert.equal(detectarHerramienta('tscx'), null);
+  assert.equal(detectarHerramienta('error con comando tscx'), null);
+  assert.equal(detectarHerramienta('java'), 'Java');
+  assert.equal(detectarHerramienta('error de java en el backend'), 'Java');
+  assert.equal(detectarHerramienta('error de java script en el frontend'), 'JavaScript');
+});
