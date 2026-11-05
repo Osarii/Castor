@@ -15,6 +15,158 @@ const BASE_CHANNELS = ['exacto', 'lexico', 'semantico'];
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+export const VOTE_STORAGE_PREFIX = 'castor.voto.';
+
+/**
+ * Evalúa el bloque `feedback` de GET /health.
+ * Si el campo `feedback` no viene (API actual) o `disponible` no es `true`,
+ * devuelve `enabled: false` para ocultar los botones «¿Te sirvió?».
+ *
+ * @param {any} payload
+ * @returns {{ enabled: boolean }}
+ */
+export function formatFeedbackHealth(payload) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !Object.prototype.hasOwnProperty.call(payload, 'feedback') ||
+    !payload.feedback ||
+    typeof payload.feedback !== 'object'
+  ) {
+    return { enabled: false, available: false };
+  }
+  const enabled = payload.feedback.disponible === true;
+  return {
+    enabled,
+    available: enabled,
+  };
+}
+
+/**
+ * Consulta en `localStorage` si ya existe un voto guardado para `solucionId`.
+ * Envuelve el acceso en `try/catch` por si `localStorage` no está disponible o lanza excepción.
+ *
+ * @param {unknown} solucionId
+ * @param {Storage | null | undefined} [storage]
+ * @returns {boolean}
+ */
+export function hasStoredSolutionVote(solucionId, storage) {
+  const id = typeof solucionId === 'string' ? solucionId.trim() : String(solucionId ?? '').trim();
+  if (!id) {
+    return false;
+  }
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof localStorage !== 'undefined'
+          ? localStorage
+          : null;
+    if (!store || typeof store.getItem !== 'function') {
+      return false;
+    }
+    const val = store.getItem(`${VOTE_STORAGE_PREFIX}${id}`);
+    return val !== null && val !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Guarda en `localStorage` el voto de `solucionId` bajo la clave `castor.voto.<solucion_id>`.
+ * Envuelve todo acceso en `try/catch` para no interrumpir la interfaz si falla.
+ *
+ * @param {unknown} solucionId
+ * @param {boolean} funciono
+ * @param {Storage | null | undefined} [storage]
+ * @returns {boolean} `true` si se pudo guardar, `false` si `localStorage` falló
+ */
+export function saveStoredSolutionVote(solucionId, funciono, storage) {
+  const id = typeof solucionId === 'string' ? solucionId.trim() : String(solucionId ?? '').trim();
+  if (!id) {
+    return false;
+  }
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof localStorage !== 'undefined'
+          ? localStorage
+          : null;
+    if (!store || typeof store.setItem !== 'function') {
+      return false;
+    }
+    store.setItem(`${VOTE_STORAGE_PREFIX}${id}`, funciono ? 'si' : 'no');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Traduce la respuesta de POST /feedback (200 OK o errores 400, 404, 409, 429, 503).
+ *
+ * @param {number} status
+ * @param {any} payload
+ * @returns {{
+ *   outcome: 'ok' | 'already-voted' | 'retryable-error',
+ *   message: string,
+ *   confirmations: number | null,
+ *   failures: number | null,
+ *   hideButtons: boolean
+ * }}
+ */
+export function formatFeedbackResponse(status, payload) {
+  const code = Number(status) || 0;
+  const safePayload = payload && typeof payload === 'object' ? payload : {};
+
+  if (code >= 200 && code < 300) {
+    const confirmations = Number.isFinite(Number(safePayload.confirmations))
+      ? Math.max(0, Math.trunc(Number(safePayload.confirmations)))
+      : null;
+    const failures = Number.isFinite(Number(safePayload.failures))
+      ? Math.max(0, Math.trunc(Number(safePayload.failures)))
+      : null;
+
+    return {
+      outcome: 'ok',
+      message: 'Gracias por tu respuesta',
+      confirmations,
+      failures,
+      hideButtons: true,
+    };
+  }
+
+  if (code === 409) {
+    return {
+      outcome: 'already-voted',
+      message: 'Ya votaste por esta solución',
+      confirmations: null,
+      failures: null,
+      hideButtons: true,
+    };
+  }
+
+  const defaultErrors = {
+    400: 'Solicitud de voto inválida (código 400).',
+    404: 'La solución indicada no existe (código 404).',
+    429: 'Demasiados votos seguidos; esperá unos segundos e intentá de nuevo.',
+    503: 'El servidor no acepta votos ahora; intentá más tarde.',
+  };
+
+  const errorMsg =
+    typeof safePayload.error === 'string' && safePayload.error.trim()
+      ? safePayload.error.trim()
+      : defaultErrors[code] || `No se pudo registrar el voto (HTTP ${code}).`;
+
+  return {
+    outcome: 'retryable-error',
+    message: errorMsg,
+    confirmations: null,
+    failures: null,
+    hideButtons: false,
+  };
+}
 
 /**
  * Valida en el cliente un archivo de captura de pantalla antes de enviarlo.
