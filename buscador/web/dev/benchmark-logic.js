@@ -365,3 +365,55 @@ export function isExampleDataset(payload, sourceName = '') {
   return false;
 }
 
+/**
+ * Formatea el nombre de una configuración para una etiqueta de eje SVG.
+ * Si supera `maxChars`, recorta con «…» conservando el nombre completo en `full`
+ * para el elemento `<title>`.
+ *
+ * @param {unknown} rawName
+ * @param {number} [maxChars=28]
+ * @returns {{ display: string, full: string, truncated: boolean }}
+ */
+export function formatSvgConfigLabel(rawName, maxChars = 28) {
+  const full = typeof rawName === 'string' ? rawName.trim() : String(rawName ?? '');
+  const limit = Number.isFinite(Number(maxChars)) && Number(maxChars) >= 6 ? Math.trunc(Number(maxChars)) : 28;
+  if (full.length > limit) {
+    return {
+      display: `${full.slice(0, limit - 1)}…`,
+      full,
+      truncated: true,
+    };
+  }
+  return {
+    display: full,
+    full,
+    truncated: false,
+  };
+}
+
+/**
+ * Calcula dinámicamente el margen izquierdo (`leftMargin`) del SVG en función de la
+ * etiqueta de configuración más larga para evitar que nombres como
+ * `stop_and_rerank+desc_es` o `bge_pesos_10_1_2+desc_es` se corten por la izquierda.
+ *
+ * @param {Array<any>} configuraciones
+ * @param {number} [maxChars=28]
+ * @returns {number}
+ */
+export function computeSvgLeftMargin(configuraciones, maxChars = 28) {
+  if (!Array.isArray(configuraciones) || configuraciones.length === 0) {
+    return 175;
+  }
+  let maxLen = 0;
+  for (const cfg of configuraciones) {
+    if (!cfg || typeof cfg !== 'object') {
+      continue;
+    }
+    const { display } = formatSvgConfigLabel(cfg.nombre || '', maxChars);
+    if (display.length > maxLen) {
+      maxLen = display.length;
+    }
+  }
+  return Math.max(175, Math.ceil(maxLen * 8.4) + 28);
+}
+

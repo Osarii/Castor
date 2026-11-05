@@ -19,9 +19,22 @@
         <div class="dev-control-item">
           <label for="mock-health-select">Estado /health:</label>
           <select id="mock-health-select" class="dev-select">
-            <option value="ok" selected>Verde · ok (Búsqueda completa)</option>
+            <option value="ok" selected>Verde · ok (Visión disponible)</option>
+            <option value="vision-off">Visión no disponible (disponible: false)</option>
+            <option value="sin-vision">Sin campo vision (oculta capturas)</option>
             <option value="degradado">Ámbar · degradado (Sin Ollama)</option>
             <option value="error">Rojo · error</option>
+          </select>
+        </div>
+        <div class="dev-control-item">
+          <label for="mock-image-select">Respuesta /imagen/texto:</label>
+          <select id="mock-image-select" class="dev-select">
+            <option value="ok" selected>200 OK · Éxito tras 4 s</option>
+            <option value="sin_error">200 OK · sin_error: true</option>
+            <option value="413">HTTP 413 · Supera 5 MB</option>
+            <option value="415">HTTP 415 · Tipo no soportado</option>
+            <option value="503">HTTP 503 · No disponible</option>
+            <option value="504">HTTP 504 · Timeout tras 4 s</option>
           </select>
         </div>
         <div class="dev-control-item">
@@ -35,6 +48,11 @@
             <option value="api-error">Error de la API (HTTP 400)</option>
             <option value="network-error">Error de red</option>
           </select>
+        </div>
+        <div class="dev-control-item">
+          <span>Capturas de ejemplo:</span>
+          <button type="button" class="dev-btn" data-sample-capture="./capturas/captura-npm.png">Probar captura-npm.png</button>
+          <button type="button" class="dev-btn" data-sample-capture="./capturas/captura-cors.png">Probar captura-cors.png</button>
         </div>
       </div>
     </div>
@@ -82,6 +100,55 @@
             placeholder="Pegá aquí el error de consola, por ejemplo: npm ERR! code ERESOLVE unable to resolve dependency tree..."
           ></textarea>
         </div>
+
+        <section id="vision-section" class="vision-section" aria-label="Buscar desde una captura de pantalla" hidden>
+          <div id="vision-dropzone" class="vision-dropzone" data-disabled="false">
+            <div class="vision-dropzone-content">
+              <div class="vision-dropzone-texts">
+                <span class="vision-dropzone-title">¿Tenés una captura de pantalla del error?</span>
+                <span class="vision-dropzone-hint">Arrastrá y soltá la imagen aquí, pegala con <kbd>Ctrl+V</kbd> / <kbd>Cmd+V</kbd> o seleccioná un archivo (PNG, JPEG o WebP, máx. 5 MB).</span>
+              </div>
+              <div class="vision-dropzone-actions">
+                <input
+                  type="file"
+                  id="vision-file-input"
+                  accept="image/png,image/jpeg,image/webp"
+                  class="visually-hidden"
+                >
+                <button type="button" id="vision-upload-btn" class="btn-secondary">Subir captura</button>
+              </div>
+            </div>
+            <p class="vision-privacy-note">La imagen se procesa en tu red local y no se guarda</p>
+          </div>
+
+          <p id="vision-disabled-note" class="vision-notice" data-kind="disabled" hidden></p>
+
+          <div id="vision-preview-box" class="vision-preview-box" hidden>
+            <div class="vision-preview-main">
+              <img id="vision-preview-img" class="vision-preview-thumb" alt="Miniatura de la captura seleccionada" width="72" height="54">
+              <div class="vision-preview-info">
+                <span id="vision-preview-name" class="vision-preview-name">captura.png</span>
+                <span id="vision-preview-size" class="vision-preview-size"></span>
+              </div>
+            </div>
+            <button type="button" id="vision-remove-btn" class="btn-ghost-danger">Quitar</button>
+          </div>
+
+          <div id="vision-reading-box" class="vision-reading-box" role="status" aria-live="polite" hidden>
+            <div class="vision-reading-header">
+              <span id="vision-reading-status" class="vision-reading-text">Leyendo la captura… esto puede tardar hasta 30 segundos</span>
+              <div class="vision-reading-meta">
+                <span id="vision-elapsed" class="vision-elapsed">0 s</span>
+                <button type="button" id="vision-cancel-btn" class="btn-cancel">Cancelar</button>
+              </div>
+            </div>
+            <progress id="vision-progress" class="vision-progress" aria-labelledby="vision-reading-status"></progress>
+          </div>
+
+          <div id="vision-feedback" class="vision-notice" role="status" aria-live="polite" hidden>
+            <span id="vision-feedback-text"></span>
+          </div>
+        </section>
 
         <div class="examples-bar" aria-label="Ejemplos rápidos">
           <span class="examples-label">Probar con ejemplo:</span>
@@ -150,4 +217,3 @@
   <script type="module" src="./mock-init.js"></script>
 </body>
 </html>
-

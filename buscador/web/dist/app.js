@@ -3,10 +3,59 @@
  * Ejecuta en el navegador sin dependencias externas.
  */
 
-import { formatHealthStatus } from './format.js';
+import {
+  formatHealthStatus,
+  validateImageFile,
+  formatVisionHealth,
+  formatVisionResponse,
+} from './format.js';
 import { buildCaseCard, renderDiagnosticsBar } from './dom.js';
 
 const HEALTH_POLL_INTERVAL_MS = 30000;
+
+/**
+ * Formatea un tamaño en bytes para mostrar junto al nombre de la captura.
+ *
+ * @param {unknown} bytes
+ * @returns {string}
+ */
+function formatFileSize(bytes) {
+  const num = Number(bytes);
+  if (!Number.isFinite(num) || num <= 0) {
+    return '0 KB';
+  }
+  if (num < 1024) {
+    return `${Math.round(num)} B`;
+  }
+  if (num < 1024 * 1024) {
+    return `${(num / 1024).toFixed(1)} KB`;
+  }
+  return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * Lee un archivo como Data URL (`data:image/...;base64,...`) usando `FileReader.readAsDataURL`.
+ * Cumple con la directiva CSP `img-src 'self' data:`.
+ *
+ * @param {Blob} file
+ * @returns {Promise<string>}
+ */
+function defaultReadFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader === 'undefined') {
+      resolve('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      resolve(String(reader.result || ''));
+    });
+    reader.addEventListener('error', () => {
+      reject(new Error('No se pudo leer el archivo para la vista previa'));
+    });
+    reader.readAsDataURL(file);
+  });
+}
 
 /**
  * Copia texto al portapapeles usando Clipboard API y actualiza el estado accesible.
@@ -23,7 +72,7 @@ async function copySolutionToClipboard(text, buttonEl, announcerEl) {
     } else {
       throw new Error('Clipboard API no disponible');
     }
-    buttonEl.textContent = '¡Solución copiada!';
+    buttonEl.textContent = '¡Solución copiada!';
     buttonEl.setAttribute('data-copied', 'true');
     if (announcerEl) {
       announcerEl.textContent = 'Solución copiada al portapapeles.';
@@ -35,26 +84,32 @@ async function copySolutionToClipboard(text, buttonEl, announcerEl) {
     }
   }
 
-  window.setTimeout(() => {
+  const setTimer = typeof window !== 'undefined' && window.setTimeout ? window.setTimeout.bind(window) : setTimeout;
+  setTimer(() => {
     buttonEl.textContent = originalLabel;
     buttonEl.removeAttribute('data-copied');
   }, 2200);
 }
 
 /**
- * Inicializa la aplicación conectando eventos del DOM y polling de salud.
- * Permite inyectar `fetchImpl` para pruebas o entorno mock de desarrollo.
+ * Inicializa la aplicación conectando eventos del DOM, lectura de capturas y polling de salud.
+ * Permite inyectar `fetchImpl` y `readFileAsDataUrl` para pruebas o entorno mock de desarrollo.
  *
  * @param {{
  *   doc?: Document,
  *   fetchImpl?: typeof fetch,
+ *   readFileAsDataUrl?: (file: any) => Promise<string>,
  *   pollIntervalMs?: number
  * }} [config]
  */
 export function initApp(config = {}) {
   const doc = config.doc || document;
-  const fetchFn = config.fetchImpl || window.fetch.bind(window);
+  const fetchFn = config.fetchImpl || (typeof window !== 'undefined' && window.fetch ? window.fetch.bind(window) : fetch);
+  const readFileFn = config.readFileAsDataUrl || defaultReadFileAsDataUrl;
   const pollIntervalMs = config.pollIntervalMs ?? HEALTH_POLL_INTERVAL_MS;
+
+  const setInt = typeof window !== 'undefined' && window.setInterval ? window.setInterval.bind(window) : setInterval;
+  const clearInt = typeof window !== 'undefined' && window.clearInterval ? window.clearInterval.bind(window) : clearInterval;
 
   const healthBadge = doc.getElementById('health-badge');
   const healthText = doc.getElementById('health-text');
@@ -66,6 +121,25 @@ export function initApp(config = {}) {
   const searchSubmit = /** @type {HTMLButtonElement | null} */ (doc.getElementById('search-submit'));
   const searchSpinner = doc.getElementById('search-spinner');
   const searchSubmitText = doc.getElementById('search-submit-text');
+
+  // Elementos de búsqueda desde captura de pantalla
+  const visionSection = doc.getElementById('vision-section');
+  const visionDropzone = doc.getElementById('vision-dropzone');
+  const visionFileInput = /** @type {HTMLInputElement | null} */ (doc.getElementById('vision-file-input'));
+  const visionUploadBtn = /** @type {HTMLButtonElement | null} */ (doc.getElementById('vision-upload-btn'));
+  const visionDisabledNote = doc.getElementById('vision-disabled-note');
+  const visionPreviewBox = doc.getElementById('vision-preview-box');
+  const visionPreviewImg = /** @type {HTMLImageElement | null} */ (doc.getElementById('vision-preview-img'));
+  const visionPreviewName = doc.getElementById('vision-preview-name');
+  const visionPreviewSize = doc.getElementById('vision-preview-size');
+  const visionRemoveBtn = /** @type {HTMLButtonElement | null} */ (doc.getElementById('vision-remove-btn'));
+  const visionReadingBox = doc.getElementById('vision-reading-box');
+  const visionReadingStatus = doc.getElementById('vision-reading-status');
+  const visionElapsed = doc.getElementById('vision-elapsed');
+  const visionCancelBtn = /** @type {HTMLButtonElement | null} */ (doc.getElementById('vision-cancel-btn'));
+  const visionProgress = doc.getElementById('vision-progress');
+  const visionFeedback = doc.getElementById('vision-feedback');
+  const visionFeedbackText = doc.getElementById('vision-feedback-text');
 
   const announcerEl = doc.getElementById('sr-announcer');
 
@@ -79,6 +153,12 @@ export function initApp(config = {}) {
   const resultsList = doc.getElementById('results-list');
 
   let isSearching = false;
+  let visionVisible = false;
+  let visionAvailable = false;
+  let isReadingImage = false;
+  let activeImageAbortController = /** @type {AbortController | null} */ (null);
+  let elapsedTimer = null;
+  let elapsedSeconds = 0;
 
   function announce(message) {
     if (announcerEl) {
@@ -110,6 +190,248 @@ export function initApp(config = {}) {
     if (searchSubmitText) {
       searchSubmitText.textContent = loading ? 'Buscando…' : 'Buscar';
     }
+  }
+
+  function stopElapsedTimer() {
+    if (elapsedTimer !== null) {
+      clearInt(elapsedTimer);
+      elapsedTimer = null;
+    }
+  }
+
+  function updateVisionControlsInteractivity() {
+    const canInteract = visionVisible && visionAvailable && !isReadingImage;
+    if (visionUploadBtn) {
+      visionUploadBtn.disabled = !canInteract;
+    }
+    if (visionFileInput) {
+      visionFileInput.disabled = !canInteract;
+    }
+    if (visionDropzone) {
+      visionDropzone.setAttribute('data-disabled', String(!visionAvailable || isReadingImage));
+    }
+  }
+
+  function showVisionFeedback(kind, message) {
+    if (!visionFeedback || !visionFeedbackText) {
+      return;
+    }
+    if (!message) {
+      visionFeedback.hidden = true;
+      visionFeedbackText.textContent = '';
+      return;
+    }
+    visionFeedback.setAttribute('data-kind', kind);
+    visionFeedbackText.textContent = message;
+    visionFeedback.hidden = false;
+  }
+
+  function applyVisionHealth(payload) {
+    const visionState = formatVisionHealth(payload);
+    visionVisible = visionState.visible;
+    visionAvailable = visionState.available;
+
+    if (!visionSection) {
+      return;
+    }
+
+    if (!visionState.visible) {
+      visionSection.hidden = true;
+      return;
+    }
+
+    visionSection.hidden = false;
+    if (visionDisabledNote) {
+      if (!visionState.available) {
+        visionDisabledNote.textContent = visionState.message;
+        visionDisabledNote.hidden = false;
+      } else {
+        visionDisabledNote.textContent = '';
+        visionDisabledNote.hidden = true;
+      }
+    }
+
+    updateVisionControlsInteractivity();
+  }
+
+  function cancelImageReading() {
+    if (activeImageAbortController) {
+      activeImageAbortController.abort();
+      activeImageAbortController = null;
+    }
+  }
+
+  function clearImageSelection() {
+    cancelImageReading();
+    stopElapsedTimer();
+    isReadingImage = false;
+
+    if (visionReadingBox) {
+      visionReadingBox.hidden = true;
+    }
+    if (visionPreviewBox) {
+      visionPreviewBox.hidden = true;
+    }
+    if (visionPreviewImg) {
+      visionPreviewImg.removeAttribute('src');
+    }
+    if (visionPreviewName) {
+      visionPreviewName.textContent = '';
+    }
+    if (visionPreviewSize) {
+      visionPreviewSize.textContent = '';
+    }
+    if (visionFileInput) {
+      visionFileInput.value = '';
+    }
+    showVisionFeedback('extracted', '');
+    updateVisionControlsInteractivity();
+    announce('Captura quitada.');
+  }
+
+  async function uploadAndReadImage(file) {
+    cancelImageReading();
+    stopElapsedTimer();
+
+    const controller = new AbortController();
+    activeImageAbortController = controller;
+    isReadingImage = true;
+    elapsedSeconds = 0;
+    updateVisionControlsInteractivity();
+
+    showVisionFeedback('extracted', '');
+
+    if (visionReadingStatus) {
+      visionReadingStatus.textContent = 'Leyendo la captura… esto puede tardar hasta 30 segundos';
+    }
+    if (visionElapsed) {
+      visionElapsed.textContent = '0 s';
+    }
+    if (visionProgress) {
+      visionProgress.removeAttribute('value');
+    }
+    if (visionReadingBox) {
+      visionReadingBox.hidden = false;
+    }
+
+    announce('Leyendo la captura… esto puede tardar hasta 30 segundos.');
+
+    elapsedTimer = setInt(() => {
+      elapsedSeconds += 1;
+      if (visionElapsed) {
+        visionElapsed.textContent = `${elapsedSeconds} s`;
+      }
+    }, 1000);
+
+    try {
+      const formData = new FormData();
+      formData.append('imagen', file);
+
+      const response = await fetchFn('/imagen/texto', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      const formatted = formatVisionResponse(response.status, payload);
+
+      if (formatted.kind === 'extracted') {
+        if (searchInput) {
+          searchInput.value = formatted.texto;
+          if (typeof searchInput.focus === 'function') {
+            searchInput.focus();
+          }
+        }
+        showVisionFeedback('extracted', formatted.notice);
+        announce(`Lectura de captura finalizada. ${formatted.notice}`);
+      } else if (formatted.kind === 'no-error') {
+        showVisionFeedback('no-error', formatted.notice);
+        announce(formatted.notice);
+      } else {
+        showVisionFeedback('error', formatted.notice);
+        announce(`Error al leer la captura: ${formatted.notice}`);
+      }
+    } catch (err) {
+      if (controller.signal.aborted || (err && err.name === 'AbortError')) {
+        showVisionFeedback('no-error', 'Lectura de la captura cancelada.');
+        announce('Lectura de la captura cancelada.');
+        return;
+      }
+      const fallbackError = formatVisionResponse(503, {
+        error: 'Error de red al enviar la captura al servidor',
+      });
+      showVisionFeedback('error', fallbackError.notice);
+      announce(`Error al leer la captura: ${fallbackError.notice}`);
+    } finally {
+      if (activeImageAbortController === controller) {
+        activeImageAbortController = null;
+      }
+      stopElapsedTimer();
+      isReadingImage = false;
+      if (visionReadingBox) {
+        visionReadingBox.hidden = true;
+      }
+      updateVisionControlsInteractivity();
+    }
+  }
+
+  async function handleImageFile(file) {
+    if (!visionVisible) {
+      return;
+    }
+    if (!visionAvailable) {
+      const msg =
+        'La lectura de capturas no está disponible ahora; podés copiar el texto del error a mano.';
+      showVisionFeedback('error', msg);
+      announce(msg);
+      return;
+    }
+
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      if (visionPreviewBox) {
+        visionPreviewBox.hidden = true;
+      }
+      if (visionPreviewImg) {
+        visionPreviewImg.removeAttribute('src');
+      }
+      showVisionFeedback('error', validation.error);
+      announce(validation.error);
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileFn(file);
+      if (visionPreviewImg && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+        visionPreviewImg.setAttribute('src', dataUrl);
+      }
+      if (visionPreviewName) {
+        visionPreviewName.textContent = file.name || 'captura.png';
+      }
+      if (visionPreviewSize) {
+        visionPreviewSize.textContent = formatFileSize(file.size);
+      }
+      if (visionPreviewBox) {
+        visionPreviewBox.hidden = false;
+      }
+    } catch {
+      showVisionFeedback('error', 'No se pudo generar la vista previa de la imagen.');
+      announce('No se pudo generar la vista previa de la imagen.');
+      return;
+    }
+
+    await uploadAndReadImage(file);
   }
 
   async function refreshHealth() {
@@ -145,6 +467,8 @@ export function initApp(config = {}) {
           healthMeta.hidden = true;
         }
       }
+
+      applyVisionHealth(payload);
     } catch {
       healthBadge.setAttribute('data-state', 'error');
       healthText.textContent = 'Sin conexión con el servidor (/health)';
@@ -171,7 +495,9 @@ export function initApp(config = {}) {
         'El campo de búsqueda está vacío. Pegá el mensaje de error exacto o seleccioná un ejemplo rápido.'
       );
       announce('Por favor ingresá un mensaje de error para buscar.');
-      searchInput.focus();
+      if (typeof searchInput.focus === 'function') {
+        searchInput.focus();
+      }
       return;
     }
 
@@ -280,13 +606,89 @@ export function initApp(config = {}) {
     });
   }
 
-  const exampleButtons = doc.querySelectorAll('[data-example]');
+  if (visionUploadBtn && visionFileInput) {
+    visionUploadBtn.addEventListener('click', () => {
+      if (visionVisible && visionAvailable && !isReadingImage) {
+        visionFileInput.click();
+      }
+    });
+  }
+
+  if (visionFileInput) {
+    visionFileInput.addEventListener('change', () => {
+      const file = visionFileInput.files && visionFileInput.files[0];
+      if (file) {
+        handleImageFile(file);
+      }
+    });
+  }
+
+  if (visionDropzone) {
+    visionDropzone.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      if (visionVisible && visionAvailable && !isReadingImage) {
+        visionDropzone.setAttribute('data-dragover', 'true');
+      }
+    });
+    visionDropzone.addEventListener('dragleave', () => {
+      visionDropzone.setAttribute('data-dragover', 'false');
+    });
+    visionDropzone.addEventListener('drop', (event) => {
+      event.preventDefault();
+      visionDropzone.setAttribute('data-dragover', 'false');
+      if (!visionVisible || !visionAvailable || isReadingImage) {
+        return;
+      }
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files[0]) {
+        handleImageFile(files[0]);
+      }
+    });
+  }
+
+  if (visionCancelBtn) {
+    visionCancelBtn.addEventListener('click', () => {
+      cancelImageReading();
+    });
+  }
+
+  if (visionRemoveBtn) {
+    visionRemoveBtn.addEventListener('click', () => {
+      clearImageSelection();
+    });
+  }
+
+  if (typeof doc.addEventListener === 'function') {
+    doc.addEventListener('paste', (event) => {
+      if (!visionVisible) {
+        return;
+      }
+      const items = event.clipboardData && event.clipboardData.items;
+      if (!items) {
+        return;
+      }
+      for (const item of items) {
+        if (item && typeof item.type === 'string' && item.type.startsWith('image/')) {
+          event.preventDefault();
+          const file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+          if (file) {
+            handleImageFile(file);
+          }
+          break;
+        }
+      }
+    });
+  }
+
+  const exampleButtons = doc.querySelectorAll ? doc.querySelectorAll('[data-example]') : [];
   for (const btn of exampleButtons) {
     btn.addEventListener('click', () => {
       const exampleText = btn.getAttribute('data-example');
       if (searchInput && exampleText) {
         searchInput.value = exampleText;
-        searchInput.focus();
+        if (typeof searchInput.focus === 'function') {
+          searchInput.focus();
+        }
         executeSearch();
       }
     });
@@ -295,16 +697,20 @@ export function initApp(config = {}) {
   refreshHealth();
   let pollTimer = null;
   if (pollIntervalMs > 0) {
-    pollTimer = window.setInterval(refreshHealth, pollIntervalMs);
+    pollTimer = setInt(refreshHealth, pollIntervalMs);
   }
 
   return {
     refreshHealth,
     executeSearch,
+    handleImageFile,
+    cancelImageReading,
+    clearImageSelection,
     stopPolling: () => {
       if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
+        clearInt(pollTimer);
       }
+      stopElapsedTimer();
     },
   };
 }
@@ -314,4 +720,3 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     initApp();
   }
 }
-

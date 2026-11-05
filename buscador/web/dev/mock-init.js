@@ -4,7 +4,11 @@
  */
 
 import { initApp } from '../dist/app.js';
-import { MOCK_HEALTH_STATES, buildMockSearchResponse } from './mock-data.js';
+import {
+  MOCK_HEALTH_STATES,
+  buildMockSearchResponse,
+  buildMockImageResponse,
+} from './mock-data.js';
 
 window.__CASTOR_DISABLE_AUTO_INIT__ = true;
 
@@ -19,12 +23,49 @@ if (params.get('viewport') === '360') {
 
 let currentHealthMode = params.get('health') || 'ok';
 let currentSearchScenario = params.get('scenario') || 'normal';
+let currentImageScenario = params.get('imageScenario') || 'ok';
+
+/**
+ * Espera `ms` milisegundos respetando `AbortSignal`.
+ *
+ * @param {number} ms
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<void>}
+ */
+function delayWithAbort(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (signal) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      resolve();
+    }, ms);
+
+    function onAbort() {
+      window.clearTimeout(timer);
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    }
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
 
 async function mockFetch(url, options = {}) {
-  await new Promise((resolve) => window.setTimeout(resolve, 140));
-
   const path = String(url);
+
   if (path.endsWith('/health')) {
+    await delayWithAbort(100, options.signal);
     const payload = MOCK_HEALTH_STATES[currentHealthMode] || MOCK_HEALTH_STATES.ok;
     return {
       ok: currentHealthMode !== 'http503',
@@ -33,7 +74,33 @@ async function mockFetch(url, options = {}) {
     };
   }
 
+  if (path.endsWith('/imagen/texto')) {
+    let fileName = 'captura.png';
+    if (options.body && typeof options.body.get === 'function') {
+      const fileObj = options.body.get('imagen');
+      if (fileObj && typeof fileObj.name === 'string') {
+        fileName = fileObj.name;
+      }
+    }
+
+    const simulated = buildMockImageResponse(
+      /** @type {any} */ (currentImageScenario),
+      fileName
+    );
+    const customDelay = Number(params.get('imageDelayMs'));
+    const waitMs = Number.isFinite(customDelay) && customDelay >= 0 ? customDelay : simulated.delayMs;
+
+    await delayWithAbort(waitMs, options.signal);
+
+    return {
+      ok: simulated.ok,
+      status: simulated.status,
+      json: async () => simulated.body,
+    };
+  }
+
   if (path.endsWith('/search')) {
+    await delayWithAbort(140, options.signal);
     let parsedBody = { texto: '', k: 5 };
     try {
       if (options.body) {
@@ -46,7 +113,7 @@ async function mockFetch(url, options = {}) {
     const simulated = buildMockSearchResponse(
       parsedBody.texto || '',
       parsedBody.k || 5,
-      currentSearchScenario
+      /** @type {any} */ (currentSearchScenario)
     );
 
     return {
@@ -68,10 +135,12 @@ const appController = initApp({
   pollIntervalMs: 30000,
 });
 
-const healthSelect = document.getElementById('mock-health-select');
-const scenarioSelect = document.getElementById('mock-scenario-select');
+const healthSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-health-select'));
+const imageSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-image-select'));
+const scenarioSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('mock-scenario-select'));
 
 if (healthSelect) {
+  healthSelect.value = currentHealthMode;
   healthSelect.addEventListener('change', (e) => {
     currentHealthMode = e.target.value;
     if (currentHealthMode === 'degradado') {
@@ -89,16 +158,54 @@ if (healthSelect) {
   });
 }
 
+if (imageSelect) {
+  imageSelect.value = currentImageScenario;
+  imageSelect.addEventListener('change', (e) => {
+    currentImageScenario = e.target.value;
+  });
+}
+
 if (scenarioSelect) {
+  scenarioSelect.value = currentSearchScenario;
   scenarioSelect.addEventListener('change', (e) => {
     currentSearchScenario = e.target.value;
     appController.executeSearch();
   });
 }
 
-// Ejecutar una búsqueda inicial con el primer ejemplo para mostrar tarjetas de inmediato en dev
-const searchInput = document.getElementById('search-input');
-if (searchInput) {
-  searchInput.value = 'npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree';
-  appController.executeSearch();
+async function loadSampleCaptureFromPath(capturePath) {
+  try {
+    const resp = await window.fetch(capturePath);
+    const blob = await resp.blob();
+    const name = capturePath.split('/').pop() || 'captura.png';
+    const file = new File([blob], name, { type: blob.type || 'image/png' });
+    await appController.handleImageFile(file);
+  } catch {
+    // ignore in mock
+  }
+}
+
+const sampleButtons = document.querySelectorAll('[data-sample-capture]');
+for (const btn of sampleButtons) {
+  btn.addEventListener('click', () => {
+    const path = btn.getAttribute('data-sample-capture');
+    if (path) {
+      loadSampleCaptureFromPath(path);
+    }
+  });
+}
+
+const autoSample = params.get('autoSample');
+const initialEmpty = params.get('initialEmpty') === '1';
+
+if (autoSample) {
+  window.setTimeout(() => {
+    loadSampleCaptureFromPath(`./capturas/${autoSample}`);
+  }, 220);
+} else if (!initialEmpty) {
+  const searchInput = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('search-input'));
+  if (searchInput) {
+    searchInput.value = 'npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree';
+    appController.executeSearch();
+  }
 }

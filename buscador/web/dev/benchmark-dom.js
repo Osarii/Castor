@@ -15,6 +15,8 @@ import {
   formatRatioPercent,
   scaleLatencyWidthPercent,
   classifyQueryRank,
+  formatSvgConfigLabel,
+  computeSvgLeftMargin,
 } from './benchmark-logic.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -196,22 +198,53 @@ export function renderRankingTableBody(doc, tbody, configuraciones, sortBy = 'hi
 }
 
 /**
+ * Construye una etiqueta `<text class="svg-config-label">` con ancho seguro y `<title>` completo.
+ *
+ * @param {Document} doc
+ * @param {string} rawName
+ * @param {number} x
+ * @param {number} y
+ * @param {number} [maxChars=28]
+ * @returns {Element}
+ */
+function buildSvgConfigLabelEl(doc, rawName, x, y, maxChars = 28) {
+  const { display, full, truncated } = formatSvgConfigLabel(rawName, maxChars);
+  const labelEl = createSvgEl(
+    doc,
+    'text',
+    {
+      x,
+      y,
+      'text-anchor': 'end',
+      class: 'svg-config-label',
+      'data-full-name': full,
+      'data-truncated': String(truncated),
+    },
+    display
+  );
+  labelEl.appendChild(createSvgEl(doc, 'title', {}, full));
+  return labelEl;
+}
+
+/**
  * 3. Gráfica SVG de barras agrupadas: Hit@1, Hit@3 y Hit@5 por configuración.
  * Eje de 0 a 100 %, etiquetas legibles, `<title>` en cada barra y paleta apta para daltonismo.
  *
  * @param {Document} doc
  * @param {Array<any>} configuraciones
+ * @param {{ maxLabelChars?: number }} [options]
  * @returns {Element} Elemento `<svg>`
  */
-export function buildGroupedHitsSvg(doc, configuraciones) {
+export function buildGroupedHitsSvg(doc, configuraciones, options = {}) {
   const active = sortConfigurations(configuraciones, 'hit3', 'desc').filter(
     (c) => c.estado === 'ok' && c.metricas
   );
 
+  const maxLabelChars = options.maxLabelChars ?? 28;
   const rowHeight = 56;
   const topMargin = 32;
   const bottomMargin = 28;
-  const leftMargin = 165;
+  const leftMargin = computeSvgLeftMargin(active, maxLabelChars);
   const rightMargin = 65;
   const plotWidth = 520;
   const totalWidth = leftMargin + plotWidth + rightMargin;
@@ -222,6 +255,7 @@ export function buildGroupedHitsSvg(doc, configuraciones) {
     class: 'benchmark-svg',
     role: 'img',
     'aria-label': 'Gráfica de barras agrupadas de Hit@1, Hit@3 y Hit@5 por configuración',
+    'data-left-margin': leftMargin,
   });
 
   // Líneas de cuadrícula vertical (0 %, 25 %, 50 %, 75 %, 100 %)
@@ -262,19 +296,9 @@ export function buildGroupedHitsSvg(doc, configuraciones) {
     const groupY = topMargin + idx * rowHeight;
     const group = createSvgEl(doc, 'g', { class: 'svg-config-group' });
 
-    // Etiqueta de configuración a la izquierda
+    // Etiqueta de configuración a la izquierda con ancho dinámico y <title> completo
     group.appendChild(
-      createSvgEl(
-        doc,
-        'text',
-        {
-          x: leftMargin - 10,
-          y: groupY + 26,
-          'text-anchor': 'end',
-          class: 'svg-config-label',
-        },
-        cfg.nombre
-      )
+      buildSvgConfigLabelEl(doc, cfg.nombre, leftMargin - 10, groupY + 26, maxLabelChars)
     );
 
     for (const s of series) {
@@ -329,17 +353,19 @@ export function buildGroupedHitsSvg(doc, configuraciones) {
  *
  * @param {Document} doc
  * @param {Array<any>} configuraciones
+ * @param {{ maxLabelChars?: number }} [options]
  * @returns {Element} Elemento `<svg>`
  */
-export function buildLanguageComparisonSvg(doc, configuraciones) {
+export function buildLanguageComparisonSvg(doc, configuraciones, options = {}) {
   const active = sortConfigurations(configuraciones, 'hit3', 'desc').filter(
     (c) => c.estado === 'ok' && c.metricas && c.por_idioma
   );
 
+  const maxLabelChars = options.maxLabelChars ?? 28;
   const rowHeight = 46;
   const topMargin = 32;
   const bottomMargin = 24;
-  const leftMargin = 165;
+  const leftMargin = computeSvgLeftMargin(active, maxLabelChars);
   const rightMargin = 65;
   const plotWidth = 520;
   const totalWidth = leftMargin + plotWidth + rightMargin;
@@ -350,6 +376,7 @@ export function buildLanguageComparisonSvg(doc, configuraciones) {
     class: 'benchmark-svg',
     role: 'img',
     'aria-label': 'Comparación de Hit@3 en español contra inglés por configuración',
+    'data-left-margin': leftMargin,
   });
 
   const ticks = [0, 25, 50, 75, 100];
@@ -384,17 +411,7 @@ export function buildLanguageComparisonSvg(doc, configuraciones) {
     const group = createSvgEl(doc, 'g', { class: 'svg-lang-group' });
 
     group.appendChild(
-      createSvgEl(
-        doc,
-        'text',
-        {
-          x: leftMargin - 10,
-          y: groupY + 22,
-          'text-anchor': 'end',
-          class: 'svg-config-label',
-        },
-        cfg.nombre
-      )
+      buildSvgConfigLabelEl(doc, cfg.nombre, leftMargin - 10, groupY + 22, maxLabelChars)
     );
 
     const esHit3 = ratioToClampedPercent(cfg.por_idioma.es && cfg.por_idioma.es.hit3);
@@ -461,9 +478,10 @@ export function buildLanguageComparisonSvg(doc, configuraciones) {
  *
  * @param {Document} doc
  * @param {Array<any>} configuraciones
+ * @param {{ maxLabelChars?: number }} [options]
  * @returns {Element} Elemento `<svg>`
  */
-export function buildLatencySvg(doc, configuraciones) {
+export function buildLatencySvg(doc, configuraciones, options = {}) {
   const active = sortConfigurations(configuraciones, 'p50_ms', 'asc').filter(
     (c) => c.estado === 'ok' && c.metricas
   );
@@ -477,10 +495,11 @@ export function buildLatencySvg(doc, configuraciones) {
   }
   const scaleMax = Math.ceil(maxMs / 50) * 50;
 
+  const maxLabelChars = options.maxLabelChars ?? 28;
   const rowHeight = 46;
   const topMargin = 32;
   const bottomMargin = 24;
-  const leftMargin = 165;
+  const leftMargin = computeSvgLeftMargin(active, maxLabelChars);
   const rightMargin = 85;
   const plotWidth = 500;
   const totalWidth = leftMargin + plotWidth + rightMargin;
@@ -491,6 +510,7 @@ export function buildLatencySvg(doc, configuraciones) {
     class: 'benchmark-svg',
     role: 'img',
     'aria-label': 'Latencia p50 y p95 en milisegundos por configuración',
+    'data-left-margin': leftMargin,
   });
 
   const steps = [0, 0.25, 0.5, 0.75, 1];
@@ -526,17 +546,7 @@ export function buildLatencySvg(doc, configuraciones) {
     const group = createSvgEl(doc, 'g', { class: 'svg-latency-group' });
 
     group.appendChild(
-      createSvgEl(
-        doc,
-        'text',
-        {
-          x: leftMargin - 10,
-          y: groupY + 22,
-          'text-anchor': 'end',
-          class: 'svg-config-label',
-        },
-        cfg.nombre
-      )
+      buildSvgConfigLabelEl(doc, cfg.nombre, leftMargin - 10, groupY + 22, maxLabelChars)
     );
 
     const p50 = Number(cfg.metricas.p50_ms) || 0;

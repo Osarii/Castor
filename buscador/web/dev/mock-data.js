@@ -11,7 +11,45 @@ export const MOCK_HEALTH_STATES = {
       casos: 3562,
       vectores: 3562,
       cobertura: 100.0,
-      modelo: 'nomic-embed-text',
+      modelo: 'bge-m3',
+    },
+    ollama: {
+      disponible: true,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 8.4,
+    },
+    vision: {
+      url: 'http://192.168.1.145:11434',
+      modelo: 'qwen3-vl:4b',
+      disponible: true,
+    },
+  },
+  'vision-off': {
+    estado: 'ok',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'bge-m3',
+    },
+    ollama: {
+      disponible: true,
+      url: 'http://127.0.0.1:11434',
+      latencia_ms: 8.4,
+    },
+    vision: {
+      url: 'http://192.168.1.145:11434',
+      modelo: 'qwen3-vl:4b',
+      disponible: false,
+    },
+  },
+  'sin-vision': {
+    estado: 'ok',
+    base: {
+      casos: 3562,
+      vectores: 3562,
+      cobertura: 100.0,
+      modelo: 'bge-m3',
     },
     ollama: {
       disponible: true,
@@ -25,12 +63,17 @@ export const MOCK_HEALTH_STATES = {
       casos: 3562,
       vectores: 3562,
       cobertura: 100.0,
-      modelo: 'nomic-embed-text',
+      modelo: 'bge-m3',
     },
     ollama: {
       disponible: false,
       url: 'http://127.0.0.1:11434',
       latencia_ms: 0,
+    },
+    vision: {
+      url: 'http://192.168.1.145:11434',
+      modelo: 'qwen3-vl:4b',
+      disponible: true,
     },
   },
   error: {
@@ -39,7 +82,7 @@ export const MOCK_HEALTH_STATES = {
       casos: 0,
       vectores: 0,
       cobertura: 0,
-      modelo: 'nomic-embed-text',
+      modelo: 'bge-m3',
     },
     ollama: {
       disponible: false,
@@ -48,6 +91,92 @@ export const MOCK_HEALTH_STATES = {
     },
   },
 };
+
+/**
+ * Construye una respuesta simulada para POST /imagen/texto según el escenario elegido.
+ *
+ * @param {'ok' | 'sin_error' | '413' | '415' | '503' | '504'} scenario
+ * @param {string} [fileName='']
+ * @returns {{ delayMs: number, status: number, ok: boolean, body: Record<string, any> }}
+ */
+export function buildMockImageResponse(scenario = 'ok', fileName = '') {
+  const lowerName = String(fileName || '').toLowerCase();
+
+  if (scenario === 'sin_error') {
+    return {
+      delayMs: 1200,
+      status: 200,
+      ok: true,
+      body: {
+        texto: '',
+        sin_error: true,
+        modelo: 'qwen3-vl:4b',
+        duracion_ms: 9840.2,
+      },
+    };
+  }
+
+  if (scenario === '413') {
+    return {
+      delayMs: 250,
+      status: 413,
+      ok: false,
+      body: {
+        error: 'la imagen supera el tamaño máximo de 5 MB',
+      },
+    };
+  }
+
+  if (scenario === '415') {
+    return {
+      delayMs: 250,
+      status: 415,
+      ok: false,
+      body: {
+        error: 'formato de imagen no soportado (usa PNG, JPEG o WebP)',
+      },
+    };
+  }
+
+  if (scenario === '503') {
+    return {
+      delayMs: 300,
+      status: 503,
+      ok: false,
+      body: {
+        error: 'servicio de visión local no disponible (connection refused)',
+      },
+    };
+  }
+
+  if (scenario === '504') {
+    return {
+      delayMs: 4000,
+      status: 504,
+      ok: false,
+      body: {
+        error: 'tiempo de espera agotado al leer la captura en el modelo de visión',
+      },
+    };
+  }
+
+  const isCors = lowerName.includes('cors');
+  const extractedText = isCors
+    ? "Access to fetch at 'https://api.castor.local/v1/search' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource."
+    : 'npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE could not resolve\nnpm ERR! Peer react@"^16.8.0 || ^17.0.0" from @material-ui/core@4.12.4';
+
+  return {
+    delayMs: 4000,
+    status: 200,
+    ok: true,
+    body: {
+      texto: extractedText,
+      sin_error: false,
+      modelo: 'qwen3-vl:4b',
+      duracion_ms: 11370.5,
+    },
+  };
+}
 
 export const MOCK_CASOS = [
   {
