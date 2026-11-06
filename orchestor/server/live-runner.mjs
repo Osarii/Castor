@@ -8,6 +8,7 @@ import { auditWorktreeScope } from '../src/scope-audit.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
+import { CASTOR_PROMPT_HINT, codexCastorArgs } from './castor-mcp.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
 import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
 
@@ -592,15 +593,18 @@ export class LiveRunner {
   /** Runs one implementer in its own worktree under its own contract. */
   async implementer(run, agent, slot, prompt, phase) {
     const worktree = slot.worktree.path;
+    const castor = this.mission.castor ?? null;
+    if (castor) { prompt += CASTOR_PROMPT_HINT; this.emit(run, 'castor_mcp_attached', { agent, phase, run_dir: castor.dir, buscador: castor.buscador }); }
     if (agent === 'codex') {
-      const args = ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', prompt];
+      const args = ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', worktree, '--ephemeral', '--skip-git-repo-check', ...codexCastorArgs(castor), prompt];
       return this.invoke(run, { provider: 'codex', role: 'implementer', agent, phase, command: run.executables.codex.path, args, promptIndex: args.length - 1, cwd: worktree,
         env: { ...baseEnv(), CODEX_HOME: this.mission.codexHome }, executable: run.executables.codex });
     }
     if (agent === 'antigravity') {
       const cfg = this.mission.agy; const binary = verifyAgyBinary(run.executables.antigravity.path, cfg.expectedSha256);
       const tmpDir = join(this.dataDir, 'agy-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
-      const profile = buildAgySandboxProfile({ worktree: realpathSync(worktree), binary, tmpDir: realpathSync(tmpDir), readPaths: [realpathSync(run.project.repoPath)], keychainCli: cfg.keychainCli === true });
+      const profile = buildAgySandboxProfile({ worktree: realpathSync(worktree), binary, tmpDir: realpathSync(tmpDir), readPaths: [realpathSync(run.project.repoPath)], keychainCli: cfg.keychainCli === true,
+        ...(castor ? { extraExec: [realpathSync(castor.bin)], extraWrite: [realpathSync(castor.dir)] } : {}) });
       const argv = buildAgyArgv({ bin: binary, prompt, mode: AGY_MODES.implementation, model: cfg.model, effort: cfg.effort, timeoutSeconds: Math.floor((run.providerTimeoutMs ?? this.providerTimeoutMs) / 1000) });
       this.emit(run, 'sandbox_applied', { agent, phase, profile_sha256: sha256(profile), keychain_cli: cfg.keychainCli === true, worktree });
       return this.invoke(run, { provider: 'antigravity', role: 'implementer', agent, phase, command: SANDBOX_EXEC, args: ['-p', profile, ...argv], promptIndex: 2 + AGY_PROMPT_INDEX, cwd: worktree,

@@ -88,8 +88,8 @@ export function userCacheDir(userTemp = tmpdir()) {
   return realpathSync(join(dirname(temp), 'C'));
 }
 
-export function buildAgySandboxProfile({ home = homedir(), worktree, binary, stateDir = join(home, '.gemini/antigravity-cli'), tmpDir, node = process.execPath, readPaths = [], cacheDir = userCacheDir(), keychainCli = false }) {
-  for (const [value, code] of [[home, 'AGY_HOME'], [worktree, 'AGY_WORKTREE'], [binary, 'AGY_BINARY'], [stateDir, 'AGY_STATE'], [tmpDir, 'AGY_TMP'], [node, 'AGY_NODE'], [cacheDir, 'AGY_CACHE'], ...readPaths.map(path => [path, 'AGY_READ_PATH'])]) absolute(value, code);
+export function buildAgySandboxProfile({ home = homedir(), worktree, binary, stateDir = join(home, '.gemini/antigravity-cli'), tmpDir, node = process.execPath, readPaths = [], cacheDir = userCacheDir(), keychainCli = false, extraExec = [], extraWrite = [] }) {
+  for (const [value, code] of [[home, 'AGY_HOME'], [worktree, 'AGY_WORKTREE'], [binary, 'AGY_BINARY'], [stateDir, 'AGY_STATE'], [tmpDir, 'AGY_TMP'], [node, 'AGY_NODE'], [cacheDir, 'AGY_CACHE'], ...readPaths.map(path => [path, 'AGY_READ_PATH']), ...extraExec.map(path => [path, 'AGY_EXTRA_EXEC']), ...extraWrite.map(path => [path, 'AGY_EXTRA_WRITE'])]) absolute(value, code);
   if (typeof keychainCli !== 'boolean') fail('AGY_KEYCHAIN_OPTION');
   const denied = keychainCli ? DENIED_PROGRAMS.filter(path => path !== '/usr/bin/security') : DENIED_PROGRAMS;
   // The worktree is granted read+write: it may never be the home directory or any ancestor of it.
@@ -100,10 +100,10 @@ export function buildAgySandboxProfile({ home = homedir(), worktree, binary, sta
   return [
     '(version 1)', '(allow default)',
     '(deny process-exec*)',
-    `(allow process-exec* (literal ${q(binary)}) (subpath "/bin") (subpath "/usr/bin") (subpath "/usr/sbin") (subpath "/sbin") (subpath "/usr/libexec") (subpath "/System") (subpath "/Library/Developer/CommandLineTools") (literal ${q(node)}) (literal "/usr/local/bin/node") (literal "/usr/local/bin/npm") (literal "/usr/local/bin/npx") (subpath ${q(npm)}) (subpath ${q(stateDir)}))`,
+    `(allow process-exec* (literal ${q(binary)}) (subpath "/bin") (subpath "/usr/bin") (subpath "/usr/sbin") (subpath "/sbin") (subpath "/usr/libexec") (subpath "/System") (subpath "/Library/Developer/CommandLineTools") (literal ${q(node)}) (literal "/usr/local/bin/node") (literal "/usr/local/bin/npm") (literal "/usr/local/bin/npx") (subpath ${q(npm)}) (subpath ${q(stateDir)})${extraExec.map(path => ` (literal ${q(path)})`).join('')})`,
     `(deny process-exec* ${denied.map(path => `(literal ${q(path)})`).join(' ')})`,
     '(deny file-write* (subpath "/"))',
-    `(allow file-write* (subpath ${q(worktree)}) (subpath ${q(stateDir)}) (subpath ${q(tmpDir)}) (subpath ${q(cacheDir)}) (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") (regex #"^/dev/ttys[0-9]+$"))`,
+    `(allow file-write* (subpath ${q(worktree)}) (subpath ${q(stateDir)}) (subpath ${q(tmpDir)}) (subpath ${q(cacheDir)}) (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") (regex #"^/dev/ttys[0-9]+$")${extraWrite.map(path => ` (subpath ${q(path)})`).join('')})`,
     `(deny file-write* (literal ${q(binary)}) (subpath ${q(dirname(binary))}) (subpath ${q(join(home, '.gemini/config'))}))`,
     `(deny file-read* ${DENIED_HOME_READS.map(path => `(subpath ${q(join(home, path))})`).join(' ')})`,
     `(allow file-read* (subpath ${q(worktree)}) (subpath ${q(dirname(binary))}) (subpath ${q(tmpDir)})${readPaths.map(path => ` (subpath ${q(path)})`).join('')})`,

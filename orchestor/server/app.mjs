@@ -14,6 +14,7 @@ import { SupervisedStore } from './supervised-store.mjs';
 import { readBridgeInbox, readBridgeReceipt } from './bridge-inbox.mjs';
 import { m0Coordinator, m0Workflow } from './m0-demo.mjs';
 import { LiveRunner } from './live-runner.mjs';
+import { castorMcpFromEnv } from './castor-mcp.mjs';
 
 export const ENGINE_CHECKPOINT = '4ca7ce3edb7130b6742b5a74a6c350b0427646c1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -42,6 +43,7 @@ export function missionOptionsFromEnv(env = process.env) {
     codexHome: env.ORCHESTOR_MISSION_CODEX_HOME || null, manifest: env.ORCHESTOR_MISSION_MANIFEST || null,
     ...(env.ORCHESTOR_MISSION_MAX_REPAIRS ? { maxRepairs: Number(env.ORCHESTOR_MISSION_MAX_REPAIRS) } : {}),
     ...(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS ? { maxProviderInvocations: Number(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS) } : {}),
+    castor: castorMcpFromEnv(env),
     agy: { keychainCli: env.ORCHESTOR_AGY_KEYCHAIN_CLI === '1', model: env.ORCHESTOR_AGY_MODEL || null, effort: env.ORCHESTOR_AGY_EFFORT || null } };
 }
 
