@@ -15,6 +15,7 @@ func (m *Motor) rerank(ctx context.Context, text string, result *Resultado) {
 	start := time.Now()
 	state := EstadoCanal{}
 	defer func() { state.Duracion = time.Since(start); result.Canales["reranker"] = state }()
+	result.puntajesReranker = nil
 	for i := range result.Casos {
 		result.Casos[i].Rangos["reranker"] = 0
 	}
@@ -93,9 +94,11 @@ func (m *Motor) rerank(ctx context.Context, text string, result *Resultado) {
 		ranked[i] = scored{result.Casos[i], scores[i]}
 	}
 	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
+	result.puntajesReranker = make([]float64, n)
 	for i := range ranked {
 		result.Casos[i] = ranked[i].doc
 		result.Casos[i].Rangos["reranker"] = i + 1
+		result.puntajesReranker[i] = ranked[i].score
 	}
 	state.Usado = true
 	state.Resultados = n

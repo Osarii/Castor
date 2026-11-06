@@ -153,6 +153,24 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if !c.SinSemantica {
 		emb = client
 	}
+	// El ajuste por votos (B11) queda apagado salvo CASTOR_VOTOS_RANKING=1.
+	// La base de votos se abre antes de crear el motor: si falla, el ajuste
+	// ni arranca y en /health lo dice el bloque feedback.
+	votosActivar, votosAlfa := search.VotosRankingEntorno(logger)
+	var votosStore *feedback.Almacen
+	if c.VotosDB != "" {
+		votosStore, err = feedback.Abrir(c.VotosDB)
+		if err != nil {
+			logger.Warn("No se pudo abrir la base de votos; feedback deshabilitado")
+			votosStore = nil
+		} else {
+			defer votosStore.Close()
+		}
+	}
+	if votosActivar && votosStore == nil {
+		logger.Warn("El ajuste de ranking por votos queda desactivado porque la base de votos no está disponible")
+		votosActivar = false
+	}
 	options := c.opcionesBusqueda()
 	healthOptions := api.OpcionesSalud{Version: version, Modelo: c.Modelo, RerankerURL: c.Reranker}
 	if ranker != nil {
@@ -164,29 +182,30 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		healthOptions.VisionModelo = c.VisionModelo
 		healthOptions.PingVision = visionClient.Ping
 	}
+	handlerOptions := api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger}
+	if visionClient != nil {
+		handlerOptions.Vision = visionClient
+	}
+	if votosStore != nil {
+		handlerOptions.Votos = votosStore
+		handlerOptions.BaseBusqueda = db
+	}
+	if votosActivar {
+		options.Votos = votosStore
+		options.VotosActivar = true
+		options.VotosAlfa = votosAlfa
+		handlerOptions.RankingVotos = true
+	}
+	static, err := fs.Sub(buscador.Archivos, "web/dist")
+	if err != nil {
+		return err
+	}
+	handlerOptions.Estaticos = static
 	motor := search.Nuevo(db, emb, options)
 	salud := api.NuevaSalud(db, c.Ollama, func(ctx context.Context) (bool, bool) {
 		err := client.Ping(ctx)
 		return err == nil || errors.Is(err, ollama.ErrModeloNoDescargado), err == nil
 	}, healthOptions)
-	static, err := fs.Sub(buscador.Archivos, "web/dist")
-	if err != nil {
-		return err
-	}
-	handlerOptions := api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger, Estaticos: static}
-	if visionClient != nil {
-		handlerOptions.Vision = visionClient
-	}
-	if c.VotosDB != "" {
-		votos, err := feedback.Abrir(c.VotosDB)
-		if err != nil {
-			logger.Warn("No se pudo abrir la base de votos; feedback deshabilitado")
-		} else {
-			defer votos.Close()
-			handlerOptions.Votos = votos
-			handlerOptions.BaseBusqueda = db
-		}
-	}
 	handler := api.Nuevo(motor, salud, handlerOptions)
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
@@ -194,7 +213,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer listener.Close()
 	logger.Info("configuración efectiva", "db", c.DB, "ollama", c.Ollama, "escuchar", listener.Addr().String(),
-		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
+		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes, "votos_ranking", handlerOptions.RankingVotos)
 	background, cancel := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	tasks.Add(2)
@@ -202,6 +221,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		defer tasks.Done()
 		state := salud(background)
 		state.Feedback.Disponible = handlerOptions.Votos.Disponible(background)
+		state.Feedback.Ranking = handlerOptions.RankingVotos && state.Feedback.Disponible
 		logger.Info("salud inicial", "salud", state)
 	}()
 	go func() { defer tasks.Done(); warmup(background, emb, ranker, logger) }()
