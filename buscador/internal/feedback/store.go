@@ -17,6 +17,8 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+
+	"orchestor/buscador/internal/search"
 )
 
 const SchemaVersion = 1
@@ -205,6 +207,36 @@ func (a *Almacen) Totales(ctx context.Context, ids []string) (map[string]Contado
 			return nil, err
 		}
 		out[id] = c
+	}
+	return out, rows.Err()
+}
+
+// TotalesPorFingerprint agrupa los votos por fingerprint (caso) con una sola
+// consulta. Es lo que consume el ajuste de ranking en search (VotosRanking),
+// así que nunca escribe ni depende de que la base acepte escritura.
+func (a *Almacen) TotalesPorFingerprint(ctx context.Context, fingerprint []string) (map[string]search.VotosCaso, error) {
+	out := map[string]search.VotosCaso{}
+	if len(fingerprint) == 0 {
+		return out, nil
+	}
+	marks := make([]string, len(fingerprint))
+	args := make([]any, len(fingerprint))
+	for i, fp := range fingerprint {
+		marks[i] = "?"
+		args[i] = fp
+	}
+	rows, err := a.db.QueryContext(ctx, "SELECT fingerprint,sum(funciono),sum(1-funciono) FROM votos WHERE fingerprint IN ("+strings.Join(marks, ",")+") GROUP BY fingerprint", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var fp string
+		var v search.VotosCaso
+		if err = rows.Scan(&fp, &v.Positivos, &v.Negativos); err != nil {
+			return nil, err
+		}
+		out[fp] = v
 	}
 	return out, rows.Err()
 }

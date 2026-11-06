@@ -136,6 +136,9 @@ components:
       properties:
         disponible:
           type: boolean
+        ranking:
+          type: boolean
+          description: 'true si el ajuste del orden de resultados por votos está activo (CASTOR_VOTOS_RANKING=1) y la base de votos responde; false incluye el caso sin la variable o con la base de votos caída.'
     EntradaImagen:
       additionalProperties: false
       properties:

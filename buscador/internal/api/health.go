@@ -47,6 +47,9 @@ type OpcionesSalud struct {
 }
 type FeedbackSalud struct {
 	Disponible bool `json:"disponible"`
+	// Ranking dice si el ajuste de orden por votos está activo y con la base
+	// accesible; si la base de votos falla, la búsqueda sigue sin el ajuste.
+	Ranking bool `json:"ranking"`
 }
 type Salud struct {
 	Feedback FeedbackSalud  `json:"feedback"`

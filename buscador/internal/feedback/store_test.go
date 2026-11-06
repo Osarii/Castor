@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"orchestor/buscador/internal/search"
 )
 
 func TestStoreSchemaSaltAndExport(t *testing.T) {
@@ -126,4 +128,49 @@ func TestStoreRollbackReadonlyAndVersion(t *testing.T) {
 	if a.Disponible(context.Background()) {
 		t.Fatal("closed available")
 	}
+}
+
+// B11: los votos agrupados por fingerprint, una sola consulta; sin filas
+// el mapa queda vacío y con votos pagados suman por caso.
+func TestTotalesPorFingerprint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "votos.db")
+	a, err := Abrir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	ctx := context.Background()
+	for _, seat := range []struct {
+		id, fp, votante string
+		funciono        bool
+	}{
+		{"s1", "fp1", "v1", true},
+		{"s2", "fp1", "v2", true},
+		{"s3", "fp1", "v3", false},
+		{"s4", "fp2", "v1", true},
+	} {
+		if _, err := a.Registrar(ctx, seat.id, seat.fp, seat.funciono, a.Hash(seat.votante)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	totales, err := a.TotalesPorFingerprint(ctx, []string{"fp1", "fp2", "fp-no-votado"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(totales) != 2 {
+		t.Fatalf(" fingerprints sin votos no deberían aparecer: %v", totales)
+	}
+	if got := totales["fp1"]; got.Positivos != 2 || got.Negativos != 1 {
+		t.Fatalf("fp1: %+v", got)
+	}
+	if got := totales["fp2"]; got.Positivos != 1 || got.Negativos != 0 {
+		t.Fatalf("fp2: %+v", got)
+	}
+	if _, err := a.TotalesPorFingerprint(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	satisfies := a
+	var _ interface {
+		TotalesPorFingerprint(context.Context, []string) (map[string]search.VotosCaso, error)
+	} = satisfies
 }

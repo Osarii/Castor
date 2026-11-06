@@ -22,6 +22,11 @@ type Resultado struct {
 	Casos    []Caso                 `json:"casos"`
 	Canales  map[string]EstadoCanal `json:"canales"`
 	Duracion time.Duration          `json:"duracion"`
+
+	// puntajesReranker guarda los puntajes que el reranker asignó a los
+	// primeros casos (en el orden final de rerank), para que el ajuste por
+	// votos pueda aplicarse sobre ellos. No se serializa.
+	puntajesReranker []float64
 }
 type Caso struct {
 	ID          int64          `json:"id"`
@@ -87,6 +92,12 @@ type Opciones struct {
 	Timeout            time.Duration
 	CandidatosPorCanal int
 	Modelo             string
+	// Ajuste por votos (B11). Votos es el proveedor (nil: sin ajuste);
+	// VotosActivar lo prende (debe salir apagado por defecto) y VotosAlfa
+	// acota cuánto pueden mover los votos un puntaje RRF.
+	Votos        VotosRanking
+	VotosActivar bool
+	VotosAlfa    float64
 }
 type salidaCanal struct {
 	casos   []Caso
@@ -132,6 +143,12 @@ func Nuevo(db *sql.DB, emb Embedder, opt Opciones) *Motor {
 	if opt.LexicoSoluciones != nil {
 		value := *opt.LexicoSoluciones
 		opt.LexicoSoluciones = &value
+	}
+	if math.IsNaN(opt.VotosAlfa) || math.IsInf(opt.VotosAlfa, 0) || opt.VotosAlfa < 0 || opt.VotosAlfa > AlfaMaximo {
+		opt.VotosAlfa = AlfaPorDefecto
+	}
+	if !opt.VotosActivar {
+		opt.Votos = nil
 	}
 	m := &Motor{db: db, emb: emb, opt: opt, pesos: [3]float64{10, 2, 1}}
 	for i, name := range nombres {
@@ -246,6 +263,15 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	}
 	if m.opt.Reranker != nil {
 		m.rerank(ctx, c.Texto, &result)
+	}
+	// El ajuste por votos va después del reranker y se aplica UNA sola vez
+	// por búsqueda: si el reranker corrió, ajusta el puntaje del reranker
+	// (si se ajustara solo el RRF previo, el reranker reimpondría su propio
+	// orden y los votos no cambiarían nada); si no corrió (apagado, falla o
+	// timeout), ajusta el puntaje RRF. Si la base de votos no está
+	// disponible, queda el orden del canal ganador intacto.
+	if m.opt.VotosActivar && m.opt.Votos != nil {
+		m.ajustarPorVotos(ctx, &result)
 	}
 	if len(result.Casos) > c.K {
 		result.Casos = result.Casos[:c.K]
