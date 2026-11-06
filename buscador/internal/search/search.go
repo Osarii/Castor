@@ -74,8 +74,13 @@ type Reranker interface {
 	Rerank(context.Context, string, []string) ([]float64, error)
 }
 type Opciones struct {
-	StopWords        bool
-	LexicoAndPrimero bool
+	StopWords          bool
+	LexicoAndPrimero   bool
+	LexicoNormalizar   bool
+	LexicoPrefijos     bool
+	LexicoPesos        bool
+	LexicoSinonimos    bool
+	LexicoExpansionAnd bool
 	// nil conserva la búsqueda en soluciones; false permite medir sin ella.
 	LexicoSoluciones   *bool
 	Reranker           Reranker

@@ -1,0 +1,106 @@
+{
+  "acceder": [
+    "permission",
+    "access"
+  ],
+  "acceso": [
+    "permission"
+  ],
+  "aplicación": [
+    "app",
+    "application"
+  ],
+  "archivo": [
+    "file"
+  ],
+  "archivos": [
+    "files"
+  ],
+  "base": [
+    "database"
+  ],
+  "base de datos": [
+    "database"
+  ],
+  "bloquea": [
+    "lock",
+    "deadlock"
+  ],
+  "compilar": [
+    "compile"
+  ],
+  "conecta": [
+    "connection"
+  ],
+  "conectar": [
+    "connect"
+  ],
+  "conexión": [
+    "connection",
+    "connect"
+  ],
+  "datos": [
+    "data"
+  ],
+  "encuentra": [
+    "find",
+    "found",
+    "not found"
+  ],
+  "error": [
+    "failure"
+  ],
+  "falla": [
+    "failure"
+  ],
+  "fallando": [
+    "failure"
+  ],
+  "instalar": [
+    "install"
+  ],
+  "mensajes": [
+    "messages"
+  ],
+  "no encuentra": [
+    "not found"
+  ],
+  "no funciona": [
+    "failed"
+  ],
+  "no puede acceder": [
+    "permission denied",
+    "cannot access"
+  ],
+  "permisos": [
+    "permission"
+  ],
+  "problemas": [
+    "issues"
+  ],
+  "programa": [
+    "program",
+    "application"
+  ],
+  "red": [
+    "network"
+  ],
+  "responde": [
+    "respond"
+  ],
+  "servicio": [
+    "service"
+  ],
+  "servidor": [
+    "server"
+  ],
+  "tiempo": [
+    "timeout"
+  ],
+  "usuario": [
+    "user"
+  ],
+  "usuarios": [
+    "users"
+  ]
+}
