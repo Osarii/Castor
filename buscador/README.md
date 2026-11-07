@@ -22,7 +22,10 @@ flowchart LR
     Reranker --> Resultados
 ```
 
-Las capturas no disparan búsquedas automáticamente: el texto se puede corregir primero.
+Después de seleccionar una captura, elegí **Leer captura** o **Recortar**. El
+recorte se realiza en el navegador y conserva la resolución original de la zona
+seleccionada. Solo se envía la imagen elegida al modelo. Revisá el texto
+extraído antes de buscar.
 Si un canal o el reranker falla, se conservan los resultados de los otros canales.
 La biblioteca `search.Nuevo` mantiene sus valores compatibles; las CLI de búsqueda y
 servidor activan BGE, stopwords y AND primero.
@@ -75,7 +78,7 @@ repite el enriquecimiento y la generación de embeddings después de volver a ex
 El enriquecimiento es idempotente; al repetirse, reemplaza la descripción ES anterior.
 Los embeddings se reanudan por modelo y hash del texto, con transacciones por lote.
 
-Para mantener los modelos cargados sin límite de inactividad:
+Para mantener el modelo de embeddings cargado sin límite de inactividad:
 
 ```sh
 CASTOR_OLLAMA_KEEP_ALIVE=-1 CASTOR_OLLAMA=http://192.168.1.145:11434 bin/servidor
@@ -85,6 +88,9 @@ El valor predeterminado es `30m`, enviado en cada `/api/embed` y `/api/chat`.
 El servidor calienta el modelo de búsqueda y un documento del reranker en segundo
 plano, sin bloquear el arranque. Si falla, registra el resultado y sigue atendiendo.
 No calienta la visión. `-sin-semantica` omite el calentamiento de embeddings.
+El modelo de visión permanece en Ollama **1 minuto** tras la última solicitud.
+Ajustalo aparte con `-vision-keep-alive` o `CASTOR_VISION_KEEP_ALIVE`; por ejemplo,
+`0s` pide descargarlo al terminar cada lectura y `-1` conservarlo sin límite.
 
 Para apagar la función de capturas explícitamente:
 
@@ -131,6 +137,7 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 | servidor | `-sin-semantica` | — | false |
 | servidor | `-max-concurrentes` | — | 16 búsquedas o votos; capturas usan su propio límite fijo de 2 |
 | servidor | `-vision-modelo` | `CASTOR_VISION_MODELO` | `qwen2.5vl:7b`; vacío apaga capturas |
+| servidor | `-vision-keep-alive` | `CASTOR_VISION_KEEP_ALIVE` | `1m`; duración de Go o `-1` |
 | servidor | — | `CASTOR_VISION_TIMEOUT` | `75s`; duración positiva para la solicitud de visión a Ollama, incluida la carga |
 | servidor | — | `CASTOR_VISION_NUM_CTX` | `3072`; entero positivo, se envía como `options.num_ctx` |
 | embeddings, buscar, servidor, benchmark | `-ollama-keep-alive` | `CASTOR_OLLAMA_KEEP_ALIVE` | `30m`; duración de Go o `-1` |
@@ -148,6 +155,7 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 Los perfiles admitidos son `nomic-embed-text` (768 dimensiones y prefijos de búsqueda)
 y `bge-m3` (1024 dimensiones, sin prefijos). Sus vectores y metadatos se mantienen separados.
 Desde las fuentes, los detalles del benchmark están en `benchmark/README.md`.
+Para comparar modelos de capturas, consultá [el benchmark de visión](benchmark/vision.md).
 
 ## API
 

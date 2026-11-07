@@ -142,7 +142,7 @@
                   accept="image/png,image/jpeg,image/webp"
                   class="visually-hidden"
                 >
-                <button type="button" id="vision-upload-btn" class="btn-secondary">Subir captura</button>
+                <button type="button" id="vision-upload-btn" class="btn-secondary">Seleccionar captura</button>
               </div>
             </div>
             <p class="vision-privacy-note">La imagen se procesa en tu red local y no se guarda</p>
@@ -158,8 +158,29 @@
                 <span id="vision-preview-size" class="vision-preview-size"></span>
               </div>
             </div>
-            <button type="button" id="vision-remove-btn" class="btn-ghost-danger">Quitar</button>
+            <div class="vision-preview-actions">
+              <button type="button" id="vision-read-btn" class="btn-secondary">Leer captura</button>
+              <button type="button" id="vision-crop-btn" class="btn-secondary">Recortar</button>
+              <button type="button" id="vision-remove-btn" class="btn-ghost-danger">Quitar</button>
+            </div>
           </div>
+
+          <dialog id="vision-crop-dialog" class="vision-crop-dialog" aria-labelledby="vision-crop-title">
+            <h2 id="vision-crop-title">Recortar captura</h2>
+            <p>Arrastrá sobre el error o indicá la zona en píxeles. Solo se enviará el recorte.</p>
+            <canvas id="vision-crop-canvas" aria-label="Vista previa de la zona de recorte"></canvas>
+            <div class="vision-crop-fields">
+              <label>X <input id="vision-crop-x" type="number" min="0" step="1"></label>
+              <label>Y <input id="vision-crop-y" type="number" min="0" step="1"></label>
+              <label>Ancho <input id="vision-crop-width" type="number" min="1" step="1"></label>
+              <label>Alto <input id="vision-crop-height" type="number" min="1" step="1"></label>
+            </div>
+            <p id="vision-crop-notice" role="alert"></p>
+            <div class="vision-preview-actions">
+              <button type="button" id="vision-crop-apply" class="btn-secondary" disabled>Leer recorte</button>
+              <button type="button" id="vision-crop-cancel" class="btn-secondary">Cancelar</button>
+            </div>
+          </dialog>
 
           <div id="vision-reading-box" class="vision-reading-box" role="status" aria-live="polite" hidden>
             <div class="vision-reading-header">

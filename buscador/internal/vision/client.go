@@ -21,15 +21,17 @@ import (
 const DefaultModel = "qwen2.5vl:7b"
 const DefaultTimeout = 75 * time.Second
 const DefaultNumCtx = 3072
+const DefaultKeepAlive = "1m"
 const Prompt = "Extract ONLY the error text visible in this screenshot (error codes and error messages), as plain text, one error per line, without explanations. Omit shell prompts and decorative UI text. If there is no error, answer exactly: SIN_ERROR"
 
 var ErrNoDisponible = errors.New("visión no disponible")
 
 type Resultado struct {
-	Texto      string  `json:"texto"`
-	SinError   bool    `json:"sin_error"`
-	Modelo     string  `json:"modelo"`
-	DuracionMS float64 `json:"duracion_ms"`
+	Texto      string        `json:"texto"`
+	SinError   bool          `json:"sin_error"`
+	Modelo     string        `json:"modelo"`
+	DuracionMS float64       `json:"duracion_ms"`
+	Carga      time.Duration `json:"-"`
 }
 type Client struct {
 	numCtx      int
@@ -157,7 +159,8 @@ func (c *Client) Extraer(ctx context.Context, data []byte) (Resultado, error) {
 		Message struct {
 			Content *string `json:"content"`
 		} `json:"message"`
-		Error string `json:"error"`
+		Error        string        `json:"error"`
+		LoadDuration time.Duration `json:"load_duration"`
 	}
 	if json.Unmarshal(response, &out) != nil || out.Message.Content == nil || out.Error != "" {
 		return result, ErrNoDisponible
@@ -169,6 +172,7 @@ func (c *Client) Extraer(ctx context.Context, data []byte) (Resultado, error) {
 		runes := []rune(text)
 		result.Texto = string(runes[:min(2000, len(runes))])
 	}
+	result.Carga = out.LoadDuration
 	result.DuracionMS = float64(time.Since(start)) / float64(time.Millisecond)
 	return result, nil
 }

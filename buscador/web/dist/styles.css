@@ -677,6 +677,50 @@
     background-color: var(--bg-canvas);
   }
 
+  .vision-preview-actions,
+  .vision-crop-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .vision-crop-dialog {
+    box-sizing: border-box;
+    width: min(64rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 1rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    overflow: auto;
+  }
+
+  .vision-crop-dialog::backdrop {
+    background: rgb(0 0 0 / 65%);
+  }
+
+  .vision-crop-dialog > * + * {
+    margin-top: 0.75rem;
+  }
+
+  #vision-crop-canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .vision-crop-fields input {
+    width: 5rem;
+  }
+
+  #vision-crop-notice:empty {
+    display: none;
+  }
+
   .vision-preview-main {
     display: flex;
     align-items: center;

@@ -338,7 +338,7 @@ func TestVisionAndKeepAliveFlags(t *testing.T) {
 	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
 	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
 	c, err := configuration(nil)
-	if err != nil || c.KeepAlive != "30m" || c.VisionModelo != "qwen2.5vl:7b" {
+	if err != nil || c.KeepAlive != "30m" || c.VisionKeepAlive != "1m" || c.VisionModelo != "qwen2.5vl:7b" {
 		t.Fatal(c, err)
 	}
 	t.Setenv("CASTOR_VISION_MODELO", "")
@@ -347,12 +347,20 @@ func TestVisionAndKeepAliveFlags(t *testing.T) {
 	if err != nil || c.KeepAlive != "-1" || c.VisionModelo != "" {
 		t.Fatal(c, err)
 	}
-	c, err = configuration([]string{"-vision-modelo", "custom:7b", "-ollama-keep-alive", "2h"})
-	if err != nil || c.VisionModelo != "custom:7b" || c.KeepAlive != "2h" {
+	t.Setenv("CASTOR_VISION_KEEP_ALIVE", "45s")
+	c, err = configuration(nil)
+	if err != nil || c.VisionKeepAlive != "45s" || c.KeepAlive != "-1" {
+		t.Fatal(c, err)
+	}
+	c, err = configuration([]string{"-vision-modelo", "custom:7b", "-ollama-keep-alive", "2h", "-vision-keep-alive", "0s"})
+	if err != nil || c.VisionModelo != "custom:7b" || c.KeepAlive != "2h" || c.VisionKeepAlive != "0s" {
 		t.Fatal(c, err)
 	}
 	if _, err := configuration([]string{"-ollama-keep-alive", "invalid"}); err == nil {
 		t.Fatal("bad keep alive accepted")
+	}
+	if _, err := configuration([]string{"-vision-keep-alive", "invalid"}); err == nil || !strings.Contains(err.Error(), "vision-keep-alive") {
+		t.Fatal("bad vision keep alive accepted", err)
 	}
 }
 
@@ -459,7 +467,7 @@ func TestVisionEnvironmentConfiguration(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	// La configuración del operador nunca debe dirigir pruebas a sus bases ni modelos.
-	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX"} {
+	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX", "CASTOR_VISION_KEEP_ALIVE"} {
 		os.Unsetenv(name)
 	}
 	os.Exit(m.Run())

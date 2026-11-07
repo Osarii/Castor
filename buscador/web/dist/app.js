@@ -22,6 +22,7 @@ import {
   buildVagueNotice,
   buildToolFilterBar,
 } from './dom.js';
+import { createCropEditor } from './crop.js';
 
 const HEALTH_POLL_INTERVAL_MS = 30000;
 
@@ -144,6 +145,8 @@ export function initApp(config = {}) {
   const visionPreviewImg = /** @type {HTMLImageElement | null} */ (doc.getElementById('vision-preview-img'));
   const visionPreviewName = doc.getElementById('vision-preview-name');
   const visionPreviewSize = doc.getElementById('vision-preview-size');
+  const visionReadBtn = doc.getElementById('vision-read-btn');
+  const visionCropBtn = doc.getElementById('vision-crop-btn');
   const visionRemoveBtn = /** @type {HTMLButtonElement | null} */ (doc.getElementById('vision-remove-btn'));
   const visionReadingBox = doc.getElementById('vision-reading-box');
   const visionReadingStatus = doc.getElementById('vision-reading-status');
@@ -171,6 +174,9 @@ export function initApp(config = {}) {
   let visionAvailable = false;
   let feedbackEnabled = false;
   let isReadingImage = false;
+  let selectedImage = null;
+  let imageRevision = 0;
+  const cropEditor = createCropEditor(doc, uploadAndReadImage);
   let activeImageAbortController = /** @type {AbortController | null} */ (null);
   let elapsedTimer = null;
   let elapsedSeconds = 0;
@@ -255,6 +261,8 @@ export function initApp(config = {}) {
     if (visionFileInput) {
       visionFileInput.disabled = !canInteract;
     }
+    if (visionReadBtn) visionReadBtn.disabled = !canInteract || !selectedImage;
+    if (visionCropBtn) visionCropBtn.disabled = !canInteract || !selectedImage || !cropEditor;
     if (visionDropzone) {
       visionDropzone.setAttribute('data-disabled', String(!visionAvailable || isReadingImage));
     }
@@ -375,12 +383,14 @@ export function initApp(config = {}) {
   function cancelImageReading() {
     if (activeImageAbortController) {
       activeImageAbortController.abort();
-      activeImageAbortController = null;
     }
   }
 
   function clearImageSelection() {
+    imageRevision += 1;
+    selectedImage = null;
     cancelImageReading();
+    activeImageAbortController = null;
     stopElapsedTimer();
     isReadingImage = false;
 
@@ -408,7 +418,7 @@ export function initApp(config = {}) {
   }
 
   async function uploadAndReadImage(file) {
-    cancelImageReading();
+    if (!visionVisible || !visionAvailable || isReadingImage || !file) return;
     stopElapsedTimer();
 
     const controller = new AbortController();
@@ -481,6 +491,7 @@ export function initApp(config = {}) {
         announce(`Error al leer la captura: ${formatted.notice}`);
       }
     } catch (err) {
+      if (activeImageAbortController !== controller) return;
       if (controller.signal.aborted || (err && err.name === 'AbortError')) {
         showVisionFeedback('no-error', 'Lectura de la captura cancelada.');
         announce('Lectura de la captura cancelada.');
@@ -494,18 +505,16 @@ export function initApp(config = {}) {
     } finally {
       if (activeImageAbortController === controller) {
         activeImageAbortController = null;
+        stopElapsedTimer();
+        isReadingImage = false;
+        if (visionReadingBox) visionReadingBox.hidden = true;
+        updateVisionControlsInteractivity();
       }
-      stopElapsedTimer();
-      isReadingImage = false;
-      if (visionReadingBox) {
-        visionReadingBox.hidden = true;
-      }
-      updateVisionControlsInteractivity();
     }
   }
 
   async function handleImageFile(file) {
-    if (!visionVisible) {
+    if (!visionVisible || isReadingImage || cropEditor?.open) {
       return;
     }
     if (!visionAvailable) {
@@ -516,14 +525,14 @@ export function initApp(config = {}) {
       return;
     }
 
+    const revision = ++imageRevision;
+    selectedImage = null;
+    updateVisionControlsInteractivity();
+    showVisionFeedback('extracted', '');
+    if (visionPreviewBox) visionPreviewBox.hidden = true;
+    if (visionPreviewImg) visionPreviewImg.removeAttribute('src');
     const validation = validateImageFile(file);
     if (!validation.valid) {
-      if (visionPreviewBox) {
-        visionPreviewBox.hidden = true;
-      }
-      if (visionPreviewImg) {
-        visionPreviewImg.removeAttribute('src');
-      }
       showVisionFeedback('error', validation.error);
       announce(validation.error);
       return;
@@ -531,7 +540,10 @@ export function initApp(config = {}) {
 
     try {
       const dataUrl = await readFileFn(file);
-      if (visionPreviewImg && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+      if (revision !== imageRevision) return;
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) throw new Error('Vista previa inválida');
+      selectedImage = { file, dataUrl };
+      if (visionPreviewImg) {
         visionPreviewImg.setAttribute('src', dataUrl);
       }
       if (visionPreviewName) {
@@ -544,12 +556,13 @@ export function initApp(config = {}) {
         visionPreviewBox.hidden = false;
       }
     } catch {
+      if (revision !== imageRevision) return;
       showVisionFeedback('error', 'No se pudo generar la vista previa de la imagen.');
       announce('No se pudo generar la vista previa de la imagen.');
       return;
     }
-
-    await uploadAndReadImage(file);
+    updateVisionControlsInteractivity();
+    announce('Captura lista. Podés leerla completa o recortarla.');
   }
 
   async function refreshHealth() {
@@ -902,6 +915,11 @@ export function initApp(config = {}) {
       }
     });
   }
+
+  visionReadBtn?.addEventListener('click', () => uploadAndReadImage(selectedImage?.file));
+  visionCropBtn?.addEventListener('click', () => {
+    if (selectedImage && visionAvailable && !isReadingImage) cropEditor?.show(selectedImage.dataUrl);
+  });
 
   if (visionCancelBtn) {
     visionCancelBtn.addEventListener('click', () => {

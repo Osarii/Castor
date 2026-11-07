@@ -700,6 +700,7 @@ function createFakeAppDocument() {
     ['vision-preview-img', 'img'],
     ['vision-preview-name', 'span'],
     ['vision-preview-size', 'span'],
+    ['vision-read-btn', 'button'],
     ['vision-remove-btn', 'button'],
     ['vision-reading-box', 'div'],
     ['vision-reading-status', 'span'],
@@ -823,6 +824,10 @@ test('B6-UI: vista previa usa data: (FileReader.readAsDataURL) y jamás usa esqu
   const src = previewImg.getAttribute('src');
   assert.ok(src && src.startsWith('data:image/png;base64,'), `Se esperaba data: URL pero se obtuvo: ${src}`);
   assert.equal(doc.getElementById('vision-preview-box').hidden, false);
+
+  assert.equal(doc.getElementById('search-input').value, '');
+  const [read] = doc.getElementById('vision-read-btn').listeners.get('click');
+  await read();
 
   // El texto extraído llega al área de texto existente sin buscar automáticamente
   const textarea = doc.getElementById('search-input');
@@ -967,7 +972,9 @@ test('B6-UI: presionar Cancelar durante la lectura aborta la solicitud mediante 
   await app.refreshHealth();
 
   const fakePng = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
-  const pendingPromise = app.handleImageFile(fakePng);
+  await app.handleImageFile(fakePng);
+  const [read] = doc.getElementById('vision-read-btn').listeners.get('click');
+  const pendingPromise = read();
 
   // Dar paso al microtask donde se inicia fetch('/imagen/texto')
   await new Promise((r) => setTimeout(r, 15));

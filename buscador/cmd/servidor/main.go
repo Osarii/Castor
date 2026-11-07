@@ -34,6 +34,7 @@ type config struct {
 	VotosDB                 string
 	Version                 bool
 	KeepAlive, VisionModelo string
+	VisionKeepAlive         string
 	DB, Ollama, Listen      string
 	Modelo, Reranker        string
 	SinSemantica            bool
@@ -60,7 +61,8 @@ func configuration(args []string) (config, error) {
 		visionModel = value
 	}
 	flags.StringVar(&c.VisionModelo, "vision-modelo", visionModel, "Modelo de visión; vacío desactiva capturas")
-	flags.StringVar(&c.KeepAlive, "ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
+	flags.StringVar(&c.KeepAlive, "ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia de embeddings en VRAM: duración de Go o -1")
+	flags.StringVar(&c.VisionKeepAlive, "vision-keep-alive", env("CASTOR_VISION_KEEP_ALIVE", vision.DefaultKeepAlive), "Permanencia de visión en VRAM: duración de Go o -1")
 	flags.BoolVar(&c.Version, "version", false, "Muestra la versión")
 	flags.BoolVar(&c.SinSemantica, "sin-semantica", false, "Desactiva búsqueda semántica")
 	flags.IntVar(&c.MaxConcurrentes, "max-concurrentes", 16, "Búsquedas simultáneas")
@@ -77,6 +79,9 @@ func configuration(args []string) (config, error) {
 	c.VisionTimeout = visionTimeout
 	if _, err := ollama.ParseKeepAlive(c.KeepAlive); err != nil {
 		return c, err
+	}
+	if _, err := ollama.ParseKeepAlive(c.VisionKeepAlive); err != nil {
+		return c, fmt.Errorf("vision-keep-alive debe ser una duración de Go o -1")
 	}
 	host, port, err := net.SplitHostPort(c.Listen)
 	n, portErr := strconv.Atoi(port)
@@ -139,7 +144,10 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	var visionClient *vision.Client
 	if c.VisionModelo != "" {
-		visionClient, err = vision.New(c.Ollama, c.VisionModelo, c.VisionTimeout, c.KeepAlive)
+		if c.VisionKeepAlive == "" {
+			c.VisionKeepAlive = vision.DefaultKeepAlive
+		}
+		visionClient, err = vision.New(c.Ollama, c.VisionModelo, c.VisionTimeout, c.VisionKeepAlive)
 		if err != nil {
 			return err
 		}
@@ -194,7 +202,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer listener.Close()
 	logger.Info("configuración efectiva", "db", c.DB, "ollama", c.Ollama, "escuchar", listener.Addr().String(),
-		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
+		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "vision_keep_alive", c.VisionKeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
 	background, cancel := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	tasks.Add(2)
