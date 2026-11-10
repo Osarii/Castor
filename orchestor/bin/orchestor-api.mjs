@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ORCHESTOR B3 local API + built frontend, bound to 127.0.0.1 only.
+// ORCHESTOR B3 local API, bound to 127.0.0.1 only.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApi } from '../server/app.mjs';
@@ -7,15 +7,14 @@ import { isLoopbackAddress, localOperatorBypass, operatorCode } from '../server/
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.ORCHESTOR_API_PORT ?? 4317);
-const devPort = Number(process.env.ORCHESTOR_DEV_PORT ?? 5173);
-if (!Number.isInteger(port) || port < 1024 || port > 65535 || !Number.isInteger(devPort) || devPort < 1024 || devPort > 65535) throw new Error('ORCH_M05B3_PORT');
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('ORCH_M05B3_PORT');
 const dataDir = resolve(process.env.ORCHESTOR_DATA_DIR ?? join(root, '.data'));
 const bindAddress = '127.0.0.1';
 // Explicit local test opt-in (refused unless the bind address is loopback): no operator code for this process.
 const operatorBypass = localOperatorBypass(process.env, bindAddress);
 const { code: pairingCode, chosen: operatorChosen } = operatorCode();
-const allowedOrigins = [port, devPort].flatMap(p => [`http://127.0.0.1:${p}`, `http://localhost:${p}`]);
-const { server, store, shutdown } = createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass, staticDir: join(root, 'frontend', 'dist') });
+const allowedOrigins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+const { server, store, shutdown } = createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass });
 
 server.listen(port, bindAddress, () => {
   // Fail closed if the socket is not actually on loopback while the operator code is disabled.

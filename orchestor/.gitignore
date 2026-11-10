@@ -1,9 +1,5 @@
 # B3 local runtime data (workspace sessions, project registry, disposable demos)
 .data/
-frontend/node_modules/
-frontend/dist/
-frontend/node_modules
-frontend/tsconfig.tsbuildinfo
 # Config personal y secretos (no versionar)
 mcp_config.json
 .claude/

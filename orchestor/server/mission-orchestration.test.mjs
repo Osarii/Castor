@@ -947,18 +947,15 @@ test('manifest 005 (1406-character objective, run c3f99e01) is now refused at pr
   assert.deepEqual(cause(() => parseSupervisorPlan(JSON.stringify({ assignments: [{ assignment_id: 'codex-events', instructions: 'x' }], integration_notes: '' }), { assignments: s0.assignments })), { code: 'SUPERVISOR_PLAN_ASSIGNMENT', reason: 'MISSING_ID', path: 'assignments', keys: ['antigravity-insights'] });
 });
 
-test('Mission Control vendors byte-identical copies of agent-produced files from VERIFIED runs', () => {
+test('the exported candidate chain and VERIFIED run 79e410c6 (manifest 006) agree on bases, commits and file digests', () => {
   const candidates = join(EVIDENCE_DIR, 'candidates');
-  const provenance = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'src', 'lib', 'project-insights', 'PROVENANCE.json'), 'utf8'));
   const chain = JSON.parse(readFileSync(join(candidates, 'chain.json'), 'utf8'));
-  // The run that produced mission-control-events.js and run-insights.js (manifest 006) is VERIFIED and is the source commit.
-  const run = JSON.parse(readFileSync(join(EVIDENCE_DIR, '..', provenance.verified_run.evidence), 'utf8'));
-  assert.deepEqual([run.result.mission_status, run.result.candidate.candidate_sha, run.result.candidate.base_sha], ['VERIFIED', provenance.source_commit, chain.branches['mvp-integration-003']]);
+  const run = JSON.parse(readFileSync(join(EVIDENCE_DIR, '..', 'evidence', '79e410c6-3911-4f36-b9bd-1e907fc8e723.json'), 'utf8'));
+  assert.deepEqual([run.result.mission_status, run.result.candidate.candidate_sha, run.result.candidate.base_sha], ['VERIFIED', '7a4fe1b3bdc968f9ee61c372677f1b4026081483', chain.branches['mvp-integration-003']]);
   const verified = new Map(run.result.candidate.files.map(file => [file.path, file.sha256]));
-  // Every other copy comes from the VERIFIED candidates of the exported chain, up to the base.
   const exported = new Map(chain.order.slice(0, 4).flatMap(step => JSON.parse(readFileSync(join(candidates, step.export, 'candidate.json'), 'utf8')).files.map(file => [file.path, file.sha256])));
-  for (const file of provenance.files) assert.equal(file.sha256, verified.get(file.source) ?? exported.get(file.source), file.source);
-  assert.deepEqual(provenance.files.filter(file => verified.has(file.source)).map(file => file.source), ['src/mission-control-events.js', 'src/run-insights.js']);
+  for (const path of ['src/agent-history.js', 'src/run-timeline.js', 'src/run-phases.js', 'src/run-markdown.js']) assert.match(exported.get(path), /^[0-9a-f]{64}$/, path);
+  assert.deepEqual([...verified.keys()], ['src/mission-control-events.js', 'tests/mission-control-events.test.js', 'src/run-insights.js', 'tests/run-insights.test.js']);
 });
 
 test('E2E_MANIFEST_002 (inactive) names its isolated contract everywhere it instructs or accepts, and never npm test', () => {
