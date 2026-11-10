@@ -29,7 +29,7 @@ El script `correr-noche.sh` agrega este texto al final de cada prompt. Valen par
 - **Nunca `git push`, nunca merge, nunca rebase, nunca cambiar de rama, nunca `git reset --hard`, nunca reescribir commits ajenos.**
 - Commits locales en esta rama, uno o varios por etapa, con mensajes en español con prefijo de etapa, por ejemplo `feat(fiber-rust): etapa 1 - validación de planes`. Agregá solo tus archivos (`git add <rutas de tu etapa>`), **nunca `git add -A` ni `git add .`**: puede haber otra etapa trabajando en paralelo en el mismo worktree. Si `git` dice que `index.lock` existe, esperá unos segundos y reintentá (no lo borres salvo que tenga más de 10 minutos).
 - No escribas fuera de este worktree, salvo `~/.cargo`, `~/.bun` (o `~/.deno`) y las carpetas temporales del sistema.
-- No toques `~/castor-buscador`, `~/.codex`, `~/.claude`, `~/.gemini`, ni otros repos o worktrees de `~/Documents`.
+- No toques `~/castor-buscador`, `~/.codex`, `~/.claude`, `~/.gemini`, ni otros repos o worktrees de `~/Documents`. Única excepción: si el prompt de tu etapa nombra una ruta de otro repo para **leerla** (por ejemplo el repo de la misión 006), podés leerla, nunca escribir en ella.
 - No lances agentes reales (`claude`, `codex`, `agy`) ni gastes cuota de modelos desde el código ni desde las pruebas: en las pruebas usá binarios falsos (scripts en `tests/fixtures` o generados en un tmp) que imitan su salida.
 - No abras puertos fuera de `127.0.0.1`. No borres datos. No instales servicios ni LaunchAgents.
 - `cargo test` y `cargo build` pueden tardar varios minutos en esta Mac: esperalos, no los cortes. Si usás `run_command` en segundo plano, revisá su estado con `command_status` hasta que termine.
