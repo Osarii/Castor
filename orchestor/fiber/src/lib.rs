@@ -1,3 +1,4 @@
+pub mod backend;
 pub mod castor;
 pub mod contracts;
 pub mod dag;
@@ -8,12 +9,24 @@ pub mod live_runner;
 pub mod mission;
 pub mod processes;
 pub mod providers;
+pub mod real_backend;
 pub mod safe_git;
 pub mod sandbox;
 pub mod scheduler;
 pub mod scope_audit;
+pub mod server;
 pub mod trusted_runner;
 pub mod worktrees;
+
+pub use backend::{
+    consultar_salud_castor, ArchivoCandidato, AsignacionS0, AuditoriaCiclo, BackendError,
+    CandidatoCiclo, CasoCastorEvaluado, CicloMision, ConsultaCastor, DetalleMision, EstadoCastor,
+    EstadoMotor, EstadoPc, EstadoServicioPc, EstadoServicios, EventoMision, FiberBackend,
+    HallazgoAuditoria, InfoCastorMision, MockFiberBackend, PresupuestoS0, ReciboInvocacion,
+    ResultadoPruebasCiclo, ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision,
+    ResumenProyecto, UsoTokens, VeredictoMision,
+};
+pub use real_backend::RealFiberBackend;
 
 pub use castor::{
     castor_guide, consult_castor, consult_castor_with_client, error_subjects,
