@@ -1,8 +1,8 @@
-My request for Codex: Sí: implementa el rediseño de la interfaz de Weir en `orchestor/desktop/ui/` con shadcn-svelte, Tailwind y Lucide, dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
+My request for Codex: Sí: implementa el rediseño completo de la interfaz de Weir en `orchestor/desktop/ui/` usando las skills de diseño Better UI e Impeccable, con shadcn-svelte, Tailwind y Lucide (Svelte 5, sin React), dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
 
 ## My request for Codex
 
-Sí: implementa el rediseño de la interfaz de Weir en `orchestor/desktop/ui/` con shadcn-svelte, Tailwind y Lucide, dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
+Sí: implementa el rediseño completo de la interfaz de Weir en `orchestor/desktop/ui/` usando las skills de diseño Better UI e Impeccable, con shadcn-svelte, Tailwind y Lucide (Svelte 5, sin React), dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
 
 **Trabajá solo. Si el usuario no está, decidí vos la opción más simple y segura, anotala en el informe («Decisiones que tomé») y seguí. No preguntes.**
 
@@ -11,8 +11,18 @@ Sí: implementa el rediseño de la interfaz de Weir en `orchestor/desktop/ui/` c
 - Weir es el ecosistema; Fiber es el motor (Rust, `orchestor/fiber/`); la app es Tauri 2 + Svelte 5 en `orchestor/desktop/` (frontend en `desktop/ui/`, backend Rust en `desktop/src-tauri/`). Estás en el worktree `rust-weir-cccfcd`, rama `claude/rust-weir-cccfcd`.
 - Problema: la interfaz actual es CSS a mano (`src/app.css`, 557 líneas) y un único `src/App.svelte` de 1367 líneas; se ve como una página antigua. Hay que modernizarla.
 - **Sin Node en el producto.** Se usa **Bun** (`~/.bun/bin/bun`; exportá `PATH="$HOME/.bun/bin:$HOME/.cargo/bin:/opt/local/bin:$PATH"`). Mac Intel con MacPorts: nunca Homebrew ni sudo.
-- **Boceto de referencia (hecho por Gravity, solo lectura): `/Users/osariii/Documents/weir-melt-ui/`** (Svelte 5 + Tailwind v4 + Melt UI, datos de ejemplo en `src/data/weirMock.js`). Leelo entero (`src/App.svelte`, `src/components/WorkspaceSidebar.svelte`, `WorkspaceHeader.svelte`, `src/pages/*`, `src/lib/router.js`, `workspaceStore.js`). Tomá de ahí: la arquitectura de workspace de escritorio (barra lateral fija con grupos, cabecera con selector de proyecto, páginas independientes con enrutamiento por hash: Mission Control, Métricas del Proyecto, Fiber → Castor, Inspector de Candidatos, Proveedores & Sandbox), el tema oscuro zinc y la jerarquía visual. **No copies** de él: Melt UI (usá shadcn-svelte/Bits UI), el uso de `npm`/`package-lock.json` (usá Bun), los datos de ejemplo (la UI real usa `lib/tauri-client.js`), ni la página «Catálogo Melt UI». No modifiques esa carpeta.
-- Mapeo: cada página del boceto debe quedar conectada a las pantallas/acciones reales que ya existen en `App.svelte`; si una página del boceto no tiene backend real todavía, mostrala con un estado vacío claro («Disponible próximamente») en vez de datos inventados.
+- **No uses nada del boceto de Gravity** (`/Users/osariii/Documents/weir-melt-ui/`): ni lo abras ni copies de él (ni estructura, ni colores, ni Melt UI). El diseño lo creás vos de cero, guiado por las dos skills de diseño de abajo.
+- **Sin React** ni ninguna dependencia de React (ni `react`, ni `motion/react`, ni Radix React). Solo Svelte 5. Para animaciones usá CSS (transiciones) o `svelte/transition`/`svelte/motion`.
+
+## Skills de diseño (el usuario las eligió; son obligatorias)
+
+Instalalas **con Bun** (`bunx` en lugar de `npx`), dentro de este worktree, y leé sus archivos `SKILL.md` y referencias antes de diseñar:
+
+1. **Better UI** (Jakub Krehel): `bunx skills add https://github.com/jakubkrehel/skills --skill better-ui`. Reglas clave: radio anidado (externo = interno + padding + borde), alineación óptica, sombras para elevación y bordes para estructura, outline de 1px en imágenes, transiciones CSS (no keyframes) en estados interactivos, botones con `scale(0.96)` en 150 ms `ease-out` al presionar (los deshabilitados no escalan), interacciones frecuentes instantáneas, todo movimiento tras `prefers-reduced-motion`, hover solo con `@media (hover: hover)`, `overscroll-behavior: contain` en overlays, iconos con `currentColor` y trazo acorde al texto.
+2. **Impeccable** (pbakaus): `bunx impeccable install` (elegí Codex) o, si falla por ser interactivo, `bunx skills add pbakaus/impeccable`. Usala así, en este orden: `init` (contexto de diseño del proyecto), `impeccable` (crear/rediseñar la interfaz), `critique`, `audit`, `typeset`, `layout`, `colorize`, `polish`, `distill`/`simplify` y `adapt`. **No actives los hooks** (`hooks on`) ni cambies configuración global de Codex; usá las skills solo leyendo sus instrucciones. Si alguna skill no se puede instalar, descargá su repositorio (`git clone` en una carpeta temporal, no dentro de `desktop/ui`), leé sus reglas y aplicalas a mano; anotalo en el informe.
+3. Las skills son código de terceros: leé lo que instalan antes de ejecutar scripts, no des permisos de red ni de escritura fuera del worktree, y no instales nada globalmente.
+
+Creá en `desktop/ui/` un `DESIGN.md` corto con las decisiones de diseño (paleta, tipografía, escala de espaciado, radios, movimiento, estructura de navegación) y los hallazgos de `critique`/`audit` ya resueltos.
 
 ## Qué hacer
 
