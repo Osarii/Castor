@@ -1,0 +1,13 @@
+My request for Codex: Sí: implementa la fase 1 del rediseño visual de la UI Universo de Weir: cuerpos celestes y textos.
+
+## My request for Codex
+
+Sí: implementa y termina la fase 1. Contexto: la UI Universo de Weir está en `orchestor/desktop/ui/` (Svelte 5, Svelte Flow, shadcn-svelte, sin React). Funciona y pasa `bun test` 18/18 y `cargo test --workspace`, pero el usuario la vio y pidió un rediseño visual más llamativo, sin tarjetas rectangulares. Leé `desktop/ui/DESIGN.md`, `PRODUCT.md` y `informes/auditoria-ui.md`. Usá las skills Better UI e Impeccable. Reglas fijas: sin React; no toques `fiber/`, `server/` ni `src/`; la terminal sigue de solo lectura y se abre solo con clic; conservá accesibilidad (alternativa de lista, teclado, `prefers-reduced-motion` sin animaciones, claro/oscuro); sin CDN ni dependencias de red en ejecución; rendimiento (animación con CSS/transform o canvas ligero; entrada < 150 KB gzip sin chunks diferidos). Al terminar la fase: `bun test` y `bun run build` deben pasar, actualizá `DESIGN.md`, hacé UN commit local solo de tus archivos (rutas explícitas, nunca `git add -A`; nunca push, merge, rebase ni cambio de rama) y escribí `docs/roadmap/prompts-gravity-rust/informes/visual-faseN.md` (corto, español, solo lo que ejecutaste de verdad) terminando con `FASE N: TERMINADA` o `FASE N: INCOMPLETA`. Si el usuario no está, decidí vos solo, sin preguntar.
+
+(Reemplazá N por 1 en los nombres de informe y en la línea final.)
+
+### Alcance de la fase 1
+- Quitá las tarjetas rectangulares como forma de nodo. El sol es un orbe con corona, brillo y pulso suave; los planetas son esferas con degradado, anillo de órbita y glow del color de su estado; las lunas (skills/plugins/mods) orbitan despacio su planeta; en la vista Universo las galaxias son nebulosas/remolinos de puntos, no cajas. El nombre va como etiqueta pequeña, sin caja.
+- Fondo de estrellas con paralaje suave (CSS/canvas ligero).
+- Textos: nunca mostrar UUID largos ni el prompt crudo de la misión como título; usá un nombre corto legible (derivado, y renombrable) y dejá el prompt completo dentro del detalle, colapsado.
+- No toques todavía cables, minimapa, panel de detalle ni Mission Control (fases siguientes).

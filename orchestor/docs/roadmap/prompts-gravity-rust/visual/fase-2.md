@@ -1,0 +1,14 @@
+My request for Codex: Sí: implementa la fase 2 del rediseño visual de la UI Universo de Weir: cables de energía, estado visible, minimapa y panel de detalle.
+
+## My request for Codex
+
+Sí: implementa y termina la fase 2. Contexto: la UI Universo de Weir está en `orchestor/desktop/ui/` (Svelte 5, Svelte Flow, shadcn-svelte, sin React). Funciona y pasa `bun test` 18/18 y `cargo test --workspace`, pero el usuario la vio y pidió un rediseño visual más llamativo, sin tarjetas rectangulares. Leé `desktop/ui/DESIGN.md`, `PRODUCT.md` y `informes/auditoria-ui.md`. Usá las skills Better UI e Impeccable. Reglas fijas: sin React; no toques `fiber/`, `server/` ni `src/`; la terminal sigue de solo lectura y se abre solo con clic; conservá accesibilidad (alternativa de lista, teclado, `prefers-reduced-motion` sin animaciones, claro/oscuro); sin CDN ni dependencias de red en ejecución; rendimiento (animación con CSS/transform o canvas ligero; entrada < 150 KB gzip sin chunks diferidos). Al terminar la fase: `bun test` y `bun run build` deben pasar, actualizá `DESIGN.md`, hacé UN commit local solo de tus archivos (rutas explícitas, nunca `git add -A`; nunca push, merge, rebase ni cambio de rama) y escribí `docs/roadmap/prompts-gravity-rust/informes/visual-faseN.md` (corto, español, solo lo que ejecutaste de verdad) terminando con `FASE N: TERMINADA` o `FASE N: INCOMPLETA`. Si el usuario no está, decidí vos solo, sin preguntar.
+
+(Reemplazá N por 2 en los nombres de informe y en la línea final.)
+
+### Alcance de la fase 2
+- Cables como rayos de energía con brillo y partículas que viajan en el sentido del flujo. Los pasos 1-2-3-4 se escalonan como pulsos a lo largo del cable (sin amontonar círculos); el número aparece al pasar el cursor o seleccionar.
+- Estado legible sin leer: verificado = verde estable, en curso = pulso, reparando = ámbar, falló = rojo parpadeante lento, cancelado = apagado. La salud de Fiber, Castor y la PC se resume como un indicador en el sol o barra mínima; sin lista técnica en la pantalla principal.
+- Detalle al hacer clic en panel que desliza o flota; sin repetir la lista de agentes que ya está en el lienzo. Terminal al clic dentro del detalle.
+- Minimapa que no se corte; controles de zoom ordenados.
+- No toques Mission Control (fase 3).
