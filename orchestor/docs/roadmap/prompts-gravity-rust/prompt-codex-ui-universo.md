@@ -4,6 +4,8 @@ My request for Codex: Sí: implementa la interfaz de Weir como un universo naveg
 
 Sí: implementa la interfaz de Weir como un universo navegable (proyectos = galaxias, orquestador y reglas = sol, agentes = planetas, skills/plugins/mods = lunas) en `orchestor/desktop/ui/`, con Svelte 5, Svelte Flow, shadcn-svelte y las skills de diseño Better UI e Impeccable, sin React, con commits locales.
 
+**Modelo: GPT-6.1 con esfuerzo de razonamiento medium** (se fija al lanzar Codex con `-m gpt-6.1 -c model_reasoning_effort=medium`; no lo cambies).
+
 **Trabajá solo. Si el usuario no está, decidí vos la opción más simple y segura, anotala en el informe («Decisiones que tomé») y seguí. No preguntes.**
 
 ## Contexto
