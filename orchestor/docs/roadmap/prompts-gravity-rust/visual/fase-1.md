@@ -9,14 +9,14 @@ Sí: implementa y termina la fase 1. Contexto: la UI Universo de Weir está en `
 ### Dirección de estilo (obligatoria, pedido del usuario)
 El usuario quiere que Weir parezca **un producto que usarán millones de personas**: pulido, confiable y de calidad profesional; «nada exagerado pero tampoco nada sencillo». Referencias de nivel (no copiar): Linear, Arc, Raycast, Apple. Esto significa:
 - **Sobrio con detalle:** paleta oscura profunda con UN color de acento y colores de estado contenidos; nada de neón chillón, arcoíris ni efectos gratuitos. Un solo lenguaje visual coherente en toda la app.
-- **Profundidad sutil:** capas, luz suave, desenfoque ligero en paneles (con moderación), bordes finos de 1 px translúcidos, sombras difusas. Los orbes se ven como objetos con volumen y luz, no como dibujos planos ni como adornos.
+- **Opción elegida por el usuario: minimalista elegante (ver la maqueta B: fondo casi negro, órbitas finas, esferas con luz suave, panel de vidrio, chips mínimos).** **Profundidad sutil:** capas, luz suave, desenfoque ligero en paneles (con moderación), bordes finos de 1 px translúcidos, sombras difusas. Los orbes se ven como objetos con volumen y luz, no como dibujos planos ni como adornos.
 - **Jerarquía clara:** un foco por pantalla; tipografía con escala consistente y buen espacio en blanco; texto siempre legible (contraste AA).
 - **Movimiento con intención:** transiciones de 150 a 300 ms con curvas suaves, microinteracciones al pasar el cursor y seleccionar, animación ambiental muy lenta y discreta. Nada parpadea ni distrae.
 - **Cuidado de producto:** estados vacíos, carga y error bien diseñados; iconografía consistente (Lucide); alineación y espaciado en rejilla de 4/8 px.
 - Si algo suena a «demo llamativa», simplificalo; si suena a «formulario genérico», dale más cuidado.
 
 ### Alcance de la fase 1
-- Quitá las tarjetas rectangulares como forma de nodo. El sol es un orbe con corona, brillo y pulso suave; los planetas son esferas con degradado, anillo de órbita y glow del color de su estado; las lunas (skills/plugins/mods) orbitan despacio su planeta; en la vista Universo las galaxias son nebulosas/remolinos de puntos, no cajas. El nombre va como etiqueta pequeña, sin caja.
-- Fondo de estrellas con paralaje suave (CSS/canvas ligero).
+- Quitá las tarjetas rectangulares como forma de nodo. Estilo **minimalista elegante** (Linear/Apple): fondo casi negro (#0a0a0e), órbitas como círculos finos de 1 px blancos al 8 % de opacidad, esferas pequeñas con UNA luz suave (degradado radial sutil, sin brillos fuertes), el sol como un punto cálido discreto con un halo muy tenue (no corona ni llamas), lunas como puntos pequeños que orbitan despacio. Un solo color de acento (violeta suave) para selección y estado en curso; los demás estados con tonos apagados. Las galaxias del Universo son grupos pequeños de puntos con halo tenue, no cajas. Etiquetas pequeñas (11-12 px) en gris, sin caja.
+- Fondo con muy pocas estrellas, casi imperceptibles, sin paralaje exagerado.
 - Textos: nunca mostrar UUID largos ni el prompt crudo de la misión como título; usá un nombre corto legible (derivado, y renombrable) y dejá el prompt completo dentro del detalle, colapsado.
 - No toques todavía cables, minimapa, panel de detalle ni Mission Control (fases siguientes).
