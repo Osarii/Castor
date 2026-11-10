@@ -407,6 +407,67 @@ pub fn provision_agent_worktree(
     })
 }
 
+fn remove_packed_ref(repository: &Path, target_ref: &str) -> Result<(), WorktreeError> {
+    let packed_refs_path = repository.join(".git").join("packed-refs");
+    if !packed_refs_path.exists() {
+        return Ok(());
+    }
+    let content = match std::fs::read_to_string(&packed_refs_path) {
+        Ok(c) => c,
+        Err(_) => return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY")),
+    };
+
+    if !content
+        .lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(target_ref))
+    {
+        return Ok(());
+    }
+
+    let mut new_lines = Vec::new();
+    let mut skip_next_peel = false;
+    for line in content.lines() {
+        if line.starts_with('^') {
+            if skip_next_peel {
+                skip_next_peel = false;
+                continue;
+            }
+            new_lines.push(line);
+            continue;
+        }
+        skip_next_peel = false;
+        let mut parts = line.split_whitespace();
+        let _sha = parts.next();
+        let ref_name = parts.next();
+        if ref_name == Some(target_ref) {
+            skip_next_peel = true;
+            continue;
+        }
+        new_lines.push(line);
+    }
+
+    let temp_name = format!("packed-refs.tmp.{}", uuid::Uuid::new_v4());
+    let temp_path = repository.join(".git").join(temp_name);
+    let mut new_content = new_lines.join("\n");
+    if !new_content.is_empty() {
+        new_content.push('\n');
+    }
+    std::fs::write(&temp_path, new_content.as_bytes())
+        .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+    std::fs::rename(&temp_path, &packed_refs_path)
+        .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+
+    let verify_content = std::fs::read_to_string(&packed_refs_path)
+        .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+    if verify_content
+        .lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(target_ref))
+    {
+        return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+    }
+    Ok(())
+}
+
 /// Safely removes a provisioned worktree (`<worktree_root>/<name>`) and its repository metadata (`<repo>/.git/worktrees/<name>`).
 pub fn cleanup_worktree(
     repo: &Path,
@@ -419,6 +480,13 @@ pub fn cleanup_worktree(
     let repository = physical(repo, true)?;
     let worktrees = physical(worktree_root, false)?;
 
+    if repository == worktrees
+        || is_inside(&worktrees, &repository)
+        || is_inside(&repository, &worktrees)
+    {
+        return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+    }
+
     let wt_path = worktrees.join(name);
     if !is_inside(&worktrees, &wt_path) {
         return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
@@ -429,6 +497,9 @@ pub fn cleanup_worktree(
         }
         std::fs::remove_dir_all(&wt_path)
             .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+        if wt_path.exists() {
+            return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+        }
     }
 
     let git_wt_dir = repository.join(".git").join("worktrees").join(name);
@@ -436,8 +507,19 @@ pub fn cleanup_worktree(
         if meta.file_type().is_symlink() {
             return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
         }
-        let _ = std::fs::remove_dir_all(&git_wt_dir);
+        std::fs::remove_dir_all(&git_wt_dir)
+            .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+        if git_wt_dir.exists() {
+            return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+        }
     }
+
+    let target_ref = format!("refs/heads/task/{name}");
+
+    let _ = std::process::Command::new(crate::safe_git::GIT_BINARY)
+        .current_dir(&repository)
+        .args(["update-ref", "-d", &target_ref])
+        .output();
 
     let branch_ref = repository
         .join(".git")
@@ -445,9 +527,18 @@ pub fn cleanup_worktree(
         .join("heads")
         .join("task")
         .join(name);
-    if branch_ref.exists() {
-        let _ = std::fs::remove_file(&branch_ref);
+    if let Ok(meta) = std::fs::symlink_metadata(&branch_ref) {
+        if meta.file_type().is_symlink() {
+            return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+        }
+        std::fs::remove_file(&branch_ref)
+            .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
+        if branch_ref.exists() {
+            return Err(WorktreeError::boundary("DISPOSABLE_BOUNDARY"));
+        }
     }
+
+    remove_packed_ref(&repository, &target_ref)?;
 
     Ok(())
 }
@@ -657,5 +748,146 @@ mod tests {
         })
         .expect("valid state file");
         assert_eq!(valid, f.state_file);
+    }
+
+    #[test]
+    fn cleanup_worktree_rejects_invalid_task_names() {
+        let f = create_disposable_fixture();
+        for bad_name in [
+            "..",
+            "a/b",
+            "",
+            "TASK-UPPERCASE",
+            "Task",
+            "task_under",
+            "/root",
+        ] {
+            let err = cleanup_worktree(&f.repo, &f.worktree_root, bad_name).unwrap_err();
+            assert_eq!(
+                err.code, "ORCH_M05B1_DISPOSABLE_BOUNDARY",
+                "name {bad_name} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn cleanup_worktree_rejects_worktree_root_equal_or_ancestor_or_inside_repo() {
+        let f = create_disposable_fixture();
+
+        // 1. worktree_root == repo
+        let err_equal = cleanup_worktree(&f.repo, &f.repo, "task-test").unwrap_err();
+        assert_eq!(err_equal.code, "ORCH_M05B1_DISPOSABLE_BOUNDARY");
+
+        // 2. worktree_root is ancestor of repo (f.root contains f.repo)
+        let err_ancestor = cleanup_worktree(&f.repo, &f.root, "task-test").unwrap_err();
+        assert_eq!(err_ancestor.code, "ORCH_M05B1_DISPOSABLE_BOUNDARY");
+
+        // 3. repo is ancestor of worktree_root (worktree_root inside repo)
+        let inside_repo = f.repo.join("nested-worktrees");
+        std::fs::create_dir_all(&inside_repo).unwrap();
+        let err_inside = cleanup_worktree(&f.repo, &inside_repo, "task-test").unwrap_err();
+        assert_eq!(err_inside.code, "ORCH_M05B1_DISPOSABLE_BOUNDARY");
+    }
+
+    #[test]
+    fn cleanup_worktree_removes_ref_from_packed_refs() {
+        let f = create_disposable_fixture();
+        let wt = provision_worktree(ProvisionWorktreeOptions {
+            repo: &f.repo,
+            disposable_root: &f.root,
+            worktree_root: &f.worktree_root,
+            task_id: "task-packed-ref",
+            base_sha: &f.base_sha,
+            pinned: None,
+        })
+        .expect("provision worktree");
+
+        assert!(wt.path.exists());
+        let loose_ref = f
+            .repo
+            .join(".git")
+            .join("refs")
+            .join("heads")
+            .join("task")
+            .join("task-packed-ref");
+        assert!(loose_ref.exists());
+
+        // Pack all refs into .git/packed-refs
+        fixture_git(&f.repo, &["pack-refs", "--all"]);
+        let packed_refs_file = f.repo.join(".git").join("packed-refs");
+        assert!(packed_refs_file.exists());
+        let packed_content = std::fs::read_to_string(&packed_refs_file).unwrap();
+        assert!(
+            packed_content.contains("refs/heads/task/task-packed-ref"),
+            "packed-refs must contain the task branch before cleanup"
+        );
+
+        // Perform cleanup
+        cleanup_worktree(&f.repo, &f.worktree_root, "task-packed-ref")
+            .expect("cleanup worktree with packed ref");
+
+        assert!(!wt.path.exists(), "worktree dir must be deleted");
+        assert!(
+            !f.repo
+                .join(".git")
+                .join("worktrees")
+                .join("task-packed-ref")
+                .exists(),
+            "git worktrees dir must be deleted"
+        );
+        assert!(!loose_ref.exists(), "loose ref must not exist");
+
+        let packed_after = std::fs::read_to_string(&packed_refs_file).unwrap();
+        assert!(
+            !packed_after.contains("refs/heads/task/task-packed-ref"),
+            "packed-refs must no longer contain the task branch"
+        );
+    }
+
+    #[test]
+    fn cleanup_worktree_preserves_external_directory_targeted_by_internal_symlink() {
+        let f = create_disposable_fixture();
+        let wt = provision_worktree(ProvisionWorktreeOptions {
+            repo: &f.repo,
+            disposable_root: &f.root,
+            worktree_root: &f.worktree_root,
+            task_id: "task-symlink-target",
+            base_sha: &f.base_sha,
+            pinned: None,
+        })
+        .expect("provision worktree");
+
+        // External directory outside the worktree (and outside worktree_root)
+        let external_dir = f.root.join("external-important-data");
+        std::fs::create_dir_all(&external_dir).unwrap();
+        let payload_file = external_dir.join("critical.txt");
+        std::fs::write(&payload_file, "precious content that must not be deleted\n").unwrap();
+
+        // Symlink inside the worktree pointing to external_dir
+        let link_inside_tree = wt.path.join("external-symlink");
+        symlink(&external_dir, &link_inside_tree).unwrap();
+        assert!(link_inside_tree.exists());
+        assert_eq!(
+            std::fs::read_to_string(link_inside_tree.join("critical.txt")).unwrap(),
+            "precious content that must not be deleted\n"
+        );
+
+        // Call cleanup
+        cleanup_worktree(&f.repo, &f.worktree_root, "task-symlink-target")
+            .expect("cleanup worktree with internal symlink");
+
+        // Worktree itself is deleted
+        assert!(!wt.path.exists(), "worktree must be deleted");
+
+        // External directory and its files are COMPLETELY UNTOUCHED
+        assert!(external_dir.exists(), "external dir must still exist");
+        assert!(
+            payload_file.exists(),
+            "file inside external dir must still exist"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&payload_file).unwrap(),
+            "precious content that must not be deleted\n"
+        );
     }
 }
