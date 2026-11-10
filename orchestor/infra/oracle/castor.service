@@ -1,0 +1,26 @@
+[Unit]
+Description=Castor Buscador de Errores (Servicio Go)
+Documentation=https://github.com/weir-project/weir
+After=network.target
+
+[Service]
+Type=simple
+User=weir
+Group=weir
+WorkingDirectory=/var/lib/weir
+EnvironmentFile=/etc/weir/env
+ExecStart=/opt/weir/bin/castor-servidor -escuchar 127.0.0.1:8080 -db /var/lib/weir/castor-busqueda.db
+Restart=always
+RestartSec=5s
+
+# Seguridad y Aislamiento de Procesos
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/weir /var/log/weir
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

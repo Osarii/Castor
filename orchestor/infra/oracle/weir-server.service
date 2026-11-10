@@ -1,0 +1,33 @@
+[Unit]
+Description=Weir Mission Control Server (Fiber + Web UI)
+Documentation=https://github.com/weir-project/weir
+After=network.target castor.service
+Wants=castor.service
+
+[Service]
+Type=simple
+User=weir
+Group=weir
+WorkingDirectory=/var/lib/weir
+EnvironmentFile=/etc/weir/env
+ExecStart=/opt/weir/bin/weir-server
+Restart=always
+RestartSec=5s
+
+# Seguridad y Aislamiento de Procesos
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/weir /var/log/weir
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Límites de Recursos
+LimitNOFILE=65536
+LimitNPROC=4096
+
+[Install]
+WantedBy=multi-user.target
