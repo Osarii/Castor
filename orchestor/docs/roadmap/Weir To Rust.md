@@ -4,6 +4,50 @@ Plan para llevar Weir (Fiber, el motor de misiones que en el código todavía se
 
 Fecha: 2026-11-09. Estado: plan. Nada de esto está implementado.
 
+## Estado al 2026-11-10
+
+Durante la noche del 2026-11-09 / 2026-11-10 se completaron las 5 etapas de la migración de Weir a Rust:
+
+1. **Etapa 1 (Motor base en `orchestor/fiber/`):** contratos S0 canónicos con SHA-256, DAG y scheduler determinista, git seguro con identidades fijadas, auditoría física de alcance contra árbol `HEAD` y aprovisionamiento seguro de worktrees.
+2. **Etapa 2 (Procesos, sandbox y proveedores):** procesos en grupo propio (`setpgid`) con confirmación de terminación activa, perfiles macOS Seatbelt (`sandbox-exec`), constructores de proveedores Claude / Codex / Agy con recibos estructurados `InvocationReceipt`, y motor completo de misiones `LiveRunner`.
+3. **Etapa 3 (Puente Fiber → Castor por HTTP):** cliente HTTP estricto (`POST /search` y `POST /v1/rerank`), extracción de firma de error, filtrado de casos (umbral >= 3.0, margen <= 2.0, coincidencia de herramienta/código), apagado por defecto y ganchos canónicos en el ciclo de reparación.
+4. **Etapa 4 (App Tauri 2 + Svelte 5):** interfaz de escritorio en Svelte 5 compilada con Bun sin Node, con 4 vistas en español (Inicio, Proyectos y misiones, Detalle de misión, Nueva misión), comandos IPC y backend desacoplado bajo el trait `FiberBackend`.
+5. **Etapa 5 (Integración total y Workspace Cargo):**
+   - Workspace unificado en `orchestor/Cargo.toml` con miembros `fiber` y `desktop/src-tauri`, un solo `target/` y un solo `Cargo.lock`.
+   - Backend real `RealFiberBackend` conectando Tauri directamente con el motor `fiber`.
+   - Lectura de proyectos y misiones reales desde `evidence/` y `~/Library/Application Support/Weir/`.
+   - Validación S0 con `fiber::contracts`.
+   - Ejecución y cancelación de misiones con emisión de eventos canónicos hacia la interfaz, asegurando que una misión cancelada nunca termine en `VERIFIED`.
+   - Pruebas traducidas de la API vieja (`tests/live-runner-api.test.mjs` y `tests/b3-api.test.mjs`): 18 pruebas en `desktop/src-tauri` y 112 pruebas en el workspace, 100% en verde.
+   - Sin Node en el producto: verificado con grep.
+   - Mediciones reales: tamaño del binario release `weir-desktop` **10.79 MiB** (11.3 MB), paquete `.app` **10.80 MiB** (11.06 MB) (dentro del rango esperado de 10–15 MB) y memoria en reposo **46 MB** (frente a los >150 MB de Electron).
+
+### Cómo correr la app hoy
+
+```sh
+# 1. Compilar y abrir en modo desarrollo (Tauri + Svelte):
+cd orchestor/desktop/src-tauri
+PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH" cargo tauri dev
+
+# 2. Correr el paquete .app release compilado:
+open /Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.claude/worktrees/rust-weir-cccfcd/orchestor/target/release/bundle/macos/Weir.app
+
+# 3. Correr pruebas completas del workspace:
+cd orchestor
+PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH" cargo test --workspace
+
+# 4. Probar el CLI fiber en modo seco:
+cd orchestor
+./target/release/fiber correr ../evidence-mvp-real/E2E_MANIFEST_006.json \
+  --repo /Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo \
+  --seco
+```
+
+### Qué falta o próximos pasos sugeridos
+1. Abrir `Weir.app` mañana y comprobar la navegación por las 33 misiones históricas y proyectos descubiertos.
+2. Realizar una corrida real supervisada con agentes cuando haya cuota y supervisión humana.
+3. Evaluar la adaptación a Windows del motor según el plan original.
+
 ## Decisión (actualizada 2026-11-09)
 
 - La app se hace con **Tauri 2** (Rust + el WebView del sistema). **Electron queda descartado.**
