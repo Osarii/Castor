@@ -1,11 +1,13 @@
 pub mod backend;
+pub mod real_backend;
 
 use backend::{
     BackendError, DetalleMision, EstadoServicios, FiberBackend, MockFiberBackend,
     ResultadoValidacionManifiesto, ResumenMision, ResumenProyecto,
 };
+pub use real_backend::RealFiberBackend;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Emitter, State};
 
 pub struct AppState {
     pub backend: Arc<dyn FiberBackend>,
@@ -13,8 +15,17 @@ pub struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
-        Self {
-            backend: Arc::new(MockFiberBackend::new()),
+        if std::env::var("WEIR_USE_MOCK_BACKEND")
+            .map(|v| v == "1" || v == "true")
+            .unwrap_or(false)
+        {
+            Self {
+                backend: Arc::new(MockFiberBackend::new()),
+            }
+        } else {
+            Self {
+                backend: Arc::new(RealFiberBackend::default()),
+            }
         }
     }
 }
@@ -78,8 +89,19 @@ fn configurar_puente_castor(
 }
 
 pub fn run() {
+    let state = AppState::default();
+    let backend = Arc::clone(&state.backend);
+
     tauri::Builder::default()
-        .manage(AppState::default())
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            backend.set_event_sink(Arc::new(move |evento| {
+                let _ = handle.emit("mision_evento", &evento);
+                let _ = handle.emit("mission_event", &evento);
+            }));
+            Ok(())
+        })
+        .manage(state)
         .invoke_handler(tauri::generate_handler![
             estado_servicios,
             listar_proyectos,

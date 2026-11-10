@@ -335,6 +335,7 @@ pub trait FiberBackend: Send + Sync {
     fn crear_mision(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError>;
     fn cancelar_mision(&self, mision_id: &str) -> Result<DetalleMision, BackendError>;
     fn configurar_puente_castor(&self, activo: bool) -> Result<EstadoServicios, BackendError>;
+    fn set_event_sink(&self, _sink: std::sync::Arc<dyn Fn(EventoMision) + Send + Sync>) {}
 }
 
 pub fn sha256_hex(input: &str) -> String {
