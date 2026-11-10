@@ -554,7 +554,7 @@ impl LiveRunner {
         let agy_path = PathBuf::from(agy_path_str);
 
         {
-            let guard = self.pinned_agy.lock().unwrap();
+            let guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(pinned) = &*guard {
                 if pinned.source_path == agy_path && pinned.pinned_path.exists() {
                     return Ok(pinned.clone());
@@ -569,13 +569,13 @@ impl LiveRunner {
             .join(format!("pid-{}", std::process::id()));
         let pinned = pin_agy_binary(&agy_path, &pin_dir)
             .map_err(|e| RunnerRefusal::new(e.code(), Some(json!({ "message": e.to_string() }))))?;
-        *self.pinned_agy.lock().unwrap() = Some(pinned.clone());
+        *self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner()) = Some(pinned.clone());
         Ok(pinned)
     }
 
     pub fn runtime_identity(&self) -> Value {
         let p = self.providers_status();
-        let pinned_guard = self.pinned_agy.lock().unwrap();
+        let pinned_guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
         let agy_entry = if let Some(pinned) = &*pinned_guard {
             json!({
                 "provider": "antigravity",
@@ -945,7 +945,7 @@ impl LiveRunner {
         input: StartRunInput,
     ) -> Result<RunEvidence, RunnerRefusal> {
         {
-            let active = self.active_run_id.lock().unwrap();
+            let active = self.active_run_id.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(id) = &*active {
                 return Err(RunnerRefusal::new(
                     "RUN_ALREADY_ACTIVE",
@@ -1097,7 +1097,7 @@ impl LiveRunner {
         }
 
         let run_id = {
-            let mut c = self.run_counter.lock().unwrap();
+            let mut c = self.run_counter.lock().unwrap_or_else(|e| e.into_inner());
             *c += 1;
             format!("run-{:x}-{:x}", now_epoch_ms(), *c)
         };
@@ -1167,9 +1167,13 @@ impl LiveRunner {
         };
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
-        *self.active_run_id.lock().unwrap() = Some(run_id.clone());
-        *self.active_cancel.lock().unwrap() = Some(Arc::clone(&cancel_flag));
-        self.runs.lock().unwrap().insert(run_id.clone(), run);
+        *self.active_run_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(run_id.clone());
+        *self.active_cancel.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(Arc::clone(&cancel_flag));
+        self.runs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(run_id.clone(), run);
 
         let exec_res = if is_mission {
             self.execute_mission(&run_id, Arc::clone(&cancel_flag))
@@ -1205,29 +1209,49 @@ impl LiveRunner {
             let _ = self.write_evidence(&run_id);
         }
 
-        *self.active_run_id.lock().unwrap() = None;
-        *self.active_cancel.lock().unwrap() = None;
+        *self.active_run_id.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.active_cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
 
         self.get(&run_id)
             .ok_or_else(|| RunnerRefusal::new("RUN_MISSING", None))
     }
 
     pub fn get(&self, id: &str) -> Option<RunEvidence> {
-        self.runs.lock().unwrap().get(id).cloned()
+        self.runs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned()
     }
 
     pub fn list(&self) -> Vec<RunEvidence> {
-        let mut list: Vec<RunEvidence> = self.runs.lock().unwrap().values().cloned().collect();
+        let mut list: Vec<RunEvidence> = self
+            .runs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect();
         list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         list
     }
 
     pub fn cancel(&self, id: &str) -> Result<RunEvidence, RunnerRefusal> {
-        let is_active = self.active_run_id.lock().unwrap().as_deref() == Some(id);
+        let is_active = self
+            .active_run_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref()
+            == Some(id);
         if !is_active {
             return Err(RunnerRefusal::new("RUN_NOT_ACTIVE", None));
         }
-        if let Some(cancel) = self.active_cancel.lock().unwrap().as_ref() {
+        if let Some(cancel) = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
             cancel.store(true, Ordering::SeqCst);
         }
         self.emit_event(id, "cancel_requested", json!({}));
@@ -1236,10 +1260,15 @@ impl LiveRunner {
     }
 
     pub fn shutdown(&self) {
-        if let Some(cancel) = self.active_cancel.lock().unwrap().as_ref() {
+        if let Some(cancel) = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
             cancel.store(true, Ordering::SeqCst);
         }
-        let mut guard = self.pinned_agy.lock().unwrap();
+        let mut guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(pinned) = guard.take() {
             if let Some(parent) = pinned.pinned_path.parent() {
                 let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
@@ -1249,20 +1278,20 @@ impl LiveRunner {
     }
 
     fn update_run<F: FnOnce(&mut RunEvidence)>(&self, run_id: &str, f: F) {
-        let mut guard = self.runs.lock().unwrap();
+        let mut guard = self.runs.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(run) = guard.get_mut(run_id) {
             f(run);
         }
     }
 
     fn read_run<T, F: FnOnce(&RunEvidence) -> T>(&self, run_id: &str, f: F) -> T {
-        let guard = self.runs.lock().unwrap();
+        let guard = self.runs.lock().unwrap_or_else(|e| e.into_inner());
         let run = guard.get(run_id).expect("run exists");
         f(run)
     }
 
     pub fn emit_event(&self, run_id: &str, kind: &str, data: Value) {
-        let mut guard = self.runs.lock().unwrap();
+        let mut guard = self.runs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(run) = guard.get_mut(run_id) else {
             return;
         };
@@ -1377,7 +1406,7 @@ impl LiveRunner {
             move |stream: &str, text: &str| {
                 if stream == "stdout" {
                     if let Some(p) = &agy_parser_chunk {
-                        p.lock().unwrap().push(text);
+                        p.lock().unwrap_or_else(|e| e.into_inner()).push(text);
                     }
                 }
                 let _ = (&receipt_id_c, &provider_c, &role_c, &task_id_c);
@@ -1428,7 +1457,7 @@ impl LiveRunner {
             );
         }
 
-        let agy_summary = agy_parser.map(|p| p.lock().unwrap().end());
+        let agy_summary = agy_parser.map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).end());
         if let Some(summary) = &agy_summary {
             for ev in &summary.events {
                 let phase = ev.get("type").and_then(Value::as_str).unwrap_or("event");
