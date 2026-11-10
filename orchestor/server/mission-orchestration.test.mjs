@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
+import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { validatePlan } from '../src/contracts.mjs';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -1050,21 +1051,25 @@ test('Fiber -> Castor: a logic failure is never sent; with Castor down the missi
   assert.equal(offRun.result.fiber_castor, null); assert.equal(offRun.events.some(entry => entry.type === 'castor_consulted'), false);
 });
 
-/** Writes `files` as a commit object on top of HEAD in the project repo, without moving HEAD or the index. */
-async function commitOffHead(repo, files) {
-  const { execFileSync } = await import('node:child_process');
-  const index = join(mkdtempSync(join(tmpdir(), 'idx-')), 'index');
-  const git = (args, input) => execFileSync('git', ['-C', repo, ...args], { input, encoding: 'utf8', env: { ...process.env, GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
-  git(['read-tree', 'HEAD']);
-  for (const [path, text] of Object.entries(files)) git(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], text)},${path}`]);
-  return git(['commit-tree', git(['write-tree']), '-p', 'HEAD', '-m', 'passing replay']);
+/** Writes `files` as a commit on top of HEAD in a worktree, without moving the repository HEAD or index. */
+function commitOffHead(project, files) {
+  const baseSha = createSafeGit(repositoryIdentity({ repo: project.repoPath })).run(['rev-parse', 'HEAD']).trim();
+  const wt = provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId: 'replay-seed', baseSha });
+  const git = createSafeGit(registeredWorktreeIdentity({ worktree: wt.path }));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(wt.path, path)), { recursive: true });
+    writeFileSync(join(wt.path, path), text, 'utf8');
+  }
+  git.run(['add', '--', ...Object.keys(files)]);
+  git.run(['commit', '-q', '-m', 'passing replay'], { config: { 'user.name': 't', 'user.email': 't@t' } });
+  return git.run(['rev-parse', 'HEAD']).trim();
 }
 
 test('experiment: the engine replays a passing commit, applies the mutation, invokes no Supervisor or implementer, and the real repair loop runs with Fiber -> Castor', { ...sandboxed, timeout: 120_000 }, async t => {
   const castor = await fakeCastorServer(t, { cases: [CASTOR_AXIOS], scores: [4.11] });
   const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'tests fail to load', fix: 'remove the import' }] }, { verdict: 'PASS', findings: [] }],
     codex: { repair: { files: { 'src/sum.js': GOOD_SUM } } } }, { fiberCastor: castor.config });
-  const replay = await commitOffHead(lab.project.repoPath, { 'src/sum.js': GOOD_SUM, 'tests/sum.test.js': SUM_TEST });
+  const replay = commitOffHead(lab.runner.projects.get(lab.project.id), { 'src/sum.js': GOOD_SUM, 'tests/sum.test.js': SUM_TEST });
   lab.runner.mission.experiment = { replayCommit: replay, mutationSha256: 'f'.repeat(64), mutation: { name: 'dependencia-faltante', file: 'src/sum.js', kind: 'prepend', text: "import { z } from 'zod';\n", expect: 'castor_guide' } };
   const run = lab.start(); const final = await finished(run, 60_000);
   assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
