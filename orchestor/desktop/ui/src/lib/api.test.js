@@ -57,6 +57,21 @@ describe('Adaptador UI (Tauri + Web HTTP)', () => {
     expect(listarProyectos()).rejects.toThrow('Se requiere token');
   });
 
+  test('el 401 web anuncia que se requiere acceso', async () => {
+    const previous = globalThis.window;
+    const windowMock = new EventTarget();
+    globalThis.window = windowMock;
+    let avisos = 0;
+    windowMock.addEventListener('weir:unauthorized', () => avisos++);
+    globalThis.fetch = mock(async () => ({ ok: false, status: 401, json: async () => ({ mensaje: 'Acceso requerido' }) }));
+    try {
+      await expect(listarProyectos()).rejects.toThrow('Acceso requerido');
+      expect(avisos).toBe(1);
+    } finally {
+      globalThis.window = previous;
+    }
+  });
+
   test('funciones de comandos preparan los argumentos correctos', async () => {
     let llamadas = [];
     globalThis.fetch = mock(async (url, opts) => {

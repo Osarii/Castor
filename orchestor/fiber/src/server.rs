@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::{Cursor, Read},
+    net::SocketAddr,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -73,11 +74,19 @@ impl ServerConfig {
                     None
                 } else {
                     let token = generate_random_token();
-                    eprintln!("============================================================");
-                    eprintln!("  [WEIR AUTH] No se configuró WEIR_AUTH_TOKEN.");
-                    eprintln!("  Token de acceso generado automáticamente:");
-                    eprintln!("  {token}");
-                    eprintln!("============================================================");
+                    use std::io::Write;
+                    use std::os::unix::fs::OpenOptionsExt;
+                    let path = "/var/lib/weir/token-inicial";
+                    let mut file = fs::OpenOptions::new()
+                        .write(true)
+                        .create(true)
+                        .truncate(true)
+                        .mode(0o600)
+                        .open(path)
+                        .unwrap_or_else(|e| panic!("No se pudo guardar {path}: {e}"));
+                    file.write_all(token.as_bytes())
+                        .unwrap_or_else(|e| panic!("No se pudo guardar {path}: {e}"));
+                    eprintln!("[WEIR AUTH] Token inicial guardado en {path}");
                     Some(token)
                 }
             });
@@ -154,16 +163,18 @@ pub fn default_ui_dir() -> PathBuf {
     PathBuf::from("desktop/ui/dist")
 }
 
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..b.len() {
+        diff |= usize::from(
+            a.as_bytes().get(i).copied().unwrap_or(0) ^ b.as_bytes().get(i).copied().unwrap_or(0),
+        );
+    }
+    diff == 0
+}
+
 fn generate_random_token() -> String {
-    let mut bytes = [0u8; 16];
-    let now = Instant::now().elapsed().as_nanos();
-    let pid = std::process::id();
-    let seed = format!("{now}:{pid}:weir-auth");
-    let mut hasher = sha2::Sha256::default();
-    sha2::Digest::update(&mut hasher, seed.as_bytes());
-    let hash = sha2::Digest::finalize(hasher);
-    bytes.copy_from_slice(&hash[..16]);
-    hex::encode(bytes)
+    uuid::Uuid::new_v4().simple().to_string()
 }
 
 pub struct WeirServer {
@@ -171,6 +182,7 @@ pub struct WeirServer {
     backend: Arc<dyn FiberBackend>,
     subscribers: Arc<Mutex<Vec<Sender<String>>>>,
     running: Arc<AtomicBool>,
+    login_attempts: Mutex<std::collections::HashMap<String, (Instant, u8)>>,
 }
 
 impl WeirServer {
@@ -190,10 +202,11 @@ impl WeirServer {
             backend,
             subscribers,
             running: Arc::new(AtomicBool::new(true)),
+            login_attempts: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
-    pub fn is_authenticated(&self, req: &Request, query_str: Option<&str>) -> bool {
+    pub fn is_authenticated(&self, req: &Request) -> bool {
         if self.config.allow_anonymous {
             return true;
         }
@@ -235,7 +248,7 @@ impl WeirServer {
                         .strip_prefix("Bearer ")
                         .or_else(|| val.strip_prefix("bearer "))
                     {
-                        if token.trim() == expected {
+                        if constant_time_eq(token.trim(), expected) {
                             return true;
                         }
                     }
@@ -253,20 +266,9 @@ impl WeirServer {
                     for cookie in header.value.as_str().split(';') {
                         let trimmed = cookie.trim();
                         if let Some(val) = trimmed.strip_prefix("weir_auth=") {
-                            if val == expected {
+                            if constant_time_eq(val, expected) {
                                 return true;
                             }
-                        }
-                    }
-                }
-            }
-
-            // C) Query parameter ?token=<token>
-            if let Some(q) = query_str {
-                for pair in q.split('&') {
-                    if let Some((k, v)) = pair.split_once('=') {
-                        if k == "token" && v == expected {
-                            return true;
                         }
                     }
                 }
@@ -317,7 +319,7 @@ impl WeirServer {
             return;
         }
 
-        let authenticated = self.is_authenticated(&req, query);
+        let authenticated = self.is_authenticated(&req);
 
         // Si es una llamada a la API y no está autenticado -> 401 Unauthorized estricto
         if path.starts_with("/api/") {
@@ -335,31 +337,28 @@ impl WeirServer {
             return;
         }
 
-        // Si es petición web y no está autenticado:
-        if !authenticated {
-            let is_html_request = req.headers().iter().any(|h| {
-                h.field.as_str().as_str().eq_ignore_ascii_case("accept")
-                    && h.value.as_str().contains("text/html")
-            }) || path == "/"
-                || path == "/index.html";
-
-            if is_html_request {
-                let html = login_page_html();
-                let mut resp = Response::from_data(html.as_bytes().to_vec());
-                resp.add_header(
-                    Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..])
-                        .unwrap(),
-                );
-                let _ = req.respond(resp);
-                return;
-            }
-        }
-
         // Manejo de archivos estáticos o SPA
         self.handle_static_or_spa(req, path);
     }
 
     fn handle_login(&self, mut req: Request) {
+        let origin = req
+            .remote_addr()
+            .map(|a| a.ip().to_string())
+            .unwrap_or_default();
+        let mut attempts = self.login_attempts.lock().unwrap();
+        attempts.retain(|_, (start, _)| start.elapsed() < Duration::from_secs(60));
+        let entry = attempts.entry(origin).or_insert((Instant::now(), 0));
+        if entry.1 >= 5 {
+            let _ = req.respond(error_response(
+                429,
+                "limite_intentos",
+                "Demasiados intentos. Espere un minuto.",
+            ));
+            return;
+        }
+        entry.1 += 1;
+        drop(attempts);
         let body = match read_body_string(&mut req) {
             Ok(b) => b,
             Err(_) => {
@@ -384,7 +383,7 @@ impl WeirServer {
         let match_ok = if self.config.allow_anonymous {
             true
         } else if let Some(ref expected) = self.config.auth_token {
-            token_provisto == expected
+            constant_time_eq(token_provisto, expected)
         } else {
             false
         };
@@ -398,6 +397,18 @@ impl WeirServer {
                 "weir_auth={}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400",
                 token_provisto
             );
+            let secure = req.headers().iter().any(|h| {
+                h.field
+                    .as_str()
+                    .as_str()
+                    .eq_ignore_ascii_case("x-forwarded-proto")
+                    && h.value.as_str().eq_ignore_ascii_case("https")
+            });
+            let cookie_val = if secure {
+                format!("{cookie_val}; Secure")
+            } else {
+                cookie_val
+            };
             resp.add_header(Header::from_bytes(&b"Set-Cookie"[..], cookie_val.as_bytes()).unwrap());
             let _ = req.respond(resp);
         } else {
@@ -763,6 +774,11 @@ pub fn run_server(server: Arc<WeirServer>, http_server: Server) {
 pub fn run_server_from_env(
     config: ServerConfig,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Cf-Access-Authenticated-User-Email solo es fiable en loopback detrás de cloudflared.
+    if !config.allowed_emails.is_empty() && !config.listen.parse::<SocketAddr>()?.ip().is_loopback()
+    {
+        return Err("WEIR_ALLOWED_EMAILS exige WEIR_LISTEN en loopback".into());
+    }
     let backend: Arc<dyn FiberBackend> = if config.use_mock_backend {
         Arc::new(MockFiberBackend::new())
     } else {
@@ -852,157 +868,6 @@ fn mime_type_for_path(p: &Path) -> &'static str {
         "ttf" => "font/ttf",
         _ => "application/octet-stream",
     }
-}
-
-pub fn login_page_html() -> &'static str {
-    r#"<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Weir · Iniciar Sesión</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: #08090a;
-      color: #f1f3f9;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 16px;
-    }
-    .login-card {
-      background: #121316;
-      border: 1px solid #23252b;
-      border-radius: 14px;
-      padding: 36px 32px;
-      width: 100%;
-      max-width: 400px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 28px;
-    }
-    .header h1 {
-      font-size: 22px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      margin-bottom: 8px;
-      color: #ffffff;
-    }
-    .header p {
-      font-size: 13px;
-      color: #8c8f9f;
-    }
-    .field {
-      margin-bottom: 20px;
-    }
-    .field label {
-      display: block;
-      font-size: 12px;
-      font-weight: 500;
-      color: #bdc0cc;
-      margin-bottom: 8px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .field input {
-      width: 100%;
-      background: #0d0e11;
-      border: 1px solid #2d3039;
-      border-radius: 8px;
-      padding: 12px 14px;
-      font-size: 14px;
-      color: #ffffff;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-    .field input:focus {
-      border-color: #3b82f6;
-    }
-    .error-msg {
-      color: #f87171;
-      font-size: 13px;
-      margin-bottom: 16px;
-      min-height: 18px;
-      text-align: center;
-    }
-    .btn-submit {
-      width: 100%;
-      background: #2563eb;
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-    .btn-submit:hover {
-      background: #1d4ed8;
-    }
-    .footer {
-      margin-top: 24px;
-      text-align: center;
-      font-size: 12px;
-      color: #555866;
-    }
-  </style>
-</head>
-<body>
-  <div class="login-card">
-    <div class="header">
-      <h1>Weir · Mission Control</h1>
-      <p>Servicio web seguro en la nube</p>
-    </div>
-    <form id="loginForm" onsubmit="handleLogin(event)">
-      <div class="field">
-        <label for="token">Token de acceso</label>
-        <input type="password" id="token" name="token" placeholder="Pegue su token seguro" required autofocus autocomplete="current-password">
-      </div>
-      <div id="error" class="error-msg" role="alert"></div>
-      <button type="submit" id="btnSubmit" class="btn-submit">Ingresar a Weir</button>
-    </form>
-    <div class="footer">
-      Fiber · Motor de Orquestación
-    </div>
-  </div>
-  <script>
-    async function handleLogin(e) {
-      e.preventDefault();
-      const tokenInput = document.getElementById('token');
-      const errEl = document.getElementById('error');
-      const btn = document.getElementById('btnSubmit');
-      errEl.textContent = '';
-      btn.disabled = true;
-      btn.textContent = 'Verificando…';
-
-      try {
-        const resp = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: tokenInput.value.trim() })
-        });
-        const data = await resp.json();
-        if (resp.ok && data.ok) {
-          window.location.reload();
-        } else {
-          errEl.textContent = data.error || 'Token inválido.';
-          btn.disabled = false;
-          btn.textContent = 'Ingresar a Weir';
-        }
-      } catch (err) {
-        errEl.textContent = 'Error de conexión con el servidor.';
-        btn.disabled = false;
-        btn.textContent = 'Ingresar a Weir';
-      }
-    }
-  </script>
-</body>
-</html>"#
 }
 
 struct SseReader {
@@ -1156,7 +1021,7 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status().as_u16(), 200);
 
-        // 3. Con Query parameter ?token=<token> -> 200
+        // 3. Query parameter no autentica
         let resp = client
             .get(format!(
                 "{}/api/estado_servicios?token={}",
@@ -1164,7 +1029,7 @@ mod tests {
             ))
             .send()
             .unwrap();
-        assert_eq!(resp.status().as_u16(), 200);
+        assert_eq!(resp.status().as_u16(), 401);
 
         // 4. Con Header Cloudflare Access -> 200
         let resp = client
@@ -1200,6 +1065,7 @@ mod tests {
         assert!(resp.headers().contains_key("set-cookie"));
         let cookie_val = resp.headers().get("set-cookie").unwrap().to_str().unwrap();
         assert!(cookie_val.contains("weir_auth=token-para-login"));
+        assert!(cookie_val.contains("HttpOnly; SameSite=Strict"));
 
         // Health check público (sin token)
         let resp = client
@@ -1208,6 +1074,44 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status().as_u16(), 200);
 
+        fixture.running.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn test_login_limitado_y_cookie_secure() {
+        let fixture = setup_test_server(Some("token-limite"), false);
+        let client = reqwest::blocking::Client::new();
+        for _ in 0..5 {
+            let resp = client
+                .post(format!("{}/api/login", fixture.server_url))
+                .json(&json!({"token": "incorrecto"}))
+                .send()
+                .unwrap();
+            assert_eq!(resp.status().as_u16(), 401);
+        }
+        let resp = client
+            .post(format!("{}/api/login", fixture.server_url))
+            .json(&json!({"token": fixture.token}))
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 429);
+        fixture.running.store(false, Ordering::Relaxed);
+
+        let fixture = setup_test_server(Some("token-secure"), false);
+        let resp = client
+            .post(format!("{}/api/login", fixture.server_url))
+            .header("X-Forwarded-Proto", "https")
+            .json(&json!({"token": fixture.token}))
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        assert!(resp
+            .headers()
+            .get("set-cookie")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("Secure"));
         fixture.running.store(false, Ordering::Relaxed);
     }
 

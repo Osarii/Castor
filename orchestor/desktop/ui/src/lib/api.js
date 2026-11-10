@@ -40,6 +40,8 @@ export async function llamarComando(comando, args = {}) {
 
     const data = await resp.json().catch(() => null);
 
+    if (resp.status === 401 && typeof window !== 'undefined' && !esTauri()) window.dispatchEvent(new Event('weir:unauthorized'));
+
     if (!resp.ok) {
       const msg = data ? (data.mensaje || data.error || data.codigo) : `HTTP ${resp.status}`;
       throw new Error(msg || 'Error al invocar la API del servidor.');

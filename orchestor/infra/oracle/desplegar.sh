@@ -91,7 +91,9 @@ fi
 # 6. Configuración de permisos y variables de entorno
 echo "[4/6] Configurando permisos restrictivos y entorno..."
 chown -R root:root /opt/weir
-chmod -R 755 /opt/weir
+find /opt/weir -type d -exec chmod 755 {} +
+find /opt/weir -type f -exec chmod 644 {} +
+find /opt/weir/bin -maxdepth 1 -type f -exec chmod 755 {} +
 
 chown -R weir:weir /var/lib/weir /var/log/weir
 chmod 700 /var/lib/weir /var/lib/weir/live-projects /var/lib/weir/evidence
@@ -103,7 +105,7 @@ if [ ! -f /etc/weir/env ]; then
   # Generar un token aleatorio automático para conveniencia
   AUTO_TOKEN="$(openssl rand -hex 32 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "weir-$(date +%s)")"
   sed -i "s/reemplace_por_un_token_largo_y_aleatorio_de_32_bytes/${AUTO_TOKEN}/" /etc/weir/env
-  echo "  [IMPORTANTE] Se generó un token seguro en /etc/weir/env: ${AUTO_TOKEN}"
+  echo "  Token inicial guardado en /etc/weir/env (solo root y grupo weir)."
 fi
 chown root:weir /etc/weir/env
 chmod 640 /etc/weir/env

@@ -56,7 +56,7 @@
     paso = null; pagina = 0;
   }
   onMount(() => {
-    let disposed = false, unlisten, frame = 0, refreshing = false, dirty = false;
+    let disposed = false, unlisten, frame = 0, refreshing = false, dirty = false, poll;
     cargar();
     estadoServicios().then(value => { if (!disposed) salud = value; }).catch(() => { if (!disposed) errorSalud = true; });
     // Los eventos globales no llevan misión: releer evidencia, nunca atribuir su payload a un agente.
@@ -73,7 +73,8 @@
       finally { refreshing = false; if (dirty && !disposed) { dirty = false; frame = requestAnimationFrame(actualizar); } }
     }
     if (window.__TAURI_INTERNALS__) listen('mision_evento', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(actualizar); }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(e => { if (!disposed) error = e.message; });
-    return () => { disposed = true; revision++; cancelAnimationFrame(frame); unlisten?.(); };
+    else poll = setInterval(() => { if (!document.hidden) actualizar(); }, 5000);
+    return () => { disposed = true; revision++; cancelAnimationFrame(frame); clearInterval(poll); unlisten?.(); };
   });
 </script>
 <header class="universe-topbar">

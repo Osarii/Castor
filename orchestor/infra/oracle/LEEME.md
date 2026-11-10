@@ -282,3 +282,11 @@ Realice las siguientes comprobaciones el día previo a su presentación, **desde
   - Cree una misión de prueba rápida (o ejecute un manifiesto de prueba) para confirmar que el planificador y la orquestación completan el ciclo y la terminal de solo lectura muestra los registros correctamente.
 - [ ] **6. Autenticación reforzada**:
   - Abra una ventana de incógnito en el navegador e intente acceder a `https://weir.su-dominio.com/api/crear_mision` mediante una petición directa sin autenticación; debe devolver error `401 Unauthorized`.
+
+## Autenticación del servidor
+
+La interfaz web solicita el token después de recibir un 401. `POST /api/login` instala una cookie `weir_auth` con `HttpOnly` y `SameSite=Strict`; se añade `Secure` cuando `X-Forwarded-Proto` es `https`. También se acepta `Authorization: Bearer`. El parámetro `?token=` no autentica. El acceso limita cada origen a cinco intentos de login por minuto.
+
+Si no se define `WEIR_AUTH_TOKEN`, el servidor genera un token inicial y lo guarda en `/var/lib/weir/token-inicial` con permisos `600`; nunca lo imprime en el journal. El despliegue habitual genera el token en `/etc/weir/env`, accesible para root y el grupo weir, sin imprimirlo.
+
+`Cf-Access-Authenticated-User-Email` solo es fiable si el servidor escucha en loopback detrás de cloudflared. Con `WEIR_ALLOWED_EMAILS` configurado, el servidor rechaza el arranque cuando `WEIR_LISTEN` no es loopback.
