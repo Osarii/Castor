@@ -3111,11 +3111,15 @@ impl LiveRunner {
                     "reason": "UNKNOWN"
                 })
             });
-            let status_str = outcome
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or("FAILED")
-                .to_string();
+            let status_str = if cancel_flag.load(Ordering::SeqCst) {
+                "INTERRUPTED".to_string()
+            } else {
+                outcome
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("FAILED")
+                    .to_string()
+            };
 
             if let Some(obj) = outcome.as_object_mut() {
                 let (candidates, tests, audits, repairs, receipts, manifest_sha) =
@@ -3567,7 +3571,9 @@ impl LiveRunner {
 
         let final_status = if cancel_flag.load(Ordering::SeqCst) {
             "INTERRUPTED"
-        } else if state.status == "COMPLETED" && verification_reason == "VERIFIED" {
+        } else if (state.status == "COMPLETED" || state.status == "WORKFLOW_COMPLETED")
+            && verification_reason == "VERIFIED"
+        {
             "VERIFIED"
         } else if verification_reason == "SCOPE_VIOLATION"
             || verification_reason == "CANDIDATE_MUTATED_DURING_VERIFICATION"
@@ -3634,5 +3640,579 @@ impl LiveRunner {
         })?;
         let _ = fs::set_permissions(&file_path, fs::Permissions::from_mode(0o600));
         Ok(file_path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    fn write_executable(path: &Path, content: &str) {
+        fs::write(path, content).expect("write script");
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod +x");
+    }
+
+    fn setup_fake_providers(scripts_dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let claude_path = scripts_dir.join("fake_claude.sh");
+        let codex_path = scripts_dir.join("fake_codex.sh");
+        let agy_path = scripts_dir.join("fake_agy.sh");
+
+        let claude_script = r#"#!/bin/sh
+ALL_ARGS="$*"
+if echo "$ALL_ARGS" | grep -q -i "Supervisor"; then
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"assignments\":[{\"assignment_id\":\"task-sum\",\"instructions\":\"Implement sum in src/sum.js and test in tests/sum.test.js\"}],\"integration_notes\":\"Keep scope clean\"}"}'
+elif echo "$ALL_ARGS" | grep -q -i "audit"; then
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}'
+else
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{}"}'
+fi
+exit 0
+"#;
+
+        let codex_script = r#"#!/bin/sh
+SCENARIO="${FAKE_CODEX_SCENARIO:-verified}"
+
+if [ "$SCENARIO" = "fail" ]; then
+    echo "simulated provider crash" >&2
+    exit 1
+fi
+
+if [ "$SCENARIO" = "timeout" ]; then
+    sleep 10
+    exit 0
+fi
+
+if [ "$SCENARIO" = "empty_diff" ]; then
+    echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"No changes made"}}'
+    echo '{"type":"turn.completed"}'
+    exit 0
+fi
+
+mkdir -p src tests
+
+if [ "$SCENARIO" = "tests_failed" ]; then
+    cat <<'EOF' > src/sum.js
+export function sum(a, b) {
+  return a - b;
+}
+EOF
+else
+    cat <<'EOF' > src/sum.js
+export function sum(a, b) {
+  return a + b;
+}
+EOF
+fi
+
+cat <<'EOF' > tests/sum.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sum } from '../src/sum.js';
+
+test('sum adds numbers correctly', () => {
+  assert.equal(sum(2, 3), 5);
+});
+EOF
+
+if [ "$SCENARIO" = "scope_violation" ]; then
+    echo "unauthorized content" > unauthorized_root_file.txt
+fi
+
+if [ "$SCENARIO" = "cancel_during_run" ]; then
+    if [ -n "$FAKE_READY_FILE" ]; then
+        echo "ready" > "$FAKE_READY_FILE"
+    fi
+    sleep 10
+    exit 0
+fi
+
+echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Done"}}'
+echo '{"type":"turn.completed"}'
+exit 0
+"#;
+
+        let agy_script = r#"#!/bin/sh
+echo '{"type":"init","session_id":"agy-test"}'
+echo '{"type":"result","status":"SUCCESS"}'
+exit 0
+"#;
+
+        write_executable(&claude_path, claude_script);
+        write_executable(&codex_path, codex_script);
+        write_executable(&agy_path, agy_script);
+        (claude_path, codex_path, agy_path)
+    }
+
+    fn build_test_runner(
+        root: &Path,
+        extra_env: BTreeMap<String, String>,
+        provider_timeouts: ProviderTimeoutConfig,
+        sandbox_override: Option<PathBuf>,
+    ) -> (LiveProjects, ProjectEntry, Arc<LiveRunner>) {
+        let data_dir = root.join("data");
+        let evidence_dir = root.join("evidence");
+        let scripts_dir = root.join("scripts");
+        fs::create_dir_all(&scripts_dir).expect("create scripts dir");
+
+        let (claude, codex, agy) = setup_fake_providers(&scripts_dir);
+        let node_bin = resolve_executable("node", None, &[])
+            .path
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/opt/local/bin/node"));
+
+        let mut config = LiveRunnerConfig {
+            evidence_dir,
+            claude_path: Some(claude),
+            codex_path: Some(codex),
+            agy_path: Some(agy),
+            node_binary: node_bin,
+            kill_grace_ms: 100,
+            termination_confirm_ms: 200,
+            pipe_drain_timeout_ms: 200,
+            provider_timeouts,
+            extra_env,
+            ..Default::default()
+        };
+        if let Some(sb) = sandbox_override {
+            config.sandbox_exec_path = sb;
+        }
+
+        let projects = LiveProjects::new(&data_dir).expect("create LiveProjects");
+        let project = projects.create("runner-unit-proj").expect("create project");
+        let runner = Arc::new(LiveRunner::new(config).expect("create LiveRunner"));
+        (projects, project, runner)
+    }
+
+    #[test]
+    fn single_happy_path_reaches_verified() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            BTreeMap::new(),
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some(
+                        "Implement sum in src/sum.js and pass node --test.".to_string(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .expect("single run should succeed");
+
+        assert_eq!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("VERIFIED")
+        );
+        assert_eq!(evidence.receipts.len(), 1);
+        assert!(evidence.receipts[0].ok);
+        assert_eq!(evidence.tests.len(), 1);
+        assert!(evidence.tests[0].ok);
+    }
+
+    #[test]
+    fn single_provider_failure_records_provider_failed() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert("FAKE_CODEX_SCENARIO".to_string(), "fail".to_string());
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some("Trigger provider non-zero exit failure.".to_string()),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on provider failure");
+
+        assert_eq!(evidence.status, "FAILED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("PROVIDER_FAILED")
+        );
+        assert_eq!(evidence.receipts.len(), 1);
+        assert!(!evidence.receipts[0].ok);
+        assert_eq!(evidence.receipts[0].exit_code, Some(1));
+    }
+
+    #[test]
+    fn single_provider_timeout_records_provider_timeout() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert("FAKE_CODEX_SCENARIO".to_string(), "timeout".to_string());
+
+        let timeouts = ProviderTimeoutConfig {
+            implementer_ms: Some(250),
+            ..Default::default()
+        };
+        let (projects, project, runner) = build_test_runner(tmp.path(), extra_env, timeouts, None);
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some("Trigger strict provider timeout handling.".to_string()),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on provider timeout");
+
+        assert_eq!(evidence.status, "FAILED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("PROVIDER_TIMEOUT")
+        );
+        assert_eq!(evidence.receipts.len(), 1);
+        assert!(evidence.receipts[0].timed_out);
+        assert!(!evidence.receipts[0].ok);
+    }
+
+    #[test]
+    fn single_scope_violation_blocks_run() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert(
+            "FAKE_CODEX_SCENARIO".to_string(),
+            "scope_violation".to_string(),
+        );
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some("Detect out-of-scope file modification.".to_string()),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on scope violation");
+
+        assert_eq!(evidence.status, "BLOCKED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("SCOPE_VIOLATION")
+        );
+        assert_eq!(
+            evidence
+                .scope_reports
+                .first()
+                .and_then(|r| r.get("ok"))
+                .and_then(Value::as_bool),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn single_empty_candidate_diff_fails() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert("FAKE_CODEX_SCENARIO".to_string(), "empty_diff".to_string());
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some(
+                        "Reject empty candidate diff when nothing changed.".to_string(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on empty diff");
+
+        assert_eq!(evidence.status, "FAILED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("EMPTY_CANDIDATE_DIFF")
+        );
+    }
+
+    #[test]
+    fn single_candidate_mutated_during_verification_blocks_run() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mutating_sandbox = tmp.path().join("mutating_sandbox_exec.sh");
+        // Delegates to /usr/bin/sandbox-exec, but when running the test suite (--test),
+        // mutates the worktree on the host so pre_test_fp != post_test_fp.
+        let wrapper_script = r#"#!/bin/sh
+/usr/bin/sandbox-exec "$@"
+STATUS=$?
+case "$*" in
+    *--test*)
+        echo "// mutated during verification" > src/mutated_during_verify.js
+        ;;
+esac
+exit $STATUS
+"#;
+        write_executable(&mutating_sandbox, wrapper_script);
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            BTreeMap::new(),
+            ProviderTimeoutConfig::default(),
+            Some(mutating_sandbox),
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some(
+                        "Block candidate when worktree mutates during verification.".to_string(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on candidate mutation");
+
+        assert_eq!(evidence.status, "BLOCKED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("CANDIDATE_MUTATED_DURING_VERIFICATION")
+        );
+    }
+
+    #[test]
+    fn single_failing_tests_records_tests_failed() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert(
+            "FAKE_CODEX_SCENARIO".to_string(),
+            "tests_failed".to_string(),
+        );
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some("Fail verification when unit tests fail.".to_string()),
+                    ..Default::default()
+                },
+            )
+            .expect("run returns evidence on failing tests");
+
+        assert_eq!(evidence.status, "FAILED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("TESTS_FAILED")
+        );
+        assert_eq!(evidence.tests.len(), 1);
+        assert!(!evidence.tests[0].ok);
+    }
+
+    #[test]
+    fn single_cancellation_during_run_is_interrupted_and_never_verified() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let ready_file = tmp.path().join("provider_ready");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert(
+            "FAKE_CODEX_SCENARIO".to_string(),
+            "cancel_during_run".to_string(),
+        );
+        extra_env.insert(
+            "FAKE_READY_FILE".to_string(),
+            ready_file.to_string_lossy().to_string(),
+        );
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let runner_for_cancel = Arc::clone(&runner);
+        let ready_for_cancel = ready_file.clone();
+        let cancel_thread = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if ready_for_cancel.exists() {
+                    if let Some(active) = runner_for_cancel
+                        .list()
+                        .into_iter()
+                        .find(|r| r.status == "RUNNING")
+                    {
+                        let _ = runner_for_cancel.cancel(&active.id);
+                        return;
+                    }
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            panic!("provider did not become ready in time for cancellation");
+        });
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("single".to_string()),
+                    project_id: Some(project.id),
+                    provider: Some("codex".to_string()),
+                    objective: Some(
+                        "Cancel active run mid-flight and ensure INTERRUPTED status.".to_string(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .expect("cancelled run returns evidence");
+
+        cancel_thread.join().expect("cancel thread");
+
+        assert_eq!(evidence.status, "INTERRUPTED");
+        assert_ne!(evidence.status, "VERIFIED");
+        assert_eq!(
+            evidence.summary.get("reason").and_then(Value::as_str),
+            Some("CANCELLED")
+        );
+        assert_eq!(evidence.receipts.len(), 1);
+        assert!(evidence.receipts[0].cancelled);
+    }
+
+    #[test]
+    fn mission_cancellation_during_run_is_interrupted_and_never_verified() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let ready_file = tmp.path().join("mission_provider_ready");
+        let mut extra_env = BTreeMap::new();
+        extra_env.insert(
+            "FAKE_CODEX_SCENARIO".to_string(),
+            "cancel_during_run".to_string(),
+        );
+        extra_env.insert(
+            "FAKE_READY_FILE".to_string(),
+            ready_file.to_string_lossy().to_string(),
+        );
+
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            extra_env,
+            ProviderTimeoutConfig::default(),
+            None,
+        );
+
+        let runner_for_cancel = Arc::clone(&runner);
+        let ready_for_cancel = ready_file.clone();
+        let cancel_thread = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if ready_for_cancel.exists() {
+                    if let Some(active) = runner_for_cancel
+                        .list()
+                        .into_iter()
+                        .find(|r| r.status == "RUNNING")
+                    {
+                        let _ = runner_for_cancel.cancel(&active.id);
+                        return;
+                    }
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            panic!("mission implementer did not become ready in time for cancellation");
+        });
+
+        let manifest = json!({
+            "schema": "orchestor.e2e-manifest/v1",
+            "name": "Mission Cancel Test",
+            "mode": "mission",
+            "objective": "Cancel mission during implementer run and verify INTERRUPTED.",
+            "project": {
+                "id": project.id,
+                "repo": project.repo_path.to_string_lossy().to_string(),
+                "base_commit": project.head,
+                "test_command": "npm test (node --test)"
+            },
+            "implementers": ["codex"],
+            "assignments": [
+                {
+                    "id": "task-sum",
+                    "agent": "codex",
+                    "write_scope": ["src/sum.js", "tests/sum.test.js"]
+                }
+            ],
+            "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+            "budget": {
+                "max_provider_invocations": 5,
+                "max_repairs": 1,
+                "timeout_per_invocation_ms": 60000
+            }
+        });
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("mission".to_string()),
+                    project_id: Some(project.id),
+                    manifest: Some(manifest),
+                    ..Default::default()
+                },
+            )
+            .expect("cancelled mission returns evidence");
+
+        cancel_thread.join().expect("cancel thread");
+
+        assert_eq!(evidence.status, "INTERRUPTED");
+        assert_ne!(evidence.status, "VERIFIED");
     }
 }
