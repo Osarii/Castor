@@ -84,28 +84,139 @@ impl RunnerRefusal {
 }
 
 // ============================================================================
-// Castor Bridge Trait Hook (Preparation for Stage 3)
+// Castor Bridge Trait Hook (Stage 3 Integration)
 // ============================================================================
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CastorConsultation {
     pub cycle: usize,
+    #[serde(default)]
     pub status: String,
+    #[serde(default)]
     pub queries: Vec<String>,
+    #[serde(default)]
     pub duration_ms: u64,
+    #[serde(default)]
     pub candidates_from_castor: usize,
+    #[serde(default)]
     pub accepted_hits: Vec<Value>,
+    #[serde(default)]
     pub discarded_hits: Vec<Value>,
+    #[serde(default)]
     pub added_to_prompt: bool,
+    #[serde(default)]
     pub reason: Option<String>,
     #[serde(skip_serializing)]
     pub guide: Option<String>,
+
+    #[serde(default)]
+    pub consulted: bool,
+    #[serde(default)]
+    pub signature: Option<crate::castor::CastorSignatureRecord>,
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub search_url: Option<String>,
+    #[serde(default)]
+    pub score_source: Option<String>,
+    #[serde(default)]
+    pub threshold: Option<f64>,
+    #[serde(default)]
+    pub margin: Option<f64>,
+    #[serde(default)]
+    pub max: Option<usize>,
+    #[serde(default)]
+    pub latency_ms: Option<crate::castor::CastorLatency>,
+    #[serde(default)]
+    pub results: Vec<crate::castor::CastorResult>,
+    #[serde(default)]
+    pub accepted: Vec<crate::castor::CastorResult>,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub agents: Vec<String>,
+}
+
+impl CastorConsultation {
+    pub fn from_record(record: crate::castor::CastorRecord, guide: String) -> Self {
+        let added_to_prompt = !guide.is_empty();
+        let accepted_hits: Vec<Value> = record
+            .accepted
+            .iter()
+            .map(|a| serde_json::to_value(a).unwrap_or(Value::Null))
+            .collect();
+        let discarded_hits: Vec<Value> = record
+            .results
+            .iter()
+            .filter(|r| !r.accepted)
+            .map(|a| serde_json::to_value(a).unwrap_or(Value::Null))
+            .collect();
+        let duration_ms = record.latency_ms.total.unwrap_or(0);
+        let queries = record.query.clone().into_iter().collect();
+        let candidates_from_castor = record.results.len();
+        let status = if record.consulted {
+            "CONSULTED".to_string()
+        } else {
+            "SKIPPED".to_string()
+        };
+
+        Self {
+            cycle: record.cycle.unwrap_or(0),
+            status,
+            queries,
+            duration_ms,
+            candidates_from_castor,
+            accepted_hits,
+            discarded_hits,
+            added_to_prompt,
+            reason: Some(record.reason.clone()),
+            guide: if added_to_prompt { Some(guide) } else { None },
+
+            consulted: record.consulted,
+            signature: Some(record.signature),
+            query: record.query,
+            search_url: Some(record.search_url),
+            score_source: record.score_source,
+            threshold: Some(record.threshold),
+            margin: Some(record.margin),
+            max: Some(record.max),
+            latency_ms: Some(record.latency_ms),
+            results: record.results,
+            accepted: record.accepted,
+            error: record.error,
+            agents: record.agents,
+        }
+    }
+
+    pub fn to_event_value(&self) -> Value {
+        let accepted_count = if !self.accepted.is_empty() {
+            self.accepted.len()
+        } else {
+            self.accepted_hits.len()
+        };
+        json!({
+            "cycle": self.cycle,
+            "consulted": self.consulted,
+            "reason": self.reason,
+            "query": self.query,
+            "signature": self.signature,
+            "score_source": self.score_source,
+            "results": self.results.iter().map(|r| json!({
+                "fingerprint": r.fingerprint,
+                "error_code": r.error_code,
+                "score": r.score,
+                "accepted": r.accepted,
+                "rejection": r.rejection,
+            })).collect::<Vec<_>>(),
+            "accepted": accepted_count,
+            "added_to_prompt": self.added_to_prompt,
+            "latency_ms": self.latency_ms,
+            "error": self.error,
+        })
+    }
 }
 
 /// Hook trait for Stage 3 (Castor Bridge).
-/// In Stage 2, the default implementation (`NoopCastorBridge`) is a no-op, while tests or
-/// Stage 3's HTTP + Claude Haiku reranker implementation can implement `CastorBridge` and plug
-/// directly into `LiveRunnerConfig::castor_bridge`.
 pub trait CastorBridge: Send + Sync {
     fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation>;
 }
@@ -187,6 +298,7 @@ pub struct LiveRunnerConfig {
     pub models: ProviderModelConfig,
     pub extra_env: BTreeMap<String, String>,
     pub castor_bridge: Option<Arc<dyn CastorBridge>>,
+    pub fiber_castor_config: Option<crate::castor::CastorConfig>,
 }
 
 impl Default for LiveRunnerConfig {
@@ -222,6 +334,7 @@ impl Default for LiveRunnerConfig {
             models: ProviderModelConfig::default(),
             extra_env: BTreeMap::new(),
             castor_bridge: None,
+            fiber_castor_config: None,
         }
     }
 }
@@ -334,6 +447,8 @@ pub struct RunEvidence {
     pub events: Vec<RunEvent>,
     pub scheduler_state: Option<SchedulerState>,
     pub evidence_file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fiber_castor: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -379,13 +494,20 @@ pub struct LiveRunner {
 }
 
 impl LiveRunner {
-    pub fn new(config: LiveRunnerConfig) -> Result<Self, RunnerRefusal> {
+    pub fn new(mut config: LiveRunnerConfig) -> Result<Self, RunnerRefusal> {
         fs::create_dir_all(&config.evidence_dir).map_err(|e| {
             RunnerRefusal::new(
                 "EVIDENCE_DIR_ERROR",
                 Some(json!({ "message": e.to_string() })),
             )
         })?;
+        if config.castor_bridge.is_none() && config.fiber_castor_config.is_none() {
+            if let Ok(Some(cfg)) = crate::castor::fiber_castor_from_process_env() {
+                config.castor_bridge =
+                    Some(Arc::new(crate::castor::HttpCastorBridge::new(cfg.clone())));
+                config.fiber_castor_config = Some(cfg);
+            }
+        }
         Ok(Self {
             config,
             pinned_agy: Mutex::new(None),
@@ -1041,6 +1163,7 @@ impl LiveRunner {
             events: Vec::new(),
             scheduler_state: None,
             evidence_file: None,
+            fiber_castor: None,
         };
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -2873,10 +2996,13 @@ impl LiveRunner {
                 if !test_result.ok && candidate.scope_ok && immutable_after_audit && !already_guided
                 {
                     if let Some(bridge) = &self.config.castor_bridge {
-                        if let Some(consultation) = bridge.consult(cycle, &test_result.output) {
+                        if let Some(mut consultation) =
+                            bridge.consult(cycle + 1, &test_result.output)
+                        {
+                            consultation.cycle = cycle + 1;
+                            consultation.agents = targets.iter().map(|t| t.agent.clone()).collect();
                             castor_guide = consultation.guide.clone();
-                            let event_val =
-                                serde_json::to_value(&consultation).unwrap_or(Value::Null);
+                            let event_val = consultation.to_event_value();
                             castor_consultations.push(consultation);
                             self.emit_event(run_id, "castor_consulted", event_val);
                         }
@@ -3027,7 +3153,21 @@ impl LiveRunner {
                     "experiment".to_string(),
                     experiment_record.unwrap_or(Value::Null),
                 );
-                if !castor_consultations.is_empty() {
+                let fc_obj = if let Some(castor_cfg) = &self.config.fiber_castor_config {
+                    Some(json!({
+                        "config": castor_cfg,
+                        "consultations": castor_consultations,
+                    }))
+                } else if !castor_consultations.is_empty() {
+                    Some(json!({
+                        "config": null,
+                        "consultations": castor_consultations,
+                    }))
+                } else {
+                    None
+                };
+                if let Some(ref fc) = fc_obj {
+                    obj.insert("fiber_castor".to_string(), fc.clone());
                     obj.insert("castor".to_string(), json!(castor_consultations));
                 }
             }
@@ -3053,6 +3193,9 @@ impl LiveRunner {
         self.update_run(run_id, |r| {
             r.status = status.to_string();
             r.finished_at = Some(now_iso8601());
+            if let Some(fc) = summary.get("fiber_castor") {
+                r.fiber_castor = Some(fc.clone());
+            }
             r.summary = summary.clone();
         });
         self.emit_event(

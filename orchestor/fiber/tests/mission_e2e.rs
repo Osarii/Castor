@@ -37,6 +37,7 @@ impl CastorBridge for TestCastorBridge {
             added_to_prompt: true,
             reason: None,
             guide: Some("Castor Hint: Ensure addition operator is used in sum.js".to_string()),
+            ..Default::default()
         })
     }
 }
@@ -78,6 +79,10 @@ exit 0
     let codex_script = r#"#!/bin/sh
 mkdir -p src tests
 SCENARIO="${FAKE_CODEX_SCENARIO:-pass}"
+ALL_ARGS="$*"
+if [ -n "$FAKE_RECORD_PROMPT" ]; then
+    echo "$ALL_ARGS" >> "$FAKE_RECORD_PROMPT"
+fi
 if [ "$SCENARIO" = "repair" ]; then
     COUNTER_FILE="${FAKE_STATE_DIR}/codex_count"
     COUNT=0
@@ -90,6 +95,28 @@ if [ "$SCENARIO" = "repair" ]; then
         cat <<'EOF' > src/sum.js
 export function sum(a, b) {
   return a - b;
+}
+EOF
+    else
+        cat <<'EOF' > src/sum.js
+export function sum(a, b) {
+  return a + b;
+}
+EOF
+    fi
+elif [ "$SCENARIO" = "repair_tool_error" ]; then
+    COUNTER_FILE="${FAKE_STATE_DIR}/codex_count"
+    COUNT=0
+    if [ -f "$COUNTER_FILE" ]; then
+        COUNT=$(cat "$COUNTER_FILE")
+    fi
+    COUNT=$((COUNT + 1))
+    echo "$COUNT" > "$COUNTER_FILE"
+    if [ "$COUNT" -eq 1 ]; then
+        cat <<'EOF' > src/sum.js
+import axios from 'axios';
+export function sum(a, b) {
+  return a + b;
 }
 EOF
     else
@@ -274,7 +301,10 @@ fn test_e2e_mission_repair_cycle_to_verified_with_castor() {
         "FAKE_STATE_DIR".to_string(),
         state_dir.to_string_lossy().to_string(),
     );
-    extra_env.insert("FAKE_CODEX_SCENARIO".to_string(), "repair".to_string());
+    extra_env.insert(
+        "FAKE_CODEX_SCENARIO".to_string(),
+        "repair_tool_error".to_string(),
+    );
     extra_env.insert("FAKE_AUDIT_STATE".to_string(), "repair_first".to_string());
 
     let runner = build_runner(
@@ -504,4 +534,456 @@ fn test_single_mode_mismatch_refusal() {
     assert!(run_res.is_err(), "Must be refused before starting");
     let refusal = run_res.err().unwrap();
     assert_eq!(refusal.code, "SINGLE_MODE_TEST_CONTRACT_MISMATCH");
+}
+
+fn sample_axios_case() -> fiber::CastorCase {
+    fiber::CastorCase {
+        id: Some(json!(1131)),
+        fingerprint: Some("fp-axios".to_string()),
+        tool: Some("node".to_string()),
+        error_code: Some("ERR_MODULE_NOT_FOUND".to_string()),
+        mensaje: Some("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'axios'".to_string()),
+        soluciones: vec![fiber::CastorSolution {
+            summary: "Install the package with npm install or add it to dependencies.".to_string(),
+        }],
+        puntaje_reranker: None,
+        score: Some(0.209),
+    }
+}
+
+pub struct FakeCastorServer {
+    server: Arc<tiny_http::Server>,
+    pub port: u16,
+    pub requests: Arc<std::sync::Mutex<Vec<(String, Value)>>>,
+    shutdown: Arc<std::sync::atomic::AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl FakeCastorServer {
+    pub fn start(
+        cases: Vec<fiber::CastorCase>,
+        scores: Vec<f64>,
+        fail: Option<String>,
+        delay_ms: Option<u64>,
+    ) -> Self {
+        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let port = server.server_addr().to_ip().map(|a| a.port()).unwrap();
+        let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shutdown = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+        let s_clone = Arc::clone(&server);
+        let req_clone = Arc::clone(&requests);
+        let shut_clone = Arc::clone(&shutdown);
+
+        let handle = std::thread::spawn(move || {
+            while !shut_clone.load(std::sync::atomic::Ordering::SeqCst) {
+                match s_clone.recv_timeout(std::time::Duration::from_millis(50)) {
+                    Ok(Some(mut req)) => {
+                        let url = req.url().to_string();
+                        let mut body_str = String::new();
+                        let _ = req.as_reader().read_to_string(&mut body_str);
+                        let body_json: Value =
+                            serde_json::from_str(&body_str).unwrap_or(Value::Null);
+                        req_clone
+                            .lock()
+                            .unwrap()
+                            .push((url.clone(), body_json.clone()));
+
+                        if let Some(delay) = delay_ms {
+                            std::thread::sleep(std::time::Duration::from_millis(delay));
+                        }
+
+                        if let Some(ref f) = fail {
+                            if f == "all" || url.ends_with(f.as_str()) {
+                                let resp =
+                                    tiny_http::Response::new_empty(tiny_http::StatusCode(500));
+                                let _ = req.respond(resp);
+                                continue;
+                            }
+                        }
+
+                        if url.ends_with("/search") {
+                            let resp_data = json!({ "casos": cases });
+                            let resp_str = serde_json::to_string(&resp_data).unwrap();
+                            let mut resp = tiny_http::Response::from_string(resp_str);
+                            resp.add_header(
+                                tiny_http::Header::from_bytes(
+                                    &b"Content-Type"[..],
+                                    &b"application/json"[..],
+                                )
+                                .unwrap(),
+                            );
+                            let _ = req.respond(resp);
+                        } else if url.ends_with("/v1/rerank") {
+                            let docs_len = body_json
+                                .get("documents")
+                                .and_then(Value::as_array)
+                                .map(|a| a.len())
+                                .unwrap_or(scores.len());
+                            let mut results = Vec::new();
+                            for idx in 0..docs_len {
+                                let sc = if idx < scores.len() { scores[idx] } else { 0.0 };
+                                results.push(json!({ "index": idx, "relevance_score": sc }));
+                            }
+                            let resp_data = json!({ "results": results });
+                            let resp_str = serde_json::to_string(&resp_data).unwrap();
+                            let mut resp = tiny_http::Response::from_string(resp_str);
+                            resp.add_header(
+                                tiny_http::Header::from_bytes(
+                                    &b"Content-Type"[..],
+                                    &b"application/json"[..],
+                                )
+                                .unwrap(),
+                            );
+                            let _ = req.respond(resp);
+                        } else {
+                            let resp = tiny_http::Response::new_empty(tiny_http::StatusCode(404));
+                            let _ = req.respond(resp);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(_) => break,
+                }
+            }
+        });
+
+        Self {
+            server,
+            port,
+            requests,
+            shutdown,
+            handle: Some(handle),
+        }
+    }
+
+    pub fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    pub fn reranker_url(&self) -> String {
+        format!("http://127.0.0.1:{}/v1/rerank", self.port)
+    }
+}
+
+impl Drop for FakeCastorServer {
+    fn drop(&mut self) {
+        self.shutdown
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.server.unblock();
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+#[test]
+fn test_e2e_mission_repair_cycle_with_real_http_fake_castor_to_verified() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    let state_dir = root.join("state");
+    fs::create_dir_all(&scripts_dir).unwrap();
+    fs::create_dir_all(&state_dir).unwrap();
+
+    let server = FakeCastorServer::start(vec![sample_axios_case()], vec![4.112], None, None);
+    let castor_cfg = fiber::CastorConfig {
+        url: server.base_url(),
+        reranker: Some(server.reranker_url()),
+        ..Default::default()
+    };
+    let bridge = Arc::new(fiber::HttpCastorBridge::new(castor_cfg.clone()));
+
+    let prompt_record = state_dir.join("codex_prompts.txt");
+    let mut extra_env = BTreeMap::new();
+    extra_env.insert(
+        "FAKE_STATE_DIR".to_string(),
+        state_dir.to_string_lossy().to_string(),
+    );
+    extra_env.insert(
+        "FAKE_CODEX_SCENARIO".to_string(),
+        "repair_tool_error".to_string(),
+    );
+    extra_env.insert("FAKE_AUDIT_STATE".to_string(), "repair_first".to_string());
+    extra_env.insert(
+        "FAKE_RECORD_PROMPT".to_string(),
+        prompt_record.to_string_lossy().to_string(),
+    );
+
+    let (claude, codex, agy) = create_fake_scripts(&scripts_dir);
+    let node_bin = resolve_executable("node", None, &[])
+        .path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/usr/local/bin/node"));
+
+    let config = LiveRunnerConfig {
+        evidence_dir: evidence_dir.to_path_buf(),
+        claude_path: Some(claude),
+        codex_path: Some(codex),
+        agy_path: Some(agy),
+        node_binary: node_bin,
+        castor_bridge: Some(bridge),
+        fiber_castor_config: Some(castor_cfg),
+        extra_env,
+        ..Default::default()
+    };
+    let runner = LiveRunner::new(config).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let project = projects.create("mission-http-castor").unwrap();
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E Real HTTP Castor",
+        "mode": "mission",
+        "objective": "Implement sum in src/sum.js and test in tests/sum.test.js with Castor guidance.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_ok(), "Run should start: {:?}", run_res.err());
+    let evidence = run_res.unwrap();
+    assert_eq!(evidence.status, "VERIFIED");
+
+    // Check that codex prompt received the Castor guide
+    assert!(prompt_record.exists(), "Prompt record should be written");
+    let recorded_prompts = fs::read_to_string(&prompt_record).unwrap();
+    assert!(
+        recorded_prompts.contains("Known-error hints from Castor"),
+        "Codex prompt must contain Castor hints"
+    );
+
+    // Event castor_consulted emitted and verified
+    let castor_events: Vec<_> = evidence
+        .events
+        .iter()
+        .filter(|e| e.kind == "castor_consulted")
+        .collect();
+    assert_eq!(castor_events.len(), 1, "Exactly one castor_consulted event");
+    assert_eq!(
+        castor_events[0]
+            .data
+            .get("added_to_prompt")
+            .and_then(Value::as_bool),
+        Some(true)
+    );
+
+    // Check fiber_castor in evidence
+    assert!(
+        evidence.fiber_castor.is_some(),
+        "fiber_castor must be present in evidence"
+    );
+    let fc = evidence.fiber_castor.unwrap();
+    let consultations = fc.get("consultations").and_then(Value::as_array).unwrap();
+    assert_eq!(consultations.len(), 1);
+    assert_eq!(
+        consultations[0].get("reason").and_then(Value::as_str),
+        Some("guia_agregada")
+    );
+}
+
+#[test]
+fn test_e2e_castor_at_most_one_guide_per_mission() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    let state_dir = root.join("state");
+    fs::create_dir_all(&scripts_dir).unwrap();
+    fs::create_dir_all(&state_dir).unwrap();
+
+    let server = FakeCastorServer::start(vec![sample_axios_case()], vec![4.112], None, None);
+    let castor_cfg = fiber::CastorConfig {
+        url: server.base_url(),
+        reranker: Some(server.reranker_url()),
+        ..Default::default()
+    };
+    let bridge = Arc::new(fiber::HttpCastorBridge::new(castor_cfg.clone()));
+
+    // Create a custom script where auditor requests repair twice:
+    let claude_path = scripts_dir.join("fake_claude.sh");
+    let codex_path = scripts_dir.join("fake_codex.sh");
+    let agy_path = scripts_dir.join("fake_agy.sh");
+
+    let claude_script = r#"#!/bin/sh
+ALL_ARGS="$*"
+if echo "$ALL_ARGS" | grep -q -i "Supervisor"; then
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"assignments\":[{\"assignment_id\":\"task-sum\",\"instructions\":\"Implement sum function in src/sum.js and tests in tests/sum.test.js\"}],\"integration_notes\":\"Ensure tests pass and scope is respected\"}"}'
+elif echo "$ALL_ARGS" | grep -q -i "audit"; then
+    COUNTER_FILE="${FAKE_STATE_DIR}/audit_count"
+    COUNT=0
+    [ -f "$COUNTER_FILE" ] && COUNT=$(cat "$COUNTER_FILE")
+    COUNT=$((COUNT + 1))
+    echo "$COUNT" > "$COUNTER_FILE"
+    if [ "$COUNT" -le 2 ]; then
+        echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/sum.js\",\"problem\":\"Incorrect subtraction logic\",\"fix\":\"Use addition operator a + b\"}]}"}'
+    else
+        echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}'
+    fi
+else
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{}"}'
+fi
+exit 0
+"#;
+
+    let codex_script = r#"#!/bin/sh
+mkdir -p src tests
+COUNTER_FILE="${FAKE_STATE_DIR}/codex_count"
+COUNT=0
+[ -f "$COUNTER_FILE" ] && COUNT=$(cat "$COUNTER_FILE")
+COUNT=$((COUNT + 1))
+echo "$COUNT" > "$COUNTER_FILE"
+
+# Fail tests on cycles 1 and 2, pass on cycle 3
+if [ "$COUNT" -le 2 ]; then
+    cat <<'EOF' > src/sum.js
+import axios from 'axios';
+export function sum(a, b) {
+  return a + b;
+}
+EOF
+else
+    cat <<'EOF' > src/sum.js
+export function sum(a, b) {
+  return a + b;
+}
+EOF
+fi
+
+cat <<'EOF' > tests/sum.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sum } from '../src/sum.js';
+
+test('sum adds numbers correctly', () => {
+  assert.equal(sum(2, 3), 5);
+});
+EOF
+
+echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Completed implementation"}}'
+echo '{"type":"turn.completed"}'
+exit 0
+"#;
+
+    let agy_script = r#"#!/bin/sh
+echo '{"type":"result","status":"SUCCESS"}'
+exit 0
+"#;
+
+    fs::write(&claude_path, claude_script).unwrap();
+    fs::set_permissions(&claude_path, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(&codex_path, codex_script).unwrap();
+    fs::set_permissions(&codex_path, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(&agy_path, agy_script).unwrap();
+    fs::set_permissions(&agy_path, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut extra_env = BTreeMap::new();
+    extra_env.insert(
+        "FAKE_STATE_DIR".to_string(),
+        state_dir.to_string_lossy().to_string(),
+    );
+
+    let node_bin = resolve_executable("node", None, &[])
+        .path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/usr/local/bin/node"));
+
+    let config = LiveRunnerConfig {
+        evidence_dir: evidence_dir.to_path_buf(),
+        claude_path: Some(claude_path),
+        codex_path: Some(codex_path),
+        agy_path: Some(agy_path),
+        node_binary: node_bin,
+        castor_bridge: Some(bridge),
+        fiber_castor_config: Some(castor_cfg),
+        extra_env,
+        ..Default::default()
+    };
+    let runner = LiveRunner::new(config).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let project = projects.create("mission-at-most-one").unwrap();
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E At Most One Guide",
+        "mode": "mission",
+        "objective": "Implement sum with multiple repair attempts but only one Castor guide.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_ok(), "Run should succeed: {:?}", run_res.err());
+    let evidence = run_res.unwrap();
+    assert_eq!(evidence.status, "VERIFIED");
+
+    // Castor should be consulted at most once across the entire mission!
+    let castor_events: Vec<_> = evidence
+        .events
+        .iter()
+        .filter(|e| e.kind == "castor_consulted")
+        .collect();
+    assert_eq!(
+        castor_events.len(),
+        1,
+        "Castor must be consulted at most once per mission even with multiple repair cycles"
+    );
 }

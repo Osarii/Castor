@@ -3,13 +3,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-use fiber::{canonical_json, sha256_hex, validate_manifest, LiveRunner, LiveRunnerConfig};
+use fiber::{
+    canonical_json, run_mutaciones_check, sha256_hex, validate_manifest, CastorConfig, LiveRunner,
+    LiveRunnerConfig, FIBER_CASTOR_DEFAULT_URL,
+};
 use serde_json::Value;
 
 fn print_usage() {
     eprintln!("Uso:");
     eprintln!("  fiber validar <manifiesto>");
     eprintln!("  fiber correr <manifiesto> --repo <ruta> --seco");
+    eprintln!("  fiber mutaciones-check [--castor] [--json] <carpeta>");
 }
 
 fn main() {
@@ -168,6 +172,133 @@ fn main() {
                             serde_json::to_string_pretty(&detail).unwrap_or_default()
                         );
                     }
+                    exit(1);
+                }
+            }
+        }
+        "mutaciones-check" => {
+            let mut with_castor = false;
+            let mut as_json = false;
+            let mut folder_path: Option<PathBuf> = None;
+
+            for arg in &args[2..] {
+                if arg == "--castor" {
+                    with_castor = true;
+                } else if arg == "--json" {
+                    as_json = true;
+                } else if !arg.starts_with("--") && folder_path.is_none() {
+                    folder_path = Some(PathBuf::from(arg));
+                }
+            }
+
+            let folder = folder_path.unwrap_or_else(|| {
+                if Path::new("experiments/mutaciones-006").exists() {
+                    PathBuf::from("experiments/mutaciones-006")
+                } else if Path::new("../experiments/mutaciones-006").exists() {
+                    PathBuf::from("../experiments/mutaciones-006")
+                } else {
+                    PathBuf::from("experiments/mutaciones-006")
+                }
+            });
+
+            let default_repo_str = env::var("ORCHESTOR_EXPERIMENT_REPO").unwrap_or_else(|_| {
+                let candidate1 = PathBuf::from(".data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo");
+                let candidate2 = PathBuf::from("../.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo");
+                let candidate3 = PathBuf::from("/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo");
+                if candidate1.exists() {
+                    candidate1.to_string_lossy().to_string()
+                } else if candidate2.exists() {
+                    candidate2.to_string_lossy().to_string()
+                } else if candidate3.exists() {
+                    candidate3.to_string_lossy().to_string()
+                } else {
+                    candidate1.to_string_lossy().to_string()
+                }
+            });
+            let repo = PathBuf::from(default_repo_str);
+            let commit = env::var("ORCHESTOR_EXPERIMENT_REPLAY")
+                .unwrap_or_else(|_| "7a4fe1b3bdc968f9ee61c372677f1b4026081483".to_string());
+
+            let castor_config = CastorConfig {
+                url: env::var("ORCHESTOR_FIBER_CASTOR_URL")
+                    .unwrap_or_else(|_| FIBER_CASTOR_DEFAULT_URL.to_string()),
+                reranker: env::var("ORCHESTOR_FIBER_CASTOR_RERANKER")
+                    .or_else(|_| env::var("CASTOR_RERANKER"))
+                    .ok()
+                    .or_else(|| Some("http://192.168.1.145:11435/v1/rerank".to_string())),
+                ..Default::default()
+            };
+
+            match run_mutaciones_check(
+                &folder,
+                &repo,
+                &commit,
+                with_castor,
+                if with_castor {
+                    Some(&castor_config)
+                } else {
+                    None
+                },
+            ) {
+                Ok(result) => {
+                    if as_json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&result).unwrap_or_default()
+                        );
+                    } else {
+                        let short_commit = if result.commit.len() >= 7 {
+                            &result.commit[..7]
+                        } else {
+                            &result.commit
+                        };
+                        let castor_part = if let Some(ref c) = result.castor {
+                            format!(" · Castor {c}")
+                        } else {
+                            String::new()
+                        };
+                        println!("Commit {short_commit} de {}{castor_part}", result.repo);
+                        for row in &result.rows {
+                            let icon = if row.ok { "✔" } else { "✘" };
+                            let expect_part = if let Some(ref exp) = row.expect {
+                                format!(" [{exp}]")
+                            } else {
+                                String::new()
+                            };
+                            let kind_part = if let Some(ref k) = row.kind {
+                                format!("; Fiber: {k}")
+                            } else {
+                                String::new()
+                            };
+                            println!(
+                                "{icon} {}{expect_part}: pruebas {}{kind_part}",
+                                row.name, row.tests
+                            );
+                            if let Some(ref q) = row.query {
+                                println!("    consulta: {q}");
+                            }
+                            if let Some(ref c) = row.castor {
+                                let details = if !c.accepted.is_empty() {
+                                    format!("; guía: {}", c.accepted.join(" | "))
+                                } else if let Some(ref b) = c.best {
+                                    format!("; mejor: {b}")
+                                } else {
+                                    String::new()
+                                };
+                                let lat = c.latency_ms.unwrap_or(0);
+                                println!("    Castor: {} ({} ms){details}", c.reason, lat);
+                            }
+                            for problem in &row.problems {
+                                println!("    ✘ {problem}");
+                            }
+                        }
+                    }
+                    if !result.all_ok {
+                        exit(1);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error en mutaciones-check: {e}");
                     exit(1);
                 }
             }

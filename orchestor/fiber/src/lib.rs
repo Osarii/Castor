@@ -1,3 +1,4 @@
+pub mod castor;
 pub mod contracts;
 pub mod dag;
 pub mod execution_coordinator;
@@ -14,6 +15,16 @@ pub mod scope_audit;
 pub mod trusted_runner;
 pub mod worktrees;
 
+pub use castor::{
+    castor_guide, consult_castor, consult_castor_with_client, error_subjects,
+    extract_error_signature, fiber_castor_from_env, fiber_castor_from_process_env,
+    identity_mismatch, mask_quoted_names, normalize_error_line, rerank_document,
+    run_mutaciones_check, CastorCase, CastorConfig, CastorConfigError, CastorLatency, CastorRecord,
+    CastorResult, CastorSignatureRecord, CastorSolution, HttpCastorBridge, MutacionCastorInfo,
+    MutacionCheckRow, MutacionesCheckResult, FIBER_CASTOR_DEFAULT_K, FIBER_CASTOR_DEFAULT_MARGIN,
+    FIBER_CASTOR_DEFAULT_MAX, FIBER_CASTOR_DEFAULT_THRESHOLD, FIBER_CASTOR_DEFAULT_TIMEOUT_MS,
+    FIBER_CASTOR_DEFAULT_URL, TOOL_PHRASES,
+};
 pub use contracts::{
     approval_hash, canonical_json, check_manifest_runtime_conflicts, default_test_contract,
     invocation_budget, is_git_sha, isolated_test_contract, normalize_objective, overlaps,
