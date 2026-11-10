@@ -10,7 +10,7 @@ Instala Node.js 22 o posterior y Rust con el instalador oficial de rustup (no Ho
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
 cargo install tauri-cli --locked
-cd frontend && npm install && cd ../desktop/src-tauri
+cd desktop/src-tauri
 ```
 
 Si Node no está en el `PATH` de macOS, define `WEIR_NODE` con la ruta completa al ejecutable `node`.
