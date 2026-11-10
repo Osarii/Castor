@@ -24,6 +24,22 @@ Instalalas **con Bun** (`bunx` en lugar de `npx`), dentro de este worktree, y le
 
 Creá en `desktop/ui/` un `DESIGN.md` corto con las decisiones de diseño (paleta, tipografía, escala de espaciado, radios, movimiento, estructura de navegación) y los hallazgos de `critique`/`audit` ya resueltos.
 
+## Metas de calidad (el usuario las pidió expresamente)
+
+El usuario quiere una interfaz **bonita, actual, con animaciones suaves y muy bien optimizada**. Esto es un requisito, no un adorno:
+
+- **Animaciones suaves**: transiciones entre vistas (fade + desplazamiento corto), entrada escalonada de listas solo al cargar, tarjetas y botones con respuesta táctil, estados de carga con skeletons, cambios de estado de misión animados (por ejemplo, la insignia y la barra de progreso). Solo animá `transform` y `opacity` (nunca `width`, `height`, `top`, `left`); duraciones 150–250 ms con `ease-out`; interacciones frecuentes instantáneas; todo respeta `prefers-reduced-motion`. Usá `svelte/transition`, `svelte/animate` (flip) y `svelte/motion`; si hace falta, View Transitions API con fallback. Objetivo: 60 fps sin tirones en el WebKit de macOS.
+- **Aspecto actual**: capas con sombras sutiles y bordes finos, radios anidados coherentes, buena jerarquía tipográfica, números tabulares en métricas, iconos Lucide coherentes, estados vacíos con ilustración sencilla en SVG inline. Nada de gradientes chillones ni «AI slop» (Impeccable lo detecta).
+- **Optimización (con números, medidos y anotados en el informe)**:
+  - Bundle JS+CSS de `dist/` comprimido (gzip) menor a 150 KB en total, sin contar la fuente. Medilo con `bun run build` y `gzip -c`.
+  - Cero dependencias innecesarias; importá iconos uno por uno (sin importar el paquete entero); Tailwind purgado; sin librerías de animación externas.
+  - Fuente variable Inter solo con los subconjuntos y pesos usados (latin), `font-display: swap`.
+  - Listas largas (eventos, logs) con ventana virtual o paginación; el log en vivo no debe re-renderizar todo en cada evento (actualizaciones por lotes con `requestAnimationFrame`, claves estables en los `{#each}`).
+  - Estado reactivo fino (runes `$state`/`$derived`), sin `$effect` que dispare trabajo repetido; sin timers ni listeners sin limpiar.
+  - Carga diferida (`import()` dinámico) de las vistas pesadas; arranque de la app a primera pantalla útil en menos de 300 ms en esta Mac.
+  - Sin layout thrash ni sombras/blur enormes en elementos grandes que se animan; `will-change` solo durante la animación.
+  - Memoria: la app abierta y en reposo no debe pasar de ~80 MB (hoy usa ~47 MB); medila con `ps` y anotala.
+
 ## Qué hacer
 
 1. Lee `desktop/README.md`, `desktop/ui/src/App.svelte`, `app.css`, `lib/tauri-client.js`, `lib/mission-control.js` y su test. Anotá qué pantallas, estados y acciones existen: **todas deben seguir existiendo y funcionando igual**.
