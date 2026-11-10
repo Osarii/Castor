@@ -3829,11 +3829,13 @@ dependencies = [
 name = "weir-desktop"
 version = "0.1.0"
 dependencies = [
- "libc",
+ "hex",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

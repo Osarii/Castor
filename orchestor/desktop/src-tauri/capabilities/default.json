@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capacidades mínimas para Weir Mission Control: solo comandos propios e IPC básico, sin acceso a shell ni sistema de archivos.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}
