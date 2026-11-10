@@ -62,12 +62,13 @@ pub use mission::{
     AUDIT_VERDICTS,
 };
 pub use processes::{
-    agy_child_env, base_env, is_process_group_alive, kill_pids, leaked_descendants, minimal_env,
-    now_epoch_ms, now_iso8601, run_command, signal_name, signal_process_group, spawn_group,
-    test_sandbox_env, validate_broker_cwd, validate_worktree_cwd, ActivePidSet, BrokerOptions,
-    BrokerResult, ChunkCallback, ProcessError, SpawnGroupOptions, SpawnGroupResult,
-    AGY_ALLOWED_ENV_KEYS, BROKER_DEFAULT_TIMEOUT_MS, BROKER_MAX_OUTPUT_BYTES, KILL_GRACE_MS,
-    OUTPUT_LIMIT, PIPE_DRAIN_TIMEOUT_MS, SAFE_ENV_KEYS, TERMINATION_CONFIRM_MS,
+    agy_child_env, base_env, bounded_output, detect_leaked_descendants, is_process_group_alive,
+    kill_pids, leaked_descendants, minimal_env, now_epoch_ms, now_iso8601, run_command,
+    signal_name, signal_process_group, spawn_group, test_sandbox_env, validate_broker_cwd,
+    validate_worktree_cwd, ActivePidSet, BrokerOptions, BrokerResult, ChunkCallback, ProcessError,
+    SpawnGroupOptions, SpawnGroupResult, AGY_ALLOWED_ENV_KEYS, BROKER_DEFAULT_TIMEOUT_MS,
+    BROKER_MAX_OUTPUT_BYTES, KILL_GRACE_MS, OUTPUT_LIMIT, PIPE_DRAIN_TIMEOUT_MS, SAFE_ENV_KEYS,
+    TERMINATION_CONFIRM_MS,
 };
 pub use providers::{
     build_agy_argv, build_claude_implementer_argv, build_claude_read_only_argv,

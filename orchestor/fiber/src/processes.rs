@@ -314,6 +314,20 @@ pub fn leaked_descendants(pid: u32, cwd: Option<&Path>) -> Vec<u32> {
     leaked
 }
 
+/// Alias for `leaked_descendants` matching the specification name.
+pub fn detect_leaked_descendants(pid: u32, cwd: Option<&Path>) -> Vec<u32> {
+    leaked_descendants(pid, cwd)
+}
+
+/// Bound raw output bytes to `limit`, returning the UTF-8 lossy string and whether overflow occurred.
+pub fn bounded_output(bytes: &[u8], limit: usize) -> (String, bool) {
+    if bytes.len() <= limit {
+        (String::from_utf8_lossy(bytes).into_owned(), false)
+    } else {
+        (String::from_utf8_lossy(&bytes[..limit]).into_owned(), true)
+    }
+}
+
 pub fn kill_pids(pids: &[u32], sig: i32) {
     for &p in pids {
         if p > 0 {
@@ -409,7 +423,7 @@ fn spawn_pipe_reader<R: Read + Send + 'static>(
                 Ok(n) => {
                     let slice = &chunk[..n];
                     let text_piece = {
-                        let mut guard = buffer_clone.lock().unwrap();
+                        let mut guard = buffer_clone.lock().unwrap_or_else(|e| e.into_inner());
                         if guard.len() < limit {
                             let remaining = limit - guard.len();
                             let take = remaining.min(n);
@@ -623,11 +637,11 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
     let code = exit_status.and_then(|s| s.code());
     let signal = exit_status.and_then(|s| s.signal()).map(signal_name);
 
-    let stdout_bytes = stdout_buf.lock().unwrap().clone();
-    let stderr_bytes = stderr_buf.lock().unwrap().clone();
-    let stdout = String::from_utf8_lossy(&stdout_bytes).into_owned();
-    let stderr = String::from_utf8_lossy(&stderr_bytes).into_owned();
-    let output_overflow = overflow_flag.load(Ordering::SeqCst);
+    let stdout_bytes = stdout_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let stderr_bytes = stderr_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (stdout, stdout_ovf) = bounded_output(&stdout_bytes, options.output_limit);
+    let (stderr, stderr_ovf) = bounded_output(&stderr_bytes, options.output_limit);
+    let output_overflow = overflow_flag.load(Ordering::SeqCst) || stdout_ovf || stderr_ovf;
 
     let ok = code == Some(0) && !timed_out && !cancelled && termination != "UNCONFIRMED";
 
@@ -942,3 +956,339 @@ pub fn run_command(
 
 /// Build a set of active PIDs helper for process management.
 pub type ActivePidSet = Arc<Mutex<HashSet<u32>>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn is_pid_alive(pid: u32) -> bool {
+        if pid == 0 {
+            return false;
+        }
+        let rc = unsafe { libc::kill(pid as i32, 0) };
+        if rc == 0 {
+            return true;
+        }
+        std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+
+    #[test]
+    fn spawns_in_own_process_group_setpgid() {
+        let tmp = TempDir::new().unwrap();
+        let parent_pgid = unsafe { libc::getpgrp() } as u32;
+
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), "ps -o pgid= -p $$".to_string()],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            ..Default::default()
+        });
+
+        assert!(res.ok, "spawn_group failed: {:?}", res);
+        let child_pid = res.pid.expect("child pid recorded");
+        let reported_pgid: u32 = res.stdout.trim().parse().expect("pgid in stdout");
+        assert_eq!(
+            reported_pgid, child_pid,
+            "child must lead its own process group (setpgid)"
+        );
+        assert_ne!(
+            reported_pgid, parent_pgid,
+            "child process group must differ from parent process group"
+        );
+        assert_eq!(res.termination, "CLEAN");
+    }
+
+    #[test]
+    fn enforces_strict_timeout_and_confirms_group_death() {
+        let tmp = TempDir::new().unwrap();
+        let child_pid_file = tmp.path().join("subsleep.pid");
+        let script = format!(
+            "sleep 30 & echo $! > \"{}\"; wait",
+            child_pid_file.display()
+        );
+
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), script],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            timeout_ms: 150,
+            kill_grace_ms: 100,
+            termination_confirm_ms: 500,
+            ..Default::default()
+        });
+
+        assert!(!res.ok);
+        assert!(res.timed_out);
+        assert!(!res.cancelled);
+        assert_eq!(res.termination, "CONFIRMED");
+        assert!(res.duration_ms >= 140 && res.duration_ms < 2_500);
+
+        let leader_pid = res.pid.unwrap();
+        assert!(!is_process_group_alive(leader_pid));
+
+        let grandchild_pid: u32 = fs::read_to_string(&child_pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(!is_pid_alive(grandchild_pid));
+    }
+
+    #[test]
+    fn cascades_sigterm_grace_then_sigkill_with_group_death_confirmation() {
+        let tmp = TempDir::new().unwrap();
+
+        // Case 1: Process traps SIGTERM and exits within the grace window, while a background child is also cleaned up.
+        let bg_pid_file = tmp.path().join("bg1.pid");
+        let script_graceful = format!(
+            "trap 'echo term_caught; exit 0' TERM; sleep 30 & echo $! > \"{}\"; wait",
+            bg_pid_file.display()
+        );
+        let res_graceful = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), script_graceful],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            timeout_ms: 120,
+            kill_grace_ms: 400,
+            termination_confirm_ms: 500,
+            ..Default::default()
+        });
+        assert!(!res_graceful.ok);
+        assert!(res_graceful.timed_out);
+        assert_eq!(res_graceful.termination, "CONFIRMED");
+        assert!(!is_process_group_alive(res_graceful.pid.unwrap()));
+        if let Ok(raw) = fs::read_to_string(&bg_pid_file) {
+            if let Ok(bg_pid) = raw.trim().parse::<u32>() {
+                assert!(!is_pid_alive(bg_pid));
+            }
+        }
+
+        // Case 2: Process ignores SIGTERM (`trap '' TERM`) so it survives the grace period and is killed by SIGKILL.
+        let bg_pid_file2 = tmp.path().join("bg2.pid");
+        let script_stubborn = format!(
+            "trap '' TERM; (trap '' TERM; sleep 30) & echo $! > \"{}\"; while :; do sleep 1; done",
+            bg_pid_file2.display()
+        );
+        let res_stubborn = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), script_stubborn],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            timeout_ms: 120,
+            kill_grace_ms: 150,
+            termination_confirm_ms: 600,
+            ..Default::default()
+        });
+        assert!(!res_stubborn.ok);
+        assert!(res_stubborn.timed_out);
+        assert_eq!(res_stubborn.signal.as_deref(), Some("SIGKILL"));
+        assert_eq!(res_stubborn.termination, "CONFIRMED");
+        assert!(
+            res_stubborn.duration_ms >= 250,
+            "must wait timeout + grace before SIGKILL"
+        );
+        let leader2 = res_stubborn.pid.unwrap();
+        assert!(!is_process_group_alive(leader2));
+        let bg_pid2: u32 = fs::read_to_string(&bg_pid_file2)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(!is_pid_alive(bg_pid2));
+    }
+
+    #[test]
+    fn detects_and_kills_leaked_descendants_when_leader_exits_early() {
+        let tmp = TempDir::new().unwrap();
+
+        // Direct test of detect_leaked_descendants on a live process group:
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "sleep 30"])
+            .current_dir(tmp.path())
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        thread::sleep(Duration::from_millis(50));
+        let detected = detect_leaked_descendants(pid, Some(tmp.path()));
+        assert!(
+            detected.contains(&pid),
+            "detect_leaked_descendants should find process in group {pid}: got {detected:?}"
+        );
+        signal_process_group(pid, libc::SIGKILL);
+        let _ = child.wait();
+
+        // End-to-end test via spawn_group: leader spawns background sleep and exits 0 immediately.
+        let leaked_pid_file = tmp.path().join("leaked.pid");
+        let script = format!(
+            "sleep 30 >/dev/null 2>&1 & echo $! > \"{}\"; exit 0",
+            leaked_pid_file.display()
+        );
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), script],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            timeout_ms: 5_000,
+            kill_grace_ms: 100,
+            termination_confirm_ms: 600,
+            pipe_drain_timeout_ms: 100,
+            ..Default::default()
+        });
+
+        // Because a leaked descendant was left behind, termination goes through the kill+confirm path.
+        assert_eq!(res.termination, "CONFIRMED");
+        let leaked_pid: u32 = fs::read_to_string(&leaked_pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(leaked_pid > 0);
+        assert!(
+            !is_pid_alive(leaked_pid),
+            "leaked background sleep must be killed and confirmed dead"
+        );
+        assert!(detect_leaked_descendants(res.pid.unwrap(), Some(tmp.path())).is_empty());
+    }
+
+    #[test]
+    fn minimal_env_does_not_inherit_arbitrary_variables() {
+        let tmp = TempDir::new().unwrap();
+        let mut source = BTreeMap::new();
+        source.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        source.insert("HOME".to_string(), tmp.path().to_string_lossy().to_string());
+        source.insert(
+            "TMPDIR".to_string(),
+            tmp.path().to_string_lossy().to_string(),
+        );
+        source.insert("LANG".to_string(), "C".to_string());
+        source.insert(
+            "ARBITRARY_SECRET_VAR".to_string(),
+            "should-never-leak".to_string(),
+        );
+        source.insert("OPENAI_API_KEY".to_string(), "sk-secret-key".to_string());
+        source.insert("ANTHROPIC_API_KEY".to_string(), "sk-ant-secret".to_string());
+
+        let mut overrides = BTreeMap::new();
+        overrides.insert("CUSTOM_ALLOWED".to_string(), Some("ok-val".to_string()));
+        let env = minimal_env(&overrides, Some(&source));
+
+        assert!(!env.contains_key("ARBITRARY_SECRET_VAR"));
+        assert!(!env.contains_key("OPENAI_API_KEY"));
+        assert!(!env.contains_key("ANTHROPIC_API_KEY"));
+        assert_eq!(env.get("CI").map(String::as_str), Some("1"));
+        assert_eq!(
+            env.get("GIT_TERMINAL_PROMPT").map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(
+            env.get("CUSTOM_ALLOWED").map(String::as_str),
+            Some("ok-val")
+        );
+
+        let sandbox_env = test_sandbox_env(Some(&source), tmp.path());
+        assert!(!sandbox_env.contains_key("ARBITRARY_SECRET_VAR"));
+        assert!(!sandbox_env.contains_key("OPENAI_API_KEY"));
+
+        // Verify actual child process environment via `sh -c env`
+        std::env::set_var("FIBER_TEST_SECRET_HOST_VAR", "host-secret-value-999");
+        let clean_env = minimal_env(&BTreeMap::new(), Some(&source));
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), "/usr/bin/env".to_string()],
+            cwd: tmp.path().to_path_buf(),
+            env: clean_env,
+            ..Default::default()
+        });
+        std::env::remove_var("FIBER_TEST_SECRET_HOST_VAR");
+
+        assert!(res.ok);
+        assert!(!res.stdout.contains("FIBER_TEST_SECRET_HOST_VAR"));
+        assert!(!res.stdout.contains("ARBITRARY_SECRET_VAR"));
+        assert!(!res.stdout.contains("OPENAI_API_KEY"));
+        assert!(res.stdout.contains("GIT_TERMINAL_PROMPT=0"));
+    }
+
+    #[test]
+    fn enforces_bounded_output_byte_limit() {
+        let (within, ovf1) = bounded_output(b"hello world", 32);
+        assert_eq!(within, "hello world");
+        assert!(!ovf1);
+
+        let (clipped, ovf2) = bounded_output(b"0123456789abcdef", 10);
+        assert_eq!(clipped, "0123456789");
+        assert!(ovf2);
+
+        let tmp = TempDir::new().unwrap();
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), "printf '%0200d' 0".to_string()],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            output_limit: 64,
+            ..Default::default()
+        });
+
+        assert!(res.output_overflow);
+        assert_eq!(res.stdout.len(), 64);
+
+        let broker_err = run_command(
+            "/bin/sh",
+            &["-c".to_string(), "printf '%0200d' 0".to_string()],
+            &BrokerOptions {
+                cwd: tmp.path().to_path_buf(),
+                allowed_root: tmp.path().to_path_buf(),
+                env: BTreeMap::new(),
+                timeout_ms: 5_000,
+                max_output_bytes: 64,
+                stdin: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(broker_err.code(), "BROKER_OUTPUT_LIMIT");
+    }
+
+    #[test]
+    fn cancel_flag_stops_group_and_confirms_death() {
+        let tmp = TempDir::new().unwrap();
+        let pid_file = tmp.path().join("cancel_child.pid");
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let cancel_clone = Arc::clone(&cancel_flag);
+
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(120));
+            cancel_clone.store(true, Ordering::SeqCst);
+        });
+
+        let script = format!("sleep 30 & echo $! > \"{}\"; wait", pid_file.display());
+        let res = spawn_group(SpawnGroupOptions {
+            executable: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string(), script],
+            cwd: tmp.path().to_path_buf(),
+            env: base_env(&BTreeMap::new()),
+            timeout_ms: 10_000,
+            kill_grace_ms: 100,
+            termination_confirm_ms: 500,
+            cancel_flag: Some(cancel_flag),
+            ..Default::default()
+        });
+
+        assert!(!res.ok);
+        assert!(res.cancelled);
+        assert!(!res.timed_out);
+        assert_eq!(res.termination, "CONFIRMED");
+        let child_pid: u32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(!is_pid_alive(child_pid));
+    }
+}

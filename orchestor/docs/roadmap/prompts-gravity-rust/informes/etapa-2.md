@@ -88,7 +88,7 @@ Resultado: **81 pruebas pasan (77 unitarias + 4 e2e de integración), 0 fallan, 
 
 ### Desglose de pruebas:
 - **Unitarias (`cargo test --lib`)**:
-  - `processes::tests`: Manejo de grupos de procesos (`setpgid`), detección y matanza con confirmación (`waitpid`/`kill(0)`), detección de hijos sueltos, entorno limpio mínimo, límite de bytes de salida `bounded_output`.
+  - `trusted_runner::tests` (7 pruebas): Ejecución acotada en worktree, rechazo de `cwd` fuera de raíz, filtrado de entorno sensible, matanza de grupo de procesos por timeout y cancelación, límite de stdout y validación de broker (nota de auditoría: `processes.rs` no tenía un módulo `processes::tests` propio al cierre de la Etapa 2; sus 7 pruebas unitarias directas de `setpgid`, timeout, cascada SIGTERM/SIGKILL, `detect_leaked_descendants`, entorno mínimo y `bounded_output` se agregaron en la corrección de auditoría).
   - `sandbox::tests`: Generación y canonicidad de perfiles Seatbelt (`test`, `agy`, `claude`), cálculo de SHA-256, ejecución segura o fallback controlado.
   - `providers::tests`: Construcción exacta de argumentos para Claude, Codex y agy según la sección 5; verificación de hash de agy (`pins_and_verifies_agy_binary_by_sha256`); aislamiento de `CODEX_HOME`; parsers de streaming y acumuladores de tokens; redacción de tokens y variables sensibles.
   - `mission::tests`: Validación de planes del Supervisor; validación de hallazgos del Auditor (límite 50); enrutamiento de archivos a dueños según alcance S0; reglas estrictas de veredicto.
