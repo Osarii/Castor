@@ -570,3 +570,22 @@ button { -webkit-tap-highlight-color: transparent; }
 @keyframes detail-enter { from { opacity: .7; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
 @media (max-width: 760px) { .universe-workspace { display: flex; flex-direction: column; overflow: auto; }.universe-stage { height: 560px; min-height: 560px; }.context-panel { position: relative; inset: auto; width: 100%; min-height: 280px; border-radius: 0; box-shadow: none; backdrop-filter: none; }.canvas-legend { left: 68px; bottom: 130px; max-width: 200px; } }
 @media (prefers-reduced-motion: reduce) { .detail-panel { animation: none; }.edge-number { transition: none; } }
+
+/* Fase 3: Avanzado permanece disponible como herramienta secundaria. */
+.rail-bottom { display: grid; gap: 16px; padding: 0; }
+.rail-bottom .advanced-entry { width: 100%; color: var(--text-secondary); }
+.rail-assurance { display: flex; align-items: center; gap: 10px; padding: 12px; border-top: 1px solid var(--border-color); }
+.control-header { padding: 32px 32px 20px; border-bottom: 1px solid var(--border-color); }
+.control-header h1 { margin: 0 0 4px; font-size: 22px; }
+.control-header p { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.control-tabs { padding: 8px 24px; gap: 4px; }
+.control-tabs button { border-radius: 6px; }
+.control-tabs button:last-child { margin-left: auto; }
+.control-content { padding: 24px 32px 40px; }
+.control-content .card { background: color-mix(in srgb, var(--bg-surface) 82%, transparent); border: 1px solid var(--border-color); border-radius: 10px; box-shadow: none; }
+.control-content .card-header { gap: 12px; }
+.control-content .card-title { font-size: 14px; }
+.control-content .kv-row { border-color: var(--border-color); }
+@media (max-width: 1100px) { .rail-assurance { display: none; } }
+@media (max-width: 1100px) { .rail-bottom { display: grid; }.rail-bottom .advanced-entry { justify-content: center; }.rail-bottom .advanced-entry span { display: none; } }
+@media (max-width: 760px) { .control-header { padding: 24px 16px 16px; }.control-tabs { padding: 8px 12px; }.control-content { padding: 16px; } }

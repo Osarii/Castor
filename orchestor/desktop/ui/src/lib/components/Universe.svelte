@@ -94,11 +94,11 @@
     </div>
     {#if error}<div class="universe-error" role="alert"><strong>No se pudo actualizar el lienzo</strong><p>{error}</p><Button variant="outline" onclick={cargar}>Reintentar</Button></div>{/if}
     {#if loading}<div class="canvas-loading" role="status" aria-label="Cargando lienzo"><Skeleton class="h-20 w-60"/><Skeleton class="h-20 w-44"/><p>Consultando evidencia de Fiber…</p></div>
-    {:else if !universo.galaxias.length && !error}<div class="canvas-empty"><h2>Tus proyectos aparecerán aquí</h2><p>Los proyectos registrados en Fiber aparecerán en este lienzo. Revisá el registro en Mission Control.</p></div>
+    {:else if !universo.galaxias.length && !error}<div class="canvas-empty"><h2>Tus proyectos aparecerán aquí</h2><p>Los proyectos registrados en Fiber aparecerán en este lienzo. Revisá el registro en Avanzado.</p></div>
     {:else if nav.run && !run}<div class="canvas-loading" role="status">Cargando evidencia del run…</div>
     {:else if galaxia && !nav.run && !galaxia.runs.length}<div class="canvas-empty"><h2>Proyecto sin misiones</h2><p>Este proyecto todavía no tiene runs registrados.</p></div>
     {:else}
-      {#await import('./UniverseCanvas.svelte')}<div class="canvas-loading" role="status">Preparando el lienzo…</div>{:then module}<module.default {universo} {galaxia} {run} {agente} {paso} onopen={abrir} onback={volver}/>{:catch e}<p role="alert">No se pudo abrir el lienzo: {e.message}. Usá la lista lateral o Mission Control.</p>{/await}
+      {#await import('./UniverseCanvas.svelte')}<div class="canvas-loading" role="status">Preparando el lienzo…</div>{:then module}<module.default {universo} {galaxia} {run} {agente} {paso} onopen={abrir} onback={volver}/>{:catch e}<p role="alert">No se pudo abrir el lienzo: {e.message}. Usá la lista lateral o Avanzado.</p>{/await}
     {/if}
     <div class="canvas-legend"><span><i class="legend-active"></i>En curso</span><span><i class="legend-success"></i>Verificado</span><span><i class="legend-warning"></i>Reparando</span><span><i class="legend-error"></i>Falló</span></div>
   </section>

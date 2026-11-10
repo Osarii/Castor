@@ -1,8 +1,8 @@
 <script>
   import Orbit from '@lucide/svelte/icons/orbit';
-  import List from '@lucide/svelte/icons/list';
   import Search from '@lucide/svelte/icons/search';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
   import Universe from './lib/components/Universe.svelte';
   let vista = $state('universo');
   let buscar = $state(false);
@@ -11,15 +11,14 @@
 <svelte:window onkeydown={e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); vista = 'universo'; buscar = true; } }}/>
 <div class="weir-shell">
   <aside class="app-rail" aria-label="Navegación principal">
-    <button class="weir-brand" aria-label="Weir, volver al universo" onclick={() => vista='universo'}>w<span>weir</span></button>
+    <button class="weir-brand" aria-label="Weir, volver al lienzo" onclick={() => vista='universo'}>w<span>weir</span></button>
     <nav><button aria-label="Lienzo" class:chosen={vista === 'universo'} onclick={() => vista='universo'}><Orbit size={18}/><span>Lienzo</span></button>
-    <button aria-label="Mission Control" class:chosen={vista === 'lista'} onclick={() => vista='lista'}><List size={18}/><span>Mission Control</span></button>
     <button aria-label="Buscar proyecto" onclick={() => { vista='universo'; buscar=true; }}><Search size={18}/><span>Buscar</span><kbd>⌘K</kbd></button></nav>
-    <div class="rail-bottom"><ShieldCheck size={16}/><span>Fiber decide.<br/>Vos tenés el control.</span></div>
+    <div class="rail-bottom"><button class="advanced-entry" aria-label="Abrir Avanzado" class:chosen={vista === 'lista'} onclick={() => vista='lista'}><Settings2 size={18}/><span>Avanzado</span></button><div class="rail-assurance"><ShieldCheck size={16}/><span>Fiber decide.<br/>Vos tenés el control.</span></div></div>
   </aside>
   <main class="app-main">
     {#if vista === 'universo'}<Universe bind:buscar/>{:else}
-      {#await import('./lib/components/control/MissionControl.svelte')}<p role="status">Cargando Mission Control…</p>{:then module}<module.default/>{:catch error}<p role="alert">No se pudo abrir Mission Control: {error.message}</p>{/await}
+      {#await import('./lib/components/control/MissionControl.svelte')}<p role="status">Cargando Avanzado…</p>{:then module}<module.default/>{:catch error}<p role="alert">No se pudo abrir Avanzado: {error.message}</p>{/await}
     {/if}
   </main>
 </div>

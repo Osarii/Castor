@@ -20,4 +20,10 @@ Modo **Operate**. Dirección de la fase 1: lienzo infinito sin temática. El usu
 
 ## Límites de esta fase
 
-Conexiones, minimapa, panel de detalle y Mission Control conservan su comportamiento. Terminal solo de lectura, montada tras clic. No hay fuentes ni servicios CDN en ejecución. El backend no expone modelo, esfuerzo ni extensiones de agentes: la interfaz presenta esas ausencias.
+Conexiones, minimapa, panel de detalle y Avanzado conservan su comportamiento. Terminal solo de lectura, montada tras clic. No hay fuentes ni servicios CDN en ejecución. El backend no expone modelo, esfuerzo ni extensiones de agentes: la interfaz presenta esas ausencias.
+
+## Fase 3 · Avanzado
+
+- El Lienzo sigue siendo el inicio. Avanzado ocupa una entrada secundaria al pie de la barra lateral.
+- Avanzado conserva servicios, proyectos y misiones, evidencia, manifiesto y creación de misión. Sus secciones tienen cabecera propia y superficies discretas coherentes con el lienzo.
+- Si Ollama o Reranker no responde, la PC muestra el estado sin una latencia que pueda confundirse con disponibilidad.
