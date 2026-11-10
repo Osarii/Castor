@@ -22,3 +22,5 @@ El usuario quiere que Weir parezca **un producto que usarán millones de persona
 - Zoom semántico: lejos = marcos con nombre y estado; cerca = nodos y detalle.
 - Textos: nunca mostrar UUID largos ni el prompt crudo de la misión como título; nombre corto legible (derivado y renombrable); el prompt completo va dentro del detalle, colapsado.
 - No toques todavía conexiones, minimapa, panel de detalle ni Mission Control.
+
+Nota de reinicio: una ejecución anterior de esta fase se cortó a propósito para que usaras Impeccable (ya instalada en ~/.agents/skills/impeccable). Mirá `git status` y `git diff`: si hay cambios a medias de la fase 1, revisalos y continuá desde ahí en vez de empezar de cero. Usá Better UI (better-interface) e Impeccable.
