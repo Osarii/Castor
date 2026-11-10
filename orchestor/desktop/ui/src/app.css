@@ -558,6 +558,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .svelte-flow__edge:hover .svelte-flow__edge-path { stroke: var(--accent) !important; }
 .svelte-flow__controls { left: 16px; bottom: 18px; border: 1px solid var(--border-color); border-radius: 9px; overflow: hidden; box-shadow: none; }
 .svelte-flow__minimap { right: 16px; bottom: 18px; width: 156px; height: 104px; margin: 0; border: 1px solid var(--border-color); border-radius: 9px; overflow: hidden; }
+.minimap-toggle { position: absolute; z-index: 5; right: 16px; bottom: 18px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-surface); color: var(--text-secondary); font-size: 11px; }
+.canvas-host:has(.svelte-flow__minimap) .minimap-toggle { bottom: 130px; }
 .canvas-legend { left: 154px; bottom: 30px; }
 .service-health { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-subtle); }
 .service-health i { width: 6px; height: 6px; border-radius: 50%; background: var(--alerta-fg); }

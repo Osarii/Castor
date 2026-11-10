@@ -7,6 +7,7 @@
   import { nombreCorto } from '../universo/nombres.js';
   let { universo, galaxia, run, agente, onopen, onback, paso = null } = $props();
   let container;
+  let mostrarMinimapa = $state(false);
   function semanticZoom(detail) {
     if (!detail?.event) return;
     const { viewport } = detail;
@@ -44,7 +45,8 @@
     onnodeclick={({ node }) => onopen(node.id)} onmoveend={semanticZoom}
     ariaLabelConfig={{ 'controls.zoomIn.ariaLabel': 'Acercar', 'controls.zoomOut.ariaLabel': 'Alejar', 'controls.fitView.ariaLabel': 'Encuadrar', 'minimap.ariaLabel': 'Minimapa del lienzo', 'node.a11yDescription.default': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'node.a11yDescription.keyboardDisabled': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'edge.a11yDescription.default': 'Cable del flujo, solo lectura.' }}>
     <Background color="var(--canvas-dot)" gap={24} size={1}/>
-    <Controls showInteractive={false}/><MiniMap pannable zoomable nodeColor="var(--text-muted)" maskColor="var(--minimap-mask)"/>
+    <Controls showInteractive={false}/>
+    {#if mostrarMinimapa}<MiniMap pannable zoomable nodeColor="var(--text-muted)" maskColor="var(--minimap-mask)"/>{/if}
     <Camera identity={agente?.id ?? run?.id ?? galaxia?.id ?? 'universo'} />
   </SvelteFlow>
-</SvelteFlowProvider></div>
+</SvelteFlowProvider><button class="minimap-toggle" aria-label={mostrarMinimapa ? 'Ocultar minimapa' : 'Mostrar minimapa'} aria-pressed={mostrarMinimapa} onclick={() => mostrarMinimapa = !mostrarMinimapa}>{mostrarMinimapa ? 'Ocultar mapa' : 'Minimapa'}</button></div>

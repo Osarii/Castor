@@ -7,7 +7,6 @@
   import X from '@lucide/svelte/icons/x';
   import { Button } from './ui/button';
   import { Skeleton } from './ui/skeleton';
-  import * as Dialog from './ui/dialog';
   import Estado from './Estado.svelte';
   import AgentDetail from './AgentDetail.svelte';
   import RunTimeline from './RunTimeline.svelte';
@@ -115,4 +114,4 @@
   </aside>
 </div>
 {#if run}{#key run.id}<RunTimeline {run} bind:paso/>{/key}{:else}<footer class="universe-footer"><span>Arrastrá para explorar · Acercá para descubrir</span><span>Lienzo / {nivel === 'universo' ? 'Todos los proyectos' : galaxia?.nombre}</span></footer>{/if}
-<Dialog.Root bind:open={buscar}><Dialog.Content class="command-dialog"><Dialog.Header><Dialog.Title>Buscar un proyecto</Dialog.Title><Dialog.Description>Entrá a un proyecto por su nombre.</Dialog.Description></Dialog.Header><input aria-label="Nombre del proyecto" placeholder="Buscar proyecto…" bind:value={query}/><div class="search-results">{#each encontrados.slice(0,40) as g (g.id)}<button class="explorer-row" onclick={() => { nav = navegar(nav,'galaxia',g.id); run=null; revision++; pagina=0; buscar=false; }}>{nombreCorto(g.nombre, 'Proyecto')}<ChevronRight size={16}/></button>{:else}<p>No hay proyectos con ese nombre.</p>{/each}</div></Dialog.Content></Dialog.Root>
+{#if buscar}{#await import('./ui/dialog')}<p role="status">Abriendo búsqueda…</p>{:then Dialog}<Dialog.Root bind:open={buscar}><Dialog.Content class="command-dialog"><Dialog.Header><Dialog.Title>Buscar un proyecto</Dialog.Title><Dialog.Description>Entrá a un proyecto por su nombre.</Dialog.Description></Dialog.Header><input aria-label="Nombre del proyecto" placeholder="Buscar proyecto…" bind:value={query}/><div class="search-results">{#each encontrados.slice(0,40) as g (g.id)}<button class="explorer-row" onclick={() => { nav = navegar(nav,'galaxia',g.id); run=null; revision++; pagina=0; buscar=false; }}>{nombreCorto(g.nombre, 'Proyecto')}<ChevronRight size={16}/></button>{:else}<p>No hay proyectos con ese nombre.</p>{/each}</div></Dialog.Content></Dialog.Root>{:catch e}<p role="alert">No se pudo abrir la búsqueda: {e.message}</p>{/await}{/if}
