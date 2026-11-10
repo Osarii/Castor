@@ -39,3 +39,14 @@ La lógica del veredicto y la cancelación es correcta y la limpieza de worktree
 3. Portar al menos los casos de `mission-orchestration.test.mjs` que no tienen equivalente, llevando `mission.rs` a una cobertura comparable.
 4. Endurecer `cleanup_worktree` y probarlo.
 5. Prueba de tabla para `mission_verdict`.
+
+---
+
+## Re-auditoría (2026-11-10 14:10): APPROVED
+
+Verificado por el auditor, no por el informe de Gravity (commits `d8ab0ff..28334d5`):
+- `cargo test --workspace`: 145 + 6 + 11 + 7 pruebas, 0 fallos (antes 112). `cargo clippy --workspace --all-targets -D warnings` limpio. `cargo fmt --check` ok. Árbol limpio.
+- Pruebas por módulo (`#[test]`): processes 0→7, live_runner 0→9 (camino feliz, proveedor fallido, timeout, alcance, diff vacío, mutación, pruebas fallidas, cancelación en corrida simple y en misión: INTERRUPTED), mission 3→40, worktrees 3→7.
+- `mission_verdict`: prueba de tabla, de precedencia y de pares alternativos de campos.
+- `cleanup_worktree`: rechaza raíz igual/ancestro/descendiente del repo, comprueba que no queden restos, usa `update-ref -d`, y limpia `packed-refs`.
+- Pendientes menores (no bloquean): mission 40 contra 60+16 de Node (cobertura comparable, no idéntica); `update-ref` se llama con `std::process::Command` directo y no por `safe_git`; el resultado de ese comando se ignora, aunque luego se limpia a mano la ref suelta y `packed-refs`.
