@@ -7,5 +7,10 @@ mcp_config.json
 .DS_Store
 # App de escritorio Tauri: compilación, generados y dependencias
 desktop/node_modules/
+desktop/ui/node_modules/
+desktop/ui/dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+# Motor Fiber en Rust
+fiber/target/
+orchestor/fiber/target/

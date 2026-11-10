@@ -1,0 +1,22 @@
+[package]
+name = "fiber"
+version = "0.1.0"
+edition = "2021"
+description = "Fiber: motor de orquestación de Weir en Rust"
+
+[lib]
+name = "fiber"
+path = "src/lib.rs"
+
+[dependencies]
+hex = "0.4"
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha1 = "0.10"
+sha2 = "0.10"
+thiserror = "1.0"
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
