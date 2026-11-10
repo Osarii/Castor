@@ -7,8 +7,9 @@
   import { nombreCorto } from '../universo/nombres.js';
   let { universo, galaxia, run, agente, onopen, onback, paso = null } = $props();
   let container;
-  function semanticZoom({ event, viewport }) {
-    if (!event) return;
+  function semanticZoom(detail) {
+    if (!detail?.event) return;
+    const { viewport } = detail;
     if (viewport.zoom < 0.3 && galaxia) { onback(); return; }
     if (viewport.zoom < 1.65 || agente || !run) return;
     const rect = container.getBoundingClientRect();
@@ -30,7 +31,7 @@
       node('candidato', 'planeta', 'Candidato', run.candidato?.slice(0,12) ?? 'Sin candidato', run.estado, 610, 530)];
     }
     if (galaxia) return galaxia.runs.map((r,i) => node(r.id, 'galaxia', nombreCorto(r.nombre, 'Misión'), 'Misión', r.estado, (i % 3) * 360, Math.floor(i / 3) * 260, { agents: r.agentes, renameKey: `run:${r.id}` }));
-    return universo.galaxias.map((g,i) => node(g.id, 'galaxia', nombreCorto(g.nombre, 'Proyecto'), `${g.runs.length} misiones`, g.activa ? 'activo' : 'pendiente', (i % 4) * 360, Math.floor(i / 4) * 260, { agents: g.runs.at(-1)?.agentes ?? [], renameKey: `project:${g.id}` }));
+    return universo.galaxias.map((g,i) => node(g.id, 'galaxia', nombreCorto(g.nombre, 'Proyecto'), `${g.runs.length} misiones`, g.activa ? 'activo' : 'pendiente', (i % 2) * 360, Math.floor(i / 2) * 260, { agents: g.runs.at(-1)?.agentes ?? [], renameKey: `project:${g.id}` }));
   });
   const edges = $derived(agente ? agente.lunas.map(l => ({ id: l.id, source: agente.id, target: l.id, type: 'numbered', data: { numero: 'L', nombre: l.tipo, estado: 'pendiente' } })) : run ? run.fases.slice(0, paso === null ? undefined : paso + 1).map((f,i) => {
     const actor = run.agentes.find(a => a.nombre === f.agente && (/audit/i.test(f.rol ?? f.nombre) ? a.rol === 'Auditor independiente' : a.rol !== 'Auditor independiente'));

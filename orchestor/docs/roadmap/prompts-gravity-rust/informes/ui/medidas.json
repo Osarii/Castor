@@ -1,0 +1,19 @@
+{
+  "fecha": "2026-11-10",
+  "app": "target/release/bundle/macos/Weir.app",
+  "memoria_reposo_mb": {
+    "weir_rss": 47.2,
+    "webkit_webcontent_rss": 41.148,
+    "suma": 88.348,
+    "meta_aproximada": 80,
+    "metodo": "ps -axo pid,ppid,rss,comm; RSS en KiB dividido por 1000"
+  },
+  "primera_pantalla_util_nativa_ms": null,
+  "fluidez_nativa_200_proyectos": null,
+  "chrome_200_proyectos": {
+    "primera_pantalla_util_ms": 1237,
+    "intervalo_frames_p95_ms_tras_pan": 16.8,
+    "metodo": "Playwright Chrome, servidor Vite, desde page.goto hasta primer marco visible; 60 requestAnimationFrame tras arrastrar"
+  },
+  "limitacion": "El servicio de control visual macOS no inició; no se pudo cronometrar ni inspeccionar la ventana nativa."
+}

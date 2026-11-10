@@ -27,3 +27,9 @@ Conexiones, minimapa, panel de detalle y Avanzado conservan su comportamiento. T
 - El Lienzo sigue siendo el inicio. Avanzado ocupa una entrada secundaria al pie de la barra lateral.
 - Avanzado conserva servicios, proyectos y misiones, evidencia, manifiesto y creación de misión. Sus secciones tienen cabecera propia y superficies discretas coherentes con el lienzo.
 - Si Ollama o Reranker no responde, la PC muestra el estado sin una latencia que pueda confundirse con disponibilidad.
+
+## Fase 4 · cierre visual
+
+- La cabecera ocupa una franja propia sobre el lienzo. La distribución inicial de proyectos usa dos columnas para que el panel lateral no tape los marcos.
+- Capturas de Lienzo, proyecto, misión, agente, terminal y Avanzado en claro y oscuro; prueba de 200 proyectos y navegación por teclado en Chrome.
+- El cierre registra por separado las medidas del navegador y las del paquete macOS; una medida nativa sin instrumento disponible queda sin resultado.
