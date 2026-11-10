@@ -1,0 +1,36 @@
+My request for Codex: Sí: implementa el rediseño de la interfaz de Weir en `orchestor/desktop/ui/` con shadcn-svelte, Tailwind y Lucide, dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
+
+## My request for Codex
+
+Sí: implementa el rediseño de la interfaz de Weir en `orchestor/desktop/ui/` con shadcn-svelte, Tailwind y Lucide, dividiendo `App.svelte` en componentes, sin cambiar la lógica ni la API con Tauri, con commits locales.
+
+**Trabajá solo. Si el usuario no está, decidí vos la opción más simple y segura, anotala en el informe («Decisiones que tomé») y seguí. No preguntes.**
+
+## Contexto
+
+- Weir es el ecosistema; Fiber es el motor (Rust, `orchestor/fiber/`); la app es Tauri 2 + Svelte 5 en `orchestor/desktop/` (frontend en `desktop/ui/`, backend Rust en `desktop/src-tauri/`). Estás en el worktree `rust-weir-cccfcd`, rama `claude/rust-weir-cccfcd`.
+- Problema: la interfaz actual es CSS a mano (`src/app.css`, 557 líneas) y un único `src/App.svelte` de 1367 líneas; se ve como una página antigua. Hay que modernizarla.
+- **Sin Node en el producto.** Se usa **Bun** (`~/.bun/bin/bun`; exportá `PATH="$HOME/.bun/bin:$HOME/.cargo/bin:/opt/local/bin:$PATH"`). Mac Intel con MacPorts: nunca Homebrew ni sudo.
+- Si existe un boceto del diseño (buscá `boceto`, `mockup`, `wireframe`, imágenes o `.html` recientes en `docs/` y en el worktree), usalo como referencia de estructura y paleta. Si no hay, diseñá vos.
+
+## Qué hacer
+
+1. Lee `desktop/README.md`, `desktop/ui/src/App.svelte`, `app.css`, `lib/tauri-client.js`, `lib/mission-control.js` y su test. Anotá qué pantallas, estados y acciones existen: **todas deben seguir existiendo y funcionando igual**.
+2. Instalá con Bun, en `desktop/ui/`: Tailwind CSS (v4 con `@tailwindcss/vite`), `bits-ui`, `shadcn-svelte` (inicializá con su CLI vía `bunx shadcn-svelte@latest init`, y agregá los componentes que necesites: button, card, badge, tabs, dialog, input, textarea, select, scroll-area, separator, tooltip, table, skeleton, alert, sonner o toast si existe), `lucide-svelte` o `@lucide/svelte`, y `clsx`/`tailwind-merge`. Si el CLI interactivo no funciona sin terminal, creá los archivos de componentes a mano siguiendo la documentación oficial (usá context7 o la web para ver la versión actual).
+3. Sistema de diseño en variables CSS de shadcn (`--background`, `--foreground`, `--primary`, `--muted`, `--border`, `--radius`, etc.), con **modo claro y oscuro** que siga `prefers-color-scheme`. Estilo: sobrio y moderno (neutros zinc/slate, un solo acento azul-índigo, radio 0.5rem, sombras sutiles, transiciones de 150 ms). Tipografía Inter o Geist **instalada como paquete local** (`@fontsource-variable/inter`), sin cargar nada de internet: la app es de escritorio y puede estar sin red.
+4. Conservá los colores semánticos de estado que ya existen (éxito, error, alerta, bloqueo, en curso) pero como variantes de `Badge`/`Alert`, con modo oscuro.
+5. Partí `App.svelte` en componentes dentro de `src/lib/components/` (por ejemplo: `Sidebar`, `MissionList`, `MissionCard`, `StatusBadge`, `RunPanel`, `EventLog`, `CastorStatus`, `EmptyState`, `ErrorBanner`), cada uno de menos de ~250 líneas. `App.svelte` queda como composición. Reemplazá los elementos HTML a mano por componentes shadcn. Eliminá el CSS que quede sin usar; `app.css` pasa a ser Tailwind + tokens.
+6. Estados completos en cada vista: vacío, cargando (Skeleton), error, deshabilitado y foco visible por teclado. Todo el texto de la interfaz en español. Accesibilidad: roles, `aria-label`, contraste AA.
+7. **No cambies**: `lib/tauri-client.js`, `lib/mission-control.js` (salvo imports), nada de `desktop/src-tauri/`, `fiber/` ni Node (`server/`, `src/`). Si algo de la lógica estorba, anotalo en el informe y no lo toques.
+8. Verificación: `bun install`, `bun test` (debe seguir pasando 9/9 o más), `bun run build` sin errores ni advertencias nuevas, y `cargo build --release -p weir-desktop` (o el nombre real del crate; revisá `desktop/src-tauri/Cargo.toml`) para confirmar que Tauri empaqueta el `dist/` nuevo. Si podés, abrí la app con `cargo tauri build --bundles app` y verificá que arranca; si no, dejalo anotado.
+9. Capturas: generá capturas de la interfaz en claro y oscuro (por ejemplo con el navegador headless de Chrome o Playwright sobre `bun run preview`, con datos de ejemplo si el backend no está) y guardalas en `docs/roadmap/prompts-gravity-rust/informes/ui/`.
+
+## Límites
+
+- Commits locales, en español, prefijo `feat(desktop-ui): …`; `git add` solo de tus rutas (nunca `git add -A`). **Nunca push, merge, rebase, cambio de rama ni `git reset --hard`.**
+- No lances agentes reales ni gastes cuota de modelos. No abras puertos fuera de `127.0.0.1`. No toques `~/.claude`, `~/.codex`, `~/.gemini` ni otros repos.
+- No agregues dependencias de red en tiempo de ejecución (CDN, fuentes remotas, analytics).
+
+## Informe
+
+Escribí `docs/roadmap/prompts-gravity-rust/informes/ui-shadcn.md` (corto, en español): qué quedó hecho (componentes y archivos), comandos de prueba y resultados reales, capturas, qué falta o quedó a medias, decisiones que tomaste, y los commits. No afirmes nada que no hayas ejecutado. Terminá con `UI SHADCN: TERMINADA` o `UI SHADCN: INCOMPLETA`.
