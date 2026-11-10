@@ -4,6 +4,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import X from '@lucide/svelte/icons/x';
   import { Button } from './ui/button';
   import { Skeleton } from './ui/skeleton';
   import * as Dialog from './ui/dialog';
@@ -13,6 +14,7 @@
   import { obtenerAdaptador } from '../universo/source.js';
   import { inicio, navegar, nivelActual } from '../universo/navigation.js';
   import { nombreCorto } from '../universo/nombres.js';
+  import { estadoServicios } from '../tauri-client.js';
   let { buscar = $bindable(false) } = $props();
   let universo = $state({ galaxias: [], ejemplo: false });
   let nav = $state(inicio());
@@ -22,6 +24,8 @@
   let query = $state('');
   let pagina = $state(0);
   let paso = $state(null);
+  let salud = $state(null);
+  let errorSalud = $state(false);
   let adapter;
   let revision = 0;
   const galaxia = $derived(universo.galaxias.find(g => g.id === nav.galaxia));
@@ -55,6 +59,7 @@
   onMount(() => {
     let disposed = false, unlisten, frame = 0, refreshing = false, dirty = false;
     cargar();
+    estadoServicios().then(value => { if (!disposed) salud = value; }).catch(() => { if (!disposed) errorSalud = true; });
     // Los eventos globales no llevan misión: releer evidencia, nunca atribuir su payload a un agente.
     async function actualizar() {
       if (!adapter) return;
@@ -79,7 +84,7 @@
     {#if run}<ChevronRight size={14}/><button onclick={() => { nav = navegar(nav,'sistema',run.id); }}>{nombreCorto(run.nombre, 'Misión')}</button>{/if}
     {#if agente}<ChevronRight size={14}/><span>{agente.nombre}</span>{/if}
   </nav>
-  <div class="top-actions">{#if universo.ejemplo}<span class="example-label">Datos de ejemplo · desarrollo</span>{/if}<span class="readonly-label">Solo lectura</span><Button variant="ghost" aria-label="Actualizar lienzo" onclick={cargar} disabled={loading}><RefreshCw size={16}/></Button></div>
+  <div class="top-actions">{#if universo.ejemplo}<span class="example-label">Datos de ejemplo · desarrollo</span>{/if}<span class="service-health" aria-label={errorSalud ? 'Salud de servicios no disponible' : !salud ? 'Consultando salud de servicios' : `Fiber ${salud.motor.estado}, Castor ${salud.castor.estado}, PC ${salud.pc.accesible ? 'accesible' : 'no accesible'}`} title={errorSalud ? 'Salud no disponible' : !salud ? 'Consultando servicios' : `Fiber: ${salud.motor.estado} · Castor: ${salud.castor.estado} · PC: ${salud.pc.accesible ? 'accesible' : 'no accesible'}`}><i class:healthy={salud?.motor?.estado === 'ok'}></i><i class:healthy={salud?.castor?.estado === 'ok'}></i><i class:healthy={salud?.pc?.accesible}></i></span><span class="readonly-label">Solo lectura</span><Button variant="ghost" aria-label="Actualizar lienzo" onclick={() => { cargar(); estadoServicios().then(value => { salud = value; errorSalud = false; }).catch(() => errorSalud = true); }} disabled={loading}><RefreshCw size={16}/></Button></div>
 </header>
 <div class="universe-workspace">
   <section class="universe-stage" aria-label="Lienzo de proyectos">
@@ -97,12 +102,11 @@
     {/if}
     <div class="canvas-legend"><span><i class="legend-active"></i>En curso</span><span><i class="legend-success"></i>Verificado</span><span><i class="legend-warning"></i>Reparando</span><span><i class="legend-error"></i>Falló</span></div>
   </section>
-  <aside class="context-panel" aria-label="Explorador accesible">
-    {#if agente}{#key agente.id}<AgentDetail {agente} {run}/>{/key}
+  <aside class="context-panel" class:detail-panel={!!agente} aria-label={agente ? 'Detalle del agente' : 'Explorador accesible'}>
+    {#if agente}<button class="detail-close" aria-label="Cerrar detalle" onclick={() => volver()}><X size={17}/></button>{#key agente.id}<AgentDetail {agente} {run}/>{/key}
     {:else if run}<h2>Flujo de la misión</h2><Estado valor={run.estado}/><details class="mission-prompt"><summary>Ver solicitud completa</summary><p>{run.nombre}</p></details><p>Los números coinciden con los cables del sistema.</p>
       <ol class="phase-list">{#each run.fases.slice(pagina * 40, pagina * 40 + 40) as fase (fase.id)}<li class:current={paso === fase.numero - 1}><button onclick={() => paso = fase.numero - 1}><span class="phase-number">{fase.numero}</span><span><strong>{fase.nombre}</strong><small>{fase.detalle}</small><Estado valor={fase.estado}/></span></button></li>{/each}</ol>
       {#if run.fases.length > 40}<div class="pager"><Button disabled={pagina === 0} onclick={() => pagina--}>Anterior</Button><Button disabled={(pagina + 1) * 40 >= run.fases.length} onclick={() => pagina++}>Siguiente</Button></div>{/if}
-      <h3>Agentes</h3>{#each run.agentes as a (a.id)}<button class="explorer-row" onclick={() => abrir(a.id)}><span>{a.nombre}<small>{a.rol}</small></span><ChevronRight size={16}/></button>{/each}
     {:else}<h2>{galaxia ? 'Misiones del proyecto' : 'Proyectos'}</h2><p>{galaxia ? 'Elegí una misión para ver sus agentes.' : `${universo.galaxias.length} proyectos en el lienzo.`}</p>
       {#each (galaxia ? galaxia.runs : universo.galaxias).slice(pagina * 40, pagina * 40 + 40) as item (item.id)}<button class="explorer-row" onclick={() => abrir(item.id)}><span>{nombreCorto(item.nombre, galaxia ? 'Misión' : 'Proyecto')}<small>{galaxia ? 'Misión registrada' : `${item.runs.length} runs registrados`}</small>{#if galaxia}<Estado valor={item.estado}/>{/if}</span><ChevronRight size={16}/></button>{/each}
       {#if (galaxia ? galaxia.runs : universo.galaxias).length > 40}<div class="pager"><Button disabled={pagina === 0} onclick={() => pagina--}>Anterior</Button><span>{pagina + 1}</span><Button disabled={(pagina + 1) * 40 >= (galaxia ? galaxia.runs : universo.galaxias).length} onclick={() => pagina++}>Siguiente</Button></div>{/if}

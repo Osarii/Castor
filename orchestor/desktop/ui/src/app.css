@@ -549,3 +549,24 @@ button { -webkit-tap-highlight-color: transparent; }
 .mission-prompt { margin: 16px 0; color: var(--text-secondary); font-size: 12px; }
 .mission-prompt summary { cursor: pointer; }
 .mission-prompt p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Fase 2: conexiones discretas, salud y detalle superpuesto. */
+:root { --edge-line: #ffffff29; }
+@media (prefers-color-scheme: light) { :root { --edge-line: #15172036; } }
+.edge-number { opacity: 0; transition: opacity 180ms ease-out; pointer-events: none; }
+.edge-number.shown, .svelte-flow__edge:hover .edge-number { opacity: 1; }
+.svelte-flow__edge:hover .svelte-flow__edge-path { stroke: var(--accent) !important; }
+.svelte-flow__controls { left: 16px; bottom: 18px; border: 1px solid var(--border-color); border-radius: 9px; overflow: hidden; box-shadow: none; }
+.svelte-flow__minimap { right: 16px; bottom: 18px; width: 156px; height: 104px; margin: 0; border: 1px solid var(--border-color); border-radius: 9px; overflow: hidden; }
+.canvas-legend { left: 154px; bottom: 30px; }
+.service-health { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-subtle); }
+.service-health i { width: 6px; height: 6px; border-radius: 50%; background: var(--alerta-fg); }
+.service-health i.healthy { background: var(--exito-fg); }
+.universe-workspace { display: block; position: relative; }
+.universe-stage { width: 100%; height: 100%; }
+.context-panel { position: absolute; z-index: 6; top: 16px; right: 16px; bottom: 16px; width: min(360px, calc(100% - 32px)); border: 1px solid var(--border-color); border-radius: 12px; background: color-mix(in srgb, var(--bg-sidebar) 92%, transparent); backdrop-filter: blur(12px); box-shadow: 0 12px 36px #0005; }
+.detail-panel { width: min(420px, calc(100% - 32px)); animation: detail-enter 220ms cubic-bezier(.2,.8,.2,1) both; }
+.detail-close { float: right; display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; background: transparent; border: 1px solid var(--border-color); border-radius: 7px; color: var(--text-secondary); }
+@keyframes detail-enter { from { opacity: .7; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+@media (max-width: 760px) { .universe-workspace { display: flex; flex-direction: column; overflow: auto; }.universe-stage { height: 560px; min-height: 560px; }.context-panel { position: relative; inset: auto; width: 100%; min-height: 280px; border-radius: 0; box-shadow: none; backdrop-filter: none; }.canvas-legend { left: 68px; bottom: 130px; max-width: 200px; } }
+@media (prefers-reduced-motion: reduce) { .detail-panel { animation: none; }.edge-number { transition: none; } }

@@ -11,6 +11,13 @@ Modo **Operate**. Dirección de la fase 1: lienzo infinito sin temática. El usu
 - Nombres cortos para proyectos y misiones, renombrables en el lienzo y guardados localmente. El prompt completo de la misión está colapsado en el panel de evidencia.
 - Pan y zoom de Svelte Flow; cámara 220 ms. `prefers-reduced-motion` quita las animaciones. Lista lateral, foco visible y entrada por teclado ofrecen la alternativa accesible.
 
+## Fase 2 · lectura del flujo
+
+- Conexiones curvas de 1 px, blancas y tenues; un punto indica actividad. El número aparece al seleccionar un paso o al pasar sobre la conexión. Sin movimiento con `prefers-reduced-motion`.
+- Salud de Fiber, Castor y PC resumida en tres puntos discretos con nombre accesible y detalle al pasar el cursor. Si no responde el servicio, se indica la falta de datos.
+- Explorador y detalle sobre el lienzo en panel translúcido. El detalle entra desde la derecha y se cierra con botón o navegación. La lista de agentes permanece en los nodos; el panel muestra evidencia y terminal solo tras un clic.
+- Zoom agrupado abajo a la izquierda y minimapa abajo a la derecha, con bordes y espacio para evitar recortes. Búsqueda ⌘K y alternativa de lista conservadas.
+
 ## Límites de esta fase
 
 Conexiones, minimapa, panel de detalle y Mission Control conservan su comportamiento. Terminal solo de lectura, montada tras clic. No hay fuentes ni servicios CDN en ejecución. El backend no expone modelo, esfuerzo ni extensiones de agentes: la interfaz presenta esas ausencias.

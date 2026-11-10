@@ -34,7 +34,7 @@
   });
   const edges = $derived(agente ? agente.lunas.map(l => ({ id: l.id, source: agente.id, target: l.id, type: 'numbered', data: { numero: 'L', nombre: l.tipo, estado: 'pendiente' } })) : run ? run.fases.slice(0, paso === null ? undefined : paso + 1).map((f,i) => {
     const actor = run.agentes.find(a => a.nombre === f.agente && (/audit/i.test(f.rol ?? f.nombre) ? a.rol === 'Auditor independiente' : a.rol !== 'Auditor independiente'));
-    return { id: f.id, source: run.agentes.find(a => a.rol === 'Orquestador')?.id ?? 'fiber', target: actor?.rol !== 'Orquestador' && actor ? actor.id : (/candidat/i.test(f.nombre) ? 'candidato' : 'sandbox'), type: 'numbered', data: { ...f, desplazamiento: i % 5 - 2 } };
+    return { id: f.id, source: run.agentes.find(a => a.rol === 'Orquestador')?.id ?? 'fiber', target: actor?.rol !== 'Orquestador' && actor ? actor.id : (/candidat/i.test(f.nombre) ? 'candidato' : 'sandbox'), type: 'numbered', data: { ...f, selected: paso === i, desplazamiento: i % 5 - 2 } };
   }) : []);
 </script>
 <div class="canvas-host" bind:this={container}><SvelteFlowProvider>
@@ -43,7 +43,7 @@
     onnodeclick={({ node }) => onopen(node.id)} onmoveend={semanticZoom}
     ariaLabelConfig={{ 'controls.zoomIn.ariaLabel': 'Acercar', 'controls.zoomOut.ariaLabel': 'Alejar', 'controls.fitView.ariaLabel': 'Encuadrar', 'minimap.ariaLabel': 'Minimapa del lienzo', 'node.a11yDescription.default': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'node.a11yDescription.keyboardDisabled': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'edge.a11yDescription.default': 'Cable del flujo, solo lectura.' }}>
     <Background color="var(--canvas-dot)" gap={24} size={1}/>
-    <Controls showInteractive={false}/><MiniMap pannable zoomable nodeColor="var(--accent)" maskColor="var(--minimap-mask)"/>
+    <Controls showInteractive={false}/><MiniMap pannable zoomable nodeColor="var(--text-muted)" maskColor="var(--minimap-mask)"/>
     <Camera identity={agente?.id ?? run?.id ?? galaxia?.id ?? 'universo'} />
   </SvelteFlow>
 </SvelteFlowProvider></div>
