@@ -27,7 +27,7 @@ const cliLine = p => {
 };
 
 function planMissing(project) {
-  if (!project) return 'No hay proyecto seleccionado. Elige un proyecto desechable registrado en el selector; si no hay ninguno, regístralo con `node bin/orchestor-demo-project.mjs` o con `orchestor plan` y el registro local.';
+  if (!project) return 'No hay proyecto seleccionado. Elige un proyecto desechable registrado en el selector; si no hay ninguno, regístralo con `orchestor plan` y el registro local.';
   if (project.status !== 'AVAILABLE') return `El proyecto ${project.label} no está disponible: ${project.reason}.`;
   return null;
 }

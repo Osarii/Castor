@@ -1,6 +1,6 @@
 #!/bin/bash
 # Una corrida medida del diseño nuevo: Fiber consulta a Castor cuando fallan las pruebas; los agentes no tienen MCP de Castor.
-# Basado en bin/run-con-castor.sh. Modo experimento: el motor replica el candidato que ya pasó en la misión 006
+# Modo experimento: el motor replica el candidato que ya pasó en la misión 006
 # (commit 7a4fe1b, run 79e410c6), aplica una mutación de experiments/mutaciones-006/ y corre el ciclo real de reparación.
 #
 #   bin/corrida-medida.sh <mutación> --con-castor    Fiber -> Castor encendido (ORCHESTOR_FIBER_CASTOR=1)
@@ -8,7 +8,7 @@
 #   agregar --seco: verifica y arma el circuito sin lanzar la misión (ningún proveedor se invoca)
 #
 # Siempre de a una: un candado impide dos corridas a la vez. En los dos modos se apagan los MCP de Castor en agy
-# mientras dura la corrida y ORCHESTOR_CASTOR_MCP queda en 0, para que la única diferencia sea Fiber -> Castor.
+# mientras dura la corrida, para que la única diferencia sea Fiber -> Castor.
 set -euo pipefail
 
 MUT=""; MODO=""; SECO=0
@@ -90,7 +90,7 @@ FIBER=(); [ $MODO = con ] && FIBER=(ORCHESTOR_FIBER_CASTOR=1 ORCHESTOR_FIBER_CAS
 env -u ORCHESTOR_FIBER_CASTOR -u CASTOR_RERANKER ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 ORCHESTOR_API_PORT="$PORT" ORCHESTOR_DATA_DIR="$AQUI/.data" \
   ORCHESTOR_MISSION_ENABLED=1 ORCHESTOR_MISSION_IMPLEMENTERS=codex,antigravity \
   ORCHESTOR_MISSION_CODEX_HOME="$CODEX_HOME_RUN" ORCHESTOR_MISSION_MANIFEST="$MANIFEST" \
-  ORCHESTOR_AGY_KEYCHAIN_CLI="${ORCHESTOR_AGY_KEYCHAIN_CLI:-1}" ORCHESTOR_CASTOR_MCP=0 \
+  ORCHESTOR_AGY_KEYCHAIN_CLI="${ORCHESTOR_AGY_KEYCHAIN_CLI:-1}" \
   ORCHESTOR_EXPERIMENT_REPLAY="$REPLAY" ORCHESTOR_EXPERIMENT_MUTATION="$MUTACION" ${FIBER[@]+"${FIBER[@]}"} \
   node bin/orchestor-api.mjs >"$RUN_DIR/api.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 1 30); do curl -s -m 2 "$API/api/health" >/dev/null && break; sleep 1; done

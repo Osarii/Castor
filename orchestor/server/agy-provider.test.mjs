@@ -63,6 +63,16 @@ test('the profile confines exec, writes and reads; keychain access is opt-in and
   } finally { l.close(); }
 });
 
+test('the sandbox profile opens exec and write only for explicit absolute extraExec and extraWrite paths', () => {
+  const base = { home: '/Users/u', worktree: '/w/wt', binary: '/opt/agy/agy', tmpDir: '/w/tmp', node: '/usr/local/bin/node', cacheDir: '/w/cache' };
+  const plain = buildAgySandboxProfile(base);
+  assert.doesNotMatch(plain, /\/c\/extra/);
+  const profile = buildAgySandboxProfile({ ...base, extraExec: ['/c/extra-bin'], extraWrite: ['/c/run'] });
+  assert.match(profile.split('\n').find(line => line.startsWith('(allow process-exec*')), /\(literal "\/c\/extra-bin"\)\)$/);
+  assert.match(profile.split('\n').find(line => line.startsWith('(allow file-write*')), /\(subpath "\/c\/run"\)\)$/);
+  assert.throws(() => buildAgySandboxProfile({ ...base, extraExec: ['relative'] }), /AGY_EXTRA_EXEC/);
+});
+
 test('the kernel enforces the profile: worktree writable, everything else denied, Serena and other CLIs not executable', { skip: !existsSync(SANDBOX_EXEC) }, async () => {
   const l = lab(); try {
     const profile = buildAgySandboxProfile({ worktree: l.worktree, binary: l.source, tmpDir: l.tmp });

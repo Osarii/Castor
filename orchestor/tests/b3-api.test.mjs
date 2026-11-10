@@ -261,23 +261,6 @@ test('projects come only from the registry and engine approvals need pairing plu
   assert.deepEqual(events.slice(0, 3), [['ENGINE_NEXT_TASK', 'OK'], ['ENGINE_PLAN_APPROVAL', 'OK'], ['ENGINE_PLAN_APPROVAL', 'REFUSED']]);
 });
 
-test('M0 API is session-private, CSRF-protected, SHA-bound, and invokes no real provider', async t => {
-  const data = tempDir(t, 'orchestor-m0-api-'); const { f } = registerFixture(t, data); const { client, call } = await start(t, { dataDir: data }); const a = await client(); const b = await client();
-  const sessionId = (await a.mutate('POST', '/api/sessions/open')).json.session.id;
-  await a.mutate('PUT', `/api/sessions/${sessionId}/project`, { project_id: 'fixture' });
-  const draft = (await a.mutate('POST', `/api/sessions/${sessionId}/drafts/import`, { plan: f.plan })).json.draft;
-  const taskId = f.plan.tasks[0].id;
-  assert.equal((await call('POST', `/api/sessions/${sessionId}/m0/prepare`, { body: { draft_id: draft.id, task_id: taskId }, headers: { cookie: a.cookie, origin: ORIGIN } })).json.error.code, 'CSRF_REJECTED');
-  const prepared = await a.mutate('POST', `/api/sessions/${sessionId}/m0/prepare`, { draft_id: draft.id, task_id: taskId }); assert.equal(prepared.status, 201); assert.equal(prepared.json.execution.mode, 'SIMULATED');
-  assert.equal((await b.get(`/api/sessions/${sessionId}/m0/events?draft_id=${draft.id}&task_id=${taskId}`)).status, 404);
-  await a.mutate('POST', '/api/pair', { code: CODE });
-  assert.equal((await a.mutate('POST', `/api/sessions/${sessionId}/m0/approve`, { draft_id: draft.id, task_id: taskId, plan_sha: '0'.repeat(64), base_sha: prepared.json.execution.base_sha })).status, 409);
-  const approved = await a.mutate('POST', `/api/sessions/${sessionId}/m0/approve`, { draft_id: draft.id, task_id: taskId, plan_sha: prepared.json.execution.plan_sha, base_sha: prepared.json.execution.base_sha }); assert.equal(approved.json.execution.status, 'APPROVED');
-  const done = await a.mutate('POST', `/api/sessions/${sessionId}/m0/start`, { draft_id: draft.id, task_id: taskId }); assert.equal(done.json.execution.status, 'AWAITING_INTEGRATION_APPROVAL'); assert.equal(done.json.provider_invocations, 0);
-  assert.equal((await a.mutate('POST', `/api/sessions/${sessionId}/m0/start`, { draft_id: draft.id, task_id: taskId })).status, 409);
-  const events = await a.get(`/api/sessions/${sessionId}/m0/events?draft_id=${draft.id}&task_id=${taskId}`); assert.deepEqual(events.json.events.map(event => event.seq), [1, 2, 3, 4, 5, 6]); assert.ok(events.json.events.every(event => event.payload.simulation === 'SIMULATED'));
-});
-
 test('the operator code can be chosen at start-up, is normalized, validated and otherwise random', () => {
   assert.deepEqual(operatorCode({ ORCHESTOR_OPERATOR_CODE: ' k7mq-2xpa ' }), { code: 'K7MQ-2XPA', chosen: true });
   for (const value of ['K7MQ2XPA', 'K7MQ-2XP', 'K7MQ-2XPA-1', 'K7M!-2XPA', 'AAAA-AAAA', 'ABAB-ABAB'])

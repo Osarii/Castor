@@ -12,9 +12,7 @@ import { compileBrief, importPlan, MAX_SPECIFICATION_BYTES } from '../src/direct
 import { generateOfflineFixture } from '../src/generative-director.mjs';
 import { SupervisedStore } from './supervised-store.mjs';
 import { readBridgeInbox, readBridgeReceipt } from './bridge-inbox.mjs';
-import { m0Coordinator, m0Workflow } from './m0-demo.mjs';
 import { LiveRunner } from './live-runner.mjs';
-import { castorMcpFromEnv } from './castor-mcp.mjs';
 import { fiberCastorFromEnv } from './fiber-castor.mjs';
 import { experimentFromEnv } from './experiment-replay.mjs';
 
@@ -47,7 +45,7 @@ export function missionOptionsFromEnv(env = process.env) {
     gravityCodexManifest: env.ORCHESTOR_GRAVITY_CODEX_MANIFEST || null,
     ...(env.ORCHESTOR_MISSION_MAX_REPAIRS ? { maxRepairs: Number(env.ORCHESTOR_MISSION_MAX_REPAIRS) } : {}),
     ...(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS ? { maxProviderInvocations: Number(env.ORCHESTOR_MISSION_MAX_PROVIDER_INVOCATIONS) } : {}),
-    castor: castorMcpFromEnv(env), fiberCastor: fiberCastorFromEnv(env), experiment: experimentFromEnv(env),
+    fiberCastor: fiberCastorFromEnv(env), experiment: experimentFromEnv(env),
     agy: { keychainCli: env.ORCHESTOR_AGY_KEYCHAIN_CLI === '1', model: env.ORCHESTOR_AGY_MODEL || null, effort: env.ORCHESTOR_AGY_EFFORT || null } };
 }
 
@@ -89,19 +87,6 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
   const document = value => {
     if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_SPECIFICATION_BYTES || /[\x00\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw new ApiError(400, 'DOCUMENT_INVALID', 'Documento inválido o demasiado grande.');
     return value;
-  };
-  const m0 = (session, owner, draftId, taskId) => {
-    if (typeof draftId !== 'string' || typeof taskId !== 'string') throw new ApiError(400, 'FIELD_INVALID', 'Borrador o tarea inválidos.');
-    const draft = drafts.get(draftId, session.id, owner);
-    const project = sessionProject(session);
-    try { return m0Coordinator({ sessionId: session.id, entry: projectOr404(session.project_id), project, draft, taskId }); }
-    catch (error) { throw new ApiError(422, error.message, 'La demostración simulada fue rechazada.'); }
-  };
-  const workflow = (session, owner, draftId) => {
-    if (typeof draftId !== 'string') throw new ApiError(400, 'FIELD_INVALID', 'Borrador inválido.');
-    const draft = drafts.get(draftId, session.id, owner); const project = sessionProject(session);
-    try { return m0Workflow({ sessionId: session.id, entry: projectOr404(session.project_id), project, draft }); }
-    catch (error) { throw new ApiError(422, error.message, 'El flujo simulado fue rechazado.'); }
   };
 
   async function api(req, res, url) {
@@ -145,8 +130,6 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       if ((m = /^\/api\/sessions\/([^/]+)\/supervised$/.exec(path))) { sessionOr404(m[1], owner); return send(res, 200, { workflow: supervised.get(m[1], owner) }); }
       if ((m = /^\/api\/sessions\/([^/]+)\/supervised\/handoffs\/([a-z0-9-]+)$/.exec(path))) { sessionOr404(m[1], owner); try { return send(res, 200, { handoff: supervised.handoff(m[1], owner, m[2]) }); } catch (error) { throw new ApiError(404, error.message, 'La tarea supervisada no existe.'); } }
       if ((m = /^\/api\/sessions\/([^/]+)\/supervised\/preview$/.exec(path))) { const session = sessionOr404(m[1], owner); const workflow = supervised.get(session.id, owner); const project = workflow && projectOr404(workflow.project_id); if (!workflow || !project?.preview_port) return send(res, 200, { status: 'NOT_REGISTERED', url: null }); return send(res, 200, { status: 'OPERATOR_MUST_START_SERVER', url: `http://127.0.0.1:${project.preview_port}` }); }
-      if ((m = /^\/api\/sessions\/([^/]+)\/m0\/events$/.exec(path))) { const session = sessionOr404(m[1], owner); const coordinator = m0(session, owner, url.searchParams.get('draft_id'), url.searchParams.get('task_id')); return send(res, 200, { execution: coordinator.state ?? null, events: coordinator.state?.events ?? [], provider_invocations: 0 }); }
-      if ((m = /^\/api\/sessions\/([^/]+)\/m0\/workflow$/.exec(path))) { const session = sessionOr404(m[1], owner); const value = workflow(session, owner, url.searchParams.get('draft_id')); try { return send(res, 200, { workflow: value.inspect(), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'El estado simulado fue rechazado.'); } }
       if ((m = /^\/api\/projects\/([^/]+)$/.exec(path))) return send(res, 200, { project: projectView(projectOr404(m[1])) });
       throw new ApiError(404, 'NOT_FOUND', 'Ruta no encontrada.');
     }
@@ -214,24 +197,6 @@ export function createApi({ dataDir, allowedOrigins, pairingCode, operatorBypass
       if (!draft?.plan || draft.status !== 'VALID') throw new ApiError(422, 'NEEDS_INPUT', 'Se necesita un Plan v2 válido.');
       if (!project || project.status !== 'AVAILABLE' || !project.repo.head || !project.head_matches) throw new ApiError(422, 'PROJECT_BASELINE_MISSING', 'Selecciona un proyecto desechable registrado con HEAD verificable.');
       try { const workflow = supervised.prepare({ sessionId: session.id, owner, projectId: project.id, objective: draft.objective, plan: draft.plan, specificationSha: draft.source_sha, baseSha: project.repo.head }); store.event(session.id, owner, 'SUPERVISED_WORKFLOW_PREPARED', { workflow_id: workflow.id, project_id: project.id, plan_sha: workflow.plan_sha, provider_invocations: 0 }); return send(res, 201, { workflow, provider_invocations: 0 }); } catch (error) { throw new ApiError(422, error.message, 'El flujo supervisado fue rechazado.'); }
-    }
-    if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/m0\/prepare$/.exec(path))) {
-      only(body, ['draft_id', 'task_id']); const session = sessionOr404(m[1], owner); const coordinator = m0(session, owner, body.draft_id, body.task_id);
-      try { return send(res, 201, { execution: coordinator.prepare({ plan: drafts.get(body.draft_id, session.id, owner).plan, taskId: body.task_id }), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'La demostración ya existe o fue rechazada.'); }
-    }
-    if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/m0\/approve$/.exec(path))) {
-      only(body, ['draft_id', 'task_id', 'plan_sha', 'base_sha']); const session = sessionOr404(m[1], owner); security.requireOperator(cid); const coordinator = m0(session, owner, body.draft_id, body.task_id); const task = coordinator.state?.plan.tasks.find(value => value.id === body.task_id);
-      try { return send(res, 200, { execution: coordinator.approve({ token: 'I_AUTHORIZE_ORCHESTOR_EXECUTION', plan_sha: body.plan_sha, base_sha: body.base_sha, task_id: body.task_id, provider: task?.provider.name, model: task?.provider.model, budget: task?.provider.budget }), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'La aprobación exacta fue rechazada.'); }
-    }
-    if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/m0\/(start|cancel)$/.exec(path))) {
-      only(body, ['draft_id', 'task_id']); const session = sessionOr404(m[1], owner); security.requireOperator(cid); const coordinator = m0(session, owner, body.draft_id, body.task_id);
-      try { const execution = m[2] === 'start' ? await coordinator.start() : coordinator.cancel(); return send(res, 200, { execution, provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'La acción simulada fue rechazada.'); }
-    }
-    if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/m0\/workflow\/(prepare|approve|start)$/.exec(path))) {
-      const session = sessionOr404(m[1], owner); security.requireOperator(cid);
-      if (m[2] === 'prepare') { only(body, ['draft_id']); const value = workflow(session, owner, body.draft_id); try { return send(res, 201, { workflow: await value.prepare(), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'El flujo simulado fue rechazado.'); } }
-      if (m[2] === 'approve') { only(body, ['draft_id', 'plan_sha', 'base_sha']); const value = workflow(session, owner, body.draft_id); try { return send(res, 200, { workflow: await value.approve({ status: 'APPROVED', plan_sha: body.plan_sha, base_sha: body.base_sha }), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'La aprobación exacta fue rechazada.'); } }
-      only(body, ['draft_id']); const value = workflow(session, owner, body.draft_id); try { return send(res, 200, { workflow: await value.start(), provider_invocations: 0 }); } catch (error) { throw new ApiError(409, error.message, 'El flujo simulado fue rechazado.'); }
     }
     if (method === 'POST' && (m = /^\/api\/sessions\/([^/]+)\/supervised\/reports\/([a-z0-9-]+)$/.exec(path))) {
       only(body, ['report']); const session = sessionOr404(m[1], owner); const project = sessionProject(session);
