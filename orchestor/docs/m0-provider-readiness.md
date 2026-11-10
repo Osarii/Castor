@@ -2,7 +2,7 @@
 
 Implementation: [`src/m0-provider-preflight.mjs`](../src/m0-provider-preflight.mjs) · Tests: [`tests/m0-provider-preflight.test.mjs`](../tests/m0-provider-preflight.test.mjs)
 
-Governing rules (not restated here): [Security Rules](../../docs/rules/SECURITY_RULES.md), [Agent Rules](../../docs/rules/AGENT_RULES.md), [Research Rules](../../docs/rules/RESEARCH_RULES.md).
+Governing rules (not restated here): Security Rules, Agent Rules and Research Rules from the M0 workspaces; they are not part of this repository.
 
 > [!IMPORTANT]
 > This subsystem is **preflight only**. It does not spawn processes (the module does not import `node:child_process`), does not write to the filesystem, and does not read credential material. A `ready: true` result is **not** permission to run inference: execution remains gated by `invokeAuthorized` in [`src/provider-bridge.mjs`](../src/provider-bridge.mjs), which independently re-verifies isolation and authorization.

@@ -74,6 +74,20 @@ describe("live run adapter (real runtime events → Mission Control)", () => {
     expect(view.tasks.map(task => [task.id, task.status])).toEqual([["codex-implementation", "COMPLETED"], ["antigravity-implementation", "COMPLETED"], ["independent-audit", "COMPLETED"]])
   })
 
+  it("labels Gravity as the independent auditor for Gravity → Codex runs", () => {
+    const events = missionEvents().map(event => event.type === "run_started" ? { ...event, mode: "gravity-codex" }
+      : event.type === "mission_planned" ? { ...event, assignments: [{ agent: "codex", write_scope: ["src/sum.js"] }] } : event)
+    const view = adaptLiveRun(finish(events, [
+      { type: "provider_completed", provider: "antigravity", role: "auditor", agent: "antigravity", phase: "audit-0", exit_code: 0 },
+      { type: "audit_completed", provider: "antigravity", role: "auditor", cycle: 0, verdict: "PASS", findings: [], candidate_sha: candidate, immutable: true, scope_violations: [] },
+      { type: "run_finished", status: "VERIFIED", result: { mission_status: "VERIFIED" }, provider_invocations: 4 },
+    ]), { ...options, operatorCodeRequired: false })
+    expect(view.auditor?.agent_id).toBe("antigravity:auditor")
+    expect(view.approvalState.operator_code_required).toBe(false)
+    expect(view.tasks.at(-1)).toMatchObject({ title: "Gravity Auditor · 1 verdict(s)", owner: "antigravity", status: "COMPLETED" })
+    expect(view.auditReport).toMatchObject({ auditor_id: "antigravity:auditor", independence_verified: true })
+  })
+
   it("a BLOCKED mission surfaces the engine reason; a changed candidate is reported as tampering", () => {
     const view = adaptLiveRun(finish(missionEvents(), [
       { type: "audit_completed", provider: "claude", role: "auditor", cycle: 0, verdict: "BLOCK", findings: [], engine_reason: "CANDIDATE_CHANGED_DURING_AUDIT", candidate_sha: candidate, immutable: false, scope_violations: [] },

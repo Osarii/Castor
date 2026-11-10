@@ -1,0 +1,325 @@
+{
+  "run_id": "9c0af7c9-5912-45b4-9446-2ef0a58c0cf8",
+  "mode": "mission",
+  "provenance": "RUNTIME",
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "repo": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+  "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe",
+  "plan": {
+    "schema": "orchestor.plan/v2",
+    "mode": "mission",
+    "objective": "Implement src/agent-history.js exporting agentHistory(events, agent) that returns that agent's ORCHESTOR run events in chronological order as { at, phase, state, summary } entries (ignoring other agents and unknown event types), and summarizeAgent(events, agent) returning { invocations, completed, failed, last_state }. Add node:test tests in tests/agent-history.test.js covering ordering, filtering, failures and empty input.",
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+    "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe",
+    "allowed_paths": [
+      "src/**",
+      "tests/**"
+    ],
+    "test_command": "npm test",
+    "supervisor": "claude",
+    "implementers": [
+      "codex"
+    ],
+    "auditor": "claude",
+    "max_repairs": 2,
+    "invocation_budget": 7,
+    "executables": {
+      "claude": {
+        "path": "/Users/osariii/.local/share/claude/versions/2.1.302",
+        "sha256": "b9a913114f42870ec8e38848c88c855d73f73187871ec2e1ad05bbe54029d9ac"
+      },
+      "codex": {
+        "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+        "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+      }
+    }
+  },
+  "provider_invocations": 1,
+  "invocation_budget": 7,
+  "cli_receipts": [
+    {
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "command": "/Users/osariii/.local/share/claude/versions/2.1.302",
+      "executable_sha256": "b9a913114f42870ec8e38848c88c855d73f73187871ec2e1ad05bbe54029d9ac",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe",
+      "arguments": [
+        "-p",
+        "[484 chars, sha256 846143e83baef4d0eec9c852eaf95d481d93dc9f56ae81c084f19836351f9c09]",
+        "/Users/osariii/.local/share/claude/versions/2.1.302",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "json",
+        "--permission-mode",
+        "plan",
+        "--no-session-persistence",
+        "--restricted",
+        "--safe-mode",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--tools",
+        "Read",
+        "Glob",
+        "Grep"
+      ],
+      "prompt_sha256": "71bb6262f2b3e220d8f9ebc2492ed8e5f6e0d42f998f775d9908986d765aaf20",
+      "sandbox_profile_sha256": "846143e83baef4d0eec9c852eaf95d481d93dc9f56ae81c084f19836351f9c09",
+      "started_at": "2026-10-18T19:46:42.784Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-10-18T19:47:04.697Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_sha256": "6e05e30d30eed4781de6831920a18ff1e918abe13d174d79b91cb284b0823b22",
+      "output_tail": "y `at`, with mixed ISO strings and numbers, and ties stay stable.\\\\n(b) Filtering: other agents' events and unknown types (e.g. 'agent.heartbeat', 'task.created') are excluded, and entries have exactly the keys at/phase/state/summary.\\\\n(c) Failures: a sequence of invoked -> failed -> invoked -> completed gives counts {2,1,1} and last_state 'completed'; a history ending in a failure gives last_state 'failed'.\\\\n(d) Empty input: [], undefined and an agent with no events give [] and the zeroed summary.\\\\n(e) The input array is not mutated.\\\\n\\\\nRun `npm test` and make sure all tests pass.\\\",\\\"integration_notes\\\":\\\"There is only one implementer (codex), so both files go to it and they don't overlap with anything else. The tests rely only on the named exports agentHistory and summarizeAgent from src/agent-history.js, and on the contract above: the three known types and their states, sorting that is stable and ascending by timestamp, and phase defaulting to null and summary to ''. Done means `npm test` passes with no changes to package.json or README.md. I picked the event schema and type names myself because the repo has no existing event code or schema to follow. If ORCHESTOR uses different type strings, change only the TYPE_TO_STATE mapping and the test fixtures.\\\"}\",\"ttft_ms\":2927,\"type\":\"result\",\"duration_ms\":20432,\"uuid\":\"ddd62829-23d6-4756-aee6-70aa06c61210\",\"ttft_stream_ms\":1882,\"time_to_request_ms\":187,\"first_content_frame_ms\":1882,\"queued_turn_count\":0,\"result_index\":0}\n"
+    }
+  ],
+  "result": {
+    "error": "MISSION_JSON_INVALID",
+    "mission_status": "FAILED",
+    "mission": {
+      "implementers": [
+        "codex"
+      ],
+      "cycles": [],
+      "plan": null
+    },
+    "scheduler_status": "BLOCKED",
+    "provider_invocations": 1
+  },
+  "started_at": "2026-10-18T19:46:42.751Z",
+  "finished_at": "2026-10-18T19:47:04.699Z",
+  "chat_message_persisted": true,
+  "events": [
+    {
+      "id": 1,
+      "type": "run_started",
+      "at": "2026-10-18T19:46:42.751Z",
+      "run_id": "9c0af7c9-5912-45b4-9446-2ef0a58c0cf8",
+      "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+      "provider": "mission",
+      "mode": "mission",
+      "provenance": "RUNTIME",
+      "invocation_budget": 7
+    },
+    {
+      "id": 2,
+      "type": "plan_created",
+      "at": "2026-10-18T19:46:42.751Z",
+      "schema": "orchestor.plan/v2",
+      "mode": "mission",
+      "objective": "Implement src/agent-history.js exporting agentHistory(events, agent) that returns that agent's ORCHESTOR run events in chronological order as { at, phase, state, summary } entries (ignoring other agents and unknown event types), and summarizeAgent(events, agent) returning { invocations, completed, failed, last_state }. Add node:test tests in tests/agent-history.test.js covering ordering, filtering, failures and empty input.",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe",
+      "allowed_paths": [
+        "src/**",
+        "tests/**"
+      ],
+      "test_command": "npm test",
+      "supervisor": "claude",
+      "implementers": [
+        "codex"
+      ],
+      "auditor": "claude",
+      "max_repairs": 2,
+      "invocation_budget": 7,
+      "executables": {
+        "claude": {
+          "path": "/Users/osariii/.local/share/claude/versions/2.1.302",
+          "sha256": "b9a913114f42870ec8e38848c88c855d73f73187871ec2e1ad05bbe54029d9ac"
+        },
+        "codex": {
+          "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+          "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "worktree_created",
+      "at": "2026-10-18T19:46:42.751Z",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe",
+      "base_sha": "57e91769028abe784b520b27db2029c2c68be046",
+      "branch": "task/task-7d70dd8c451b4dc1a6b3ffc01009ddbe"
+    },
+    {
+      "id": 4,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.753Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "PENDING"
+      }
+    },
+    {
+      "id": 5,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.754Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "PENDING"
+      }
+    },
+    {
+      "id": 6,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.754Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 7,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.754Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 8,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.755Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "PENDING"
+      }
+    },
+    {
+      "id": 9,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.755Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "PENDING"
+      }
+    },
+    {
+      "id": 10,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.755Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "READY"
+      }
+    },
+    {
+      "id": 11,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.755Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "DISPATCHED"
+      }
+    },
+    {
+      "id": 12,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:46:42.755Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "RUNNING"
+      }
+    },
+    {
+      "id": 13,
+      "type": "sandbox_applied",
+      "at": "2026-10-18T19:46:42.783Z",
+      "agent": "claude",
+      "role": "supervisor",
+      "phase": "planning",
+      "profile_sha256": "846143e83baef4d0eec9c852eaf95d481d93dc9f56ae81c084f19836351f9c09",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-7d70dd8c451b4dc1a6b3ffc01009ddbe"
+    },
+    {
+      "id": 14,
+      "type": "provider_started",
+      "at": "2026-10-18T19:46:42.784Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "command": "claude",
+      "provider_invocations": 1,
+      "invocation": 1,
+      "invocation_budget": 7
+    },
+    {
+      "id": 15,
+      "type": "provider_output",
+      "at": "2026-10-18T19:47:04.326Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "stream": "stdout",
+      "bytes": 5234
+    },
+    {
+      "id": 16,
+      "type": "provider_completed",
+      "at": "2026-10-18T19:47:04.698Z",
+      "provider": "claude",
+      "role": "supervisor",
+      "agent": "claude",
+      "phase": "planning",
+      "exit_code": 0
+    },
+    {
+      "id": 17,
+      "type": "mission_plan_rejected",
+      "at": "2026-10-18T19:47:04.698Z",
+      "error": "MISSION_JSON_INVALID",
+      "detail": null
+    },
+    {
+      "id": 18,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:47:04.698Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "ESCALATED"
+      }
+    },
+    {
+      "id": 19,
+      "type": "scheduler_state",
+      "at": "2026-10-18T19:47:04.698Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-7d70dd8c451b4dc1a6b3ffc01009ddbe": "ESCALATED"
+      }
+    },
+    {
+      "id": 20,
+      "type": "run_finished",
+      "at": "2026-10-18T19:47:04.699Z",
+      "status": "FAILED",
+      "result": {
+        "error": "MISSION_JSON_INVALID",
+        "mission_status": "FAILED",
+        "mission": {
+          "implementers": [
+            "codex"
+          ],
+          "cycles": [],
+          "plan": null
+        },
+        "scheduler_status": "BLOCKED",
+        "provider_invocations": 1
+      },
+      "provider_invocations": 1
+    }
+  ]
+}

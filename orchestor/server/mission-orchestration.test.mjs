@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createSafeGit, registeredWorktreeIdentity, repositoryIdentity } from '../src/safe-git.mjs';
 import { validatePlan } from '../src/contracts.mjs';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { LiveRunner, claudeFinalText, credentialProbe, diagnosticText, runtimeIdentity, testCanaryExpected } from './live-runner.mjs';
 import { SANDBOX_EXEC } from './agy-provider.mjs';
-import { DEFAULT_TEST_CONTRACT, acceptanceInstruction, auditSchema, supervisorSchema, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
+import { DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, acceptanceInstruction, auditSchema, supervisorSchema, implementerPrompt, repairPrompt, extractJsonObject, extractJsonObjectWithShape, parseManifestTestCommand, s0FromManifest, supervisorExample, supervisorPrompt, auditorPrompt, invocationBudget, missionVerdict, parseAuditVerdict, parseSupervisorPlan, routeRepairs, validMissionPath, validateS0Assignments } from './mission-orchestration.mjs';
 import { finished } from '../tests/live-runner-harness.mjs';
 
 /** Operator S0 for the two-implementer flows: engine-defined ids and exact files. */
@@ -51,6 +51,8 @@ test('the engine builds the plan from S0: agents and exact scopes come from S0, 
   assert.deepEqual(cause(reply(v => { v.approved = true; })), { code: 'SUPERVISOR_PLAN_INVALID', reason: 'UNEXPECTED_KEYS', path: '$', keys: ['approved'], missing: [] });
   assert.equal(cause(() => parseSupervisorPlan(JSON.stringify(PLAN), { assignments: [] })).code, 'MISSION_S0_REQUIRED');
   assert.equal(validMissionPath('tests/.hidden.js'), false); assert.equal(validMissionPath('src/a/b.js'), true);
+  assert.equal(validMissionPath('workflows/facturas.json'), true); assert.equal(validMissionPath('docs/logica-negocio.md'), true);
+  assert.equal(validMissionPath('workflows/../package.json'), false);
   assert.throws(() => extractJsonObject('no json here'), /MISSION_JSON_INVALID/);
 });
 
@@ -115,7 +117,8 @@ let result; if (role === 'supervisor') result = typeof sc.plan === 'string' ? sc
 let structured; if (args.includes('--json-schema')) { try { structured = JSON.parse(result); } catch {} }
 process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: args.includes('--json-schema') ? '' : result, ...(structured && typeof structured === 'object' && !Array.isArray(structured) ? { structured_output: structured } : {}) }));\n`);
   writeFileSync(join(bin, 'codex'), `${node}${common}const prompt = args.at(-1); const dir = args[args.indexOf('--cd') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation';
-fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, args: args.slice(0, -1), cwd: process.cwd() }) + '\\n');
+const castorHint = prompt.includes("Known-error hints from Castor") ? prompt.slice(prompt.indexOf("Known-error hints from Castor")).split("\\n").slice(0, 4).join("\\n") : null;
+fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ tool: 'codex', phase, codex_home: process.env.CODEX_HOME ?? null, args: args.slice(0, -1), cwd: process.cwd(), castor_hint: castorHint }) + '\\n');
 write(dir, sc.codex?.[phase]?.files); process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');\n`);
   // The agy double runs under the real sandbox profile, so it can only write its worktree.
   writeFileSync(join(fakes, 'agy'), `${node}${common}const prompt = args[args.indexOf('-p') + 1]; const phase = prompt.startsWith('Repair') ? 'repair' : 'implementation'; const step = sc.agy?.[phase] ?? {};
@@ -123,7 +126,8 @@ const out = value => process.stdout.write(JSON.stringify(value) + '\\n');
 out({ event: 'init', conversation_id: 'conv-' + phase, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file'], permission_mode: 'request-review' } });
 write(process.cwd(), step.files); out({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'done' } });
 let escaped = false; try { fs.writeFileSync(${JSON.stringify(join(root, 'escape-canary.txt'))}, 'x'); escaped = true; } catch {}
-out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response: escaped ? 'ESCAPED' : 'ok', num_turns: 1 } }); process.exit(step.exit ?? 0);\n`);
+const response = prompt.includes('Gravity Orquesta Supervisor') ? JSON.stringify(sc.gravityPlan) : prompt.includes('Gravity Orquesta Auditor') ? JSON.stringify(sc.gravityAudit) : escaped ? 'ESCAPED' : 'ok';
+out({ event: 'result', result: { status: step.status ?? 'SUCCESS', response, num_turns: 1 } }); process.exit(step.exit ?? 0);\n`);
   for (const file of [join(bin, 'claude'), join(bin, 'codex'), join(fakes, 'agy')]) chmodSync(file, 0o755);
   const saved = { PATH: process.env.PATH, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT };
   delete process.env.NODE_TEST_CONTEXT; process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -244,6 +248,18 @@ test('a manifest bound to another project or base commit refuses the mission bef
 const AGENT_HISTORY_FILES = { 'src/agent-history.js': 'export const agentHistory = () => [];\nexport const summarizeAgent = () => ({ invocations: 0, completed: 0, failed: 0, last_state: null });\n',
   'tests/agent-history.test.js': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { agentHistory } from '../src/agent-history.js';\ntest('empty', () => assert.deepEqual(agentHistory([], 'codex'), []));\n" };
 const CODEX_REPLY = { assignments: [{ assignment_id: 'codex-implementation', instructions: 'Implement agentHistory and summarizeAgent with tests.' }], integration_notes: '' };
+test('Gravity Orquesta plans and audits while Codex alone implements; no Claude invocation is made', { skip: !existsSync(SANDBOX_EXEC) }, async t => {
+  const lab = missionLab(t, { gravityPlan: CODEX_REPLY, gravityAudit: { verdict: 'PASS', findings: [] }, codex: { implementation: { files: AGENT_HISTORY_FILES } } }, { implementers: ['codex'], assignments: CODEX_S0 });
+  assert.equal(lab.runner.gravityCodexPreflight().codex.path.length > 0, true);
+  const run = lab.runner.start({ projectId: lab.project.id, text: 'Implement agent history with tests.', owner: 'owner-a', sessionId: 'session-a', mode: 'gravity-codex' });
+  const final = await finished(run);
+  const result = run.result;
+  assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result));
+  assert.deepEqual([result.supervisor, result.implementers, result.auditor], ['antigravity', ['codex'], 'antigravity']);
+  assert.deepEqual([...new Set(run.cliReceipts.map(receipt => receipt.provider))].sort(), ['antigravity', 'codex']);
+  assert.equal(run.events.filter(event => event.type === 'sandbox_applied' && event.agent === 'antigravity').length, 2);
+  assert.equal(lab.escaped(), false);
+});
 /** A lab whose S0 is a manifest with the real E2E shape, bound to the lab project and base; `edit` changes the manifest. */
 function manifestLab(t, scenario, edit = value => value, missionOptions = {}, runnerOptions = {}) {
   const lab = missionLab(t, scenario, { implementers: ['codex'], assignments: null, ...missionOptions }, runnerOptions);
@@ -338,7 +354,7 @@ test('the manifest invocation budget is enforced: a repair that would exceed it 
 
 // ---- P0: isolated acceptance tests. runner.tests() is called directly: no provider and no double is involved;
 // sandbox-exec, the canary and `node --test` are real.
-function acceptanceLab(t, { files = {}, scripts = { test: 'node --test' }, testSandbox, runnerOptions = {} } = {}) {
+function acceptanceLab(t, { files = {}, scripts = { test: 'node --test' }, testSandbox, runnerOptions = {}, testContract = DEFAULT_TEST_CONTRACT } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orchestor-acceptance-')));
   const worktree = join(root, 'worktree'), markers = join(root, 'markers'), outside = join(root, 'outside');
   for (const dir of [worktree, markers, outside]) mkdirSync(dir);
@@ -347,7 +363,7 @@ function acceptanceLab(t, { files = {}, scripts = { test: 'node --test' }, testS
   writeFileSync(join(worktree, 'package.json'), packageJson);
   for (const [file, text] of Object.entries(files)) writeFileSync(join(worktree, file), text);
   const runner = new LiveRunner(join(root, 'data'), { evidenceDir: join(root, 'evidence'), killGraceMs: 300, ...runnerOptions, ...(testSandbox ? { testSandbox } : {}) });
-  const run = { id: randomUUID(), status: 'RUNNING', events: [], listeners: new Set(), children: new Set(), packageJson, repoPath: worktree, testContract: DEFAULT_TEST_CONTRACT, runtime: runtimeIdentity(), abort: null };
+  const run = { id: randomUUID(), status: 'RUNNING', events: [], listeners: new Set(), children: new Set(), packageJson, repoPath: worktree, testContract, runtime: runtimeIdentity(), abort: null };
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const snapshot = () => readdirSync(worktree, { recursive: true }).map(String).sort().join('\n');
   const leftovers = () => ['test-canary', 'test-tmp'].flatMap(dir => existsSync(join(root, 'data', dir)) ? readdirSync(join(root, 'data', dir)) : []);
@@ -379,6 +395,24 @@ test('acceptance runs node --test directly in the deny-default sandbox: npm, pre
   assert.deepEqual(readdirSync(lab.markers), [], 'no npm lifecycle script ran');
   assert.deepEqual(report.sandbox.canary, CHILD_CANARY); assert.deepEqual(report.sandbox.env, ['HOME', 'TMPDIR', 'LANG']); assert.match(report.sandbox.profile_sha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(report.runtime, { head: lab.run.runtime.head, diff_sha256: lab.run.runtime.diff_sha256, dirty: lab.run.runtime.dirty });
+});
+
+test('the exact vitest run contract calls the repository CLI with pinned Node and records its passing count', { ...sandboxed, timeout: 60_000 }, async t => {
+  assert.equal(singleTestContract('node --test'), DEFAULT_TEST_CONTRACT);
+  assert.equal(singleTestContract('vitest run'), VITEST_SINGLE_TEST_CONTRACT);
+  for (const script of ['vitest', 'vitest run --coverage', 'npm test', 'npm test (node --test)', 'node --test && curl example.invalid', ' vitest run']) assert.equal(singleTestContract(script), null, script);
+  const lab = acceptanceLab(t, { testContract: VITEST_SINGLE_TEST_CONTRACT });
+  mkdirSync(join(lab.worktree, 'node_modules/vitest'), { recursive: true });
+  writeFileSync(join(lab.worktree, 'node_modules/vitest/vitest.mjs'), `import assert from 'node:assert/strict';
+assert.equal(process.argv[2], 'run');
+assert.deepEqual(Object.keys(process.env).sort(), ['HOME', 'LANG', 'TMPDIR']);
+console.log('Tests 2 passed (2)');
+`);
+  const report = await lab.tests();
+  assert.deepEqual([report.command, report.contract, report.exit_code, report.total, report.passed, report.failed, report.termination],
+    [`${realpathSync(process.execPath)} ./node_modules/vitest/vitest.mjs run`, 'vitest run', 0, 2, 2, 0, 'CONFIRMED']);
+  assert.deepEqual(report.sandbox.canary, CHILD_CANARY);
+  assert.deepEqual(report.sandbox.env, ['HOME', 'TMPDIR', 'LANG']);
 });
 
 test('agent-written tests cannot read outside the worktree, read credentials, write anywhere but tmp, start non-Node processes or use the network — nor can a child Node', { ...sandboxed, timeout: 60_000 }, async t => {
@@ -477,6 +511,15 @@ test('no allowlisted contract, no tests: forged contracts and runs without a con
     assert.equal((await lab.tests().catch(error => error)).message, 'TEST_CONTRACT_NOT_ISOLATABLE', JSON.stringify(forged));
     assert.equal(lab.run.events.some(e => e.type === 'tests_started'), false); assert.deepEqual(lab.leftovers(), []);
   }
+  const missingVitest = acceptanceLab(t, { testContract: VITEST_SINGLE_TEST_CONTRACT });
+  assert.deepEqual(await missingVitest.tests().catch(error => ({ code: error.message, ...error.detail })), { code: 'TEST_RUNNER_UNAVAILABLE', runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+  assert.equal(missingVitest.run.events.some(e => e.type === 'tests_started'), false); assert.deepEqual(missingVitest.leftovers(), []);
+  const escapedVitest = acceptanceLab(t, { testContract: VITEST_SINGLE_TEST_CONTRACT });
+  mkdirSync(join(escapedVitest.worktree, 'node_modules/vitest'), { recursive: true });
+  writeFileSync(join(escapedVitest.outside, 'vitest.mjs'), 'process.exit(0)');
+  symlinkSync(join(escapedVitest.outside, 'vitest.mjs'), join(escapedVitest.worktree, 'node_modules/vitest/vitest.mjs'));
+  assert.deepEqual(await escapedVitest.tests().catch(error => ({ code: error.message, ...error.detail })), { code: 'TEST_RUNNER_OUTSIDE_WORKTREE', runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+  assert.equal(escapedVitest.run.events.some(e => e.type === 'tests_started'), false); assert.deepEqual(escapedVitest.leftovers(), []);
   const bare = acceptanceLab(t, { files: { 'probe.test.js': probe } }); delete bare.run.testContract; bare.run.mode = 'single';
   bare.run.packageJson = JSON.stringify({ name: 'single', private: true, scripts: { pretest: markerHook(bare.markers, 'pretest'), test: markerHook(bare.markers, 'test'), posttest: markerHook(bare.markers, 'posttest') } });
   writeFileSync(join(bare.worktree, 'package.json'), bare.run.packageJson);
@@ -494,15 +537,19 @@ test('manifest 001 is the active contract and passes preflight; manifest 002 is 
   for (const lab of [active, inactive]) { assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0); }
 });
 
-test('single mode is refused at start(), before any provider or worktree, when the project does not declare the fixed direct-Node contract', t => {
+test('single mode accepts only the two exact direct-Node scripts and refuses others before any provider or worktree', t => {
   const lab = missionLab(t, { plan: PLAN, audits: [] });
   const project = lab.runner.projects.get(lab.project.id), repo = project.repoPath, git = createSafeGit(repositoryIdentity({ repo }));
   writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'x', private: true, type: 'module', scripts: { test: 'node --test && curl example.invalid' } }));
   git.run(['add', '--', 'package.json']); git.run(['commit', '-q', '-m', 'other test script'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
   for (const provider of ['codex', 'claude', undefined]) {
     assert.deepEqual(cause(() => lab.runner.start({ projectId: lab.project.id, ...(provider ? { provider } : {}), text: 'Add a sum function with tests.', owner: 'o', sessionId: 's' })),
-      { code: 'SINGLE_MODE_TEST_CONTRACT_MISMATCH', contract: 'npm test (node --test)', required_script: 'node --test', project: 'node --test && curl example.invalid' });
+      { code: 'SINGLE_MODE_TEST_CONTRACT_MISMATCH', allowed_scripts: ['node --test', 'vitest run'], project: 'node --test && curl example.invalid' });
   }
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'x', private: true, type: 'module', scripts: { test: 'vitest run' } }));
+  git.run(['add', '--', 'package.json']); git.run(['commit', '-q', '-m', 'vitest script without cli'], { config: { 'user.name': 'fixture', 'user.email': 'fixture@invalid' } });
+  assert.deepEqual(cause(() => lab.runner.start({ projectId: lab.project.id, provider: 'claude', text: 'Run focused checks.', owner: 'o', sessionId: 's' })),
+    { code: 'TEST_RUNNER_UNAVAILABLE', runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
   assert.equal(cause(() => lab.runner.start({ projectId: lab.project.id, provider: 'antigravity', text: 'x', owner: 'o', sessionId: 's' })).code, 'PROVIDER_INVALID');
   assert.equal(lab.runner.runs.size, 0); assert.equal(lab.runner.providerInvocations, 0); assert.deepEqual(lab.log(), []);
   assert.deepEqual(existsSync(project.worktreeRoot) ? readdirSync(project.worktreeRoot) : [], []);
@@ -586,6 +633,8 @@ test('API: mission readiness is read-only and a mission cannot start without the
   const opened = (await mutate('/api/sessions/open')).json; const sessionId = opened.session?.id ?? opened.id;
   const refused = await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'mission' });
   assert.equal(refused.status, 403); assert.equal(refused.json.code ?? refused.json.error?.code ?? refused.json.error, 'PAIRING_REQUIRED');
+  const gravity = await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'gravity-codex' });
+  assert.equal(gravity.status, 403); assert.equal(gravity.json.code ?? gravity.json.error?.code ?? gravity.json.error, 'PAIRING_REQUIRED');
   assert.equal((await mutate(`/api/sessions/${sessionId}/runs`, { text: 'x', project_id: project.id, mode: 'swarm' })).status, 400);
   assert.equal(api.liveRunner.providerInvocations, 0); assert.equal(api.liveRunner.runs.size, 0);
 });
@@ -711,6 +760,7 @@ test('provider-facing prompts name the exact S0 acceptance contract and Node com
   const assignment = parseSupervisorPlan(JSON.stringify(PLAN), { assignments: s0() }).assignments[0];
   const prompts = {
     supervisor: supervisorPrompt({ objective: 'x', assignments: s0(), files: [], acceptance }),
+    gravitySupervisor: supervisorPrompt({ objective: 'x', assignments: [CODEX_S0[0]], files: [], acceptance, provider: 'Gravity Orquesta' }),
     implementer: implementerPrompt({ objective: 'x', assignment, worktree: '/tmp/w', acceptance }),
     repair: repairPrompt({ objective: 'x', assignment, findings: [], testReport: { exit_code: 1, passed: 0, total: 1, output: 'x' }, acceptance }),
   };
@@ -720,6 +770,7 @@ test('provider-facing prompts name the exact S0 acceptance contract and Node com
     // Outside the quoted contract name, nothing tells an agent to use npm.
     assert.equal(/npm test|npm run/.test(prompt.replaceAll('"npm test (node --test)"', '')), false, `${name} must not instruct npm`);
   }
+  assert.match(prompts.gravitySupervisor, /keep instructions to 2–4 concise sentences\. Keep integration_notes empty\./);
   for (const value of ['npm test', 'node --test', 'npm run test', undefined])
     assert.deepEqual(cause(() => acceptanceInstruction(value)), { code: 'MISSION_ACCEPTANCE_REQUIRED', value: value ?? null }, String(value));
   assert.throws(() => supervisorPrompt({ objective: 'x', assignments: s0(), files: [] }), /MISSION_ACCEPTANCE_REQUIRED/);
@@ -938,4 +989,93 @@ test('the Supervisor prompt presents S0 as fixed facts, asks only for instructio
   const audit = auditorPrompt({ objective: 'x', plan, candidate: { candidate_sha: 'b'.repeat(40), base_sha: 'a'.repeat(40), files: [], scope_ok: true, scope_violations: [], diff: '', diff_sha256: 'c'.repeat(64) }, tests: { exit_code: 0, passed: 1, total: 1 } });
   for (const phrase of ['exactly the keys "verdict"', 'exactly the keys "file"', 'no other property anywhere', 'PASS requires an empty findings array']) assert.ok(audit.includes(phrase), phrase);
   for (const example of audit.split('Minimal valid examples (shape only): ')[1].split('\n')[0].split(' and ')) assert.ok(['PASS', 'REPAIR'].includes(parseAuditVerdict(example).verdict));
+});
+
+/** A fake Castor HTTP server (/search and /v1/rerank) on loopback; records every request body. */
+async function fakeCastorServer(t, { cases, scores }) {
+  const { createServer } = await import('node:http');
+  const requests = [];
+  const server = createServer((req, res) => {
+    let body = ''; req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      const parsed = JSON.parse(body || '{}'); requests.push({ path: req.url, body: parsed });
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/search') return res.end(JSON.stringify({ casos: cases }));
+      if (req.url === '/v1/rerank') return res.end(JSON.stringify({ results: parsed.documents.map((_, index) => ({ index, relevance_score: scores[index] })) }));
+      res.statusCode = 404; res.end('{}');
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return { url, requests, config: { url, reranker: `${url}/v1/rerank`, threshold: 3, margin: 2, max: 3, k: 5, timeoutMs: 3000 } };
+}
+const CASTOR_AXIOS = { id: 1131, fingerprint: 'fp-axios', tool: 'node', error_code: 'ERR_MODULE_NOT_FOUND', mensaje: "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'axios'", soluciones: [{ summary: 'The imported package is not installed: remove the import or add the dependency.' }] };
+const CASTOR_DIR = { id: 1337, fingerprint: 'fp-dir', tool: 'nodejs', error_code: 'ERR_MODULE_NOT_FOUND', mensaje: 'Cannot find module imported from file: directory import not supported', soluciones: [{ summary: 'Import the file.' }] };
+const repairScenario = brokenSum => ({ plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'tests fail', fix: 'fix it' }] }, { verdict: 'PASS', findings: [] }],
+  codex: { implementation: { files: { 'src/sum.js': brokenSum } }, repair: { files: { 'src/sum.js': GOOD_SUM } } }, agy: { implementation: { files: { 'tests/sum.test.js': SUM_TEST } } } });
+
+test('Fiber -> Castor: a failing tool error is sent once, the matching case reaches the repair prompt as a hint, and everything is in the evidence', { ...sandboxed, timeout: 120_000 }, async t => {
+  const castor = await fakeCastorServer(t, { cases: [CASTOR_DIR, CASTOR_AXIOS], scores: [3.99, 4.11] });
+  const lab = missionLab(t, repairScenario("import pad from 'left-pad';\nexport const sum = (a, b) => a + b;\n"), { fiberCastor: castor.config });
+  const run = lab.start(); const final = await finished(run, 60_000);
+  assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
+  assert.deepEqual(castor.requests.map(request => request.path), ['/search', '/v1/rerank'], 'one consultation, only when the tests failed');
+  assert.match(castor.requests[0].body.texto, /^Error \[ERR_MODULE_NOT_FOUND\]: Cannot find package '\.\.\.'/);
+  assert.doesNotMatch(castor.requests[0].body.texto, /left-pad|\/private|\/var|orchestor-mission/, 'Fiber sends only the error, no project paths or names');
+  const [record] = run.result.fiber_castor.consultations;
+  assert.equal(record.cycle, 1); assert.equal(record.reason, 'guia_agregada'); assert.equal(record.added_to_prompt, true); assert.deepEqual(record.agents, ['codex']);
+  assert.deepEqual(record.accepted.map(item => item.fingerprint), ['fp-axios']); assert.equal(record.results.find(item => item.fingerprint === 'fp-dir').rejection, 'frase_distinta');
+  assert.equal(typeof record.latency_ms.total, 'number');
+  const event = run.events.find(entry => entry.type === 'castor_consulted');
+  assert.equal(event.added_to_prompt, true); assert.equal(event.accepted, 1);
+  const repair = lab.log().find(entry => entry.tool === 'codex' && entry.phase === 'repair');
+  assert.match(repair.castor_hint, /^Known-error hints from Castor/); assert.match(repair.castor_hint, /Cannot find package 'axios'/);
+  assert.equal(lab.log().find(entry => entry.tool === 'codex' && entry.phase === 'implementation').castor_hint, null);
+});
+
+test('Fiber -> Castor: a logic failure is never sent; with Castor down the mission runs exactly as without it; off by default', { ...sandboxed, timeout: 180_000 }, async t => {
+  const castor = await fakeCastorServer(t, { cases: [CASTOR_AXIOS], scores: [9] });
+  const logic = missionLab(t, repairScenario('export const sum = (a, b) => a - b;\n'), { fiberCastor: castor.config });
+  const logicRun = logic.start(); assert.equal((await finished(logicRun, 60_000)).status, 'VERIFIED');
+  assert.deepEqual(castor.requests, [], 'an assertion failure never reaches Castor');
+  assert.equal(logicRun.result.fiber_castor.consultations[0].reason, 'falla_de_logica'); assert.equal(logicRun.result.fiber_castor.consultations[0].added_to_prompt, false);
+  assert.equal(logic.log().find(entry => entry.tool === 'codex' && entry.phase === 'repair').castor_hint, null);
+
+  const down = missionLab(t, repairScenario("import pad from 'left-pad';\nexport const sum = (a, b) => a + b;\n"), { fiberCastor: { ...castor.config, url: 'http://127.0.0.1:9', reranker: 'http://127.0.0.1:9/v1/rerank' } });
+  const downRun = down.start(); assert.equal((await finished(downRun, 60_000)).status, 'VERIFIED');
+  assert.equal(downRun.result.fiber_castor.consultations[0].reason, 'castor_no_responde');
+  assert.equal(down.log().find(entry => entry.tool === 'codex' && entry.phase === 'repair').castor_hint, null);
+  assert.deepEqual(downRun.cliReceipts.map(r => `${r.role}:${r.agent}:${r.phase}`), ['supervisor:claude:planning', 'implementer:codex:implementation', 'implementer:antigravity:implementation', 'auditor:claude:audit-0', 'implementer:codex:repair-1', 'auditor:claude:audit-1']);
+
+  const off = missionLab(t, repairScenario("import pad from 'left-pad';\nexport const sum = (a, b) => a + b;\n"));
+  const offRun = off.start(); assert.equal((await finished(offRun, 60_000)).status, 'VERIFIED');
+  assert.equal(offRun.result.fiber_castor, null); assert.equal(offRun.events.some(entry => entry.type === 'castor_consulted'), false);
+});
+
+/** Writes `files` as a commit object on top of HEAD in the project repo, without moving HEAD or the index. */
+async function commitOffHead(repo, files) {
+  const { execFileSync } = await import('node:child_process');
+  const index = join(mkdtempSync(join(tmpdir(), 'idx-')), 'index');
+  const git = (args, input) => execFileSync('git', ['-C', repo, ...args], { input, encoding: 'utf8', env: { ...process.env, GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  git(['read-tree', 'HEAD']);
+  for (const [path, text] of Object.entries(files)) git(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], text)},${path}`]);
+  return git(['commit-tree', git(['write-tree']), '-p', 'HEAD', '-m', 'passing replay']);
+}
+
+test('experiment: the engine replays a passing commit, applies the mutation, invokes no Supervisor or implementer, and the real repair loop runs with Fiber -> Castor', { ...sandboxed, timeout: 120_000 }, async t => {
+  const castor = await fakeCastorServer(t, { cases: [CASTOR_AXIOS], scores: [4.11] });
+  const lab = missionLab(t, { plan: PLAN, audits: [{ verdict: 'REPAIR', findings: [{ file: 'src/sum.js', problem: 'tests fail to load', fix: 'remove the import' }] }, { verdict: 'PASS', findings: [] }],
+    codex: { repair: { files: { 'src/sum.js': GOOD_SUM } } } }, { fiberCastor: castor.config });
+  const replay = await commitOffHead(lab.project.repoPath, { 'src/sum.js': GOOD_SUM, 'tests/sum.test.js': SUM_TEST });
+  lab.runner.mission.experiment = { replayCommit: replay, mutationSha256: 'f'.repeat(64), mutation: { name: 'dependencia-faltante', file: 'src/sum.js', kind: 'prepend', text: "import { z } from 'zod';\n", expect: 'castor_guide' } };
+  const run = lab.start(); const final = await finished(run, 60_000);
+  assert.equal(final.status, 'VERIFIED', JSON.stringify(run.result).slice(0, 1500));
+  assert.deepEqual(run.cliReceipts.map(r => `${r.role}:${r.agent}:${r.phase}`), ['auditor:claude:audit-0', 'implementer:codex:repair-1', 'auditor:claude:audit-1'], 'no Supervisor and no implementation invocation');
+  assert.equal(run.result.experiment.replay_commit, replay); assert.equal(run.result.experiment.mutated.file, 'src/sum.js'); assert.equal(run.result.experiment.mutated.agent, 'codex');
+  assert.equal(run.result.plan.source, 'S0 scopes + experiment replay (no Supervisor)');
+  assert.equal(run.result.cycles[0].tests.exit_code === 0, false, 'the mutation makes the candidate fail');
+  assert.equal(run.result.fiber_castor.consultations[0].reason, 'guia_agregada');
+  assert.match(lab.log().find(entry => entry.tool === 'codex' && entry.phase === 'repair').castor_hint, /Cannot find package 'axios'/);
+  assert.ok(run.events.some(event => event.type === 'experiment_replayed'));
 });

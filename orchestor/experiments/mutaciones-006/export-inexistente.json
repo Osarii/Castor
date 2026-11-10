@@ -1,0 +1,9 @@
+{
+  "name": "export-inexistente",
+  "description": "Herramienta (sin caso confiable en la biblioteca): importa un export que node:util no tiene. Antigravity repara. Fiber consulta y Castor debería callarse.",
+  "file": "src/run-insights.js",
+  "kind": "prepend",
+  "text": "import { promisifyAll } from 'node:util';\n",
+  "error": "SyntaxError: The requested module 'node:util' does not provide an export named 'promisifyAll'",
+  "expect": "castor_silent"
+}

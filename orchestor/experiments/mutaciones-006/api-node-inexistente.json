@@ -1,0 +1,9 @@
+{
+  "name": "api-node-inexistente",
+  "description": "Herramienta (sin caso confiable en la biblioteca): llama una API de Node que no existe. Codex repara. Fiber consulta y Castor debería callarse.",
+  "file": "src/mission-control-events.js",
+  "kind": "prepend",
+  "text": "import fs from 'node:fs';\nfs.readFileAsync('package.json');\n",
+  "error": "TypeError: fs.readFileAsync is not a function",
+  "expect": "castor_silent"
+}

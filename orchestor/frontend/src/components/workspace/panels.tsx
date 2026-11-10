@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { KeyRound, LoaderCircle, Lock, SendHorizontal, ShieldCheck, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Empty, Panel, Sha, StatusTag } from "@/components/workspace/panel"
 import { M0ObservabilityDashboard } from "@/components/m0-observability"
 import { adaptM0Execution } from "@/components/m0-observability/m0-api-adapter"
-import type { ApiFailure, BridgeInbox, DirectorDraft, IsolationStatus, M0Execution, M0Workflow, Message, Objective, Overview, PlanTask, ProjectView, Provider, ProviderName, RunEvent, SessionEvent, SupervisedWorkflow } from "@/lib/api"
+import type { ApiFailure, BridgeInbox, DirectorDraft, IsolationStatus, M0Execution, M0Workflow, Message, Objective, Overview, PlanTask, ProjectView, Provider, ProviderName, RunEvent, RunMode, SessionEvent, SupervisedWorkflow } from "@/lib/api"
 import { cn, shortSha } from "@/lib/utils"
 
 type Available = Extract<ProjectView, { status: "AVAILABLE" }>
@@ -396,7 +396,7 @@ export function extractEvidence(events: RunEvent[], currentProvider: ProviderNam
   }
 }
 
-export function ChatPanel({ messages, objectives, onSend, sending, error, runEvents = [], onCancel, provider = "codex", onProviderChange }: { messages: Message[]; objectives: Objective[]; onSend: (text: string) => Promise<boolean>; sending: boolean; error: ApiFailure | null; runEvents?: RunEvent[]; onCancel?: () => void; provider?: ProviderName; onProviderChange?: (provider: ProviderName) => void }) {
+export function ChatPanel({ messages, objectives, onSend, sending, error, runEvents = [], onCancel, provider = "codex", onProviderChange, mode = "single", dock }: { messages: Message[]; objectives: Objective[]; onSend: (text: string) => Promise<boolean>; sending: boolean; error: ApiFailure | null; runEvents?: RunEvent[]; onCancel?: () => void; provider?: ProviderName; onProviderChange?: (provider: ProviderName) => void; mode?: RunMode; dock?: ReactNode }) {
   const [draft, setDraft] = useState("")
   const logRef = useRef<HTMLOListElement>(null)
   const isSubmittingRef = useRef(false)
@@ -425,37 +425,46 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
   const evidence = extractEvidence(runEvents, provider)
 
   return (
-    <Panel title="Chat con ORCHESTOR" action={objectives.length ? <span className="text-sm text-ink-soft">{objectives.length} objetivo(s) guardado(s)</span> : null}>
-      <ol ref={logRef} aria-live="polite" aria-label="Historial del chat" className="relative flex max-h-[26rem] min-h-[12rem] flex-col gap-3 overflow-y-auto pr-1">
+    <Panel
+      title="Chat con ORCHESTOR"
+      className="castor-frame rounded-xl border-transparent shadow-[0_30px_80px_-44px_rgba(25,28,36,0.5)]"
+      action={objectives.length ? <span className="type-data rounded-full border border-ink/15 bg-paper px-2.5 py-0.5 text-[0.75rem] text-ink-soft">{objectives.length} objetivo(s) guardado(s)</span> : null}
+    >
+      <ol ref={logRef} aria-live="polite" aria-label="Historial del chat" className="relative m-0 flex max-h-[26rem] min-h-[14rem] list-none flex-col gap-4 overflow-y-auto p-0 pr-1 lg:max-h-[min(36rem,62dvh)]">
         {messages.length === 0 ? (
-          <li>
+          <li className="my-auto">
             <Empty>
               Escribe una tarea de programación para ejecutarla en el proyecto desechable seleccionado.
             </Empty>
           </li>
         ) : (
           messages.map((m) => (
-            <li key={m.seq} className={cn("relative max-w-[92%] rounded-lg px-3.5 py-2.5", m.role === "user" ? "self-end bg-ink text-paper" : "self-start border border-ink/15 bg-paper")}>
-              <span className="sr-only">{m.role === "user" ? "Tú: " : "ORCHESTOR: "}</span>
-              <p className="m-0 text-[0.95rem] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>
+            <li key={m.seq} className={cn("flex max-w-[88%] flex-col gap-1", m.role === "user" ? "items-end self-end" : "items-start self-start")}>
+              <span aria-hidden="true" className={cn("castor-eyebrow px-1 text-[0.62rem]", m.role === "user" ? "text-ink-soft" : "text-cobalt")}>
+                {m.role === "user" ? "Tú" : "ORCHESTOR"}
+              </span>
+              <div className={cn("rounded-2xl px-4 py-2.5", m.role === "user" ? "rounded-br-md bg-ink text-paper" : "rounded-bl-md border border-ink/12 bg-paper")}>
+                <span className="sr-only">{m.role === "user" ? "Tú: " : "ORCHESTOR: "}</span>
+                <p className="m-0 text-[0.95rem] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>
+              </div>
             </li>
           ))
         )}
       </ol>
 
       {runEvents.length ? (
-        <section aria-label="Evidencia y progreso del flujo" className="mt-3 rounded border border-ink/15 bg-paper p-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-2">
+        <section aria-label="Evidencia y progreso del flujo" className="mt-4 overflow-hidden rounded-xl border border-ink/12 bg-paper text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 bg-sheet/70 px-3.5 py-2.5">
             <div className="flex items-center gap-2">
-              <span className="font-semibold uppercase tracking-wider text-ink-soft">Fase:</span>
+              <span className="castor-eyebrow text-[0.66rem] text-ink-soft">Fase:</span>
               <span
                 data-stage={evidence.stage}
                 className={cn(
-                  "rounded px-2 py-0.5 font-mono font-bold text-xs",
+                  "type-data rounded-full px-2.5 py-0.5 text-[0.72rem] font-medium",
                   evidence.stage === "COMPLETED" ? "bg-ok/15 text-ok" :
                   evidence.stage === "FAILED" ? "bg-alert/15 text-alert" :
-                  evidence.stage === "CANCELLED" ? "bg-ink/15 text-ink-soft" :
-                  "bg-ink text-paper animate-pulse"
+                  evidence.stage === "CANCELLED" ? "bg-ink/12 text-ink-soft" :
+                  "bg-cobalt text-primary-foreground animate-pulse"
                 )}
               >
                 {evidence.stage}
@@ -473,40 +482,40 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
               ) : null}
             </div>
             <div className="text-ink-soft">
-              Invocaciones CLI: <span className="font-mono font-semibold text-ink">{evidence.invocations}</span>
+              Invocaciones CLI: <span className="type-data font-semibold text-ink">{evidence.invocations}</span>
             </div>
           </div>
 
-          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4 text-ink-soft">
-            <div>
-              <span className="block text-[0.7rem] uppercase">Implementador</span>
-              <span className="font-semibold text-ink">{evidence.implementer}</span>
+          <div className="grid grid-cols-2 gap-px bg-ink/8 text-ink-soft sm:grid-cols-4">
+            <div className="bg-paper px-3.5 py-2.5">
+              <span className="castor-eyebrow block text-[0.62rem]">Implementador</span>
+              <span className="mt-0.5 block font-semibold text-ink">{evidence.implementer}</span>
             </div>
-            <div>
-              <span className="block text-[0.7rem] uppercase">Auditor</span>
-              <span className="font-semibold text-ink">{evidence.auditor}</span>
+            <div className="bg-paper px-3.5 py-2.5">
+              <span className="castor-eyebrow block text-[0.62rem]">Auditor</span>
+              <span className="mt-0.5 block font-semibold text-ink">{evidence.auditor}</span>
             </div>
-            <div>
-              <span className="block text-[0.7rem] uppercase">Pruebas</span>
-              <span className={cn("font-semibold", evidence.testExitCode === 0 ? "text-ok" : evidence.testExitCode !== null ? "text-alert" : "text-ink")}>
+            <div className="bg-paper px-3.5 py-2.5">
+              <span className="castor-eyebrow block text-[0.62rem]">Pruebas</span>
+              <span className={cn("mt-0.5 block font-semibold", evidence.testExitCode === 0 ? "text-ok" : evidence.testExitCode !== null ? "text-alert" : "text-ink")}>
                 {evidence.testSummary ?? "Pendiente"}
               </span>
             </div>
-            <div>
-              <span className="block text-[0.7rem] uppercase">Auditoría</span>
-              <span className={cn("font-semibold", evidence.auditVerdict === "PASS" ? "text-ok" : evidence.auditVerdict === "FAIL" ? "text-alert" : "text-ink")}>
+            <div className="bg-paper px-3.5 py-2.5">
+              <span className="castor-eyebrow block text-[0.62rem]">Auditoría</span>
+              <span className={cn("mt-0.5 block font-semibold", evidence.auditVerdict === "PASS" ? "text-ok" : evidence.auditVerdict === "FAIL" ? "text-alert" : "text-ink")}>
                 {evidence.auditVerdict ?? "Pendiente"}{evidence.findingsCount > 0 ? ` (${evidence.findingsCount} hallazgos)` : ""}
               </span>
             </div>
           </div>
 
           {evidence.repairCount > 0 ? (
-            <div className="mt-2 border-t border-ink/10 pt-1.5 text-ink-soft">
-              <span>Iteraciones de corrección: <span className="font-mono font-semibold text-ink">{evidence.repairCount}</span></span>
+            <div className="border-t border-ink/10 px-3.5 py-2 text-ink-soft">
+              <span>Iteraciones de corrección: <span className="type-data font-semibold text-ink">{evidence.repairCount}</span></span>
             </div>
           ) : null}
 
-          <div className="mt-2 border-t border-ink/10 pt-1.5">
+          <div className="border-t border-ink/10 px-3.5 py-2">
             <div className="flex flex-wrap items-baseline gap-1.5">
               <span className="font-semibold text-ink-soft">Cambios Git aprobados:</span>
               {evidence.changedFiles.length > 0 ? (
@@ -523,7 +532,8 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
             ) : null}
           </div>
 
-          <div role="status" aria-live="polite" className="mt-2 max-h-36 overflow-y-auto rounded border border-ink/15 bg-paper/60 p-2 font-mono text-[0.75rem]">
+          {/* Runtime lines read as a console: the same night as Mission Control. */}
+          <div role="status" aria-live="polite" className="castor-console mx-2 mb-2 max-h-40 overflow-y-auto rounded-lg p-2.5 font-mono text-[0.75rem] leading-relaxed">
             {runEvents.slice(-24).map((event, idx) => {
               const result = event.result as Record<string, unknown> | undefined
               const tests = result?.tests as { final?: { exit_code?: number; output?: string } } | undefined
@@ -533,60 +543,68 @@ export function ChatPanel({ messages, objectives, onSend, sending, error, runEve
                     : event.type === "audit_completed" ? ` · hallazgos ${JSON.stringify(event.findings ?? [])}`
                       : event.type === "run_finished" ? ` · ${String(event.status)} · archivos ${JSON.stringify(result?.changed_files ?? [])} · pruebas ${String(tests?.final?.exit_code === 0 ? "PASS" : "FAIL")} · auditoría ${String(result?.audit_passed ? "PASS" : "FAIL")}${typeof tests?.final?.output === "string" ? ` · ${tests.final.output.slice(-350)}` : ""}`
                         : typeof event.text === "string" ? ` · ${event.text}` : ""
-              return <p key={`${event.id ?? idx}-${event.type}`} className="m-0 py-0.5 break-words">{event.type}{typeof event.provider === "string" ? ` · ${event.provider}` : ""}{typeof event.phase === "string" ? ` · ${event.phase}` : ""}{typeof event.verdict === "string" ? ` · ${event.verdict}` : ""}{details}</p>
+              return <p key={`${event.id ?? idx}-${event.type}`} className="m-0 py-0.5 break-words text-white/80"><span aria-hidden="true" className="mr-1.5 text-river">›</span>{event.type}{typeof event.provider === "string" ? ` · ${event.provider}` : ""}{typeof event.phase === "string" ? ` · ${event.phase}` : ""}{typeof event.verdict === "string" ? ` · ${event.verdict}` : ""}{details}</p>
             })}
           </div>
         </section>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Comandos rápidos">
+      {/* Optional slot just above the composer (the orders screen docks the mission trace here). */}
+      {dock ? <div className="mt-4">{dock}</div> : null}
+      <div className="mt-5 flex flex-wrap items-center gap-1.5" aria-label="Comandos rápidos">
         {QUICK.map((q) => (
-          <Button key={q} size="sm" variant="ghost" className="type-data h-7 border border-ink/20 px-2.5" onClick={() => submit(q)} disabled={sending}>
+          <Button key={q} size="sm" variant="ghost" className="type-data h-7 border border-ink/15 bg-paper px-2.5 text-ink-soft hover:border-ink/35 hover:text-ink" onClick={() => submit(q)} disabled={sending}>
             {q}
           </Button>
         ))}
       </div>
-      <form
-        className="mt-3 flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit(draft)
-        }}
-      >
-        <label htmlFor={inputId} className="sr-only">
-          Mensaje para ORCHESTOR
-        </label>
-        <div className="flex items-end gap-2">
-          <textarea
-            id={inputId}
-            rows={2}
-            maxLength={2000}
-            className={cn(fieldClass, "min-h-[3rem] resize-y")}
-            name="message"
-            autoComplete="off"
-            placeholder="Por ejemplo: Construye JCVH…"
-            value={draft}
-            disabled={sending}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                submit(draft)
-              }
-            }}
-          />
-          <Button type="submit" size="icon" aria-label="Enviar mensaje" disabled={sending || !draft.trim()}>
-            {sending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <SendHorizontal aria-hidden="true" />}
-          </Button>
+      {/* Composer: the message and the provider choice read as one order card. */}
+      <div className="mt-3 rounded-xl border border-ink/20 bg-paper transition-[border-color,box-shadow] has-[textarea:focus-visible]:border-cobalt has-[textarea:focus-visible]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-cobalt)_22%,transparent)]">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit(draft)
+          }}
+        >
+          <label htmlFor={inputId} className="sr-only">
+            Mensaje para ORCHESTOR
+          </label>
+          <div className="flex items-end gap-2 p-2">
+            <textarea
+              id={inputId}
+              rows={2}
+              maxLength={2000}
+              className="block min-h-[3.25rem] w-full resize-y border-0 bg-transparent px-2.5 py-2 text-[0.98rem] text-ink placeholder:text-ink-soft/80 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-60"
+              name="message"
+              autoComplete="off"
+              placeholder="Por ejemplo: Construye JCVH…"
+              value={draft}
+              disabled={sending}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  submit(draft)
+                }
+              }}
+            />
+            <Button type="submit" size="icon" className="size-10" aria-label="Enviar mensaje" disabled={sending || !draft.trim()}>
+              {sending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <SendHorizontal aria-hidden="true" />}
+            </Button>
+          </div>
+        </form>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 px-3.5 py-2.5">
+          {mode === "single" ? <label className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-soft">Proveedor (modo de un proveedor)
+            <select aria-label="Proveedor (modo de un proveedor)" className="castor-select rounded-md border border-ink/20 bg-sheet py-1.5 pl-2.5 text-sm text-ink transition-colors hover:border-ink/40 focus-visible:border-cobalt focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt disabled:cursor-not-allowed disabled:opacity-60" value={provider} onChange={event => onProviderChange?.(event.target.value as ProviderName)} disabled={sending}>
+              <option value="codex">Codex CLI</option>
+              <option value="claude">Claude Code</option>
+            </select>
+          </label> : <p className="m-0 text-sm text-ink-soft">{mode === "gravity-codex" ? "Flujo: Gravity planifica y audita · Codex implementa" : "Flujo: Claude supervisa y audita · Codex y Gravity implementan"}</p>}
+          <span className="type-data text-[0.7rem] text-ink-soft">Enter envía · Mayús+Enter, nueva línea</span>
         </div>
-      </form>
-      <label className="mt-2 block text-sm text-ink-soft">Implementer
-        <select aria-label="Implementer" className={fieldClass} value={provider} onChange={event => onProviderChange?.(event.target.value as ProviderName)} disabled={sending}>
-          <option value="codex">Codex CLI (Claude audit)</option>
-          <option value="claude">Claude Code (Codex audit)</option>
-        </select>
-      </label>
-      {sending ? <Button className="mt-2" size="sm" variant="outline" onClick={onCancel}>Cancelar ejecución</Button> : null}
+      </div>
+      {sending ? <Button className="mt-3 hover:border-alert hover:text-alert" size="sm" variant="outline" onClick={onCancel}>Cancelar ejecución</Button> : null}
       <ErrorNote error={error} />
     </Panel>
   )

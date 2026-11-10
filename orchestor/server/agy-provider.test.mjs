@@ -44,6 +44,9 @@ test('the profile confines exec, writes and reads; keychain access is opt-in and
     assert.match(profile, /\(deny process-exec\*\)/);
     assert.match(profile, /\(deny process-exec\* [^\n]*"\/usr\/bin\/security"/);
     assert.match(profile, /\(deny file-write\* \(subpath "\/"\)\)/);
+    const readOnly = buildAgySandboxProfile({ ...base, readOnlyWorktree: true });
+    assert.match(readOnly, /\(deny file-write\* \(subpath "\/"\)\)/);
+    assert.ok(!readOnly.includes(`(allow file-write* (subpath ${JSON.stringify(l.worktree)})`), 'read-only Gravity has no worktree write allowance');
     assert.ok(profile.includes(`(subpath ${JSON.stringify(join(homedir(), '.codex'))})`));
     assert.ok(profile.includes(`(subpath ${JSON.stringify(join(homedir(), '.gemini/config'))})`));
     assert.ok(!profile.includes(join(homedir(), '.local/bin')), 'no exec or read allowance for ~/.local/bin (Serena, uv, other CLIs)');

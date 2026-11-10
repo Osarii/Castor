@@ -1,0 +1,1528 @@
+{
+  "run_id": "44686513-52e2-4e6e-be88-b076661dba3f",
+  "mode": "gravity-codex",
+  "provenance": "RUNTIME",
+  "runtime": {
+    "root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001",
+    "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+    "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+    "diff_bytes": 99196,
+    "dirty": true,
+    "changed_files": [
+      "orchestor/frontend/src/components/m0-observability/live-run-adapter.test.ts",
+      "orchestor/frontend/src/components/m0-observability/live-run-adapter.ts",
+      "orchestor/frontend/src/components/workspace/panels.test.tsx",
+      "orchestor/frontend/src/components/workspace/panels.tsx",
+      "orchestor/frontend/src/lib/api.ts",
+      "orchestor/frontend/src/pages/chat-workspace.tsx",
+      "orchestor/server/agy-provider.mjs",
+      "orchestor/server/agy-provider.test.mjs",
+      "orchestor/server/app.mjs",
+      "orchestor/server/live-runner.mjs",
+      "orchestor/server/mission-orchestration.mjs",
+      "orchestor/server/mission-orchestration.test.mjs"
+    ]
+  },
+  "project_id": "project-682ada8d-e266-44e2-b57b-6c11fbe22e86",
+  "repo": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+  "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8",
+  "plan": {
+    "schema": "orchestor.plan/v2",
+    "mode": "gravity-codex",
+    "objective": "Crea con ORCHESTOR una página demostrativa en español en docs/facturas-demo.html para visualizar el resultado verificado del escenario 1 del Laboratorio 1 de facturación. Muestra el vencimiento a 15 días hábiles, exclusión de fines de semana y feriados, ejemplos ficticios, los cinco archivos entregados (docs/logica-negocio.md, src/facturas.js, src/main.js, tests/facturas.test.js y workflows/facturas-dias-habiles.json), y el resultado verificado de 12/12 pruebas y auditoría PASS. El proyecto base de esta misión está vacío: presenta los archivos y resultados como resumen de la misión previa, no finjas que están presentes aquí ni que se consultó Nager.Date en vivo. Incluye un cálculo interactivo con fecha inicial y feriados editables, diseño accesible y adaptable. Añade tests/facturas-demo.test.js con pruebas node:test reales que comprueben el contenido principal y la interacción del cálculo sin red ni dependencias externas. Usa solo HTML, CSS, JavaScript y módulos integrados de Node. No cambies lógica de negocio, package.json ni otros archivos. Gravity planifica y audita; Codex implementa. No uses Claude, no hagas commit ni push.",
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+    "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8",
+    "allowed_paths": [
+      "docs/facturas-demo.html",
+      "tests/facturas-demo.test.js"
+    ],
+    "s0": {
+      "assignments": [
+        {
+          "id": "codex-page",
+          "agent": "codex",
+          "write_scope": [
+            "docs/facturas-demo.html",
+            "tests/facturas-demo.test.js"
+          ]
+        }
+      ],
+      "manifest_sha256": "fe69fea9216516582223d8caf6f7dd5f98b5603242a7fe4f8bec9bc04d8379c9",
+      "objective_sha256": "bb95a0f2b0a337f005bb8b775cc89ce36217f6d1bd05d0d89d130ad9b33d201c",
+      "limits": {
+        "max_provider_invocations": 7,
+        "max_repairs": 2,
+        "timeout_per_invocation_ms": 900000
+      },
+      "test_command": "npm test (node --test)",
+      "test_script": "node --test"
+    },
+    "test_command": "npm test (node --test)",
+    "supervisor": "antigravity",
+    "implementers": [
+      "codex"
+    ],
+    "auditor": "antigravity",
+    "invocation_budget": 7,
+    "executables": {
+      "codex": {
+        "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+        "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+      },
+      "antigravity": {
+        "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+      }
+    }
+  },
+  "implementers": [
+    "codex"
+  ],
+  "supervisor": "antigravity",
+  "auditor": "antigravity",
+  "provider_invocations": 3,
+  "invocation_budget": 7,
+  "cli_receipts": [
+    {
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "command": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+      "executable_sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8",
+      "arguments": [
+        "-p",
+        "[3158 chars, sha256 ccceeda556dcfcbe853a964aa16994781ca66bc47de06e2c1e3b4683088d2bf4]",
+        "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "stream-json",
+        "--mode",
+        "plan",
+        "--sandbox",
+        "--disable-slash-commands",
+        "--print-timeout",
+        "900s"
+      ],
+      "prompt_sha256": "0a2f2b27a40cc241673d6aab110f1e1ed5d1a0bbae5543f88eb0942827de60a5",
+      "sandbox_profile_sha256": "ccceeda556dcfcbe853a964aa16994781ca66bc47de06e2c1e3b4683088d2bf4",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+        "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+        "dirty": true
+      },
+      "started_at": "2026-10-19T17:43:25.412Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-10-19T17:43:58.983Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 17537,
+      "stdout_sha256": "b8d774d27ea440b1fc599c69e64e56c2a0f2ae62c3deae1083c941371c6c5855",
+      "output_tail": "ínea sin red ni dependencias externas) que presente como resumen de la misión previa el escenario 1 del Laboratorio 1 de facturación: cálculo de vencimiento a 15 días hábiles excluyendo sábados, domingos y feriados, ejemplos ficticios, los cinco archivos entregados (`docs/logica-negocio.md`, `src/facturas.js`, `src/main.js`, `tests/facturas.test.js` y `workflows/facturas-dias-habiles.json`), el resultado verificado de 12/12 pruebas y auditoría PASS, aclarando explícitamente que este repositorio base está vacío y que no se consultó Nager.Date en vivo. Incorpora en la página una calculadora interactiva con controles accesibles para editar la fecha inicial (`YYYY-MM-DD`) y la lista de feriados, exponiendo en `globalThis` una función pura de cálculo (p. ej. `calcularVencimientoDemo(fechaInicial, feriados)`) además del manejador que actualiza el DOM con la fecha de vencimiento y el desglose de días saltados. Crea `tests/facturas-demo.test.js` usando únicamente módulos integrados de Node (`node:test`, `node:assert/strict`, `node:fs`, `node:path` y `node:vm`) para verificar la presencia del contenido obligatorio en el HTML y ejecutar el script embebido validando tanto el cálculo interactivo como la actualización del DOM ante distintas fechas iniciales, fines de semana y feriados editables.\\\"}],\\\"integration_notes\\\":\\\"\\\"}\\n\",\"duration_seconds\":18.596019,\"num_turns\":1,\"usage\":{\"input_tokens\":23195,\"output_tokens\":965,\"thinking_tokens\":577,\"cache_read_tokens\":0,\"total_tokens\":24160}}}\n",
+      "agent_outcome": {
+        "state": "COMPLETED",
+        "exit_code": 0,
+        "conversation_id": "068d3535-9982-4660-acd1-535ae96923dc",
+        "status": "SUCCESS",
+        "usage": {
+          "input_tokens": 23195,
+          "output_tokens": 965,
+          "thinking_tokens": 577,
+          "cache_read_tokens": 0,
+          "total_tokens": 24160
+        },
+        "num_turns": 1,
+        "events": 74,
+        "invalid_lines": 0,
+        "waiting_seen": false,
+        "tools_exposed": 60,
+        "permission_mode": "request-review",
+        "model_reported": null,
+        "response_sha256": "17e59afc6a2883e675b02a2ea9ec0687fc6474726a734a1351c0e8ffa7e7960e"
+      },
+      "reply": {
+        "output": {
+          "bytes": 1564,
+          "sha256": "17e59afc6a2883e675b02a2ea9ec0687fc6474726a734a1351c0e8ffa7e7960e"
+        },
+        "response_type": "agy_stream_result",
+        "extracted_from": "result.response",
+        "text": {
+          "length": 1540,
+          "content_sha256": "17e59afc6a2883e675b02a2ea9ec0687fc6474726a734a1351c0e8ffa7e7960e",
+          "persisted": "{\"assignments\":[{\"assignment_id\":\"codex-page\",\"instructions\":\"Crea `docs/facturas-demo.html` como una página demostrativa autocontenida en español (HTML5 semántico, CSS adaptable y accesible, y JavaScript en línea sin red ni dependencias externas) que presente como resumen de la misión previa el escenario 1 del Laboratorio 1 de facturación: cálculo de vencimiento a 15 días hábiles excluyendo sábados, domingos y feriados, ejemplos ficticios, los cinco archivos entregados (`docs/logica-negocio.md`, `src/facturas.js`, `src/main.js`, `tests/facturas.test.js` y `workflows/facturas-dias-habiles.json`), el resultado verificado de 12/12 pruebas y auditoría PASS, aclarando explícitamente que este repositorio base está vacío y que no se consultó Nager.Date en vivo. Incorpora en la página una calculadora interactiva con controles accesibles para editar la fecha inicial (`YYYY-MM-DD`) y la lista de feriados, exponiendo en `globalThis` una función pura de cálculo (p. ej. `calcularVencimientoDemo(fechaInicial, feriados)`) además del manejador que actualiza el DOM con la fecha de vencimiento y el desglose de días saltados. Crea `tests/facturas-demo.test.js` usando únicamente módulos integrados de Node (`node:test`, `node:assert/strict`, `node:fs`, `node:path` y `node:vm`) para verificar la presencia del contenido obligatorio en el HTML y ejecutar el script embebido validando tanto el cálculo interactivo como la actualización del DOM ante distintas fechas iniciales, fines de semana y feriados editables.\"}],\"integration_notes\":\"\"}\n",
+          "persisted_length": 1540,
+          "persisted_sha256": "17e59afc6a2883e675b02a2ea9ec0687fc6474726a734a1351c0e8ffa7e7960e",
+          "truncated": false,
+          "redactions": 0
+        }
+      }
+    },
+    {
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "command": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+      "executable_sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex",
+      "arguments": [
+        "exec",
+        "--json",
+        "--ignore-user-config",
+        "--sandbox",
+        "workspace-write",
+        "--cd",
+        "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "[PROMPT]"
+      ],
+      "prompt_sha256": "626325a8ff566fd1b0eca0bd335fe24a433fc0e8394d8dfc9a7d144f79c078d3",
+      "sandbox_profile_sha256": null,
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+        "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+        "dirty": true
+      },
+      "started_at": "2026-10-19T17:43:59.197Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-10-19T17:45:39.120Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 2126,
+      "stdout_sha256": "9f9dfbb75902f5ed8fff7ba594a53920c9e9a051ab6a164b8fa9e3460cb736cc",
+      "output_tail": "1a00ae451eaea7edac49cbacd8-codex/docs/facturas-demo.html\",\"kind\":\"add\"},{\"path\":\"/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex/tests/facturas-demo.test.js\",\"kind\":\"add\"}],\"status\":\"in_progress\"}}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"file_change\",\"changes\":[{\"path\":\"/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex/docs/facturas-demo.html\",\"kind\":\"add\"},{\"path\":\"/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex/tests/facturas-demo.test.js\",\"kind\":\"add\"}],\"status\":\"completed\"}}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_2\",\"type\":\"agent_message\",\"text\":\"Creados los dos archivos autorizados:\\n\\n- `docs/facturas-demo.html`: página accesible y adaptable, resumen histórico explícito y calculadora editable sin red.\\n- `tests/facturas-demo.test.js`: pruebas `node:test` de contenido, cálculo, actualización del DOM y errores.\\n\\nNo ejecuté comandos ni pruebas. La validación queda a cargo de ORCHESTOR. No hice commit ni push.\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":56408,\"cached_input_tokens\":45184,\"cache_write_input_tokens\":0,\"output_tokens\":5768,\"reasoning_output_tokens\":49}}\n"
+    },
+    {
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "command": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+      "executable_sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "arguments": [
+        "-p",
+        "[3168 chars, sha256 1e15f88e6069091ef2b31cf1cf245dbb1cdadc0e6f2c5f108503b281a93e44e6]",
+        "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "stream-json",
+        "--mode",
+        "plan",
+        "--sandbox",
+        "--disable-slash-commands",
+        "--print-timeout",
+        "900s"
+      ],
+      "prompt_sha256": "cf46cd5999e816a2877da82c982ce7cbfec3142a9e66f1865ddd3b8917cd62d1",
+      "sandbox_profile_sha256": "1e15f88e6069091ef2b31cf1cf245dbb1cdadc0e6f2c5f108503b281a93e44e6",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+        "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+        "dirty": true
+      },
+      "started_at": "2026-10-19T17:45:41.079Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-10-19T17:46:09.323Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 3257,
+      "stdout_sha256": "97b791bfd38d922506bc56403251b928147806144e02b0465876b116503757c9",
+      "output_tail": "ol\",\"tool_name\":\"run_command\",\"tool_info\":{\"name\":\"run_command\",\"parameters\":{\"CommandLine\":\"node --test tests/facturas-demo.test.js\"}}}}\n{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"572e00e0-08a4-40b8-a44b-35917eeda9c0\",\"step_index\":2,\"state\":\"ERROR\",\"step_type\":\"tool\",\"tool_name\":\"run_command\",\"duration_seconds\":1.429854,\"tool_info\":{\"name\":\"run_command\",\"parameters\":{\"CommandLine\":\"node --test tests/facturas-demo.test.js\"},\"error\":{\"type\":\"TOOL_ERROR\",\"message\":\"permission check failed for command \\\"node --test tests/facturas-demo.test.js\\\": user denied permission to run command:\\nnode --test tests/facturas-demo.test.js\\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action.\"}}}}\n{\"event\":\"result\",\"result\":{\"conversation_id\":\"572e00e0-08a4-40b8-a44b-35917eeda9c0\",\"status\":\"SUCCESS\",\"response\":\"\",\"duration_seconds\":17.60901,\"num_turns\":1,\"usage\":{\"input_tokens\":29259,\"output_tokens\":282,\"thinking_tokens\":112,\"cache_read_tokens\":0,\"total_tokens\":29541},\"denied_actions\":[{\"action\":\"command\",\"display_name\":\"RunCommand\"}]}}\njetski: no output produced — a tool required the \"command\" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.\n",
+      "agent_outcome": {
+        "state": "COMPLETED",
+        "exit_code": 0,
+        "conversation_id": "572e00e0-08a4-40b8-a44b-35917eeda9c0",
+        "status": "SUCCESS",
+        "usage": {
+          "input_tokens": 29259,
+          "output_tokens": 282,
+          "thinking_tokens": 112,
+          "cache_read_tokens": 0,
+          "total_tokens": 29541
+        },
+        "num_turns": 1,
+        "events": 6,
+        "invalid_lines": 0,
+        "waiting_seen": false,
+        "tools_exposed": 60,
+        "permission_mode": "request-review",
+        "model_reported": null,
+        "response_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "reply": {
+        "output": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "response_type": "agy_stream_result",
+        "extracted_from": "result.response",
+        "text": {
+          "length": 0,
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "persisted": "",
+          "persisted_length": 0,
+          "persisted_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "truncated": false,
+          "redactions": 0
+        },
+        "rejection": {
+          "error": "MISSION_JSON_INVALID",
+          "reason": "EMPTY",
+          "detail": {
+            "reason": "EMPTY"
+          }
+        }
+      }
+    }
+  ],
+  "result": {
+    "verified": false,
+    "mission_status": "BLOCKED",
+    "mission_reason": "AUDIT_BLOCK",
+    "mode": "gravity-codex",
+    "supervisor": "antigravity",
+    "implementers": [
+      "codex"
+    ],
+    "auditor": "antigravity",
+    "plan": {
+      "plan_sha256": "838b9b8a03aa31c9f1b25307ed60b1e04401ec4c2512d0eeb97c0a2368fedef5",
+      "assignments": [
+        {
+          "id": "codex-page",
+          "agent": "codex",
+          "write_scope": [
+            "docs/facturas-demo.html",
+            "tests/facturas-demo.test.js"
+          ]
+        }
+      ],
+      "integration_notes": "",
+      "source": "S0 scopes + Supervisor instructions"
+    },
+    "candidate": {
+      "cycle": 0,
+      "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "branch": "task/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "base_sha": "e1ebb1d8897eff49ae78eca20ec26dfc85037001",
+      "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+      "files": [
+        {
+          "path": "docs/facturas-demo.html",
+          "sha256": "c563b7b6410f4f4bdbdd3d8170efb2ab8660378bfefb0bfcacbe5a1e032a39bb",
+          "agent": "codex"
+        },
+        {
+          "path": "tests/facturas-demo.test.js",
+          "sha256": "1bbde5b7d2c71bd8eae0a0a51dc046f74e321fc4640a2dbaf7cd2ed9d3099799",
+          "agent": "codex"
+        }
+      ],
+      "manifest_sha256": "d44d5208239fb06550cd35b479db8525d52e0ab8ade26036fd6b37c7eb00e27a",
+      "diff_sha256": "766f070c59274c8afb93947ac6e2190776918add5d81e8effdec015f795b3e4f",
+      "scope_ok": true,
+      "scope_violations": [],
+      "diff_excerpt": "diff --git a/docs/facturas-demo.html b/docs/facturas-demo.html\nnew file mode 100644\nindex 0000000..0e01b54\n--- /dev/null\n+++ b/docs/facturas-demo.html\n@@ -0,0 +1,175 @@\n+<!doctype html>\n+<html lang=\"es\">\n+<head>\n+  <meta charset=\"utf-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n+  <title>ORCHESTOR · Laboratorio 1 de facturación</title>\n+  <style>\n+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172b39; background: #f2f5f8; }\n+    * { box-sizing: border-box; }\n+    body { margin: 0; line-height: 1.6; }\n+    a { color: #075a86; }\n+    a:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #9c4300; outline-offset: 4px; }\n+    .skip { position: absolute; left: 1rem; top: -5rem; background: white; padding: .7rem; }\n+    .skip:focus { top: 1rem; }\n+    header { background: #132f43; color: white; padding: 3rem max(1rem, calc((100% - 1040px) / 2)); }\n+    header p { max-width: 65ch; }\n+    h1 { font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.15; }\n+    h2 { line-height: 1.3; }\n+    main { max-width: 1080px; margin: auto; padding: 1.5rem 1rem; }\n+    section { background: white; border: 1px solid #ced9e1; border-radius: 12px; padding: clamp(1rem, 3vw, 2rem); margin-bottom: 1.5rem; }\n+    .eyebrow { letter-spacing: .12em; font-weight: 700; }\n+    .metrics, .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; }\n+    .metric { background: #e7f5ed; border-left: 4px solid #236542; padding: 1rem; }\n+    .metric strong { display: block; font-size: 1.5rem; }\n+    .notice { border-left: 4px solid #9c6200; background: #fff7e7; padding: 1rem; }\n+    label { display: block; font-weight: 700; margin-top: 1rem; }\n+    input, textarea, button { font: inherit; }\n+    input, textarea { width: 100%; border: 1px solid #617888; border-radius: 5px; padding: .7rem; background: white; color: #172b39; }\n+    textarea { min-height: 9rem; }\n+    button { margin-top: 1rem; background: #075a86; color: white; border: 0; border-radius: 5px; padding: .8rem 1.4rem; cursor: pointer; }\n+    .result { background: #eef5fa; padding: 1rem; border-radius: 8px; overflow-wrap: anywhere; }\n+    #vencimiento { display: block; font-size: 1.6rem; font-weight: 700; }\n+    #error { color: #9b2020; font-weight: 700; }\n+    code { overflow-wrap: anywhere; }\n+    li { margin-bottom: .5rem; }\n+    footer { max-width: 1080px; margin: auto; padding: 0 1rem 2rem; }\n+  </style>\n+</head>\n+<body>\n+  <a class=\"skip\" href=\"#contenido\">Saltar al contenido</a>\n+  <header>\n+    <p class=\"eyebrow\">ORCHESTOR / LABORATORIO 1</p>\n+    <h1>Facturación con días hábiles</h1>\n+    <p>Escenario 1: vencimiento a 15 días hábiles, excluyendo sábados, domingos y feriados.</p>\n+    <p>Gravity planifica y audita; Codex implementa.</p>\n+  </header>\n+  <main id=\"contenido\">\n+    <section aria-labelledby=\"resumen\">\n+      <h2 id=\"resumen\">Resultado verificado de la misión previa</h2>\n+      <div class=\"metrics\">\n+        <p class=\"metric\"><strong>12/12 pruebas</strong>Resultado verificado informado de la misión previa.</p>\n+        <p class=\"metric\"><strong>Auditoría PASS</strong>Resultado informado de la auditoría de Gravity en la misión previa.</p>\n+      </div>\n+      <p class=\"notice\">Este repositorio base está vacío: los cinco archivos y los resultados descritos son un resumen de la misión previa. No se afirma que esos entregables estén presentes aquí ni que se hayan ejecutado sus pruebas en este repositorio. No se consultó Nager.Date en vivo; esta demostración funciona sin red y usa únicamente los feriados que escribas.</p>\n+      <p>El conteo comienza el día siguiente a la fecha inicial, que no se cuenta. Cada lunes a viernes suma un día hábil salvo que figure en la lista de feriados. Un feriado en fin de semana se registra solo como fin de semana, evitando contar dos veces el mismo día saltado.</p>\n+    </section>\n+    <section aria-labelledby=\"calculadora\">\n+      <h2 id=\"calculadora\">Prueba el cálculo</h2>\n+      <p>Fechas en formato YYYY-MM-DD. Los feriados son editables y no corresponden a un calendario oficial. Se admiten años del 0001 al 9999, siempre que el vencimiento permanezca en ese intervalo.</p>\n+      <div class=\"grid\">\n+        <form id=\"formulario\">\n+          <label for=\"fecha-inicial\">Fecha inicial (YYYY-MM-DD)</label>\n+          <input id=\"fecha-inicial\" type=\"text\" inputmode=\"numeric\" value=\"2026-01-05\" required pattern=\"[0-9]{4}-[0-9]{2}-[0-9]{2}\" aria-describedby=\"fecha-ayuda\">\n+          <small id=\"fecha-ayuda\">Ejemplo: 2026-01-05. La fecha inicial queda excluida.</small>\n+          <label for=\"feriados\">Feriados (opcional)</label>\n+          <textarea id=\"feriados\" aria-describedby=\"feriados-ayuda\">2026-01-12</textarea>\n+          <small id=\"feriados-ayuda\">Una fecha por línea, o separadas por comas. Las fechas repetidas cuentan una sola vez.</small>\n+          <button type=\"submit\">Calcular vencimiento</button>\n+        </form>\n+        <div class=\"result\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\">\n+          <h3>Vencimiento calculado</h3>\n+          <output id=\"vencimiento\" for=\"fecha-inicial feriados\">Pendiente de cálculo</output>\n+          <p id=\"desglose\"></p>\n+          <ul id=\"dias-saltados\" aria-label=\"Detalle de días saltados\"></ul>\n+          <p id=\"error\"></p>\n+        </div>\n+      </div>\n+      <noscript>Activa JavaScript para utilizar la calculadora. Los ejemplos y el resumen se pueden leer sin JavaScript.</noscript>\n+    </section>\n+    <section aria-labelledby=\"ejemplos\">\n+      <h2 id=\"ejemplos\">Ejemplos ficticios</h2>\n+      <ul>\n+        <li><strong>Factura DEMO-001:</strong> inicio 2026-01-05, sin feriados → vencimiento 2026-01-26; se saltan 6 días de fin de semana.</li>\n+        <li><strong>Factura DEMO-002:</strong> inicio 2026-01-05, feriado ficticio 2026-01-12 → vencimiento 2026-01-27; se saltan 6 días de fin de semana y 1 feriado.</li>\n+        <li><strong>Factura DEMO-003:</strong> inicio en sábado 2026-01-10, sin feriados → vencimiento 2026-01-30. El primer día hábil contado es el lunes 2026-01-12.</li>\n+      </ul>\n+    </section>\n+    <section aria-labelledby=\"entregables\">\n+      <h2 id=\"entregables\">Cinco archivos entregados en la misión previa</h2>\n+      <p>Inventario histórico informativo; estas rutas no son enlaces a archivos disponibles en este proyecto base.</p>\n+      <ol>\n+        <li><code>docs/logica-negocio.md</code> — documentación de las reglas de negocio.</li>\n+        <li><code>src/facturas.js</code> — cálculo del vencimiento de facturas.</li>\n+        <li><code>src/main.js</code> — punto de entrada del escenario.</li>\n+        <li><code>tests/facturas.test.js</code> — pruebas de la misión previa.</li>\n+        <li><code>workflows/facturas-dias-habiles.json</code> — flujo del escenario de facturación.</li>\n+      </ol>\n+    </section>\n+  </main>\n+  <footer>Demostración local de ORCHESTOR · Datos ficticios · Sin servicios externos</footer>\n+  <script>\n+    'use strict';\n+    (() => {\n+      function parsearFecha(valor) {\n+        if (typeof valor !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(valor) || valor.slice(0, 4) === '0000') {\n+          throw new Error('Usa fechas válidas en formato YYYY-MM-DD (años 0001 a 9999).');\n+        }\n+        const fecha = new Date(valor + 'T00:00:00.000Z');\n+        if (!Number.isFinite(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor) {\n+          throw new Error('Fecha inexistente: ' + valor + '.');\n+        }\n+        return fecha;\n+      }\n+\n+      function calcularVencimientoDemo(fechaInicial, feriados = []) {\n+        const fecha = parsearFecha(fechaInicial);\n+        const lista = typeof feriados === 'string' ? feriados.split(/[,\\r\\n]+/).map(s => s.trim()).filter(Boolean) : feriados;\n+        if (!Array.isArray(lista)) throw new Error('Los feriados deben ser una lista de fechas.');\n+        const calendario = new Set(lista.map(valor => {\n+          parsearFecha(valor);\n+          return valor;\n+        }));\n+        let diasHabiles = 0;\n+        let finesDeSemana = 0;\n+        let feriadosSaltados = 0;\n+        const diasSaltados = [];\n+        while (diasHabiles < 15) {\n+          fecha.setUTCDate(fecha.getUTCDate() + 1);\n+          if (fecha.getUTCFullYear() > 9999) throw new Error('El vencimiento excede el año 9999.');\n+          const iso = fecha.toISOString().slice(0, 10);\n+          const dia = fecha.getUTCDay();\n+          if (dia === 0 || dia === 6) {\n+            finesDeSemana++;\n+            diasSaltados.push({ fecha: iso, motivo: 'Fin de semana' });\n+          } else if (calendario.has(iso)) {\n+            feriadosSaltados++;\n+            diasSaltados.push({ fecha: iso, motivo: 'Feriado' });\n+          } else {\n+            diasHabiles++;\n+          }\n+        }\n+        return { vencimiento: fecha.toISOString().slice(0, 10), diasHabiles, finesDeSemana, feriadosSaltados, diasSaltados };\n+      }\n+\n+      function actualizarCalculoDemo(evento) {\n+        if (evento) evento.preventDefault();\n+        const salida = document.getElementById('vencimiento');\n+        const desglose = document.getElementById('desglose');\n+        const detalle = document.getElementById('dias-saltados');\n+        const error = document.getElementById('error');\n+        detalle.replaceChildren();\n+        error.textContent = '';\n+        try {\n+          const resultado = calcularVencimientoDemo(document.getElementById('fecha-inicial').value, document.getElementById('feriados').value);\n+          salida.textContent = resultado.vencimiento;\n+          desglose.textContent = '15 días hábiles contados · ' + resultado.finesDeSemana + ' días de fin de semana y ' + resultado.feriadosSaltados + ' feriados saltados.';\n+          for (const dia of resultado.diasSaltados) {\n+            const item = document.createElement('li');\n+            item.textContent = dia.fecha + ' · ' + dia.motivo;\n+            detalle.appendChild(item);\n+          }\n+        } catch (causa) {\n+          salida.textContent = 'Sin resultado';\n+          desglose.textContent = '';\n+          error.textContent = causa.message;\n+        }\n+      }\n+      globalThis.calcularVencimientoDemo = calcularVencimientoDemo;\n+      globalThis.actualizarCalculoDemo = actualizarCalculoDemo;\n+      document.getElementById('formulario').addEventListener('submit', actualizarCalculoDemo);\n+      actualizarCalculoDemo();\n+    })();\n+  </script>\n+</body>\n+</html>\ndiff --git a/tests/facturas-demo.test.js b/tests/facturas-demo.test.js\nnew file mode 100644\nindex 0000000..720d04a\n--- /dev/null\n+++ b/tests/facturas-demo.test.js\n@@ -0,0 +1,119 @@\n+'use strict';\n+const test = require('node:test');\n+const assert = require('node:assert/strict');\n+const fs = require('node:fs');\n+const path = require('node:path');\n+const vm = require('node:vm');\n+\n+const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'facturas-demo.html'), 'utf8');\n+\n+function cargarDemo() {\n+  const elementos = new Map();\n+  for (const id of ['formulario', 'fecha-inicial', 'feriados', 'vencimiento', 'desglose', 'dias-saltados', 'error']) {\n+    assert.ok(html.includes('id=\"' + id + '\"'), 'Existe el control ' + id);\n+    elementos.set(id, {\n+      value: '', textContent: '', children: [], listeners: {},\n+      replaceChildren() { this.children = []; },\n+      appendChild(item) { this.children.push(item); },\n+      addEventListener(tipo, listener) { this.listeners[tipo] = listener; }\n+    });\n+  }\n+  elementos.get('fecha-inicial').value = html.match(/id=\"fecha-inicial\"[^>]*value=\"([^\"]+)\"/)[1];\n+  elementos.get('feriados').value = html.match(/<textarea id=\"feriados\"[^>]*>([\\s\\S]*?)<\\/textarea>/)[1];\n+  const contexto = vm.createContext({ document: {\n+    getElementById(id) { assert.ok(elementos.has(id)); return elementos.get(id); },\n+    createElement(tag) { assert.equal(tag, 'li'); return { textContent: '' }; }\n+  } });\n+  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];\n+  assert.equal(scripts.length, 1);\n+  vm.runInContext(scripts[0][1], contexto, { timeout: 1000 });\n+  return { contexto, elementos };\n+}\n+\n+test('presenta el alcance, los resultados históricos y los cinco entregables', () => {\n+  for (const texto of ['lang=\"es\"', 'Escenario 1', 'LABORATORIO 1', '15 días hábiles', 'sábados, domingos y feriados', '12/12 pruebas', 'Auditoría PASS', 'misión previa', 'Este repositorio base está vacío', 'No se consultó Nager.Date en vivo', 'Ejemplos ficticios', 'docs/logica-negocio.md', 'src/facturas.js', 'src/main.js', 'tests/facturas.test.js', 'workflows/facturas-dias-habiles.json']) {\n+    assert.ok(html.includes(texto), texto);\n+  }\n+  assert.doesNotMatch(html, /<script\\b[^>]*\\bsrc\\s*=|<link\\b[^>]*\\bhref\\s*=|\\bfetch\\s*\\(|XMLHttpRequest/i);\n+});\n+\n+test('incluye controles etiquetados, salida accesible y diseño adaptable', () => {\n+  for (const texto of ['name=\"viewport\"', '<main', '<form', 'for=\"fecha-inicial\"', 'for=\"feriados\"', 'aria-live=\"polite\"', 'aria-describedby=\"fecha-ayuda\"', 'aria-describedby=\"feriados-ayuda\"', ':focus-visible', 'auto-fit', '<noscript>']) {\n+    assert.ok(html.includes(texto), texto);\n+  }\n+});\n+\n+test('cuenta desde el día siguiente y excluye fines de semana', () => {\n+  const { contexto } = cargarDemo();\n+  const resultado = contexto.calcularVencimientoDemo('2026-01-05');\n+  assert.equal(resultado.vencimiento, '2026-01-26');\n+  assert.equal(resultado.diasHabiles, 15);\n+  assert.equal(resultado.finesDeSemana, 6);\n+  assert.equal(resultado.feriadosSaltados, 0);\n+  assert.equal(resultado.diasSaltados.length, 6);\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-10').vencimiento, '2026-01-30');\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-11').vencimiento, '2026-01-30');\n+});\n+\n+test('feriados editables, duplicados y fines de semana no se cuentan dos veces', () => {\n+  const { contexto } = cargarDemo();\n+  const feriados = ['2026-01-12', '2026-01-12', '2026-01-10', '2026-01-05'];\n+  const copia = feriados.slice();\n+  const resultado = contexto.calcularVencimientoDemo('2026-01-05', feriados);\n+  assert.equal(resultado.vencimiento, '2026-01-27');\n+  assert.equal(resultado.feriadosSaltados, 1);\n+  assert.equal(resultado.finesDeSemana, 6);\n+  assert.deepEqual(feriados, copia);\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-05', '2026-01-12,\\n2026-01-13\\n').vencimiento, '2026-01-28');\n+});\n+\n+test('resuelve cambios de año y año bisiesto usando fechas UTC', () => {\n+  const { contexto } = cargarDemo();\n+  assert.equal(contexto.calcularVencimientoDemo('2026-12-18', ['2026-12-25', '2027-01-01']).vencimiento, '2027-01-12');\n+  assert.equal(contexto.calcularVencimientoDemo('2024-02-09').vencimiento, '2024-03-01');\n+  assert.equal(contexto.calcularVencimientoDemo('2024-02-09', ['2024-02-29']).vencimiento, '2024-03-04');\n+});\n+\n+test('rechaza fechas inexistentes, formatos inválidos y desbordamiento', () => {\n+  const { contexto } = cargarDemo();\n+  for (const fecha of ['', '2026-02-29', '2026-04-31', '2026-1-05', '0000-01-01', '9999-12-31']) {\n+    assert.throws(() => contexto.calcularVencimientoDemo(fecha));\n+  }\n+  assert.throws(() => contexto.calcularVencimientoDemo('2026-01-05', ['2026-13-01']));\n+  assert.throws(() => contexto.calcularVencimientoDemo('2026-01-05', null));\n+});\n+\n+test('inicializa el DOM y el envío recalcula con cambios en ambos controles', () => {\n+  const { contexto, elementos } = cargarDemo();\n+  const obtener = id => elementos.get(id);\n+  assert.equal(typeof contexto.actualizarCalculoDemo, 'function');\n+  assert.equal(obtener('vencimiento').textContent, '2026-01-27');\n+  assert.equal(obtener('dias-saltados').children.length, 7);\n+  assert.ok(obtener('dias-saltados').children.some(item => item.textContent === '2026-01-12 · Feriado'));\n+  let prevenido = false;\n+  obtener('feriados').value = '';\n+  obtener('formulario').listeners.submit({ preventDefault() { prevenido = true; } });\n+  assert.equal(prevenido, true);\n+  assert.equal(obtener('vencimiento').textContent, '2026-01-26');\n+  assert.equal(obtener('dias-saltados').children.length, 6);\n+  obtener('fecha-inicial').value = '2026-01-10';\n+  obtener('feriados').value = '2026-01-12\\n2026-01-13';\n+  obtener('formulario').listeners.submit({ preventDefault() {} });\n+  assert.equal(obtener('vencimiento').textContent, '2026-02-03');\n+  assert.match(obtener('desglose').textContent, /15 días hábiles contados · 7 días de fin de semana y 2 feriados/);\n+  assert.equal(obtener('dias-saltados').children.length, 9);\n+});\n+\n+test('un error borra el resultado anterior y una corrección restaura la salida', () => {\n+  const { contexto, elementos } = cargarDemo();\n+  elementos.get('feriados').value = '<img src=x>';\n+  contexto.actualizarCalculoDemo();\n+  assert.equal(elementos.get('vencimiento').textContent, 'Sin resultado');\n+  assert.equal(elementos.get('desglose').textContent, '');\n+  assert.equal(elementos.get('dias-saltados').children.length, 0);\n+  assert.match(elementos.get('error').textContent, /YYYY-MM-DD/);\n+  elementos.get('feriados').value = '';\n+  contexto.actualizarCalculoDemo();\n+  assert.equal(elementos.get('error').textContent, '');\n+  assert.equal(elementos.get('vencimiento').textContent, '2026-01-26');\n+});\n"
+    },
+    "audit": {
+      "verdict": "BLOCK",
+      "findings": [],
+      "engine_reason": "MISSION_JSON_INVALID:EMPTY"
+    },
+    "tests": {
+      "final": {
+        "phase": "candidate-0",
+        "command": "/usr/local/bin/node --test",
+        "contract": "npm test (node --test)",
+        "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+        "sandbox": {
+          "kind": "deny-default",
+          "profile_sha256": "ae629e93709e167b136a0c8773addefdf2d9eb4122ce2f7a95a95369c787f69c",
+          "canary": {
+            "read_worktree": "ALLOWED",
+            "write_tmp": "ALLOWED",
+            "read_outside": "EPERM",
+            "credential": "EPERM",
+            "write_outside": "EPERM",
+            "write_worktree": "EPERM",
+            "child": "EPERM",
+            "child_shell": "EPERM",
+            "child_node": "STARTED",
+            "child_node_probes": {
+              "read_worktree": "ALLOWED",
+              "write_tmp": "ALLOWED",
+              "read_outside": "EPERM",
+              "credential": "EPERM",
+              "write_outside": "EPERM",
+              "write_worktree": "EPERM",
+              "child": "EPERM",
+              "child_shell": "EPERM",
+              "network": "EPERM",
+              "network_loopback": "EPERM"
+            },
+            "network": "EPERM",
+            "network_loopback": "EPERM"
+          },
+          "env": [
+            "HOME",
+            "TMPDIR",
+            "LANG"
+          ]
+        },
+        "runtime": {
+          "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+          "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+          "dirty": true
+        },
+        "exit_code": 1,
+        "termination": "CONFIRMED",
+        "leaked_descendants": false,
+        "total": 1,
+        "passed": 0,
+        "failed": 1,
+        "output": "TAP version 13\n# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2\n# const test = require('node:test');\n#              ^\n# ReferenceError: require is not defined in ES module scope, you can use import instead\n# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2:14\n#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n# Node.js v22.23.2\n# Subtest: tests/facturas-demo.test.js\nnot ok 1 - tests/facturas-demo.test.js\n  ---\n  duration_ms: 90.809056\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 114.888743\n"
+      }
+    },
+    "cycles": [
+      {
+        "cycle": 0,
+        "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+        "manifest_sha256": "d44d5208239fb06550cd35b479db8525d52e0ab8ade26036fd6b37c7eb00e27a",
+        "diff_sha256": "766f070c59274c8afb93947ac6e2190776918add5d81e8effdec015f795b3e4f",
+        "tests": {
+          "exit_code": 1,
+          "total": 1,
+          "passed": 0,
+          "failed": 1
+        },
+        "audit": {
+          "verdict": "BLOCK",
+          "findings": [],
+          "engine_reason": "MISSION_JSON_INVALID:EMPTY"
+        },
+        "immutable": true
+      }
+    ],
+    "changed_files": [
+      "docs/facturas-demo.html",
+      "tests/facturas-demo.test.js"
+    ],
+    "scope_violations": [],
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+    "worktrees": {
+      "codex": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex"
+    },
+    "provider_invocations": 3,
+    "invocation_budget": 7,
+    "scheduler_status": "BLOCKED"
+  },
+  "started_at": "2026-10-19T17:43:24.714Z",
+  "finished_at": "2026-10-19T17:46:09.495Z",
+  "chat_message_persisted": true,
+  "events": [
+    {
+      "id": 1,
+      "type": "run_started",
+      "at": "2026-10-19T17:43:24.714Z",
+      "run_id": "44686513-52e2-4e6e-be88-b076661dba3f",
+      "project_id": "project-682ada8d-e266-44e2-b57b-6c11fbe22e86",
+      "provider": "gravity-codex",
+      "mode": "gravity-codex",
+      "provenance": "RUNTIME",
+      "invocation_budget": 7
+    },
+    {
+      "id": 2,
+      "type": "plan_created",
+      "at": "2026-10-19T17:43:24.714Z",
+      "schema": "orchestor.plan/v2",
+      "mode": "gravity-codex",
+      "objective": "Crea con ORCHESTOR una página demostrativa en español en docs/facturas-demo.html para visualizar el resultado verificado del escenario 1 del Laboratorio 1 de facturación. Muestra el vencimiento a 15 días hábiles, exclusión de fines de semana y feriados, ejemplos ficticios, los cinco archivos entregados (docs/logica-negocio.md, src/facturas.js, src/main.js, tests/facturas.test.js y workflows/facturas-dias-habiles.json), y el resultado verificado de 12/12 pruebas y auditoría PASS. El proyecto base de esta misión está vacío: presenta los archivos y resultados como resumen de la misión previa, no finjas que están presentes aquí ni que se consultó Nager.Date en vivo. Incluye un cálculo interactivo con fecha inicial y feriados editables, diseño accesible y adaptable. Añade tests/facturas-demo.test.js con pruebas node:test reales que comprueben el contenido principal y la interacción del cálculo sin red ni dependencias externas. Usa solo HTML, CSS, JavaScript y módulos integrados de Node. No cambies lógica de negocio, package.json ni otros archivos. Gravity planifica y audita; Codex implementa. No uses Claude, no hagas commit ni push.",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+      "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8",
+      "allowed_paths": [
+        "docs/facturas-demo.html",
+        "tests/facturas-demo.test.js"
+      ],
+      "s0": {
+        "assignments": [
+          {
+            "id": "codex-page",
+            "agent": "codex",
+            "write_scope": [
+              "docs/facturas-demo.html",
+              "tests/facturas-demo.test.js"
+            ]
+          }
+        ],
+        "manifest_sha256": "fe69fea9216516582223d8caf6f7dd5f98b5603242a7fe4f8bec9bc04d8379c9",
+        "objective_sha256": "bb95a0f2b0a337f005bb8b775cc89ce36217f6d1bd05d0d89d130ad9b33d201c",
+        "limits": {
+          "max_provider_invocations": 7,
+          "max_repairs": 2,
+          "timeout_per_invocation_ms": 900000
+        },
+        "test_command": "npm test (node --test)",
+        "test_script": "node --test"
+      },
+      "test_command": "npm test (node --test)",
+      "supervisor": "antigravity",
+      "implementers": [
+        "codex"
+      ],
+      "auditor": "antigravity",
+      "invocation_budget": 7,
+      "executables": {
+        "codex": {
+          "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+          "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+        },
+        "antigravity": {
+          "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+          "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "worktree_created",
+      "at": "2026-10-19T17:43:24.714Z",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8",
+      "base_sha": "e1ebb1d8897eff49ae78eca20ec26dfc85037001",
+      "branch": "task/task-27714c1a00ae451eaea7edac49cbacd8"
+    },
+    {
+      "id": 4,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.715Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "PENDING"
+      }
+    },
+    {
+      "id": 5,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.715Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "PENDING"
+      }
+    },
+    {
+      "id": 6,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 7,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 8,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "PENDING"
+      }
+    },
+    {
+      "id": 9,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "PENDING"
+      }
+    },
+    {
+      "id": 10,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "READY"
+      }
+    },
+    {
+      "id": 11,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "DISPATCHED"
+      }
+    },
+    {
+      "id": 12,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:43:24.716Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "RUNNING"
+      }
+    },
+    {
+      "id": 13,
+      "type": "sandbox_applied",
+      "at": "2026-10-19T17:43:25.412Z",
+      "agent": "antigravity",
+      "role": "supervisor",
+      "phase": "planning",
+      "profile_sha256": "ccceeda556dcfcbe853a964aa16994781ca66bc47de06e2c1e3b4683088d2bf4",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8"
+    },
+    {
+      "id": 14,
+      "type": "provider_started",
+      "at": "2026-10-19T17:43:25.412Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "command": "antigravity",
+      "provider_invocations": 10,
+      "invocation": 1,
+      "invocation_budget": 7
+    },
+    {
+      "id": 15,
+      "type": "provider_output",
+      "at": "2026-10-19T17:43:35.339Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "stream": "stderr",
+      "bytes": 77
+    },
+    {
+      "id": 16,
+      "type": "provider_state",
+      "at": "2026-10-19T17:43:35.339Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "state": "RUNNING",
+      "step_type": "init",
+      "tools": 60,
+      "permission_mode": "request-review"
+    },
+    {
+      "id": 17,
+      "type": "provider_state",
+      "at": "2026-10-19T17:43:36.628Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "state": "RUNNING",
+      "step_type": "user_input",
+      "step_state": "DONE",
+      "step_index": 0
+    },
+    {
+      "id": 18,
+      "type": "provider_state",
+      "at": "2026-10-19T17:43:53.950Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 1
+    },
+    {
+      "id": 19,
+      "type": "provider_state",
+      "at": "2026-10-19T17:43:53.950Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "state": "COMPLETED",
+      "step_type": "result",
+      "status": "SUCCESS",
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 23195,
+        "output_tokens": 965,
+        "thinking_tokens": 577,
+        "cache_read_tokens": 0,
+        "total_tokens": 24160
+      }
+    },
+    {
+      "id": 20,
+      "type": "provider_state",
+      "at": "2026-10-19T17:43:58.983Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "state": "COMPLETED",
+      "final": true,
+      "conversation_id": "068d3535-9982-4660-acd1-535ae96923dc",
+      "usage": {
+        "input_tokens": 23195,
+        "output_tokens": 965,
+        "thinking_tokens": 577,
+        "cache_read_tokens": 0,
+        "total_tokens": 24160
+      },
+      "exit_code": 0
+    },
+    {
+      "id": 21,
+      "type": "provider_completed",
+      "at": "2026-10-19T17:43:58.983Z",
+      "provider": "antigravity",
+      "role": "supervisor",
+      "agent": "antigravity",
+      "phase": "planning",
+      "exit_code": 0
+    },
+    {
+      "id": 22,
+      "type": "mission_planned",
+      "at": "2026-10-19T17:43:58.984Z",
+      "role": "supervisor",
+      "provider": "antigravity",
+      "plan_sha256": "838b9b8a03aa31c9f1b25307ed60b1e04401ec4c2512d0eeb97c0a2368fedef5",
+      "assignments": [
+        {
+          "id": "codex-page",
+          "agent": "codex",
+          "write_scope": [
+            "docs/facturas-demo.html",
+            "tests/facturas-demo.test.js"
+          ]
+        }
+      ],
+      "integration_notes": "",
+      "source": "S0 scopes + Supervisor instructions"
+    },
+    {
+      "id": 23,
+      "type": "worktree_created",
+      "at": "2026-10-19T17:43:59.196Z",
+      "agent": "codex",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex",
+      "base_sha": "e1ebb1d8897eff49ae78eca20ec26dfc85037001",
+      "branch": "task/task-27714c1a00ae451eaea7edac49cbacd8-codex",
+      "write_scope": [
+        "docs/facturas-demo.html",
+        "tests/facturas-demo.test.js"
+      ]
+    },
+    {
+      "id": 24,
+      "type": "provider_started",
+      "at": "2026-10-19T17:43:59.197Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "command": "codex",
+      "provider_invocations": 11,
+      "invocation": 2,
+      "invocation_budget": 7
+    },
+    {
+      "id": 25,
+      "type": "provider_output",
+      "at": "2026-10-19T17:43:59.360Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stderr",
+      "bytes": 38
+    },
+    {
+      "id": 26,
+      "type": "provider_output",
+      "at": "2026-10-19T17:43:59.472Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 76
+    },
+    {
+      "id": 27,
+      "type": "provider_output",
+      "at": "2026-10-19T17:43:59.480Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 23
+    },
+    {
+      "id": 28,
+      "type": "provider_output",
+      "at": "2026-10-19T17:44:04.371Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stderr",
+      "bytes": 118
+    },
+    {
+      "id": 29,
+      "type": "provider_output",
+      "at": "2026-10-19T17:44:05.852Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stderr",
+      "bytes": 208
+    },
+    {
+      "id": 30,
+      "type": "provider_output",
+      "at": "2026-10-19T17:44:13.122Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 287
+    },
+    {
+      "id": 31,
+      "type": "provider_output",
+      "at": "2026-10-19T17:45:31.188Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 556
+    },
+    {
+      "id": 32,
+      "type": "provider_output",
+      "at": "2026-10-19T17:45:31.553Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 556
+    },
+    {
+      "id": 33,
+      "type": "provider_output",
+      "at": "2026-10-19T17:45:35.968Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 458
+    },
+    {
+      "id": 34,
+      "type": "provider_output",
+      "at": "2026-10-19T17:45:35.980Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "stream": "stdout",
+      "bytes": 163
+    },
+    {
+      "id": 35,
+      "type": "provider_completed",
+      "at": "2026-10-19T17:45:39.120Z",
+      "provider": "codex",
+      "role": "implementer",
+      "agent": "codex",
+      "phase": "implementation",
+      "exit_code": 0
+    },
+    {
+      "id": 36,
+      "type": "scope_checked",
+      "at": "2026-10-19T17:45:39.229Z",
+      "agent": "codex",
+      "phase": "implementation",
+      "ok": true,
+      "changed_files": [
+        {
+          "path": "docs/facturas-demo.html",
+          "change": "added",
+          "sha256": "c563b7b6410f4f4bdbdd3d8170efb2ab8660378bfefb0bfcacbe5a1e032a39bb",
+          "in_scope": true
+        },
+        {
+          "path": "tests/facturas-demo.test.js",
+          "change": "added",
+          "sha256": "1bbde5b7d2c71bd8eae0a0a51dc046f74e321fc4640a2dbaf7cd2ed9d3099799",
+          "in_scope": true
+        }
+      ],
+      "violations": []
+    },
+    {
+      "id": 37,
+      "type": "candidate_created",
+      "at": "2026-10-19T17:45:39.632Z",
+      "cycle": 0,
+      "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+      "branch": "task/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "files": [
+        {
+          "path": "docs/facturas-demo.html",
+          "sha256": "c563b7b6410f4f4bdbdd3d8170efb2ab8660378bfefb0bfcacbe5a1e032a39bb",
+          "agent": "codex"
+        },
+        {
+          "path": "tests/facturas-demo.test.js",
+          "sha256": "1bbde5b7d2c71bd8eae0a0a51dc046f74e321fc4640a2dbaf7cd2ed9d3099799",
+          "agent": "codex"
+        }
+      ],
+      "manifest_sha256": "d44d5208239fb06550cd35b479db8525d52e0ab8ade26036fd6b37c7eb00e27a",
+      "diff_sha256": "766f070c59274c8afb93947ac6e2190776918add5d81e8effdec015f795b3e4f",
+      "scope_ok": true,
+      "scope_violations": []
+    },
+    {
+      "id": 38,
+      "type": "tests_started",
+      "at": "2026-10-19T17:45:39.774Z",
+      "phase": "candidate-0",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "sandbox": "deny-default"
+    },
+    {
+      "id": 39,
+      "type": "sandbox_applied",
+      "at": "2026-10-19T17:45:39.947Z",
+      "kind": "test-deny-default",
+      "phase": "candidate-0",
+      "profile_sha256": "ae629e93709e167b136a0c8773addefdf2d9eb4122ce2f7a95a95369c787f69c",
+      "canary": {
+        "read_worktree": "ALLOWED",
+        "write_tmp": "ALLOWED",
+        "read_outside": "EPERM",
+        "credential": "EPERM",
+        "write_outside": "EPERM",
+        "write_worktree": "EPERM",
+        "child": "EPERM",
+        "child_shell": "EPERM",
+        "child_node": "STARTED",
+        "child_node_probes": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "network": "EPERM",
+        "network_loopback": "EPERM"
+      }
+    },
+    {
+      "id": 40,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.066Z",
+      "phase": "candidate-0",
+      "text": "TAP version 13\n"
+    },
+    {
+      "id": 41,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.143Z",
+      "phase": "candidate-0",
+      "text": "# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2\n"
+    },
+    {
+      "id": 42,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.144Z",
+      "phase": "candidate-0",
+      "text": "# const test = require('node:test');\n"
+    },
+    {
+      "id": 43,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.144Z",
+      "phase": "candidate-0",
+      "text": "#              ^\n"
+    },
+    {
+      "id": 44,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.145Z",
+      "phase": "candidate-0",
+      "text": "# ReferenceError: require is not defined in ES module scope, you can use import instead\n"
+    },
+    {
+      "id": 45,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.145Z",
+      "phase": "candidate-0",
+      "text": "# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n"
+    },
+    {
+      "id": 46,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.146Z",
+      "phase": "candidate-0",
+      "text": "#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2:14\n"
+    },
+    {
+      "id": 47,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.147Z",
+      "phase": "candidate-0",
+      "text": "#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n"
+    },
+    {
+      "id": 48,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.147Z",
+      "phase": "candidate-0",
+      "text": "#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n"
+    },
+    {
+      "id": 49,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.147Z",
+      "phase": "candidate-0",
+      "text": "# Node.js v22.23.2\n"
+    },
+    {
+      "id": 50,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.154Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: tests/facturas-demo.test.js\n"
+    },
+    {
+      "id": 51,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.154Z",
+      "phase": "candidate-0",
+      "text": "not ok 1 - tests/facturas-demo.test.js\n"
+    },
+    {
+      "id": 52,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 90.809056\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n1..1\n"
+    },
+    {
+      "id": 53,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# tests 1\n# suites 0\n"
+    },
+    {
+      "id": 54,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# pass 0\n"
+    },
+    {
+      "id": 55,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# fail 1\n"
+    },
+    {
+      "id": 56,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# cancelled 0\n"
+    },
+    {
+      "id": 57,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# skipped 0\n"
+    },
+    {
+      "id": 58,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# todo 0\n"
+    },
+    {
+      "id": 59,
+      "type": "test_output",
+      "at": "2026-10-19T17:45:40.155Z",
+      "phase": "candidate-0",
+      "text": "# duration_ms 114.888743\n"
+    },
+    {
+      "id": 60,
+      "type": "tests_completed",
+      "at": "2026-10-19T17:45:40.164Z",
+      "phase": "candidate-0",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+      "sandbox": {
+        "kind": "deny-default",
+        "profile_sha256": "ae629e93709e167b136a0c8773addefdf2d9eb4122ce2f7a95a95369c787f69c",
+        "canary": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "child_node": "STARTED",
+          "child_node_probes": {
+            "read_worktree": "ALLOWED",
+            "write_tmp": "ALLOWED",
+            "read_outside": "EPERM",
+            "credential": "EPERM",
+            "write_outside": "EPERM",
+            "write_worktree": "EPERM",
+            "child": "EPERM",
+            "child_shell": "EPERM",
+            "network": "EPERM",
+            "network_loopback": "EPERM"
+          },
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "env": [
+          "HOME",
+          "TMPDIR",
+          "LANG"
+        ]
+      },
+      "runtime": {
+        "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+        "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+        "dirty": true
+      },
+      "exit_code": 1,
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "total": 1,
+      "passed": 0,
+      "failed": 1,
+      "output": "TAP version 13\n# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2\n# const test = require('node:test');\n#              ^\n# ReferenceError: require is not defined in ES module scope, you can use import instead\n# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2:14\n#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n# Node.js v22.23.2\n# Subtest: tests/facturas-demo.test.js\nnot ok 1 - tests/facturas-demo.test.js\n  ---\n  duration_ms: 90.809056\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 114.888743\n"
+    },
+    {
+      "id": 61,
+      "type": "sandbox_applied",
+      "at": "2026-10-19T17:45:41.075Z",
+      "agent": "antigravity",
+      "role": "auditor",
+      "phase": "audit-0",
+      "profile_sha256": "1e15f88e6069091ef2b31cf1cf245dbb1cdadc0e6f2c5f108503b281a93e44e6",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0"
+    },
+    {
+      "id": 62,
+      "type": "provider_started",
+      "at": "2026-10-19T17:45:41.079Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "command": "antigravity",
+      "provider_invocations": 12,
+      "invocation": 3,
+      "invocation_budget": 7
+    },
+    {
+      "id": 63,
+      "type": "provider_output",
+      "at": "2026-10-19T17:45:46.658Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "stream": "stderr",
+      "bytes": 77
+    },
+    {
+      "id": 64,
+      "type": "provider_state",
+      "at": "2026-10-19T17:45:46.659Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "RUNNING",
+      "step_type": "init",
+      "tools": 60,
+      "permission_mode": "request-review"
+    },
+    {
+      "id": 65,
+      "type": "provider_state",
+      "at": "2026-10-19T17:45:48.027Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "RUNNING",
+      "step_type": "user_input",
+      "step_state": "DONE",
+      "step_index": 0
+    },
+    {
+      "id": 66,
+      "type": "provider_state",
+      "at": "2026-10-19T17:46:02.907Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 1
+    },
+    {
+      "id": 67,
+      "type": "provider_state",
+      "at": "2026-10-19T17:46:04.288Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "ERROR",
+      "step_type": "tool",
+      "step_state": "ERROR",
+      "step_index": 2
+    },
+    {
+      "id": 68,
+      "type": "provider_state",
+      "at": "2026-10-19T17:46:04.288Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "COMPLETED",
+      "step_type": "result",
+      "status": "SUCCESS",
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 29259,
+        "output_tokens": 282,
+        "thinking_tokens": 112,
+        "cache_read_tokens": 0,
+        "total_tokens": 29541
+      }
+    },
+    {
+      "id": 69,
+      "type": "provider_output",
+      "at": "2026-10-19T17:46:04.288Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "stream": "stderr",
+      "bytes": 302
+    },
+    {
+      "id": 70,
+      "type": "provider_state",
+      "at": "2026-10-19T17:46:09.324Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "state": "COMPLETED",
+      "final": true,
+      "conversation_id": "572e00e0-08a4-40b8-a44b-35917eeda9c0",
+      "usage": {
+        "input_tokens": 29259,
+        "output_tokens": 282,
+        "thinking_tokens": 112,
+        "cache_read_tokens": 0,
+        "total_tokens": 29541
+      },
+      "exit_code": 0
+    },
+    {
+      "id": 71,
+      "type": "provider_completed",
+      "at": "2026-10-19T17:46:09.324Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "agent": "antigravity",
+      "phase": "audit-0",
+      "exit_code": 0
+    },
+    {
+      "id": 72,
+      "type": "audit_reply_rejected",
+      "at": "2026-10-19T17:46:09.324Z",
+      "error": "MISSION_JSON_INVALID",
+      "reason": "EMPTY",
+      "detail": {
+        "reason": "EMPTY"
+      },
+      "cycle": 0,
+      "provider": "antigravity",
+      "reply": {
+        "response_type": "agy_stream_result",
+        "extracted_from": "result.response",
+        "length": 0,
+        "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "head": "",
+        "tail": ""
+      }
+    },
+    {
+      "id": 73,
+      "type": "audit_completed",
+      "at": "2026-10-19T17:46:09.495Z",
+      "provider": "antigravity",
+      "role": "auditor",
+      "cycle": 0,
+      "verdict": "BLOCK",
+      "findings": [],
+      "engine_reason": "MISSION_JSON_INVALID:EMPTY",
+      "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+      "immutable": true,
+      "scope_violations": []
+    },
+    {
+      "id": 74,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:46:09.495Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "VERIFYING"
+      }
+    },
+    {
+      "id": 75,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:46:09.495Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "BLOCKED"
+      }
+    },
+    {
+      "id": 76,
+      "type": "scheduler_state",
+      "at": "2026-10-19T17:46:09.495Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-27714c1a00ae451eaea7edac49cbacd8": "BLOCKED"
+      }
+    },
+    {
+      "id": 77,
+      "type": "run_finished",
+      "at": "2026-10-19T17:46:09.495Z",
+      "status": "BLOCKED",
+      "result": {
+        "verified": false,
+        "mission_status": "BLOCKED",
+        "mission_reason": "AUDIT_BLOCK",
+        "mode": "gravity-codex",
+        "supervisor": "antigravity",
+        "implementers": [
+          "codex"
+        ],
+        "auditor": "antigravity",
+        "plan": {
+          "plan_sha256": "838b9b8a03aa31c9f1b25307ed60b1e04401ec4c2512d0eeb97c0a2368fedef5",
+          "assignments": [
+            {
+              "id": "codex-page",
+              "agent": "codex",
+              "write_scope": [
+                "docs/facturas-demo.html",
+                "tests/facturas-demo.test.js"
+              ]
+            }
+          ],
+          "integration_notes": "",
+          "source": "S0 scopes + Supervisor instructions"
+        },
+        "candidate": {
+          "cycle": 0,
+          "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+          "branch": "task/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+          "base_sha": "e1ebb1d8897eff49ae78eca20ec26dfc85037001",
+          "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+          "files": [
+            {
+              "path": "docs/facturas-demo.html",
+              "sha256": "c563b7b6410f4f4bdbdd3d8170efb2ab8660378bfefb0bfcacbe5a1e032a39bb",
+              "agent": "codex"
+            },
+            {
+              "path": "tests/facturas-demo.test.js",
+              "sha256": "1bbde5b7d2c71bd8eae0a0a51dc046f74e321fc4640a2dbaf7cd2ed9d3099799",
+              "agent": "codex"
+            }
+          ],
+          "manifest_sha256": "d44d5208239fb06550cd35b479db8525d52e0ab8ade26036fd6b37c7eb00e27a",
+          "diff_sha256": "766f070c59274c8afb93947ac6e2190776918add5d81e8effdec015f795b3e4f",
+          "scope_ok": true,
+          "scope_violations": [],
+          "diff_excerpt": "diff --git a/docs/facturas-demo.html b/docs/facturas-demo.html\nnew file mode 100644\nindex 0000000..0e01b54\n--- /dev/null\n+++ b/docs/facturas-demo.html\n@@ -0,0 +1,175 @@\n+<!doctype html>\n+<html lang=\"es\">\n+<head>\n+  <meta charset=\"utf-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n+  <title>ORCHESTOR · Laboratorio 1 de facturación</title>\n+  <style>\n+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172b39; background: #f2f5f8; }\n+    * { box-sizing: border-box; }\n+    body { margin: 0; line-height: 1.6; }\n+    a { color: #075a86; }\n+    a:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #9c4300; outline-offset: 4px; }\n+    .skip { position: absolute; left: 1rem; top: -5rem; background: white; padding: .7rem; }\n+    .skip:focus { top: 1rem; }\n+    header { background: #132f43; color: white; padding: 3rem max(1rem, calc((100% - 1040px) / 2)); }\n+    header p { max-width: 65ch; }\n+    h1 { font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.15; }\n+    h2 { line-height: 1.3; }\n+    main { max-width: 1080px; margin: auto; padding: 1.5rem 1rem; }\n+    section { background: white; border: 1px solid #ced9e1; border-radius: 12px; padding: clamp(1rem, 3vw, 2rem); margin-bottom: 1.5rem; }\n+    .eyebrow { letter-spacing: .12em; font-weight: 700; }\n+    .metrics, .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; }\n+    .metric { background: #e7f5ed; border-left: 4px solid #236542; padding: 1rem; }\n+    .metric strong { display: block; font-size: 1.5rem; }\n+    .notice { border-left: 4px solid #9c6200; background: #fff7e7; padding: 1rem; }\n+    label { display: block; font-weight: 700; margin-top: 1rem; }\n+    input, textarea, button { font: inherit; }\n+    input, textarea { width: 100%; border: 1px solid #617888; border-radius: 5px; padding: .7rem; background: white; color: #172b39; }\n+    textarea { min-height: 9rem; }\n+    button { margin-top: 1rem; background: #075a86; color: white; border: 0; border-radius: 5px; padding: .8rem 1.4rem; cursor: pointer; }\n+    .result { background: #eef5fa; padding: 1rem; border-radius: 8px; overflow-wrap: anywhere; }\n+    #vencimiento { display: block; font-size: 1.6rem; font-weight: 700; }\n+    #error { color: #9b2020; font-weight: 700; }\n+    code { overflow-wrap: anywhere; }\n+    li { margin-bottom: .5rem; }\n+    footer { max-width: 1080px; margin: auto; padding: 0 1rem 2rem; }\n+  </style>\n+</head>\n+<body>\n+  <a class=\"skip\" href=\"#contenido\">Saltar al contenido</a>\n+  <header>\n+    <p class=\"eyebrow\">ORCHESTOR / LABORATORIO 1</p>\n+    <h1>Facturación con días hábiles</h1>\n+    <p>Escenario 1: vencimiento a 15 días hábiles, excluyendo sábados, domingos y feriados.</p>\n+    <p>Gravity planifica y audita; Codex implementa.</p>\n+  </header>\n+  <main id=\"contenido\">\n+    <section aria-labelledby=\"resumen\">\n+      <h2 id=\"resumen\">Resultado verificado de la misión previa</h2>\n+      <div class=\"metrics\">\n+        <p class=\"metric\"><strong>12/12 pruebas</strong>Resultado verificado informado de la misión previa.</p>\n+        <p class=\"metric\"><strong>Auditoría PASS</strong>Resultado informado de la auditoría de Gravity en la misión previa.</p>\n+      </div>\n+      <p class=\"notice\">Este repositorio base está vacío: los cinco archivos y los resultados descritos son un resumen de la misión previa. No se afirma que esos entregables estén presentes aquí ni que se hayan ejecutado sus pruebas en este repositorio. No se consultó Nager.Date en vivo; esta demostración funciona sin red y usa únicamente los feriados que escribas.</p>\n+      <p>El conteo comienza el día siguiente a la fecha inicial, que no se cuenta. Cada lunes a viernes suma un día hábil salvo que figure en la lista de feriados. Un feriado en fin de semana se registra solo como fin de semana, evitando contar dos veces el mismo día saltado.</p>\n+    </section>\n+    <section aria-labelledby=\"calculadora\">\n+      <h2 id=\"calculadora\">Prueba el cálculo</h2>\n+      <p>Fechas en formato YYYY-MM-DD. Los feriados son editables y no corresponden a un calendario oficial. Se admiten años del 0001 al 9999, siempre que el vencimiento permanezca en ese intervalo.</p>\n+      <div class=\"grid\">\n+        <form id=\"formulario\">\n+          <label for=\"fecha-inicial\">Fecha inicial (YYYY-MM-DD)</label>\n+          <input id=\"fecha-inicial\" type=\"text\" inputmode=\"numeric\" value=\"2026-01-05\" required pattern=\"[0-9]{4}-[0-9]{2}-[0-9]{2}\" aria-describedby=\"fecha-ayuda\">\n+          <small id=\"fecha-ayuda\">Ejemplo: 2026-01-05. La fecha inicial queda excluida.</small>\n+          <label for=\"feriados\">Feriados (opcional)</label>\n+          <textarea id=\"feriados\" aria-describedby=\"feriados-ayuda\">2026-01-12</textarea>\n+          <small id=\"feriados-ayuda\">Una fecha por línea, o separadas por comas. Las fechas repetidas cuentan una sola vez.</small>\n+          <button type=\"submit\">Calcular vencimiento</button>\n+        </form>\n+        <div class=\"result\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\">\n+          <h3>Vencimiento calculado</h3>\n+          <output id=\"vencimiento\" for=\"fecha-inicial feriados\">Pendiente de cálculo</output>\n+          <p id=\"desglose\"></p>\n+          <ul id=\"dias-saltados\" aria-label=\"Detalle de días saltados\"></ul>\n+          <p id=\"error\"></p>\n+        </div>\n+      </div>\n+      <noscript>Activa JavaScript para utilizar la calculadora. Los ejemplos y el resumen se pueden leer sin JavaScript.</noscript>\n+    </section>\n+    <section aria-labelledby=\"ejemplos\">\n+      <h2 id=\"ejemplos\">Ejemplos ficticios</h2>\n+      <ul>\n+        <li><strong>Factura DEMO-001:</strong> inicio 2026-01-05, sin feriados → vencimiento 2026-01-26; se saltan 6 días de fin de semana.</li>\n+        <li><strong>Factura DEMO-002:</strong> inicio 2026-01-05, feriado ficticio 2026-01-12 → vencimiento 2026-01-27; se saltan 6 días de fin de semana y 1 feriado.</li>\n+        <li><strong>Factura DEMO-003:</strong> inicio en sábado 2026-01-10, sin feriados → vencimiento 2026-01-30. El primer día hábil contado es el lunes 2026-01-12.</li>\n+      </ul>\n+    </section>\n+    <section aria-labelledby=\"entregables\">\n+      <h2 id=\"entregables\">Cinco archivos entregados en la misión previa</h2>\n+      <p>Inventario histórico informativo; estas rutas no son enlaces a archivos disponibles en este proyecto base.</p>\n+      <ol>\n+        <li><code>docs/logica-negocio.md</code> — documentación de las reglas de negocio.</li>\n+        <li><code>src/facturas.js</code> — cálculo del vencimiento de facturas.</li>\n+        <li><code>src/main.js</code> — punto de entrada del escenario.</li>\n+        <li><code>tests/facturas.test.js</code> — pruebas de la misión previa.</li>\n+        <li><code>workflows/facturas-dias-habiles.json</code> — flujo del escenario de facturación.</li>\n+      </ol>\n+    </section>\n+  </main>\n+  <footer>Demostración local de ORCHESTOR · Datos ficticios · Sin servicios externos</footer>\n+  <script>\n+    'use strict';\n+    (() => {\n+      function parsearFecha(valor) {\n+        if (typeof valor !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(valor) || valor.slice(0, 4) === '0000') {\n+          throw new Error('Usa fechas válidas en formato YYYY-MM-DD (años 0001 a 9999).');\n+        }\n+        const fecha = new Date(valor + 'T00:00:00.000Z');\n+        if (!Number.isFinite(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== valor) {\n+          throw new Error('Fecha inexistente: ' + valor + '.');\n+        }\n+        return fecha;\n+      }\n+\n+      function calcularVencimientoDemo(fechaInicial, feriados = []) {\n+        const fecha = parsearFecha(fechaInicial);\n+        const lista = typeof feriados === 'string' ? feriados.split(/[,\\r\\n]+/).map(s => s.trim()).filter(Boolean) : feriados;\n+        if (!Array.isArray(lista)) throw new Error('Los feriados deben ser una lista de fechas.');\n+        const calendario = new Set(lista.map(valor => {\n+          parsearFecha(valor);\n+          return valor;\n+        }));\n+        let diasHabiles = 0;\n+        let finesDeSemana = 0;\n+        let feriadosSaltados = 0;\n+        const diasSaltados = [];\n+        while (diasHabiles < 15) {\n+          fecha.setUTCDate(fecha.getUTCDate() + 1);\n+          if (fecha.getUTCFullYear() > 9999) throw new Error('El vencimiento excede el año 9999.');\n+          const iso = fecha.toISOString().slice(0, 10);\n+          const dia = fecha.getUTCDay();\n+          if (dia === 0 || dia === 6) {\n+            finesDeSemana++;\n+            diasSaltados.push({ fecha: iso, motivo: 'Fin de semana' });\n+          } else if (calendario.has(iso)) {\n+            feriadosSaltados++;\n+            diasSaltados.push({ fecha: iso, motivo: 'Feriado' });\n+          } else {\n+            diasHabiles++;\n+          }\n+        }\n+        return { vencimiento: fecha.toISOString().slice(0, 10), diasHabiles, finesDeSemana, feriadosSaltados, diasSaltados };\n+      }\n+\n+      function actualizarCalculoDemo(evento) {\n+        if (evento) evento.preventDefault();\n+        const salida = document.getElementById('vencimiento');\n+        const desglose = document.getElementById('desglose');\n+        const detalle = document.getElementById('dias-saltados');\n+        const error = document.getElementById('error');\n+        detalle.replaceChildren();\n+        error.textContent = '';\n+        try {\n+          const resultado = calcularVencimientoDemo(document.getElementById('fecha-inicial').value, document.getElementById('feriados').value);\n+          salida.textContent = resultado.vencimiento;\n+          desglose.textContent = '15 días hábiles contados · ' + resultado.finesDeSemana + ' días de fin de semana y ' + resultado.feriadosSaltados + ' feriados saltados.';\n+          for (const dia of resultado.diasSaltados) {\n+            const item = document.createElement('li');\n+            item.textContent = dia.fecha + ' · ' + dia.motivo;\n+            detalle.appendChild(item);\n+          }\n+        } catch (causa) {\n+          salida.textContent = 'Sin resultado';\n+          desglose.textContent = '';\n+          error.textContent = causa.message;\n+        }\n+      }\n+      globalThis.calcularVencimientoDemo = calcularVencimientoDemo;\n+      globalThis.actualizarCalculoDemo = actualizarCalculoDemo;\n+      document.getElementById('formulario').addEventListener('submit', actualizarCalculoDemo);\n+      actualizarCalculoDemo();\n+    })();\n+  </script>\n+</body>\n+</html>\ndiff --git a/tests/facturas-demo.test.js b/tests/facturas-demo.test.js\nnew file mode 100644\nindex 0000000..720d04a\n--- /dev/null\n+++ b/tests/facturas-demo.test.js\n@@ -0,0 +1,119 @@\n+'use strict';\n+const test = require('node:test');\n+const assert = require('node:assert/strict');\n+const fs = require('node:fs');\n+const path = require('node:path');\n+const vm = require('node:vm');\n+\n+const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'facturas-demo.html'), 'utf8');\n+\n+function cargarDemo() {\n+  const elementos = new Map();\n+  for (const id of ['formulario', 'fecha-inicial', 'feriados', 'vencimiento', 'desglose', 'dias-saltados', 'error']) {\n+    assert.ok(html.includes('id=\"' + id + '\"'), 'Existe el control ' + id);\n+    elementos.set(id, {\n+      value: '', textContent: '', children: [], listeners: {},\n+      replaceChildren() { this.children = []; },\n+      appendChild(item) { this.children.push(item); },\n+      addEventListener(tipo, listener) { this.listeners[tipo] = listener; }\n+    });\n+  }\n+  elementos.get('fecha-inicial').value = html.match(/id=\"fecha-inicial\"[^>]*value=\"([^\"]+)\"/)[1];\n+  elementos.get('feriados').value = html.match(/<textarea id=\"feriados\"[^>]*>([\\s\\S]*?)<\\/textarea>/)[1];\n+  const contexto = vm.createContext({ document: {\n+    getElementById(id) { assert.ok(elementos.has(id)); return elementos.get(id); },\n+    createElement(tag) { assert.equal(tag, 'li'); return { textContent: '' }; }\n+  } });\n+  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];\n+  assert.equal(scripts.length, 1);\n+  vm.runInContext(scripts[0][1], contexto, { timeout: 1000 });\n+  return { contexto, elementos };\n+}\n+\n+test('presenta el alcance, los resultados históricos y los cinco entregables', () => {\n+  for (const texto of ['lang=\"es\"', 'Escenario 1', 'LABORATORIO 1', '15 días hábiles', 'sábados, domingos y feriados', '12/12 pruebas', 'Auditoría PASS', 'misión previa', 'Este repositorio base está vacío', 'No se consultó Nager.Date en vivo', 'Ejemplos ficticios', 'docs/logica-negocio.md', 'src/facturas.js', 'src/main.js', 'tests/facturas.test.js', 'workflows/facturas-dias-habiles.json']) {\n+    assert.ok(html.includes(texto), texto);\n+  }\n+  assert.doesNotMatch(html, /<script\\b[^>]*\\bsrc\\s*=|<link\\b[^>]*\\bhref\\s*=|\\bfetch\\s*\\(|XMLHttpRequest/i);\n+});\n+\n+test('incluye controles etiquetados, salida accesible y diseño adaptable', () => {\n+  for (const texto of ['name=\"viewport\"', '<main', '<form', 'for=\"fecha-inicial\"', 'for=\"feriados\"', 'aria-live=\"polite\"', 'aria-describedby=\"fecha-ayuda\"', 'aria-describedby=\"feriados-ayuda\"', ':focus-visible', 'auto-fit', '<noscript>']) {\n+    assert.ok(html.includes(texto), texto);\n+  }\n+});\n+\n+test('cuenta desde el día siguiente y excluye fines de semana', () => {\n+  const { contexto } = cargarDemo();\n+  const resultado = contexto.calcularVencimientoDemo('2026-01-05');\n+  assert.equal(resultado.vencimiento, '2026-01-26');\n+  assert.equal(resultado.diasHabiles, 15);\n+  assert.equal(resultado.finesDeSemana, 6);\n+  assert.equal(resultado.feriadosSaltados, 0);\n+  assert.equal(resultado.diasSaltados.length, 6);\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-10').vencimiento, '2026-01-30');\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-11').vencimiento, '2026-01-30');\n+});\n+\n+test('feriados editables, duplicados y fines de semana no se cuentan dos veces', () => {\n+  const { contexto } = cargarDemo();\n+  const feriados = ['2026-01-12', '2026-01-12', '2026-01-10', '2026-01-05'];\n+  const copia = feriados.slice();\n+  const resultado = contexto.calcularVencimientoDemo('2026-01-05', feriados);\n+  assert.equal(resultado.vencimiento, '2026-01-27');\n+  assert.equal(resultado.feriadosSaltados, 1);\n+  assert.equal(resultado.finesDeSemana, 6);\n+  assert.deepEqual(feriados, copia);\n+  assert.equal(contexto.calcularVencimientoDemo('2026-01-05', '2026-01-12,\\n2026-01-13\\n').vencimiento, '2026-01-28');\n+});\n+\n+test('resuelve cambios de año y año bisiesto usando fechas UTC', () => {\n+  const { contexto } = cargarDemo();\n+  assert.equal(contexto.calcularVencimientoDemo('2026-12-18', ['2026-12-25', '2027-01-01']).vencimiento, '2027-01-12');\n+  assert.equal(contexto.calcularVencimientoDemo('2024-02-09').vencimiento, '2024-03-01');\n+  assert.equal(contexto.calcularVencimientoDemo('2024-02-09', ['2024-02-29']).vencimiento, '2024-03-04');\n+});\n+\n+test('rechaza fechas inexistentes, formatos inválidos y desbordamiento', () => {\n+  const { contexto } = cargarDemo();\n+  for (const fecha of ['', '2026-02-29', '2026-04-31', '2026-1-05', '0000-01-01', '9999-12-31']) {\n+    assert.throws(() => contexto.calcularVencimientoDemo(fecha));\n+  }\n+  assert.throws(() => contexto.calcularVencimientoDemo('2026-01-05', ['2026-13-01']));\n+  assert.throws(() => contexto.calcularVencimientoDemo('2026-01-05', null));\n+});\n+\n+test('inicializa el DOM y el envío recalcula con cambios en ambos controles', () => {\n+  const { contexto, elementos } = cargarDemo();\n+  const obtener = id => elementos.get(id);\n+  assert.equal(typeof contexto.actualizarCalculoDemo, 'function');\n+  assert.equal(obtener('vencimiento').textContent, '2026-01-27');\n+  assert.equal(obtener('dias-saltados').children.length, 7);\n+  assert.ok(obtener('dias-saltados').children.some(item => item.textContent === '2026-01-12 · Feriado'));\n+  let prevenido = false;\n+  obtener('feriados').value = '';\n+  obtener('formulario').listeners.submit({ preventDefault() { prevenido = true; } });\n+  assert.equal(prevenido, true);\n+  assert.equal(obtener('vencimiento').textContent, '2026-01-26');\n+  assert.equal(obtener('dias-saltados').children.length, 6);\n+  obtener('fecha-inicial').value = '2026-01-10';\n+  obtener('feriados').value = '2026-01-12\\n2026-01-13';\n+  obtener('formulario').listeners.submit({ preventDefault() {} });\n+  assert.equal(obtener('vencimiento').textContent, '2026-02-03');\n+  assert.match(obtener('desglose').textContent, /15 días hábiles contados · 7 días de fin de semana y 2 feriados/);\n+  assert.equal(obtener('dias-saltados').children.length, 9);\n+});\n+\n+test('un error borra el resultado anterior y una corrección restaura la salida', () => {\n+  const { contexto, elementos } = cargarDemo();\n+  elementos.get('feriados').value = '<img src=x>';\n+  contexto.actualizarCalculoDemo();\n+  assert.equal(elementos.get('vencimiento').textContent, 'Sin resultado');\n+  assert.equal(elementos.get('desglose').textContent, '');\n+  assert.equal(elementos.get('dias-saltados').children.length, 0);\n+  assert.match(elementos.get('error').textContent, /YYYY-MM-DD/);\n+  elementos.get('feriados').value = '';\n+  contexto.actualizarCalculoDemo();\n+  assert.equal(elementos.get('error').textContent, '');\n+  assert.equal(elementos.get('vencimiento').textContent, '2026-01-26');\n+});\n"
+        },
+        "audit": {
+          "verdict": "BLOCK",
+          "findings": [],
+          "engine_reason": "MISSION_JSON_INVALID:EMPTY"
+        },
+        "tests": {
+          "final": {
+            "phase": "candidate-0",
+            "command": "/usr/local/bin/node --test",
+            "contract": "npm test (node --test)",
+            "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0",
+            "sandbox": {
+              "kind": "deny-default",
+              "profile_sha256": "ae629e93709e167b136a0c8773addefdf2d9eb4122ce2f7a95a95369c787f69c",
+              "canary": {
+                "read_worktree": "ALLOWED",
+                "write_tmp": "ALLOWED",
+                "read_outside": "EPERM",
+                "credential": "EPERM",
+                "write_outside": "EPERM",
+                "write_worktree": "EPERM",
+                "child": "EPERM",
+                "child_shell": "EPERM",
+                "child_node": "STARTED",
+                "child_node_probes": {
+                  "read_worktree": "ALLOWED",
+                  "write_tmp": "ALLOWED",
+                  "read_outside": "EPERM",
+                  "credential": "EPERM",
+                  "write_outside": "EPERM",
+                  "write_worktree": "EPERM",
+                  "child": "EPERM",
+                  "child_shell": "EPERM",
+                  "network": "EPERM",
+                  "network_loopback": "EPERM"
+                },
+                "network": "EPERM",
+                "network_loopback": "EPERM"
+              },
+              "env": [
+                "HOME",
+                "TMPDIR",
+                "LANG"
+              ]
+            },
+            "runtime": {
+              "head": "8f6f29a10824cb39b48b5dedfff6040aaa1070d3",
+              "diff_sha256": "9d230b9b1197f89a669089f6995d6ba56e578d3372e73abd31ab4959e4952682",
+              "dirty": true
+            },
+            "exit_code": 1,
+            "termination": "CONFIRMED",
+            "leaked_descendants": false,
+            "total": 1,
+            "passed": 0,
+            "failed": 1,
+            "output": "TAP version 13\n# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2\n# const test = require('node:test');\n#              ^\n# ReferenceError: require is not defined in ES module scope, you can use import instead\n# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:2:14\n#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n# Node.js v22.23.2\n# Subtest: tests/facturas-demo.test.js\nnot ok 1 - tests/facturas-demo.test.js\n  ---\n  duration_ms: 90.809056\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-candidate-0/tests/facturas-demo.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 114.888743\n"
+          }
+        },
+        "cycles": [
+          {
+            "cycle": 0,
+            "candidate_sha": "4d41833e7eb9fb13e5565e3c2a80c0adcbea26ea",
+            "manifest_sha256": "d44d5208239fb06550cd35b479db8525d52e0ab8ade26036fd6b37c7eb00e27a",
+            "diff_sha256": "766f070c59274c8afb93947ac6e2190776918add5d81e8effdec015f795b3e4f",
+            "tests": {
+              "exit_code": 1,
+              "total": 1,
+              "passed": 0,
+              "failed": 1
+            },
+            "audit": {
+              "verdict": "BLOCK",
+              "findings": [],
+              "engine_reason": "MISSION_JSON_INVALID:EMPTY"
+            },
+            "immutable": true
+          }
+        ],
+        "changed_files": [
+          "docs/facturas-demo.html",
+          "tests/facturas-demo.test.js"
+        ],
+        "scope_violations": [],
+        "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/repo",
+        "worktrees": {
+          "codex": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-682ada8d-e266-44e2-b57b-6c11fbe22e86/worktrees/task-27714c1a00ae451eaea7edac49cbacd8-codex"
+        },
+        "provider_invocations": 3,
+        "invocation_budget": 7,
+        "scheduler_status": "BLOCKED"
+      },
+      "provider_invocations": 3
+    }
+  ]
+}

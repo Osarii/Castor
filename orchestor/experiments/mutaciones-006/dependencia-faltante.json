@@ -1,0 +1,9 @@
+{
+  "name": "dependencia-faltante",
+  "description": "Herramienta (en la biblioteca): importa un paquete que no está instalado. Codex repara.",
+  "file": "src/mission-control-events.js",
+  "kind": "prepend",
+  "text": "import { z } from 'zod';\n",
+  "error": "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'zod'",
+  "expect": "castor_guide"
+}

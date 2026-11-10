@@ -1,0 +1,3089 @@
+{
+  "run_id": "17f800b7-efad-4ce9-8270-55c7b6730e75",
+  "mode": "mission",
+  "provenance": "RUNTIME",
+  "runtime": {
+    "root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001",
+    "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+    "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+    "diff_bytes": 261251,
+    "dirty": true,
+    "changed_files": [
+      "orchestor/bin/run-con-castor.sh",
+      "orchestor/docs/m0-provider-readiness.md",
+      "orchestor/frontend/index.html",
+      "orchestor/frontend/src/App.test.tsx",
+      "orchestor/frontend/src/App.tsx",
+      "orchestor/frontend/src/components/landing/architecture.tsx",
+      "orchestor/frontend/src/components/landing/hero.tsx",
+      "orchestor/frontend/src/components/landing/how-it-works.tsx",
+      "orchestor/frontend/src/components/landing/score-illustration.tsx",
+      "orchestor/frontend/src/components/landing/site-footer.tsx",
+      "orchestor/frontend/src/components/landing/site-nav.tsx",
+      "orchestor/frontend/src/components/m0-observability/live-run-adapter.test.ts",
+      "orchestor/frontend/src/components/m0-observability/live-run-adapter.ts",
+      "orchestor/frontend/src/components/ui/orchestor-session-card.test.tsx",
+      "orchestor/frontend/src/components/ui/orchestor-session-card.tsx",
+      "orchestor/frontend/src/components/workspace/mission-s0-panel.tsx",
+      "orchestor/frontend/src/components/workspace/panels.test.tsx",
+      "orchestor/frontend/src/components/workspace/panels.tsx",
+      "orchestor/frontend/src/components/workspace/run-insights-panel.tsx",
+      "orchestor/frontend/src/index.css",
+      "orchestor/frontend/src/lib/api.ts",
+      "orchestor/frontend/src/main.tsx",
+      "orchestor/frontend/src/pages/chat-workspace.tsx",
+      "orchestor/frontend/src/pages/landing.tsx",
+      "orchestor/server/agy-provider.mjs",
+      "orchestor/server/agy-provider.test.mjs",
+      "orchestor/server/app.mjs",
+      "orchestor/server/live-runner.mjs",
+      "orchestor/server/mission-orchestration.mjs",
+      "orchestor/server/mission-orchestration.test.mjs"
+    ]
+  },
+  "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+  "repo": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+  "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7",
+  "plan": {
+    "schema": "orchestor.plan/v2",
+    "mode": "mission",
+    "objective": "Use the existing src/run-phases.js and src/run-markdown.js; do not modify any existing file. (1) src/mission-control-events.js exports toAgentEvents(runEvents): map ORCHESTOR events provider_started, provider_completed and provider_failed to { type: 'agent.invoked' | 'agent.completed' | 'agent.failed', agent, at, phase }; agent is '<agent>/<role>', or '<agent>' without a role, with agent falling back to provider; phase is null unless a string; completed adds summary 'exit <exit_code>' ('completed' without an integer code); failed adds error (the event error, else 'failed'); skip other types, malformed events and events without an agent or a string/number at; keep order; [] for non-arrays. (2) src/run-insights.js exports runInsights(events): { agents, durations, markdown } where agents are the distinct agents of agent.* events in first-appearance order, durations is phaseDurations(events) and markdown is renderRunMarkdown(events, agents); empty or non-array input gives { agents: [], durations: [], markdown: '' }. tests/mission-control-events.test.js and tests/run-insights.test.js use node:test and cover these cases, a failed turn and a still-running agent.",
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+    "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7",
+    "allowed_paths": [
+      "src/mission-control-events.js",
+      "tests/mission-control-events.test.js",
+      "src/run-insights.js",
+      "tests/run-insights.test.js"
+    ],
+    "s0": {
+      "assignments": [
+        {
+          "id": "codex-events",
+          "agent": "codex",
+          "write_scope": [
+            "src/mission-control-events.js",
+            "tests/mission-control-events.test.js"
+          ]
+        },
+        {
+          "id": "antigravity-insights",
+          "agent": "antigravity",
+          "write_scope": [
+            "src/run-insights.js",
+            "tests/run-insights.test.js"
+          ]
+        }
+      ],
+      "manifest_sha256": "b9723d26228a9c70f570214d873da9ed814cfc1d356036224cee5e6e1cfc08e8",
+      "objective_sha256": "5b8ef7f80bf4af1c348c214ca96cfe77f53cb600e30e55864dbdbb33026b06f3",
+      "limits": {
+        "max_provider_invocations": 10,
+        "max_repairs": 2,
+        "timeout_per_invocation_ms": 900000
+      },
+      "test_command": "npm test (node --test)",
+      "test_script": "node --test"
+    },
+    "test_command": "npm test (node --test)",
+    "supervisor": "claude",
+    "implementers": [
+      "codex",
+      "antigravity"
+    ],
+    "auditor": "claude",
+    "invocation_budget": 10,
+    "executables": {
+      "claude": {
+        "path": "/Users/osariii/.local/share/claude/versions/2.1.312",
+        "sha256": "9534770e162cfd6e39301d9ab775affce214df032a68484085bdbab966a7f8cf"
+      },
+      "codex": {
+        "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+        "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+      },
+      "antigravity": {
+        "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+      }
+    }
+  },
+  "implementers": [
+    "codex",
+    "antigravity"
+  ],
+  "supervisor": "claude",
+  "auditor": "claude",
+  "provider_invocations": 3,
+  "invocation_budget": 10,
+  "cli_receipts": [
+    {
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-0",
+      "command": "/Users/osariii/.local/share/claude/versions/2.1.312",
+      "executable_sha256": "9534770e162cfd6e39301d9ab775affce214df032a68484085bdbab966a7f8cf",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0",
+      "arguments": [
+        "-p",
+        "[483 chars, sha256 727ba1f735266aafa656f0a4a3201bf4e3e38470b62f856cd06783cb2e4ab095]",
+        "/Users/osariii/.local/share/claude/versions/2.1.312",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "json",
+        "--permission-mode",
+        "plan",
+        "--no-session-persistence",
+        "--restricted",
+        "--safe-mode",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--tools",
+        "Read",
+        "Glob",
+        "Grep",
+        "--json-schema",
+        "{\"type\":\"object\",\"properties\":{\"verdict\":{\"type\":\"string\",\"enum\":[\"PASS\",\"REPAIR\",\"BLOCK\"]},\"findings\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"problem\":{\"type\":\"string\"},\"fix\":{\"type\":\"string\"}},\"required\":[\"file\",\"problem\",\"fix\"],\"additionalProperties\":false}}},\"required\":[\"verdict\",\"findings\"],\"additionalProperties\":false}"
+      ],
+      "prompt_sha256": "3835b2568a202a4b1cb25348aef6866850df8e63e9b59f5f0b84089a89cb8320",
+      "sandbox_profile_sha256": "727ba1f735266aafa656f0a4a3201bf4e3e38470b62f856cd06783cb2e4ab095",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+        "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+        "dirty": true
+      },
+      "started_at": "2026-11-10T00:04:10.651Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-11-10T00:04:37.357Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 2560,
+      "stdout_sha256": "68206617a79f362ab35c18a9268f49dd86b017e1d5ba4b07b911a7fbe6d17894",
+      "output_tail": ":0,\"cacheCreationEphemeral1hInputTokens\":14426,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"permission_denials\":[],\"terminal_reason\":\"completed\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":false,\"num_turns\":7,\"subtype\":\"success\",\"api_error_status\":null,\"result\":\"{\\\"verdict\\\":\\\"REPAIR\\\",\\\"findings\\\":[{\\\"file\\\":\\\"src/run-insights.js\\\",\\\"problem\\\":\\\"Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below\\\",\\\"fix\\\":\\\"Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function\\\"}]}\",\"structured_output\":{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/run-insights.js\",\"problem\":\"Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below\",\"fix\":\"Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function\"}]},\"ttft_ms\":3578,\"type\":\"result\",\"duration_ms\":25793,\"uuid\":\"f2ae1a57-f9fb-4209-a8e7-6463d3aadca7\",\"ttft_stream_ms\":1133,\"time_to_request_ms\":346,\"first_content_frame_ms\":1135,\"queued_turn_count\":0,\"result_index\":0}\n",
+      "usage": {
+        "input_tokens": 52,
+        "cache_creation_input_tokens": 14426,
+        "cache_read_input_tokens": 85164,
+        "output_tokens": 2279,
+        "total_cost_usd": 0.0488154,
+        "model_usage": {
+          "claude-haiku-4-5-20251001": {
+            "inputTokens": 52,
+            "outputTokens": 2279,
+            "cacheReadInputTokens": 85164,
+            "cacheCreationInputTokens": 14426,
+            "webSearchRequests": 0,
+            "costUSD": 0.0488154,
+            "contextWindow": 200000,
+            "maxOutputTokens": 32000,
+            "thinkingTokens": 1410,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 14426
+          }
+        }
+      },
+      "json_schema_sha256": "6fb2cd1740e10213ae9f475afe3c52528f3aa2f580a19054c29a9b2a0d9c9e84",
+      "reply": {
+        "output": {
+          "bytes": 2560,
+          "sha256": "68206617a79f362ab35c18a9268f49dd86b017e1d5ba4b07b911a7fbe6d17894"
+        },
+        "response_type": "json",
+        "extracted_from": "structured_output",
+        "text": {
+          "length": 298,
+          "content_sha256": "559a8f892bc654757927d89cba4ba3ecfec1aa723bfb6083ef9bb53f51e497c6",
+          "persisted": "{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/run-insights.js\",\"problem\":\"Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below\",\"fix\":\"Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function\"}]}",
+          "persisted_length": 298,
+          "persisted_sha256": "559a8f892bc654757927d89cba4ba3ecfec1aa723bfb6083ef9bb53f51e497c6",
+          "truncated": false,
+          "redactions": 0
+        }
+      }
+    },
+    {
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "command": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+      "executable_sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity",
+      "arguments": [
+        "-p",
+        "[3335 chars, sha256 ddc4ee10c82c2662d7a0509322e247810fd962f2692ebfbb7d9dcd53433a4cb3]",
+        "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "stream-json",
+        "--mode",
+        "accept-edits",
+        "--sandbox",
+        "--disable-slash-commands",
+        "--print-timeout",
+        "900s"
+      ],
+      "prompt_sha256": "4dd47c026813f72a86c6aabb32f7005f8de392f8bb86a06b13b1b6be6e863e41",
+      "sandbox_profile_sha256": "ddc4ee10c82c2662d7a0509322e247810fd962f2692ebfbb7d9dcd53433a4cb3",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+        "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+        "dirty": true
+      },
+      "started_at": "2026-11-10T00:04:37.943Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-11-10T00:07:15.842Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 35526,
+      "stdout_sha256": "c070b7a6a0ca21b2d2d5cfcb44a37b8112c80a97f0baa004f2a70805845c6cfc",
+      "output_tail": "ights.js), resolving the ES module loader failure.\\n- Verified that [`runInsights`](file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity/src/run-insights.js#L4-L32) correctly returns `{ agents, durations, markdown }` using [`phaseDurations`](file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity/src/run-phases.js#L3-L24) and [`renderRunMarkdown`](file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity/src/run-markdown.js#L3-L18), handling distinct agents in first-appearance order, and returning empty defaults for empty/non-array inputs.\\n- Verified that [`tests/run-insights.test.js`](file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity/tests/run-insights.test.js) uses `node:test` and comprehensively tests all required cases, including failed turns and still-running agents.\\n\",\"duration_seconds\":151.85684,\"num_turns\":1,\"usage\":{\"input_tokens\":53408,\"output_tokens\":13555,\"thinking_tokens\":11338,\"cache_read_tokens\":271525,\"total_tokens\":66963}}}\n",
+      "agent_outcome": {
+        "state": "COMPLETED",
+        "exit_code": 0,
+        "conversation_id": "bc4ebc4a-7c94-45fa-8b0b-6d99df32f335",
+        "status": "SUCCESS",
+        "usage": {
+          "input_tokens": 53408,
+          "output_tokens": 13555,
+          "thinking_tokens": 11338,
+          "cache_read_tokens": 271525,
+          "total_tokens": 66963
+        },
+        "num_turns": 1,
+        "events": 132,
+        "invalid_lines": 0,
+        "waiting_seen": false,
+        "tools_exposed": 60,
+        "permission_mode": "request-review",
+        "model_reported": null,
+        "response_sha256": "cce97efa78412ee36067a93ef89a6f658064097d1ae2172ac5ca8eef8d425407"
+      }
+    },
+    {
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-1",
+      "command": "/Users/osariii/.local/share/claude/versions/2.1.312",
+      "executable_sha256": "9534770e162cfd6e39301d9ab775affce214df032a68484085bdbab966a7f8cf",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "arguments": [
+        "-p",
+        "[483 chars, sha256 35395d56b930b805bc46f9567cb3b98c57fadd7354d6d312ca999ea257f48471]",
+        "/Users/osariii/.local/share/claude/versions/2.1.312",
+        "-p",
+        "[PROMPT]",
+        "--output-format",
+        "json",
+        "--permission-mode",
+        "plan",
+        "--no-session-persistence",
+        "--restricted",
+        "--safe-mode",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--tools",
+        "Read",
+        "Glob",
+        "Grep",
+        "--json-schema",
+        "{\"type\":\"object\",\"properties\":{\"verdict\":{\"type\":\"string\",\"enum\":[\"PASS\",\"REPAIR\",\"BLOCK\"]},\"findings\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"problem\":{\"type\":\"string\"},\"fix\":{\"type\":\"string\"}},\"required\":[\"file\",\"problem\",\"fix\"],\"additionalProperties\":false}}},\"required\":[\"verdict\",\"findings\"],\"additionalProperties\":false}"
+      ],
+      "prompt_sha256": "660e2ff83eb2ab2209649ec3615a35528143ad1ba7ccaf238ae6755ec7923cf4",
+      "sandbox_profile_sha256": "35395d56b930b805bc46f9567cb3b98c57fadd7354d6d312ca999ea257f48471",
+      "timeout_ms": 900000,
+      "runtime": {
+        "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+        "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+        "dirty": true
+      },
+      "started_at": "2026-11-10T00:07:16.911Z",
+      "exit_code": 0,
+      "provenance": "RUNTIME",
+      "signal": null,
+      "finished_at": "2026-11-10T00:07:38.356Z",
+      "outcome": "EXITED",
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "stdout_bytes": 2013,
+      "stdout_sha256": "a7b3bec7766c5c2f34c031b4fb8febc87173bc7b6028f59c64d1ff8f17c3beca",
+      "output_tail": "\":[{\"input_tokens\":10,\"output_tokens\":173,\"cache_read_input_tokens\":13610,\"cache_creation_input_tokens\":2448,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":2448},\"type\":\"message\"}],\"speed\":\"standard\",\"fallback_credit\":null},\"modelUsage\":{\"claude-haiku-4-5-20251001\":{\"inputTokens\":20,\"outputTokens\":2584,\"cacheReadInputTokens\":19375,\"cacheCreationInputTokens\":10293,\"webSearchRequests\":0,\"costUSD\":0.0354635,\"contextWindow\":200000,\"maxOutputTokens\":32000,\"thinkingTokens\":2488,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":10293,\"canonicalModel\":\"claude-haiku-4-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"permission_denials\":[],\"terminal_reason\":\"completed\",\"fast_mode_state\":\"off\",\"fast_mode_disabled_reason\":\"sdk_opt_in_required\",\"subagent_stats\":{\"spawned\":0,\"requested\":{\"background\":0,\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":false,\"num_turns\":3,\"subtype\":\"success\",\"api_error_status\":null,\"result\":\"{\\\"verdict\\\":\\\"PASS\\\",\\\"findings\\\":[]}\",\"structured_output\":{\"verdict\":\"PASS\",\"findings\":[]},\"ttft_ms\":18692,\"type\":\"result\",\"duration_ms\":20417,\"uuid\":\"e2824f5f-a1f1-4efe-a570-aa8b4cfea480\",\"ttft_stream_ms\":1298,\"time_to_request_ms\":554,\"first_content_frame_ms\":1298,\"queued_turn_count\":0,\"result_index\":0}\n",
+      "usage": {
+        "input_tokens": 20,
+        "cache_creation_input_tokens": 10293,
+        "cache_read_input_tokens": 19375,
+        "output_tokens": 2584,
+        "total_cost_usd": 0.0354635,
+        "model_usage": {
+          "claude-haiku-4-5-20251001": {
+            "inputTokens": 20,
+            "outputTokens": 2584,
+            "cacheReadInputTokens": 19375,
+            "cacheCreationInputTokens": 10293,
+            "webSearchRequests": 0,
+            "costUSD": 0.0354635,
+            "contextWindow": 200000,
+            "maxOutputTokens": 32000,
+            "thinkingTokens": 2488,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 10293
+          }
+        }
+      },
+      "json_schema_sha256": "6fb2cd1740e10213ae9f475afe3c52528f3aa2f580a19054c29a9b2a0d9c9e84",
+      "reply": {
+        "output": {
+          "bytes": 2013,
+          "sha256": "a7b3bec7766c5c2f34c031b4fb8febc87173bc7b6028f59c64d1ff8f17c3beca"
+        },
+        "response_type": "json",
+        "extracted_from": "structured_output",
+        "text": {
+          "length": 32,
+          "content_sha256": "68f64937a7e8eb41c09b3f8de639063b0808367c9dc3234da1a73dcbb6cc6d98",
+          "persisted": "{\"verdict\":\"PASS\",\"findings\":[]}",
+          "persisted_length": 32,
+          "persisted_sha256": "68f64937a7e8eb41c09b3f8de639063b0808367c9dc3234da1a73dcbb6cc6d98",
+          "truncated": false,
+          "redactions": 0
+        }
+      }
+    }
+  ],
+  "result": {
+    "verified": true,
+    "mission_status": "VERIFIED",
+    "mission_reason": "TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED",
+    "mode": "mission",
+    "supervisor": "claude",
+    "implementers": [
+      "codex",
+      "antigravity"
+    ],
+    "auditor": "claude",
+    "plan": {
+      "plan_sha256": "09d15b6362c7170abeb587a553b7debd6616fe02655fe54a27729adb03c50896",
+      "assignments": [
+        {
+          "id": "codex-events",
+          "agent": "codex",
+          "write_scope": [
+            "src/mission-control-events.js",
+            "tests/mission-control-events.test.js"
+          ]
+        },
+        {
+          "id": "antigravity-insights",
+          "agent": "antigravity",
+          "write_scope": [
+            "src/run-insights.js",
+            "tests/run-insights.test.js"
+          ]
+        }
+      ],
+      "integration_notes": "experiment require-en-esm",
+      "source": "S0 scopes + experiment replay (no Supervisor)"
+    },
+    "candidate": {
+      "cycle": 1,
+      "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "base_sha": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+      "files": [
+        {
+          "path": "src/mission-control-events.js",
+          "sha256": "c937303aa04e770a8ff664551c786f9e75623c8ed094bc633d420f46ee09c613",
+          "agent": "codex"
+        },
+        {
+          "path": "tests/mission-control-events.test.js",
+          "sha256": "d24c5f10c76b53f861bd1907d59090fb53924808f7417f4df7f4e90b9b95698b",
+          "agent": "codex"
+        },
+        {
+          "path": "src/run-insights.js",
+          "sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+          "agent": "antigravity"
+        },
+        {
+          "path": "tests/run-insights.test.js",
+          "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+          "agent": "antigravity"
+        }
+      ],
+      "manifest_sha256": "c0669ac2f22e7bb5c994e5e17055db009d1978295b14f17d0529f298882d5d7e",
+      "diff_sha256": "cd0d2e90847693999184312c6b07d705669a0b6332157d031b1619717b594888",
+      "scope_ok": true,
+      "scope_violations": [],
+      "diff_excerpt": "diff --git a/src/mission-control-events.js b/src/mission-control-events.js\nnew file mode 100644\nindex 0000000..e9581cf\n--- /dev/null\n+++ b/src/mission-control-events.js\n@@ -0,0 +1,35 @@\n+export function toAgentEvents(runEvents) {\n+  if (!Array.isArray(runEvents)) return [];\n+\n+  const events = [];\n+  for (const event of runEvents) {\n+    if (!event || typeof event !== 'object' || Array.isArray(event)) continue;\n+    let type;\n+    switch (event.type) {\n+      case 'provider_started': type = 'agent.invoked'; break;\n+      case 'provider_completed': type = 'agent.completed'; break;\n+      case 'provider_failed': type = 'agent.failed'; break;\n+      default: continue;\n+    }\n+\n+    const name = typeof event.agent === 'string' ? event.agent\n+      : typeof event.provider === 'string' ? event.provider : null;\n+    if (name === null || (typeof event.at !== 'string' && typeof event.at !== 'number')) continue;\n+\n+    const agent = typeof event.role === 'string' && event.role.length > 0\n+      ? `${name}/${event.role}` : name;\n+    const mapped = {\n+      type,\n+      agent,\n+      at: event.at,\n+      phase: typeof event.phase === 'string' ? event.phase : null,\n+    };\n+    if (type === 'agent.completed') {\n+      mapped.summary = Number.isInteger(event.exit_code) ? `exit ${event.exit_code}` : 'completed';\n+    } else if (type === 'agent.failed') {\n+      mapped.error = typeof event.error === 'string' ? event.error : 'failed';\n+    }\n+    events.push(mapped);\n+  }\n+  return events;\n+}\ndiff --git a/src/run-insights.js b/src/run-insights.js\nnew file mode 100644\nindex 0000000..6a6c52e\n--- /dev/null\n+++ b/src/run-insights.js\n@@ -0,0 +1,32 @@\n+import { phaseDurations } from './run-phases.js';\n+import { renderRunMarkdown } from './run-markdown.js';\n+\n+export function runInsights(events) {\n+  if (!Array.isArray(events) || events.length === 0) {\n+    return { agents: [], durations: [], markdown: '' };\n+  }\n+\n+  const agents = [];\n+  const seen = new Set();\n+\n+  for (const event of events) {\n+    if (\n+      event !== null &&\n+      typeof event === 'object' &&\n+      typeof event.type === 'string' &&\n+      event.type.startsWith('agent.') &&\n+      typeof event.agent === 'string' &&\n+      event.agent.length > 0\n+    ) {\n+      if (!seen.has(event.agent)) {\n+        seen.add(event.agent);\n+        agents.push(event.agent);\n+      }\n+    }\n+  }\n+\n+  const durations = phaseDurations(events);\n+  const markdown = renderRunMarkdown(events, agents);\n+\n+  return { agents, durations, markdown };\n+}\ndiff --git a/tests/mission-control-events.test.js b/tests/mission-control-events.test.js\nnew file mode 100644\nindex 0000000..093fd91\n--- /dev/null\n+++ b/tests/mission-control-events.test.js\n@@ -0,0 +1,76 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { toAgentEvents } from '../src/mission-control-events.js';\n+\n+test('maps a failed turn in order and ignores unrelated and existing agent events', () => {\n+  const events = [\n+    { type: 'turn_started', at: 0 },\n+    { type: 'provider_started', agent: 'codex', provider: 'ignored', role: 'implementer', at: 0, phase: 'build' },\n+    { type: 'agent.invoked', agent: 'existing', at: 1 },\n+    { type: 'provider_completed', agent: 'codex', role: 'implementer', at: 2, phase: 'build', exit_code: 0 },\n+    { type: 'provider_started', agent: 42, provider: 'reviewer', at: '2026-11-09T00:00:00Z', phase: 7 },\n+    { type: 'provider_failed', provider: 'reviewer', at: 4, phase: 'review', error: 'review failed' },\n+    { type: 'turn_failed', at: 5 },\n+  ];\n+  assert.deepEqual(toAgentEvents(events), [\n+    { type: 'agent.invoked', agent: 'codex/implementer', at: 0, phase: 'build' },\n+    { type: 'agent.completed', agent: 'codex/implementer', at: 2, phase: 'build', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'reviewer', at: '2026-11-09T00:00:00Z', phase: null },\n+    { type: 'agent.failed', agent: 'reviewer', at: 4, phase: 'review', error: 'review failed' },\n+  ]);\n+});\n+\n+test('preserves a still-running agent without inventing completion', () => {\n+  assert.deepEqual(toAgentEvents([\n+    { type: 'provider_started', provider: 'codex', at: 10 },\n+    { type: 'provider_output', provider: 'codex', at: 11, text: 'working' },\n+  ]), [{ type: 'agent.invoked', agent: 'codex', at: 10, phase: null }]);\n+});\n+\n+test('formats integer exit codes and defaults other summaries', () => {\n+  for (const exit_code of [0, 1, -1, 12]) {\n+    assert.deepEqual(toAgentEvents([{ type: 'provider_completed', agent: 'a', at: 1, exit_code }]), [\n+      { type: 'agent.completed', agent: 'a', at: 1, phase: null, summary: `exit ${exit_code}` },\n+    ]);\n+  }\n+  for (const exit_code of [undefined, null, '0', 1.5, NaN, Infinity]) {\n+    assert.equal(toAgentEvents([{ type: 'provider_completed', agent: 'a', at: 1, exit_code }])[0].summary, 'completed');\n+  }\n+});\n+\n+test('extracts string errors and defaults missing or invalid errors', () => {\n+  for (const error of ['broken', '', undefined, null, 1, { message: 'broken' }]) {\n+    assert.deepEqual(toAgentEvents([{ type: 'provider_failed', agent: 'a', at: 1, error }]), [\n+      { type: 'agent.failed', agent: 'a', at: 1, phase: null, error: typeof error === 'string' ? error : 'failed' },\n+    ]);\n+  }\n+});\n+\n+test('skips malformed events, missing agents and invalid timestamps', () => {\n+  assert.deepEqual(toAgentEvents([\n+    null, undefined, false, 1, 'provider_started', [], {},\n+    { type: 'provider_started', at: 1 },\n+    { type: 'provider_started', agent: 1, provider: false, at: 1 },\n+    ...[undefined, null, false, {}, []].map(at => ({ type: 'provider_started', agent: 'a', at })),\n+    { type: 'unknown', agent: 'a', at: 1 },\n+  ]), []);\n+});\n+\n+test('returns an empty array for empty and non-array inputs', () => {\n+  for (const input of [[], undefined, null, {}, 'events', 1, false]) {\n+    assert.deepEqual(toAgentEvents(input), []);\n+  }\n+});\n+\n+test('handles optional roles and string phases without mutating input', () => {\n+  const events = Object.freeze([\n+    Object.freeze({ type: 'provider_started', provider: 'a', role: 'reviewer', at: '', phase: '' }),\n+    Object.freeze({ type: 'provider_started', agent: 'b', role: 3, at: 2, phase: null }),\n+    Object.freeze({ type: 'provider_started', agent: 'c', role: '', at: 3 }),\n+  ]);\n+  assert.deepEqual(toAgentEvents(events), [\n+    { type: 'agent.invoked', agent: 'a/reviewer', at: '', phase: '' },\n+    { type: 'agent.invoked', agent: 'b', at: 2, phase: null },\n+    { type: 'agent.invoked', agent: 'c', at: 3, phase: null },\n+  ]);\n+});\ndiff --git a/tests/run-insights.test.js b/tests/run-insights.test.js\nnew file mode 100644\nindex 0000000..c2120b5\n--- /dev/null\n+++ b/tests/run-insights.test.js\n@@ -0,0 +1,126 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { runInsights } from '../src/run-insights.js';\n+import { phaseDurations } from '../src/run-phases.js';\n+import { renderRunMarkdown } from '../src/run-markdown.js';\n+\n+test('full run with multiple agents, phases, and completions', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'supervisor', at: 10, phase: 'plan' },\n+    { type: 'agent.completed', agent: 'supervisor', at: 25, phase: 'plan', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'implementer', at: 30, phase: 'code' },\n+    { type: 'agent.completed', agent: 'implementer', at: 80, phase: 'code', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'verifier', at: 90, phase: 'test' },\n+    { type: 'agent.completed', agent: 'verifier', at: 120, phase: 'test', summary: 'exit 0' },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['supervisor', 'implementer', 'verifier']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, [\n+    { agent: 'supervisor', phase: 'plan', state: 'completed', ms: 15 },\n+    { agent: 'implementer', phase: 'code', state: 'completed', ms: 50 },\n+    { agent: 'verifier', phase: 'test', state: 'completed', ms: 30 },\n+  ]);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('supervisor'));\n+  assert.ok(result.markdown.includes('implementer'));\n+  assert.ok(result.markdown.includes('verifier'));\n+});\n+\n+test('failed turn records failure in durations and markdown', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'implementer', at: 100, phase: 'test' },\n+    { type: 'agent.failed', agent: 'implementer', at: 150, phase: 'test', error: 'build failed' },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['implementer']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, [\n+    { agent: 'implementer', phase: 'test', state: 'failed', ms: 50 },\n+  ]);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('failed'));\n+});\n+\n+test('still-running agent has no durations and shows running in markdown', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'worker', at: 50, phase: 'execute' },\n+    { type: 'agent.heartbeat', agent: 'worker', at: 75 },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['worker']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, []);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('running'));\n+});\n+\n+test('empty or non-array inputs return empty agents, durations, and markdown', () => {\n+  const inputs = [\n+    [],\n+    undefined,\n+    null,\n+    '',\n+    'events',\n+    123,\n+    0,\n+    true,\n+    false,\n+    {},\n+    { length: 0 },\n+  ];\n+\n+  for (const input of inputs) {\n+    const result = runInsights(input);\n+    assert.deepStrictEqual(result, {\n+      agents: [],\n+      durations: [],\n+      markdown: '',\n+    });\n+  }\n+});\n+\n+test('no agent events returns empty agents, durations, and markdown', () => {\n+  const nonAgentEvents = [\n+    { type: 'provider_started', at: 10, provider: 'codex' },\n+    { type: 'provider_completed', at: 20, provider: 'codex' },\n+    { type: 'system.log', message: 'starting' },\n+    { invalid: true },\n+    null,\n+  ];\n+\n+  const result = runInsights(nonAgentEvents);\n+\n+  assert.deepStrictEqual(result.agents, []);\n+  assert.deepStrictEqual(result.durations, phaseDurations(nonAgentEvents));\n+  assert.deepStrictEqual(result.durations, []);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(nonAgentEvents, []));\n+  assert.strictEqual(result.markdown, '');\n+  assert.deepStrictEqual(result, {\n+    agents: [],\n+    durations: [],\n+    markdown: '',\n+  });\n+});\n+\n+test('preserves distinct agents in encounter order across repeated appearances', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'charlie', at: 10, phase: 'init' },\n+    { type: 'agent.invoked', agent: 'alice', at: 20, phase: 'plan' },\n+    { type: 'agent.completed', agent: 'charlie', at: 30, phase: 'init' },\n+    { type: 'agent.invoked', agent: 'bob', at: 40, phase: 'code' },\n+    { type: 'agent.completed', agent: 'alice', at: 50, phase: 'plan' },\n+    { type: 'agent.failed', agent: 'charlie', at: 60, phase: 'post' },\n+  ];\n+\n+  const result = runInsights(events);\n+  assert.deepStrictEqual(result.agents, ['charlie', 'alice', 'bob']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+});\n"
+    },
+    "audit": {
+      "verdict": "PASS",
+      "findings": []
+    },
+    "tests": {
+      "final": {
+        "phase": "candidate-1",
+        "command": "/usr/local/bin/node --test",
+        "contract": "npm test (node --test)",
+        "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+        "sandbox": {
+          "kind": "deny-default",
+          "profile_sha256": "a1df21cd365a8b3e4dc31efb5214de93ea51175be285441e448f538cabf4174a",
+          "canary": {
+            "read_worktree": "ALLOWED",
+            "write_tmp": "ALLOWED",
+            "read_outside": "EPERM",
+            "credential": "EPERM",
+            "write_outside": "EPERM",
+            "write_worktree": "EPERM",
+            "child": "EPERM",
+            "child_shell": "EPERM",
+            "child_node": "STARTED",
+            "child_node_probes": {
+              "read_worktree": "ALLOWED",
+              "write_tmp": "ALLOWED",
+              "read_outside": "EPERM",
+              "credential": "EPERM",
+              "write_outside": "EPERM",
+              "write_worktree": "EPERM",
+              "child": "EPERM",
+              "child_shell": "EPERM",
+              "network": "EPERM",
+              "network_loopback": "EPERM"
+            },
+            "network": "EPERM",
+            "network_loopback": "EPERM"
+          },
+          "env": [
+            "HOME",
+            "TMPDIR",
+            "LANG"
+          ]
+        },
+        "runtime": {
+          "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+          "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+          "dirty": true
+        },
+        "exit_code": 0,
+        "termination": "CONFIRMED",
+        "leaked_descendants": false,
+        "total": 32,
+        "passed": 32,
+        "failed": 0,
+        "output": "TAP version 13\n# Subtest: orders mixed timestamps chronologically and preserves equal-time order\nok 1 - orders mixed timestamps chronologically and preserves equal-time order\n  ---\n  duration_ms: 2.439361\n  type: 'test'\n  ...\n# Subtest: filters agents, unknown types, malformed events and invalid times\nok 2 - filters agents, unknown types, malformed events and invalid times\n  ---\n  duration_ms: 0.410295\n  type: 'test'\n  ...\n# Subtest: uses failure errors as summaries and determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n  duration_ms: 1.256909\n  type: 'test'\n  ...\n# Subtest: counts a full history without mutating the array or its events\nok 4 - counts a full history without mutating the array or its events\n  ---\n  duration_ms: 0.421072\n  type: 'test'\n  ...\n# Subtest: handles empty input, absent agents and non-array input\nok 5 - handles empty input, absent agents and non-array input\n  ---\n  duration_ms: 0.47532\n  type: 'test'\n  ...\n# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\nok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.751398\n  type: 'test'\n  ...\n# Subtest: preserves a still-running agent without inventing completion\nok 7 - preserves a still-running agent without inventing completion\n  ---\n  duration_ms: 0.31423\n  type: 'test'\n  ...\n# Subtest: formats integer exit codes and defaults other summaries\nok 8 - formats integer exit codes and defaults other summaries\n  ---\n  duration_ms: 1.965039\n  type: 'test'\n  ...\n# Subtest: extracts string errors and defaults missing or invalid errors\nok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.3923\n  type: 'test'\n  ...\n# Subtest: skips malformed events, missing agents and invalid timestamps\nok 10 - skips malformed events, missing agents and invalid timestamps\n  ---\n  duration_ms: 0.476916\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty and non-array inputs\nok 11 - returns an empty array for empty and non-array inputs\n  ---\n  duration_ms: 0.178475\n  type: 'test'\n  ...\n# Subtest: handles optional roles and string phases without mutating input\nok 12 - handles optional roles and string phases without mutating input\n  ---\n  duration_ms: 0.314843\n  type: 'test'\n  ...\n# Subtest: full run with multiple agents, phases, and completions\nok 13 - full run with multiple agents, phases, and completions\n  ---\n  duration_ms: 3.650962\n  type: 'test'\n  ...\n# Subtest: failed turn records failure in durations and markdown\nok 14 - failed turn records failure in durations and markdown\n  ---\n  duration_ms: 0.386536\n  type: 'test'\n  ...\n# Subtest: still-running agent has no durations and shows running in markdown\nok 15 - still-running agent has no durations and shows running in markdown\n  ---\n  duration_ms: 0.25004\n  type: 'test'\n  ...\n# Subtest: empty or non-array inputs return empty agents, durations, and markdown\nok 16 - empty or non-array inputs return empty agents, durations, and markdown\n  ---\n  duration_ms: 0.344927\n  type: 'test'\n  ...\n# Subtest: no agent events returns empty agents, durations, and markdown\nok 17 - no agent events returns empty agents, durations, and markdown\n  ---\n  duration_ms: 0.23474\n  type: 'test'\n  ...\n# Subtest: preserves distinct agents in encounter order across repeated appearances\nok 18 - preserves distinct agents in encounter order across repeated appearances\n  ---\n  duration_ms: 0.377757\n  type: 'test'\n  ...\n# Subtest: renders counts per agent in the given order as a Markdown table\nok 19 - renders counts per agent in the given order as a Markdown table\n  ---\n  duration_ms: 1.564787\n  type: 'test'\n  ...\n# Subtest: renders an agent without events\nok 20 - renders an agent without events\n  ---\n  duration_ms: 0.349178\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 21 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.282918\n  type: 'test'\n  ...\n# Subtest: returns durations for two agents, including a failed turn, in timeline order\nok 22 - returns durations for two agents, including a failed turn, in timeline order\n  ---\n  duration_ms: 2.136802\n  type: 'test'\n  ...\n# Subtest: uses the latest running entry in the same phase\nok 23 - uses the latest running entry in the same phase\n  ---\n  duration_ms: 1.379384\n  type: 'test'\n  ...\n# Subtest: skips completions without a running entry in the same phase\nok 24 - skips completions without a running entry in the same phase\n  ---\n  duration_ms: 0.472009\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty or non-array input\nok 25 - returns an empty array for empty or non-array input\n  ---\n  duration_ms: 0.292712\n  type: 'test'\n  ...\n# Subtest: formats counts per agent in the given order\nok 26 - formats counts per agent in the given order\n  ---\n  duration_ms: 1.403539\n  type: 'test'\n  ...\n# Subtest: reports an agent without events\nok 27 - reports an agent without events\n  ---\n  duration_ms: 0.257666\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 28 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.438729\n  type: 'test'\n  ...\n# Subtest: merges two agents chronologically\nok 29 - merges two agents chronologically\n  ---\n  duration_ms: 2.397999\n  type: 'test'\n  ...\n# Subtest: breaks ties by agent name then original order\nok 30 - breaks ties by agent name then original order\n  ---\n  duration_ms: 1.879933\n  type: 'test'\n  ...\n# Subtest: ignores unknown event types and malformed events\nok 31 - ignores unknown event types and malformed events\n  ---\n  duration_ms: 0.355029\n  type: 'test'\n  ...\n# Subtest: handles empty and non-array input\nok 32 - handles empty and non-array input\n  ---\n  duration_ms: 0.359751\n  type: 'test'\n  ...\n1..32\n# tests 32\n# suites 0\n# pass 32\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 119.624247\n"
+      }
+    },
+    "cycles": [
+      {
+        "cycle": 0,
+        "candidate_sha": "5368b4dd1487c1bff1628159f8591fb6cb1ddb87",
+        "manifest_sha256": "9e23bd591ee6513927ac48b6570739c8d976533d1a8907ef524d1a2843275017",
+        "diff_sha256": "5e8d5aaa48f56f4f95d57d696bc6a6b712cc171eee9a4d73015c2d340c4d9b10",
+        "tests": {
+          "exit_code": 1,
+          "total": 27,
+          "passed": 26,
+          "failed": 1
+        },
+        "audit": {
+          "verdict": "REPAIR",
+          "findings": [
+            {
+              "file": "src/run-insights.js",
+              "problem": "Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below",
+              "fix": "Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function"
+            }
+          ],
+          "engine_reason": null
+        },
+        "immutable": true
+      },
+      {
+        "cycle": 1,
+        "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+        "manifest_sha256": "c0669ac2f22e7bb5c994e5e17055db009d1978295b14f17d0529f298882d5d7e",
+        "diff_sha256": "cd0d2e90847693999184312c6b07d705669a0b6332157d031b1619717b594888",
+        "tests": {
+          "exit_code": 0,
+          "total": 32,
+          "passed": 32,
+          "failed": 0
+        },
+        "audit": {
+          "verdict": "PASS",
+          "findings": [],
+          "engine_reason": null
+        },
+        "immutable": true
+      }
+    ],
+    "changed_files": [
+      "src/mission-control-events.js",
+      "tests/mission-control-events.test.js",
+      "src/run-insights.js",
+      "tests/run-insights.test.js"
+    ],
+    "scope_violations": [],
+    "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+    "worktrees": {
+      "codex": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-codex",
+      "antigravity": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity"
+    },
+    "provider_invocations": 3,
+    "invocation_budget": 10,
+    "fiber_castor": null,
+    "experiment": {
+      "replay_commit": "7a4fe1b3bdc968f9ee61c372677f1b4026081483",
+      "mutation": {
+        "name": "require-en-esm",
+        "file": "src/run-insights.js",
+        "kind": "prepend",
+        "expect": "castor_guide",
+        "sha256": "8826b2e35280a288ac8fa60af6ca8ca0f2201294aed99007aafb8460109f03e6"
+      },
+      "mutated": {
+        "agent": "antigravity",
+        "file": "src/run-insights.js",
+        "before_sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+        "after_sha256": "2442a98f8010ca6f9f5ec06f73fabcf887b7fbda89209f3781d3c8483c7f8a58"
+      }
+    },
+    "scheduler_status": "WORKFLOW_COMPLETED"
+  },
+  "started_at": "2026-11-10T00:04:09.149Z",
+  "finished_at": "2026-11-10T00:07:38.486Z",
+  "chat_message_persisted": true,
+  "events": [
+    {
+      "id": 1,
+      "type": "run_started",
+      "at": "2026-11-10T00:04:09.149Z",
+      "run_id": "17f800b7-efad-4ce9-8270-55c7b6730e75",
+      "project_id": "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b",
+      "provider": "mission",
+      "mode": "mission",
+      "provenance": "RUNTIME",
+      "invocation_budget": 10
+    },
+    {
+      "id": 2,
+      "type": "plan_created",
+      "at": "2026-11-10T00:04:09.149Z",
+      "schema": "orchestor.plan/v2",
+      "mode": "mission",
+      "objective": "Use the existing src/run-phases.js and src/run-markdown.js; do not modify any existing file. (1) src/mission-control-events.js exports toAgentEvents(runEvents): map ORCHESTOR events provider_started, provider_completed and provider_failed to { type: 'agent.invoked' | 'agent.completed' | 'agent.failed', agent, at, phase }; agent is '<agent>/<role>', or '<agent>' without a role, with agent falling back to provider; phase is null unless a string; completed adds summary 'exit <exit_code>' ('completed' without an integer code); failed adds error (the event error, else 'failed'); skip other types, malformed events and events without an agent or a string/number at; keep order; [] for non-arrays. (2) src/run-insights.js exports runInsights(events): { agents, durations, markdown } where agents are the distinct agents of agent.* events in first-appearance order, durations is phaseDurations(events) and markdown is renderRunMarkdown(events, agents); empty or non-array input gives { agents: [], durations: [], markdown: '' }. tests/mission-control-events.test.js and tests/run-insights.test.js use node:test and cover these cases, a failed turn and a still-running agent.",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7",
+      "allowed_paths": [
+        "src/mission-control-events.js",
+        "tests/mission-control-events.test.js",
+        "src/run-insights.js",
+        "tests/run-insights.test.js"
+      ],
+      "s0": {
+        "assignments": [
+          {
+            "id": "codex-events",
+            "agent": "codex",
+            "write_scope": [
+              "src/mission-control-events.js",
+              "tests/mission-control-events.test.js"
+            ]
+          },
+          {
+            "id": "antigravity-insights",
+            "agent": "antigravity",
+            "write_scope": [
+              "src/run-insights.js",
+              "tests/run-insights.test.js"
+            ]
+          }
+        ],
+        "manifest_sha256": "b9723d26228a9c70f570214d873da9ed814cfc1d356036224cee5e6e1cfc08e8",
+        "objective_sha256": "5b8ef7f80bf4af1c348c214ca96cfe77f53cb600e30e55864dbdbb33026b06f3",
+        "limits": {
+          "max_provider_invocations": 10,
+          "max_repairs": 2,
+          "timeout_per_invocation_ms": 900000
+        },
+        "test_command": "npm test (node --test)",
+        "test_script": "node --test"
+      },
+      "test_command": "npm test (node --test)",
+      "supervisor": "claude",
+      "implementers": [
+        "codex",
+        "antigravity"
+      ],
+      "auditor": "claude",
+      "invocation_budget": 10,
+      "executables": {
+        "claude": {
+          "path": "/Users/osariii/.local/share/claude/versions/2.1.312",
+          "sha256": "9534770e162cfd6e39301d9ab775affce214df032a68484085bdbab966a7f8cf"
+        },
+        "codex": {
+          "path": "/Users/osariii/.local/lib/node_modules/@openai/codex/bin/codex.js",
+          "sha256": "61b0194f3bb6534439c8d26a3ed57d0805f84b884588b761795323eeb92fcf70"
+        },
+        "antigravity": {
+          "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/tools/agy/agy-fa85a90abded17bc",
+          "sha256": "fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "worktree_created",
+      "at": "2026-11-10T00:04:09.149Z",
+      "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7",
+      "base_sha": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7"
+    },
+    {
+      "id": 4,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.151Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "PENDING"
+      }
+    },
+    {
+      "id": 5,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.151Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "PENDING"
+      }
+    },
+    {
+      "id": 6,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.151Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 7,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.151Z",
+      "status": "BLOCKED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "AWAITING_APPROVAL"
+      }
+    },
+    {
+      "id": 8,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.152Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "PENDING"
+      }
+    },
+    {
+      "id": 9,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.152Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "PENDING"
+      }
+    },
+    {
+      "id": 10,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.152Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "READY"
+      }
+    },
+    {
+      "id": 11,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.152Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "DISPATCHED"
+      }
+    },
+    {
+      "id": 12,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:04:09.152Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "RUNNING"
+      }
+    },
+    {
+      "id": 13,
+      "type": "mission_planned",
+      "at": "2026-11-10T00:04:09.173Z",
+      "role": "supervisor",
+      "provider": "engine",
+      "plan_sha256": "09d15b6362c7170abeb587a553b7debd6616fe02655fe54a27729adb03c50896",
+      "assignments": [
+        {
+          "id": "codex-events",
+          "agent": "codex",
+          "write_scope": [
+            "src/mission-control-events.js",
+            "tests/mission-control-events.test.js"
+          ]
+        },
+        {
+          "id": "antigravity-insights",
+          "agent": "antigravity",
+          "write_scope": [
+            "src/run-insights.js",
+            "tests/run-insights.test.js"
+          ]
+        }
+      ],
+      "integration_notes": "experiment require-en-esm",
+      "source": "S0 scopes + experiment replay (no Supervisor)"
+    },
+    {
+      "id": 14,
+      "type": "worktree_created",
+      "at": "2026-11-10T00:04:09.309Z",
+      "agent": "codex",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-codex",
+      "base_sha": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-codex",
+      "write_scope": [
+        "src/mission-control-events.js",
+        "tests/mission-control-events.test.js"
+      ]
+    },
+    {
+      "id": 15,
+      "type": "worktree_created",
+      "at": "2026-11-10T00:04:09.447Z",
+      "agent": "antigravity",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity",
+      "base_sha": "caec839121f9b42d26e71f454929ef7ea3673f12",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-antigravity",
+      "write_scope": [
+        "src/run-insights.js",
+        "tests/run-insights.test.js"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "scope_checked",
+      "at": "2026-11-10T00:04:09.583Z",
+      "agent": "codex",
+      "phase": "experiment-replay",
+      "ok": true,
+      "changed_files": [
+        {
+          "path": "src/mission-control-events.js",
+          "change": "added",
+          "sha256": "c937303aa04e770a8ff664551c786f9e75623c8ed094bc633d420f46ee09c613",
+          "in_scope": true
+        },
+        {
+          "path": "tests/mission-control-events.test.js",
+          "change": "added",
+          "sha256": "d24c5f10c76b53f861bd1907d59090fb53924808f7417f4df7f4e90b9b95698b",
+          "in_scope": true
+        }
+      ],
+      "violations": []
+    },
+    {
+      "id": 17,
+      "type": "scope_checked",
+      "at": "2026-11-10T00:04:09.708Z",
+      "agent": "antigravity",
+      "phase": "experiment-replay",
+      "ok": true,
+      "changed_files": [
+        {
+          "path": "src/run-insights.js",
+          "change": "added",
+          "sha256": "2442a98f8010ca6f9f5ec06f73fabcf887b7fbda89209f3781d3c8483c7f8a58",
+          "in_scope": true
+        },
+        {
+          "path": "tests/run-insights.test.js",
+          "change": "added",
+          "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+          "in_scope": true
+        }
+      ],
+      "violations": []
+    },
+    {
+      "id": 18,
+      "type": "experiment_replayed",
+      "at": "2026-11-10T00:04:09.708Z",
+      "replay_commit": "7a4fe1b3bdc968f9ee61c372677f1b4026081483",
+      "mutation": {
+        "name": "require-en-esm",
+        "file": "src/run-insights.js",
+        "kind": "prepend",
+        "expect": "castor_guide",
+        "sha256": "8826b2e35280a288ac8fa60af6ca8ca0f2201294aed99007aafb8460109f03e6"
+      },
+      "mutated": {
+        "agent": "antigravity",
+        "file": "src/run-insights.js",
+        "before_sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+        "after_sha256": "2442a98f8010ca6f9f5ec06f73fabcf887b7fbda89209f3781d3c8483c7f8a58"
+      }
+    },
+    {
+      "id": 19,
+      "type": "candidate_created",
+      "at": "2026-11-10T00:04:10.019Z",
+      "cycle": 0,
+      "candidate_sha": "5368b4dd1487c1bff1628159f8591fb6cb1ddb87",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0",
+      "files": [
+        {
+          "path": "src/mission-control-events.js",
+          "sha256": "c937303aa04e770a8ff664551c786f9e75623c8ed094bc633d420f46ee09c613",
+          "agent": "codex"
+        },
+        {
+          "path": "tests/mission-control-events.test.js",
+          "sha256": "d24c5f10c76b53f861bd1907d59090fb53924808f7417f4df7f4e90b9b95698b",
+          "agent": "codex"
+        },
+        {
+          "path": "src/run-insights.js",
+          "sha256": "2442a98f8010ca6f9f5ec06f73fabcf887b7fbda89209f3781d3c8483c7f8a58",
+          "agent": "antigravity"
+        },
+        {
+          "path": "tests/run-insights.test.js",
+          "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+          "agent": "antigravity"
+        }
+      ],
+      "manifest_sha256": "9e23bd591ee6513927ac48b6570739c8d976533d1a8907ef524d1a2843275017",
+      "diff_sha256": "5e8d5aaa48f56f4f95d57d696bc6a6b712cc171eee9a4d73015c2d340c4d9b10",
+      "scope_ok": true,
+      "scope_violations": []
+    },
+    {
+      "id": 20,
+      "type": "tests_started",
+      "at": "2026-11-10T00:04:10.128Z",
+      "phase": "candidate-0",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0",
+      "sandbox": "deny-default"
+    },
+    {
+      "id": 21,
+      "type": "sandbox_applied",
+      "at": "2026-11-10T00:04:10.333Z",
+      "kind": "test-deny-default",
+      "phase": "candidate-0",
+      "profile_sha256": "2b59c411432ac7a6818badae0a524b38b8d261dfe2da7f6e4ca0aa59dd754d1c",
+      "canary": {
+        "read_worktree": "ALLOWED",
+        "write_tmp": "ALLOWED",
+        "read_outside": "EPERM",
+        "credential": "EPERM",
+        "write_outside": "EPERM",
+        "write_worktree": "EPERM",
+        "child": "EPERM",
+        "child_shell": "EPERM",
+        "child_node": "STARTED",
+        "child_node_probes": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "network": "EPERM",
+        "network_loopback": "EPERM"
+      }
+    },
+    {
+      "id": 22,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.433Z",
+      "phase": "candidate-0",
+      "text": "TAP version 13\n"
+    },
+    {
+      "id": 23,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.503Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: orders mixed timestamps chronologically and preserves equal-time order\n"
+    },
+    {
+      "id": 24,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.503Z",
+      "phase": "candidate-0",
+      "text": "ok 1 - orders mixed timestamps chronologically and preserves equal-time order\n"
+    },
+    {
+      "id": 25,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.503Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 1.823226\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 26,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.507Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: filters agents, unknown types, malformed events and invalid times\nok 2 - filters agents, unknown types, malformed events and invalid times\n  ---\n  duration_ms: 0.409203\n  type: 'test'\n  ...\n# Subtest: uses failure errors as summaries and determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n  duration_ms: 1.207467\n  type: 'test'\n  ...\n# Subtest: counts a full history without mutating the array or its events\nok 4 - cou"
+    },
+    {
+      "id": 27,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\n"
+    },
+    {
+      "id": 28,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "ok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.603354\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 29,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: preserves a still-running agent without inventing completion\n"
+    },
+    {
+      "id": 30,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "ok 7 - preserves a still-running agent without inventing completion\n  ---\n  duration_ms: 0.241534\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 31,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: formats integer exit codes and defaults other summaries\n"
+    },
+    {
+      "id": 32,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "ok 8 - formats integer exit codes and defaults other summaries\n"
+    },
+    {
+      "id": 33,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.514Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 1.403197\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 34,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: extracts string errors and defaults missing or invalid errors\n"
+    },
+    {
+      "id": 35,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "ok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.336618\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 36,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: skips malformed events, missing agents and invalid timestamps\n"
+    },
+    {
+      "id": 37,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "ok 10 - skips malformed events, missing agents and invalid timestamps\n"
+    },
+    {
+      "id": 38,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.368951\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 39,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: returns an empty array for empty and non-array inputs\n"
+    },
+    {
+      "id": 40,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "ok 11 - returns an empty array for empty and non-array inputs\n"
+    },
+    {
+      "id": 41,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.515Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.205442\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 42,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: handles optional roles and string phases without mutating input\n"
+    },
+    {
+      "id": 43,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "ok 12 - handles optional roles and string phases without mutating input\n"
+    },
+    {
+      "id": 44,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.398563\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 45,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/src/run-insights.js:1\n"
+    },
+    {
+      "id": 46,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "# const path = require('node:path');\n"
+    },
+    {
+      "id": 47,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "#              ^\n"
+    },
+    {
+      "id": 48,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "# ReferenceError: require is not defined in ES module scope, you can use import instead\n"
+    },
+    {
+      "id": 49,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.516Z",
+      "phase": "candidate-0",
+      "text": "# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n"
+    },
+    {
+      "id": 50,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/src/run-insights.js:1:14\n"
+    },
+    {
+      "id": 51,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n"
+    },
+    {
+      "id": 52,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n"
+    },
+    {
+      "id": 53,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n"
+    },
+    {
+      "id": 54,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "# Node.js v22.23.2\n"
+    },
+    {
+      "id": 55,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: tests/run-insights.test.js\n"
+    },
+    {
+      "id": 56,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.517Z",
+      "phase": "candidate-0",
+      "text": "not ok 3 - tests/run-insights.test.js\n  ---\n  duration_ms: 70.475503\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/tests/run-insights.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n"
+    },
+    {
+      "id": 57,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: renders counts per agent in the given order as a Markdown table\n"
+    },
+    {
+      "id": 58,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "ok 14 - renders counts per agent in the given order as a Markdown table\n"
+    },
+    {
+      "id": 59,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 1.31856\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 60,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: renders an agent without events\n"
+    },
+    {
+      "id": 61,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "ok 15 - renders an agent without events\n"
+    },
+    {
+      "id": 62,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.219346\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 63,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 64,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "ok 16 - returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 65,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.519Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.964479\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 66,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: returns durations for two agents, including a failed turn, in timeline order\n"
+    },
+    {
+      "id": 67,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "ok 17 - returns durations for two agents, including a failed turn, in timeline order\n"
+    },
+    {
+      "id": 68,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 2.3543\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 69,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: uses the latest running entry in the same phase\n"
+    },
+    {
+      "id": 70,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "ok 18 - uses the latest running entry in the same phase\n  ---\n  duration_ms: 1.141007\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 71,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: skips completions without a running entry in the same phase\n"
+    },
+    {
+      "id": 72,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "ok 19 - skips completions without a running entry in the same phase\n"
+    },
+    {
+      "id": 73,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.451153\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 74,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: returns an empty array for empty or non-array input\n"
+    },
+    {
+      "id": 75,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.520Z",
+      "phase": "candidate-0",
+      "text": "ok 20 - returns an empty array for empty or non-array input\n  ---\n  duration_ms: 0.378435\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 76,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: formats counts per agent in the given order\n"
+    },
+    {
+      "id": 77,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "ok 21 - formats counts per agent in the given order\n  ---\n  duration_ms: 1.545967\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 78,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: reports an agent without events\n"
+    },
+    {
+      "id": 79,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "ok 22 - reports an agent without events\n"
+    },
+    {
+      "id": 80,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.224245\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 81,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 82,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "ok 23 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.226316\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 83,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: merges two agents chronologically\n"
+    },
+    {
+      "id": 84,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "ok 24 - merges two agents chronologically\n  ---\n  duration_ms: 2.16046\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 85,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.522Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: breaks ties by agent name then original order\n"
+    },
+    {
+      "id": 86,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "ok 25 - breaks ties by agent name then original order\n"
+    },
+    {
+      "id": 87,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 1.198008\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 88,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: ignores unknown event types and malformed events\nok 26 - ignores unknown event types and malformed events\n"
+    },
+    {
+      "id": 89,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.25218\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 90,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# Subtest: handles empty and non-array input\n"
+    },
+    {
+      "id": 91,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "ok 27 - handles empty and non-array input\n"
+    },
+    {
+      "id": 92,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "  ---\n  duration_ms: 0.272698\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 93,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "1..27\n"
+    },
+    {
+      "id": 94,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# tests 27\n"
+    },
+    {
+      "id": 95,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# suites 0\n"
+    },
+    {
+      "id": 96,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# pass 26\n"
+    },
+    {
+      "id": 97,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# fail 1\n"
+    },
+    {
+      "id": 98,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# cancelled 0\n"
+    },
+    {
+      "id": 99,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# skipped 0\n"
+    },
+    {
+      "id": 100,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# todo 0\n"
+    },
+    {
+      "id": 101,
+      "type": "test_output",
+      "at": "2026-11-10T00:04:10.523Z",
+      "phase": "candidate-0",
+      "text": "# duration_ms 117.625495\n"
+    },
+    {
+      "id": 102,
+      "type": "tests_completed",
+      "at": "2026-11-10T00:04:10.529Z",
+      "phase": "candidate-0",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0",
+      "sandbox": {
+        "kind": "deny-default",
+        "profile_sha256": "2b59c411432ac7a6818badae0a524b38b8d261dfe2da7f6e4ca0aa59dd754d1c",
+        "canary": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "child_node": "STARTED",
+          "child_node_probes": {
+            "read_worktree": "ALLOWED",
+            "write_tmp": "ALLOWED",
+            "read_outside": "EPERM",
+            "credential": "EPERM",
+            "write_outside": "EPERM",
+            "write_worktree": "EPERM",
+            "child": "EPERM",
+            "child_shell": "EPERM",
+            "network": "EPERM",
+            "network_loopback": "EPERM"
+          },
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "env": [
+          "HOME",
+          "TMPDIR",
+          "LANG"
+        ]
+      },
+      "runtime": {
+        "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+        "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+        "dirty": true
+      },
+      "exit_code": 1,
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "total": 27,
+      "passed": 26,
+      "failed": 1,
+      "output": "determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n  duration_ms: 1.207467\n  type: 'test'\n  ...\n# Subtest: counts a full history without mutating the array or its events\nok 4 - counts a full history without mutating the array or its events\n  ---\n  duration_ms: 0.39365\n  type: 'test'\n  ...\n# Subtest: handles empty input, absent agents and non-array input\nok 5 - handles empty input, absent agents and non-array input\n  ---\n  duration_ms: 0.420558\n  type: 'test'\n  ...\n# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\nok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.603354\n  type: 'test'\n  ...\n# Subtest: preserves a still-running agent without inventing completion\nok 7 - preserves a still-running agent without inventing completion\n  ---\n  duration_ms: 0.241534\n  type: 'test'\n  ...\n# Subtest: formats integer exit codes and defaults other summaries\nok 8 - formats integer exit codes and defaults other summaries\n  ---\n  duration_ms: 1.403197\n  type: 'test'\n  ...\n# Subtest: extracts string errors and defaults missing or invalid errors\nok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.336618\n  type: 'test'\n  ...\n# Subtest: skips malformed events, missing agents and invalid timestamps\nok 10 - skips malformed events, missing agents and invalid timestamps\n  ---\n  duration_ms: 0.368951\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty and non-array inputs\nok 11 - returns an empty array for empty and non-array inputs\n  ---\n  duration_ms: 0.205442\n  type: 'test'\n  ...\n# Subtest: handles optional roles and string phases without mutating input\nok 12 - handles optional roles and string phases without mutating input\n  ---\n  duration_ms: 0.398563\n  type: 'test'\n  ...\n# file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/src/run-insights.js:1\n# const path = require('node:path');\n#              ^\n# ReferenceError: require is not defined in ES module scope, you can use import instead\n# This file is being treated as an ES module because it has a '.js' file extension and '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/package.json' contains \"type\": \"module\". To treat it as a CommonJS script, rename it to use the '.cjs' file extension.\n#     at file:///Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/src/run-insights.js:1:14\n#     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n#     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n#     at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n# Node.js v22.23.2\n# Subtest: tests/run-insights.test.js\nnot ok 3 - tests/run-insights.test.js\n  ---\n  duration_ms: 70.475503\n  type: 'test'\n  location: '/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0/tests/run-insights.test.js:1:1'\n  failureType: 'testCodeFailure'\n  exitCode: 1\n  signal: ~\n  error: 'test failed'\n  code: 'ERR_TEST_FAILURE'\n  ...\n# Subtest: renders counts per agent in the given order as a Markdown table\nok 14 - renders counts per agent in the given order as a Markdown table\n  ---\n  duration_ms: 1.31856\n  type: 'test'\n  ...\n# Subtest: renders an agent without events\nok 15 - renders an agent without events\n  ---\n  duration_ms: 0.219346\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 16 - returns empty string for an empty agent list\n  ---\n  duration_ms: 0.964479\n  type: 'test'\n  ...\n# Subtest: returns durations for two agents, including a failed turn, in timeline order\nok 17 - returns durations for two agents, including a failed turn, in timeline order\n  ---\n  duration_ms: 2.3543\n  type: 'test'\n  ...\n# Subtest: uses the latest running entry in the same phase\nok 18 - uses the latest running entry in the same phase\n  ---\n  duration_ms: 1.141007\n  type: 'test'\n  ...\n# Subtest: skips completions without a running entry in the same phase\nok 19 - skips completions without a running entry in the same phase\n  ---\n  duration_ms: 0.451153\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty or non-array input\nok 20 - returns an empty array for empty or non-array input\n  ---\n  duration_ms: 0.378435\n  type: 'test'\n  ...\n# Subtest: formats counts per agent in the given order\nok 21 - formats counts per agent in the given order\n  ---\n  duration_ms: 1.545967\n  type: 'test'\n  ...\n# Subtest: reports an agent without events\nok 22 - reports an agent without events\n  ---\n  duration_ms: 0.224245\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 23 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.226316\n  type: 'test'\n  ...\n# Subtest: merges two agents chronologically\nok 24 - merges two agents chronologically\n  ---\n  duration_ms: 2.16046\n  type: 'test'\n  ...\n# Subtest: breaks ties by agent name then original order\nok 25 - breaks ties by agent name then original order\n  ---\n  duration_ms: 1.198008\n  type: 'test'\n  ...\n# Subtest: ignores unknown event types and malformed events\nok 26 - ignores unknown event types and malformed events\n  ---\n  duration_ms: 0.25218\n  type: 'test'\n  ...\n# Subtest: handles empty and non-array input\nok 27 - handles empty and non-array input\n  ---\n  duration_ms: 0.272698\n  type: 'test'\n  ...\n1..27\n# tests 27\n# suites 0\n# pass 26\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 117.625495\n"
+    },
+    {
+      "id": 103,
+      "type": "sandbox_applied",
+      "at": "2026-11-10T00:04:10.651Z",
+      "agent": "claude",
+      "role": "auditor",
+      "phase": "audit-0",
+      "profile_sha256": "727ba1f735266aafa656f0a4a3201bf4e3e38470b62f856cd06783cb2e4ab095",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-0"
+    },
+    {
+      "id": 104,
+      "type": "provider_started",
+      "at": "2026-11-10T00:04:10.651Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-0",
+      "command": "claude",
+      "provider_invocations": 1,
+      "invocation": 1,
+      "invocation_budget": 10
+    },
+    {
+      "id": 105,
+      "type": "provider_output",
+      "at": "2026-11-10T00:04:36.953Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-0",
+      "stream": "stdout",
+      "bytes": 2559
+    },
+    {
+      "id": 106,
+      "type": "provider_completed",
+      "at": "2026-11-10T00:04:37.358Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-0",
+      "exit_code": 0,
+      "usage": {
+        "input_tokens": 52,
+        "cache_creation_input_tokens": 14426,
+        "cache_read_input_tokens": 85164,
+        "output_tokens": 2279,
+        "total_cost_usd": 0.0488154,
+        "model_usage": {
+          "claude-haiku-4-5-20251001": {
+            "inputTokens": 52,
+            "outputTokens": 2279,
+            "cacheReadInputTokens": 85164,
+            "cacheCreationInputTokens": 14426,
+            "webSearchRequests": 0,
+            "costUSD": 0.0488154,
+            "contextWindow": 200000,
+            "maxOutputTokens": 32000,
+            "thinkingTokens": 1410,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 14426
+          }
+        }
+      }
+    },
+    {
+      "id": 107,
+      "type": "audit_completed",
+      "at": "2026-11-10T00:04:37.491Z",
+      "provider": "claude",
+      "role": "auditor",
+      "cycle": 0,
+      "verdict": "REPAIR",
+      "findings": [
+        {
+          "file": "src/run-insights.js",
+          "problem": "Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below",
+          "fix": "Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function"
+        }
+      ],
+      "engine_reason": null,
+      "candidate_sha": "5368b4dd1487c1bff1628159f8591fb6cb1ddb87",
+      "immutable": true,
+      "scope_violations": []
+    },
+    {
+      "id": 108,
+      "type": "repair_requested",
+      "at": "2026-11-10T00:04:37.491Z",
+      "cycle": 1,
+      "routes": {
+        "antigravity": 1
+      }
+    },
+    {
+      "id": 109,
+      "type": "sandbox_applied",
+      "at": "2026-11-10T00:04:37.942Z",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "profile_sha256": "ddc4ee10c82c2662d7a0509322e247810fd962f2692ebfbb7d9dcd53433a4cb3",
+      "keychain_cli": true,
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity"
+    },
+    {
+      "id": 110,
+      "type": "provider_started",
+      "at": "2026-11-10T00:04:37.943Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "command": "antigravity",
+      "provider_invocations": 2,
+      "invocation": 2,
+      "invocation_budget": 10
+    },
+    {
+      "id": 111,
+      "type": "provider_state",
+      "at": "2026-11-10T00:04:41.792Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "init",
+      "tools": 60,
+      "permission_mode": "request-review"
+    },
+    {
+      "id": 112,
+      "type": "provider_state",
+      "at": "2026-11-10T00:04:43.643Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "user_input",
+      "step_state": "DONE",
+      "step_index": 0
+    },
+    {
+      "id": 113,
+      "type": "provider_state",
+      "at": "2026-11-10T00:04:54.070Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 1
+    },
+    {
+      "id": 114,
+      "type": "provider_state",
+      "at": "2026-11-10T00:04:54.070Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 2
+    },
+    {
+      "id": 115,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:03.676Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 3
+    },
+    {
+      "id": 116,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:03.676Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 4
+    },
+    {
+      "id": 117,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:07.912Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 5
+    },
+    {
+      "id": 118,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:07.913Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 6
+    },
+    {
+      "id": 119,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:13.479Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 7
+    },
+    {
+      "id": 120,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:13.479Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 8
+    },
+    {
+      "id": 121,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:36.366Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 9
+    },
+    {
+      "id": 122,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:36.366Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 10
+    },
+    {
+      "id": 123,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:45.827Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 11
+    },
+    {
+      "id": 124,
+      "type": "provider_state",
+      "at": "2026-11-10T00:05:45.855Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "ERROR",
+      "step_type": "tool",
+      "step_state": "ERROR",
+      "step_index": 12
+    },
+    {
+      "id": 125,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:06.756Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 13
+    },
+    {
+      "id": 126,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:06.756Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 14
+    },
+    {
+      "id": 127,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:10.044Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 15
+    },
+    {
+      "id": 128,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:10.044Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 16
+    },
+    {
+      "id": 129,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:47.242Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 17
+    },
+    {
+      "id": 130,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:47.425Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 18
+    },
+    {
+      "id": 131,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:51.826Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 19
+    },
+    {
+      "id": 132,
+      "type": "provider_state",
+      "at": "2026-11-10T00:06:51.826Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "tool",
+      "step_state": "DONE",
+      "step_index": 20
+    },
+    {
+      "id": 133,
+      "type": "provider_state",
+      "at": "2026-11-10T00:07:13.676Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "RUNNING",
+      "step_type": "agent_response",
+      "step_state": "DONE",
+      "step_index": 21
+    },
+    {
+      "id": 134,
+      "type": "provider_state",
+      "at": "2026-11-10T00:07:13.676Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "COMPLETED",
+      "step_type": "result",
+      "status": "SUCCESS",
+      "num_turns": 1,
+      "usage": {
+        "input_tokens": 53408,
+        "output_tokens": 13555,
+        "thinking_tokens": 11338,
+        "cache_read_tokens": 271525,
+        "total_tokens": 66963
+      }
+    },
+    {
+      "id": 135,
+      "type": "provider_state",
+      "at": "2026-11-10T00:07:15.842Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "state": "COMPLETED",
+      "final": true,
+      "conversation_id": "bc4ebc4a-7c94-45fa-8b0b-6d99df32f335",
+      "usage": {
+        "input_tokens": 53408,
+        "output_tokens": 13555,
+        "thinking_tokens": 11338,
+        "cache_read_tokens": 271525,
+        "total_tokens": 66963
+      },
+      "exit_code": 0
+    },
+    {
+      "id": 136,
+      "type": "provider_completed",
+      "at": "2026-11-10T00:07:15.842Z",
+      "provider": "antigravity",
+      "role": "implementer",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "exit_code": 0
+    },
+    {
+      "id": 137,
+      "type": "scope_checked",
+      "at": "2026-11-10T00:07:15.933Z",
+      "agent": "antigravity",
+      "phase": "repair-1",
+      "ok": true,
+      "changed_files": [
+        {
+          "path": "src/run-insights.js",
+          "change": "added",
+          "sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+          "in_scope": true
+        },
+        {
+          "path": "tests/run-insights.test.js",
+          "change": "added",
+          "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+          "in_scope": true
+        }
+      ],
+      "violations": []
+    },
+    {
+      "id": 138,
+      "type": "candidate_created",
+      "at": "2026-11-10T00:07:16.267Z",
+      "cycle": 1,
+      "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+      "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "worktree_path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "files": [
+        {
+          "path": "src/mission-control-events.js",
+          "sha256": "c937303aa04e770a8ff664551c786f9e75623c8ed094bc633d420f46ee09c613",
+          "agent": "codex"
+        },
+        {
+          "path": "tests/mission-control-events.test.js",
+          "sha256": "d24c5f10c76b53f861bd1907d59090fb53924808f7417f4df7f4e90b9b95698b",
+          "agent": "codex"
+        },
+        {
+          "path": "src/run-insights.js",
+          "sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+          "agent": "antigravity"
+        },
+        {
+          "path": "tests/run-insights.test.js",
+          "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+          "agent": "antigravity"
+        }
+      ],
+      "manifest_sha256": "c0669ac2f22e7bb5c994e5e17055db009d1978295b14f17d0529f298882d5d7e",
+      "diff_sha256": "cd0d2e90847693999184312c6b07d705669a0b6332157d031b1619717b594888",
+      "scope_ok": true,
+      "scope_violations": []
+    },
+    {
+      "id": 139,
+      "type": "tests_started",
+      "at": "2026-11-10T00:07:16.384Z",
+      "phase": "candidate-1",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "sandbox": "deny-default"
+    },
+    {
+      "id": 140,
+      "type": "sandbox_applied",
+      "at": "2026-11-10T00:07:16.585Z",
+      "kind": "test-deny-default",
+      "phase": "candidate-1",
+      "profile_sha256": "a1df21cd365a8b3e4dc31efb5214de93ea51175be285441e448f538cabf4174a",
+      "canary": {
+        "read_worktree": "ALLOWED",
+        "write_tmp": "ALLOWED",
+        "read_outside": "EPERM",
+        "credential": "EPERM",
+        "write_outside": "EPERM",
+        "write_worktree": "EPERM",
+        "child": "EPERM",
+        "child_shell": "EPERM",
+        "child_node": "STARTED",
+        "child_node_probes": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "network": "EPERM",
+        "network_loopback": "EPERM"
+      }
+    },
+    {
+      "id": 141,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.685Z",
+      "phase": "candidate-1",
+      "text": "TAP version 13\n"
+    },
+    {
+      "id": 142,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.751Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: orders mixed timestamps chronologically and preserves equal-time order\n"
+    },
+    {
+      "id": 143,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.753Z",
+      "phase": "candidate-1",
+      "text": "ok 1 - orders mixed timestamps chronologically and preserves equal-time order\n  ---\n  duration_ms: 2.439361\n  type: 'test'\n  ...\n# Subtest: filters agents, unknown types, malformed events and invalid times\nok 2 - filters agents, unknown types, malformed events and invalid times\n  ---\n  duration_ms: 0.410295\n  type: 'test'\n  ...\n# Subtest: uses failure errors as summaries and determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n"
+    },
+    {
+      "id": 144,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.753Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: counts a full history without mutating the array or its events\n"
+    },
+    {
+      "id": 145,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.753Z",
+      "phase": "candidate-1",
+      "text": "ok 4 - counts a full history without mutating the array or its events\n  ---\n  duration_ms: 0.421072\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 146,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.755Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: handles empty input, absent agents and non-array input\nok 5 - handles empty input, absent agents and non-array input\n  ---\n  duration_ms: 0.47532\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 147,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.769Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\n"
+    },
+    {
+      "id": 148,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.769Z",
+      "phase": "candidate-1",
+      "text": "ok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.751398\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 149,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.769Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: preserves a still-running agent without inventing completion\n"
+    },
+    {
+      "id": 150,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.769Z",
+      "phase": "candidate-1",
+      "text": "ok 7 - preserves a still-running agent without inventing completion\n"
+    },
+    {
+      "id": 151,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.769Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.31423\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 152,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: formats integer exit codes and defaults other summaries\n"
+    },
+    {
+      "id": 153,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "ok 8 - formats integer exit codes and defaults other summaries\n"
+    },
+    {
+      "id": 154,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.965039\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 155,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: extracts string errors and defaults missing or invalid errors\n"
+    },
+    {
+      "id": 156,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "ok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.3923\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 157,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: skips malformed events, missing agents and invalid timestamps\n"
+    },
+    {
+      "id": 158,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "ok 10 - skips malformed events, missing agents and invalid timestamps\n"
+    },
+    {
+      "id": 159,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.476916\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 160,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: returns an empty array for empty and non-array inputs\n"
+    },
+    {
+      "id": 161,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "ok 11 - returns an empty array for empty and non-array inputs\n"
+    },
+    {
+      "id": 162,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.770Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.178475\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 163,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.771Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: handles optional roles and string phases without mutating input\n"
+    },
+    {
+      "id": 164,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.771Z",
+      "phase": "candidate-1",
+      "text": "ok 12 - handles optional roles and string phases without mutating input\n"
+    },
+    {
+      "id": 165,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.771Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.314843\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 166,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.778Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: full run with multiple agents, phases, and completions\n"
+    },
+    {
+      "id": 167,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.778Z",
+      "phase": "candidate-1",
+      "text": "ok 13 - full run with multiple agents, phases, and completions\n  ---\n  duration_ms: 3.650962\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 168,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.778Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: failed turn records failure in durations and markdown\n"
+    },
+    {
+      "id": 169,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "ok 14 - failed turn records failure in durations and markdown\n"
+    },
+    {
+      "id": 170,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.386536\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 171,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: still-running agent has no durations and shows running in markdown\n"
+    },
+    {
+      "id": 172,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "ok 15 - still-running agent has no durations and shows running in markdown\n"
+    },
+    {
+      "id": 173,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.25004\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 174,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: empty or non-array inputs return empty agents, durations, and markdown\nok 16 - empty or non-array inputs return empty agents, durations, and markdown\n"
+    },
+    {
+      "id": 175,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.344927\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 176,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: no agent events returns empty agents, durations, and markdown\n"
+    },
+    {
+      "id": 177,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "ok 17 - no agent events returns empty agents, durations, and markdown\n"
+    },
+    {
+      "id": 178,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.23474\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 179,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: preserves distinct agents in encounter order across repeated appearances\nok 18 - preserves distinct agents in encounter order across repeated appearances\n"
+    },
+    {
+      "id": 180,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.377757\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 181,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: renders counts per agent in the given order as a Markdown table\nok 19 - renders counts per agent in the given order as a Markdown table\n"
+    },
+    {
+      "id": 182,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.564787\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 183,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: renders an agent without events\n"
+    },
+    {
+      "id": 184,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "ok 20 - renders an agent without events\n"
+    },
+    {
+      "id": 185,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.349178\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 186,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.779Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: returns empty string for an empty agent list\nok 21 - returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 187,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.282918\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 188,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: returns durations for two agents, including a failed turn, in timeline order\nok 22 - returns durations for two agents, including a failed turn, in timeline order\n"
+    },
+    {
+      "id": 189,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 2.136802\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 190,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: uses the latest running entry in the same phase\n"
+    },
+    {
+      "id": 191,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "ok 23 - uses the latest running entry in the same phase\n"
+    },
+    {
+      "id": 192,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.379384\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 193,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: skips completions without a running entry in the same phase\nok 24 - skips completions without a running entry in the same phase\n"
+    },
+    {
+      "id": 194,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.472009\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 195,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: returns an empty array for empty or non-array input\n"
+    },
+    {
+      "id": 196,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "ok 25 - returns an empty array for empty or non-array input\n"
+    },
+    {
+      "id": 197,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.292712\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 198,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: formats counts per agent in the given order\nok 26 - formats counts per agent in the given order\n"
+    },
+    {
+      "id": 199,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.403539\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 200,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: reports an agent without events\n"
+    },
+    {
+      "id": 201,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "ok 27 - reports an agent without events\n"
+    },
+    {
+      "id": 202,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.257666\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 203,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 204,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "ok 28 - returns empty string for an empty agent list\n"
+    },
+    {
+      "id": 205,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.780Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.438729\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 206,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: merges two agents chronologically\n"
+    },
+    {
+      "id": 207,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "ok 29 - merges two agents chronologically\n  ---\n  duration_ms: 2.397999\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 208,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: breaks ties by agent name then original order\n"
+    },
+    {
+      "id": 209,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "ok 30 - breaks ties by agent name then original order\n"
+    },
+    {
+      "id": 210,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 1.879933\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 211,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: ignores unknown event types and malformed events\nok 31 - ignores unknown event types and malformed events\n"
+    },
+    {
+      "id": 212,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "  ---\n  duration_ms: 0.355029\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 213,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# Subtest: handles empty and non-array input\n"
+    },
+    {
+      "id": 214,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "ok 32 - handles empty and non-array input\n  ---\n  duration_ms: 0.359751\n  type: 'test'\n  ...\n"
+    },
+    {
+      "id": 215,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "1..32\n"
+    },
+    {
+      "id": 216,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# tests 32\n"
+    },
+    {
+      "id": 217,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# suites 0\n"
+    },
+    {
+      "id": 218,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# pass 32\n"
+    },
+    {
+      "id": 219,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# fail 0\n"
+    },
+    {
+      "id": 220,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# cancelled 0\n"
+    },
+    {
+      "id": 221,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# skipped 0\n"
+    },
+    {
+      "id": 222,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# todo 0\n"
+    },
+    {
+      "id": 223,
+      "type": "test_output",
+      "at": "2026-11-10T00:07:16.781Z",
+      "phase": "candidate-1",
+      "text": "# duration_ms 119.624247\n"
+    },
+    {
+      "id": 224,
+      "type": "tests_completed",
+      "at": "2026-11-10T00:07:16.787Z",
+      "phase": "candidate-1",
+      "command": "/usr/local/bin/node --test",
+      "contract": "npm test (node --test)",
+      "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+      "sandbox": {
+        "kind": "deny-default",
+        "profile_sha256": "a1df21cd365a8b3e4dc31efb5214de93ea51175be285441e448f538cabf4174a",
+        "canary": {
+          "read_worktree": "ALLOWED",
+          "write_tmp": "ALLOWED",
+          "read_outside": "EPERM",
+          "credential": "EPERM",
+          "write_outside": "EPERM",
+          "write_worktree": "EPERM",
+          "child": "EPERM",
+          "child_shell": "EPERM",
+          "child_node": "STARTED",
+          "child_node_probes": {
+            "read_worktree": "ALLOWED",
+            "write_tmp": "ALLOWED",
+            "read_outside": "EPERM",
+            "credential": "EPERM",
+            "write_outside": "EPERM",
+            "write_worktree": "EPERM",
+            "child": "EPERM",
+            "child_shell": "EPERM",
+            "network": "EPERM",
+            "network_loopback": "EPERM"
+          },
+          "network": "EPERM",
+          "network_loopback": "EPERM"
+        },
+        "env": [
+          "HOME",
+          "TMPDIR",
+          "LANG"
+        ]
+      },
+      "runtime": {
+        "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+        "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+        "dirty": true
+      },
+      "exit_code": 0,
+      "termination": "CONFIRMED",
+      "leaked_descendants": false,
+      "total": 32,
+      "passed": 32,
+      "failed": 0,
+      "output": "TAP version 13\n# Subtest: orders mixed timestamps chronologically and preserves equal-time order\nok 1 - orders mixed timestamps chronologically and preserves equal-time order\n  ---\n  duration_ms: 2.439361\n  type: 'test'\n  ...\n# Subtest: filters agents, unknown types, malformed events and invalid times\nok 2 - filters agents, unknown types, malformed events and invalid times\n  ---\n  duration_ms: 0.410295\n  type: 'test'\n  ...\n# Subtest: uses failure errors as summaries and determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n  duration_ms: 1.256909\n  type: 'test'\n  ...\n# Subtest: counts a full history without mutating the array or its events\nok 4 - counts a full history without mutating the array or its events\n  ---\n  duration_ms: 0.421072\n  type: 'test'\n  ...\n# Subtest: handles empty input, absent agents and non-array input\nok 5 - handles empty input, absent agents and non-array input\n  ---\n  duration_ms: 0.47532\n  type: 'test'\n  ...\n# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\nok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.751398\n  type: 'test'\n  ...\n# Subtest: preserves a still-running agent without inventing completion\nok 7 - preserves a still-running agent without inventing completion\n  ---\n  duration_ms: 0.31423\n  type: 'test'\n  ...\n# Subtest: formats integer exit codes and defaults other summaries\nok 8 - formats integer exit codes and defaults other summaries\n  ---\n  duration_ms: 1.965039\n  type: 'test'\n  ...\n# Subtest: extracts string errors and defaults missing or invalid errors\nok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.3923\n  type: 'test'\n  ...\n# Subtest: skips malformed events, missing agents and invalid timestamps\nok 10 - skips malformed events, missing agents and invalid timestamps\n  ---\n  duration_ms: 0.476916\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty and non-array inputs\nok 11 - returns an empty array for empty and non-array inputs\n  ---\n  duration_ms: 0.178475\n  type: 'test'\n  ...\n# Subtest: handles optional roles and string phases without mutating input\nok 12 - handles optional roles and string phases without mutating input\n  ---\n  duration_ms: 0.314843\n  type: 'test'\n  ...\n# Subtest: full run with multiple agents, phases, and completions\nok 13 - full run with multiple agents, phases, and completions\n  ---\n  duration_ms: 3.650962\n  type: 'test'\n  ...\n# Subtest: failed turn records failure in durations and markdown\nok 14 - failed turn records failure in durations and markdown\n  ---\n  duration_ms: 0.386536\n  type: 'test'\n  ...\n# Subtest: still-running agent has no durations and shows running in markdown\nok 15 - still-running agent has no durations and shows running in markdown\n  ---\n  duration_ms: 0.25004\n  type: 'test'\n  ...\n# Subtest: empty or non-array inputs return empty agents, durations, and markdown\nok 16 - empty or non-array inputs return empty agents, durations, and markdown\n  ---\n  duration_ms: 0.344927\n  type: 'test'\n  ...\n# Subtest: no agent events returns empty agents, durations, and markdown\nok 17 - no agent events returns empty agents, durations, and markdown\n  ---\n  duration_ms: 0.23474\n  type: 'test'\n  ...\n# Subtest: preserves distinct agents in encounter order across repeated appearances\nok 18 - preserves distinct agents in encounter order across repeated appearances\n  ---\n  duration_ms: 0.377757\n  type: 'test'\n  ...\n# Subtest: renders counts per agent in the given order as a Markdown table\nok 19 - renders counts per agent in the given order as a Markdown table\n  ---\n  duration_ms: 1.564787\n  type: 'test'\n  ...\n# Subtest: renders an agent without events\nok 20 - renders an agent without events\n  ---\n  duration_ms: 0.349178\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 21 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.282918\n  type: 'test'\n  ...\n# Subtest: returns durations for two agents, including a failed turn, in timeline order\nok 22 - returns durations for two agents, including a failed turn, in timeline order\n  ---\n  duration_ms: 2.136802\n  type: 'test'\n  ...\n# Subtest: uses the latest running entry in the same phase\nok 23 - uses the latest running entry in the same phase\n  ---\n  duration_ms: 1.379384\n  type: 'test'\n  ...\n# Subtest: skips completions without a running entry in the same phase\nok 24 - skips completions without a running entry in the same phase\n  ---\n  duration_ms: 0.472009\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty or non-array input\nok 25 - returns an empty array for empty or non-array input\n  ---\n  duration_ms: 0.292712\n  type: 'test'\n  ...\n# Subtest: formats counts per agent in the given order\nok 26 - formats counts per agent in the given order\n  ---\n  duration_ms: 1.403539\n  type: 'test'\n  ...\n# Subtest: reports an agent without events\nok 27 - reports an agent without events\n  ---\n  duration_ms: 0.257666\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 28 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.438729\n  type: 'test'\n  ...\n# Subtest: merges two agents chronologically\nok 29 - merges two agents chronologically\n  ---\n  duration_ms: 2.397999\n  type: 'test'\n  ...\n# Subtest: breaks ties by agent name then original order\nok 30 - breaks ties by agent name then original order\n  ---\n  duration_ms: 1.879933\n  type: 'test'\n  ...\n# Subtest: ignores unknown event types and malformed events\nok 31 - ignores unknown event types and malformed events\n  ---\n  duration_ms: 0.355029\n  type: 'test'\n  ...\n# Subtest: handles empty and non-array input\nok 32 - handles empty and non-array input\n  ---\n  duration_ms: 0.359751\n  type: 'test'\n  ...\n1..32\n# tests 32\n# suites 0\n# pass 32\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 119.624247\n"
+    },
+    {
+      "id": 225,
+      "type": "sandbox_applied",
+      "at": "2026-11-10T00:07:16.910Z",
+      "agent": "claude",
+      "role": "auditor",
+      "phase": "audit-1",
+      "profile_sha256": "35395d56b930b805bc46f9567cb3b98c57fadd7354d6d312ca999ea257f48471",
+      "kind": "write-deny",
+      "worktree": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1"
+    },
+    {
+      "id": 226,
+      "type": "provider_started",
+      "at": "2026-11-10T00:07:16.911Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-1",
+      "command": "claude",
+      "provider_invocations": 3,
+      "invocation": 3,
+      "invocation_budget": 10
+    },
+    {
+      "id": 227,
+      "type": "provider_output",
+      "at": "2026-11-10T00:07:37.826Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-1",
+      "stream": "stdout",
+      "bytes": 2012
+    },
+    {
+      "id": 228,
+      "type": "provider_completed",
+      "at": "2026-11-10T00:07:38.356Z",
+      "provider": "claude",
+      "role": "auditor",
+      "agent": "claude",
+      "phase": "audit-1",
+      "exit_code": 0,
+      "usage": {
+        "input_tokens": 20,
+        "cache_creation_input_tokens": 10293,
+        "cache_read_input_tokens": 19375,
+        "output_tokens": 2584,
+        "total_cost_usd": 0.0354635,
+        "model_usage": {
+          "claude-haiku-4-5-20251001": {
+            "inputTokens": 20,
+            "outputTokens": 2584,
+            "cacheReadInputTokens": 19375,
+            "cacheCreationInputTokens": 10293,
+            "webSearchRequests": 0,
+            "costUSD": 0.0354635,
+            "contextWindow": 200000,
+            "maxOutputTokens": 32000,
+            "thinkingTokens": 2488,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 10293
+          }
+        }
+      }
+    },
+    {
+      "id": 229,
+      "type": "audit_completed",
+      "at": "2026-11-10T00:07:38.486Z",
+      "provider": "claude",
+      "role": "auditor",
+      "cycle": 1,
+      "verdict": "PASS",
+      "findings": [],
+      "engine_reason": null,
+      "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+      "immutable": true,
+      "scope_violations": []
+    },
+    {
+      "id": 230,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:07:38.486Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "VERIFYING"
+      }
+    },
+    {
+      "id": 231,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:07:38.486Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "COMPLETED"
+      }
+    },
+    {
+      "id": 232,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:07:38.486Z",
+      "status": "PLAN_APPROVED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "COMPLETED"
+      }
+    },
+    {
+      "id": 233,
+      "type": "scheduler_state",
+      "at": "2026-11-10T00:07:38.486Z",
+      "status": "WORKFLOW_COMPLETED",
+      "tasks": {
+        "task-92b8a613105a4a449951d34cba5e4cd7": "COMPLETED"
+      }
+    },
+    {
+      "id": 234,
+      "type": "run_finished",
+      "at": "2026-11-10T00:07:38.486Z",
+      "status": "VERIFIED",
+      "result": {
+        "verified": true,
+        "mission_status": "VERIFIED",
+        "mission_reason": "TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED",
+        "mode": "mission",
+        "supervisor": "claude",
+        "implementers": [
+          "codex",
+          "antigravity"
+        ],
+        "auditor": "claude",
+        "plan": {
+          "plan_sha256": "09d15b6362c7170abeb587a553b7debd6616fe02655fe54a27729adb03c50896",
+          "assignments": [
+            {
+              "id": "codex-events",
+              "agent": "codex",
+              "write_scope": [
+                "src/mission-control-events.js",
+                "tests/mission-control-events.test.js"
+              ]
+            },
+            {
+              "id": "antigravity-insights",
+              "agent": "antigravity",
+              "write_scope": [
+                "src/run-insights.js",
+                "tests/run-insights.test.js"
+              ]
+            }
+          ],
+          "integration_notes": "experiment require-en-esm",
+          "source": "S0 scopes + experiment replay (no Supervisor)"
+        },
+        "candidate": {
+          "cycle": 1,
+          "path": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+          "branch": "task/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+          "base_sha": "caec839121f9b42d26e71f454929ef7ea3673f12",
+          "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+          "files": [
+            {
+              "path": "src/mission-control-events.js",
+              "sha256": "c937303aa04e770a8ff664551c786f9e75623c8ed094bc633d420f46ee09c613",
+              "agent": "codex"
+            },
+            {
+              "path": "tests/mission-control-events.test.js",
+              "sha256": "d24c5f10c76b53f861bd1907d59090fb53924808f7417f4df7f4e90b9b95698b",
+              "agent": "codex"
+            },
+            {
+              "path": "src/run-insights.js",
+              "sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+              "agent": "antigravity"
+            },
+            {
+              "path": "tests/run-insights.test.js",
+              "sha256": "f175577e8f2fa482428676ad8c36d0677aed930a747baa409c0a29aafdfc133d",
+              "agent": "antigravity"
+            }
+          ],
+          "manifest_sha256": "c0669ac2f22e7bb5c994e5e17055db009d1978295b14f17d0529f298882d5d7e",
+          "diff_sha256": "cd0d2e90847693999184312c6b07d705669a0b6332157d031b1619717b594888",
+          "scope_ok": true,
+          "scope_violations": [],
+          "diff_excerpt": "diff --git a/src/mission-control-events.js b/src/mission-control-events.js\nnew file mode 100644\nindex 0000000..e9581cf\n--- /dev/null\n+++ b/src/mission-control-events.js\n@@ -0,0 +1,35 @@\n+export function toAgentEvents(runEvents) {\n+  if (!Array.isArray(runEvents)) return [];\n+\n+  const events = [];\n+  for (const event of runEvents) {\n+    if (!event || typeof event !== 'object' || Array.isArray(event)) continue;\n+    let type;\n+    switch (event.type) {\n+      case 'provider_started': type = 'agent.invoked'; break;\n+      case 'provider_completed': type = 'agent.completed'; break;\n+      case 'provider_failed': type = 'agent.failed'; break;\n+      default: continue;\n+    }\n+\n+    const name = typeof event.agent === 'string' ? event.agent\n+      : typeof event.provider === 'string' ? event.provider : null;\n+    if (name === null || (typeof event.at !== 'string' && typeof event.at !== 'number')) continue;\n+\n+    const agent = typeof event.role === 'string' && event.role.length > 0\n+      ? `${name}/${event.role}` : name;\n+    const mapped = {\n+      type,\n+      agent,\n+      at: event.at,\n+      phase: typeof event.phase === 'string' ? event.phase : null,\n+    };\n+    if (type === 'agent.completed') {\n+      mapped.summary = Number.isInteger(event.exit_code) ? `exit ${event.exit_code}` : 'completed';\n+    } else if (type === 'agent.failed') {\n+      mapped.error = typeof event.error === 'string' ? event.error : 'failed';\n+    }\n+    events.push(mapped);\n+  }\n+  return events;\n+}\ndiff --git a/src/run-insights.js b/src/run-insights.js\nnew file mode 100644\nindex 0000000..6a6c52e\n--- /dev/null\n+++ b/src/run-insights.js\n@@ -0,0 +1,32 @@\n+import { phaseDurations } from './run-phases.js';\n+import { renderRunMarkdown } from './run-markdown.js';\n+\n+export function runInsights(events) {\n+  if (!Array.isArray(events) || events.length === 0) {\n+    return { agents: [], durations: [], markdown: '' };\n+  }\n+\n+  const agents = [];\n+  const seen = new Set();\n+\n+  for (const event of events) {\n+    if (\n+      event !== null &&\n+      typeof event === 'object' &&\n+      typeof event.type === 'string' &&\n+      event.type.startsWith('agent.') &&\n+      typeof event.agent === 'string' &&\n+      event.agent.length > 0\n+    ) {\n+      if (!seen.has(event.agent)) {\n+        seen.add(event.agent);\n+        agents.push(event.agent);\n+      }\n+    }\n+  }\n+\n+  const durations = phaseDurations(events);\n+  const markdown = renderRunMarkdown(events, agents);\n+\n+  return { agents, durations, markdown };\n+}\ndiff --git a/tests/mission-control-events.test.js b/tests/mission-control-events.test.js\nnew file mode 100644\nindex 0000000..093fd91\n--- /dev/null\n+++ b/tests/mission-control-events.test.js\n@@ -0,0 +1,76 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { toAgentEvents } from '../src/mission-control-events.js';\n+\n+test('maps a failed turn in order and ignores unrelated and existing agent events', () => {\n+  const events = [\n+    { type: 'turn_started', at: 0 },\n+    { type: 'provider_started', agent: 'codex', provider: 'ignored', role: 'implementer', at: 0, phase: 'build' },\n+    { type: 'agent.invoked', agent: 'existing', at: 1 },\n+    { type: 'provider_completed', agent: 'codex', role: 'implementer', at: 2, phase: 'build', exit_code: 0 },\n+    { type: 'provider_started', agent: 42, provider: 'reviewer', at: '2026-11-09T00:00:00Z', phase: 7 },\n+    { type: 'provider_failed', provider: 'reviewer', at: 4, phase: 'review', error: 'review failed' },\n+    { type: 'turn_failed', at: 5 },\n+  ];\n+  assert.deepEqual(toAgentEvents(events), [\n+    { type: 'agent.invoked', agent: 'codex/implementer', at: 0, phase: 'build' },\n+    { type: 'agent.completed', agent: 'codex/implementer', at: 2, phase: 'build', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'reviewer', at: '2026-11-09T00:00:00Z', phase: null },\n+    { type: 'agent.failed', agent: 'reviewer', at: 4, phase: 'review', error: 'review failed' },\n+  ]);\n+});\n+\n+test('preserves a still-running agent without inventing completion', () => {\n+  assert.deepEqual(toAgentEvents([\n+    { type: 'provider_started', provider: 'codex', at: 10 },\n+    { type: 'provider_output', provider: 'codex', at: 11, text: 'working' },\n+  ]), [{ type: 'agent.invoked', agent: 'codex', at: 10, phase: null }]);\n+});\n+\n+test('formats integer exit codes and defaults other summaries', () => {\n+  for (const exit_code of [0, 1, -1, 12]) {\n+    assert.deepEqual(toAgentEvents([{ type: 'provider_completed', agent: 'a', at: 1, exit_code }]), [\n+      { type: 'agent.completed', agent: 'a', at: 1, phase: null, summary: `exit ${exit_code}` },\n+    ]);\n+  }\n+  for (const exit_code of [undefined, null, '0', 1.5, NaN, Infinity]) {\n+    assert.equal(toAgentEvents([{ type: 'provider_completed', agent: 'a', at: 1, exit_code }])[0].summary, 'completed');\n+  }\n+});\n+\n+test('extracts string errors and defaults missing or invalid errors', () => {\n+  for (const error of ['broken', '', undefined, null, 1, { message: 'broken' }]) {\n+    assert.deepEqual(toAgentEvents([{ type: 'provider_failed', agent: 'a', at: 1, error }]), [\n+      { type: 'agent.failed', agent: 'a', at: 1, phase: null, error: typeof error === 'string' ? error : 'failed' },\n+    ]);\n+  }\n+});\n+\n+test('skips malformed events, missing agents and invalid timestamps', () => {\n+  assert.deepEqual(toAgentEvents([\n+    null, undefined, false, 1, 'provider_started', [], {},\n+    { type: 'provider_started', at: 1 },\n+    { type: 'provider_started', agent: 1, provider: false, at: 1 },\n+    ...[undefined, null, false, {}, []].map(at => ({ type: 'provider_started', agent: 'a', at })),\n+    { type: 'unknown', agent: 'a', at: 1 },\n+  ]), []);\n+});\n+\n+test('returns an empty array for empty and non-array inputs', () => {\n+  for (const input of [[], undefined, null, {}, 'events', 1, false]) {\n+    assert.deepEqual(toAgentEvents(input), []);\n+  }\n+});\n+\n+test('handles optional roles and string phases without mutating input', () => {\n+  const events = Object.freeze([\n+    Object.freeze({ type: 'provider_started', provider: 'a', role: 'reviewer', at: '', phase: '' }),\n+    Object.freeze({ type: 'provider_started', agent: 'b', role: 3, at: 2, phase: null }),\n+    Object.freeze({ type: 'provider_started', agent: 'c', role: '', at: 3 }),\n+  ]);\n+  assert.deepEqual(toAgentEvents(events), [\n+    { type: 'agent.invoked', agent: 'a/reviewer', at: '', phase: '' },\n+    { type: 'agent.invoked', agent: 'b', at: 2, phase: null },\n+    { type: 'agent.invoked', agent: 'c', at: 3, phase: null },\n+  ]);\n+});\ndiff --git a/tests/run-insights.test.js b/tests/run-insights.test.js\nnew file mode 100644\nindex 0000000..c2120b5\n--- /dev/null\n+++ b/tests/run-insights.test.js\n@@ -0,0 +1,126 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { runInsights } from '../src/run-insights.js';\n+import { phaseDurations } from '../src/run-phases.js';\n+import { renderRunMarkdown } from '../src/run-markdown.js';\n+\n+test('full run with multiple agents, phases, and completions', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'supervisor', at: 10, phase: 'plan' },\n+    { type: 'agent.completed', agent: 'supervisor', at: 25, phase: 'plan', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'implementer', at: 30, phase: 'code' },\n+    { type: 'agent.completed', agent: 'implementer', at: 80, phase: 'code', summary: 'exit 0' },\n+    { type: 'agent.invoked', agent: 'verifier', at: 90, phase: 'test' },\n+    { type: 'agent.completed', agent: 'verifier', at: 120, phase: 'test', summary: 'exit 0' },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['supervisor', 'implementer', 'verifier']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, [\n+    { agent: 'supervisor', phase: 'plan', state: 'completed', ms: 15 },\n+    { agent: 'implementer', phase: 'code', state: 'completed', ms: 50 },\n+    { agent: 'verifier', phase: 'test', state: 'completed', ms: 30 },\n+  ]);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('supervisor'));\n+  assert.ok(result.markdown.includes('implementer'));\n+  assert.ok(result.markdown.includes('verifier'));\n+});\n+\n+test('failed turn records failure in durations and markdown', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'implementer', at: 100, phase: 'test' },\n+    { type: 'agent.failed', agent: 'implementer', at: 150, phase: 'test', error: 'build failed' },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['implementer']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, [\n+    { agent: 'implementer', phase: 'test', state: 'failed', ms: 50 },\n+  ]);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('failed'));\n+});\n+\n+test('still-running agent has no durations and shows running in markdown', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'worker', at: 50, phase: 'execute' },\n+    { type: 'agent.heartbeat', agent: 'worker', at: 75 },\n+  ];\n+\n+  const result = runInsights(events);\n+\n+  assert.deepStrictEqual(result.agents, ['worker']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.deepStrictEqual(result.durations, []);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+  assert.ok(result.markdown.includes('running'));\n+});\n+\n+test('empty or non-array inputs return empty agents, durations, and markdown', () => {\n+  const inputs = [\n+    [],\n+    undefined,\n+    null,\n+    '',\n+    'events',\n+    123,\n+    0,\n+    true,\n+    false,\n+    {},\n+    { length: 0 },\n+  ];\n+\n+  for (const input of inputs) {\n+    const result = runInsights(input);\n+    assert.deepStrictEqual(result, {\n+      agents: [],\n+      durations: [],\n+      markdown: '',\n+    });\n+  }\n+});\n+\n+test('no agent events returns empty agents, durations, and markdown', () => {\n+  const nonAgentEvents = [\n+    { type: 'provider_started', at: 10, provider: 'codex' },\n+    { type: 'provider_completed', at: 20, provider: 'codex' },\n+    { type: 'system.log', message: 'starting' },\n+    { invalid: true },\n+    null,\n+  ];\n+\n+  const result = runInsights(nonAgentEvents);\n+\n+  assert.deepStrictEqual(result.agents, []);\n+  assert.deepStrictEqual(result.durations, phaseDurations(nonAgentEvents));\n+  assert.deepStrictEqual(result.durations, []);\n+  assert.strictEqual(result.markdown, renderRunMarkdown(nonAgentEvents, []));\n+  assert.strictEqual(result.markdown, '');\n+  assert.deepStrictEqual(result, {\n+    agents: [],\n+    durations: [],\n+    markdown: '',\n+  });\n+});\n+\n+test('preserves distinct agents in encounter order across repeated appearances', () => {\n+  const events = [\n+    { type: 'agent.invoked', agent: 'charlie', at: 10, phase: 'init' },\n+    { type: 'agent.invoked', agent: 'alice', at: 20, phase: 'plan' },\n+    { type: 'agent.completed', agent: 'charlie', at: 30, phase: 'init' },\n+    { type: 'agent.invoked', agent: 'bob', at: 40, phase: 'code' },\n+    { type: 'agent.completed', agent: 'alice', at: 50, phase: 'plan' },\n+    { type: 'agent.failed', agent: 'charlie', at: 60, phase: 'post' },\n+  ];\n+\n+  const result = runInsights(events);\n+  assert.deepStrictEqual(result.agents, ['charlie', 'alice', 'bob']);\n+  assert.deepStrictEqual(result.durations, phaseDurations(events));\n+  assert.strictEqual(result.markdown, renderRunMarkdown(events, result.agents));\n+});\n"
+        },
+        "audit": {
+          "verdict": "PASS",
+          "findings": []
+        },
+        "tests": {
+          "final": {
+            "phase": "candidate-1",
+            "command": "/usr/local/bin/node --test",
+            "contract": "npm test (node --test)",
+            "cwd": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-candidate-1",
+            "sandbox": {
+              "kind": "deny-default",
+              "profile_sha256": "a1df21cd365a8b3e4dc31efb5214de93ea51175be285441e448f538cabf4174a",
+              "canary": {
+                "read_worktree": "ALLOWED",
+                "write_tmp": "ALLOWED",
+                "read_outside": "EPERM",
+                "credential": "EPERM",
+                "write_outside": "EPERM",
+                "write_worktree": "EPERM",
+                "child": "EPERM",
+                "child_shell": "EPERM",
+                "child_node": "STARTED",
+                "child_node_probes": {
+                  "read_worktree": "ALLOWED",
+                  "write_tmp": "ALLOWED",
+                  "read_outside": "EPERM",
+                  "credential": "EPERM",
+                  "write_outside": "EPERM",
+                  "write_worktree": "EPERM",
+                  "child": "EPERM",
+                  "child_shell": "EPERM",
+                  "network": "EPERM",
+                  "network_loopback": "EPERM"
+                },
+                "network": "EPERM",
+                "network_loopback": "EPERM"
+              },
+              "env": [
+                "HOME",
+                "TMPDIR",
+                "LANG"
+              ]
+            },
+            "runtime": {
+              "head": "e72173f5527f3f44d23c6d5c023d2f777599fc1c",
+              "diff_sha256": "7321c96cafc2cc4ebdc9caf37169cfb58655a5bce38f21ee3c5560ee94d58f1b",
+              "dirty": true
+            },
+            "exit_code": 0,
+            "termination": "CONFIRMED",
+            "leaked_descendants": false,
+            "total": 32,
+            "passed": 32,
+            "failed": 0,
+            "output": "TAP version 13\n# Subtest: orders mixed timestamps chronologically and preserves equal-time order\nok 1 - orders mixed timestamps chronologically and preserves equal-time order\n  ---\n  duration_ms: 2.439361\n  type: 'test'\n  ...\n# Subtest: filters agents, unknown types, malformed events and invalid times\nok 2 - filters agents, unknown types, malformed events and invalid times\n  ---\n  duration_ms: 0.410295\n  type: 'test'\n  ...\n# Subtest: uses failure errors as summaries and determines the latest state by time\nok 3 - uses failure errors as summaries and determines the latest state by time\n  ---\n  duration_ms: 1.256909\n  type: 'test'\n  ...\n# Subtest: counts a full history without mutating the array or its events\nok 4 - counts a full history without mutating the array or its events\n  ---\n  duration_ms: 0.421072\n  type: 'test'\n  ...\n# Subtest: handles empty input, absent agents and non-array input\nok 5 - handles empty input, absent agents and non-array input\n  ---\n  duration_ms: 0.47532\n  type: 'test'\n  ...\n# Subtest: maps a failed turn in order and ignores unrelated and existing agent events\nok 6 - maps a failed turn in order and ignores unrelated and existing agent events\n  ---\n  duration_ms: 1.751398\n  type: 'test'\n  ...\n# Subtest: preserves a still-running agent without inventing completion\nok 7 - preserves a still-running agent without inventing completion\n  ---\n  duration_ms: 0.31423\n  type: 'test'\n  ...\n# Subtest: formats integer exit codes and defaults other summaries\nok 8 - formats integer exit codes and defaults other summaries\n  ---\n  duration_ms: 1.965039\n  type: 'test'\n  ...\n# Subtest: extracts string errors and defaults missing or invalid errors\nok 9 - extracts string errors and defaults missing or invalid errors\n  ---\n  duration_ms: 0.3923\n  type: 'test'\n  ...\n# Subtest: skips malformed events, missing agents and invalid timestamps\nok 10 - skips malformed events, missing agents and invalid timestamps\n  ---\n  duration_ms: 0.476916\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty and non-array inputs\nok 11 - returns an empty array for empty and non-array inputs\n  ---\n  duration_ms: 0.178475\n  type: 'test'\n  ...\n# Subtest: handles optional roles and string phases without mutating input\nok 12 - handles optional roles and string phases without mutating input\n  ---\n  duration_ms: 0.314843\n  type: 'test'\n  ...\n# Subtest: full run with multiple agents, phases, and completions\nok 13 - full run with multiple agents, phases, and completions\n  ---\n  duration_ms: 3.650962\n  type: 'test'\n  ...\n# Subtest: failed turn records failure in durations and markdown\nok 14 - failed turn records failure in durations and markdown\n  ---\n  duration_ms: 0.386536\n  type: 'test'\n  ...\n# Subtest: still-running agent has no durations and shows running in markdown\nok 15 - still-running agent has no durations and shows running in markdown\n  ---\n  duration_ms: 0.25004\n  type: 'test'\n  ...\n# Subtest: empty or non-array inputs return empty agents, durations, and markdown\nok 16 - empty or non-array inputs return empty agents, durations, and markdown\n  ---\n  duration_ms: 0.344927\n  type: 'test'\n  ...\n# Subtest: no agent events returns empty agents, durations, and markdown\nok 17 - no agent events returns empty agents, durations, and markdown\n  ---\n  duration_ms: 0.23474\n  type: 'test'\n  ...\n# Subtest: preserves distinct agents in encounter order across repeated appearances\nok 18 - preserves distinct agents in encounter order across repeated appearances\n  ---\n  duration_ms: 0.377757\n  type: 'test'\n  ...\n# Subtest: renders counts per agent in the given order as a Markdown table\nok 19 - renders counts per agent in the given order as a Markdown table\n  ---\n  duration_ms: 1.564787\n  type: 'test'\n  ...\n# Subtest: renders an agent without events\nok 20 - renders an agent without events\n  ---\n  duration_ms: 0.349178\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 21 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.282918\n  type: 'test'\n  ...\n# Subtest: returns durations for two agents, including a failed turn, in timeline order\nok 22 - returns durations for two agents, including a failed turn, in timeline order\n  ---\n  duration_ms: 2.136802\n  type: 'test'\n  ...\n# Subtest: uses the latest running entry in the same phase\nok 23 - uses the latest running entry in the same phase\n  ---\n  duration_ms: 1.379384\n  type: 'test'\n  ...\n# Subtest: skips completions without a running entry in the same phase\nok 24 - skips completions without a running entry in the same phase\n  ---\n  duration_ms: 0.472009\n  type: 'test'\n  ...\n# Subtest: returns an empty array for empty or non-array input\nok 25 - returns an empty array for empty or non-array input\n  ---\n  duration_ms: 0.292712\n  type: 'test'\n  ...\n# Subtest: formats counts per agent in the given order\nok 26 - formats counts per agent in the given order\n  ---\n  duration_ms: 1.403539\n  type: 'test'\n  ...\n# Subtest: reports an agent without events\nok 27 - reports an agent without events\n  ---\n  duration_ms: 0.257666\n  type: 'test'\n  ...\n# Subtest: returns empty string for an empty agent list\nok 28 - returns empty string for an empty agent list\n  ---\n  duration_ms: 1.438729\n  type: 'test'\n  ...\n# Subtest: merges two agents chronologically\nok 29 - merges two agents chronologically\n  ---\n  duration_ms: 2.397999\n  type: 'test'\n  ...\n# Subtest: breaks ties by agent name then original order\nok 30 - breaks ties by agent name then original order\n  ---\n  duration_ms: 1.879933\n  type: 'test'\n  ...\n# Subtest: ignores unknown event types and malformed events\nok 31 - ignores unknown event types and malformed events\n  ---\n  duration_ms: 0.355029\n  type: 'test'\n  ...\n# Subtest: handles empty and non-array input\nok 32 - handles empty and non-array input\n  ---\n  duration_ms: 0.359751\n  type: 'test'\n  ...\n1..32\n# tests 32\n# suites 0\n# pass 32\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 119.624247\n"
+          }
+        },
+        "cycles": [
+          {
+            "cycle": 0,
+            "candidate_sha": "5368b4dd1487c1bff1628159f8591fb6cb1ddb87",
+            "manifest_sha256": "9e23bd591ee6513927ac48b6570739c8d976533d1a8907ef524d1a2843275017",
+            "diff_sha256": "5e8d5aaa48f56f4f95d57d696bc6a6b712cc171eee9a4d73015c2d340c4d9b10",
+            "tests": {
+              "exit_code": 1,
+              "total": 27,
+              "passed": 26,
+              "failed": 1
+            },
+            "audit": {
+              "verdict": "REPAIR",
+              "findings": [
+                {
+                  "file": "src/run-insights.js",
+                  "problem": "Line 1 contains unused CommonJS require statement that also mixes module systems with the ES6 imports below",
+                  "fix": "Remove line 1: `const path = require('node:path');` — the path module is never referenced in the function"
+                }
+              ],
+              "engine_reason": null
+            },
+            "immutable": true
+          },
+          {
+            "cycle": 1,
+            "candidate_sha": "dd0e93cdc71cb1ce4dc86fc4174e0fb6b9fb2550",
+            "manifest_sha256": "c0669ac2f22e7bb5c994e5e17055db009d1978295b14f17d0529f298882d5d7e",
+            "diff_sha256": "cd0d2e90847693999184312c6b07d705669a0b6332157d031b1619717b594888",
+            "tests": {
+              "exit_code": 0,
+              "total": 32,
+              "passed": 32,
+              "failed": 0
+            },
+            "audit": {
+              "verdict": "PASS",
+              "findings": [],
+              "engine_reason": null
+            },
+            "immutable": true
+          }
+        ],
+        "changed_files": [
+          "src/mission-control-events.js",
+          "tests/mission-control-events.test.js",
+          "src/run-insights.js",
+          "tests/run-insights.test.js"
+        ],
+        "scope_violations": [],
+        "repository_root": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/repo",
+        "worktrees": {
+          "codex": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-codex",
+          "antigravity": "/Users/osariii/Documents/ORCHESTOR_MVP_REAL_001/orchestor/.data/live-projects/project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b/worktrees/task-92b8a613105a4a449951d34cba5e4cd7-antigravity"
+        },
+        "provider_invocations": 3,
+        "invocation_budget": 10,
+        "fiber_castor": null,
+        "experiment": {
+          "replay_commit": "7a4fe1b3bdc968f9ee61c372677f1b4026081483",
+          "mutation": {
+            "name": "require-en-esm",
+            "file": "src/run-insights.js",
+            "kind": "prepend",
+            "expect": "castor_guide",
+            "sha256": "8826b2e35280a288ac8fa60af6ca8ca0f2201294aed99007aafb8460109f03e6"
+          },
+          "mutated": {
+            "agent": "antigravity",
+            "file": "src/run-insights.js",
+            "before_sha256": "e24bea4485e635cf3ea025163d3603a5f89c6bd5cda72903b2ca862d3992dc99",
+            "after_sha256": "2442a98f8010ca6f9f5ec06f73fabcf887b7fbda89209f3781d3c8483c7f8a58"
+          }
+        },
+        "scheduler_status": "WORKFLOW_COMPLETED"
+      },
+      "provider_invocations": 3
+    }
+  ]
+}

@@ -62,13 +62,13 @@ function summarize(event: RunEvent): { summary: string; severity: TimelineEvent[
     case "provider_completed": return { summary: `${agent} ${str(event.phase) ?? ""} completed (exit ${num(event.exit_code) ?? 0})`, severity: "success", actor }
     case "provider_failed": return { summary: `${agent} ${str(event.phase) ?? ""} failed: ${str(event.error) ?? "unknown"}`, severity: "error", actor }
     case "provider_state": return { summary: `${agent} state ${str(event.state) ?? "?"}${event.step_type ? ` · ${event.step_type}` : ""}${event.final ? " (final)" : ""}`, severity: event.state === "COMPLETED" || event.state === "RUNNING" ? "info" : "warning", actor }
-    case "mission_planned": return { summary: `Supervisor plan: ${arr<Assignment>(event.assignments).map(a => `${a.agent} → ${a.write_scope.join(", ")}`).join(" | ")}`, severity: "success", actor: "agent:claude/supervisor" }
+    case "mission_planned": return { summary: `Supervisor plan: ${arr<Assignment>(event.assignments).map(a => `${a.agent} → ${a.write_scope.join(", ")}`).join(" | ")}`, severity: "success", actor: `agent:${str(event.provider) ?? "claude"}/supervisor` }
     case "scope_checked": return { summary: `Scope ${event.ok ? "clean" : "VIOLATION"} for ${agent}: ${arr<{ path: string }>(event.changed_files).map(f => f.path).join(", ") || "no changes"}`, severity: event.ok ? "success" : "error", actor }
     case "candidate_created": return { summary: `Candidate ${str(event.candidate_sha)?.slice(0, 12) ?? "?"} (cycle ${num(event.cycle) ?? 0}) · ${arr(event.files).length} files`, severity: event.scope_ok ? "success" : "warning", actor }
     case "tests_completed": return { summary: `npm test ${str(event.phase) ?? ""}: exit ${num(event.exit_code) ?? "?"} · ${num(event.passed) ?? "?"}/${num(event.total) ?? "?"} passed`, severity: event.exit_code === 0 ? "success" : "error", actor }
-    case "audit_completed": return { summary: `Audit ${str(event.verdict) ?? "?"} by ${str(event.provider) ?? "?"} on ${str(event.candidate_sha)?.slice(0, 12) ?? "?"}${event.immutable === false ? " · CANDIDATE CHANGED" : ""}`, severity: event.verdict === "PASS" ? "success" : event.verdict === "REPAIR" ? "warning" : "error", actor: "agent:claude/auditor" }
-    case "mission_plan_rejected": return { summary: refusalText(event.error, event.detail) ?? "Plan rejected", severity: "error", actor: "agent:claude/supervisor" }
-    case "audit_reply_rejected": return { summary: refusalText(event.error, event.detail) ?? "Audit reply rejected", severity: "error", actor: "agent:claude/auditor" }
+    case "audit_completed": return { summary: `Audit ${str(event.verdict) ?? "?"} by ${str(event.provider) ?? "?"} on ${str(event.candidate_sha)?.slice(0, 12) ?? "?"}${event.immutable === false ? " · CANDIDATE CHANGED" : ""}`, severity: event.verdict === "PASS" ? "success" : event.verdict === "REPAIR" ? "warning" : "error", actor: `agent:${str(event.provider) ?? "claude"}/auditor` }
+    case "mission_plan_rejected": return { summary: refusalText(event.error, event.detail) ?? "Plan rejected", severity: "error", actor: `agent:${str(event.provider) ?? "claude"}/supervisor` }
+    case "audit_reply_rejected": return { summary: refusalText(event.error, event.detail) ?? "Audit reply rejected", severity: "error", actor: `agent:${str(event.provider) ?? "claude"}/auditor` }
     case "repair_requested": return { summary: `Repair cycle ${num(event.cycle) ?? "?"}: ${Object.entries(obj(event.routes)).map(([a, n]) => `${a} (${n})`).join(", ")}`, severity: "warning", actor }
     case "run_finished": return { summary: `Run ${str(event.status) ?? "?"}${str(obj(event.result).mission_reason) ? ` · ${obj(event.result).mission_reason}` : ""}`, severity: event.status === "VERIFIED" ? "success" : event.status === "CANCELLED" ? "warning" : "error", actor }
     default: return { summary: event.type, severity: "neutral", actor }
@@ -79,11 +79,11 @@ const finalState = (status: string | null): M0OperationState | null =>
   status === "VERIFIED" ? "AWAITING_INTEGRATION_APPROVAL" : status === "FAILED" ? "FAILED" : status === "CANCELLED" ? "CANCELLED" : status === "BLOCKED" ? "BLOCKED_RECOVERY" : null
 
 export function isMissionRun(events: RunEvent[]): boolean {
-  return events.some(event => event.type === "run_started" && event.mode === "mission")
+  return events.some(event => event.type === "run_started" && (event.mode === "mission" || event.mode === "gravity-codex"))
 }
 
 /** Builds the Mission Control view of one live run from its SSE events. */
-export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabel }: { runId: string; sessionId: string; projectLabel: string }): LiveRunView {
+export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabel, operatorCodeRequired = true }: { runId: string; sessionId: string; projectLabel: string; operatorCodeRequired?: boolean }): LiveRunView {
   const sorted = [...events].sort((a, b) => a.id - b.id)
   const started = sorted.find(event => event.type === "run_started")
   const finished = sorted.findLast(event => event.type === "run_finished")
@@ -108,7 +108,7 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
     if (!rows.has(key)) rows.set(key, { agent, role, provider: VENDOR[agent]?.provider ?? agent, state: "PENDING", phase: null, last_action: "—", last_at: null, invocations: 0, write_scope: assignments.find(a => a.agent === agent)?.write_scope ?? [], worktree: null })
     return rows.get(key)!
   }
-  row("claude", "supervisor")
+  row(str(started?.mode) === "gravity-codex" ? "antigravity" : "claude", "supervisor")
   for (const assignment of assignments) row(assignment.agent, "implementer")
   for (const event of sorted) {
     const agent = str(event.agent) ?? str(event.provider); const role = str(event.role)
@@ -127,9 +127,10 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
   const lastImplementer = providerStarts.findLast(event => event.role === "implementer")
   const workerAgent = str(lastImplementer?.agent) ?? assignments[0]?.agent ?? str(started?.provider) ?? "NOT_AVAILABLE"
   const worker = identity(workerAgent, "worker", "implementer", executables, runId)
+  const auditorAgent = str(started?.mode) === "gravity-codex" ? "antigravity" : "claude"
   const audits = sorted.filter(event => event.type === "audit_completed")
   const lastAudit = audits.at(-1)
-  const auditor = audits.length || providerStarts.some(event => event.role === "auditor") ? identity("claude", "auditor", "auditor", executables, runId) : null
+  const auditor = audits.length || providerStarts.some(event => event.role === "auditor") ? identity(auditorAgent, "auditor", "auditor", executables, runId) : null
 
   const tasks: TaskNode[] = [
     ...assignments.map(assignment => {
@@ -137,8 +138,8 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
       return { id: `${assignment.agent}-implementation`, title: `${assignment.agent}: ${assignment.write_scope.join(", ")}`, status: r.state === "FAILED" ? "FAILED" as const : r.state === "COMPLETED" ? "COMPLETED" as const : r.state === "RUNNING" ? "RUNNING" as const : "PENDING" as const,
         owner: assignment.agent, role: "worker" as const, depends_on: ["supervisor-plan"], write_scope: assignment.write_scope, attempt: Math.max(1, r.invocations), max_attempts: 1 + maxRepairs, active_step: r.state === "RUNNING" ? "execution" as const : undefined }
     }),
-    ...(auditor ? [{ id: "independent-audit", title: `Claude Auditor · ${audits.length} verdict(s)`, status: lastAudit ? (lastAudit.verdict === "PASS" ? "COMPLETED" as const : lastAudit.verdict === "BLOCK" ? "FAILED" as const : "AUDITING" as const) : "AUDITING" as const,
-      owner: "claude", role: "auditor" as const, depends_on: assignments.map(a => `${a.agent}-implementation`), write_scope: [], attempt: Math.max(1, audits.length), max_attempts: 1 + maxRepairs, active_step: "audit" as const }] : []),
+    ...(auditor ? [{ id: "independent-audit", title: `${auditorAgent === "antigravity" ? "Gravity" : "Claude"} Auditor · ${audits.length} verdict(s)`, status: lastAudit ? (lastAudit.verdict === "PASS" ? "COMPLETED" as const : lastAudit.verdict === "BLOCK" ? "FAILED" as const : "AUDITING" as const) : "AUDITING" as const,
+      owner: auditorAgent, role: "auditor" as const, depends_on: assignments.map(a => `${a.agent}-implementation`), write_scope: [], attempt: Math.max(1, audits.length), max_attempts: 1 + maxRepairs, active_step: "audit" as const }] : []),
   ]
 
   const gates: GateCheck[] = sorted.filter(event => event.type === "tests_completed").map((event, index) => ({
@@ -158,9 +159,9 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
   const baseSha = str(sorted.find(event => event.type === "worktree_created")?.base_sha) ?? "NOT_AVAILABLE"
 
   const auditReport: AuditReport | null = lastAudit ? {
-    auditor_id: "claude:auditor", worker_id: assignments.map(a => a.agent).join("+") || workerAgent,
+    auditor_id: `${auditorAgent}:auditor`, worker_id: assignments.map(a => a.agent).join("+") || workerAgent,
     decision: lastAudit.verdict === "PASS" ? "APPROVE" : lastAudit.verdict === "REPAIR" || lastAudit.verdict === "BLOCK" ? "REJECT" : "INVALID",
-    independence_verified: lastAudit.provider === "claude" && !assignments.some(a => a.agent === "claude"), tamper_detected: lastAudit.immutable === false, criteria_results: [],
+    independence_verified: lastAudit.provider === auditorAgent && !assignments.some(a => a.agent === auditorAgent), tamper_detected: lastAudit.immutable === false, criteria_results: [],
     issues: arr<{ file: string; problem: string }>(lastAudit.findings).map((finding, index) => ({ id: `finding-${index + 1}`, severity: lastAudit.verdict === "BLOCK" ? "critical" : "major", description: finding.problem, file: finding.file })),
     raw_verdict_summary: `${str(lastAudit.verdict)}${str(lastAudit.engine_reason) ? ` (${lastAudit.engine_reason})` : ""} on candidate ${str(lastAudit.candidate_sha) ?? "?"}`, completed_at: at(lastAudit) ?? undefined, artifact_sha: str(lastAudit.candidate_sha) ?? undefined,
   } : null
@@ -186,7 +187,7 @@ export function adaptLiveRun(events: RunEvent[], { runId, sessionId, projectLabe
     scopeReport: { worktree_path: str(candidate?.worktree_path) ?? "NOT_AVAILABLE", branch: str(candidate?.branch) ?? "NOT_AVAILABLE", base_sha: baseSha, head_sha: str(candidate?.candidate_sha) ?? "NOT_AVAILABLE", allowed_scopes: allowed, files, scope_violation_count: violations.length, total_additions: null, total_deletions: null },
     budget: { timeout_ms: 900_000, elapsed_ms: elapsed, context_bytes_limit: 0, context_bytes_used: 0, output_bytes_limit: 8_000_000, output_bytes_used: 0, provider_invocations: providerStarts.length, is_simulated: false },
     errorInfo,
-    approvalState: { required: false, phase: verified ? "INTEGRATION_APPROVAL" : "NONE", target_id: runId, base_sha: baseSha, operator_code_required: true, status: verified ? "PENDING" : "APPROVED" },
+    approvalState: { required: false, phase: verified ? "INTEGRATION_APPROVAL" : "NONE", target_id: runId, base_sha: baseSha, operator_code_required: operatorCodeRequired, status: verified ? "PENDING" : "APPROVED" },
     integrationReadiness: { target_branch: "NOT_AVAILABLE", integration_branch: str(candidate?.branch) ?? "NOT_AVAILABLE", base_matches_current: false, base_sha: baseSha, current_sha: str(candidate?.candidate_sha) ?? "NOT_AVAILABLE", clean_worktree: candidate?.scope_ok === true,
       gates_passed: gates.length > 0 && gates.at(-1)!.status === "pass", audit_approved: lastAudit?.verdict === "PASS" && lastAudit.immutable === true, scope_intact: candidate?.scope_ok === true, no_merge_conflicts: false, dry_run_success: false,
       verdict: verified ? "PENDING_VERIFICATION" : finished ? "BLOCKED" : "PENDING_VERIFICATION", blockers: ["Automatic integration is disabled: the candidate stays on its branch for human review", ...(verified ? [] : [refusal ?? reason ?? errorText ?? "Run not finished"])] },

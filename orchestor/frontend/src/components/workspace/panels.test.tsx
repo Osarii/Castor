@@ -157,4 +157,14 @@ describe("ChatPanel interaction and states", () => {
     expect(screen.getByText("Auditor")).toBeInTheDocument()
     expect(screen.getByLabelText("Evidencia y progreso del flujo")).toBeInTheDocument()
   })
+
+  test("shows the provider selector only for the single-provider mode", () => {
+    const props = { messages: [], objectives: [], onSend: vi.fn(), sending: false, error: null, runEvents: [] }
+    const { rerender } = render(<ChatPanel {...props} mode="gravity-codex" />)
+    expect(screen.queryByLabelText("Proveedor (modo de un proveedor)")).not.toBeInTheDocument()
+    expect(screen.getByText("Flujo: Gravity planifica y audita · Codex implementa")).toBeInTheDocument()
+
+    rerender(<ChatPanel {...props} mode="single" />)
+    expect(screen.getByLabelText("Proveedor (modo de un proveedor)")).toBeInTheDocument()
+  })
 })

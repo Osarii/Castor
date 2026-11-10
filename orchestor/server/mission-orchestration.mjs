@@ -10,7 +10,7 @@ import { PLAN_SCHEMA, validatePlan } from '../src/contracts.mjs';
 
 export const MISSION_SCHEMA = 'orchestor.mission/v1';
 export const MISSION_IMPLEMENTERS = Object.freeze(['codex', 'antigravity']);
-export const MISSION_ROOTS = Object.freeze(['src/', 'tests/']);
+export const MISSION_ROOTS = Object.freeze(['src/', 'tests/', 'workflows/', 'docs/']);
 export const MAX_REPAIRS = 2;
 export const AUDIT_VERDICTS = Object.freeze(['PASS', 'REPAIR', 'BLOCK']);
 
@@ -105,7 +105,7 @@ export function extractJsonObjectWithShape(text) {
 }
 export const extractJsonObject = text => extractJsonObjectWithShape(text).value;
 
-/** A Supervisor scope entry: one explicit relative file under src/ or tests/; no globs, no traversal. */
+/** A Supervisor scope entry: one explicit relative file under an authorized project area; no globs or traversal. */
 export function validMissionPath(path) {
   return typeof path === 'string' && path.length <= 200 && MISSION_ROOTS.some(root => path.startsWith(root)) && !path.endsWith('/')
     && !/[\x00-\x1f*?[\]{}\\"'`$]/.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..' && !part.startsWith('.'));
@@ -126,8 +126,11 @@ export const MISSION_TEST_CONTRACTS = Object.freeze({
   'node --test --experimental-test-isolation=none': Object.freeze({ command: 'node --test --experimental-test-isolation=none', runner: 'node-test', script: 'node --test', args: Object.freeze(['--test', '--experimental-test-isolation=none']), child_processes: false }),
 });
 export const DEFAULT_TEST_CONTRACT = MISSION_TEST_CONTRACTS['npm test (node --test)'];
-/** A contract the test sandbox can host exactly as written: an allowlisted Node test-runner contract. */
-export const isolatableTestContract = contract => contract?.runner === 'node-test' && Object.values(MISSION_TEST_CONTRACTS).some(entry => entry.command === contract.command && entry.args.join('\0') === contract.args?.join('\0') && entry.child_processes === contract.child_processes);
+/** Single mode may invoke the repository's Vitest CLI with the pinned Node binary, never its package script. */
+export const VITEST_SINGLE_TEST_CONTRACT = Object.freeze({ command: 'vitest run', runner: 'vitest', script: 'vitest run', args: Object.freeze(['./node_modules/vitest/vitest.mjs', 'run']), child_processes: true });
+export const singleTestContract = script => script === DEFAULT_TEST_CONTRACT.script ? DEFAULT_TEST_CONTRACT : script === VITEST_SINGLE_TEST_CONTRACT.script ? VITEST_SINGLE_TEST_CONTRACT : null;
+/** A contract the test sandbox can host exactly as written: an allowlisted Node runner or repository CLI. */
+export const isolatableTestContract = contract => [...Object.values(MISSION_TEST_CONTRACTS), VITEST_SINGLE_TEST_CONTRACT].some(entry => entry.runner === contract?.runner && entry.command === contract.command && entry.args.join('\0') === contract.args?.join('\0') && entry.child_processes === contract.child_processes);
 /** Provider timeout bounds a manifest may set (1 to 60 minutes per invocation). */
 export const TIMEOUT_BOUNDS = Object.freeze({ min: 60_000, max: 3_600_000 });
 /** Whitespace-insensitive form used to compare a run request with the manifest objective. */
@@ -234,15 +237,16 @@ export function acceptanceInstruction(acceptance) {
   return `Acceptance (S0 contract "${contract.command}", fixed): ORCHESTOR itself runs \`node ${contract.args.join(' ')}\` on the integrated candidate, directly with the Node binary and never through npm, in its isolated test sandbox. Agents must not run tests, npm, package.json scripts or any other command; write tests as node:test files only.`;
 }
 
-export function supervisorPrompt({ objective, assignments: s0, files, acceptance }) {
+export function supervisorPrompt({ objective, assignments: s0, files, acceptance, provider = 'Claude' }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
-    'You are Claude Supervisor for ORCHESTOR. Write the technical instructions of one small programming mission; do not edit anything.',
+    `You are ${provider} Supervisor for ORCHESTOR. Write the technical instructions of one small programming mission; do not edit anything.`,
     'The operator has already fixed (S0) which agent works on which files. You cannot choose agents, split or add files, or change permissions: you only write instructions for the pre-authorized assignments below.',
     `Objective: ${objective}`,
     `Pre-authorized assignments (fixed by ORCHESTOR): ${JSON.stringify(s0.map(entry => ({ assignment_id: entry.id, agent: entry.agent, files: entry.write_scope })))}`,
     `Existing repository files: ${JSON.stringify(files.slice(0, 200))}.`,
     'For each assignment, give self-contained technical instructions limited to its files, naming the exports or behaviour other files rely on.',
+    ...(provider === 'Gravity Orquesta' ? ['For each assignment, keep instructions to 2–4 concise sentences. Keep integration_notes empty.'] : []),
     accepted,
     'Output contract (strict: ORCHESTOR rejects the reply if any key is missing or any other key appears, at any level):',
     `- top level: exactly the keys "assignments" (array with exactly one entry per pre-authorized assignment, ${s0.length} in total) and "integration_notes" (string, at most 4000 characters);`,
@@ -287,12 +291,12 @@ export function implementerPrompt({ objective, assignment, worktree, acceptance 
     `Mission objective: ${objective}`,
     `Your instructions from the Supervisor: ${assignment.instructions}`,
     `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}. Do not touch any other path, do not delete files, do not commit, do not install packages.`,
-    'Other files of the mission are written by another implementer in a separate worktree; rely only on the interfaces named in your instructions.',
+    'Rely only on the interfaces named in your instructions.',
     accepted,
   ].join('\n');
 }
 
-export function repairPrompt({ objective, assignment, findings, testReport, acceptance }) {
+export function repairPrompt({ objective, assignment, findings, testReport, acceptance, castorGuide = '' }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
@@ -300,13 +304,14 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
     `Independent audit findings for your files: ${JSON.stringify(findings)}`,
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
+    castorGuide,
     accepted,
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests }) {
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude' }) {
   return [
-    'You are Claude Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.',
+    `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
     `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
     `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,

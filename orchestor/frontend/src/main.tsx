@@ -5,6 +5,9 @@ import { LazyMotion, MotionConfig, domAnimation } from "motion/react"
 import App from "@/App"
 import "@/index.css"
 
+// Scroll-reveal styles only hide content once JavaScript is running.
+document.documentElement.classList.add("js")
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {/* LazyMotion + m.* keeps only the DOM animation features in the entry bundle. */}

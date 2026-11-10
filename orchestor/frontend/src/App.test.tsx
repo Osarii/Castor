@@ -61,15 +61,15 @@ const PROJECT: ProjectView = {
 }
 
 describe("routes", () => {
-  it("landing shows the hero, real section anchors, the session card and the osarii footer", async () => {
+  it("landing shows the hero, real section anchors, the session card and the local footer", async () => {
     mockApi({ "GET /api/overview": () => ({ body: OVERVIEW }) })
     const { container } = at("/")
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Un director para tus agentes de código.")
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Tú das la orden. Castor dirige a los agentes.")
     const nav = screen.getByRole("navigation", { name: "Principal" })
-    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/", "#como-funciona", "#arquitectura", "#sesion"])
-    for (const id of ["como-funciona", "arquitectura", "sesion"]) expect(container.querySelector(`#${id}`)).not.toBeNull()
+    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/", "#como-funciona", "#estado", "#sesion", "#precios"])
+    for (const id of ["como-funciona", "estado", "sesion", "precios"]) expect(container.querySelector(`#${id}`)).not.toBeNull()
     expect(screen.getByRole("heading", { name: "Sesión de orquestación" })).toBeInTheDocument()
-    expect(container.querySelector("footer .hwf-sr")).toHaveTextContent("osarii")
+    expect(container.querySelector("footer")).toHaveTextContent("127.0.0.1 · sin nube")
     expect(container.querySelector('a[href="#"]')).toBeNull()
     expect(await screen.findAllByText("ISOLATION_UNAVAILABLE")).not.toHaveLength(0)
   })
@@ -194,7 +194,7 @@ describe("Mission Control", () => {
     })
     at(`/workspace/chat/${SESSION_ID}`)
     const input = await screen.findByLabelText("Mensaje para ORCHESTOR")
-    await userEvent.selectOptions(screen.getByLabelText("Implementer"), "claude")
+    await userEvent.selectOptions(screen.getByLabelText("Proveedor (modo de un proveedor)"), "claude")
     await userEvent.type(input, "Construye JCVH{Enter}")
     const log = screen.getByRole("list", { name: "Historial del chat" })
     expect(await within(log).findByText(/Ejecución VERIFIED/)).toBeInTheDocument()

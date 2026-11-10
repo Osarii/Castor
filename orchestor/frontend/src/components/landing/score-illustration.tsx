@@ -8,7 +8,7 @@ import { m, useReducedMotion } from "motion/react"
 const LEFT = 150
 const RIGHT = 590
 const STAVES = [
-  { id: "director", label: "ORCHESTOR", note: "dirige", y: 92, accent: true },
+  { id: "director", label: "Castor", note: "dirige", y: 92, accent: true },
   { id: "claude", label: "Claude Code", note: "propone", y: 210, accent: false },
   { id: "codex", label: "Codex CLI", note: "propone", y: 328, accent: false },
 ] as const
@@ -41,9 +41,9 @@ export function ScoreIllustration() {
         aria-labelledby="score-title score-desc"
         className="h-auto w-full min-w-[34rem] overflow-visible sm:min-w-0"
       >
-        <title id="score-title">El modelo de ORCHESTOR dibujado como una partitura</title>
+        <title id="score-title">El modelo de Castor (ORCHESTOR) dibujado como una partitura</title>
         <desc id="score-desc">
-          Tres pentagramas: ORCHESTOR dirige con un objetivo y un plan; Claude Code y Codex CLI reciben tareas. Dos barras ámbar marcan las
+          Tres pentagramas: Castor dirige con un objetivo y un plan; Claude Code y Codex CLI reciben tareas. Dos barras ámbar marcan las
           aprobaciones humanas y la doble barra final, la integración local.
         </desc>
 

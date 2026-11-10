@@ -1,0 +1,9 @@
+{
+  "name": "require-en-esm",
+  "description": "Herramienta (en la biblioteca): usa require() en un módulo ESM (package.json type module). Antigravity repara.",
+  "file": "src/run-insights.js",
+  "kind": "prepend",
+  "text": "const path = require('node:path');\n",
+  "error": "ReferenceError: require is not defined in ES module scope",
+  "expect": "castor_guide"
+}

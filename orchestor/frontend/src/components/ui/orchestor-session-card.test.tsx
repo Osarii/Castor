@@ -33,10 +33,10 @@ const openRoutes = (outcome: "CREATED" | "RECOVERED") => ({
 })
 
 describe("OrchestorSessionCard", () => {
-  it("shows exactly ORCHESTOR, Claude Code and Codex CLI, with no remote images or placeholder links", async () => {
+  it("shows exactly Castor, Claude Code and Codex CLI, with no remote images or placeholder links", async () => {
     mockApi(openRoutes("CREATED"))
     const { container } = renderLauncher()
-    expect(screen.getAllByText("ORCHESTOR")).toHaveLength(1)
+    expect(screen.getAllByText("Castor")).toHaveLength(1)
     expect(screen.getAllByText("Claude Code").length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText("Codex CLI").length).toBeGreaterThanOrEqual(1)
     expect(container.querySelectorAll("figure figcaption")).toHaveLength(3)

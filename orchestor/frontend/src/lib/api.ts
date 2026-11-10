@@ -8,8 +8,8 @@ export type CliState =
   | { status: "DETECTED"; checked_at: string; path_entry: string; canonical: string; symlinked: boolean; version: string; executable_sha256: string }
   | { status: "DISCOVERY_FAILED"; checked_at: string; path_entry: string; canonical: string; symlinked: boolean; reason: string }
 export type ProviderName = "claude" | "codex"
-/** single: one implementer + cross audit; mission: Claude Supervisor → Codex + Antigravity → Claude Auditor. */
-export type RunMode = "single" | "mission"
+/** single: one implementer; mission: Claude-led; gravity-codex: Gravity plans/audits and Codex implements. */
+export type RunMode = "single" | "mission" | "gravity-codex"
 /** The S0 of the active mission manifest, as fixed by ORCHESTOR (read-only for the UI). */
 export type MissionS0 = {
   assignments: { id: string; agent: string; write_scope: string[] }[]
@@ -22,7 +22,7 @@ export type MissionS0 = {
   test_script: string
 }
 /** operator_auth: DISABLED_LOCAL only when this API process runs with ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1 on loopback. */
-export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; operator_auth?: "PAIRING_CODE" | "DISABLED_LOCAL"; max_repairs: number; preflight: string; s0: MissionS0 | null; provider_invocations: 0 }
+export type MissionReadiness = { enabled: boolean; implementers: string[]; codex_home_isolated: boolean; agy_keychain_cli: boolean; operator_auth?: "PAIRING_CODE" | "DISABLED_LOCAL"; max_repairs: number; preflight: string; gravity_codex_preflight?: string; s0: MissionS0 | null; provider_invocations: 0 }
 export type Provider = {
   name: ProviderName
   label: string
@@ -172,7 +172,7 @@ export const api = {
   send: (id: string, text: string) => mutate<{ messages: Message[]; objective: Objective | null }>("POST", `/api/sessions/${encodeURIComponent(id)}/messages`, { text }),
   liveProjects: () => read<{ projects: LiveProject[] }>("/api/live-projects"),
   createLiveProject: (name: string) => mutate<{ project: LiveProject }>("POST", "/api/live-projects", { name }),
-  startRun: (id: string, text: string, provider: ProviderName, projectId: string, mode: RunMode = "single") => mutate<{ run_id: string; status: string }>("POST", `/api/sessions/${encodeURIComponent(id)}/runs`, mode === "mission" ? { text, project_id: projectId, mode } : { text, project_id: projectId, provider }),
+  startRun: (id: string, text: string, provider: ProviderName, projectId: string, mode: RunMode = "single") => mutate<{ run_id: string; status: string }>("POST", `/api/sessions/${encodeURIComponent(id)}/runs`, mode !== "single" ? { text, project_id: projectId, mode } : { text, project_id: projectId, provider }),
   missionReadiness: () => read<MissionReadiness>("/api/mission/readiness"),
   cancelRun: (id: string) => mutate<{ status: string }>("POST", `/api/runs/${encodeURIComponent(id)}/cancel`),
   streamRun: (id: string, onEvent: (event: RunEvent) => void) => new Promise<RunEvent>((resolve, reject) => {

@@ -9,8 +9,10 @@ import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
 import { CASTOR_PROMPT_HINT, codexCastorArgs } from './castor-mcp.mjs';
+import { castorGuide, consultCastor } from './fiber-castor.mjs';
+import { applyMutation, experimentSha256 } from './experiment-replay.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
-import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
+import { MAX_REPAIRS, MISSION_IMPLEMENTERS, auditSchema, supervisorSchema, auditorPrompt, implementerPrompt, invocationBudget, manifestSha256, missionVerdict, parseAuditVerdict, DEFAULT_TEST_CONTRACT, VITEST_SINGLE_TEST_CONTRACT, singleTestContract, isolatableTestContract, normalizeObjective, parseSupervisorPlan, repairPrompt, routeRepairs, s0FromManifest, supervisorPrompt, validateS0Assignments } from './mission-orchestration.mjs';
 
 const terminal = new Set(['VERIFIED', 'FAILED', 'CANCELLED', 'BLOCKED']);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -42,6 +44,30 @@ export function claudeFinalText(output, { structured = false } = {}) {
   throw replyError('CLAUDE_RESULT_MISSING', { response_type: trimmed ? 'unparsed' : 'empty' });
 }
 
+/**
+ * Token usage a Claude or Codex CLI reported on stdout, or null. Claude: `usage`, `total_cost_usd` and `modelUsage`
+ * of its `type:"result"` object (json, json array or the last NDJSON result line). Codex (`exec --json`): the sum
+ * of every `turn.completed` usage line. Only finite numbers are kept; anything else is ignored, never thrown.
+ */
+export function providerUsage(provider, output) {
+  const text = String(output ?? '').trim(); if (!text) return null;
+  const numbers = value => { if (!value || typeof value !== 'object' || Array.isArray(value)) return null; const out = {}; for (const [k, v] of Object.entries(value)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v; return Object.keys(out).length ? out : null; };
+  const lines = () => text.split('\n').map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+  if (provider === 'claude') {
+    let candidates; try { const whole = JSON.parse(text); candidates = Array.isArray(whole) ? whole : [whole]; } catch { candidates = lines(); }
+    const result = [...candidates].reverse().find(value => value && typeof value === 'object' && value.type === 'result'); if (!result) return null;
+    const usage = numbers(result.usage); if (!usage) return null;
+    const models = result.modelUsage && typeof result.modelUsage === 'object' ? Object.fromEntries(Object.entries(result.modelUsage).map(([m, u]) => [m, numbers(u)]).filter(([, u]) => u)) : {};
+    return { ...usage, ...(typeof result.total_cost_usd === 'number' ? { total_cost_usd: result.total_cost_usd } : {}), ...(Object.keys(models).length ? { model_usage: models } : {}) };
+  }
+  if (provider === 'codex') {
+    let total = null;
+    for (const value of lines()) { if (value.type !== 'turn.completed') continue; const usage = numbers(value.usage); if (!usage) continue; total ??= {}; for (const [k, v] of Object.entries(usage)) total[k] = (total[k] ?? 0) + v; }
+    return total;
+  }
+  return null;
+}
+
 const SENSITIVE = [[/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]'], [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [redacted]'], [/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}/g, '[api-key]'],
   [/\b(?:gh[pousr]|xox[abprs])[-_][A-Za-z0-9_-]{16,}/g, '[token]'], [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[jwt]'], [/\bya29\.[\w.-]{20,}/g, '[google-token]']];
 /** Bounded, sanitized diagnostic copy. content_sha256 covers the full original text; persisted_sha256 only the stored fragment. */
@@ -64,18 +90,16 @@ const refusal = (code, detail) => Object.assign(new Error(code), { detail });
 
 const ancestors = path => { const out = []; for (let current = path; ; current = dirname(current)) { out.push(current); if (dirname(current) === current) break; } return out; };
 /**
- * Deny-by-default sandbox for acceptance tests written by agents. Allowed: exec of the Node binary only (no fork, so
- * no child processes), system libraries, reading the candidate worktree, read/write of a private tmp, sysctl reads and
- * path metadata of the worktree/tmp/Node ancestors. Everything else — other files and credentials, writes to the
- * worktree, network, mach services, child processes — is denied by the kernel.
+ * Deny-by-default sandbox for acceptance tests written by agents. Allowed: exec of the Node binary only; contracts
+ * that need workers may fork only that same Node process. The profile also allows system libraries, candidate reads,
+ * private tmp reads/writes, sysctl reads and path metadata. Everything else remains denied by the kernel.
  */
 export function buildTestSandboxProfile({ worktree, tmpDir, node, childNode = false }) {
   for (const path of [worktree, tmpDir, node]) if (typeof path !== 'string' || !path.startsWith('/') || resolve(path) !== path || /["\\\x00-\x1f]/.test(path)) throw new Error('TEST_SANDBOX_PATH');
   if (worktree === '/' || tmpDir === '/' || `${worktree}/`.startsWith(`${tmpDir}/`) || `${tmpDir}/`.startsWith(`${worktree}/`)) throw new Error('TEST_SANDBOX_PATH');
   const q = JSON.stringify, metadata = [...new Set([...ancestors(worktree), ...ancestors(tmpDir), ...ancestors(node)])];
   return ['(version 1)', '(deny default)',
-    // exec is the pinned Node binary only; with childNode the Node test runner may fork children of that same binary,
-    // which inherit this whole profile (no shells, npm or other executables).
+    // exec is the pinned Node binary only; authorized workers inherit this whole profile (no shells, npm or other executables).
     `(allow process-exec (literal ${q(node)}))`, ...(childNode === true ? ['(allow process-fork)'] : []), '(allow sysctl-read)', '(allow signal (target self))',
     // dyld/Node need the root directory entry itself (not its contents) and the system libraries.
     `(allow file-read* (literal "/") (subpath "/System") (subpath "/usr/lib") (subpath "/usr/share/icu") (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal ${q(node)}) (subpath ${q(worktree)}) (subpath ${q(tmpDir)}))`,
@@ -188,6 +212,35 @@ export class LiveRunner {
     return executables;
   }
 
+  gravityCodexPreflight() {
+    const cfg = this.mission;
+    if (!cfg.enabled) throw new Error('MISSION_DISABLED');
+    if (!Number.isInteger(cfg.maxRepairs) || cfg.maxRepairs < 0 || cfg.maxRepairs > MAX_REPAIRS) throw new Error('MISSION_REPAIRS_INVALID');
+    if (typeof cfg.codexHome !== 'string' || !cfg.codexHome.startsWith('/') || resolve(cfg.codexHome) === resolve(process.env.HOME ?? '/', '.codex')) throw new Error('MISSION_CODEX_HOME_REQUIRED');
+    const executables = { codex: resolveExecutable('codex') };
+    executables.antigravity = { path: pinAgyBinary({ source: cfg.agy.source, pinnedDir: cfg.agy.pinnedDir, expectedSha256: cfg.agy.expectedSha256 }), sha256: cfg.agy.expectedSha256 };
+    const s0 = this.gravityCodexS0();
+    if (s0.assignments.length !== 1 || s0.assignments[0].agent !== 'codex') throw new Error('GRAVITY_CODEX_S0_REQUIRED');
+    if (!isolatableTestContract(s0.test)) throw refusal('MISSION_TEST_CONTRACT_NOT_ISOLATABLE', { contract: s0.test?.command ?? null });
+    return executables;
+  }
+
+  gravityCodexS0() {
+    const cfg = this.mission;
+    if (typeof cfg.gravityCodexManifest === 'string' && cfg.gravityCodexManifest) {
+      let bytes, manifest;
+      try { bytes = readFileSync(cfg.gravityCodexManifest); manifest = JSON.parse(bytes.toString('utf8')); } catch { throw new Error('GRAVITY_CODEX_MANIFEST_UNREADABLE'); }
+      const s0 = s0FromManifest(manifest, { implementers: ['codex'] });
+      if (this.providerTimeoutExplicit && this.providerTimeoutMs !== s0.limits.timeout_per_invocation_ms) throw refusal('MISSION_MANIFEST_CONFIG_CONFLICT', { field: 'budget.timeout_per_invocation_ms', config: this.providerTimeoutMs, manifest: s0.limits.timeout_per_invocation_ms });
+      return { ...s0, manifest_sha256: sha256(bytes) };
+    }
+    if (!cfg.assignments) throw new Error('MISSION_S0_REQUIRED');
+    const maxProviderInvocations = cfg.maxProviderInvocations ?? invocationBudget(1, cfg.maxRepairs);
+    if (!Number.isInteger(maxProviderInvocations) || maxProviderInvocations < invocationBudget(1, 0) || maxProviderInvocations > invocationBudget(1, cfg.maxRepairs)) throw new Error('MISSION_INVOCATIONS_INVALID');
+    return { assignments: validateS0Assignments(cfg.assignments, { implementers: ['codex'] }), project_id: null, base_commit: null, manifest_sha256: null, objective: null,
+      limits: { max_provider_invocations: maxProviderInvocations, max_repairs: cfg.maxRepairs, timeout_per_invocation_ms: this.providerTimeoutMs }, test: DEFAULT_TEST_CONTRACT };
+  }
+
   /** Runtime configuration that contradicts the manifest is refused before anything is provisioned or invoked. */
   missionConfigConflicts(s0) {
     if (!s0.manifest_sha256) return;
@@ -219,14 +272,14 @@ export class LiveRunner {
   createProject(name) { return this.projects.create(name); }
 
   start({ projectId, provider = 'codex', text, owner, sessionId, onFinish, mode = 'single' }) {
-    if (!['single', 'mission'].includes(mode)) throw new Error('MODE_INVALID');
+    if (!['single', 'mission', 'gravity-codex'].includes(mode)) throw new Error('MODE_INVALID');
     if (mode === 'single' && !['codex', 'claude'].includes(provider)) throw new Error('PROVIDER_INVALID');
-    const executables = mode === 'mission' ? this.missionPreflight() : null;
-    if (mode === 'mission') provider = 'mission';
+    const executables = mode === 'mission' ? this.missionPreflight() : mode === 'gravity-codex' ? this.gravityCodexPreflight() : null;
+    if (mode !== 'single') provider = mode;
     const project = this.projects.get(projectId);
     const sourceGit = createSafeGit(repositoryIdentity({ repo: project.repoPath }));
     const baseSha = sourceGit.run(['rev-parse', 'HEAD']).trim();
-    const s0 = mode === 'mission' ? this.missionS0() : null;
+    const s0 = mode === 'mission' ? this.missionS0() : mode === 'gravity-codex' ? this.gravityCodexS0() : null;
     // A manifest binds the mission to one project and base commit; nothing is provisioned on a mismatch.
     if (s0?.project_id && s0.project_id !== projectId) throw new Error('MISSION_MANIFEST_PROJECT_MISMATCH');
     if (s0?.base_commit && s0.base_commit !== baseSha) throw new Error('MISSION_MANIFEST_BASE_MISMATCH');
@@ -237,24 +290,28 @@ export class LiveRunner {
       if (script !== s0.test.script) throw refusal('MISSION_MANIFEST_TEST_COMMAND_MISMATCH', { manifest: s0.test.script, project: script ?? null });
     }
     if (s0?.objective) text = s0.objective;
-    // Single mode uses the engine's fixed direct-Node contract; a project that does not declare it is refused before any provider.
+    let selectedSingleTestContract = null;
     if (mode === 'single') {
       let script; try { script = JSON.parse(readFileSync(join(project.repoPath, 'package.json'), 'utf8')).scripts?.test; } catch { script = null; }
-      if (script !== DEFAULT_TEST_CONTRACT.script) throw refusal('SINGLE_MODE_TEST_CONTRACT_MISMATCH', { contract: DEFAULT_TEST_CONTRACT.command, required_script: DEFAULT_TEST_CONTRACT.script, project: script ?? null });
+      selectedSingleTestContract = singleTestContract(script);
+      if (!selectedSingleTestContract) throw refusal('SINGLE_MODE_TEST_CONTRACT_MISMATCH', { allowed_scripts: [DEFAULT_TEST_CONTRACT.script, VITEST_SINGLE_TEST_CONTRACT.script], project: script ?? null });
+      if (selectedSingleTestContract.runner === 'vitest' && sourceGit.run(['ls-tree', '-r', '--name-only', baseSha, '--', 'node_modules/vitest/vitest.mjs']).trim() !== 'node_modules/vitest/vitest.mjs') {
+        throw refusal('TEST_RUNNER_UNAVAILABLE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+      }
     }
     // Every new receipt names the exact runtime that produced it; a mission without that identity does not start.
     let runtime = null;
-    try { runtime = runtimeIdentity(); } catch (error) { if (mode === 'mission') throw refusal('RUNTIME_IDENTITY_UNAVAILABLE', { reason: error.message }); }
+    try { runtime = runtimeIdentity(); } catch (error) { if (mode !== 'single') throw refusal('RUNTIME_IDENTITY_UNAVAILABLE', { reason: error.message }); }
     const taskId = `task-${randomUUID().replaceAll('-', '')}`;
     const worktree = provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId, baseSha });
     const identity = restoreWorktreeIdentity(worktree.git_identity, { repo: project.repoPath, worktree: worktree.path, name: taskId });
     const repoPath = worktree.path;
-    const run = { id: randomUUID(), mode, executables, s0, budget: mode === 'mission' ? s0.limits.max_provider_invocations : null, maxRepairs: mode === 'mission' ? s0.limits.max_repairs : null, providerTimeoutMs: mode === 'mission' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode === 'mission' ? s0.test : DEFAULT_TEST_CONTRACT, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
+    const run = { id: randomUUID(), mode, executables, s0, budget: mode !== 'single' ? s0.limits.max_provider_invocations : null, maxRepairs: mode !== 'single' ? s0.limits.maxRepairs : null, providerTimeoutMs: mode !== 'single' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode !== 'single' ? s0.test : selectedSingleTestContract, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
     this.runs.set(run.id, run);
     this.emit(run, 'run_started', { run_id: run.id, project_id: projectId, provider, mode, provenance: 'RUNTIME', invocation_budget: run.budget });
-    run.plan = mode === 'mission'
-      ? { schema: 'orchestor.plan/v2', mode, objective: text, repository_root: project.repoPath, worktree_root: repoPath, allowed_paths: s0.assignments.flatMap(entry => entry.write_scope), s0: { assignments: s0.assignments, manifest_sha256: s0.manifest_sha256, objective_sha256: sha256(normalizeObjective(text)), limits: s0.limits, test_command: s0.test.command, test_script: s0.test.script }, test_command: s0.test.command, supervisor: 'claude', implementers: [...this.mission.implementers], auditor: 'claude', max_repairs: run.maxRepairs, invocation_budget: run.budget, executables: Object.fromEntries(Object.entries(executables).map(([name, value]) => [name, { path: value.path, sha256: value.sha256 }])) }
-      : { schema: 'orchestor.plan/v2', objective: text, repository_root: project.repoPath, worktree_root: repoPath, allowed_paths: ['src/**', 'tests/**'], test_command: 'npm test', implementer: provider, auditor: provider === 'codex' ? 'claude' : 'codex' };
+    run.plan = mode !== 'single'
+      ? { schema: 'orchestor.plan/v2', mode, objective: text, repository_root: project.repoPath, worktree_root: repoPath, allowed_paths: s0.assignments.flatMap(entry => entry.write_scope), s0: { assignments: s0.assignments, manifest_sha256: s0.manifest_sha256, objective_sha256: sha256(normalizeObjective(text)), limits: s0.limits, test_command: s0.test.command, test_script: s0.test.script }, test_command: s0.test.command, supervisor: mode === 'mission' ? 'claude' : 'antigravity', implementers: mode === 'mission' ? [...this.mission.implementers] : ['codex'], auditor: mode === 'mission' ? 'claude' : 'antigravity', max_repairs: run.maxRepairs, invocation_budget: run.budget, executables: Object.fromEntries(Object.entries(executables).map(([name, value]) => [name, { path: value.path, sha256: value.sha256 }])) }
+      : { schema: 'orchestor.plan/v2', objective: text, repository_root: project.repoPath, worktree_root: repoPath, allowed_paths: ['src/**', 'tests/**'], test_command: run.testContract.script, implementer: provider, auditor: provider === 'codex' ? 'claude' : 'codex' };
     this.emit(run, 'plan_created', run.plan);
     this.emit(run, 'worktree_created', { repository_root: project.repoPath, worktree_path: repoPath, base_sha: baseSha, branch: worktree.branch });
     this.schedule(run).then(({ state, result }) => {
@@ -266,14 +323,14 @@ export class LiveRunner {
 
   async schedule(run) {
     // The scheduler contract names codex|claude; a mission task is owned by Claude Supervisor.
-    const provider = run.mode === 'mission' ? 'claude' : run.provider;
-    const writeScope = run.mode === 'mission' ? run.s0.assignments.flatMap(entry => entry.write_scope) : ['src/**', 'tests/**'];
+    const provider = run.mode === 'mission' ? 'claude' : run.mode === 'gravity-codex' ? 'codex' : run.provider;
+    const writeScope = run.mode !== 'single' ? run.s0.assignments.flatMap(entry => entry.write_scope) : ['src/**', 'tests/**'];
     const plan = { schema: 'orchestor.plan/v2', objective: run.prompt, disposable_only: true, tasks: [{
-      id: run.taskId, owner: run.mode === 'mission' ? 'live-mission-supervisor' : 'live-provider-dispatcher', write_scope: writeScope, depends_on: [], acceptance_criteria: ['The requested behavior is implemented, independently audited, and deterministically verified.'],
+      id: run.taskId, owner: run.mode !== 'single' ? 'live-mission-supervisor' : 'live-provider-dispatcher', write_scope: writeScope, depends_on: [], acceptance_criteria: ['The requested behavior is implemented, independently audited, and deterministically verified.'],
       provider: { name: provider, model: 'cli-default', budget: { timeout_ms: 900000, context_bytes: 1048576, output_bytes: 1048576 } }, verification_commands: [['node', ...run.testContract.args]],
     }] };
     const dispatcher = { dispatch: async () => {
-      let result; try { result = run.mode === 'mission' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode === 'mission' ? { mission_status: 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
+      let result; try { result = run.mode !== 'single' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode !== 'single' ? { mission_status: 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
       // A run that was already cancelled or interrupted keeps the result it finished with.
       if (!terminal.has(run.status)) run.result = result;
       return result.error ? { status: 'FAILED', verification: { ok: false, reason: result.error } } : { status: 'COMPLETED', verification: { ok: result.verified } };
@@ -458,6 +515,11 @@ export class LiveRunner {
     const contract = run.testContract;
     if (!isolatableTestContract(contract)) throw refusal('TEST_CONTRACT_NOT_ISOLATABLE', { contract: contract?.command ?? null, args: contract?.args ?? null });
     const node = realpathSync(process.execPath), worktree = realpathSync(cwd);
+    if (contract.runner === 'vitest') {
+      const cliPath = join(worktree, 'node_modules/vitest/vitest.mjs');
+      let cli; try { cli = realpathSync(cliPath); } catch { throw refusal('TEST_RUNNER_UNAVAILABLE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' }); }
+      if (!cli.startsWith(`${worktree}/`)) throw refusal('TEST_RUNNER_OUTSIDE_WORKTREE', { runner: 'vitest', path: 'node_modules/vitest/vitest.mjs' });
+    }
     const tmpDir = join(this.dataDir, 'test-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
     const label = `${node} ${contract.args.join(' ')}`;
     try {
@@ -481,8 +543,12 @@ export class LiveRunner {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (result.termination === 'UNCONFIRMED') throw new Error('PROCESS_TERMINATION_UNCONFIRMED');
     const summary = [...result.output.matchAll(/^# tests (\d+)$[\s\S]*?^# pass (\d+)$[\s\S]*?^# fail (\d+)$/gm)].at(-1);
+    const vitestSummary = contract.runner === 'vitest' ? [...result.output.matchAll(/^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/gm)].at(-1) : null;
+    const vitestParts = vitestSummary?.[1].split(/\s*\|\s*/) ?? [];
+    const vitestCounts = vitestParts.length && vitestParts.every(part => /^\d+\s+(?:passed|failed|skipped|todo)$/.test(part))
+      ? Object.fromEntries(vitestParts.map(part => { const [, count, kind] = /^(\d+)\s+(passed|failed|skipped|todo)$/.exec(part); return [kind, Number(count)]; })) : null;
     const report = { phase, command: label, contract: contract.command, cwd: worktree, sandbox: { kind: 'deny-default', profile_sha256: canary.profile_sha256, canary: canary.observed, env: Object.keys(env) }, runtime: runtimeStamp(run),
-      exit_code: result.code, termination: result.termination, leaked_descendants: result.leaked_descendants, total: summary ? Number(summary[1]) : null, passed: summary ? Number(summary[2]) : null, failed: summary ? Number(summary[3]) : null, output: result.output.slice(-6000) };
+      exit_code: result.code, termination: result.termination, leaked_descendants: result.leaked_descendants, total: summary ? Number(summary[1]) : vitestCounts ? Number(vitestSummary[2]) : null, passed: summary ? Number(summary[2]) : vitestCounts?.passed ?? 0, failed: summary ? Number(summary[3]) : vitestCounts ? vitestCounts.failed ?? 0 : null, output: result.output.slice(-6000) };
     this.emit(run, 'tests_completed', report);
     return report;
   }
@@ -551,11 +617,12 @@ export class LiveRunner {
       outcome = { ...summary, response }; receipt.agent_outcome = { ...summary, response_sha256: sha256(response) };
       this.emit(run, 'provider_state', { provider, role, agent, phase, state: summary.state, final: true, conversation_id: summary.conversation_id, usage: summary.usage, exit_code: result.code });
     }
+    if (!stream) { const usage = providerUsage(provider, result.stdout); if (usage) receipt.usage = usage; }
     const failure = result.error ? `SPAWN_ERROR:${result.error.code ?? result.error.message}` : terminal.has(run.status) ? run.status : result.termination === 'UNCONFIRMED' ? 'PROCESS_TERMINATION_UNCONFIRMED'
       : result.reason === 'OUTPUT_LIMIT' ? 'PROVIDER_OUTPUT_LIMIT' : result.reason === 'TIMEOUT' ? `${provider} ${phase} timed out`
       : outcome && outcome.state !== 'COMPLETED' ? `${provider} ${phase} ${outcome.state}` : result.code !== 0 ? `${provider} ${phase} exited ${result.code ?? result.signal}` : null;
     if (failure) { receipt.failure = failure; this.emit(run, 'provider_failed', { provider, role, agent, phase, error: failure, exit_code: result.code, output_tail: sanitized(result.output.slice(-600)) }); throw new Error(failure); }
-    this.emit(run, 'provider_completed', { provider, role, agent, phase, exit_code: result.code });
+    this.emit(run, 'provider_completed', { provider, role, agent, phase, exit_code: result.code, ...(receipt.usage ? { usage: receipt.usage } : {}) });
     return { stdout: result.stdout, outcome };
   }
 
@@ -582,7 +649,20 @@ export class LiveRunner {
     }
   }
 
-  /** Records why a Claude reply was refused, on its receipt and as a bounded event (head/tail only). */
+  async gravityReadOnly(run, { role, phase, cwd, prompt }) {
+    const cfg = this.mission.agy; const binary = verifyAgyBinary(run.executables.antigravity.path, cfg.expectedSha256);
+    const tmpDir = join(this.dataDir, 'agy-tmp', `${run.id}-${phase}`); mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+    const profile = buildAgySandboxProfile({ worktree: realpathSync(cwd), binary, tmpDir: realpathSync(tmpDir), readPaths: [realpathSync(run.project.repoPath)], keychainCli: cfg.keychainCli === true, readOnlyWorktree: true });
+    const argv = buildAgyArgv({ bin: binary, prompt, mode: AGY_MODES.readOnly, model: cfg.model, effort: cfg.effort, timeoutSeconds: Math.floor((run.providerTimeoutMs ?? this.providerTimeoutMs) / 1000) });
+    this.emit(run, 'sandbox_applied', { agent: 'antigravity', role, phase, profile_sha256: sha256(profile), kind: 'write-deny', worktree: cwd });
+    const { outcome } = await this.invoke(run, { provider: 'antigravity', role, agent: 'antigravity', phase, command: SANDBOX_EXEC, args: ['-p', profile, ...argv], promptIndex: 2 + AGY_PROMPT_INDEX, cwd,
+      env: agyChildEnv({ tmpDir: realpathSync(tmpDir) }), executable: run.executables.antigravity, stream: new AgyStream(), sandboxProfile: profile });
+    const receipt = run.cliReceipts.at(-1);
+    receipt.reply = { output: { bytes: Buffer.byteLength(outcome.response), sha256: sha256(outcome.response) }, response_type: 'agy_stream_result', extracted_from: 'result.response', text: diagnosticText(outcome.response) };
+    return { text: outcome.response, receipt };
+  }
+
+  /** Records why a provider reply was refused, on its receipt and as a bounded event (head/tail only). */
   rejectReply(run, receipt, error, eventType, extra = {}) {
     const reason = error.detail?.reason ?? null; const text = receipt?.reply?.text ?? receipt?.reply?.raw ?? null;
     if (receipt?.reply) receipt.reply.rejection = { error: error.message, reason, detail: error.detail ?? null };
@@ -648,22 +728,27 @@ export class LiveRunner {
   }
 
   /**
-   * Claude Supervisor plans; Codex and Antigravity implement disjoint scopes in separate worktrees; the engine
-   * scope-audits each worktree, builds and tests one immutable candidate commit; a separate read-only Claude
-   * Auditor session judges it. At most maxRepairs REPAIR cycles; the engine alone decides VERIFIED.
+   * The configured Supervisor plans; implementers work in separate worktrees; the engine scope-audits each,
+   * builds and tests one immutable candidate commit; a separate read-only Auditor session judges it.
+   * At most maxRepairs REPAIR cycles; the engine alone decides VERIFIED.
    */
   async executeMission(run) {
     const cfg = this.mission; const implementers = [...cfg.implementers];
+    const orchestrator = run.mode === 'gravity-codex' ? 'antigravity' : 'claude';
+    const readonly = (options) => orchestrator === 'antigravity' ? this.gravityReadOnly(run, options) : this.claudeReadOnly(run, options);
     const baseGit = createSafeGit(run.gitIdentity);
     const files = baseGit.run(['ls-files', '-z']).split('\0').filter(Boolean);
     const s0 = run.s0.assignments;
-    const summary = run.missionSummary = { implementers, cycles: [], plan: null };
-    let supervisor;
-    try { supervisor = await this.claudeReadOnly(run, { role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, assignments: s0, files, acceptance: run.testContract.command }), schema: supervisorSchema(s0) }); }
-    catch (error) { if (error.message.startsWith('CLAUDE_RESULT')) this.rejectReply(run, run.cliReceipts.at(-1), error, 'mission_plan_rejected'); throw error; }
-    let plan; try { plan = parseSupervisorPlan(supervisor.text, { assignments: s0 }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected'); throw error; }
-    summary.plan = { plan_sha256: plan.plan_sha256, assignments: plan.assignments.map(({ id, agent, write_scope }) => ({ id, agent, write_scope })), integration_notes: plan.integration_notes, source: 'S0 scopes + Supervisor instructions' };
-    this.emit(run, 'mission_planned', { role: 'supervisor', ...summary.plan });
+    const summary = run.missionSummary = { implementers, cycles: [], plan: null, castor: [] };
+    const experiment = cfg.experiment ?? null;
+    let supervisor, plan;
+    // Experiment: the plan is the S0 contract itself and no Supervisor is invoked (the replayed commit already followed one).
+    if (experiment) plan = parseSupervisorPlan(JSON.stringify({ assignments: s0.map(entry => ({ assignment_id: entry.id, instructions: `Experiment replay of commit ${experiment.replayCommit}: keep the replayed files and make the acceptance tests pass.` })), integration_notes: `experiment ${experiment.mutation.name}` }), { assignments: s0 });
+    else try { supervisor = await readonly({ role: 'supervisor', phase: 'planning', cwd: run.repoPath, prompt: supervisorPrompt({ objective: run.prompt, assignments: s0, files, acceptance: run.testContract.command, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: supervisorSchema(s0) }); }
+    catch (error) { if (error.message.startsWith('CLAUDE_RESULT')) this.rejectReply(run, run.cliReceipts.at(-1), error, 'mission_plan_rejected', { provider: orchestrator }); throw error; }
+    if (!experiment) try { plan = parseSupervisorPlan(supervisor.text, { assignments: s0 }); } catch (error) { this.rejectReply(run, supervisor.receipt, error, 'mission_plan_rejected', { provider: orchestrator }); throw error; }
+    summary.plan = { plan_sha256: plan.plan_sha256, assignments: plan.assignments.map(({ id, agent, write_scope }) => ({ id, agent, write_scope })), integration_notes: plan.integration_notes, source: experiment ? 'S0 scopes + experiment replay (no Supervisor)' : 'S0 scopes + Supervisor instructions' };
+    this.emit(run, 'mission_planned', { role: 'supervisor', provider: experiment ? 'engine' : orchestrator, ...summary.plan });
     const slots = {};
     for (const assignment of plan.assignments) {
       const name = `${run.taskId}-${assignment.agent}`;
@@ -677,7 +762,23 @@ export class LiveRunner {
       slots[agent].scope = report;
       this.emit(run, 'scope_checked', { agent, phase, ok: report.ok, changed_files: report.changes.map(change => ({ path: change.path, change: change.change, sha256: change.sha256 ?? null, in_scope: change.in_scope })), violations: report.violations });
     };
-    for (const assignment of plan.assignments) await implement(assignment.agent, implementerPrompt({ objective: run.prompt, assignment, worktree: slots[assignment.agent].worktree.path, acceptance: run.testContract.command }), 'implementation');
+    if (experiment) {
+      // Replay the in-scope files of a commit that already passed, then apply the one mutation. No provider is invoked.
+      const mutation = experiment.mutation; let mutated = null;
+      for (const assignment of plan.assignments) {
+        const slot = slots[assignment.agent];
+        for (const path of assignment.write_scope) {
+          let text = baseGit.run(['cat-file', 'blob', `${experiment.replayCommit}:${path}`]);
+          if (path === mutation.file) { const before = experimentSha256(text); text = applyMutation(mutation, text); mutated = { agent: assignment.agent, file: path, before_sha256: before, after_sha256: experimentSha256(text) }; }
+          mkdirSync(dirname(join(slot.worktree.path, path)), { recursive: true }); writeFileSync(join(slot.worktree.path, path), text, { mode: 0o644 });
+        }
+        slot.scope = auditWorktreeScope({ git: slot.git, baseSha: run.baseSha, writeScope: [...assignment.write_scope] });
+        this.emit(run, 'scope_checked', { agent: assignment.agent, phase: 'experiment-replay', ok: slot.scope.ok, changed_files: slot.scope.changes.map(change => ({ path: change.path, change: change.change, sha256: change.sha256 ?? null, in_scope: change.in_scope })), violations: slot.scope.violations });
+      }
+      if (!mutated) throw new Error('EXPERIMENT_MUTATION_FILE_NOT_IN_S0');
+      summary.experiment = { replay_commit: experiment.replayCommit, mutation: { name: mutation.name, file: mutation.file, kind: mutation.kind, expect: mutation.expect, sha256: experiment.mutationSha256 }, mutated };
+      this.emit(run, 'experiment_replayed', summary.experiment);
+    } else for (const assignment of plan.assignments) await implement(assignment.agent, implementerPrompt({ objective: run.prompt, assignment, worktree: slots[assignment.agent].worktree.path, acceptance: run.testContract.command }), 'implementation');
 
     let candidate = null, tests = null, audit = null, immutable = false;
     for (let cycle = 0; ; cycle++) {
@@ -693,29 +794,42 @@ export class LiveRunner {
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await this.claudeReadOnly(run, { role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests }), schema: auditSchema() }); }
-        catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle }); }
-        if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle }); } }
+        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
+        catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, provider: orchestrator }); }
+        if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle, provider: orchestrator }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
         // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
         if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
-      this.emit(run, 'audit_completed', { provider: candidate.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? 'claude' : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
+      this.emit(run, 'audit_completed', { provider: candidate.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
       summary.cycles.push({ cycle, candidate_sha: candidate.candidate_sha, manifest_sha256: candidate.manifest_sha256, diff_sha256: candidate.diff_sha256, tests: { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed }, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= run.maxRepairs) break;
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
       if (unroutable.length) { audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; summary.cycles.at(-1).audit = { verdict: 'BLOCK', findings: unroutable, engine_reason: 'UNROUTABLE_FINDINGS' }; break; }
       this.emit(run, 'repair_requested', { cycle: cycle + 1, routes: Object.fromEntries(Object.entries(routes).map(([agent, list]) => [agent, list.length])) });
-      for (const assignment of plan.assignments) if (routes[assignment.agent]) await implement(assignment.agent, repairPrompt({ objective: run.prompt, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: run.testContract.command }), `repair-${cycle + 1}`);
+      // Fiber -> Castor: only when the candidate's tests fail (not for scope violations or agent failures), and the hint
+      // is given once per mission. Fiber sends only the error; the agent applies the fix; a silent Castor changes nothing.
+      let guide = '';
+      const testsFailed = !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0);
+      if (cfg.fiberCastor && testsFailed && candidate.scope_ok && immutable && !summary.castor.some(entry => entry.added_to_prompt)) {
+        const record = { cycle: cycle + 1, ...await consultCastor({ output: tests.output, config: cfg.fiberCastor, }) };
+        guide = castorGuide(record.accepted); record.added_to_prompt = Boolean(guide); record.agents = guide ? Object.keys(routes) : [];
+        summary.castor.push(record);
+        this.emit(run, 'castor_consulted', { cycle: cycle + 1, consulted: record.consulted, reason: record.reason, query: record.query, signature: record.signature, score_source: record.score_source,
+          results: record.results.map(({ fingerprint, error_code, score, accepted, rejection }) => ({ fingerprint, error_code, score, accepted, rejection })), accepted: record.accepted.length,
+          added_to_prompt: record.added_to_prompt, latency_ms: record.latency_ms, error: record.error });
+      }
+      for (const assignment of plan.assignments) if (routes[assignment.agent]) await implement(assignment.agent, repairPrompt({ objective: run.prompt, assignment, findings: routes[assignment.agent], testReport: tests, acceptance: run.testContract.command, castorGuide: guide }), `repair-${cycle + 1}`);
     }
     const decision = missionVerdict({ tests, candidate, audit, immutable });
     const { git: _git, diff, ...candidateRecord } = candidate;
-    return { verified: decision.status === 'VERIFIED', mission_status: decision.status, mission_reason: decision.reason, mode: 'mission', supervisor: 'claude', implementers, auditor: 'claude',
+    return { verified: decision.status === 'VERIFIED', mission_status: decision.status, mission_reason: decision.reason, mode: run.mode, supervisor: orchestrator, implementers: run.mode === 'gravity-codex' ? ['codex'] : implementers, auditor: orchestrator,
       plan: summary.plan, candidate: { ...candidateRecord, diff_excerpt: diff.slice(0, 20_000) }, audit, tests: { final: tests }, cycles: summary.cycles,
       changed_files: candidate.files.map(file => file.path), scope_violations: candidate.scope_violations, repository_root: run.sourceRoot, worktrees: Object.fromEntries(Object.entries(slots).map(([agent, slot]) => [agent, slot.worktree.path])),
-      provider_invocations: run.invocations, invocation_budget: run.budget };
+      provider_invocations: run.invocations, invocation_budget: run.budget,
+      fiber_castor: cfg.fiberCastor ? { config: cfg.fiberCastor, consultations: summary.castor } : null, experiment: summary.experiment ?? null };
   }
 
   finish(run, status, result = {}) {

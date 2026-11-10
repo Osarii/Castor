@@ -1,0 +1,10 @@
+{
+  "name": "logica-exit",
+  "description": "Control de lógica: el resumen de agent.completed suma 1 al código de salida. Codex repara. Fiber no debe consultar a Castor.",
+  "file": "src/mission-control-events.js",
+  "kind": "replace",
+  "from": "`exit ${event.exit_code}`",
+  "to": "`exit ${event.exit_code + 1}`",
+  "error": "code: 'ERR_ASSERTION'",
+  "expect": "no_consult"
+}
