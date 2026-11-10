@@ -1,9 +1,13 @@
 pub mod contracts;
 pub mod dag;
 pub mod experiment;
+pub mod processes;
+pub mod providers;
 pub mod safe_git;
+pub mod sandbox;
 pub mod scheduler;
 pub mod scope_audit;
+pub mod trusted_runner;
 pub mod worktrees;
 
 pub use contracts::{
@@ -45,4 +49,32 @@ pub use worktrees::{
     provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
     ProvisionWorktreeOptions, ProvisionedWorktree, StateFileOptions, VerifiedDisposableRepo,
     WorktreeError,
+};
+pub use processes::{
+    agy_child_env, base_env, is_process_group_alive, kill_pids, leaked_descendants, minimal_env,
+    now_epoch_ms, now_iso8601, run_command, signal_name, signal_process_group, spawn_group,
+    test_sandbox_env, validate_broker_cwd, validate_worktree_cwd, ActivePidSet, BrokerOptions,
+    BrokerResult, ChunkCallback, ProcessError, SpawnGroupOptions, SpawnGroupResult,
+    AGY_ALLOWED_ENV_KEYS, BROKER_DEFAULT_TIMEOUT_MS, BROKER_MAX_OUTPUT_BYTES, KILL_GRACE_MS,
+    OUTPUT_LIMIT, PIPE_DRAIN_TIMEOUT_MS, SAFE_ENV_KEYS, TERMINATION_CONFIRM_MS,
+};
+pub use providers::{
+    build_agy_argv, build_claude_implementer_argv, build_claude_read_only_argv,
+    build_codex_implementer_argv, claude_final_text, default_provider_descriptors, diagnostic_text,
+    file_sha256, is_executable_file, pin_agy_binary, provider_usage, resolve_executable,
+    validate_proposal, verify_agy_binary, AgyArgsOptions, AgyStateCallback, AgyStreamParser,
+    AgyStreamSummary, ClaudeImplementerArgsOptions, ClaudeReadOnlyArgsOptions,
+    CodexImplementerArgsOptions, InvocationReceipt, PinnedBinary, ProviderError, ProviderUsage,
+    ResolvedBinary, ValidatedProposal, VerifiedBinary, AGY_DEFAULT_CLI_PATH, PROPOSAL_SCHEMA,
+};
+pub use sandbox::{
+    build_agy_sandbox_profile, build_claude_read_only_profile, build_test_sandbox_profile,
+    credential_probe, escape_seatbelt_string, realpath_or_resolve, test_canary_expected,
+    test_canary_script, user_cache_dir, AgySandboxOptions, ClaudeReadOnlySandboxOptions,
+    CredentialProbe, MacOsSeatbeltSandbox, SandboxBackend, SandboxProfile, TestCanaryExpectations,
+    TestSandboxOptions, WrappedSandboxCommand, SANDBOX_EXEC_BINARY,
+};
+pub use trusted_runner::{
+    TrustedDispatchRequest, TrustedDispatchResult, TrustedRunnerDispatcher, TrustedRunnerOptions,
+    TrustedTaskSpec, DEFAULT_GRACE_MS, DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT_MS,
 };
