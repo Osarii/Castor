@@ -1165,61 +1165,234 @@ pub fn mission_verdict(input: &MissionVerdictInput<'_>) -> MissionVerdictOutcome
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contracts::validate_s0_assignments;
+    use crate::contracts::{
+        default_test_contract, parse_manifest_test_command, s0_from_manifest, validate_manifest,
+        validate_s0_assignments, MISSION_IMPLEMENTERS,
+    };
+    use crate::providers::{claude_final_text, diagnostic_text};
+    use std::path::PathBuf;
 
-    #[test]
-    fn extract_json_object_with_shape_handles_json_fences_preamble_and_rejects_ambiguous() {
-        let direct =
-            extract_json_object_with_shape("{\"verdict\":\"PASS\",\"findings\":[]}").unwrap();
-        assert_eq!(direct.shape, "json");
-
-        let fenced = extract_json_object_with_shape(
-            "Here is the plan:\n```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```",
-        )
-        .unwrap();
-        assert_eq!(fenced.shape, "fenced_json");
-
-        let preamble = extract_json_object_with_shape(
-            "I checked {the files}.\n{\"verdict\":\"PASS\",\"findings\":[]}",
-        )
-        .unwrap();
-        assert_eq!(preamble.shape, "preamble_json");
-
-        let ambig =
-            extract_json_object_with_shape("{\"a\":1}\n{\"verdict\":\"PASS\",\"findings\":[]}")
-                .unwrap_err();
-        assert_eq!(ambig.code, "MISSION_JSON_INVALID");
-        assert_eq!(ambig.reason.as_deref(), Some("AMBIGUOUS_OBJECTS"));
-    }
-
-    #[test]
-    fn supervisor_plan_binds_instructions_to_s0_and_rejects_extra_or_missing_keys() {
-        let s0 = validate_s0_assignments(
+    fn sample_s0() -> Vec<S0Assignment> {
+        validate_s0_assignments(
             &json!([
                 { "id": "codex-core", "agent": "codex", "write_scope": ["src/a.js"] },
                 { "id": "agy-tests", "agent": "antigravity", "write_scope": ["tests/a.test.js"] }
             ]),
             &["codex", "antigravity"],
         )
-        .unwrap();
+        .unwrap()
+    }
 
-        let reply = serde_json::to_string(&json!({
+    fn real_s0_run2_run3() -> Vec<S0Assignment> {
+        validate_s0_assignments(
+            &json!([
+                { "id": "codex-sum", "agent": "codex", "write_scope": ["src/sum.js"] },
+                { "id": "agy-sum-tests", "agent": "antigravity", "write_scope": ["tests/sum.test.js"] }
+            ]),
+            MISSION_IMPLEMENTERS,
+        )
+        .unwrap()
+    }
+
+    fn repo_root_evidence_dir(sub: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(sub)
+    }
+
+    #[test]
+    fn extract_json_object_accepts_pure_json_and_whitespace() {
+        let pure =
+            extract_json_object_with_shape("{\"verdict\":\"PASS\",\"findings\":[]}").unwrap();
+        assert_eq!(pure.shape, "json");
+        assert_eq!(pure.value["verdict"], "PASS");
+
+        let padded =
+            extract_json_object_with_shape("  \n\t{\"verdict\":\"PASS\",\"findings\":[]}\r\n  ")
+                .unwrap();
+        assert_eq!(padded.shape, "json");
+        assert_eq!(padded.value["verdict"], "PASS");
+    }
+
+    #[test]
+    fn extract_json_object_accepts_single_json_fence_and_preamble_before_fence() {
+        let fenced =
+            extract_json_object_with_shape("```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```")
+                .unwrap();
+        assert_eq!(fenced.shape, "fenced_json");
+        assert_eq!(fenced.value["verdict"], "PASS");
+
+        let with_preamble = extract_json_object_with_shape(
+            "Here is the strict JSON plan:\n```json \t\n{\"verdict\":\"PASS\",\"findings\":[]}\n```",
+        )
+        .unwrap();
+        assert_eq!(with_preamble.shape, "fenced_json");
+        assert_eq!(with_preamble.value["verdict"], "PASS");
+    }
+
+    #[test]
+    fn extract_json_object_accepts_preamble_with_prose_braces_and_empty_containers() {
+        let prose_braces = extract_json_object_with_shape(
+            "I checked { at, phase, state, summary } and {2,1,1} plus {} and [].\n{\"verdict\":\"PASS\",\"findings\":[]}",
+        )
+        .unwrap();
+        assert_eq!(prose_braces.shape, "preamble_json");
+        assert_eq!(prose_braces.value["verdict"], "PASS");
+
+        // Regression from run 9c0af7c9 where prose mentioned `{a,b}` before JSON
+        let run_9c0 = extract_json_object_with_shape(
+            "Summary: exports sum(a, b) with JSDoc {number} annotations and empty fallback {}.\n{\"assignments\":[{\"assignment_id\":\"codex-core\",\"instructions\":\"Do x.\"}],\"integration_notes\":\"ok\"}",
+        )
+        .unwrap();
+        assert_eq!(run_9c0.shape, "preamble_json");
+        assert_eq!(run_9c0.value["integration_notes"], "ok");
+    }
+
+    #[test]
+    fn extract_json_object_rejects_empty_and_too_large_and_no_json() {
+        for empty in ["", "   \n\t  "] {
+            let err = extract_json_object_with_shape(empty).unwrap_err();
+            assert_eq!(err.code, "MISSION_JSON_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("EMPTY"));
+        }
+
+        let huge = format!("{{\"a\":\"{}\"}}", "x".repeat(200_005));
+        let err = extract_json_object_with_shape(&huge).unwrap_err();
+        assert_eq!(err.code, "MISSION_JSON_INVALID");
+        assert_eq!(err.reason.as_deref(), Some("TOO_LARGE"));
+
+        let no_json = extract_json_object_with_shape("No braces here at all.").unwrap_err();
+        assert_eq!(no_json.code, "MISSION_JSON_INVALID");
+        assert_eq!(no_json.reason.as_deref(), Some("NO_JSON"));
+    }
+
+    #[test]
+    fn extract_json_object_rejects_incomplete_json_including_inner_value_object() {
+        for bad in [
+            "{\"verdict\":\"PASS\"",
+            "{\"assignments\": [{\"assignment_id\":\"a\"}",
+            "{\"assignments\": {\"agent\":\"codex\"}",
+            "```json\n{\"verdict\":\"PASS\"\n```",
+            "[1, 2",
+        ] {
+            let err = extract_json_object_with_shape(bad).unwrap_err();
+            assert_eq!(err.code, "MISSION_JSON_INVALID", "input: {bad}");
+            assert_eq!(
+                err.reason.as_deref(),
+                Some("INCOMPLETE_JSON"),
+                "input: {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn extract_json_object_rejects_trailing_text_after_raw_or_fenced_json() {
+        let raw_trailing = extract_json_object_with_shape(
+            "{\"verdict\":\"PASS\",\"findings\":[]}\nHope this helps!",
+        )
+        .unwrap_err();
+        assert_eq!(raw_trailing.code, "MISSION_JSON_INVALID");
+        assert_eq!(raw_trailing.reason.as_deref(), Some("TRAILING_TEXT"));
+
+        let fenced_trailing = extract_json_object_with_shape(
+            "```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```\nDone.",
+        )
+        .unwrap_err();
+        assert_eq!(fenced_trailing.code, "MISSION_JSON_INVALID");
+        assert_eq!(fenced_trailing.reason.as_deref(), Some("TRAILING_TEXT"));
+    }
+
+    #[test]
+    fn extract_json_object_rejects_multiple_fences_and_unclosed_fences() {
+        let multi =
+            extract_json_object_with_shape("```json\n{\"a\":1}\n```\n\n```json\n{\"b\":2}\n```")
+                .unwrap_err();
+        assert_eq!(multi.code, "MISSION_JSON_INVALID");
+        assert_eq!(multi.reason.as_deref(), Some("MULTIPLE_FENCED_BLOCKS"));
+
+        let unclosed =
+            extract_json_object_with_shape("```json\n{\"verdict\":\"PASS\",\"findings\":[]}")
+                .unwrap_err();
+        assert_eq!(unclosed.code, "MISSION_JSON_INVALID");
+        assert_eq!(unclosed.reason.as_deref(), Some("UNCLOSED_FENCE"));
+
+        let non_json_fence =
+            extract_json_object_with_shape("```\n{\"verdict\":\"PASS\",\"findings\":[]}\n```")
+                .unwrap_err();
+        assert_eq!(non_json_fence.code, "MISSION_JSON_INVALID");
+        assert_eq!(non_json_fence.reason.as_deref(), Some("UNCLOSED_FENCE"));
+    }
+
+    #[test]
+    fn extract_json_object_rejects_ambiguous_objects_and_non_object_arrays() {
+        for ambig in [
+            "{\"a\":1}\n{\"verdict\":\"PASS\",\"findings\":[]}",
+            "Example: {\"example\":true}\n```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```",
+            "Draft {\"draft\":1} then final:\n{\"verdict\":\"PASS\",\"findings\":[]}",
+        ] {
+            let err = extract_json_object_with_shape(ambig).unwrap_err();
+            assert_eq!(err.code, "MISSION_JSON_INVALID", "input: {ambig}");
+            assert_eq!(
+                err.reason.as_deref(),
+                Some("AMBIGUOUS_OBJECTS"),
+                "input: {ambig}"
+            );
+        }
+
+        for arr in ["[1, 2, 3]", "```json\n[{\"a\":1}]\n```"] {
+            let err = extract_json_object_with_shape(arr).unwrap_err();
+            assert_eq!(err.code, "MISSION_JSON_INVALID", "input: {arr}");
+            assert_eq!(err.reason.as_deref(), Some("NOT_AN_OBJECT"), "input: {arr}");
+        }
+    }
+
+    #[test]
+    fn supervisor_plan_builds_in_s0_order_regardless_of_reply_order_and_hashes_deterministically() {
+        let s0 = sample_s0();
+        let forward = serde_json::to_string(&json!({
             "assignments": [
-                { "assignment_id": "codex-core", "instructions": "Export add(a, b) from src/a.js." },
-                { "assignment_id": "agy-tests", "instructions": "Test add(2, 3) === 5." }
+                { "assignment_id": "codex-core", "instructions": "  Export add(a, b) from src/a.js.  " },
+                { "assignment_id": "agy-tests", "instructions": "  Test add(2, 3) === 5.  " }
             ],
-            "integration_notes": "Clean split."
+            "integration_notes": "  Clean split.  "
+        }))
+        .unwrap();
+        let reverse = serde_json::to_string(&json!({
+            "assignments": [
+                { "assignment_id": "agy-tests", "instructions": "Test add(2, 3) === 5." },
+                { "assignment_id": "codex-core", "instructions": "Export add(a, b) from src/a.js." }
+            ],
+            "integration_notes": "Different notes do not change plan_sha256."
         }))
         .unwrap();
 
-        let plan = parse_supervisor_plan(&reply, &s0).unwrap();
-        assert_eq!(plan.assignments.len(), 2);
-        assert_eq!(plan.assignments[0].write_scope, vec!["src/a.js"]);
+        let p1 = parse_supervisor_plan(&forward, &s0).unwrap();
+        let p2 = parse_supervisor_plan(&reverse, &s0).unwrap();
+        assert_eq!(p1.assignments.len(), 2);
+        assert_eq!(p1.assignments[0].id, "codex-core");
+        assert_eq!(p1.assignments[1].id, "agy-tests");
+        assert_eq!(p1.assignments, p2.assignments);
+        assert_eq!(p1.plan_sha256, p2.plan_sha256);
+        assert_eq!(p1.integration_notes, "Clean split.");
+        assert_eq!(p1.tasks_by_agent["codex"].write_scope, vec!["src/a.js"]);
+        assert_eq!(
+            p1.tasks_by_agent["antigravity"].write_scope,
+            vec!["tests/a.test.js"]
+        );
+    }
 
-        let extra_err = parse_supervisor_plan(
+    #[test]
+    fn supervisor_plan_rejects_empty_s0_unknown_id_duplicate_id_and_missing_id() {
+        let empty_err = parse_supervisor_plan("{}", &[]).unwrap_err();
+        assert_eq!(empty_err.code, "MISSION_S0_REQUIRED");
+
+        let s0 = sample_s0();
+
+        let unknown_str = parse_supervisor_plan(
             &serde_json::to_string(&json!({
                 "assignments": [
-                    { "assignment_id": "codex-core", "instructions": "x", "write_scope": ["src/b.js"] }
+                    { "assignment_id": "invented-id", "instructions": "Do x." },
+                    { "assignment_id": "agy-tests", "instructions": "Do y." }
                 ],
                 "integration_notes": ""
             }))
@@ -1227,54 +1400,1747 @@ mod tests {
             &s0,
         )
         .unwrap_err();
-        assert_eq!(extra_err.code, "SUPERVISOR_PLAN_INVALID");
-        assert_eq!(extra_err.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+        assert_eq!(unknown_str.code, "SUPERVISOR_PLAN_ASSIGNMENT");
+        assert_eq!(unknown_str.reason.as_deref(), Some("UNKNOWN_ID"));
+
+        let unknown_num = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": 123, "instructions": "Do x." },
+                    { "assignment_id": "agy-tests", "instructions": "Do y." }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(unknown_num.code, "SUPERVISOR_PLAN_ASSIGNMENT");
+        assert_eq!(unknown_num.reason.as_deref(), Some("UNKNOWN_ID"));
+
+        let dup = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "Do x." },
+                    { "assignment_id": "codex-core", "instructions": "Do x again." }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(dup.code, "SUPERVISOR_PLAN_ASSIGNMENT");
+        assert_eq!(dup.reason.as_deref(), Some("DUPLICATE_ID"));
+
+        let missing = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "Only one." }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(missing.code, "SUPERVISOR_PLAN_ASSIGNMENT");
+        assert_eq!(missing.reason.as_deref(), Some("MISSING_ID"));
+        assert_eq!(
+            missing.detail.as_ref().unwrap()["keys"],
+            json!(["agy-tests"])
+        );
     }
 
     #[test]
-    fn audit_verdict_and_repair_routing_and_mission_verdict_enforce_all_rules() {
-        let s0 = validate_s0_assignments(
-            &json!([
-                { "id": "codex-core", "agent": "codex", "write_scope": ["src/a.js"] },
-                { "id": "agy-tests", "agent": "antigravity", "write_scope": ["tests/a.test.js"] }
-            ]),
-            &["codex", "antigravity"],
-        )
-        .unwrap();
+    fn supervisor_plan_rejects_unexpected_keys_and_missing_keys_at_root_and_assignment() {
+        let s0 = sample_s0();
 
+        for extra_root in [
+            json!({
+                "assignments": [],
+                "integration_notes": "",
+                "approved": true
+            }),
+            json!({
+                "assignments": [],
+                "integration_notes": "",
+                "version": 1
+            }),
+        ] {
+            let err = parse_supervisor_plan(&serde_json::to_string(&extra_root).unwrap(), &s0)
+                .unwrap_err();
+            assert_eq!(err.code, "SUPERVISOR_PLAN_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+            assert_eq!(err.detail.as_ref().unwrap()["path"], "$");
+        }
+
+        for extra_item in [
+            json!({
+                "assignment_id": "codex-core",
+                "instructions": "x",
+                "write_scope": ["src/b.js"]
+            }),
+            json!({
+                "assignment_id": "codex-core",
+                "instructions": "x",
+                "agent": "codex"
+            }),
+            json!({
+                "assignment_id": "codex-core",
+                "instructions": "x",
+                "owner": "codex"
+            }),
+        ] {
+            let err = parse_supervisor_plan(
+                &serde_json::to_string(&json!({
+                    "assignments": [extra_item],
+                    "integration_notes": ""
+                }))
+                .unwrap(),
+                &s0,
+            )
+            .unwrap_err();
+            assert_eq!(err.code, "SUPERVISOR_PLAN_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+            assert_eq!(err.detail.as_ref().unwrap()["path"], "assignments[0]");
+        }
+
+        let missing_root = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": []
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(missing_root.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(missing_root.reason.as_deref(), Some("MISSING_KEYS"));
+        assert_eq!(
+            missing_root.detail.as_ref().unwrap()["keys"],
+            json!(["integration_notes"])
+        );
+
+        let missing_item = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core" }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(missing_item.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(missing_item.reason.as_deref(), Some("MISSING_KEYS"));
+        assert_eq!(
+            missing_item.detail.as_ref().unwrap()["keys"],
+            json!(["assignments[0].instructions"])
+        );
+    }
+
+    #[test]
+    fn supervisor_plan_rejects_wrong_types_empty_instructions_and_length_limits() {
+        let s0 = sample_s0();
+
+        let not_arr = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": {},
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(not_arr.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(not_arr.reason.as_deref(), Some("NOT_AN_ARRAY"));
+
+        let too_many = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": (0..13).map(|_| json!({ "assignment_id": "codex-core", "instructions": "x" })).collect::<Vec<_>>(),
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(too_many.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(too_many.reason.as_deref(), Some("TOO_LONG"));
+        assert_eq!(too_many.detail.as_ref().unwrap()["path"], "assignments");
+
+        let notes_wrong_type = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [],
+                "integration_notes": 42
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(notes_wrong_type.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(notes_wrong_type.reason.as_deref(), Some("WRONG_TYPE"));
+
+        let notes_too_long = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [],
+                "integration_notes": "n".repeat(4001)
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(notes_too_long.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(notes_too_long.reason.as_deref(), Some("TOO_LONG"));
+        assert_eq!(
+            notes_too_long.detail.as_ref().unwrap()["path"],
+            "integration_notes"
+        );
+
+        let instr_wrong_type = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": ["not", "a", "string"] },
+                    { "assignment_id": "agy-tests", "instructions": "ok" }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(instr_wrong_type.code, "SUPERVISOR_PLAN_INSTRUCTIONS");
+        assert_eq!(instr_wrong_type.reason.as_deref(), Some("WRONG_TYPE"));
+
+        let instr_empty = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "   \t\n  " },
+                    { "assignment_id": "agy-tests", "instructions": "ok" }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(instr_empty.code, "SUPERVISOR_PLAN_INSTRUCTIONS");
+        assert_eq!(instr_empty.reason.as_deref(), Some("EMPTY"));
+
+        let instr_too_long = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "i".repeat(6001) },
+                    { "assignment_id": "agy-tests", "instructions": "ok" }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap_err();
+        assert_eq!(instr_too_long.code, "SUPERVISOR_PLAN_INSTRUCTIONS");
+        assert_eq!(instr_too_long.reason.as_deref(), Some("TOO_LONG"));
+    }
+
+    #[test]
+    fn supervisor_plan_rejects_run2_7d958fb2_and_run3_3e29320a_and_accepts_run_845c7770() {
+        let s0 = real_s0_run2_run3();
+
+        // Run 2 (7d958fb2) failed with extra keys (`agent`, `files`) inside `assignments[0]`
+        let run2_reply = serde_json::to_string(&json!({
+            "assignments": [
+                {
+                    "assignment_id": "codex-sum",
+                    "agent": "codex",
+                    "files": ["src/sum.js"],
+                    "instructions": "Implement sum(a, b)."
+                },
+                {
+                    "assignment_id": "agy-sum-tests",
+                    "agent": "antigravity",
+                    "files": ["tests/sum.test.js"],
+                    "instructions": "Write node:test suite."
+                }
+            ],
+            "integration_notes": "Run 2 reply with forbidden keys."
+        }))
+        .unwrap();
+        let err2 = parse_supervisor_plan(&run2_reply, &s0).unwrap_err();
+        assert_eq!(err2.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(err2.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+        assert_eq!(
+            err2.detail.as_ref().unwrap()["keys"],
+            json!(["assignments[0].agent", "assignments[0].files"])
+        );
+
+        // Run 3 (3e29320a) failed because it used `tasks` instead of `assignments`
+        let run3_reply = serde_json::to_string(&json!({
+            "tasks": [
+                { "id": "codex-sum", "instructions": "Implement sum(a, b)." },
+                { "id": "agy-sum-tests", "instructions": "Write tests." }
+            ],
+            "integration_notes": "Run 3 reply with wrong root key."
+        }))
+        .unwrap();
+        let err3 = parse_supervisor_plan(&run3_reply, &s0).unwrap_err();
+        assert_eq!(err3.code, "SUPERVISOR_PLAN_INVALID");
+        assert_eq!(err3.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+        assert_eq!(err3.detail.as_ref().unwrap()["keys"], json!(["tasks"]));
+        assert_eq!(
+            err3.detail.as_ref().unwrap()["missing"],
+            json!(["assignments"])
+        );
+
+        // Run 845c7770 real evidence against E2E_MANIFEST_003.json
+        let m3_path = repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_003.json");
+        let run_path =
+            repo_root_evidence_dir("evidence").join("845c7770-5096-4e6f-8a97-d216c75afc3b.json");
+        if m3_path.exists() && run_path.exists() {
+            let m3_val: Value =
+                serde_json::from_str(&std::fs::read_to_string(&m3_path).unwrap()).unwrap();
+            let m3 = validate_manifest(&m3_val).unwrap();
+            let run_val: Value =
+                serde_json::from_str(&std::fs::read_to_string(&run_path).unwrap()).unwrap();
+            if let Some(plan_obj) = run_val.pointer("/mission/plan") {
+                let reconstructed = json!({
+                    "assignments": plan_obj["assignments"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|a| json!({
+                            "assignment_id": a["id"],
+                            "instructions": a["instructions"]
+                        }))
+                        .collect::<Vec<_>>(),
+                    "integration_notes": plan_obj["integration_notes"]
+                });
+                let parsed = parse_supervisor_plan(
+                    &serde_json::to_string(&reconstructed).unwrap(),
+                    &m3.assignments,
+                )
+                .unwrap();
+                assert_eq!(parsed.assignments.len(), m3.assignments.len());
+                assert_eq!(
+                    parsed.plan_sha256,
+                    plan_obj["plan_sha256"].as_str().unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn audit_verdict_accepts_pass_repair_block_and_truncates_long_fields() {
         let pass = parse_audit_verdict("{\"verdict\":\"PASS\",\"findings\":[]}").unwrap();
         assert_eq!(pass.verdict, "PASS");
+        assert!(pass.findings.is_empty());
 
-        let pass_with_finding = parse_audit_verdict(
+        let block_empty = parse_audit_verdict("{\"verdict\":\"BLOCK\",\"findings\":[]}").unwrap();
+        assert_eq!(block_empty.verdict, "BLOCK");
+        assert!(block_empty.findings.is_empty());
+
+        let long_file = "f".repeat(250);
+        let long_prob = "p".repeat(2500);
+        let long_fix = "x".repeat(2500);
+        let repair = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "REPAIR",
+                "findings": [
+                    { "file": long_file, "problem": long_prob, "fix": long_fix }
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(repair.verdict, "REPAIR");
+        assert_eq!(repair.findings.len(), 1);
+        assert_eq!(repair.findings[0].file.chars().count(), 200);
+        assert_eq!(repair.findings[0].problem.chars().count(), 2000);
+        assert_eq!(repair.findings[0].fix.chars().count(), 2000);
+    }
+
+    #[test]
+    fn audit_verdict_rejects_contradictory_pass_or_repair_and_invalid_values() {
+        let pass_with_findings = parse_audit_verdict(
             "{\"verdict\":\"PASS\",\"findings\":[{\"file\":\"src/a.js\",\"problem\":\"p\",\"fix\":\"f\"}]}",
         )
         .unwrap_err();
-        assert_eq!(pass_with_finding.code, "AUDIT_PASS_WITH_FINDINGS");
+        assert_eq!(pass_with_findings.code, "AUDIT_PASS_WITH_FINDINGS");
+        assert_eq!(
+            pass_with_findings.reason.as_deref(),
+            Some("PASS_WITH_FINDINGS")
+        );
 
-        let repair = parse_audit_verdict(
-            "{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/a.js\",\"problem\":\"p\",\"fix\":\"f\"},{\"file\":\"src/other.js\",\"problem\":\"p2\",\"fix\":\"f2\"}]}",
+        let repair_empty =
+            parse_audit_verdict("{\"verdict\":\"REPAIR\",\"findings\":[]}").unwrap_err();
+        assert_eq!(repair_empty.code, "AUDIT_REPAIR_WITHOUT_FINDINGS");
+        assert_eq!(
+            repair_empty.reason.as_deref(),
+            Some("REPAIR_WITHOUT_FINDINGS")
+        );
+
+        for bad_verdict in ["APPROVED", "APPROVE", "MAYBE", "pass", ""] {
+            let err = parse_audit_verdict(
+                &serde_json::to_string(&json!({
+                    "verdict": bad_verdict,
+                    "findings": []
+                }))
+                .unwrap(),
+            )
+            .unwrap_err();
+            assert_eq!(err.code, "AUDIT_JSON_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("INVALID_VALUE"));
+        }
+    }
+
+    #[test]
+    fn audit_verdict_rejects_extra_keys_missing_keys_wrong_types_and_more_than_50_findings() {
+        let extra_root = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "PASS",
+                "findings": [],
+                "summary": "All good"
+            }))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(extra_root.code, "AUDIT_JSON_INVALID");
+        assert_eq!(extra_root.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+        assert_eq!(extra_root.detail.as_ref().unwrap()["path"], "$");
+
+        let extra_finding = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "REPAIR",
+                "findings": [
+                    { "file": "src/a.js", "problem": "p", "fix": "f", "severity": "high" }
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(extra_finding.code, "AUDIT_JSON_INVALID");
+        assert_eq!(extra_finding.reason.as_deref(), Some("UNEXPECTED_KEYS"));
+        assert_eq!(
+            extra_finding.detail.as_ref().unwrap()["path"],
+            "findings[0]"
+        );
+
+        let missing_finding_key = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "REPAIR",
+                "findings": [
+                    { "file": "src/a.js", "problem": "p" }
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(missing_finding_key.code, "AUDIT_JSON_INVALID");
+        assert_eq!(missing_finding_key.reason.as_deref(), Some("MISSING_KEYS"));
+
+        let not_arr = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "PASS",
+                "findings": {}
+            }))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(not_arr.code, "AUDIT_JSON_INVALID");
+        assert_eq!(not_arr.reason.as_deref(), Some("NOT_AN_ARRAY"));
+
+        let too_many = parse_audit_verdict(
+            &serde_json::to_string(&json!({
+                "verdict": "REPAIR",
+                "findings": (0..51).map(|_| json!({ "file": "src/a.js", "problem": "p", "fix": "f" })).collect::<Vec<_>>()
+            }))
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(too_many.code, "AUDIT_JSON_INVALID");
+        assert_eq!(too_many.reason.as_deref(), Some("TOO_LONG"));
+
+        for bad_finding in [
+            json!({ "file": 123, "problem": "p", "fix": "f" }),
+            json!({ "file": "src/a.js", "problem": false, "fix": "f" }),
+            json!({ "file": "src/a.js", "problem": "p", "fix": null }),
+        ] {
+            let err = parse_audit_verdict(
+                &serde_json::to_string(&json!({
+                    "verdict": "REPAIR",
+                    "findings": [bad_finding]
+                }))
+                .unwrap(),
+            )
+            .unwrap_err();
+            assert_eq!(err.code, "AUDIT_JSON_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("WRONG_TYPE"));
+        }
+    }
+
+    #[test]
+    fn route_repairs_maps_findings_by_exact_s0_file_owner_and_collects_unroutable() {
+        let s0 = sample_s0();
+        let findings = vec![
+            AuditFinding {
+                file: "src/a.js".to_string(),
+                problem: "Bug in a.js".to_string(),
+                fix: "Fix a.js".to_string(),
+                ..Default::default()
+            },
+            AuditFinding {
+                file: "tests/a.test.js".to_string(),
+                problem: "Missing assertion".to_string(),
+                fix: "Add assertion".to_string(),
+                ..Default::default()
+            },
+            AuditFinding {
+                file: "src/a.js.bak".to_string(),
+                problem: "Backup file not in S0".to_string(),
+                fix: "Remove".to_string(),
+                ..Default::default()
+            },
+            AuditFinding {
+                file: "README.md".to_string(),
+                problem: "Docs not in S0".to_string(),
+                fix: "Ignore".to_string(),
+                ..Default::default()
+            },
+        ];
+
+        let routed = route_repairs(&findings, &s0);
+        assert_eq!(routed.routes["codex"].len(), 1);
+        assert_eq!(routed.routes["codex"][0].file, "src/a.js");
+        assert_eq!(routed.by_agent["antigravity"].len(), 1);
+        assert_eq!(routed.by_agent["antigravity"][0].file, "tests/a.test.js");
+        assert_eq!(routed.unroutable.len(), 2);
+        assert_eq!(routed.unroutable[0].file, "src/a.js.bak");
+        assert_eq!(routed.unroutable[1].file, "README.md");
+    }
+
+    #[test]
+    fn schemas_are_closed_objects_and_restrict_to_supported_json_schema_keywords() {
+        let err = supervisor_schema(&[]).unwrap_err();
+        assert_eq!(err.code, "MISSION_S0_REQUIRED");
+
+        let s0 = sample_s0();
+        let sup = supervisor_schema(&s0).unwrap();
+        assert_eq!(sup["additionalProperties"], json!(false));
+        assert_eq!(
+            sup["properties"]["assignments"]["items"]["additionalProperties"],
+            json!(false)
+        );
+        assert_eq!(
+            sup["properties"]["assignments"]["items"]["properties"]["assignment_id"]["enum"],
+            json!(["codex-core", "agy-tests"])
+        );
+
+        let aud = audit_schema();
+        assert_eq!(aud["additionalProperties"], json!(false));
+        assert_eq!(
+            aud["properties"]["findings"]["items"]["additionalProperties"],
+            json!(false)
+        );
+        assert_eq!(
+            aud["properties"]["verdict"]["enum"],
+            json!(["PASS", "REPAIR", "BLOCK"])
+        );
+
+        for schema in [&sup, &aud] {
+            assert_eq!(schema["type"], "object");
+            assert_eq!(schema["additionalProperties"], json!(false));
+            assert!(schema["required"]
+                .as_array()
+                .map_or(false, |r| !r.is_empty()));
+        }
+    }
+
+    #[test]
+    fn acceptance_instruction_and_prompts_enforce_node_test_contract_and_valid_embedded_examples() {
+        let acc1 = acceptance_instruction("npm test (node --test)").unwrap();
+        assert!(acc1.contains("npm test (node --test)"));
+        assert!(acc1.contains("never through npm"));
+
+        let acc2 =
+            acceptance_instruction("node --test --experimental-test-isolation=none").unwrap();
+        assert!(acc2.contains("node --test --experimental-test-isolation=none"));
+
+        for bad in ["npm test", "vitest", "rm -rf /", ""] {
+            let err = acceptance_instruction(bad).unwrap_err();
+            assert_eq!(err.code, "MISSION_ACCEPTANCE_REQUIRED");
+        }
+
+        let s0 = sample_s0();
+        let files = vec!["src/a.js".to_string(), "tests/a.test.js".to_string()];
+
+        let claude_sup = supervisor_prompt(&SupervisorPromptOptions {
+            objective: "Build add(a, b).",
+            assignments: &s0,
+            files: &files,
+            acceptance: "npm test (node --test)",
+            provider: "Claude",
+        })
+        .unwrap();
+        assert!(claude_sup.contains("You are Claude Supervisor for ORCHESTOR."));
+        assert!(!claude_sup.contains("2–4 concise sentences"));
+
+        let gravity_sup = supervisor_prompt(&SupervisorPromptOptions {
+            objective: "Build add(a, b).",
+            assignments: &s0,
+            files: &files,
+            acceptance: "npm test (node --test)",
+            provider: "Gravity Orquesta",
+        })
+        .unwrap();
+        assert!(gravity_sup.contains("2–4 concise sentences"));
+
+        // Extract and validate the embedded example from supervisor_prompt
+        let example_prefix = "Minimal valid example (shape only): ";
+        let example_line = claude_sup
+            .lines()
+            .find(|l| l.starts_with(example_prefix))
+            .unwrap();
+        let example_json = &example_line[example_prefix.len()..];
+        let parsed_example = parse_supervisor_plan(example_json, &s0).unwrap();
+        assert_eq!(parsed_example.assignments.len(), 2);
+
+        let impl_prompt = implementer_prompt(
+            "Build add(a, b).",
+            &parsed_example.assignments[0],
+            "/tmp/wt-codex",
+            "npm test (node --test)",
         )
         .unwrap();
-        let routed = route_repairs(&repair.findings, &s0);
-        assert_eq!(routed.routes.get("codex").unwrap().len(), 1);
-        assert_eq!(routed.unroutable.len(), 1);
+        assert!(impl_prompt.contains("You may create or modify ONLY these files: src/a.js."));
+        let stripped_impl = impl_prompt.replace("\"npm test (node --test)\"", "");
+        assert!(!stripped_impl.contains("npm test"));
+        assert!(!stripped_impl.contains("npm run"));
+
+        let rep_prompt = repair_prompt(
+            "Build add(a, b).",
+            &parsed_example.assignments[0],
+            &[AuditFinding {
+                file: "src/a.js".to_string(),
+                problem: "Return value wrong".to_string(),
+                fix: "Return a + b".to_string(),
+                ..Default::default()
+            }],
+            Some(&TestReportSummary {
+                ok: false,
+                command: "node --test".to_string(),
+                exit_code: Some(1),
+                total: Some(2),
+                passed: Some(1),
+                failed: Some(1),
+                output: "x".repeat(3500),
+            }),
+            "npm test (node --test)",
+            "Referencia de errores similares (Castor): revisar coerciones.",
+        )
+        .unwrap();
+        assert!(rep_prompt.contains("exit 1, 1/2 passed"));
+        assert!(rep_prompt.contains("Test output tail:\n"));
+        assert!(rep_prompt.contains("Referencia de errores similares (Castor)"));
+
+        let aud_prompt = auditor_prompt(
+            "Build add(a, b).",
+            &parsed_example,
+            &AuditorPromptCandidate {
+                candidate_sha: "1111111111111111111111111111111111111111",
+                base_sha: "0000000000000000000000000000000000000000",
+                files: &[CandidateFileEntry {
+                    path: "src/a.js".to_string(),
+                    sha256: "a".repeat(64),
+                    agent: Some("codex".to_string()),
+                }],
+                scope_ok: true,
+                scope_violations: &[],
+                diff: "+export const add = (a, b) => a + b;\n",
+                diff_sha256: &"b".repeat(64),
+            },
+            &TestReportSummary {
+                ok: true,
+                command: "node --test".to_string(),
+                exit_code: Some(0),
+                total: Some(1),
+                passed: Some(1),
+                failed: Some(0),
+                output: String::new(),
+            },
+            "Claude",
+        );
+        assert!(aud_prompt.contains("You are Claude Auditor for ORCHESTOR"));
+        assert!(!aud_prompt.contains("npm test"));
+        assert!(!aud_prompt.contains("npm run"));
+        assert_eq!(
+            parse_audit_verdict("{\"verdict\":\"PASS\",\"findings\":[]}")
+                .unwrap()
+                .verdict,
+            "PASS"
+        );
+        assert_eq!(
+            parse_audit_verdict(
+                "{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/module.js\",\"problem\":\"What is wrong.\",\"fix\":\"What to change.\"}]}"
+            )
+            .unwrap()
+            .verdict,
+            "REPAIR"
+        );
+    }
+
+    #[test]
+    fn single_and_isolatable_test_contracts_and_manifest_sha256_match_node_contract() {
+        let def = single_test_contract("node --test").unwrap();
+        assert_eq!(def.command, "npm test (node --test)");
+        assert!(isolatable_test_contract(Some(&def)));
+
+        let vitest = single_test_contract("vitest run").unwrap();
+        assert_eq!(vitest.command, "vitest run");
+        assert!(isolatable_test_contract(Some(&vitest)));
+
+        let iso = crate::contracts::isolated_test_contract();
+        assert!(isolatable_test_contract(Some(&iso)));
+
+        assert!(single_test_contract("npm test").is_none());
+        assert!(!isolatable_test_contract(None));
+
+        let custom = TestContract {
+            script: "custom".to_string(),
+            runner: "shell".to_string(),
+            command: "sh -c exit 0".to_string(),
+            args: vec![],
+            child_processes: true,
+        };
+        assert!(!isolatable_test_contract(Some(&custom)));
+
+        let h1 = manifest_sha256(&[
+            CandidateFileEntry {
+                path: "src/a.js".to_string(),
+                sha256: "1".repeat(64),
+                agent: None,
+            },
+            CandidateFileEntry {
+                path: "tests/a.test.js".to_string(),
+                sha256: "2".repeat(64),
+                agent: None,
+            },
+        ]);
+        assert_eq!(h1.len(), 64);
+        let expected = sha256_hex(
+            format!(
+                "src/a.js\0{}\ntests/a.test.js\0{}",
+                "1".repeat(64),
+                "2".repeat(64)
+            )
+            .as_bytes(),
+        );
+        assert_eq!(h1, expected);
+    }
+
+    #[test]
+    fn claude_final_text_and_diagnostic_text_extract_structured_output_and_redact_secrets() {
+        let structured = serde_json::to_string(&json!({
+            "type": "result",
+            "structured_output": {
+                "verdict": "PASS",
+                "findings": []
+            }
+        }))
+        .unwrap();
+        let extracted = claude_final_text(&structured);
+        assert_eq!(parse_audit_verdict(&extracted).unwrap().verdict, "PASS");
+
+        let result_str = serde_json::to_string(&json!({
+            "type": "result",
+            "result": "{\"verdict\":\"BLOCK\",\"findings\":[]}"
+        }))
+        .unwrap();
+        let extracted2 = claude_final_text(&result_str);
+        assert_eq!(parse_audit_verdict(&extracted2).unwrap().verdict, "BLOCK");
+
+        let raw_with_secret = "Error calling provider with sk-ant-api03-1234567890abcdefghijklmnop and Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.secret.sig";
+        let diag = diagnostic_text(raw_with_secret);
+        assert!(!diag.contains("sk-ant-api03-1234567890abcdefghijklmnop"));
+        assert!(!diag.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"));
+        assert!(diag.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn real_e2e_manifests_001_to_006_and_candidate_chain_validate_against_s0_contract() {
+        let dir = repo_root_evidence_dir("evidence-mvp-real");
+        if !dir.exists() {
+            return;
+        }
+        for num in ["001", "002", "003", "004", "006"] {
+            let path = dir.join(format!("E2E_MANIFEST_{num}.json"));
+            let raw = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            let val: Value = serde_json::from_str(&raw).unwrap();
+            let validated = validate_manifest(&val).unwrap();
+            assert!(!validated.project_id.is_empty());
+            assert!(!validated.assignments.is_empty());
+        }
+
+        let path005 = dir.join("E2E_MANIFEST_005.json");
+        if path005.exists() {
+            let val005: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path005).unwrap()).unwrap();
+            let err005 = validate_manifest(&val005).unwrap_err();
+            assert_eq!(err005.code, "MISSION_MANIFEST_INVALID");
+            assert_eq!(err005.reason.as_deref(), Some("OBJECTIVE"));
+        }
+
+        let chain_path = dir.join("candidates/chain.json");
+        let verify_path = dir.join("candidates/chain-verification.json");
+        if chain_path.exists() && verify_path.exists() {
+            let chain: Value =
+                serde_json::from_str(&std::fs::read_to_string(&chain_path).unwrap()).unwrap();
+            let verify: Value =
+                serde_json::from_str(&std::fs::read_to_string(&verify_path).unwrap()).unwrap();
+            let order = chain["order"].as_array().unwrap();
+            assert_eq!(order.len(), 5);
+            assert_eq!(verify["ok"], json!(true));
+            for i in 1..order.len() {
+                assert_eq!(
+                    order[i]["parent"],
+                    order[i - 1]["commit"],
+                    "candidate chain link {i} parent must equal previous commit"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mission_verdict_table_requires_all_conditions_for_verified_and_cancelled_always_wins() {
+        let pass_audit = AuditVerdict {
+            verdict: "PASS".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
+        let repair_audit = AuditVerdict {
+            verdict: "REPAIR".to_string(),
+            summary: String::new(),
+            findings: vec![AuditFinding {
+                file: "src/a.js".to_string(),
+                problem: "p".to_string(),
+                fix: "f".to_string(),
+                ..Default::default()
+            }],
+            engine_reason: None,
+        };
+        let block_audit = AuditVerdict {
+            verdict: "BLOCK".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
 
         let tests_ok = TestReportSummary {
+            ok: true,
+            command: "node --test".to_string(),
+            exit_code: Some(0),
+            total: Some(3),
+            passed: Some(3),
+            failed: Some(0),
+            output: String::new(),
+        };
+        let tests_nonzero_exit = TestReportSummary {
+            ok: false,
+            command: "node --test".to_string(),
+            exit_code: Some(1),
+            total: Some(3),
+            passed: Some(3),
+            failed: Some(0),
+            output: String::new(),
+        };
+        let tests_zero_total = TestReportSummary {
+            ok: false,
+            command: "node --test".to_string(),
+            exit_code: Some(0),
+            total: Some(0),
+            passed: Some(0),
+            failed: Some(0),
+            output: String::new(),
+        };
+        let tests_with_failed = TestReportSummary {
+            ok: false,
+            command: "node --test".to_string(),
+            exit_code: Some(0),
+            total: Some(3),
+            passed: Some(2),
+            failed: Some(1),
+            output: String::new(),
+        };
+
+        struct Case<'a> {
+            name: &'static str,
+            input: MissionVerdictInput<'a>,
+            expected_status: &'static str,
+            expected_reason: &'static str,
+        }
+
+        let all_good = MissionVerdictInput {
+            tests: Some(&tests_ok),
+            candidate_present: true,
+            candidate_scope_ok: true,
+            audit: Some(&pass_audit),
+            immutable: true,
+            unroutable_count: 0,
+            cancelled: false,
+            ..Default::default()
+        };
+
+        let cases = [
+            Case {
+                name: "all conditions met -> VERIFIED",
+                input: all_good.clone(),
+                expected_status: "VERIFIED",
+                expected_reason: "TESTS_SCOPE_AND_INDEPENDENT_AUDIT_PASSED",
+            },
+            Case {
+                name: "cancelled wins even when every other condition is VERIFIED",
+                input: MissionVerdictInput {
+                    cancelled: true,
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "CANCELLED",
+            },
+            Case {
+                name: "cancelled wins even when candidate is missing and scope failed",
+                input: MissionVerdictInput {
+                    cancelled: true,
+                    candidate_present: false,
+                    candidate_scope_ok: false,
+                    immutable: false,
+                    audit: None,
+                    tests: None,
+                    ..Default::default()
+                },
+                expected_status: "FAILED",
+                expected_reason: "CANCELLED",
+            },
+            Case {
+                name: "missing candidate -> BLOCKED CANDIDATE_NOT_IMMUTABLE",
+                input: MissionVerdictInput {
+                    candidate_present: false,
+                    candidate_built: false,
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "CANDIDATE_NOT_IMMUTABLE",
+            },
+            Case {
+                name: "mutable candidate -> BLOCKED CANDIDATE_NOT_IMMUTABLE",
+                input: MissionVerdictInput {
+                    immutable: false,
+                    candidate_immutable: false,
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "CANDIDATE_NOT_IMMUTABLE",
+            },
+            Case {
+                name: "scope violation -> BLOCKED SCOPE_VIOLATION",
+                input: MissionVerdictInput {
+                    candidate_scope_ok: false,
+                    scope_ok: false,
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "SCOPE_VIOLATION",
+            },
+            Case {
+                name: "unroutable findings -> BLOCKED UNROUTABLE_FINDINGS",
+                input: MissionVerdictInput {
+                    unroutable_count: 1,
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "UNROUTABLE_FINDINGS",
+            },
+            Case {
+                name: "missing audit -> BLOCKED AUDIT_UNAVAILABLE",
+                input: MissionVerdictInput {
+                    audit: None,
+                    audit_verdict: None,
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "AUDIT_UNAVAILABLE",
+            },
+            Case {
+                name: "audit BLOCK -> BLOCKED AUDIT_BLOCK",
+                input: MissionVerdictInput {
+                    audit: Some(&block_audit),
+                    ..all_good.clone()
+                },
+                expected_status: "BLOCKED",
+                expected_reason: "AUDIT_BLOCK",
+            },
+            Case {
+                name: "audit REPAIR -> FAILED AUDIT_NOT_PASSED",
+                input: MissionVerdictInput {
+                    audit: Some(&repair_audit),
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "AUDIT_NOT_PASSED",
+            },
+            Case {
+                name: "tests nonzero exit_code -> FAILED TESTS_FAILED",
+                input: MissionVerdictInput {
+                    tests: Some(&tests_nonzero_exit),
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "TESTS_FAILED",
+            },
+            Case {
+                name: "tests total == 0 -> FAILED TESTS_FAILED",
+                input: MissionVerdictInput {
+                    tests: Some(&tests_zero_total),
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "TESTS_FAILED",
+            },
+            Case {
+                name: "tests failed > 0 -> FAILED TESTS_FAILED",
+                input: MissionVerdictInput {
+                    tests: Some(&tests_with_failed),
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "TESTS_FAILED",
+            },
+            Case {
+                name: "tests None and tests_passed false -> FAILED TESTS_FAILED",
+                input: MissionVerdictInput {
+                    tests: None,
+                    tests_passed: false,
+                    ..all_good.clone()
+                },
+                expected_status: "FAILED",
+                expected_reason: "TESTS_FAILED",
+            },
+        ];
+
+        for case in &cases {
+            let out = mission_verdict(&case.input);
+            assert_eq!(out.status, case.expected_status, "case: {}", case.name);
+            assert_eq!(out.reason, case.expected_reason, "case: {}", case.name);
+            if case.name != "all conditions met -> VERIFIED" {
+                assert_ne!(
+                    out.status, "VERIFIED",
+                    "no omitted/failed condition may produce VERIFIED: {}",
+                    case.name
+                );
+            }
+        }
+
+        // Exhaustive boolean hypercube over the 6 core boolean conditions + cancelled flag:
+        // Verify that out of all 2^7 = 128 combinations, ONLY (cancelled=false, all 6=true) yields VERIFIED,
+        // and EVERY combination with cancelled=true yields (FAILED, CANCELLED).
+        let mut verified_count = 0usize;
+        for mask in 0u8..128u8 {
+            let cancelled = (mask & 1) != 0;
+            let cand_present = (mask & 2) != 0;
+            let cand_immutable = (mask & 4) != 0;
+            let scope_ok = (mask & 8) != 0;
+            let no_unroutable = (mask & 16) != 0;
+            let audit_pass = (mask & 32) != 0;
+            let tests_pass = (mask & 64) != 0;
+
+            let input = MissionVerdictInput {
+                cancelled,
+                candidate_present: cand_present,
+                immutable: cand_immutable,
+                candidate_scope_ok: scope_ok,
+                unroutable_count: if no_unroutable { 0 } else { 1 },
+                audit: if audit_pass {
+                    Some(&pass_audit)
+                } else {
+                    Some(&repair_audit)
+                },
+                tests: if tests_pass {
+                    Some(&tests_ok)
+                } else {
+                    Some(&tests_with_failed)
+                },
+                ..Default::default()
+            };
+            let out = mission_verdict(&input);
+            if cancelled {
+                assert_eq!(out.status, "FAILED", "mask {mask:#09b}");
+                assert_eq!(out.reason, "CANCELLED", "mask {mask:#09b}");
+            }
+            if out.status == "VERIFIED" {
+                verified_count += 1;
+                assert!(!cancelled);
+                assert!(cand_present);
+                assert!(cand_immutable);
+                assert!(scope_ok);
+                assert!(no_unroutable);
+                assert!(audit_pass);
+                assert!(tests_pass);
+            }
+        }
+        assert_eq!(
+            verified_count, 1,
+            "exactly 1 of 128 boolean combinations may reach VERIFIED"
+        );
+    }
+
+    #[test]
+    fn s0_accepts_only_explicit_files_rejects_globs_and_overlaps() {
+        // Globs are rejected
+        let glob_err = validate_s0_assignments(
+            &json!([
+                { "id": "codex-glob", "agent": "codex", "write_scope": ["src/**"] }
+            ]),
+            &["codex"],
+        )
+        .unwrap_err();
+        assert_eq!(glob_err.code, "MISSION_S0_INVALID");
+
+        // Overlapping files across agents are rejected
+        let overlap_err = validate_s0_assignments(
+            &json!([
+                { "id": "c-1", "agent": "codex", "write_scope": ["src/sum.js"] },
+                { "id": "a-1", "agent": "antigravity", "write_scope": ["src/sum.js"] }
+            ]),
+            &["codex", "antigravity"],
+        )
+        .unwrap_err();
+        assert_eq!(overlap_err.code, "MISSION_S0_INVALID");
+        assert_eq!(overlap_err.reason.as_deref(), Some("OVERLAP"));
+
+        // Duplicate agent is rejected
+        let dup_agent_err = validate_s0_assignments(
+            &json!([
+                { "id": "c-1", "agent": "codex", "write_scope": ["src/a.js"] },
+                { "id": "c-2", "agent": "codex", "write_scope": ["src/b.js"] }
+            ]),
+            &["codex"],
+        )
+        .unwrap_err();
+        assert_eq!(dup_agent_err.code, "MISSION_S0_INVALID");
+        assert_eq!(dup_agent_err.reason.as_deref(), Some("DUPLICATE_AGENT"));
+
+        // Empty file list is rejected
+        let empty_files_err = validate_s0_assignments(
+            &json!([
+                { "id": "c-1", "agent": "codex", "write_scope": [] }
+            ]),
+            &["codex"],
+        )
+        .unwrap_err();
+        assert_eq!(empty_files_err.code, "MISSION_S0_INVALID");
+        assert_eq!(empty_files_err.reason.as_deref(), Some("COUNT"));
+
+        // Forbidden root rejected
+        let bad_root = validate_s0_assignments(
+            &json!([
+                { "id": "c-1", "agent": "codex", "write_scope": ["package.json"] }
+            ]),
+            &["codex"],
+        )
+        .unwrap_err();
+        assert_eq!(bad_root.code, "MISSION_S0_INVALID");
+        assert_eq!(bad_root.reason.as_deref(), Some("INVALID_PATH"));
+
+        // Invalid assignment id (uppercase, too short, spaces)
+        for bad_id in ["A", "invalid ID", "x", ""] {
+            let id_err = validate_s0_assignments(
+                &json!([
+                    { "id": bad_id, "agent": "codex", "write_scope": ["src/a.js"] }
+                ]),
+                &["codex"],
+            )
+            .unwrap_err();
+            assert_eq!(id_err.code, "MISSION_S0_INVALID");
+            assert_eq!(id_err.reason.as_deref(), Some("INVALID_ID"));
+        }
+    }
+
+    #[test]
+    fn s0_from_real_manifest_001_exact_files_and_bindings() {
+        let path = repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_001.json");
+        if !path.exists() {
+            return;
+        }
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let val: Value = serde_json::from_str(&raw).unwrap();
+        let s0 = s0_from_manifest(&val, &["codex"]).unwrap();
+        assert_eq!(s0.assignments.len(), 1);
+        assert_eq!(s0.assignments[0].id, "codex-implementation");
+        assert_eq!(s0.assignments[0].agent, "codex");
+        assert_eq!(
+            s0.assignments[0].write_scope,
+            vec!["src/agent-history.js", "tests/agent-history.test.js"]
+        );
+        assert_eq!(s0.base_commit, "57e91769028abe784b520b27db2029c2c68be046");
+        assert_eq!(s0.test, default_test_contract());
+    }
+
+    #[test]
+    fn manifest_objective_length_boundaries_and_whitespace() {
+        let manifest_path =
+            repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_001.json");
+        if !manifest_path.exists() {
+            return;
+        }
+        let base_val: Value =
+            serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+
+        let obj = |len: usize| format!("Objective {}", "x".repeat(len - 10));
+
+        // Exactly 12 chars: valid
+        let mut m12 = base_val.clone();
+        m12["objective"] = json!(obj(12));
+        assert!(s0_from_manifest(&m12, &["codex"]).is_ok());
+
+        // 11 chars: invalid
+        let mut m11 = base_val.clone();
+        m11["objective"] = json!(obj(11));
+        let err11 = s0_from_manifest(&m11, &["codex"]).unwrap_err();
+        assert_eq!(err11.code, "MISSION_MANIFEST_INVALID");
+        assert_eq!(err11.reason.as_deref(), Some("OBJECTIVE"));
+
+        // Exactly 1200 chars: valid
+        let mut m1200 = base_val.clone();
+        m1200["objective"] = json!(obj(1200));
+        assert!(s0_from_manifest(&m1200, &["codex"]).is_ok());
+
+        // 1201 chars: invalid
+        let mut m1201 = base_val.clone();
+        m1201["objective"] = json!(obj(1201));
+        let err1201 = s0_from_manifest(&m1201, &["codex"]).unwrap_err();
+        assert_eq!(err1201.code, "MISSION_MANIFEST_INVALID");
+        assert_eq!(err1201.reason.as_deref(), Some("OBJECTIVE"));
+
+        // Whitespace untrimmed: invalid
+        let mut m_space = base_val.clone();
+        m_space["objective"] = json!(format!(" {}", obj(100)));
+        assert_eq!(
+            s0_from_manifest(&m_space, &["codex"])
+                .unwrap_err()
+                .reason
+                .as_deref(),
+            Some("OBJECTIVE")
+        );
+
+        // Newline in objective: invalid
+        let mut m_nl = base_val.clone();
+        m_nl["objective"] = json!(format!("{}\nmore", obj(100)));
+        assert_eq!(
+            s0_from_manifest(&m_nl, &["codex"])
+                .unwrap_err()
+                .reason
+                .as_deref(),
+            Some("OBJECTIVE")
+        );
+    }
+
+    #[test]
+    fn manifest_parse_test_command_and_bounds() {
+        let cmd1 = json!("npm test (node --test)");
+        let parsed1 = parse_manifest_test_command(Some(&cmd1)).unwrap();
+        assert_eq!(parsed1.command, "npm test (node --test)");
+        assert_eq!(parsed1.script, "node --test");
+
+        let cmd2 = json!("node --test --experimental-test-isolation=none");
+        let parsed2 = parse_manifest_test_command(Some(&cmd2)).unwrap();
+        assert_eq!(
+            parsed2.command,
+            "node --test --experimental-test-isolation=none"
+        );
+
+        for bad in [
+            None,
+            Some(json!("npm test")),
+            Some(json!("")),
+            Some(json!("npx vitest")),
+        ] {
+            let err = parse_manifest_test_command(bad.as_ref()).unwrap_err();
+            assert_eq!(err.code, "MISSION_MANIFEST_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("TEST_COMMAND"));
+        }
+    }
+
+    #[test]
+    fn manifest_003_disjoint_assignments_and_read_only_verified() {
+        let path = repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_003.json");
+        if !path.exists() {
+            return;
+        }
+        let val: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let s0 = s0_from_manifest(&val, &["codex", "antigravity"]).unwrap();
+        assert_eq!(s0.assignments.len(), 2);
+        assert_eq!(s0.assignments[0].id, "codex-timeline");
+        assert_eq!(s0.assignments[1].id, "antigravity-report");
+        assert_eq!(s0.base_commit, "09b8df4ee08dcca81b1eafd9e34093bb1ee184e4");
+
+        // Verified file src/agent-history.js must not be in any write scope
+        for a in &s0.assignments {
+            assert!(!a.write_scope.contains(&"src/agent-history.js".to_string()));
+        }
+
+        // Must reject implementers mismatch
+        let mismatch1 = s0_from_manifest(&val, &["codex"]).unwrap_err();
+        assert_eq!(mismatch1.reason.as_deref(), Some("IMPLEMENTERS_MISMATCH"));
+        let mismatch2 = s0_from_manifest(&val, &["antigravity"]).unwrap_err();
+        assert_eq!(mismatch2.reason.as_deref(), Some("IMPLEMENTERS_MISMATCH"));
+    }
+
+    #[test]
+    fn manifest_004_pinned_candidate_and_disjoint_scope() {
+        let manifest_path =
+            repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_004.json");
+        let cand_path =
+            repo_root_evidence_dir("evidence-mvp-real").join("candidates/7674515b/candidate.json");
+        if !manifest_path.exists() || !cand_path.exists() {
+            return;
+        }
+        let m_val: Value =
+            serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        let c_val: Value =
+            serde_json::from_str(&std::fs::read_to_string(&cand_path).unwrap()).unwrap();
+
+        let s0 = s0_from_manifest(&m_val, &["codex", "antigravity"]).unwrap();
+        assert_eq!(s0.base_commit, c_val["candidate_commit"].as_str().unwrap());
+        assert_eq!(s0.assignments.len(), 2);
+        assert_eq!(s0.assignments[0].id, "codex-phases");
+        assert_eq!(s0.assignments[1].id, "antigravity-markdown");
+
+        // Existing files from candidate must remain read-only
+        let cand_files: Vec<&str> = c_val["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        for a in &s0.assignments {
+            for f in &a.write_scope {
+                assert!(!cand_files.contains(&f.as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn manifest_006_chain_rebuilds_project_from_empty_repo() {
+        let manifest_path =
+            repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_006.json");
+        let chain_path = repo_root_evidence_dir("evidence-mvp-real").join("candidates/chain.json");
+        if !manifest_path.exists() || !chain_path.exists() {
+            return;
+        }
+        let m_val: Value =
+            serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        let chain: Value =
+            serde_json::from_str(&std::fs::read_to_string(&chain_path).unwrap()).unwrap();
+
+        let s0 = s0_from_manifest(&m_val, &["codex", "antigravity"]).unwrap();
+        assert_eq!(s0.assignments[0].id, "codex-events");
+        assert_eq!(s0.assignments[1].id, "antigravity-insights");
+        assert_eq!(
+            s0.base_commit,
+            chain["branches"]["mvp-integration-003"].as_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn manifest_002_isolated_contract_and_supersedes() {
+        let path = repo_root_evidence_dir("evidence-mvp-real").join("E2E_MANIFEST_002.json");
+        if !path.exists() {
+            return;
+        }
+        let val: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            val["project"]["test_command"],
+            "node --test --experimental-test-isolation=none"
+        );
+        let supersedes = val["supersedes"].as_str().unwrap();
+        assert!(supersedes.contains("E2E_MANIFEST_001"));
+
+        // Instructive content outside supersedes must never mention npm test or npm run
+        let mut instructive = val.clone();
+        if let Some(obj) = instructive.as_object_mut() {
+            obj.remove("supersedes");
+        }
+        let serialized = serde_json::to_string(&instructive).unwrap();
+        assert!(!serialized.contains("npm test"));
+        assert!(!serialized.contains("npm run"));
+    }
+
+    #[test]
+    fn extract_json_object_rejects_non_object_json_types() {
+        // Array at root outside fence
+        let err_arr = extract_json_object_with_shape("[1, 2, 3]").unwrap_err();
+        assert_eq!(err_arr.code, "MISSION_JSON_INVALID");
+        assert_eq!(err_arr.reason.as_deref(), Some("NOT_AN_OBJECT"));
+
+        // Array inside fence
+        let err_fenced_arr = extract_json_object_with_shape("```json\n[1, 2, 3]\n```").unwrap_err();
+        assert_eq!(err_fenced_arr.code, "MISSION_JSON_INVALID");
+        assert_eq!(err_fenced_arr.reason.as_deref(), Some("NOT_AN_OBJECT"));
+
+        // Non-JSON primitives without braces return NO_JSON
+        for non_json in [
+            "\"just a string\"",
+            "12345",
+            "true",
+            "false",
+            "null",
+            "hello",
+        ] {
+            let err = extract_json_object_with_shape(non_json).unwrap_err();
+            assert_eq!(err.code, "MISSION_JSON_INVALID");
+            assert_eq!(err.reason.as_deref(), Some("NO_JSON"));
+        }
+    }
+
+    #[test]
+    fn supervisor_example_satisfies_schema_and_matches_s0_ids() {
+        let s0 = sample_s0();
+        let ex = supervisor_example(&s0);
+        let serialized = serde_json::to_string(&ex).unwrap();
+        let parsed = parse_supervisor_plan(&serialized, &s0).unwrap();
+        assert_eq!(parsed.assignments.len(), 2);
+        assert_eq!(parsed.assignments[0].id, "codex-core");
+        assert_eq!(parsed.assignments[1].id, "agy-tests");
+    }
+
+    #[test]
+    fn route_repairs_empty_findings_produces_empty_routes() {
+        let s0 = sample_s0();
+        let routed = route_repairs(&[], &s0);
+        assert!(routed.routes.is_empty());
+        assert!(routed.by_agent.is_empty());
+        assert!(routed.unroutable.is_empty());
+    }
+
+    #[test]
+    fn mission_verdict_audit_unavailable_when_no_verdict_supplied() {
+        let input = MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            candidate_scope_ok: true,
+            unroutable_count: 0,
+            audit: None,
+            audit_verdict: None,
+            tests_passed: true,
+            ..Default::default()
+        };
+        let out = mission_verdict(&input);
+        assert_eq!(out.status, "BLOCKED");
+        assert_eq!(out.reason, "AUDIT_UNAVAILABLE");
+    }
+
+    #[test]
+    fn mission_verdict_precedence_hierarchy_order() {
+        let pass_audit = AuditVerdict {
+            verdict: "PASS".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
+        let block_audit = AuditVerdict {
+            verdict: "BLOCK".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
+        let failing_tests = TestReportSummary {
+            ok: false,
+            command: "node --test".to_string(),
+            exit_code: Some(1),
+            total: Some(2),
+            passed: Some(0),
+            failed: Some(2),
+            output: String::new(),
+        };
+
+        // 1. Cancelled wins over everything (even if candidate not immutable, scope violated, etc.)
+        let out1 = mission_verdict(&MissionVerdictInput {
+            cancelled: true,
+            candidate_present: false,
+            immutable: false,
+            scope_ok: false,
+            unroutable_count: 5,
+            audit: Some(&block_audit),
+            tests: Some(&failing_tests),
+            ..Default::default()
+        });
+        assert_eq!(out1.status, "FAILED");
+        assert_eq!(out1.reason, "CANCELLED");
+
+        // 2. Candidate not immutable wins over scope violation
+        let out2 = mission_verdict(&MissionVerdictInput {
+            candidate_present: false,
+            immutable: false,
+            scope_ok: false,
+            unroutable_count: 2,
+            audit: Some(&block_audit),
+            ..Default::default()
+        });
+        assert_eq!(out2.status, "BLOCKED");
+        assert_eq!(out2.reason, "CANDIDATE_NOT_IMMUTABLE");
+
+        // 3. Scope violation wins over unroutable findings
+        let out3 = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: false,
+            unroutable_count: 3,
+            audit: Some(&block_audit),
+            ..Default::default()
+        });
+        assert_eq!(out3.status, "BLOCKED");
+        assert_eq!(out3.reason, "SCOPE_VIOLATION");
+
+        // 4. Unroutable findings wins over audit BLOCK
+        let out4 = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            unroutable_count: 1,
+            audit: Some(&block_audit),
+            ..Default::default()
+        });
+        assert_eq!(out4.status, "BLOCKED");
+        assert_eq!(out4.reason, "UNROUTABLE_FINDINGS");
+
+        // 5. Audit BLOCK wins over failing tests
+        let out5 = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            unroutable_count: 0,
+            audit: Some(&block_audit),
+            tests: Some(&failing_tests),
+            ..Default::default()
+        });
+        assert_eq!(out5.status, "BLOCKED");
+        assert_eq!(out5.reason, "AUDIT_BLOCK");
+
+        // 6. Audit REPAIR wins over failing tests (produces FAILED AUDIT_NOT_PASSED)
+        let repair_audit = AuditVerdict {
+            verdict: "REPAIR".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
+        let out6 = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            unroutable_count: 0,
+            audit: Some(&repair_audit),
+            tests: Some(&failing_tests),
+            ..Default::default()
+        });
+        assert_eq!(out6.status, "FAILED");
+        assert_eq!(out6.reason, "AUDIT_NOT_PASSED");
+
+        // 7. PASS audit + passing tests -> VERIFIED
+        let out7 = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            unroutable_count: 0,
+            audit: Some(&pass_audit),
+            tests_passed: true,
+            ..Default::default()
+        });
+        assert_eq!(out7.status, "VERIFIED");
+    }
+
+    #[test]
+    fn mission_verdict_alternative_field_pairs_matrix() {
+        let pass_audit = AuditVerdict {
+            verdict: "PASS".to_string(),
+            summary: String::new(),
+            findings: vec![],
+            engine_reason: None,
+        };
+        let tests_ok = TestReportSummary {
+            ok: true,
+            command: "node --test".to_string(),
             exit_code: Some(0),
             total: Some(1),
             passed: Some(1),
             failed: Some(0),
             output: String::new(),
-            ..Default::default()
         };
-        let v = mission_verdict(&MissionVerdictInput {
-            tests: Some(&tests_ok),
-            candidate_present: true,
-            candidate_scope_ok: true,
-            audit: Some(&pass),
+
+        // Test candidate_present vs candidate_built
+        for (pres, built) in [(true, false), (false, true), (true, true)] {
+            let out = mission_verdict(&MissionVerdictInput {
+                candidate_present: pres,
+                candidate_built: built,
+                immutable: true,
+                scope_ok: true,
+                audit: Some(&pass_audit),
+                tests: Some(&tests_ok),
+                ..Default::default()
+            });
+            assert_eq!(out.status, "VERIFIED");
+        }
+        let out_no_pres_or_built = mission_verdict(&MissionVerdictInput {
+            candidate_present: false,
+            candidate_built: false,
             immutable: true,
+            scope_ok: true,
+            audit: Some(&pass_audit),
+            tests: Some(&tests_ok),
             ..Default::default()
         });
-        assert_eq!(v.status, "VERIFIED");
+        assert_eq!(out_no_pres_or_built.status, "BLOCKED");
+        assert_eq!(out_no_pres_or_built.reason, "CANDIDATE_NOT_IMMUTABLE");
+
+        // Test immutable vs candidate_immutable
+        for (imm, cand_imm) in [(true, false), (false, true), (true, true)] {
+            let out = mission_verdict(&MissionVerdictInput {
+                candidate_present: true,
+                immutable: imm,
+                candidate_immutable: cand_imm,
+                scope_ok: true,
+                audit: Some(&pass_audit),
+                tests: Some(&tests_ok),
+                ..Default::default()
+            });
+            assert_eq!(out.status, "VERIFIED");
+        }
+        let out_no_imm = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: false,
+            candidate_immutable: false,
+            scope_ok: true,
+            audit: Some(&pass_audit),
+            tests: Some(&tests_ok),
+            ..Default::default()
+        });
+        assert_eq!(out_no_imm.status, "BLOCKED");
+        assert_eq!(out_no_imm.reason, "CANDIDATE_NOT_IMMUTABLE");
+
+        // Test candidate_scope_ok vs scope_ok
+        for (c_scope, scope) in [(true, false), (false, true), (true, true)] {
+            let out = mission_verdict(&MissionVerdictInput {
+                candidate_present: true,
+                immutable: true,
+                candidate_scope_ok: c_scope,
+                scope_ok: scope,
+                audit: Some(&pass_audit),
+                tests: Some(&tests_ok),
+                ..Default::default()
+            });
+            assert_eq!(out.status, "VERIFIED");
+        }
+        let out_no_scope = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            candidate_scope_ok: false,
+            scope_ok: false,
+            audit: Some(&pass_audit),
+            tests: Some(&tests_ok),
+            ..Default::default()
+        });
+        assert_eq!(out_no_scope.status, "BLOCKED");
+        assert_eq!(out_no_scope.reason, "SCOPE_VIOLATION");
+
+        // Test audit vs audit_verdict
+        let out_str_pass = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            audit: None,
+            audit_verdict: Some("PASS".to_string()),
+            tests: Some(&tests_ok),
+            ..Default::default()
+        });
+        assert_eq!(out_str_pass.status, "VERIFIED");
+
+        // Test tests vs tests_passed
+        let out_bool_tests = mission_verdict(&MissionVerdictInput {
+            candidate_present: true,
+            immutable: true,
+            scope_ok: true,
+            audit: Some(&pass_audit),
+            tests: None,
+            tests_passed: true,
+            ..Default::default()
+        });
+        assert_eq!(out_bool_tests.status, "VERIFIED");
+    }
+
+    #[test]
+    fn supervisor_plan_accepts_clean_empty_integration_notes_or_valid_notes() {
+        let s0 = sample_s0();
+        let plan_with_notes = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "Code core." },
+                    { "assignment_id": "agy-tests", "instructions": "Write tests." }
+                ],
+                "integration_notes": "All modules connect via standard exports."
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap();
+        assert_eq!(
+            plan_with_notes.integration_notes,
+            "All modules connect via standard exports."
+        );
+
+        let plan_empty_notes = parse_supervisor_plan(
+            &serde_json::to_string(&json!({
+                "assignments": [
+                    { "assignment_id": "codex-core", "instructions": "Code core." },
+                    { "assignment_id": "agy-tests", "instructions": "Write tests." }
+                ],
+                "integration_notes": ""
+            }))
+            .unwrap(),
+            &s0,
+        )
+        .unwrap();
+        assert_eq!(plan_empty_notes.integration_notes, "");
+    }
+
+    #[test]
+    fn audit_verdict_parses_markdown_fenced_json_with_preamble() {
+        let text =
+            "Here is the audit verdict:\n```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```\n";
+        let parsed = parse_audit_verdict(text).unwrap();
+        assert_eq!(parsed.verdict, "PASS");
+        assert!(parsed.findings.is_empty());
+
+        let repair_fenced = "```json\n{\"verdict\":\"REPAIR\",\"findings\":[{\"file\":\"src/a.js\",\"problem\":\"fix needed\",\"fix\":\"change return\"}]}\n```";
+        let parsed_repair = parse_audit_verdict(repair_fenced).unwrap();
+        assert_eq!(parsed_repair.verdict, "REPAIR");
+        assert_eq!(parsed_repair.findings.len(), 1);
+        assert_eq!(parsed_repair.findings[0].file, "src/a.js");
+    }
+
+    #[test]
+    fn repair_prompt_formats_empty_findings_and_missing_test_report() {
+        let s0 = sample_s0();
+        let plan = supervisor_example(&s0);
+        let parsed = parse_supervisor_plan(&serde_json::to_string(&plan).unwrap(), &s0).unwrap();
+        let prompt = repair_prompt(
+            "Test objective",
+            &parsed.assignments[0],
+            &[],
+            None,
+            "npm test (node --test)",
+            "",
+        )
+        .unwrap();
+        assert!(prompt.contains("exit n/a, n/a/n/a passed"));
+        assert!(!prompt.contains("Test output tail:"));
     }
 }
