@@ -11,6 +11,8 @@ desktop/ui/node_modules/
 desktop/ui/dist/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+# Target de compilación del workspace Cargo
+target/
 # Motor Fiber en Rust
 fiber/target/
 orchestor/fiber/target/

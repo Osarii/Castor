@@ -22,3 +22,11 @@ serde_json = "1"
 thiserror = "2"
 sha2 = "0.10"
 hex = "0.4"
+fiber = { path = "../../fiber" }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+uuid = { version = "1", features = ["v4"] }
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
