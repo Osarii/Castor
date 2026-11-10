@@ -109,13 +109,22 @@ pub fn parse_mutation(value: &Value) -> Result<ExperimentMutation, ExperimentErr
         return Err(ExperimentError::new("EXPERIMENT_MUTATION_INVALID:kind"));
     }
 
-    let text = obj.get("text").and_then(Value::as_str).map(ToString::to_string);
+    let text = obj
+        .get("text")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
     if kind == "prepend" && text.as_deref().unwrap_or("").is_empty() {
         return Err(ExperimentError::new("EXPERIMENT_MUTATION_INVALID:text"));
     }
 
-    let from = obj.get("from").and_then(Value::as_str).map(ToString::to_string);
-    let to = obj.get("to").and_then(Value::as_str).map(ToString::to_string);
+    let from = obj
+        .get("from")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let to = obj
+        .get("to")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
     if kind == "replace" && (from.as_deref().unwrap_or("").is_empty() || to.is_none()) {
         return Err(ExperimentError::new("EXPERIMENT_MUTATION_INVALID:from"));
     }
@@ -160,20 +169,11 @@ pub fn apply_mutation(
     let Some(at) = text.find(from) else {
         return Err(ExperimentError::new("EXPERIMENT_MUTATION_NOT_APPLICABLE"));
     };
-    let next_start = at
-        + text[at..]
-            .chars()
-            .next()
-            .map(|c| c.len_utf8())
-            .unwrap_or(1);
+    let next_start = at + text[at..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
     if next_start <= text.len() && text[next_start..].contains(from) {
         return Err(ExperimentError::new("EXPERIMENT_MUTATION_NOT_APPLICABLE"));
     }
-    Ok(format!(
-        "{}{to}{}",
-        &text[..at],
-        &text[at + from.len()..]
-    ))
+    Ok(format!("{}{to}{}", &text[..at], &text[at + from.len()..]))
 }
 
 pub fn experiment_from_env(
@@ -365,12 +365,7 @@ mod tests {
         let mut pairs: Vec<(String, String)> = std::fs::read_dir(&dir)
             .expect("readdir")
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.path()
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    == Some("json")
-            })
+            .filter(|e| e.path().extension().and_then(|ext| ext.to_str()) == Some("json"))
             .map(|e| {
                 let raw = std::fs::read_to_string(e.path()).expect("read json");
                 let val: Value = serde_json::from_str(&raw).expect("parse json");

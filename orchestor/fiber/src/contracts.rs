@@ -303,7 +303,9 @@ pub fn safe_path(value: &Value) -> Result<String, ContractError> {
 pub fn overlaps(a: &str, b: &str) -> bool {
     let left = a.strip_suffix("/**").unwrap_or(a).to_ascii_lowercase();
     let right = b.strip_suffix("/**").unwrap_or(b).to_ascii_lowercase();
-    left == right || left.starts_with(&format!("{right}/")) || right.starts_with(&format!("{left}/"))
+    left == right
+        || left.starts_with(&format!("{right}/"))
+        || right.starts_with(&format!("{left}/"))
 }
 
 fn exact_object_keys<'a>(
@@ -926,8 +928,10 @@ pub fn s0_from_manifest(
             .map(|v| v.as_str().unwrap_or("").to_string())
             .collect();
         auth_sorted.sort();
-        let mut s0_sorted: Vec<String> =
-            s0.iter().flat_map(|e| e.write_scope.iter().cloned()).collect();
+        let mut s0_sorted: Vec<String> = s0
+            .iter()
+            .flat_map(|e| e.write_scope.iter().cloned())
+            .collect();
         s0_sorted.sort();
         if auth_sorted != s0_sorted {
             return Err(ContractError::mission(
@@ -1329,11 +1333,9 @@ mod tests {
         )
         .is_ok());
 
-        let err = validate_s0_assignments(
-            &json!([codex(json!(["src/**", "tests/**"]))]),
-            &["codex"],
-        )
-        .unwrap_err();
+        let err =
+            validate_s0_assignments(&json!([codex(json!(["src/**", "tests/**"]))]), &["codex"])
+                .unwrap_err();
         assert_eq!(err.code, "MISSION_S0_INVALID");
         assert_eq!(err.reason.as_deref(), Some("INVALID_PATH"));
 
@@ -1416,10 +1418,7 @@ mod tests {
             s0.project_id,
             "project-b75e95d7-8b7a-4ed2-9149-a94103ddd84b"
         );
-        assert_eq!(
-            s0.base_commit,
-            "caec839121f9b42d26e71f454929ef7ea3673f12"
-        );
+        assert_eq!(s0.base_commit, "caec839121f9b42d26e71f454929ef7ea3673f12");
         assert_eq!(s0.assignments.len(), 2);
         assert_eq!(s0.assignments[0].id, "codex-events");
         assert_eq!(s0.assignments[0].agent, "codex");
@@ -1524,16 +1523,9 @@ mod tests {
 
         // Broken variant 7: runtime/operator conflicts (base_commit, objective, max_repairs)
         assert_eq!(
-            check_manifest_runtime_conflicts(
-                &s0,
-                Some(&"a".repeat(40)),
-                None,
-                None,
-                None,
-                None
-            )
-            .unwrap_err()
-            .code,
+            check_manifest_runtime_conflicts(&s0, Some(&"a".repeat(40)), None, None, None, None)
+                .unwrap_err()
+                .code,
             "MISSION_MANIFEST_BASE_MISMATCH"
         );
         assert_eq!(

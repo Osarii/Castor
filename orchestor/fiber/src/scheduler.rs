@@ -1,4 +1,6 @@
-use crate::contracts::{plan_hash, validate_plan, validate_plan_struct, ContractError, Plan, PlanTask};
+use crate::contracts::{
+    plan_hash, validate_plan, validate_plan_struct, ContractError, Plan, PlanTask,
+};
 use crate::dag::validate_dag;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -242,10 +244,7 @@ impl<D: TaskDispatcher> DagScheduler<D> {
         Ok(scheduler)
     }
 
-    pub fn from_json(
-        plan_value: &Value,
-        dispatcher: D,
-    ) -> Result<Self, SchedulerError> {
+    pub fn from_json(plan_value: &Value, dispatcher: D) -> Result<Self, SchedulerError> {
         let plan = validate_plan(plan_value)?;
         Self::new(SchedulerOptions::new(plan, dispatcher))
     }
@@ -309,7 +308,10 @@ impl<D: TaskDispatcher> DagScheduler<D> {
         Ok(record)
     }
 
-    pub fn approve_plan(&mut self, approval: &PlanApproval) -> Result<SchedulerState, SchedulerError> {
+    pub fn approve_plan(
+        &mut self,
+        approval: &PlanApproval,
+    ) -> Result<SchedulerState, SchedulerError> {
         if self.state.status != "PLAN_PENDING"
             || approval.status != "APPROVED"
             || approval.plan_sha != self.state.plan_sha
@@ -382,10 +384,7 @@ impl<D: TaskDispatcher> DagScheduler<D> {
         self.state.status = "PLAN_APPROVED".to_string();
         self.call_checkpoint()?;
 
-        loop {
-            let Some(task) = self.next_ready_task() else {
-                break;
-            };
+        while let Some(task) = self.next_ready_task() {
             let has_approval = self
                 .state
                 .tasks
@@ -412,8 +411,7 @@ impl<D: TaskDispatcher> DagScheduler<D> {
             .values()
             .all(|task| task.status == "COMPLETED");
         let any_blocked_or_waiting = self.state.tasks.values().any(|task| {
-            TERMINAL_STATUSES.contains(&task.status.as_str())
-                || task.status == "AWAITING_APPROVAL"
+            TERMINAL_STATUSES.contains(&task.status.as_str()) || task.status == "AWAITING_APPROVAL"
         });
 
         if all_completed {
@@ -616,11 +614,7 @@ impl<D: TaskDispatcher> DagScheduler<D> {
         }
         self.event("TASK_VERIFYING", Some(&task.id), json!({}))?;
 
-        let ver_ok = result
-            .verification
-            .as_ref()
-            .map(|v| v.ok)
-            .unwrap_or(false);
+        let ver_ok = result.verification.as_ref().map(|v| v.ok).unwrap_or(false);
         if !ver_ok {
             let reason = result
                 .verification
@@ -653,8 +647,7 @@ impl<D: TaskDispatcher> DagScheduler<D> {
                     j.phase == "COMPLETED"
                         && j.cleanup_status.as_deref() == Some("CONFIRMED")
                         && j.terminal_outcome.as_deref() == Some("COMPLETED")
-                        && j.verification_status.as_deref()
-                            == Some("VERIFIED_BY_TRUSTED_MECHANISM")
+                        && j.verification_status.as_deref() == Some("VERIFIED_BY_TRUSTED_MECHANISM")
                 })
                 .unwrap_or(false);
             if !journal_durable {
@@ -795,9 +788,7 @@ mod tests {
             owner: format!("owner-{id}"),
             write_scope: vec![format!("src/{id}/**")],
             depends_on: depends_on.iter().map(|s| (*s).to_string()).collect(),
-            acceptance_criteria: vec![
-                "The task completes through the fake dispatcher.".to_string()
-            ],
+            acceptance_criteria: vec!["The task completes through the fake dispatcher.".to_string()],
             provider: ProviderSpec {
                 name: "codex".to_string(),
                 model: "fake-only".to_string(),
@@ -1112,7 +1103,9 @@ mod tests {
             base_sha: None,
             write_scope: None,
         };
-        sched.approve_task("first", &approval).expect("approve task");
+        sched
+            .approve_task("first", &approval)
+            .expect("approve task");
         let done = sched.run().expect("second run");
         assert_eq!(done.status, "WORKFLOW_COMPLETED");
         let call_ids: Vec<&str> = sched
@@ -1122,10 +1115,7 @@ mod tests {
             .map(|c| c.task.id.as_str())
             .collect();
         assert_eq!(call_ids, vec!["first", "second"]);
-        assert_eq!(
-            sched.dispatcher.calls[0].execution_id,
-            "session-1:first:1"
-        );
+        assert_eq!(sched.dispatcher.calls[0].execution_id, "session-1:first:1");
     }
 
     #[test]
