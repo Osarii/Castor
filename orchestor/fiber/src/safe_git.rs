@@ -137,7 +137,7 @@ pub struct GitIdentity {
     pub protected: Vec<ProtectedFilePin>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SerializedIdentity {
     pub kind: String,
     pub name: String,

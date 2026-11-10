@@ -100,9 +100,13 @@ pub struct ScopeAuditReport {
     pub schema: String,
     pub ok: bool,
     pub base_sha: String,
+    #[serde(default)]
+    pub head_sha: String,
     pub object_format: String,
     pub write_scope: Vec<String>,
     pub changes: Vec<ScopeChange>,
+    #[serde(default)]
+    pub changed_files: Vec<String>,
     pub violations: Vec<ScopeViolation>,
     pub proves_isolation: bool,
 }
@@ -113,6 +117,8 @@ pub struct ScopeAuditOptions<'a> {
     pub write_scope: &'a [String],
     pub allow_deletions: bool,
     pub limits: ScopeAuditLimits,
+    pub worktree_path: Option<&'a Path>,
+    pub identity: Option<&'a GitIdentity>,
 }
 
 impl<'a> ScopeAuditOptions<'a> {
@@ -123,6 +129,8 @@ impl<'a> ScopeAuditOptions<'a> {
             write_scope,
             allow_deletions: false,
             limits: ScopeAuditLimits::default(),
+            worktree_path: None,
+            identity: None,
         }
     }
 }
@@ -768,13 +776,17 @@ pub fn audit_worktree_scope(
             .then_with(|| a.path.cmp(&b.path))
     });
 
+    let changed_files = changes.iter().map(|c| c.path.clone()).collect();
+
     Ok(ScopeAuditReport {
         schema: SCOPE_AUDIT_SCHEMA.to_string(),
         ok: violations.is_empty(),
         base_sha: options.base_sha.to_string(),
+        head_sha: options.base_sha.to_string(),
         object_format: base.format,
         write_scope: scope,
         changes,
+        changed_files,
         violations,
         proves_isolation: false,
     })

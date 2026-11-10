@@ -143,7 +143,10 @@ pub fn verify_agy_binary(
     if !st.is_file() {
         return Err(ProviderError::new(
             "AGY_BINARY_NOT_FILE",
-            format!("Agy binary is not a regular file: {}", binary_path.display()),
+            format!(
+                "Agy binary is not a regular file: {}",
+                binary_path.display()
+            ),
         ));
     }
     let bytes = fs::read(binary_path).map_err(|e| {
@@ -157,7 +160,10 @@ pub fn verify_agy_binary(
         if !exp.is_empty() && sha256 != exp.to_lowercase() {
             return Err(ProviderError::new(
                 "AGY_BINARY_HASH_MISMATCH",
-                format!("Agy binary sha256 mismatch: expected {}, got {}", exp, sha256),
+                format!(
+                    "Agy binary sha256 mismatch: expected {}, got {}",
+                    exp, sha256
+                ),
             ));
         }
     }
@@ -199,8 +205,12 @@ pub fn pin_agy_binary(source_path: &Path, dest_dir: &Path) -> Result<PinnedBinar
     })?;
     let _ = fs::set_permissions(dest_dir, fs::Permissions::from_mode(0o500));
 
-    let recheck = verify_agy_binary(&pinned_path, Some(&verified.sha256))
-        .map_err(|_| ProviderError::new("AGY_PIN_HASH_MISMATCH", "Pinned agy binary failed post-copy hash verification"))?;
+    let recheck = verify_agy_binary(&pinned_path, Some(&verified.sha256)).map_err(|_| {
+        ProviderError::new(
+            "AGY_PIN_HASH_MISMATCH",
+            "Pinned agy binary failed post-copy hash verification",
+        )
+    })?;
 
     Ok(PinnedBinary {
         source_path: verified.path,
@@ -765,9 +775,7 @@ pub fn provider_usage(
     }
 
     if provider == "agy" {
-        let mut events: Vec<Value> = agy_events
-            .map(|s| s.events.clone())
-            .unwrap_or_default();
+        let mut events: Vec<Value> = agy_events.map(|s| s.events.clone()).unwrap_or_default();
         if events.is_empty() && !text.is_empty() {
             for line in text.lines() {
                 if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
@@ -780,20 +788,17 @@ pub fn provider_usage(
             .rev()
             .find(|e| e.get("type").and_then(|t| t.as_str()) == Some("result"))
             .or_else(|| agy_events.and_then(|s| s.result.as_ref()));
-        let init_ev = agy_events
-            .and_then(|s| s.init.as_ref())
-            .or_else(|| {
-                events
-                    .iter()
-                    .find(|e| e.get("type").and_then(|t| t.as_str()) == Some("init"))
-            });
+        let init_ev = agy_events.and_then(|s| s.init.as_ref()).or_else(|| {
+            events
+                .iter()
+                .find(|e| e.get("type").and_then(|t| t.as_str()) == Some("init"))
+        });
         let session_id = init_ev
             .and_then(|e| e.get("session_id"))
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
             .or_else(|| agy_events.and_then(|s| s.session_id.clone()));
-        let total_duration_ms =
-            result_ev.and_then(|r| value_as_u64(r.get("total_duration_ms")));
+        let total_duration_ms = result_ev.and_then(|r| value_as_u64(r.get("total_duration_ms")));
 
         if let Some(u) = result_ev
             .and_then(|r| r.get("usage"))
@@ -802,7 +807,9 @@ pub fn provider_usage(
             return Some(ProviderUsage {
                 provider: "agy".to_string(),
                 source: "provider_json".to_string(),
-                input_tokens: value_as_u64(u.get("input_tokens").or_else(|| u.get("prompt_tokens"))),
+                input_tokens: value_as_u64(
+                    u.get("input_tokens").or_else(|| u.get("prompt_tokens")),
+                ),
                 cached_input_tokens: value_as_u64(u.get("cached_input_tokens")),
                 cache_creation_input_tokens: None,
                 output_tokens: value_as_u64(
@@ -1014,20 +1021,29 @@ pub fn validate_proposal(
     task: &Value,
 ) -> Result<ValidatedProposal, ProviderError> {
     let task_obj = task.as_object().ok_or_else(|| {
-        ProviderError::new("BRIDGE_INVALID_TASK", "task must be an object with id and write_scope")
+        ProviderError::new(
+            "BRIDGE_INVALID_TASK",
+            "task must be an object with id and write_scope",
+        )
     })?;
     let task_id = task_obj
         .get("id")
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            ProviderError::new("BRIDGE_INVALID_TASK", "task must be an object with id and write_scope")
+            ProviderError::new(
+                "BRIDGE_INVALID_TASK",
+                "task must be an object with id and write_scope",
+            )
         })?;
     let write_scope_arr = task_obj
         .get("write_scope")
         .and_then(|v| v.as_array())
         .ok_or_else(|| {
-            ProviderError::new("BRIDGE_INVALID_TASK", "task must be an object with id and write_scope")
+            ProviderError::new(
+                "BRIDGE_INVALID_TASK",
+                "task must be an object with id and write_scope",
+            )
         })?;
     let mut normalized_scope = Vec::new();
     for s in write_scope_arr {
@@ -1062,7 +1078,10 @@ pub fn validate_proposal(
     };
 
     let obj = parsed.as_object().ok_or_else(|| {
-        ProviderError::new("BRIDGE_NOT_OBJECT", "Provider proposal must be a JSON object")
+        ProviderError::new(
+            "BRIDGE_NOT_OBJECT",
+            "Provider proposal must be a JSON object",
+        )
     })?;
 
     let allowed_keys = [
@@ -1096,7 +1115,10 @@ pub fn validate_proposal(
         .and_then(|v| v.as_str())
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| {
-            ProviderError::new("BRIDGE_INVALID_PROVIDER", "provider_id must be a non-empty string")
+            ProviderError::new(
+                "BRIDGE_INVALID_PROVIDER",
+                "provider_id must be a non-empty string",
+            )
         })?;
 
     if obj.get("task_id").and_then(|v| v.as_str()) != Some(task_id) {
@@ -1106,9 +1128,10 @@ pub fn validate_proposal(
         ));
     }
 
-    let summary = obj.get("summary").and_then(|v| v.as_str()).ok_or_else(|| {
-        ProviderError::new("BRIDGE_INVALID_SUMMARY", "summary must be a string")
-    })?;
+    let summary = obj
+        .get("summary")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| ProviderError::new("BRIDGE_INVALID_SUMMARY", "summary must be a string"))?;
 
     let files_source = if let Some(f) = obj.get("files") {
         f.as_array().ok_or_else(|| {
@@ -1198,15 +1221,12 @@ pub fn validate_proposal(
                     )
                 })?;
                 for arg in a_arr {
-                    let s = arg
-                        .as_str()
-                        .filter(|s| !s.contains('\0'))
-                        .ok_or_else(|| {
-                            ProviderError::new(
-                                "BRIDGE_INVALID_COMMAND_ARGS",
-                                "command.args must be an array of strings",
-                            )
-                        })?;
+                    let s = arg.as_str().filter(|s| !s.contains('\0')).ok_or_else(|| {
+                        ProviderError::new(
+                            "BRIDGE_INVALID_COMMAND_ARGS",
+                            "command.args must be an array of strings",
+                        )
+                    })?;
                     clean_args.push(Value::String(s.to_string()));
                 }
             }
@@ -1427,9 +1447,18 @@ mod tests {
         let mut base = BTreeMap::new();
         base.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
         base.insert("HOME".to_string(), "/Users/tester".to_string());
-        base.insert("ANTHROPIC_API_KEY".to_string(), "sk-ant-secret123456".to_string());
-        base.insert("OPENAI_API_KEY".to_string(), "sk-proj-secret123456789".to_string());
-        base.insert("GITHUB_TOKEN".to_string(), "ghp_1234567890abcdef".to_string());
+        base.insert(
+            "ANTHROPIC_API_KEY".to_string(),
+            "sk-ant-secret123456".to_string(),
+        );
+        base.insert(
+            "OPENAI_API_KEY".to_string(),
+            "sk-proj-secret123456789".to_string(),
+        );
+        base.insert(
+            "GITHUB_TOKEN".to_string(),
+            "ghp_1234567890abcdef".to_string(),
+        );
 
         let env = agy_child_env(Some(&base), Path::new("/tmp/wt"));
         assert_eq!(env.get("PATH").map(|s| s.as_str()), Some("/usr/bin:/bin"));

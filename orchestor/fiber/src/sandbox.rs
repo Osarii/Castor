@@ -588,8 +588,12 @@ mod tests {
         });
         assert_eq!(profile.backend, "macos-seatbelt");
         assert_eq!(profile.sha256.len(), 64);
-        assert!(profile.text.contains("(deny file-write* (subpath \"/tmp/repo-main\"))"));
-        assert!(profile.text.contains("(deny file-write* (subpath \"/tmp/repo-main/sub\"))"));
+        assert!(profile
+            .text
+            .contains("(deny file-write* (subpath \"/tmp/repo-main\"))"));
+        assert!(profile
+            .text
+            .contains("(deny file-write* (subpath \"/tmp/repo-main/sub\"))"));
         assert!(profile
             .text
             .contains("(deny file-write* (subpath \"/tmp/repo-main/.orchestor/worktrees/t1\"))"));

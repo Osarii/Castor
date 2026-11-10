@@ -621,9 +621,7 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
     };
 
     let code = exit_status.and_then(|s| s.code());
-    let signal = exit_status
-        .and_then(|s| s.signal())
-        .map(signal_name);
+    let signal = exit_status.and_then(|s| s.signal()).map(signal_name);
 
     let stdout_bytes = stdout_buf.lock().unwrap().clone();
     let stderr_bytes = stderr_buf.lock().unwrap().clone();
@@ -707,7 +705,8 @@ pub struct BrokerResult {
 
 fn assert_no_symlink_in_path(target_path: &Path, stop_at_root: &Path) -> Result<(), ProcessError> {
     let resolved_target = PathBuf::from(target_path);
-    let resolved_root = fs::canonicalize(stop_at_root).unwrap_or_else(|_| stop_at_root.to_path_buf());
+    let resolved_root =
+        fs::canonicalize(stop_at_root).unwrap_or_else(|_| stop_at_root.to_path_buf());
 
     let mut current = PathBuf::from("/");
     for component in resolved_target.components() {
@@ -735,7 +734,10 @@ fn assert_no_symlink_in_path(target_path: &Path, stop_at_root: &Path) -> Result<
             if e.kind() == std::io::ErrorKind::NotFound {
                 ProcessError::broker(
                     "BROKER_CWD_MISSING",
-                    format!("Working directory does not exist: {}", target_path.display()),
+                    format!(
+                        "Working directory does not exist: {}",
+                        target_path.display()
+                    ),
                 )
             } else {
                 ProcessError::broker("BROKER_CWD_STAT_FAILED", e.to_string())
@@ -784,7 +786,10 @@ pub fn validate_broker_cwd(cwd: &Path, allowed_root: &Path) -> Result<PathBuf, P
     if !root_meta.is_dir() {
         return Err(ProcessError::broker(
             "BROKER_ROOT_NOT_DIR",
-            format!("Allowed root is not a directory: {}", allowed_root.display()),
+            format!(
+                "Allowed root is not a directory: {}",
+                allowed_root.display()
+            ),
         ));
     }
 

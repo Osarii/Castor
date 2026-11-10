@@ -1,0 +1,3495 @@
+use crate::contracts::{
+    check_manifest_runtime_conflicts, default_test_contract, invocation_budget,
+    isolated_test_contract, plan_hash, s0_from_manifest, sha256_hex, validate_plan,
+    validate_s0_assignments, ContractError, Plan, S0Assignment, S0Contract, S0Limits, TestContract,
+    MAX_REPAIRS, MISSION_IMPLEMENTERS, PLAN_SCHEMA, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS,
+};
+use crate::experiment::{apply_mutation, experiment_from_env};
+use crate::live_projects::{LiveProjects, ProjectEntry};
+use crate::mission::{
+    audit_schema, auditor_prompt, implementer_prompt, isolatable_test_contract, mission_verdict,
+    parse_audit_verdict, parse_supervisor_plan, repair_prompt, route_repairs, single_test_contract,
+    supervisor_prompt, supervisor_schema, AuditFinding, AuditVerdict, MissionVerdictInput,
+    TestReportSummary,
+};
+use crate::processes::{
+    agy_child_env, base_env, now_epoch_ms, now_iso8601, spawn_group, test_sandbox_env,
+    SpawnGroupOptions, SpawnGroupResult, KILL_GRACE_MS, OUTPUT_LIMIT, PIPE_DRAIN_TIMEOUT_MS,
+    TERMINATION_CONFIRM_MS,
+};
+use crate::providers::{
+    build_agy_argv, build_claude_implementer_argv, build_claude_read_only_argv,
+    build_codex_implementer_argv, claude_final_text, diagnostic_text, file_sha256,
+    is_executable_file, pin_agy_binary, provider_usage, resolve_executable, AgyArgsOptions,
+    AgyStreamParser, AgyStreamSummary, ClaudeImplementerArgsOptions, ClaudeReadOnlyArgsOptions,
+    CodexImplementerArgsOptions, InvocationReceipt, PinnedBinary, ResolvedBinary,
+    AGY_DEFAULT_CLI_PATH,
+};
+use crate::safe_git::{create_safe_git, GitIdentity, GitRunOptions, SafeGitError};
+use crate::sandbox::{
+    build_agy_sandbox_profile, build_claude_read_only_profile, build_test_sandbox_profile,
+    realpath_or_resolve, test_canary_expected, test_canary_script, user_cache_dir,
+    AgySandboxOptions, ClaudeReadOnlySandboxOptions, TestSandboxOptions, SANDBOX_EXEC_BINARY,
+};
+use crate::scheduler::{
+    DagScheduler, DispatchError, DispatchRequest, DispatchResult, JournalRecord, PlanApproval,
+    SchedulerError, SchedulerOptions, SchedulerState, TaskApproval, TaskDispatcher,
+    VerificationOutcome,
+};
+use crate::scope_audit::{
+    audit_worktree_scope, ScopeAuditOptions, ScopeAuditReport, SCOPE_AUDIT_SCHEMA,
+};
+use crate::worktrees::{
+    assert_disposable_repository, cleanup_agent_worktree, cleanup_worktree,
+    provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
+    ProvisionWorktreeOptions, ProvisionedWorktree,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use thiserror::Error;
+
+pub const DEFAULT_TIMEOUT_MS: u64 = 180_000;
+pub const MISSION_TIMEOUT_MS: u64 = 900_000;
+
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+#[error("{code}: {message}")]
+pub struct RunnerRefusal {
+    pub code: String,
+    pub message: String,
+    pub detail: Option<Value>,
+}
+
+impl RunnerRefusal {
+    pub fn new(code: &str, detail: Option<Value>) -> Self {
+        Self {
+            code: code.to_string(),
+            message: code.to_string(),
+            detail,
+        }
+    }
+
+    pub fn from_contract(err: ContractError) -> Self {
+        Self {
+            code: err.code.clone(),
+            message: err.code,
+            detail: err.detail,
+        }
+    }
+}
+
+// ============================================================================
+// Castor Bridge Trait Hook (Preparation for Stage 3)
+// ============================================================================
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CastorConsultation {
+    pub cycle: usize,
+    pub status: String,
+    pub queries: Vec<String>,
+    pub duration_ms: u64,
+    pub candidates_from_castor: usize,
+    pub accepted_hits: Vec<Value>,
+    pub discarded_hits: Vec<Value>,
+    pub added_to_prompt: bool,
+    pub reason: Option<String>,
+    #[serde(skip_serializing)]
+    pub guide: Option<String>,
+}
+
+/// Hook trait for Stage 3 (Castor Bridge).
+/// In Stage 2, the default implementation (`NoopCastorBridge`) is a no-op, while tests or
+/// Stage 3's HTTP + Claude Haiku reranker implementation can implement `CastorBridge` and plug
+/// directly into `LiveRunnerConfig::castor_bridge`.
+pub trait CastorBridge: Send + Sync {
+    fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation>;
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct NoopCastorBridge;
+
+impl CastorBridge for NoopCastorBridge {
+    fn consult(&self, _cycle: usize, _test_output: &str) -> Option<CastorConsultation> {
+        None
+    }
+}
+
+// ============================================================================
+// LiveRunner Configuration & State Types
+// ============================================================================
+
+#[derive(Debug, Clone, Default)]
+pub struct ProviderTimeoutConfig {
+    pub supervisor_ms: Option<u64>,
+    pub implementer_ms: Option<u64>,
+    pub auditor_ms: Option<u64>,
+    pub test_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProviderModelConfig {
+    pub claude_supervisor: String,
+    pub claude_auditor: String,
+    pub claude_implementer: String,
+    pub codex_implementer: String,
+    pub agy_implementer: String,
+    pub claude_supervisor_effort: String,
+    pub claude_auditor_effort: String,
+    pub claude_implementer_effort: String,
+    pub codex_reasoning_effort: String,
+    pub claude_max_budget_usd: Option<String>,
+}
+
+impl Default for ProviderModelConfig {
+    fn default() -> Self {
+        Self {
+            claude_supervisor: std::env::var("ORCHESTOR_CLAUDE_SUPERVISOR_MODEL")
+                .unwrap_or_else(|_| "claude-sonnet-4-6".to_string()),
+            claude_auditor: std::env::var("ORCHESTOR_CLAUDE_AUDITOR_MODEL")
+                .unwrap_or_else(|_| "claude-sonnet-4-6".to_string()),
+            claude_implementer: std::env::var("ORCHESTOR_CLAUDE_IMPLEMENTER_MODEL")
+                .unwrap_or_else(|_| "claude-sonnet-4-6".to_string()),
+            codex_implementer: std::env::var("ORCHESTOR_CODEX_MODEL")
+                .unwrap_or_else(|_| "gpt-5.4".to_string()),
+            agy_implementer: std::env::var("ORCHESTOR_AGY_MODEL")
+                .unwrap_or_else(|_| "gemini-2.5-pro".to_string()),
+            claude_supervisor_effort: std::env::var("ORCHESTOR_CLAUDE_SUPERVISOR_EFFORT")
+                .unwrap_or_else(|_| "low".to_string()),
+            claude_auditor_effort: std::env::var("ORCHESTOR_CLAUDE_AUDITOR_EFFORT")
+                .unwrap_or_else(|_| "low".to_string()),
+            claude_implementer_effort: std::env::var("ORCHESTOR_CLAUDE_IMPLEMENTER_EFFORT")
+                .unwrap_or_else(|_| "medium".to_string()),
+            codex_reasoning_effort: std::env::var("ORCHESTOR_CODEX_EFFORT")
+                .unwrap_or_else(|_| "medium".to_string()),
+            claude_max_budget_usd: std::env::var("ORCHESTOR_CLAUDE_MAX_BUDGET_USD").ok(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct LiveRunnerConfig {
+    pub evidence_dir: PathBuf,
+    pub claude_path: Option<PathBuf>,
+    pub codex_path: Option<PathBuf>,
+    pub agy_path: Option<PathBuf>,
+    pub sandbox_exec_path: PathBuf,
+    pub node_binary: PathBuf,
+    pub timeout_ms: u64,
+    pub kill_grace_ms: u64,
+    pub termination_confirm_ms: u64,
+    pub pipe_drain_timeout_ms: u64,
+    pub provider_timeouts: ProviderTimeoutConfig,
+    pub models: ProviderModelConfig,
+    pub extra_env: BTreeMap<String, String>,
+    pub castor_bridge: Option<Arc<dyn CastorBridge>>,
+}
+
+impl Default for LiveRunnerConfig {
+    fn default() -> Self {
+        let node_bin = resolve_executable("node", None, &[])
+            .path
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/opt/local/bin/node"));
+        Self {
+            evidence_dir: std::env::temp_dir().join("orchestor-evidence"),
+            claude_path: std::env::var("ORCHESTOR_CLAUDE_BIN")
+                .ok()
+                .map(PathBuf::from),
+            codex_path: std::env::var("ORCHESTOR_CODEX_BIN").ok().map(PathBuf::from),
+            agy_path: std::env::var("ORCHESTOR_AGY_PATH")
+                .ok()
+                .map(PathBuf::from)
+                .or_else(|| {
+                    let p = PathBuf::from(AGY_DEFAULT_CLI_PATH);
+                    if p.exists() {
+                        Some(p)
+                    } else {
+                        None
+                    }
+                }),
+            sandbox_exec_path: PathBuf::from(SANDBOX_EXEC_BINARY),
+            node_binary: node_bin,
+            timeout_ms: DEFAULT_TIMEOUT_MS,
+            kill_grace_ms: KILL_GRACE_MS,
+            termination_confirm_ms: TERMINATION_CONFIRM_MS,
+            pipe_drain_timeout_ms: PIPE_DRAIN_TIMEOUT_MS,
+            provider_timeouts: ProviderTimeoutConfig::default(),
+            models: ProviderModelConfig::default(),
+            extra_env: BTreeMap::new(),
+            castor_bridge: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunEvent {
+    pub seq: u64,
+    pub at: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(flatten)]
+    pub data: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CandidateFingerprint {
+    pub head_sha: Option<String>,
+    pub status_lines: Vec<String>,
+    pub status_sha256: String,
+    pub worktree_clean: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CandidateReport {
+    pub cycle: usize,
+    pub base_sha: String,
+    pub commit_sha: Option<String>,
+    pub manifest_sha256: Option<String>,
+    pub diff_sha256: Option<String>,
+    pub files: Vec<String>,
+    pub scope_ok: bool,
+    pub violations: Vec<Value>,
+    pub diff: String,
+    pub worktree_path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestRunReceipt {
+    pub cycle: usize,
+    pub command: String,
+    pub ok: bool,
+    pub exit_code: Option<i32>,
+    pub signal: Option<String>,
+    pub timed_out: bool,
+    pub cancelled: bool,
+    pub termination: String,
+    pub duration_ms: u64,
+    pub output: String,
+    pub isolated: bool,
+    pub sandbox_profile_sha256: Option<String>,
+    pub canary: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AuditReceipt {
+    pub cycle: usize,
+    pub verdict: String,
+    pub raw_verdict: Option<String>,
+    pub engine_override: Option<String>,
+    pub summary: String,
+    pub findings: Vec<AuditFinding>,
+    pub unroutable: Vec<AuditFinding>,
+    pub candidate_immutable: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairReceipt {
+    pub cycle: usize,
+    pub agent: String,
+    pub task_id: String,
+    pub findings: Vec<AuditFinding>,
+    pub receipt_id: String,
+    pub ok: bool,
+    pub scope: Option<ScopeAuditReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunEvidence {
+    pub id: String,
+    pub mode: String,
+    pub supervisor_backend: String,
+    pub implementers: Vec<String>,
+    pub project_id: String,
+    pub project_name: String,
+    pub repo_path: String,
+    pub base_sha: String,
+    pub manifest: Option<Value>,
+    pub manifest_sha256: Option<String>,
+    pub s0: Option<Vec<S0Assignment>>,
+    pub max_repairs: usize,
+    pub max_invocations: usize,
+    pub invocation_timeout_ms: u64,
+    pub test_contract: TestContract,
+    pub provider: Option<String>,
+    pub objective: String,
+    pub status: String,
+    pub created_at: String,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub plan: Option<Plan>,
+    pub plan_sha: Option<String>,
+    pub runtime: Value,
+    pub summary: Value,
+    pub receipts: Vec<InvocationReceipt>,
+    pub scope_reports: Vec<Value>,
+    pub candidates: Vec<CandidateReport>,
+    pub tests: Vec<TestRunReceipt>,
+    pub audits: Vec<AuditReceipt>,
+    pub repairs: Vec<RepairReceipt>,
+    pub events: Vec<RunEvent>,
+    pub scheduler_state: Option<SchedulerState>,
+    pub evidence_file: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StartRunInput {
+    pub mode: Option<String>,
+    pub project_id: Option<String>,
+    pub provider: Option<String>,
+    pub objective: Option<String>,
+    pub s0: Option<Value>,
+    pub manifest: Option<Value>,
+    pub implementers: Option<Vec<String>>,
+    pub max_repairs: Option<usize>,
+    pub timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DryRunPlan {
+    pub ok: bool,
+    pub mode: String,
+    pub project_id: String,
+    pub repo_path: String,
+    pub base_commit: String,
+    pub manifest_sha256: Option<String>,
+    pub objective: String,
+    pub implementers: Vec<String>,
+    pub assignments: Vec<S0Assignment>,
+    pub test_contract: TestContract,
+    pub limits: S0Limits,
+    pub planned_invocations: Vec<Value>,
+}
+
+// ============================================================================
+// LiveRunner Implementation
+// ============================================================================
+
+pub struct LiveRunner {
+    config: LiveRunnerConfig,
+    pinned_agy: Mutex<Option<PinnedBinary>>,
+    runs: Mutex<BTreeMap<String, RunEvidence>>,
+    active_run_id: Mutex<Option<String>>,
+    active_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    run_counter: Mutex<u64>,
+}
+
+impl LiveRunner {
+    pub fn new(config: LiveRunnerConfig) -> Result<Self, RunnerRefusal> {
+        fs::create_dir_all(&config.evidence_dir).map_err(|e| {
+            RunnerRefusal::new(
+                "EVIDENCE_DIR_ERROR",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+        Ok(Self {
+            config,
+            pinned_agy: Mutex::new(None),
+            runs: Mutex::new(BTreeMap::new()),
+            active_run_id: Mutex::new(None),
+            active_cancel: Mutex::new(None),
+            run_counter: Mutex::new(0),
+        })
+    }
+
+    pub fn config(&self) -> &LiveRunnerConfig {
+        &self.config
+    }
+
+    pub fn providers_status(&self) -> BTreeMap<String, ResolvedBinary> {
+        let mut map = BTreeMap::new();
+        map.insert(
+            "claude".to_string(),
+            resolve_executable("claude", self.config.claude_path.as_deref(), &[]),
+        );
+        map.insert(
+            "codex".to_string(),
+            resolve_executable("codex", self.config.codex_path.as_deref(), &[]),
+        );
+        let agy_default = PathBuf::from(AGY_DEFAULT_CLI_PATH);
+        let agy_explicit = self
+            .config
+            .agy_path
+            .as_deref()
+            .or(Some(agy_default.as_path()));
+        map.insert(
+            "antigravity".to_string(),
+            resolve_executable("agy", agy_explicit, &[]),
+        );
+        map
+    }
+
+    pub fn ensure_pinned_agy(&self) -> Result<PinnedBinary, RunnerRefusal> {
+        let p_status = self.providers_status();
+        let agy_info = p_status.get("antigravity");
+        let Some(agy_path_str) = agy_info.and_then(|p| p.path.as_deref()) else {
+            return Err(RunnerRefusal::new("AGY_NOT_AVAILABLE", None));
+        };
+        let agy_path = PathBuf::from(agy_path_str);
+
+        {
+            let guard = self.pinned_agy.lock().unwrap();
+            if let Some(pinned) = &*guard {
+                if pinned.source_path == agy_path && pinned.pinned_path.exists() {
+                    return Ok(pinned.clone());
+                }
+            }
+        }
+
+        let pin_dir = self
+            .config
+            .evidence_dir
+            .join(".pinned-bin")
+            .join(format!("pid-{}", std::process::id()));
+        let pinned = pin_agy_binary(&agy_path, &pin_dir)
+            .map_err(|e| RunnerRefusal::new(e.code(), Some(json!({ "message": e.to_string() }))))?;
+        *self.pinned_agy.lock().unwrap() = Some(pinned.clone());
+        Ok(pinned)
+    }
+
+    pub fn runtime_identity(&self) -> Value {
+        let p = self.providers_status();
+        let pinned_guard = self.pinned_agy.lock().unwrap();
+        let agy_entry = if let Some(pinned) = &*pinned_guard {
+            json!({
+                "provider": "antigravity",
+                "available": true,
+                "path": pinned.source_path.to_string_lossy(),
+                "pinned_path": pinned.pinned_path.to_string_lossy(),
+                "sha256": pinned.sha256,
+                "size_bytes": pinned.size_bytes
+            })
+        } else {
+            serde_json::to_value(p.get("antigravity")).unwrap_or(Value::Null)
+        };
+
+        let sb_exists = self.config.sandbox_exec_path.is_file();
+        let sb_sha = if sb_exists {
+            file_sha256(&self.config.sandbox_exec_path)
+        } else {
+            None
+        };
+
+        json!({
+            "node_version": "rust-fiber/0.1.0",
+            "platform": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "pid": std::process::id(),
+            "models": {
+                "claude_supervisor": self.config.models.claude_supervisor,
+                "claude_auditor": self.config.models.claude_auditor,
+                "claude_implementer": self.config.models.claude_implementer,
+                "codex_implementer": self.config.models.codex_implementer,
+                "agy_implementer": self.config.models.agy_implementer
+            },
+            "efforts": {
+                "claude_supervisor": self.config.models.claude_supervisor_effort,
+                "claude_auditor": self.config.models.claude_auditor_effort,
+                "claude_implementer": self.config.models.claude_implementer_effort,
+                "codex_implementer": self.config.models.codex_reasoning_effort
+            },
+            "providers": {
+                "claude": p.get("claude"),
+                "codex": p.get("codex"),
+                "antigravity": agy_entry
+            },
+            "sandbox_exec": {
+                "path": self.config.sandbox_exec_path.to_string_lossy(),
+                "available": sb_exists,
+                "sha256": sb_sha
+            }
+        })
+    }
+
+    pub fn project_test_script(&self, repo_path: &Path) -> Option<String> {
+        let pkg_path = repo_path.join("package.json");
+        let raw = fs::read_to_string(pkg_path).ok()?;
+        let pkg: Value = serde_json::from_str(&raw).ok()?;
+        let script = pkg
+            .get("scripts")?
+            .get("test")?
+            .as_str()?
+            .trim()
+            .to_string();
+        if script.is_empty() {
+            None
+        } else {
+            Some(script)
+        }
+    }
+
+    pub fn normalize_implementers(
+        &self,
+        raw: Option<&[String]>,
+    ) -> Result<Vec<String>, RunnerRefusal> {
+        let Some(list) = raw else {
+            return Ok(MISSION_IMPLEMENTERS.iter().map(|s| s.to_string()).collect());
+        };
+        if list.is_empty() || list.len() > MISSION_IMPLEMENTERS.len() {
+            return Err(RunnerRefusal::new("MISSION_IMPLEMENTERS_INVALID", None));
+        }
+        let mut unique = Vec::new();
+        for item in list {
+            let trimmed = item.trim().to_string();
+            if !MISSION_IMPLEMENTERS.contains(&trimmed.as_str()) {
+                return Err(RunnerRefusal::new("MISSION_IMPLEMENTERS_INVALID", None));
+            }
+            if !unique.contains(&trimmed) {
+                unique.push(trimmed);
+            }
+        }
+        if unique.len() != list.len() {
+            return Err(RunnerRefusal::new("MISSION_IMPLEMENTERS_INVALID", None));
+        }
+        Ok(unique)
+    }
+
+    pub fn mission_preflight(&self, implementers: &[String]) -> Result<(), RunnerRefusal> {
+        let p = self.providers_status();
+        if !p.get("claude").map(|b| b.available).unwrap_or(false) {
+            return Err(RunnerRefusal::new("CLAUDE_NOT_AVAILABLE", None));
+        }
+        for agent in implementers {
+            if agent == "codex" && !p.get("codex").map(|b| b.available).unwrap_or(false) {
+                return Err(RunnerRefusal::new("CODEX_NOT_AVAILABLE", None));
+            }
+            if agent == "antigravity" {
+                if !p.get("antigravity").map(|b| b.available).unwrap_or(false) {
+                    return Err(RunnerRefusal::new("AGY_NOT_AVAILABLE", None));
+                }
+                if !is_executable_file(&self.config.sandbox_exec_path) {
+                    return Err(RunnerRefusal::new("SANDBOX_EXEC_MISSING", None));
+                }
+                self.ensure_pinned_agy()?;
+            }
+        }
+        if !is_executable_file(&self.config.sandbox_exec_path) {
+            return Err(RunnerRefusal::new("SANDBOX_EXEC_MISSING", None));
+        }
+        Ok(())
+    }
+
+    pub fn gravity_codex_preflight(&self) -> Result<(), RunnerRefusal> {
+        let p = self.providers_status();
+        if !p.get("antigravity").map(|b| b.available).unwrap_or(false) {
+            return Err(RunnerRefusal::new("AGY_NOT_AVAILABLE", None));
+        }
+        if !p.get("codex").map(|b| b.available).unwrap_or(false) {
+            return Err(RunnerRefusal::new("CODEX_NOT_AVAILABLE", None));
+        }
+        if !is_executable_file(&self.config.sandbox_exec_path) {
+            return Err(RunnerRefusal::new("SANDBOX_EXEC_MISSING", None));
+        }
+        self.ensure_pinned_agy()?;
+        Ok(())
+    }
+
+    pub fn mission_s0(
+        &self,
+        input: &StartRunInput,
+        implementers: &[String],
+    ) -> Result<S0Contract, RunnerRefusal> {
+        let impl_refs: Vec<&str> = implementers.iter().map(String::as_str).collect();
+        if let Some(manifest) = &input.manifest {
+            let s0 =
+                s0_from_manifest(manifest, &impl_refs).map_err(RunnerRefusal::from_contract)?;
+            check_manifest_runtime_conflicts(
+                &s0,
+                None,
+                input.objective.as_deref(),
+                input.max_repairs,
+                None,
+                input.timeout_ms,
+            )
+            .map_err(RunnerRefusal::from_contract)?;
+            return Ok(s0);
+        }
+
+        let s0_val = input.s0.as_ref().unwrap_or(&Value::Null);
+        let assignments =
+            validate_s0_assignments(s0_val, &impl_refs).map_err(RunnerRefusal::from_contract)?;
+
+        let max_repairs = input.max_repairs.unwrap_or(MAX_REPAIRS);
+        if max_repairs > MAX_REPAIRS {
+            return Err(RunnerRefusal::new(
+                "MISSION_LIMITS_INVALID",
+                Some(json!({ "reason": "MAX_REPAIRS" })),
+            ));
+        }
+
+        let timeout_per_invocation_ms = input.timeout_ms.unwrap_or(MISSION_TIMEOUT_MS);
+        if !(TIMEOUT_MIN_MS..=TIMEOUT_MAX_MS).contains(&timeout_per_invocation_ms) {
+            return Err(RunnerRefusal::new(
+                "MISSION_LIMITS_INVALID",
+                Some(json!({ "reason": "TIMEOUT" })),
+            ));
+        }
+
+        let max_provider_invocations = invocation_budget(implementers.len(), max_repairs)
+            .map_err(RunnerRefusal::from_contract)?;
+
+        Ok(S0Contract {
+            assignments,
+            project_id: input.project_id.clone().unwrap_or_default(),
+            repo: None,
+            base_commit: String::new(),
+            objective: input
+                .objective
+                .clone()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            limits: S0Limits {
+                max_provider_invocations,
+                max_repairs,
+                timeout_per_invocation_ms,
+            },
+            test: default_test_contract(),
+        })
+    }
+
+    pub fn gravity_codex_s0(&self, input: &StartRunInput) -> Result<S0Contract, RunnerRefusal> {
+        let implementers = ["codex"];
+        if let Some(manifest) = &input.manifest {
+            return s0_from_manifest(manifest, &implementers).map_err(RunnerRefusal::from_contract);
+        }
+        let s0_val = input.s0.as_ref().unwrap_or(&Value::Null);
+        let assignments =
+            validate_s0_assignments(s0_val, &implementers).map_err(RunnerRefusal::from_contract)?;
+
+        let max_repairs = input.max_repairs.unwrap_or(MAX_REPAIRS);
+        if max_repairs > MAX_REPAIRS {
+            return Err(RunnerRefusal::new(
+                "MISSION_LIMITS_INVALID",
+                Some(json!({ "reason": "MAX_REPAIRS" })),
+            ));
+        }
+        let timeout_per_invocation_ms = input.timeout_ms.unwrap_or(MISSION_TIMEOUT_MS);
+        if !(TIMEOUT_MIN_MS..=TIMEOUT_MAX_MS).contains(&timeout_per_invocation_ms) {
+            return Err(RunnerRefusal::new(
+                "MISSION_LIMITS_INVALID",
+                Some(json!({ "reason": "TIMEOUT" })),
+            ));
+        }
+        let max_provider_invocations =
+            invocation_budget(1, max_repairs).map_err(RunnerRefusal::from_contract)?;
+
+        Ok(S0Contract {
+            assignments,
+            project_id: input.project_id.clone().unwrap_or_default(),
+            repo: None,
+            base_commit: String::new(),
+            objective: input
+                .objective
+                .clone()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            limits: S0Limits {
+                max_provider_invocations,
+                max_repairs,
+                timeout_per_invocation_ms,
+            },
+            test: isolated_test_contract(),
+        })
+    }
+
+    /// Dry-run (`--seco` mode for CLI `fiber correr <manifiesto> --repo <ruta> --seco`):
+    /// Validates the manifest, verifies the repository and `base_commit` without launching models,
+    /// and returns the complete invocation plan.
+    pub fn dry_run_manifest(
+        &self,
+        manifest: &Value,
+        repo_path: &Path,
+    ) -> Result<DryRunPlan, RunnerRefusal> {
+        let impl_arr = manifest
+            .get("implementers")
+            .and_then(Value::as_array)
+            .ok_or_else(|| RunnerRefusal::new("MISSION_MANIFEST_INVALID", None))?;
+        let implementers: Vec<String> = impl_arr
+            .iter()
+            .filter_map(Value::as_str)
+            .map(ToString::to_string)
+            .collect();
+        let norm_impls = self.normalize_implementers(Some(&implementers))?;
+        let impl_refs: Vec<&str> = norm_impls.iter().map(String::as_str).collect();
+        let s0 = s0_from_manifest(manifest, &impl_refs).map_err(RunnerRefusal::from_contract)?;
+
+        let disposable_root = repo_path.parent().unwrap_or(repo_path);
+        let worktree_root = disposable_root.join("worktrees");
+        let repo_check = assert_disposable_repository(DisposableRepoOptions {
+            repo: repo_path,
+            disposable_root,
+            worktree_root: &worktree_root,
+            base_sha: if s0.base_commit.is_empty() {
+                "0000000000000000000000000000000000000000"
+            } else {
+                &s0.base_commit
+            },
+            pinned: None,
+            marker_file: None,
+        })
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+
+        if !s0.base_commit.is_empty() && repo_check.head_sha != s0.base_commit {
+            return Err(RunnerRefusal::new(
+                "MANIFEST_BASE_COMMIT_MISMATCH",
+                Some(json!({
+                    "manifest": s0.base_commit,
+                    "repo_head": repo_check.head_sha
+                })),
+            ));
+        }
+
+        let script = self.project_test_script(&repo_check.repo_root);
+        if script.as_deref() != Some(s0.test.script.as_str()) {
+            return Err(RunnerRefusal::new(
+                "MANIFEST_TEST_COMMAND_MISMATCH",
+                Some(json!({
+                    "manifest": s0.test.command,
+                    "required_script": s0.test.script,
+                    "project": script
+                })),
+            ));
+        }
+
+        let mut planned_invocations = Vec::new();
+        planned_invocations.push(json!({
+            "step": 1,
+            "role": "supervisor",
+            "provider": "claude",
+            "model": self.config.models.claude_supervisor,
+            "mode": "read-only (sandbox-exec + --permission-mode plan)"
+        }));
+        for (i, a) in s0.assignments.iter().enumerate() {
+            let provider = if a.agent == "antigravity" {
+                "agy"
+            } else {
+                "codex"
+            };
+            let model = if a.agent == "antigravity" {
+                &self.config.models.agy_implementer
+            } else {
+                &self.config.models.codex_implementer
+            };
+            planned_invocations.push(json!({
+                "step": 2 + i,
+                "role": "implementer",
+                "agent": a.agent,
+                "provider": provider,
+                "model": model,
+                "task_id": a.id,
+                "write_scope": a.write_scope,
+                "worktree": format!(".orchestor/worktrees/task-{}-{}", a.id, a.agent)
+            }));
+        }
+        planned_invocations.push(json!({
+            "step": 2 + s0.assignments.len(),
+            "role": "auditor",
+            "provider": "claude",
+            "model": self.config.models.claude_auditor,
+            "mode": "read-only (sandbox-exec + --permission-mode plan)"
+        }));
+
+        Ok(DryRunPlan {
+            ok: true,
+            mode: "mission".to_string(),
+            project_id: s0.project_id,
+            repo_path: repo_check.repo_root.to_string_lossy().to_string(),
+            base_commit: repo_check.head_sha,
+            manifest_sha256: Some(sha256_hex(
+                serde_json::to_string(manifest)
+                    .unwrap_or_default()
+                    .as_bytes(),
+            )),
+            objective: s0.objective,
+            implementers: norm_impls,
+            assignments: s0.assignments,
+            test_contract: s0.test,
+            limits: s0.limits,
+            planned_invocations,
+        })
+    }
+
+    /// Start and execute a run synchronously (`mission`, `gravity_codex`, or `single` mode),
+    /// returning the completed `RunEvidence` once finished.
+    pub fn start(
+        &self,
+        projects: &LiveProjects,
+        input: StartRunInput,
+    ) -> Result<RunEvidence, RunnerRefusal> {
+        {
+            let active = self.active_run_id.lock().unwrap();
+            if let Some(id) = &*active {
+                return Err(RunnerRefusal::new(
+                    "RUN_ALREADY_ACTIVE",
+                    Some(json!({ "active_run_id": id })),
+                ));
+            }
+        }
+
+        let mode = input.mode.as_deref().unwrap_or("single").to_string();
+        if !matches!(mode.as_str(), "single" | "mission" | "gravity_codex") {
+            return Err(RunnerRefusal::new("INVALID_MODE", None));
+        }
+
+        let is_mission = mode == "mission" || mode == "gravity_codex";
+        let supervisor_backend = if mode == "gravity_codex" {
+            "antigravity".to_string()
+        } else {
+            "claude".to_string()
+        };
+
+        let implementers = if mode == "gravity_codex" {
+            vec!["codex".to_string()]
+        } else if mode == "mission" {
+            let from_manifest: Option<Vec<String>> = input
+                .manifest
+                .as_ref()
+                .and_then(|m| m.get("implementers"))
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(ToString::to_string)
+                        .collect()
+                });
+            let raw_impls = input.implementers.as_ref().or(from_manifest.as_ref());
+            self.normalize_implementers(raw_impls.map(Vec::as_slice))?
+        } else {
+            Vec::new()
+        };
+
+        let s0_contract = if mode == "mission" {
+            self.mission_preflight(&implementers)?;
+            Some(self.mission_s0(&input, &implementers)?)
+        } else if mode == "gravity_codex" {
+            self.gravity_codex_preflight()?;
+            Some(self.gravity_codex_s0(&input)?)
+        } else {
+            None
+        };
+
+        let resolved_project_id = s0_contract
+            .as_ref()
+            .map(|s| s.project_id.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| input.project_id.clone())
+            .unwrap_or_default();
+
+        let project: ProjectEntry = projects
+            .get(&resolved_project_id)
+            .map_err(|e| RunnerRefusal::new(&e, None))?;
+
+        let objective = s0_contract
+            .as_ref()
+            .map(|s| s.objective.clone())
+            .filter(|s| !s.is_empty())
+            .or_else(|| input.objective.as_ref().map(|s| s.trim().to_string()))
+            .unwrap_or_default();
+
+        if objective.chars().count() < 12 {
+            return Err(RunnerRefusal::new("OBJECTIVE_TOO_SHORT", None));
+        }
+
+        if !is_mission {
+            let prov = input.provider.as_deref().unwrap_or("");
+            if prov != "claude" && prov != "codex" {
+                return Err(RunnerRefusal::new("INVALID_PROVIDER", None));
+            }
+            let p_status = self.providers_status();
+            if !p_status.get(prov).map(|b| b.available).unwrap_or(false) {
+                return Err(RunnerRefusal::new("PROVIDER_NOT_AVAILABLE", None));
+            }
+            if !is_executable_file(&self.config.sandbox_exec_path) {
+                return Err(RunnerRefusal::new("SANDBOX_EXEC_MISSING", None));
+            }
+        }
+
+        let repo_check = assert_disposable_repository(DisposableRepoOptions {
+            repo: &project.repo_path,
+            disposable_root: &project.root,
+            worktree_root: &project.worktree_root,
+            base_sha: &project.head,
+            pinned: None,
+            marker_file: None,
+        })
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+
+        if let Some(s0) = &s0_contract {
+            if !s0.base_commit.is_empty() && repo_check.head_sha != s0.base_commit {
+                return Err(RunnerRefusal::new(
+                    "MANIFEST_BASE_COMMIT_MISMATCH",
+                    Some(json!({
+                        "manifest": s0.base_commit,
+                        "repo_head": repo_check.head_sha
+                    })),
+                ));
+            }
+            if let Some(repo_str) = &s0.repo {
+                let expected_repo = realpath_or_resolve(Path::new(repo_str));
+                if expected_repo != repo_check.repo_root {
+                    return Err(RunnerRefusal::new(
+                        "MANIFEST_REPO_MISMATCH",
+                        Some(json!({
+                            "manifest": expected_repo.to_string_lossy(),
+                            "project": repo_check.repo_root.to_string_lossy()
+                        })),
+                    ));
+                }
+            }
+        }
+
+        let script = self.project_test_script(&repo_check.repo_root);
+        let single_contract = if !is_mission {
+            script.as_deref().and_then(single_test_contract)
+        } else {
+            None
+        };
+
+        if let Some(s0) = &s0_contract {
+            if script.as_deref() != Some(s0.test.script.as_str()) {
+                return Err(RunnerRefusal::new(
+                    "MANIFEST_TEST_COMMAND_MISMATCH",
+                    Some(json!({
+                        "manifest": s0.test.command,
+                        "required_script": s0.test.script,
+                        "project": script
+                    })),
+                ));
+            }
+        } else if single_contract.is_none() {
+            return Err(RunnerRefusal::new(
+                "SINGLE_MODE_TEST_CONTRACT_MISMATCH",
+                Some(json!({
+                    "allowed_scripts": ["node --test", "vitest run"],
+                    "contract": "npm test (node --test)",
+                    "required_script": "node --test",
+                    "project": script
+                })),
+            ));
+        }
+
+        let run_id = {
+            let mut c = self.run_counter.lock().unwrap();
+            *c += 1;
+            format!("run-{:x}-{:x}", now_epoch_ms(), *c)
+        };
+
+        let now = now_iso8601();
+        let max_repairs = s0_contract
+            .as_ref()
+            .map(|s| s.limits.max_repairs)
+            .unwrap_or(0);
+        let max_invocations = s0_contract
+            .as_ref()
+            .map(|s| s.limits.max_provider_invocations)
+            .unwrap_or(1);
+        let invocation_timeout_ms = s0_contract
+            .as_ref()
+            .map(|s| s.limits.timeout_per_invocation_ms)
+            .unwrap_or(self.config.timeout_ms);
+        let test_contract = s0_contract
+            .as_ref()
+            .map(|s| s.test.clone())
+            .or(single_contract)
+            .unwrap_or_else(default_test_contract);
+
+        let run = RunEvidence {
+            id: run_id.clone(),
+            mode: mode.clone(),
+            supervisor_backend,
+            implementers,
+            project_id: project.id.clone(),
+            project_name: project.label.clone(),
+            repo_path: repo_check.repo_root.to_string_lossy().to_string(),
+            base_sha: repo_check.head_sha,
+            manifest: input.manifest.clone(),
+            manifest_sha256: input
+                .manifest
+                .as_ref()
+                .map(|m| sha256_hex(serde_json::to_string(m).unwrap_or_default().as_bytes())),
+            s0: s0_contract.as_ref().map(|s| s.assignments.clone()),
+            max_repairs,
+            max_invocations,
+            invocation_timeout_ms,
+            test_contract,
+            provider: if is_mission {
+                Some("multi".to_string())
+            } else {
+                input.provider.clone()
+            },
+            objective,
+            status: "RUNNING".to_string(),
+            created_at: now.clone(),
+            started_at: now,
+            finished_at: None,
+            plan: None,
+            plan_sha: None,
+            runtime: self.runtime_identity(),
+            summary: Value::Null,
+            receipts: Vec::new(),
+            scope_reports: Vec::new(),
+            candidates: Vec::new(),
+            tests: Vec::new(),
+            audits: Vec::new(),
+            repairs: Vec::new(),
+            events: Vec::new(),
+            scheduler_state: None,
+            evidence_file: None,
+        };
+
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        *self.active_run_id.lock().unwrap() = Some(run_id.clone());
+        *self.active_cancel.lock().unwrap() = Some(Arc::clone(&cancel_flag));
+        self.runs.lock().unwrap().insert(run_id.clone(), run);
+
+        let exec_res = if is_mission {
+            self.execute_mission(&run_id, Arc::clone(&cancel_flag))
+        } else {
+            self.execute_single(&run_id, Arc::clone(&cancel_flag))
+        };
+
+        if let Err(err) = exec_res {
+            self.update_run(&run_id, |r| {
+                if r.status == "RUNNING" {
+                    r.status = if cancel_flag.load(Ordering::SeqCst) {
+                        "INTERRUPTED".to_string()
+                    } else {
+                        "FAILED".to_string()
+                    };
+                }
+                r.finished_at = Some(now_iso8601());
+                if r.summary.is_null() {
+                    r.summary = json!({
+                        "status": r.status,
+                        "reason": err.code,
+                        "detail": err.detail
+                    });
+                }
+            });
+            let (status, summary) =
+                self.read_run(&run_id, |r| (r.status.clone(), r.summary.clone()));
+            self.emit_event(
+                &run_id,
+                "run_finished",
+                json!({ "status": status, "summary": summary }),
+            );
+            let _ = self.write_evidence(&run_id);
+        }
+
+        *self.active_run_id.lock().unwrap() = None;
+        *self.active_cancel.lock().unwrap() = None;
+
+        self.get(&run_id)
+            .ok_or_else(|| RunnerRefusal::new("RUN_MISSING", None))
+    }
+
+    pub fn get(&self, id: &str) -> Option<RunEvidence> {
+        self.runs.lock().unwrap().get(id).cloned()
+    }
+
+    pub fn list(&self) -> Vec<RunEvidence> {
+        let mut list: Vec<RunEvidence> = self.runs.lock().unwrap().values().cloned().collect();
+        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        list
+    }
+
+    pub fn cancel(&self, id: &str) -> Result<RunEvidence, RunnerRefusal> {
+        let is_active = self.active_run_id.lock().unwrap().as_deref() == Some(id);
+        if !is_active {
+            return Err(RunnerRefusal::new("RUN_NOT_ACTIVE", None));
+        }
+        if let Some(cancel) = self.active_cancel.lock().unwrap().as_ref() {
+            cancel.store(true, Ordering::SeqCst);
+        }
+        self.emit_event(id, "cancel_requested", json!({}));
+        self.get(id)
+            .ok_or_else(|| RunnerRefusal::new("RUN_NOT_ACTIVE", None))
+    }
+
+    pub fn shutdown(&self) {
+        if let Some(cancel) = self.active_cancel.lock().unwrap().as_ref() {
+            cancel.store(true, Ordering::SeqCst);
+        }
+        let mut guard = self.pinned_agy.lock().unwrap();
+        if let Some(pinned) = guard.take() {
+            if let Some(parent) = pinned.pinned_path.parent() {
+                let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+                let _ = fs::remove_dir_all(parent);
+            }
+        }
+    }
+
+    fn update_run<F: FnOnce(&mut RunEvidence)>(&self, run_id: &str, f: F) {
+        let mut guard = self.runs.lock().unwrap();
+        if let Some(run) = guard.get_mut(run_id) {
+            f(run);
+        }
+    }
+
+    fn read_run<T, F: FnOnce(&RunEvidence) -> T>(&self, run_id: &str, f: F) -> T {
+        let guard = self.runs.lock().unwrap();
+        let run = guard.get(run_id).expect("run exists");
+        f(run)
+    }
+
+    pub fn emit_event(&self, run_id: &str, kind: &str, data: Value) {
+        let mut guard = self.runs.lock().unwrap();
+        let Some(run) = guard.get_mut(run_id) else {
+            return;
+        };
+        let seq = (run.events.len() + 1) as u64;
+        let map = data.as_object().cloned().unwrap_or_default();
+        run.events.push(RunEvent {
+            seq,
+            at: now_iso8601(),
+            kind: kind.to_string(),
+            data: map,
+        });
+    }
+
+    fn timeout_for(&self, run_id: &str, role: &str) -> u64 {
+        let inv_timeout = self.read_run(run_id, |r| r.invocation_timeout_ms);
+        match role {
+            "supervisor" => self
+                .config
+                .provider_timeouts
+                .supervisor_ms
+                .unwrap_or(inv_timeout),
+            "implementer" => self
+                .config
+                .provider_timeouts
+                .implementer_ms
+                .unwrap_or(inv_timeout),
+            "auditor" => self
+                .config
+                .provider_timeouts
+                .auditor_ms
+                .unwrap_or(inv_timeout),
+            "test" => self.config.provider_timeouts.test_ms.unwrap_or(inv_timeout),
+            _ => inv_timeout,
+        }
+    }
+
+    // ========================================================================
+    // Provider Invocations (`claude`, `codex`, `agy`)
+    // ========================================================================
+
+    #[allow(clippy::too_many_arguments)]
+    fn invoke_provider(
+        &self,
+        run_id: &str,
+        role: &str,
+        provider: &str,
+        executable: &Path,
+        args: Vec<String>,
+        cwd: &Path,
+        task_id: Option<String>,
+        attempt: u32,
+        env_override: Option<BTreeMap<String, String>>,
+        binary_sha256: Option<String>,
+        pinned_binary_path: Option<String>,
+        isolated_state_root: Option<String>,
+        sandbox_profile_sha256: Option<String>,
+        timeout_ms: Option<u64>,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<
+        (
+            InvocationReceipt,
+            SpawnGroupResult,
+            Option<AgyStreamSummary>,
+        ),
+        RunnerRefusal,
+    > {
+        let (receipts_len, max_invocations) =
+            self.read_run(run_id, |r| (r.receipts.len(), r.max_invocations));
+        if receipts_len >= max_invocations {
+            return Err(RunnerRefusal::new(
+                "MISSION_BUDGET_EXHAUSTED",
+                Some(json!({
+                    "used": receipts_len,
+                    "max": max_invocations,
+                    "role": role,
+                    "provider": provider
+                })),
+            ));
+        }
+
+        let receipt_id = format!("{}-{}", role, receipts_len + 1);
+        let started_at = now_iso8601();
+        self.emit_event(
+            run_id,
+            "provider_started",
+            json!({
+                "receipt_id": receipt_id,
+                "provider": provider,
+                "role": role,
+                "task_id": task_id,
+                "attempt": attempt,
+                "cwd": cwd.to_string_lossy(),
+                "args": args
+            }),
+        );
+
+        let agy_parser: Option<Arc<Mutex<AgyStreamParser>>> = if provider == "agy" {
+            Some(Arc::new(Mutex::new(AgyStreamParser::new(None))))
+        } else {
+            None
+        };
+
+        let env = env_override.unwrap_or_else(|| base_env(&self.config.extra_env));
+        let resolved_timeout = timeout_ms.unwrap_or_else(|| self.timeout_for(run_id, role));
+
+        let agy_parser_chunk = agy_parser.clone();
+        let on_chunk: Option<crate::processes::ChunkCallback> = Some(Arc::new({
+            let receipt_id_c = receipt_id.clone();
+            let provider_c = provider.to_string();
+            let role_c = role.to_string();
+            let task_id_c = task_id.clone();
+            move |stream: &str, text: &str| {
+                if stream == "stdout" {
+                    if let Some(p) = &agy_parser_chunk {
+                        p.lock().unwrap().push(text);
+                    }
+                }
+                let _ = (&receipt_id_c, &provider_c, &role_c, &task_id_c);
+            }
+        }));
+
+        let result = spawn_group(SpawnGroupOptions {
+            executable: executable.to_path_buf(),
+            args: args.clone(),
+            cwd: cwd.to_path_buf(),
+            env,
+            stdin_data: None,
+            timeout_ms: resolved_timeout,
+            kill_grace_ms: self.config.kill_grace_ms,
+            termination_confirm_ms: self.config.termination_confirm_ms,
+            pipe_drain_timeout_ms: self.config.pipe_drain_timeout_ms,
+            output_limit: OUTPUT_LIMIT,
+            on_chunk,
+            cancel_flag: Some(cancel_flag),
+        });
+
+        if !result.stdout.is_empty() {
+            self.emit_event(
+                run_id,
+                "provider_output",
+                json!({
+                    "receipt_id": receipt_id,
+                    "provider": provider,
+                    "role": role,
+                    "task_id": task_id,
+                    "stream": "stdout",
+                    "text": result.stdout.chars().take(4000).collect::<String>()
+                }),
+            );
+        }
+        if !result.stderr.is_empty() {
+            self.emit_event(
+                run_id,
+                "provider_output",
+                json!({
+                    "receipt_id": receipt_id,
+                    "provider": provider,
+                    "role": role,
+                    "task_id": task_id,
+                    "stream": "stderr",
+                    "text": result.stderr.chars().take(4000).collect::<String>()
+                }),
+            );
+        }
+
+        let agy_summary = agy_parser.map(|p| p.lock().unwrap().end());
+        if let Some(summary) = &agy_summary {
+            for ev in &summary.events {
+                let phase = ev.get("type").and_then(Value::as_str).unwrap_or("event");
+                self.emit_event(
+                    run_id,
+                    "provider_state",
+                    json!({
+                        "receipt_id": receipt_id,
+                        "provider": "agy",
+                        "role": role,
+                        "task_id": task_id,
+                        "phase": phase,
+                        "session_id": summary.session_id,
+                        "status": summary.status,
+                        "steps_count": summary.steps_count
+                    }),
+                );
+            }
+        }
+
+        let agy_ok = match &agy_summary {
+            Some(s) => s.result.is_some() && s.status.as_deref() != Some("error"),
+            None => true,
+        };
+
+        let bin_sha = binary_sha256.or_else(|| file_sha256(executable));
+        let usage = provider_usage(provider, &result.stdout, agy_summary.as_ref());
+        let ok = result.ok && agy_ok;
+
+        let receipt = InvocationReceipt {
+            id: receipt_id.clone(),
+            provider: provider.to_string(),
+            role: role.to_string(),
+            task_id: task_id.clone(),
+            attempt,
+            executable: executable.to_string_lossy().to_string(),
+            binary_sha256: bin_sha,
+            pinned_binary_path,
+            args,
+            cwd: cwd.to_string_lossy().to_string(),
+            isolated_state_root,
+            sandbox_profile_sha256,
+            pid: result.pid,
+            started_at: started_at.clone(),
+            finished_at: result.finished_at.clone(),
+            duration_ms: result.duration_ms,
+            exit_code: result.code,
+            signal: result.signal.clone(),
+            timed_out: result.timed_out,
+            cancelled: result.cancelled,
+            termination: result.termination.clone(),
+            ok,
+            usage: usage.clone(),
+            stdout_sha256: sha256_hex(result.stdout.as_bytes()),
+            stderr_sha256: sha256_hex(result.stderr.as_bytes()),
+            stdout_diagnostic: Some(diagnostic_text(&result.stdout)),
+            stderr_diagnostic: Some(diagnostic_text(&result.stderr)),
+            agy_session_id: agy_summary.as_ref().and_then(|s| s.session_id.clone()),
+            agy_status: agy_summary.as_ref().and_then(|s| s.status.clone()),
+            agy_steps_count: agy_summary.as_ref().map(|s| s.steps_count),
+            agy_malformed_lines: agy_summary.as_ref().map(|s| s.malformed_count),
+        };
+
+        self.update_run(run_id, |r| {
+            r.receipts.push(receipt.clone());
+        });
+
+        let event_name = if ok {
+            "provider_completed"
+        } else {
+            "provider_failed"
+        };
+        self.emit_event(
+            run_id,
+            event_name,
+            json!({
+                "receipt_id": receipt.id,
+                "provider": provider,
+                "role": role,
+                "task_id": task_id,
+                "attempt": attempt,
+                "exit_code": receipt.exit_code,
+                "timed_out": receipt.timed_out,
+                "cancelled": receipt.cancelled,
+                "termination": receipt.termination,
+                "duration_ms": receipt.duration_ms,
+                "usage": receipt.usage
+            }),
+        );
+
+        Ok((receipt, result, agy_summary))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn claude_read_only(
+        &self,
+        run_id: &str,
+        role: &str,
+        cwd: &Path,
+        prompt: &str,
+        schema: &Value,
+        worktree_paths: &[PathBuf],
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(InvocationReceipt, SpawnGroupResult, String), RunnerRefusal> {
+        let p_status = self.providers_status();
+        let claude_bin = p_status
+            .get("claude")
+            .and_then(|b| b.path.as_ref())
+            .map(PathBuf::from)
+            .ok_or_else(|| RunnerRefusal::new("CLAUDE_NOT_AVAILABLE", None))?;
+
+        let model = if role == "supervisor" {
+            self.config.models.claude_supervisor.clone()
+        } else {
+            self.config.models.claude_auditor.clone()
+        };
+        let effort = if role == "supervisor" {
+            self.config.models.claude_supervisor_effort.clone()
+        } else {
+            self.config.models.claude_auditor_effort.clone()
+        };
+
+        let claude_args = build_claude_read_only_argv(&ClaudeReadOnlyArgsOptions {
+            schema_json: serde_json::to_string(schema).unwrap_or_default(),
+            model: Some(model),
+            effort: Some(effort),
+            max_budget_usd: self.config.models.claude_max_budget_usd.clone(),
+            prompt: prompt.to_string(),
+        });
+
+        let repo_path = self.read_run(run_id, |r| PathBuf::from(&r.repo_path));
+        let profile_text = build_claude_read_only_profile(&ClaudeReadOnlySandboxOptions {
+            repo_path,
+            cwd: cwd.to_path_buf(),
+            worktree_paths: worktree_paths.to_vec(),
+        });
+        let profile_sha256 = sha256_hex(profile_text.as_bytes());
+        let profile_dir = self.config.evidence_dir.join(".sandbox-profiles");
+        let _ = fs::create_dir_all(&profile_dir);
+        let receipts_count = self.read_run(run_id, |r| r.receipts.len());
+        let profile_path =
+            profile_dir.join(format!("{}-{}-{}.sb", run_id, role, receipts_count + 1));
+        let _ = fs::write(&profile_path, &profile_text);
+
+        let mut sandbox_args = vec![
+            "-f".to_string(),
+            profile_path.to_string_lossy().to_string(),
+            claude_bin.to_string_lossy().to_string(),
+        ];
+        sandbox_args.extend(claude_args);
+
+        let claude_sha = file_sha256(&claude_bin);
+        let res = self.invoke_provider(
+            run_id,
+            role,
+            "claude",
+            &self.config.sandbox_exec_path,
+            sandbox_args,
+            cwd,
+            None,
+            1,
+            None,
+            claude_sha,
+            None,
+            None,
+            Some(profile_sha256),
+            None,
+            cancel_flag,
+        );
+        let _ = fs::remove_file(&profile_path);
+        let (receipt, group_res, _) = res?;
+        let text = claude_final_text(&group_res.stdout);
+        Ok((receipt, group_res, text))
+    }
+
+    fn gravity_read_only(
+        &self,
+        run_id: &str,
+        role: &str,
+        cwd: &Path,
+        prompt: &str,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(InvocationReceipt, SpawnGroupResult, String), RunnerRefusal> {
+        let pinned = self.ensure_pinned_agy()?;
+        let state_root = self
+            .config
+            .evidence_dir
+            .join(".provider-state")
+            .join(run_id)
+            .join(format!("agy-{}", role));
+        let _ = fs::create_dir_all(&state_root);
+        let _ = fs::create_dir_all(cwd.join(".tmp"));
+
+        let home_dir = std::env::var("HOME").ok().map(PathBuf::from);
+        let profile_text = build_agy_sandbox_profile(&AgySandboxOptions {
+            worktree_path: cwd.to_path_buf(),
+            agy_state_root: Some(state_root.clone()),
+            home_dir,
+        });
+        let profile_sha256 = sha256_hex(profile_text.as_bytes());
+        let profile_path = state_root.join(format!("{}.sb", role));
+        let _ = fs::write(&profile_path, &profile_text);
+
+        let agy_args = build_agy_argv(&AgyArgsOptions {
+            prompt: prompt.to_string(),
+            worktree_path: cwd.to_path_buf(),
+            mode: Some("ask".to_string()),
+            model: Some(self.config.models.agy_implementer.clone()),
+            output_format: Some("stream-json".to_string()),
+        })
+        .map_err(|e| RunnerRefusal::new(e.code(), None))?;
+
+        let mut sandbox_args = vec![
+            "-f".to_string(),
+            profile_path.to_string_lossy().to_string(),
+            pinned.pinned_path.to_string_lossy().to_string(),
+        ];
+        sandbox_args.extend(agy_args);
+
+        let env = agy_child_env(Some(&base_env(&self.config.extra_env)), cwd);
+        let (receipt, group_res, agy_summary) = self.invoke_provider(
+            run_id,
+            role,
+            "agy",
+            &self.config.sandbox_exec_path,
+            sandbox_args,
+            cwd,
+            None,
+            1,
+            Some(env),
+            Some(pinned.sha256),
+            Some(pinned.pinned_path.to_string_lossy().to_string()),
+            Some(state_root.to_string_lossy().to_string()),
+            Some(profile_sha256),
+            None,
+            cancel_flag,
+        )?;
+
+        let response_text = agy_summary
+            .and_then(|s| s.result)
+            .and_then(|r| {
+                r.get("response")
+                    .or_else(|| r.get("text"))
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| group_res.stdout.clone());
+
+        Ok((receipt, group_res, response_text))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_implementer(
+        &self,
+        run_id: &str,
+        agent: &str,
+        task_id: &str,
+        attempt: u32,
+        worktree_path: &Path,
+        prompt: &str,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(InvocationReceipt, SpawnGroupResult), RunnerRefusal> {
+        let p_status = self.providers_status();
+        let state_root = self
+            .config
+            .evidence_dir
+            .join(".provider-state")
+            .join(run_id)
+            .join(format!("{}-{}-{}", agent, task_id, attempt));
+        let _ = fs::create_dir_all(&state_root);
+
+        if agent == "codex" {
+            let codex_bin = p_status
+                .get("codex")
+                .and_then(|b| b.path.as_ref())
+                .map(PathBuf::from)
+                .ok_or_else(|| RunnerRefusal::new("CODEX_NOT_AVAILABLE", None))?;
+
+            let codex_home = state_root.join("codex-home");
+            let _ = fs::create_dir_all(&codex_home);
+            if let Ok(real_home) = std::env::var("HOME") {
+                let real_auth = Path::new(&real_home).join(".codex").join("auth.json");
+                let target_auth = codex_home.join("auth.json");
+                if real_auth.exists() && !target_auth.exists() {
+                    if let Ok(bytes) = fs::read(&real_auth) {
+                        let _ = fs::write(&target_auth, bytes);
+                        let _ =
+                            fs::set_permissions(&target_auth, fs::Permissions::from_mode(0o600));
+                    }
+                }
+            }
+
+            let args = build_codex_implementer_argv(&CodexImplementerArgsOptions {
+                worktree_path: worktree_path.to_path_buf(),
+                model: Some(self.config.models.codex_implementer.clone()),
+                reasoning_effort: Some(self.config.models.codex_reasoning_effort.clone()),
+                prompt: prompt.to_string(),
+            });
+
+            let mut extra = self.config.extra_env.clone();
+            extra.insert(
+                "CODEX_HOME".to_string(),
+                codex_home.to_string_lossy().to_string(),
+            );
+            extra.insert(
+                "TMPDIR".to_string(),
+                state_root.to_string_lossy().to_string(),
+            );
+            let env = base_env(&extra);
+
+            let (receipt, group_res, _) = self.invoke_provider(
+                run_id,
+                "implementer",
+                "codex",
+                &codex_bin,
+                args,
+                worktree_path,
+                Some(task_id.to_string()),
+                attempt,
+                Some(env),
+                None,
+                None,
+                Some(codex_home.to_string_lossy().to_string()),
+                None,
+                None,
+                cancel_flag,
+            )?;
+            return Ok((receipt, group_res));
+        }
+
+        if agent == "antigravity" {
+            let pinned = self.ensure_pinned_agy()?;
+            let _ = fs::create_dir_all(worktree_path.join(".tmp"));
+            let home_dir = std::env::var("HOME").ok().map(PathBuf::from);
+            let profile_text = build_agy_sandbox_profile(&AgySandboxOptions {
+                worktree_path: worktree_path.to_path_buf(),
+                agy_state_root: Some(state_root.clone()),
+                home_dir,
+            });
+            let profile_sha256 = sha256_hex(profile_text.as_bytes());
+            let profile_path = state_root.join("agy-seatbelt.sb");
+            let _ = fs::write(&profile_path, &profile_text);
+
+            self.emit_event(
+                run_id,
+                "sandbox_applied",
+                json!({
+                    "agent": "antigravity",
+                    "task_id": task_id,
+                    "attempt": attempt,
+                    "profile_sha256": profile_sha256,
+                    "worktree_path": worktree_path.to_string_lossy()
+                }),
+            );
+
+            let agy_args = build_agy_argv(&AgyArgsOptions {
+                prompt: prompt.to_string(),
+                worktree_path: worktree_path.to_path_buf(),
+                mode: Some("agent".to_string()),
+                model: Some(self.config.models.agy_implementer.clone()),
+                output_format: Some("stream-json".to_string()),
+            })
+            .map_err(|e| RunnerRefusal::new(e.code(), None))?;
+
+            let mut sandbox_args = vec![
+                "-f".to_string(),
+                profile_path.to_string_lossy().to_string(),
+                pinned.pinned_path.to_string_lossy().to_string(),
+            ];
+            sandbox_args.extend(agy_args);
+
+            let env = agy_child_env(Some(&base_env(&self.config.extra_env)), worktree_path);
+            let (receipt, group_res, _) = self.invoke_provider(
+                run_id,
+                "implementer",
+                "agy",
+                &self.config.sandbox_exec_path,
+                sandbox_args,
+                worktree_path,
+                Some(task_id.to_string()),
+                attempt,
+                Some(env),
+                Some(pinned.sha256),
+                Some(pinned.pinned_path.to_string_lossy().to_string()),
+                Some(state_root.to_string_lossy().to_string()),
+                Some(profile_sha256),
+                None,
+                cancel_flag,
+            )?;
+            return Ok((receipt, group_res));
+        }
+
+        // Claude implementer (single mode)
+        let claude_bin = p_status
+            .get("claude")
+            .and_then(|b| b.path.as_ref())
+            .map(PathBuf::from)
+            .ok_or_else(|| RunnerRefusal::new("CLAUDE_NOT_AVAILABLE", None))?;
+        let args = build_claude_implementer_argv(&ClaudeImplementerArgsOptions {
+            model: Some(self.config.models.claude_implementer.clone()),
+            effort: Some(self.config.models.claude_implementer_effort.clone()),
+            max_budget_usd: self.config.models.claude_max_budget_usd.clone(),
+            prompt: prompt.to_string(),
+        });
+        let (receipt, group_res, _) = self.invoke_provider(
+            run_id,
+            "implementer",
+            "claude",
+            &claude_bin,
+            args,
+            worktree_path,
+            Some(task_id.to_string()),
+            attempt,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            cancel_flag,
+        )?;
+        Ok((receipt, group_res))
+    }
+
+    // ========================================================================
+    // Candidate Building, Fingerprinting & Sandbox Tests
+    // ========================================================================
+
+    pub fn candidate_fingerprint(&self, identity: &GitIdentity) -> CandidateFingerprint {
+        let Ok(git) = create_safe_git(identity.clone()) else {
+            return CandidateFingerprint {
+                head_sha: None,
+                status_lines: Vec::new(),
+                status_sha256: sha256_hex(b""),
+                worktree_clean: false,
+            };
+        };
+        let head = git
+            .run(&["rev-parse", "--verify", "HEAD"])
+            .ok()
+            .map(|r| r.trim().to_string());
+        let status = git
+            .run(&[
+                "status",
+                "--porcelain=v1",
+                "--untracked-files=all",
+                "--ignored=matching",
+            ])
+            .unwrap_or_default();
+        let status_lines: Vec<String> = status
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        CandidateFingerprint {
+            head_sha: head,
+            status_sha256: sha256_hex(status.as_bytes()),
+            worktree_clean: status_lines.is_empty(),
+            status_lines,
+        }
+    }
+
+    fn copy_clean_files(
+        &self,
+        from_root: &Path,
+        to_root: &Path,
+        files: &[String],
+    ) -> Result<Vec<String>, SafeGitError> {
+        let mut copied = Vec::new();
+        for rel in files {
+            let src = from_root.join(rel);
+            if !src.exists() {
+                continue;
+            }
+            let st = fs::symlink_metadata(&src).map_err(|e| {
+                SafeGitError::new("IO_ERROR", Some(json!({ "error": e.to_string() })))
+            })?;
+            if st.file_type().is_symlink() || !st.is_file() {
+                continue;
+            }
+            let dst = to_root.join(rel);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|e| {
+                    SafeGitError::new("IO_ERROR", Some(json!({ "error": e.to_string() })))
+                })?;
+            }
+            fs::copy(&src, &dst).map_err(|e| {
+                SafeGitError::new("IO_ERROR", Some(json!({ "error": e.to_string() })))
+            })?;
+            copied.push(rel.clone());
+        }
+        Ok(copied)
+    }
+
+    fn build_candidate(
+        &self,
+        run_id: &str,
+        cycle: usize,
+        worktrees: &BTreeMap<String, ProvisionedWorktree>,
+        scope_by_agent: &BTreeMap<String, ScopeAuditReport>,
+    ) -> Result<(CandidateReport, Option<ProvisionedWorktree>), RunnerRefusal> {
+        let (repo_path, base_sha, s0_opt, manifest_sha) = self.read_run(run_id, |r| {
+            (
+                PathBuf::from(&r.repo_path),
+                r.base_sha.clone(),
+                r.s0.clone().unwrap_or_default(),
+                r.manifest_sha256.clone(),
+            )
+        });
+        let disposable_root = repo_path.parent().unwrap_or(&repo_path);
+        let worktree_root = disposable_root.join("worktrees");
+        let _ = cleanup_worktree(&repo_path, &worktree_root, "candidate");
+
+        let candidate_wt = provision_worktree(ProvisionWorktreeOptions {
+            repo: &repo_path,
+            disposable_root,
+            worktree_root: &worktree_root,
+            task_id: "candidate",
+            base_sha: &base_sha,
+            pinned: None,
+        })
+        .map_err(|e| {
+            RunnerRefusal::new(
+                "CANDIDATE_PROVISION_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+
+        let mut all_violations: Vec<Value> = Vec::new();
+        let mut copied_files: Vec<String> = Vec::new();
+
+        for entry in &s0_opt {
+            let scope = scope_by_agent.get(&entry.agent);
+            let wt = worktrees.get(&entry.agent);
+            if let Some(sc) = scope {
+                if !sc.ok {
+                    for v in &sc.violations {
+                        all_violations.push(json!({
+                            "agent": entry.agent,
+                            "code": v.code,
+                            "path": v.path,
+                            "detail": v.detail
+                        }));
+                    }
+                    continue;
+                }
+            } else {
+                all_violations.push(json!({
+                    "agent": entry.agent,
+                    "code": "MISSING_SCOPE_REPORT"
+                }));
+                continue;
+            }
+            if let Some(w) = wt {
+                let copied = self
+                    .copy_clean_files(&w.path, &candidate_wt.path, &entry.write_scope)
+                    .unwrap_or_default();
+                copied_files.extend(copied);
+            }
+        }
+
+        let union_scope: Vec<String> = s0_opt
+            .iter()
+            .flat_map(|e| e.write_scope.iter().cloned())
+            .collect();
+        let cand_ident = restore_pinned_worktree(
+            &candidate_wt.git_identity,
+            &repo_path,
+            &candidate_wt.path,
+            "candidate",
+        )
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let cand_git = create_safe_git(cand_ident)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let mut cand_opts = ScopeAuditOptions::new(&cand_git, &base_sha, &union_scope);
+        cand_opts.worktree_path = Some(&candidate_wt.path);
+        let candidate_scope = audit_worktree_scope(cand_opts).map_err(|e| {
+            RunnerRefusal::new(
+                "CANDIDATE_SCOPE_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+
+        if !candidate_scope.ok {
+            for v in &candidate_scope.violations {
+                all_violations.push(json!({
+                    "agent": "candidate",
+                    "code": v.code,
+                    "path": v.path,
+                    "detail": v.detail
+                }));
+            }
+        }
+
+        let _ = cand_git.run(&["add", "-A"]);
+        let diff = cand_git
+            .run(&["diff", "--cached", "--binary"])
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let diff_sha = sha256_hex(diff.as_bytes());
+        let scope_ok = all_violations.is_empty() && candidate_scope.ok;
+        let mut commit_sha = None;
+
+        if scope_ok && !diff.trim().is_empty() {
+            let mut config = BTreeMap::new();
+            config.insert("user.name".to_string(), "ORCHESTOR Engine".to_string());
+            config.insert(
+                "user.email".to_string(),
+                "engine@orchestor.local".to_string(),
+            );
+            if cand_git
+                .run_with_options(
+                    &[
+                        "commit",
+                        "--no-gpg-sign",
+                        "-m",
+                        &format!("ORCHESTOR candidate {run_id} cycle {cycle}"),
+                    ],
+                    &GitRunOptions {
+                        config,
+                        ..Default::default()
+                    },
+                )
+                .is_ok()
+            {
+                commit_sha = cand_git
+                    .run(&["rev-parse", "--verify", "HEAD"])
+                    .ok()
+                    .map(|s| s.trim().to_string());
+            }
+        }
+
+        let report = CandidateReport {
+            cycle,
+            base_sha,
+            commit_sha: commit_sha.clone(),
+            manifest_sha256: manifest_sha,
+            diff_sha256: Some(diff_sha.clone()),
+            files: copied_files,
+            scope_ok,
+            violations: all_violations,
+            diff: diff.chars().take(12_000).collect(),
+            worktree_path: Some(candidate_wt.worktree_path.to_string_lossy().to_string()),
+        };
+
+        self.update_run(run_id, |r| {
+            r.candidates.push(report.clone());
+        });
+        self.emit_event(
+            run_id,
+            "candidate_created",
+            json!({
+                "cycle": cycle,
+                "scope_ok": report.scope_ok,
+                "commit_sha": report.commit_sha,
+                "manifest_sha256": report.manifest_sha256,
+                "diff_sha256": report.diff_sha256,
+                "files": report.files,
+                "violations": report.violations
+            }),
+        );
+
+        Ok((report, Some(candidate_wt)))
+    }
+
+    fn verify_test_sandbox(
+        &self,
+        candidate_path: &Path,
+        profile_path: &Path,
+        tmp_dir: &Path,
+        home_dir: Option<&Path>,
+        cache_dir: Option<&Path>,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Value {
+        let expected = test_canary_expected(candidate_path, tmp_dir, home_dir, cache_dir);
+        let args = vec![
+            "-f".to_string(),
+            profile_path.to_string_lossy().to_string(),
+            self.config.node_binary.to_string_lossy().to_string(),
+            "-e".to_string(),
+            test_canary_script().to_string(),
+            candidate_path.to_string_lossy().to_string(),
+            tmp_dir.to_string_lossy().to_string(),
+            expected.credential_probe_path.clone().unwrap_or_default(),
+            if expected.credential_probe_exists {
+                "1".to_string()
+            } else {
+                "0".to_string()
+            },
+            expected.cache_dir.clone().unwrap_or_default(),
+        ];
+
+        let env = test_sandbox_env(Some(&base_env(&self.config.extra_env)), tmp_dir);
+        let result = spawn_group(SpawnGroupOptions {
+            executable: self.config.sandbox_exec_path.clone(),
+            args,
+            cwd: candidate_path.to_path_buf(),
+            env,
+            stdin_data: None,
+            timeout_ms: 10_000,
+            kill_grace_ms: self.config.kill_grace_ms,
+            termination_confirm_ms: self.config.termination_confirm_ms,
+            pipe_drain_timeout_ms: self.config.pipe_drain_timeout_ms,
+            output_limit: OUTPUT_LIMIT,
+            on_chunk: None,
+            cancel_flag: Some(cancel_flag),
+        });
+
+        let parsed: Option<Value> = serde_json::from_str(result.stdout.trim()).ok();
+        let actual_ok = parsed
+            .as_ref()
+            .and_then(Value::as_object)
+            .map(|o| {
+                o.get("repo_write_denied").and_then(Value::as_bool) == Some(true)
+                    && o.get("network_denied").and_then(Value::as_bool) == Some(true)
+                    && o.get("credential_read_denied").and_then(Value::as_bool) == Some(true)
+                    && o.get("tmp_write_allowed").and_then(Value::as_bool) == Some(true)
+                    && o.get("cache_write_allowed").and_then(Value::as_bool) == Some(true)
+            })
+            .unwrap_or(false);
+
+        let ok = result.code == Some(0) && !result.timed_out && !result.cancelled && actual_ok;
+        json!({
+            "ok": ok,
+            "exit_code": result.code,
+            "expected": expected,
+            "actual": parsed,
+            "stderr": diagnostic_text(&result.stderr)
+        })
+    }
+
+    pub fn run_tests(
+        &self,
+        run_id: &str,
+        candidate_path: &Path,
+        cycle: usize,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> TestRunReceipt {
+        let contract = self.read_run(run_id, |r| r.test_contract.clone());
+        self.emit_event(
+            run_id,
+            "tests_started",
+            json!({
+                "cycle": cycle,
+                "cwd": candidate_path.to_string_lossy(),
+                "command": contract.command
+            }),
+        );
+
+        let receipt = if is_executable_file(&self.config.sandbox_exec_path)
+            && isolatable_test_contract(Some(&contract))
+        {
+            self.run_isolated_tests(run_id, candidate_path, cycle, &contract, cancel_flag)
+        } else {
+            TestRunReceipt {
+                cycle,
+                command: contract.command,
+                ok: false,
+                exit_code: None,
+                signal: None,
+                timed_out: false,
+                cancelled: false,
+                termination: "REFUSED".to_string(),
+                duration_ms: 0,
+                output: "SANDBOX_EXEC_MISSING: isolated test sandbox is mandatory".to_string(),
+                isolated: false,
+                sandbox_profile_sha256: None,
+                canary: None,
+            }
+        };
+
+        self.update_run(run_id, |r| {
+            r.tests.push(receipt.clone());
+        });
+        self.emit_event(
+            run_id,
+            "tests_completed",
+            json!({
+                "cycle": cycle,
+                "command": receipt.command,
+                "ok": receipt.ok,
+                "exit_code": receipt.exit_code,
+                "timed_out": receipt.timed_out,
+                "duration_ms": receipt.duration_ms,
+                "isolated": receipt.isolated,
+                "sandbox_profile_sha256": receipt.sandbox_profile_sha256,
+                "canary": receipt.canary
+            }),
+        );
+        receipt
+    }
+
+    fn run_isolated_tests(
+        &self,
+        run_id: &str,
+        candidate_path: &Path,
+        cycle: usize,
+        contract: &TestContract,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> TestRunReceipt {
+        let state_root = self
+            .config
+            .evidence_dir
+            .join(".test-sandbox")
+            .join(run_id)
+            .join(format!("cycle-{}", cycle));
+        let tmp_dir = state_root.join("tmp");
+        let _ = fs::create_dir_all(&tmp_dir);
+
+        let home_dir = std::env::var("HOME").ok().map(PathBuf::from);
+        let cache_dir = user_cache_dir(home_dir.as_deref());
+        let profile_text = build_test_sandbox_profile(&TestSandboxOptions {
+            worktree_path: candidate_path.to_path_buf(),
+            tmp_dir: tmp_dir.clone(),
+            home_dir: home_dir.clone(),
+            cache_dir: cache_dir.clone(),
+        });
+        let profile_sha256 = sha256_hex(profile_text.as_bytes());
+        let profile_path = state_root.join("test-seatbelt.sb");
+        let _ = fs::write(&profile_path, &profile_text);
+
+        let canary = self.verify_test_sandbox(
+            candidate_path,
+            &profile_path,
+            &tmp_dir,
+            home_dir.as_deref(),
+            cache_dir.as_deref(),
+            Arc::clone(&cancel_flag),
+        );
+
+        let canary_ok = canary.get("ok").and_then(Value::as_bool) == Some(true);
+        self.emit_event(
+            run_id,
+            "sandbox_applied",
+            json!({
+                "target": "tests",
+                "cycle": cycle,
+                "command": contract.command,
+                "profile_sha256": profile_sha256,
+                "worktree_path": candidate_path.to_string_lossy(),
+                "canary_ok": canary_ok
+            }),
+        );
+
+        if !canary_ok {
+            let _ = fs::remove_dir_all(&state_root);
+            return TestRunReceipt {
+                cycle,
+                command: contract.command.clone(),
+                ok: false,
+                exit_code: canary
+                    .get("exit_code")
+                    .and_then(Value::as_i64)
+                    .map(|x| x as i32),
+                signal: None,
+                timed_out: false,
+                cancelled: false,
+                termination: "SANDBOX_CANARY_FAILED".to_string(),
+                duration_ms: 0,
+                output: format!("Test sandbox canary failed: {}", canary),
+                isolated: true,
+                sandbox_profile_sha256: Some(profile_sha256),
+                canary: Some(canary),
+            };
+        }
+
+        let mut args = vec![
+            "-f".to_string(),
+            profile_path.to_string_lossy().to_string(),
+            self.config.node_binary.to_string_lossy().to_string(),
+        ];
+        args.extend(contract.args.iter().cloned());
+
+        let env = test_sandbox_env(Some(&base_env(&self.config.extra_env)), &tmp_dir);
+        let timeout_ms = self.timeout_for(run_id, "test");
+
+        let result = spawn_group(SpawnGroupOptions {
+            executable: self.config.sandbox_exec_path.clone(),
+            args,
+            cwd: candidate_path.to_path_buf(),
+            env,
+            stdin_data: None,
+            timeout_ms,
+            kill_grace_ms: self.config.kill_grace_ms,
+            termination_confirm_ms: self.config.termination_confirm_ms,
+            pipe_drain_timeout_ms: self.config.pipe_drain_timeout_ms,
+            output_limit: OUTPUT_LIMIT,
+            on_chunk: None,
+            cancel_flag: Some(cancel_flag),
+        });
+
+        let _ = fs::remove_dir_all(&state_root);
+        let combined = format!("{}\n{}", result.stdout, result.stderr)
+            .trim()
+            .to_string();
+        if !combined.is_empty() {
+            self.emit_event(
+                run_id,
+                "test_output",
+                json!({
+                    "cycle": cycle,
+                    "stream": "combined",
+                    "text": combined.chars().take(4000).collect::<String>()
+                }),
+            );
+        }
+
+        TestRunReceipt {
+            cycle,
+            command: contract.command.clone(),
+            ok: result.ok,
+            exit_code: result.code,
+            signal: result.signal,
+            timed_out: result.timed_out,
+            cancelled: result.cancelled,
+            termination: result.termination,
+            duration_ms: result.duration_ms,
+            output: combined.chars().take(8000).collect(),
+            isolated: true,
+            sandbox_profile_sha256: Some(profile_sha256),
+            canary: Some(canary),
+        }
+    }
+
+    // ========================================================================
+    // Mission Execution Loop (`execute_mission`)
+    // ========================================================================
+
+    fn execute_mission(
+        &self,
+        run_id: &str,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(), RunnerRefusal> {
+        let (
+            mode,
+            supervisor_backend,
+            implementers,
+            s0_list,
+            repo_path,
+            base_sha,
+            objective,
+            _project_name,
+            max_repairs,
+            max_invocations,
+            invocation_timeout_ms,
+            test_contract,
+        ) = self.read_run(run_id, |r| {
+            (
+                r.mode.clone(),
+                r.supervisor_backend.clone(),
+                r.implementers.clone(),
+                r.s0.clone().unwrap_or_default(),
+                PathBuf::from(&r.repo_path),
+                r.base_sha.clone(),
+                r.objective.clone(),
+                r.project_name.clone(),
+                r.max_repairs,
+                r.max_invocations,
+                r.invocation_timeout_ms,
+                r.test_contract.clone(),
+            )
+        });
+
+        self.emit_event(
+            run_id,
+            "run_started",
+            json!({
+                "run_id": run_id,
+                "mode": mode,
+                "supervisor_backend": supervisor_backend,
+                "implementers": implementers,
+                "base_sha": base_sha,
+                "s0": s0_list,
+                "limits": {
+                    "max_repairs": max_repairs,
+                    "max_provider_invocations": max_invocations,
+                    "timeout_per_invocation_ms": invocation_timeout_ms,
+                    "test_command": test_contract.command
+                }
+            }),
+        );
+
+        let mut worktrees: BTreeMap<String, ProvisionedWorktree> = BTreeMap::new();
+        let mut candidate_wt: Option<ProvisionedWorktree> = None;
+
+        let res = (|| -> Result<(), RunnerRefusal> {
+            // 1. Supervisor read-only plan
+            let sup_prompt = supervisor_prompt(&crate::mission::SupervisorPromptOptions {
+                objective: &objective,
+                assignments: &s0_list,
+                files: &[],
+                acceptance: &test_contract.command,
+                provider: &supervisor_backend,
+            })
+            .map_err(RunnerRefusal::from_contract)?;
+            let sup_schema = supervisor_schema(&s0_list).map_err(RunnerRefusal::from_contract)?;
+            let (sup_receipt, sup_res, sup_text) = if supervisor_backend == "antigravity" {
+                self.gravity_read_only(
+                    run_id,
+                    "supervisor",
+                    &repo_path,
+                    &sup_prompt,
+                    Arc::clone(&cancel_flag),
+                )?
+            } else {
+                self.claude_read_only(
+                    run_id,
+                    "supervisor",
+                    &repo_path,
+                    &sup_prompt,
+                    &sup_schema,
+                    &[],
+                    Arc::clone(&cancel_flag),
+                )?
+            };
+
+            if !sup_res.ok {
+                let status = if cancel_flag.load(Ordering::SeqCst) {
+                    "INTERRUPTED"
+                } else {
+                    "FAILED"
+                };
+                self.finish_mission_early(
+                    run_id,
+                    status,
+                    json!({
+                        "status": status,
+                        "reason": "SUPERVISOR_FAILED",
+                        "exit_code": sup_res.code,
+                        "timed_out": sup_res.timed_out
+                    }),
+                );
+                return Ok(());
+            }
+
+            let parsed_plan = match parse_supervisor_plan(&sup_text, &s0_list) {
+                Ok(p) => p,
+                Err(err) => {
+                    self.emit_event(
+                        run_id,
+                        "mission_plan_rejected",
+                        json!({
+                            "code": err.code,
+                            "detail": err.detail,
+                            "receipt_id": sup_receipt.id
+                        }),
+                    );
+                    self.finish_mission_early(
+                        run_id,
+                        "BLOCKED",
+                        json!({
+                            "status": "BLOCKED",
+                            "reason": err.code,
+                            "detail": err.detail
+                        }),
+                    );
+                    return Ok(());
+                }
+            };
+
+            let computed_plan_sha = parsed_plan.plan_sha256.clone();
+            self.update_run(run_id, |r| {
+                r.plan = parsed_plan.plan.clone();
+                r.plan_sha = Some(computed_plan_sha.clone());
+            });
+            self.emit_event(
+                run_id,
+                "mission_planned",
+                json!({
+                    "plan_sha": computed_plan_sha,
+                    "assignments": parsed_plan.assignments
+                }),
+            );
+            self.emit_event(
+                run_id,
+                "plan_created",
+                json!({
+                    "plan_sha": computed_plan_sha,
+                    "assignments": parsed_plan.assignments
+                }),
+            );
+
+            // 2. Provision per-implementer worktrees
+            let disposable_root = repo_path.parent().unwrap_or(&repo_path);
+            let worktree_root = disposable_root.join("worktrees");
+            for entry in &s0_list {
+                let wt = provision_agent_worktree(
+                    &repo_path,
+                    disposable_root,
+                    &worktree_root,
+                    &entry.id,
+                    &entry.agent,
+                    &base_sha,
+                    None,
+                )
+                .map_err(|e| {
+                    RunnerRefusal::new(
+                        "WORKTREE_PROVISION_FAILED",
+                        Some(json!({ "message": e.to_string() })),
+                    )
+                })?;
+                self.emit_event(
+                    run_id,
+                    "worktree_created",
+                    json!({
+                        "agent": entry.agent,
+                        "task_id": entry.id,
+                        "worktree_path": wt.path.to_string_lossy(),
+                        "base_sha": base_sha
+                    }),
+                );
+                worktrees.insert(entry.agent.clone(), wt);
+            }
+
+            // 3. Initial implementation by each implementer
+            let mut impl_results: BTreeMap<String, (InvocationReceipt, SpawnGroupResult)> =
+                BTreeMap::new();
+            for entry in &s0_list {
+                let wt = worktrees.get(&entry.agent).unwrap();
+                let task = parsed_plan.tasks_by_agent.get(&entry.agent).unwrap();
+                let prompt = implementer_prompt(
+                    &objective,
+                    task,
+                    &wt.path.to_string_lossy(),
+                    &test_contract.command,
+                )
+                .map_err(RunnerRefusal::from_contract)?;
+                let res = self.run_implementer(
+                    run_id,
+                    &entry.agent,
+                    &entry.id,
+                    1,
+                    &wt.path,
+                    &prompt,
+                    Arc::clone(&cancel_flag),
+                )?;
+                impl_results.insert(entry.agent.clone(), res);
+            }
+
+            // 3b. Optional controlled failure-injection experiment hook
+            let mut experiment_record: Option<Value> = None;
+            let mut env_map = std::collections::HashMap::new();
+            for (k, v) in std::env::vars() {
+                env_map.insert(k, v);
+            }
+            for (k, v) in &self.config.extra_env {
+                env_map.insert(k.clone(), v.clone());
+            }
+            if let Ok(Some(exp_cfg)) = experiment_from_env(&env_map) {
+                let mutation = &exp_cfg.mutation;
+                for (agent, wt) in &worktrees {
+                    let target_file = wt.path.join(&mutation.file);
+                    if target_file.exists() {
+                        if let Ok(text) = fs::read_to_string(&target_file) {
+                            if let Ok(mutated) = apply_mutation(mutation, &text) {
+                                let _ = fs::write(&target_file, mutated);
+                                let applied = json!({
+                                    "file": mutation.file,
+                                    "kind": mutation.kind,
+                                    "agent": agent,
+                                    "sha256": exp_cfg.mutation_sha256,
+                                });
+                                experiment_record = Some(applied.clone());
+                                self.emit_event(run_id, "experiment_replayed", applied);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if cancel_flag.load(Ordering::SeqCst) {
+                self.finish_mission_early(
+                    run_id,
+                    "INTERRUPTED",
+                    json!({
+                        "status": "INTERRUPTED",
+                        "reason": "OPERATOR_CANCELLED",
+                        "experiment": experiment_record
+                    }),
+                );
+                return Ok(());
+            }
+
+            // 4. Audit scopes -> build candidate -> test -> audit -> repair loop
+            let mut cycle = 0usize;
+            let mut final_outcome: Option<Value> = None;
+            let mut castor_consultations: Vec<CastorConsultation> = Vec::new();
+
+            while cycle <= max_repairs {
+                let mut scope_by_agent: BTreeMap<String, ScopeAuditReport> = BTreeMap::new();
+                for entry in &s0_list {
+                    let wt = worktrees.get(&entry.agent).unwrap();
+                    let wt_name = wt
+                        .path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&entry.id);
+                    let sc = match restore_pinned_worktree(
+                        &wt.git_identity,
+                        &repo_path,
+                        &wt.path,
+                        wt_name,
+                    )
+                    .and_then(create_safe_git)
+                    {
+                        Ok(git) => {
+                            let mut opts =
+                                ScopeAuditOptions::new(&git, &base_sha, &entry.write_scope);
+                            opts.worktree_path = Some(&wt.path);
+                            audit_worktree_scope(opts).unwrap_or_else(|e| ScopeAuditReport {
+                                schema: SCOPE_AUDIT_SCHEMA.to_string(),
+                                ok: false,
+                                base_sha: base_sha.clone(),
+                                head_sha: base_sha.clone(),
+                                object_format: "sha1".to_string(),
+                                write_scope: entry.write_scope.clone(),
+                                changed_files: Vec::new(),
+                                changes: Vec::new(),
+                                violations: vec![crate::scope_audit::ScopeViolation {
+                                    code: e.code.clone(),
+                                    path: "<worktree>".to_string(),
+                                    detail: Some(e.to_string()),
+                                }],
+                                proves_isolation: false,
+                            })
+                        }
+                        Err(e) => ScopeAuditReport {
+                            schema: SCOPE_AUDIT_SCHEMA.to_string(),
+                            ok: false,
+                            base_sha: base_sha.clone(),
+                            head_sha: base_sha.clone(),
+                            object_format: "sha1".to_string(),
+                            write_scope: entry.write_scope.clone(),
+                            changed_files: Vec::new(),
+                            changes: Vec::new(),
+                            violations: vec![crate::scope_audit::ScopeViolation {
+                                code: e.code.clone(),
+                                path: "<worktree>".to_string(),
+                                detail: Some(e.to_string()),
+                            }],
+                            proves_isolation: false,
+                        },
+                    };
+                    scope_by_agent.insert(entry.agent.clone(), sc.clone());
+                    let record = json!({
+                        "cycle": cycle,
+                        "agent": entry.agent,
+                        "task_id": entry.id,
+                        "ok": sc.ok,
+                        "changed_files": sc.changed_files,
+                        "violations": sc.violations
+                    });
+                    self.update_run(run_id, |r| {
+                        r.scope_reports.push(record.clone());
+                    });
+                    self.emit_event(run_id, "scope_checked", record);
+                }
+
+                let (candidate, built_wt) =
+                    self.build_candidate(run_id, cycle, &worktrees, &scope_by_agent)?;
+                candidate_wt = built_wt;
+                let cand_wt_ref = candidate_wt.as_ref().unwrap();
+
+                let cand_ident = restore_pinned_worktree(
+                    &cand_wt_ref.git_identity,
+                    &repo_path,
+                    &cand_wt_ref.path,
+                    "candidate",
+                )
+                .map_err(|e| {
+                    RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+                })?;
+                let pre_verify_fp = self.candidate_fingerprint(&cand_ident);
+                let test_result =
+                    self.run_tests(run_id, &cand_wt_ref.path, cycle, Arc::clone(&cancel_flag));
+                let post_test_fp = self.candidate_fingerprint(&cand_ident);
+                let immutable_after_tests = post_test_fp.head_sha == pre_verify_fp.head_sha
+                    && post_test_fp.status_sha256 == pre_verify_fp.status_sha256
+                    && post_test_fp.worktree_clean;
+
+                if cancel_flag.load(Ordering::SeqCst) {
+                    final_outcome = Some(json!(mission_verdict(&MissionVerdictInput {
+                        cancelled: true,
+                        candidate_built: true,
+                        scope_ok: candidate.scope_ok,
+                        tests_ran: true,
+                        tests_passed: test_result.ok,
+                        audit_verdict: None,
+                        unroutable_count: 0,
+                        candidate_immutable: immutable_after_tests,
+                        non_empty_diff: false,
+                        ..Default::default()
+                    })));
+                    break;
+                }
+
+                // Engine-enforced scope gate: if any implementer violated write_scope,
+                // do not spend an Auditor call — route repair directly to violating owners.
+                let mut scope_findings: Vec<AuditFinding> = Vec::new();
+                for entry in &s0_list {
+                    if let Some(sc) = scope_by_agent.get(&entry.agent) {
+                        if !sc.ok {
+                            let msg = sc
+                                .violations
+                                .iter()
+                                .map(|v| format!("{}:{}", v.code, v.path))
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            scope_findings.push(AuditFinding {
+                                file: entry.write_scope[0].clone(),
+                                problem: format!(
+                                    "Scope violation in {} worktree ({msg}). Revert unauthorized paths and edit only your write_scope.",
+                                    entry.agent
+                                ),
+                                fix: "Revert unauthorized paths and edit only your write_scope.".to_string(),
+                                severity: Some("high".to_string()),
+                                message: Some(format!(
+                                    "Scope violation in {} worktree ({msg}). Revert unauthorized paths and edit only your write_scope.",
+                                    entry.agent
+                                )),
+                                agent: Some(entry.agent.clone()),
+                            });
+                        }
+                    }
+                }
+
+                let mut parsed_audit: AuditVerdict;
+                let raw_verdict: Option<String>;
+                let mut engine_override: Option<String> = None;
+                let mut immutable_after_audit = immutable_after_tests;
+
+                if !scope_findings.is_empty() {
+                    raw_verdict = Some("ENGINE_SCOPE_GATE".to_string());
+                    engine_override = Some("ENGINE_SCOPE_VIOLATION_REPAIR".to_string());
+                    parsed_audit = AuditVerdict {
+                        verdict: "REPAIR".to_string(),
+                        summary: "Engine scope gate: worktree scope violation detected; routing repair to violating implementer.".to_string(),
+                        findings: scope_findings,
+                        engine_reason: engine_override.clone(),
+                    };
+                } else {
+                    let cand_files: Vec<crate::mission::CandidateFileEntry> = candidate
+                        .files
+                        .iter()
+                        .map(|p| crate::mission::CandidateFileEntry {
+                            path: p.clone(),
+                            sha256: String::new(),
+                            agent: None,
+                        })
+                        .collect();
+                    let cand_prompt = crate::mission::AuditorPromptCandidate {
+                        candidate_sha: candidate
+                            .commit_sha
+                            .as_deref()
+                            .unwrap_or(&candidate.base_sha),
+                        base_sha: &candidate.base_sha,
+                        files: &cand_files,
+                        scope_ok: candidate.scope_ok,
+                        scope_violations: &candidate.violations,
+                        diff: &candidate.diff,
+                        diff_sha256: candidate.diff_sha256.as_deref().unwrap_or(""),
+                    };
+                    let test_summary = crate::mission::TestReportSummary {
+                        command: test_result.command.clone(),
+                        exit_code: test_result.exit_code,
+                        ok: test_result.ok,
+                        total: Some(1),
+                        passed: if test_result.ok { Some(1) } else { Some(0) },
+                        failed: if test_result.ok { Some(0) } else { Some(1) },
+                        output: test_result.output.clone(),
+                    };
+                    let auditor_provider = if supervisor_backend == "antigravity" {
+                        "Gravity Orquesta"
+                    } else {
+                        "Claude"
+                    };
+                    let aud_prompt = auditor_prompt(
+                        &objective,
+                        &parsed_plan,
+                        &cand_prompt,
+                        &test_summary,
+                        auditor_provider,
+                    );
+                    let mut wt_paths: Vec<PathBuf> =
+                        worktrees.values().map(|w| w.path.clone()).collect();
+                    wt_paths.push(cand_wt_ref.path.clone());
+
+                    let (aud_receipt, aud_res, aud_text) = if supervisor_backend == "antigravity" {
+                        self.gravity_read_only(
+                            run_id,
+                            "auditor",
+                            &cand_wt_ref.path,
+                            &aud_prompt,
+                            Arc::clone(&cancel_flag),
+                        )?
+                    } else {
+                        self.claude_read_only(
+                            run_id,
+                            "auditor",
+                            &cand_wt_ref.path,
+                            &aud_prompt,
+                            &audit_schema(),
+                            &wt_paths,
+                            Arc::clone(&cancel_flag),
+                        )?
+                    };
+
+                    let post_audit_fp = self.candidate_fingerprint(&cand_ident);
+                    immutable_after_audit = immutable_after_tests
+                        && post_audit_fp.head_sha == pre_verify_fp.head_sha
+                        && post_audit_fp.status_sha256 == pre_verify_fp.status_sha256
+                        && post_audit_fp.worktree_clean;
+
+                    if !aud_res.ok {
+                        final_outcome = Some(json!(mission_verdict(&MissionVerdictInput {
+                            cancelled: cancel_flag.load(Ordering::SeqCst),
+                            candidate_built: true,
+                            scope_ok: candidate.scope_ok,
+                            tests_ran: true,
+                            tests_passed: test_result.ok,
+                            audit_verdict: None,
+                            unroutable_count: 0,
+                            candidate_immutable: immutable_after_audit,
+                            non_empty_diff: candidate.commit_sha.is_some()
+                                && !candidate.diff.trim().is_empty(),
+                            ..Default::default()
+                        })));
+                        break;
+                    }
+
+                    parsed_audit = match parse_audit_verdict(&aud_text) {
+                        Ok(v) => v,
+                        Err(err) => {
+                            self.emit_event(
+                                run_id,
+                                "audit_reply_rejected",
+                                json!({
+                                    "cycle": cycle,
+                                    "code": err.code,
+                                    "detail": err.detail,
+                                    "receipt_id": aud_receipt.id
+                                }),
+                            );
+                            final_outcome = Some(json!({
+                                "status": "BLOCKED",
+                                "reason": err.code,
+                                "detail": err.detail
+                            }));
+                            break;
+                        }
+                    };
+
+                    raw_verdict = Some(parsed_audit.verdict.clone());
+                    if !test_result.ok && parsed_audit.verdict == "PASS" {
+                        engine_override = Some("ENGINE_OVERRIDE_TESTS_FAILED".to_string());
+                        let fallback_findings: Vec<AuditFinding> = if !parsed_audit
+                            .findings
+                            .is_empty()
+                        {
+                            parsed_audit.findings.clone()
+                        } else {
+                            s0_list
+                                .iter()
+                                .map(|entry| AuditFinding {
+                                    file: entry.write_scope[0].clone(),
+                                    problem: "Tests failed (`npm test` exited non-zero) despite auditor PASS; fix failing tests within your write_scope.".to_string(),
+                                    fix: "fix failing tests within your write_scope.".to_string(),
+                                    severity: Some("high".to_string()),
+                                    message: Some("Tests failed (`npm test` exited non-zero) despite auditor PASS; fix failing tests within your write_scope.".to_string()),
+                                    agent: Some(entry.agent.clone()),
+                                })
+                                .collect()
+                        };
+                        parsed_audit = AuditVerdict {
+                            verdict: "REPAIR".to_string(),
+                            summary: format!(
+                                "{} [Engine override: tests failed]",
+                                parsed_audit.summary
+                            ),
+                            findings: fallback_findings,
+                            engine_reason: engine_override.clone(),
+                        };
+                    }
+                }
+
+                let routing = route_repairs(&parsed_audit.findings, &s0_list);
+                let audit_record = AuditReceipt {
+                    cycle,
+                    verdict: parsed_audit.verdict.clone(),
+                    raw_verdict,
+                    engine_override,
+                    summary: parsed_audit.summary.clone(),
+                    findings: parsed_audit.findings.clone(),
+                    unroutable: routing.unroutable.clone(),
+                    candidate_immutable: Some(immutable_after_audit),
+                };
+                self.update_run(run_id, |r| {
+                    r.audits.push(audit_record.clone());
+                });
+                self.emit_event(
+                    run_id,
+                    "audit_completed",
+                    serde_json::to_value(&audit_record).unwrap_or(Value::Null),
+                );
+
+                let non_empty_diff =
+                    candidate.commit_sha.is_some() && !candidate.diff.trim().is_empty();
+                let current_verdict = mission_verdict(&MissionVerdictInput {
+                    cancelled: cancel_flag.load(Ordering::SeqCst),
+                    candidate_built: true,
+                    scope_ok: candidate.scope_ok,
+                    tests_ran: true,
+                    tests_passed: test_result.ok,
+                    audit_verdict: Some(parsed_audit.verdict.clone()),
+                    unroutable_count: routing.unroutable.len(),
+                    candidate_immutable: immutable_after_audit,
+                    non_empty_diff,
+                    ..Default::default()
+                });
+
+                if current_verdict.status == "VERIFIED"
+                    || parsed_audit.verdict == "BLOCK"
+                    || !routing.unroutable.is_empty()
+                    || !immutable_after_audit
+                    || (!non_empty_diff && candidate.scope_ok)
+                {
+                    final_outcome =
+                        Some(serde_json::to_value(&current_verdict).unwrap_or(Value::Null));
+                    break;
+                }
+
+                // Needs repair: check if we have repair cycles left
+                if cycle >= max_repairs {
+                    final_outcome =
+                        Some(serde_json::to_value(&current_verdict).unwrap_or(Value::Null));
+                    break;
+                }
+
+                cycle += 1;
+                let mut targets: Vec<&S0Assignment> = s0_list
+                    .iter()
+                    .filter(|e| {
+                        routing
+                            .by_agent
+                            .get(&e.agent)
+                            .map(|f| !f.is_empty())
+                            .unwrap_or(false)
+                    })
+                    .collect();
+                if targets.is_empty() && !test_result.ok {
+                    targets = s0_list.iter().collect();
+                }
+                if targets.is_empty() {
+                    final_outcome =
+                        Some(serde_json::to_value(&current_verdict).unwrap_or(Value::Null));
+                    break;
+                }
+
+                // Castor Bridge Hook (Stage 3 integration point):
+                // Consulted only when tests failed, scope is clean, candidate is immutable,
+                // and no prior consultation in this run was added to the prompt.
+                let mut castor_guide: Option<String> = None;
+                let already_guided = castor_consultations.iter().any(|c| c.added_to_prompt);
+                if !test_result.ok && candidate.scope_ok && immutable_after_audit && !already_guided
+                {
+                    if let Some(bridge) = &self.config.castor_bridge {
+                        if let Some(consultation) = bridge.consult(cycle, &test_result.output) {
+                            castor_guide = consultation.guide.clone();
+                            let event_val =
+                                serde_json::to_value(&consultation).unwrap_or(Value::Null);
+                            castor_consultations.push(consultation);
+                            self.emit_event(run_id, "castor_consulted", event_val);
+                        }
+                    }
+                }
+
+                for entry in targets {
+                    let wt = worktrees.get(&entry.agent).unwrap();
+                    let wt_name = wt
+                        .path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&entry.id);
+                    let prev_scope = scope_by_agent.get(&entry.agent);
+                    if prev_scope.map(|s| !s.ok).unwrap_or(false) {
+                        let _ = restore_pinned_worktree(
+                            &wt.git_identity,
+                            &repo_path,
+                            &wt.path,
+                            wt_name,
+                        );
+                    }
+                    let task = parsed_plan.tasks_by_agent.get(&entry.agent).unwrap();
+                    let agent_findings = routing
+                        .by_agent
+                        .get(&entry.agent)
+                        .cloned()
+                        .unwrap_or_default();
+                    let wt_ident =
+                        restore_pinned_worktree(&wt.git_identity, &repo_path, &wt.path, wt_name)
+                            .map_err(|e| {
+                                RunnerRefusal::new(
+                                    &e.code,
+                                    Some(json!({ "message": e.to_string() })),
+                                )
+                            })?;
+                    let wt_git = create_safe_git(wt_ident).map_err(|e| {
+                        RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+                    })?;
+                    let _wt_diff = wt_git.run(&["diff", &base_sha]).unwrap_or_default();
+                    let test_report_summary = TestReportSummary {
+                        command: test_result.command.clone(),
+                        exit_code: test_result.exit_code,
+                        ok: test_result.ok,
+                        output: test_result.output.clone(),
+                        ..Default::default()
+                    };
+                    let prompt = repair_prompt(
+                        &objective,
+                        task,
+                        &agent_findings,
+                        Some(&test_report_summary),
+                        &test_contract.command,
+                        castor_guide.as_deref().unwrap_or(""),
+                    )
+                    .map_err(RunnerRefusal::from_contract)?;
+
+                    self.emit_event(
+                        run_id,
+                        "repair_requested",
+                        json!({
+                            "cycle": cycle,
+                            "agent": entry.agent,
+                            "task_id": entry.id,
+                            "findings": agent_findings
+                        }),
+                    );
+
+                    let (rep_receipt, rep_res) = self.run_implementer(
+                        run_id,
+                        &entry.agent,
+                        &entry.id,
+                        (cycle + 1) as u32,
+                        &wt.path,
+                        &prompt,
+                        Arc::clone(&cancel_flag),
+                    )?;
+
+                    let rep_ident =
+                        restore_pinned_worktree(&wt.git_identity, &repo_path, &wt.path, wt_name)
+                            .ok();
+                    let rep_git = rep_ident.and_then(|id| create_safe_git(id).ok());
+                    let rep_scope = rep_git.and_then(|git| {
+                        let mut opts = ScopeAuditOptions::new(&git, &base_sha, &entry.write_scope);
+                        opts.worktree_path = Some(&wt.path);
+                        audit_worktree_scope(opts).ok()
+                    });
+
+                    self.update_run(run_id, |r| {
+                        r.repairs.push(RepairReceipt {
+                            cycle,
+                            agent: entry.agent.clone(),
+                            task_id: entry.id.clone(),
+                            findings: agent_findings,
+                            receipt_id: rep_receipt.id.clone(),
+                            ok: rep_res.ok,
+                            scope: rep_scope,
+                        });
+                    });
+                }
+            }
+
+            let mut outcome = final_outcome.unwrap_or_else(|| {
+                json!({
+                    "status": "FAILED",
+                    "reason": "UNKNOWN"
+                })
+            });
+            let status_str = outcome
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("FAILED")
+                .to_string();
+
+            if let Some(obj) = outcome.as_object_mut() {
+                let (candidates, tests, audits, repairs, receipts, manifest_sha) =
+                    self.read_run(run_id, |r| {
+                        (
+                            r.candidates.clone(),
+                            r.tests.clone(),
+                            r.audits.clone(),
+                            r.repairs.clone(),
+                            r.receipts.clone(),
+                            r.manifest_sha256.clone(),
+                        )
+                    });
+                obj.insert("cycles_executed".to_string(), json!(candidates.len()));
+                obj.insert("repairs_executed".to_string(), json!(repairs.len()));
+                obj.insert("invocations_used".to_string(), json!(receipts.len()));
+                obj.insert(
+                    "candidate_commit_sha".to_string(),
+                    json!(candidates.last().and_then(|c| c.commit_sha.clone())),
+                );
+                obj.insert("manifest_sha256".to_string(), json!(manifest_sha));
+                obj.insert(
+                    "diff_sha256".to_string(),
+                    json!(candidates.last().and_then(|c| c.diff_sha256.clone())),
+                );
+                obj.insert(
+                    "last_test".to_string(),
+                    serde_json::to_value(tests.last()).unwrap_or(Value::Null),
+                );
+                obj.insert(
+                    "last_audit".to_string(),
+                    serde_json::to_value(audits.last()).unwrap_or(Value::Null),
+                );
+                obj.insert(
+                    "experiment".to_string(),
+                    experiment_record.unwrap_or(Value::Null),
+                );
+                if !castor_consultations.is_empty() {
+                    obj.insert("castor".to_string(), json!(castor_consultations));
+                }
+            }
+
+            self.finish_mission_early(run_id, &status_str, outcome);
+            Ok(())
+        })();
+
+        // Always clean up agent and candidate worktrees
+        let disposable_root = repo_path.parent().unwrap_or(&repo_path);
+        let worktree_root = disposable_root.join("worktrees");
+        for entry in &s0_list {
+            let _ = cleanup_agent_worktree(&repo_path, &worktree_root, &entry.id, &entry.agent);
+        }
+        if candidate_wt.is_some() {
+            let _ = cleanup_worktree(&repo_path, &worktree_root, "candidate");
+        }
+
+        res
+    }
+
+    fn finish_mission_early(&self, run_id: &str, status: &str, summary: Value) {
+        self.update_run(run_id, |r| {
+            r.status = status.to_string();
+            r.finished_at = Some(now_iso8601());
+            r.summary = summary.clone();
+        });
+        self.emit_event(
+            run_id,
+            "run_finished",
+            json!({
+                "status": status,
+                "summary": summary
+            }),
+        );
+        let _ = self.write_evidence(run_id);
+    }
+
+    // ========================================================================
+    // Single-Provider Mode (`execute_single`)
+    // ========================================================================
+
+    fn execute_single(
+        &self,
+        run_id: &str,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(), RunnerRefusal> {
+        let (provider, objective, repo_path, base_sha, timeout_ms) = self.read_run(run_id, |r| {
+            (
+                r.provider.clone().unwrap_or_else(|| "claude".to_string()),
+                r.objective.clone(),
+                PathBuf::from(&r.repo_path),
+                r.base_sha.clone(),
+                r.invocation_timeout_ms,
+            )
+        });
+
+        self.emit_event(
+            run_id,
+            "run_started",
+            json!({
+                "run_id": run_id,
+                "provider": provider,
+                "base_sha": base_sha
+            }),
+        );
+
+        let task_id = "task-1".to_string();
+        let model = if provider == "codex" {
+            self.config.models.codex_implementer.clone()
+        } else {
+            self.config.models.claude_implementer.clone()
+        };
+        let raw_plan = json!({
+            "schema": PLAN_SCHEMA,
+            "objective": objective,
+            "disposable_only": true,
+            "tasks": [{
+                "id": task_id,
+                "owner": provider,
+                "write_scope": ["src/**", "tests/**"],
+                "depends_on": [],
+                "acceptance_criteria": [format!("Complete objective: {}", objective.chars().take(200).collect::<String>())],
+                "provider": {
+                    "name": provider,
+                    "model": model,
+                    "budget": {
+                        "timeout_ms": timeout_ms,
+                        "context_bytes": 262_144,
+                        "output_bytes": 262_144
+                    }
+                },
+                "verification_commands": [["npm", "test"]]
+            }]
+        });
+
+        let plan = validate_plan(&raw_plan).map_err(RunnerRefusal::from_contract)?;
+        let computed_plan_sha = plan_hash(&plan);
+        self.update_run(run_id, |r| {
+            r.plan = Some(plan.clone());
+            r.plan_sha = Some(computed_plan_sha.clone());
+        });
+        self.emit_event(
+            run_id,
+            "plan_created",
+            json!({
+                "plan_sha": computed_plan_sha,
+                "plan": plan
+            }),
+        );
+
+        let disposable_root = repo_path.parent().unwrap_or(&repo_path);
+        let worktree_root = disposable_root.join("worktrees");
+        let mut provisioned_wt: Option<ProvisionedWorktree> = None;
+
+        struct SingleDispatcher<'a> {
+            runner: &'a LiveRunner,
+            run_id: &'a str,
+            repo_path: &'a Path,
+            disposable_root: &'a Path,
+            worktree_root: &'a Path,
+            base_sha: &'a str,
+            provider: &'a str,
+            objective: &'a str,
+            cancel_flag: Arc<AtomicBool>,
+            provisioned_wt: &'a mut Option<ProvisionedWorktree>,
+        }
+
+        impl<'a> TaskDispatcher for SingleDispatcher<'a> {
+            fn dispatch(
+                &mut self,
+                request: DispatchRequest,
+                journal: &mut dyn FnMut(JournalRecord) -> Result<(), SchedulerError>,
+            ) -> Result<DispatchResult, DispatchError> {
+                journal(JournalRecord {
+                    phase: "PREPARING".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: None,
+                    cleanup_status: None,
+                    terminal_outcome: None,
+                    verification_status: None,
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                let wt = provision_worktree(ProvisionWorktreeOptions {
+                    repo: self.repo_path,
+                    disposable_root: self.disposable_root,
+                    worktree_root: self.worktree_root,
+                    task_id: &request.task.id,
+                    base_sha: self.base_sha,
+                    pinned: None,
+                })
+                .map_err(|e| DispatchError::with_code(&e.code, e.to_string()))?;
+
+                self.runner.emit_event(
+                    self.run_id,
+                    "worktree_created",
+                    json!({
+                        "worktree_path": wt.path.to_string_lossy(),
+                        "base_sha": self.base_sha
+                    }),
+                );
+                *self.provisioned_wt = Some(wt.clone());
+
+                journal(JournalRecord {
+                    phase: "DISPATCHING".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: Some(now_iso8601()),
+                    cleanup_status: None,
+                    terminal_outcome: None,
+                    verification_status: None,
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                journal(JournalRecord {
+                    phase: "RUNNING".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: None,
+                    cleanup_status: None,
+                    terminal_outcome: None,
+                    verification_status: None,
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                let prompt = [
+                    format!("Objective: {}", self.objective),
+                    "You are running inside an isolated git worktree.".to_string(),
+                    "Allowed write scope: src/** and tests/** only.".to_string(),
+                    "Do not modify package.json, README.md, .gitignore, or .orchestor-disposable."
+                        .to_string(),
+                    "Keep changes minimal and make sure tests pass.".to_string(),
+                ]
+                .join("\n");
+
+                let (_receipt, proc_res) = self
+                    .runner
+                    .run_implementer(
+                        self.run_id,
+                        self.provider,
+                        &request.task.id,
+                        request.attempt,
+                        &wt.path,
+                        &prompt,
+                        Arc::clone(&self.cancel_flag),
+                    )
+                    .map_err(|e| DispatchError::with_code(&e.code, e.message))?;
+
+                journal(JournalRecord {
+                    phase: "RESULT_RECEIVED".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: None,
+                    cleanup_status: None,
+                    terminal_outcome: None,
+                    verification_status: None,
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                journal(JournalRecord {
+                    phase: "VERIFYING".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: None,
+                    cleanup_status: None,
+                    terminal_outcome: None,
+                    verification_status: None,
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                let wt_name = wt
+                    .path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(&request.task.id);
+                let wt_ident =
+                    restore_pinned_worktree(&wt.git_identity, self.repo_path, &wt.path, wt_name)
+                        .map_err(|e| DispatchError::with_code(&e.code, e.to_string()))?;
+                let wt_git = create_safe_git(wt_ident.clone())
+                    .map_err(|e| DispatchError::with_code(&e.code, e.to_string()))?;
+                let mut opts =
+                    ScopeAuditOptions::new(&wt_git, self.base_sha, &request.task.write_scope);
+                opts.worktree_path = Some(&wt.path);
+                let scope_report = audit_worktree_scope(opts)
+                    .map_err(|e| DispatchError::with_code(&e.code, e.to_string()))?;
+
+                let scope_val = serde_json::to_value(&scope_report).unwrap_or(Value::Null);
+                self.runner.update_run(self.run_id, |r| {
+                    r.scope_reports.push(scope_val.clone());
+                });
+                self.runner.emit_event(
+                    self.run_id,
+                    "scope_checked",
+                    json!({
+                        "ok": scope_report.ok,
+                        "changed_files": scope_report.changed_files,
+                        "violations": scope_report.violations
+                    }),
+                );
+
+                let pre_test_fp = self.runner.candidate_fingerprint(&wt_ident);
+                let test_report =
+                    self.runner
+                        .run_tests(self.run_id, &wt.path, 0, Arc::clone(&self.cancel_flag));
+                let post_test_fp = self.runner.candidate_fingerprint(&wt_ident);
+                let immutable_during_tests = post_test_fp.head_sha == pre_test_fp.head_sha
+                    && post_test_fp.status_sha256 == pre_test_fp.status_sha256;
+
+                let verified = proc_res.ok
+                    && scope_report.ok
+                    && test_report.ok
+                    && immutable_during_tests
+                    && !scope_report.changed_files.is_empty();
+
+                let reason = if self.cancel_flag.load(Ordering::SeqCst) {
+                    "CANCELLED".to_string()
+                } else if !proc_res.ok {
+                    if proc_res.timed_out {
+                        "PROVIDER_TIMEOUT".to_string()
+                    } else {
+                        "PROVIDER_FAILED".to_string()
+                    }
+                } else if !scope_report.ok {
+                    "SCOPE_VIOLATION".to_string()
+                } else if scope_report.changed_files.is_empty() {
+                    "EMPTY_CANDIDATE_DIFF".to_string()
+                } else if !immutable_during_tests {
+                    "CANDIDATE_MUTATED_DURING_VERIFICATION".to_string()
+                } else if !test_report.ok {
+                    "TESTS_FAILED".to_string()
+                } else {
+                    "VERIFIED".to_string()
+                };
+
+                journal(JournalRecord {
+                    phase: "COMPLETED".to_string(),
+                    execution_id: request.execution_id.clone(),
+                    dispatch_timestamp: None,
+                    cleanup_status: Some("PENDING_FINALLY".to_string()),
+                    terminal_outcome: Some(if verified {
+                        "COMPLETED".to_string()
+                    } else {
+                        "BLOCKED".to_string()
+                    }),
+                    verification_status: Some(reason.clone()),
+                    recovery_classification: None,
+                })
+                .map_err(|e| DispatchError::new(e.to_string()))?;
+
+                Ok(DispatchResult {
+                    execution_id: Some(request.execution_id),
+                    status: if verified {
+                        "COMPLETED".to_string()
+                    } else {
+                        "FAILED".to_string()
+                    },
+                    verification: Some(VerificationOutcome {
+                        ok: verified,
+                        reason: Some(reason),
+                        state: Some("CLEAN".to_string()),
+                    }),
+                })
+            }
+        }
+
+        let run_id_for_ckpt = run_id.to_string();
+        let mut scheduler = DagScheduler::new(SchedulerOptions {
+            plan: plan.clone(),
+            dispatcher: SingleDispatcher {
+                runner: self,
+                run_id,
+                repo_path: &repo_path,
+                disposable_root,
+                worktree_root: &worktree_root,
+                base_sha: &base_sha,
+                provider: &provider,
+                objective: &objective,
+                cancel_flag: Arc::clone(&cancel_flag),
+                provisioned_wt: &mut provisioned_wt,
+            },
+            requires_approval: Some(Box::new(|_| false)),
+            retries: 0,
+            state: None,
+            checkpoint: None,
+            simulated: false,
+        })
+        .map_err(|e| RunnerRefusal::new(&e.code(), None))?;
+
+        let _ = scheduler.approve_plan(&PlanApproval {
+            status: "APPROVED".to_string(),
+            plan_sha: computed_plan_sha.clone(),
+        });
+        let execution_id = format!("{}:{}:1", run_id_for_ckpt, task_id);
+        let _ = scheduler.approve_task(
+            &task_id,
+            &TaskApproval {
+                status: "APPROVED".to_string(),
+                plan_sha: computed_plan_sha,
+                task_id: task_id.clone(),
+                execution_id: Some(execution_id),
+                operator_authorized: Some(true),
+                session_id: Some(run_id_for_ckpt),
+                base_sha: Some(base_sha.clone()),
+                write_scope: Some(vec!["src/**".to_string(), "tests/**".to_string()]),
+            },
+        );
+
+        let sched_res = scheduler.run();
+        let state = scheduler.snapshot();
+        drop(scheduler);
+
+        if provisioned_wt.is_some() {
+            let _ = cleanup_worktree(&repo_path, &worktree_root, &task_id);
+        }
+        self.update_run(run_id, |r| {
+            r.scheduler_state = Some(state.clone());
+        });
+        self.emit_event(
+            run_id,
+            "scheduler_state",
+            json!({
+                "status": state.status,
+                "tasks": state.tasks
+            }),
+        );
+
+        let task_state = state.tasks.get(&task_id);
+        let verification_reason = task_state
+            .and_then(|t| t.journal.as_ref())
+            .and_then(|j| j.verification_status.clone())
+            .unwrap_or_else(|| "UNKNOWN".to_string());
+
+        let final_status = if cancel_flag.load(Ordering::SeqCst) {
+            "INTERRUPTED"
+        } else if state.status == "COMPLETED" && verification_reason == "VERIFIED" {
+            "VERIFIED"
+        } else if verification_reason == "SCOPE_VIOLATION"
+            || verification_reason == "CANDIDATE_MUTATED_DURING_VERIFICATION"
+        {
+            "BLOCKED"
+        } else {
+            "FAILED"
+        };
+
+        let (receipts_last, scope_last, test_last) = self.read_run(run_id, |r| {
+            (
+                r.receipts.last().cloned(),
+                r.scope_reports.last().cloned(),
+                r.tests.last().cloned(),
+            )
+        });
+
+        let summary = json!({
+            "status": final_status,
+            "reason": verification_reason,
+            "provider_receipt": receipts_last,
+            "scope": scope_last,
+            "test": test_last
+        });
+
+        self.finish_mission_early(run_id, final_status, summary);
+        let _ = sched_res;
+        Ok(())
+    }
+
+    pub fn write_evidence(&self, run_id: &str) -> Result<PathBuf, RunnerRefusal> {
+        fs::create_dir_all(&self.config.evidence_dir).map_err(|e| {
+            RunnerRefusal::new(
+                "EVIDENCE_WRITE_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+        let file_path = self.config.evidence_dir.join(format!("{run_id}.json"));
+        let tmp_path = self
+            .config
+            .evidence_dir
+            .join(format!("{run_id}.json.tmp-{}", std::process::id()));
+
+        self.update_run(run_id, |r| {
+            r.evidence_file = Some(file_path.to_string_lossy().to_string());
+        });
+
+        let payload = self.read_run(run_id, |r| {
+            serde_json::to_string_pretty(r).unwrap_or_default()
+        });
+
+        fs::write(&tmp_path, format!("{payload}\n")).map_err(|e| {
+            RunnerRefusal::new(
+                "EVIDENCE_WRITE_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+        fs::rename(&tmp_path, &file_path).map_err(|e| {
+            RunnerRefusal::new(
+                "EVIDENCE_WRITE_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+        let _ = fs::set_permissions(&file_path, fs::Permissions::from_mode(0o600));
+        Ok(file_path)
+    }
+}

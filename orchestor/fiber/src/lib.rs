@@ -1,6 +1,10 @@
 pub mod contracts;
 pub mod dag;
+pub mod execution_coordinator;
 pub mod experiment;
+pub mod live_projects;
+pub mod live_runner;
+pub mod mission;
 pub mod processes;
 pub mod providers;
 pub mod safe_git;
@@ -21,34 +25,30 @@ pub use contracts::{
     STATE_SCHEMA,
 };
 pub use dag::{next_ready, next_ready_value, validate_dag, validate_dag_value};
+pub use execution_coordinator::{
+    CoordinatorEvent, CoordinatorState, ExecutionAuthorization, ExecutionCoordinator,
+    ExecutionCoordinatorOptions, IsolationStatus, RunnerDispatchInput, RunnerDispatchOutput,
+};
 pub use experiment::{
     apply_mutation, experiment_from_env, experiment_from_process_env, experiment_sha256,
     parse_mutation, ExperimentConfig, ExperimentError, ExperimentMutation, MUTATION_EXPECTATIONS,
     MUTATION_KINDS,
 };
-pub use safe_git::{
-    assert_same_pin, create_safe_git, create_safe_git_with_config, registered_worktree_identity,
-    repository_identity, repository_identity_from, restore_worktree_identity, serialize_identity,
-    verify_identity, worktree_identity, GitIdentity, GitRunOptions, IdentityKind, ProtectedFilePin,
-    SafeGit, SafeGitConfig, SafeGitError, SerializedIdentity, ALLOWED_SUBCOMMANDS, GIT_BINARY,
-    GIT_CONFIG_OVERRIDES, GIT_ENV,
+pub use live_projects::{LiveProject, LiveProjects, ProjectEntry};
+pub use live_runner::{
+    AuditReceipt, CandidateFingerprint, CandidateReport, CastorBridge, CastorConsultation,
+    DryRunPlan, LiveRunner, LiveRunnerConfig, NoopCastorBridge, ProviderModelConfig,
+    ProviderTimeoutConfig, RepairReceipt, RunEvent, RunEvidence, RunnerRefusal, StartRunInput,
+    TestRunReceipt, MISSION_TIMEOUT_MS,
 };
-pub use scheduler::{
-    approved_execution_identity, DagScheduler, DispatchError, DispatchRequest, DispatchResult,
-    JournalRecord, PlanApproval, SchedulerError, SchedulerEvent, SchedulerOptions, SchedulerState,
-    TaskApproval, TaskDispatcher, TaskRuntimeState, VerificationOutcome, SCHEDULER_SCHEMA,
-};
-pub use scope_audit::{
-    assert_scope_clean, audit_worktree_scope, scope_allows, ScopeAuditError, ScopeAuditLimits,
-    ScopeAuditOptions, ScopeAuditReport, ScopeChange, ScopeViolation, SCOPE_AUDIT_SCHEMA,
-    VIOLATION_CODES,
-};
-pub use worktrees::{
-    agent_worktree_name, assert_disposable_repository, assert_state_file, candidate_worktree_name,
-    cleanup_agent_worktree, cleanup_worktree, head_sha, head_sha_from_identity, is_valid_task_id,
-    provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
-    ProvisionWorktreeOptions, ProvisionedWorktree, StateFileOptions, VerifiedDisposableRepo,
-    WorktreeError,
+pub use mission::{
+    acceptance_instruction, audit_schema, auditor_prompt, extract_json_object,
+    extract_json_object_with_shape, implementer_prompt, isolatable_test_contract, manifest_sha256,
+    mission_verdict, parse_audit_verdict, parse_supervisor_plan, repair_prompt, route_repairs,
+    single_test_contract, supervisor_example, supervisor_prompt, supervisor_schema, AuditFinding,
+    AuditTestSummary, AuditVerdict, MissionVerdictInput, MissionVerdictOutcome,
+    ParsedSupervisorPlan, ProviderModelMap, RepairRouting, SupervisorRawPlan, SupervisorTask,
+    AUDIT_VERDICTS,
 };
 pub use processes::{
     agy_child_env, base_env, is_process_group_alive, kill_pids, leaked_descendants, minimal_env,
@@ -67,6 +67,13 @@ pub use providers::{
     CodexImplementerArgsOptions, InvocationReceipt, PinnedBinary, ProviderError, ProviderUsage,
     ResolvedBinary, ValidatedProposal, VerifiedBinary, AGY_DEFAULT_CLI_PATH, PROPOSAL_SCHEMA,
 };
+pub use safe_git::{
+    assert_same_pin, create_safe_git, create_safe_git_with_config, registered_worktree_identity,
+    repository_identity, repository_identity_from, restore_worktree_identity, serialize_identity,
+    verify_identity, worktree_identity, GitIdentity, GitRunOptions, IdentityKind, ProtectedFilePin,
+    SafeGit, SafeGitConfig, SafeGitError, SerializedIdentity, ALLOWED_SUBCOMMANDS, GIT_BINARY,
+    GIT_CONFIG_OVERRIDES, GIT_ENV,
+};
 pub use sandbox::{
     build_agy_sandbox_profile, build_claude_read_only_profile, build_test_sandbox_profile,
     credential_probe, escape_seatbelt_string, realpath_or_resolve, test_canary_expected,
@@ -74,7 +81,24 @@ pub use sandbox::{
     CredentialProbe, MacOsSeatbeltSandbox, SandboxBackend, SandboxProfile, TestCanaryExpectations,
     TestSandboxOptions, WrappedSandboxCommand, SANDBOX_EXEC_BINARY,
 };
+pub use scheduler::{
+    approved_execution_identity, DagScheduler, DispatchError, DispatchRequest, DispatchResult,
+    JournalRecord, PlanApproval, SchedulerError, SchedulerEvent, SchedulerOptions, SchedulerState,
+    TaskApproval, TaskDispatcher, TaskRuntimeState, VerificationOutcome, SCHEDULER_SCHEMA,
+};
+pub use scope_audit::{
+    assert_scope_clean, audit_worktree_scope, scope_allows, ScopeAuditError, ScopeAuditLimits,
+    ScopeAuditOptions, ScopeAuditReport, ScopeChange, ScopeViolation, SCOPE_AUDIT_SCHEMA,
+    VIOLATION_CODES,
+};
 pub use trusted_runner::{
     TrustedDispatchRequest, TrustedDispatchResult, TrustedRunnerDispatcher, TrustedRunnerOptions,
     TrustedTaskSpec, DEFAULT_GRACE_MS, DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT_MS,
+};
+pub use worktrees::{
+    agent_worktree_name, assert_disposable_repository, assert_state_file, candidate_worktree_name,
+    cleanup_agent_worktree, cleanup_worktree, head_sha, head_sha_from_identity, is_valid_task_id,
+    provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
+    ProvisionWorktreeOptions, ProvisionedWorktree, StateFileOptions, VerifiedDisposableRepo,
+    WorktreeError,
 };

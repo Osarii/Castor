@@ -30,19 +30,27 @@ impl WorktreeError {
     }
 }
 
+pub const DISPOSABLE_MARKER: &str = "orchestor-disposable-v1\n";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProvisionedWorktree {
     pub path: PathBuf,
+    #[serde(default)]
+    pub worktree_path: PathBuf,
     pub branch: String,
     pub base_sha: String,
     pub git_identity: SerializedIdentity,
+    #[serde(default)]
+    pub identity: SerializedIdentity,
 }
 
 pub struct VerifiedDisposableRepo {
     pub root: PathBuf,
     pub repository: PathBuf,
+    pub repo_root: PathBuf,
     pub worktrees: PathBuf,
     pub git: SafeGit,
+    pub head_sha: String,
 }
 
 pub struct DisposableRepoOptions<'a> {
@@ -51,6 +59,7 @@ pub struct DisposableRepoOptions<'a> {
     pub worktree_root: &'a Path,
     pub base_sha: &'a str,
     pub pinned: Option<&'a GitIdentity>,
+    pub marker_file: Option<String>,
 }
 
 pub struct StateFileOptions<'a> {
@@ -184,9 +193,11 @@ pub fn assert_disposable_repository(
 
     Ok(VerifiedDisposableRepo {
         root,
+        repo_root: repository.clone(),
         repository,
         worktrees,
         git: client,
+        head_sha: head.trim().to_string(),
     })
 }
 
@@ -300,6 +311,7 @@ pub fn provision_worktree(
         worktree_root: opts.worktree_root,
         base_sha: opts.base_sha,
         pinned: opts.pinned,
+        marker_file: None,
     })?;
 
     if !is_valid_task_id(opts.task_id) {
@@ -333,9 +345,11 @@ pub fn provision_worktree(
     let git_identity = serialize_identity(&identity).map_err(WorktreeError::from_safe_git)?;
 
     Ok(ProvisionedWorktree {
+        worktree_path: path.clone(),
         path,
         branch,
         base_sha: opts.base_sha.to_string(),
+        identity: git_identity.clone(),
         git_identity,
     })
 }

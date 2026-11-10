@@ -415,8 +415,7 @@ mod tests {
         let worktree = root.path().join("wt-1");
         fs::create_dir_all(&worktree).unwrap();
 
-        let runner =
-            TrustedRunnerDispatcher::new(TrustedRunnerOptions::new(root.path())).unwrap();
+        let runner = TrustedRunnerDispatcher::new(TrustedRunnerOptions::new(root.path())).unwrap();
         let result = runner
             .dispatch(TrustedDispatchRequest {
                 task: TrustedTaskSpec {
@@ -447,8 +446,7 @@ mod tests {
         let root = TempDir::new().unwrap();
         let outside = TempDir::new().unwrap();
 
-        let runner =
-            TrustedRunnerDispatcher::new(TrustedRunnerOptions::new(root.path())).unwrap();
+        let runner = TrustedRunnerDispatcher::new(TrustedRunnerOptions::new(root.path())).unwrap();
         let err = runner
             .dispatch(TrustedDispatchRequest {
                 task: TrustedTaskSpec {
@@ -477,8 +475,14 @@ mod tests {
             "PATH".to_string(),
             std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()),
         );
-        fake_host_env.insert("HOME".to_string(), root.path().to_string_lossy().to_string());
-        fake_host_env.insert("ANTHROPIC_API_KEY".to_string(), "sk-secret-leak".to_string());
+        fake_host_env.insert(
+            "HOME".to_string(),
+            root.path().to_string_lossy().to_string(),
+        );
+        fake_host_env.insert(
+            "ANTHROPIC_API_KEY".to_string(),
+            "sk-secret-leak".to_string(),
+        );
         fake_host_env.insert("OPENAI_API_KEY".to_string(), "sk-openai-leak".to_string());
         fake_host_env.insert("AWS_SECRET_ACCESS_KEY".to_string(), "aws-leak".to_string());
 
@@ -520,10 +524,7 @@ mod tests {
         opts.grace_ms = 100;
         let runner = TrustedRunnerDispatcher::new(opts).unwrap();
 
-        let script = format!(
-            "sleep 30 & echo $! > \"{}\"; wait",
-            pid_file.display()
-        );
+        let script = format!("sleep 30 & echo $! > \"{}\"; wait", pid_file.display());
 
         let result = runner
             .dispatch(TrustedDispatchRequest {
@@ -617,7 +618,10 @@ mod tests {
                 task: TrustedTaskSpec {
                     id: "t-flood".to_string(),
                     command: "/bin/sh".to_string(),
-                    args: vec!["-c".to_string(), "yes xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".to_string()],
+                    args: vec![
+                        "-c".to_string(),
+                        "yes xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".to_string(),
+                    ],
                     cwd: root.path().to_path_buf(),
                     env: BTreeMap::new(),
                     timeout_ms: None,
