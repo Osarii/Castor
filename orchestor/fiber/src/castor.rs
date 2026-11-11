@@ -617,7 +617,7 @@ fn consult_castor_with_client_etiqueta(
     let search_start = Instant::now();
     let mut request = client.post(&search_url);
     if let Some(token) =
-        crate::config::resolver_castor_token(Some(&crate::real_backend::default_data_dir())).0
+        crate::config::resolver_castor_token(Some(&crate::config::default_data_dir())).0
     {
         request = request.bearer_auth(token);
     }
