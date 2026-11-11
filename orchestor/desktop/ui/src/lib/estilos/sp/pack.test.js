@@ -20,6 +20,27 @@ test('rechaza HTML y CSS inseguros y raw por defecto', () => {
   expect(() => validarPack(pack)).toThrow(/url/);
   expect(() => compilarPagina('raw {\nx\n}')).toThrow(/raw desactivado/);
 });
+const packCon = (campo, valor) => parseSp(`sp 1\npack prueba\ncomp hero 102\n  html ${campo === 'html' ? valor : '<div class="sp-hero">x</div>'}\n  css ${campo === 'css' ? valor : '.sp-hero{color:red}'}`);
+const rechaza = (campo, valor, mensaje) => expect(() => validarPack(packCon(campo, valor))).toThrow(new RegExp(`packs/prueba\\.sp:3:.*${mensaje}`));
+
+test('CSS no puede romper style con etiquetas', () => rechaza('css', '.sp-x{color:red}</style><script>x</script>', 'carácter prohibido'));
+test('cada selector de una lista requiere prefijo', () => rechaza('css', '.sp-a,body{color:red}', 'selector sin prefijo'));
+test('valida selectores anidados en media y supports', () => {
+  for (const grupo of ['@media(max-width:600px)', '@supports(display:grid)']) rechaza('css', `${grupo}{body{color:red}}`, 'selector sin prefijo');
+});
+test('rechaza funciones, escapes y propiedades CSS peligrosas', () => {
+  for (const css of ['.sp-x{width:expression(alert(1))}', '.sp-x{background:\\75rl(x)}', '.sp-x{color:javascript:x}', '.sp-x{behavior:x}', '.sp-x{-moz-binding:x}']) rechaza('css', css, 'prohibido');
+});
+test('rechaza URL literales peligrosas y permite huecos', () => {
+  for (const scheme of ['javascript:', 'data:', 'vbscript:']) rechaza('html', `<a class="sp-x" href="${scheme}x">x</a>`, 'URL');
+  for (const attr of ['src', 'action']) rechaza('html', `<a class="sp-x" ${attr}="javascript:x">x</a>`, `atributo ${attr} prohibido`);
+  expect(() => validarPack(packCon('html', '<a class="sp-x" href="{destino}">x</a>'))).not.toThrow();
+});
+test('tokeniza atributos separados por barra, sin comillas o repetidos', () => {
+  rechaza('html', '<div class="sp-x"/onclick=1>x</div>', 'atributo HTML mal formado');
+  rechaza('html', '<div class=sp-x>x</div>', 'sin comillas');
+  rechaza('html', '<div class="sp-x" class="sp-y">x</div>', 'repetido');
+});
 test('los packs oficiales no tienen advertencias de componentes o tokens', () => {
   for (const pack of Object.values(PACKS_SP_MAP)) expect(validarPack(pack, bases).advertencias).toEqual([]);
 });
