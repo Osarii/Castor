@@ -10,10 +10,14 @@
   import AlertCircle from '@lucide/svelte/icons/alert-circle';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import Play from '@lucide/svelte/icons/play';
+  import Code from '@lucide/svelte/icons/code';
+  import Eye from '@lucide/svelte/icons/eye';
 
   import { STYLE_PACKS_CASTOR, STYLE_PACKS_POR_ID } from './packs.js';
   import { generarPromptEstilo, estimarTokens } from './prompt.js';
   import { validarCssVisual } from './validador.js';
+  import { compilarPagina } from './sp/compilar.js';
   import {
     obtenerBiblioteca,
     estaEnBiblioteca,
@@ -30,11 +34,19 @@
   let biblioteca = $state([]);
   let packActivo = $state('castor-minimal');
 
-  let pestana = $state('instrucciones'); // 'instrucciones' | 'validador' | 'tokens'
+  let pestana = $state('compilador'); // 'compilador' | 'instrucciones' | 'validador' | 'tokens'
   let cssParaValidar = $state('');
   let notificacion = $state(null);
   let timeoutNotificacion = null;
   let copiado = $state(false);
+
+  // Estados del compilador determinista .sp
+  let specParaCompilar = $state(
+    `pack castor-minimal\nnav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"\nhero titulo="Diseño Esencial" subtitulo="Interfaces coherentes construidas a partir de directivas concisas." cta=button.primary("Ver proyectos")\ngrid card.proyecto x3 titulo="Proyecto" descripcion="Solución accesible y compacta." etiqueta="2026"\nfooter texto="© 2026 Castor Estilos · Demostración sin compras reales"`
+  );
+  let resultadoCompilacion = $state(null);
+  let errorCompilacion = $state(null);
+  let subPestanaCompilador = $state('vista'); // 'vista' | 'html' | 'css'
 
   // Inicialización segura en cliente
   onMount(() => {
@@ -43,6 +55,7 @@
     packSeleccionadoId = packActivo;
     const pack = STYLE_PACKS_POR_ID[packSeleccionadoId] || STYLE_PACKS_CASTOR[0];
     cssParaValidar = pack.ejemplo;
+    cargarEjemploValido();
   });
 
   function avisar(mensaje, tipo = 'info') {
@@ -82,6 +95,62 @@
     if (pack) {
       cssParaValidar = pack.ejemplo;
     }
+    if (specParaCompilar.startsWith('pack ')) {
+      specParaCompilar = specParaCompilar.replace(/^pack\s+[a-zA-Z0-9_-]+/, `pack ${id}`);
+    }
+    ejecutarCompilacion();
+  }
+
+  function ejecutarCompilacion() {
+    errorCompilacion = null;
+    try {
+      const res = compilarPagina(specParaCompilar, {
+        packPredeterminado: packSeleccionadoId,
+      });
+      const val = validarCssVisual(res.css, packSeleccionado);
+      resultadoCompilacion = {
+        ...res,
+        validacion: val,
+        caracteresSpec: specParaCompilar.length,
+        caracteresDoc: res.documentoCompleto.length,
+      };
+    } catch (err) {
+      errorCompilacion = err.message;
+      resultadoCompilacion = null;
+    }
+  }
+
+  function cargarEjemploValido() {
+    specParaCompilar = `pack ${packSeleccionadoId}
+nav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"
+hero titulo="Diseño y Construcción" subtitulo="Creamos productos digitales coherentes y medidos." cta=button.primary("Ver proyectos", href="#proyectos")
+grid card.proyecto x3 titulo="Proyecto" descripcion="Solución de interfaz sobria y accesible." etiqueta="2026"
+form etiqueta_nombre="Nombre" placeholder_nombre="Ana García" etiqueta_mensaje="Mensaje" placeholder_mensaje="Describe tu proyecto..." boton="Contactar"
+footer texto="© 2026 Castor Estilos · Demostración sin compras reales"`;
+    ejecutarCompilacion();
+    avisar('Especificación conforme cargada.', 'info');
+  }
+
+  function cargarEjemploErrorId() {
+    specParaCompilar = `pack ${packSeleccionadoId}
+nav enlaces="Inicio,Contacto"
+heroo titulo="Componente con error tipográfico" subtitulo="heroo en lugar de hero"
+footer texto="Fin"`;
+    ejecutarCompilacion();
+    avisar('Ejemplo con error de id cargado.', 'alerta');
+  }
+
+  function cargarEjemploCssInvalido() {
+    specParaCompilar = `pack ${packSeleccionadoId}
+nav enlaces="Inicio,Contacto"
+raw {
+  <div style="padding: 24px; color: red; background: hsl(0, 100%, 50%); font: 14px Comic Sans;">
+    Texto con color nombrado "red", fondo "hsl()" y fuente "Comic Sans" en abreviatura font.
+  </div>
+}
+footer texto="© 2026"`;
+    ejecutarCompilacion();
+    avisar('Ejemplo con CSS fuera de norma cargado.', 'alerta');
   }
 
   function adquirirPack(pack) {
@@ -415,6 +484,15 @@
       <button
         type="button"
         role="tab"
+        aria-selected={pestana === 'compilador'}
+        class:elegida={pestana === 'compilador'}
+        onclick={() => (pestana = 'compilador')}
+      >
+        <span>Compilador de páginas .sp</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
         aria-selected={pestana === 'instrucciones'}
         class:elegida={pestana === 'instrucciones'}
         onclick={() => (pestana = 'instrucciones')}
@@ -443,6 +521,165 @@
         <span>Tokens y reglas verificables</span>
       </button>
     </div>
+
+    <!-- Pestaña 0: Compilador determinista .sp -->
+    {#if pestana === 'compilador'}
+      <div class="panel-compilador">
+        <div class="compilador-explicacion">
+          <div>
+            <h3>Compilador determinista de páginas .sp</h3>
+            <p>
+              El agente no escribe HTML/CSS prolijo: redacta solo una especificación concisa con identificadores
+              legibles. El compilador determinista de Castor ensambla el HTML y CSS verificable según el pack <strong>{packSeleccionado.nombre}</strong>.
+            </p>
+          </div>
+
+          <div class="compilador-acciones-rapidas">
+            <button
+              type="button"
+              class="btn-secundario"
+              onclick={cargarEjemploValido}
+              title="Cargar especificación .sp completa y conforme"
+            >
+              Cargar ejemplo válido
+            </button>
+            <button
+              type="button"
+              class="btn-secundario btn-infraccion"
+              onclick={cargarEjemploErrorId}
+              title="Probar rechazo de id de componente desconocido con sugerencia"
+            >
+              Probar error de ID
+            </button>
+            <button
+              type="button"
+              class="btn-secundario btn-infraccion"
+              onclick={cargarEjemploCssInvalido}
+              title="Probar código con infracciones cromáticas y tipográficas"
+            >
+              Probar CSS fuera de norma
+            </button>
+            <button
+              type="button"
+              class="btn-primario-accion"
+              onclick={ejecutarCompilacion}
+            >
+              <Play size={14}/>
+              <span>Compilar</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="compilador-grid-area">
+          <div class="compilador-editor-col">
+            <div class="editor-header">
+              <label for="spec-textarea" class="editor-label">Especificación .sp de la página:</label>
+              <span class="editor-meta">{specParaCompilar.length} caracteres</span>
+            </div>
+            <textarea
+              id="spec-textarea"
+              bind:value={specParaCompilar}
+              placeholder="Escribe la especificación de página .sp..."
+              rows="12"
+              class="textarea-codigo"
+              spellcheck="false"
+            ></textarea>
+          </div>
+
+          <div class="compilador-salida-col">
+            {#if errorCompilacion}
+              <div class="caja-error-compilador" role="alert">
+                <div class="error-icono">
+                  <AlertCircle size={22}/>
+                </div>
+                <div class="error-texto">
+                  <h4>Error de compilación rechazado</h4>
+                  <p class="error-mensaje">{errorCompilacion}</p>
+                  <p class="error-ayuda">
+                    Los identificadores de componente, variantes y huecos obligatorios son validados estrictamente
+                    para asegurar determinismo.
+                  </p>
+                </div>
+              </div>
+            {:else if resultadoCompilacion}
+              <div class="salida-compilada-wrapper">
+                <div class="salida-header">
+                  <div class="badges-resultado">
+                    {#if resultadoCompilacion.validacion.cumple}
+                      <span class="badge-veredicto cumple" title="El CSS generado respeta todos los tokens del pack">
+                        <CheckCircle2 size={14}/>
+                        <span>Cumple tokens ({resultadoCompilacion.validacion.estadisticas.colores} colores)</span>
+                      </span>
+                    {:else}
+                      <span class="badge-veredicto falla" title="Se detectaron infracciones de tokens en el CSS">
+                        <AlertCircle size={14}/>
+                        <span>No cumple ({resultadoCompilacion.validacion.incumplimientos.length} {resultadoCompilacion.validacion.incumplimientos.length === 1 ? 'infracción' : 'infracciones'})</span>
+                      </span>
+                    {/if}
+
+                    <span class="badge-ahorro">
+                      {resultadoCompilacion.caracteresSpec} car. .sp → {resultadoCompilacion.caracteresDoc} car. generados
+                      ({Math.max(0, Math.round((1 - resultadoCompilacion.caracteresSpec / resultadoCompilacion.caracteresDoc) * 100))}% ahorro)
+                    </span>
+                  </div>
+
+                  <div class="subpestanas-salida" role="tablist">
+                    <button
+                      type="button"
+                      class:elegida={subPestanaCompilador === 'vista'}
+                      onclick={() => (subPestanaCompilador = 'vista')}
+                    >
+                      <Eye size={13}/>
+                      <span>Vista previa viva</span>
+                    </button>
+                    <button
+                      type="button"
+                      class:elegida={subPestanaCompilador === 'html'}
+                      onclick={() => (subPestanaCompilador = 'html')}
+                    >
+                      <Code size={13}/>
+                      <span>HTML ({resultadoCompilacion.html.length} c)</span>
+                    </button>
+                    <button
+                      type="button"
+                      class:elegida={subPestanaCompilador === 'css'}
+                      onclick={() => (subPestanaCompilador = 'css')}
+                    >
+                      <span>CSS y Tokens</span>
+                    </button>
+                  </div>
+                </div>
+
+                {#if !resultadoCompilacion.validacion.cumple}
+                  <div class="infracciones-compilador">
+                    <ul>
+                      {#each resultadoCompilacion.validacion.incumplimientos as inc}
+                        <li>{inc}</li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+
+                <div class="contenido-salida-pestana">
+                  {#if subPestanaCompilador === 'vista'}
+                    <iframe
+                      class="iframe-preview-compilador"
+                      sandbox="allow-same-origin"
+                      srcdoc={resultadoCompilacion.documentoCompleto}
+                      title="Vista previa viva de la página compilada con {packSeleccionado.nombre}"
+                    ></iframe>
+                  {:else if subPestanaCompilador === 'html'}
+                    <pre class="bloque-codigo-salida"><code>{resultadoCompilacion.html}</code></pre>
+                  {:else if subPestanaCompilador === 'css'}
+                    <pre class="bloque-codigo-salida"><code>{resultadoCompilacion.tokensCss}{resultadoCompilacion.css}</code></pre>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+          </div>
+        </div>
+      </div>
+    {/if}
 
     <!-- Pestaña 1: Prompt e Instrucciones -->
     {#if pestana === 'instrucciones'}
@@ -1377,6 +1614,243 @@
     color: #f59e0b;
     flex-shrink: 0;
     margin-top: 2px;
+  }
+
+  /* Pestaña Compilador .sp */
+  .panel-compilador {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .compilador-explicacion {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .compilador-acciones-rapidas {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .btn-primario-accion {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--accent);
+    color: var(--accent-contrast, #ffffff);
+    border: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: opacity 150ms;
+  }
+
+  .btn-primario-accion:hover {
+    opacity: 0.9;
+  }
+
+  .compilador-grid-area {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 1024px) {
+    .compilador-grid-area {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .compilador-editor-col,
+  .compilador-salida-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .editor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .editor-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-main);
+  }
+
+  .editor-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .caja-error-compilador {
+    display: flex;
+    gap: 12px;
+    padding: 16px;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 8px;
+    color: #ef4444;
+  }
+
+  .caja-error-compilador .error-icono {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .caja-error-compilador h4 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .caja-error-compilador .error-mensaje {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-family: 'JetBrains Mono', monospace;
+    white-space: pre-wrap;
+    line-height: 1.4;
+  }
+
+  .caja-error-compilador .error-ayuda {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .salida-compilada-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+  }
+
+  .salida-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .badges-resultado {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge-veredicto {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  .badge-veredicto.cumple {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+  }
+
+  .badge-veredicto.falla {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+
+  .badge-ahorro {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  .subpestanas-salida {
+    display: inline-flex;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .subpestanas-salida button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .subpestanas-salida button.elegida {
+    background: var(--bg-code, #14151a);
+    color: var(--text-main);
+    font-weight: 500;
+  }
+
+  .infracciones-compilador {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: #f59e0b;
+  }
+
+  .infracciones-compilador ul {
+    margin: 0;
+    padding-left: 16px;
+  }
+
+  .contenido-salida-pestana {
+    flex: 1;
+    min-height: 380px;
+  }
+
+  .iframe-preview-compilador {
+    width: 100%;
+    height: 100%;
+    min-height: 400px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: #ffffff;
+  }
+
+  .bloque-codigo-salida {
+    background: var(--bg-code, #0b0c0e);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 14px;
+    color: var(--text-main);
+    font-family: 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow: auto;
+    max-height: 420px;
+    margin: 0;
+    white-space: pre-wrap;
   }
 
   .sr-only {

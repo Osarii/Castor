@@ -41,20 +41,23 @@ export function generarPromptEstilo(pack) {
     .map((e) => `- ${e}`)
     .join('\n');
 
+  const componentesIds = 'nav, hero, button.primary, button.ghost, card.proyecto, grid, form, footer';
+  const ejemploSpec = `pack ${pack.id} | nav enlaces="A,B" | hero titulo="Demo" | footer`;
+
   const bloque = [
     `[DIRECCIÓN VISUAL OBLIGATORIA: ${pack.nombre.toUpperCase()}]`,
     `Autor: ${pack.autor} | Licencia: ${pack.licencia}`,
     `TOKENS PERMITIDOS:`,
     `- Colores: ${colores}`,
     `- Tipografías: ${fuentes}`,
-    `- Espaciado: ${espaciado}`,
-    `- Radios de borde: ${radios}`,
-    `- Ancho máximo de contenedor: ${anchoMax}`,
+    `- Espaciado: ${espaciado} | Radios: ${radios} | Ancho máx: ${anchoMax}`,
+    `COMPONENTES: ${componentesIds}`,
+    `EJEMPLO .sp: ${ejemploSpec}`,
     `REGLAS VERIFICABLES:`,
     lineasReglas,
     `QUÉ EVITAR:`,
     lineasEvitar,
-    `CRITERIO: Castor ejecutará un validador visual automático sobre el CSS generado; cualquier token fuera de esta lista marcará la fase como no verificada.`,
+    `CRITERIO: Validador automático sobre el CSS generado.`,
   ].join('\n');
 
   return bloque;
