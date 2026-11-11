@@ -4,7 +4,7 @@ Rama local `claude/weir-windows`, creada desde `origin/codex/castor-remoto-windo
 
 ## Resultado
 
-Fiber y la app Tauri compilan con el target `x86_64-pc-windows-msvc`; pasan formato, Clippy y pruebas. La UI Svelte/Bun pasa sus pruebas y el instalador NSIS se genera e instala. La validación gráfica está incompleta porque la app instalada muestra `Could not find the WebView2 Runtime` en esta sesión Windows.
+Fiber y la app Tauri compilan con el target `x86_64-pc-windows-msvc`; pasan formato, Clippy y pruebas. La UI Svelte/Bun pasa sus pruebas y el instalador NSIS se genera e instala. Tras instalar WebView2 Runtime 157.0.4341.46, la app instalada abre y muestra Fiber operativo. En Avanzado, «Probar conexión» detectó Ollama en `http://100.69.82.115:11434` (v0.40.14, 1.2 ms). Castor no estaba ejecutándose en `127.0.0.1:8080` y aparece como caído.
 
 ## Cambios
 
@@ -40,10 +40,10 @@ Instalador: `orchestor/target/release/bundle/nsis/Weir_0.1.0_x64-setup.exe`. Ins
 
 ## Dependencias instaladas
 
-Con `winget`: Rustup 1.29.3 (Rust 1.99.1 MSVC), Visual Studio Build Tools 2022 17.14.44 con C++/SDK, Bun 1.4.4 y NSIS 3.13. Con `cargo install`: tauri-cli 2.12.4. WebView2 Runtime 152 ya estaba instalado. La actualización oficial a 157 se inició, pero el aviso de administrador se interrumpió y `winget list` aún reporta 152.
+Con `winget`: Rustup 1.29.3 (Rust 1.99.1 MSVC), Visual Studio Build Tools 2022 17.14.44 con C++/SDK, Bun 1.4.4, NSIS 3.13 y Microsoft Edge WebView2 Runtime 157.0.4341.46. Con `cargo install`: tauri-cli 2.12.4. La primera actualización de WebView2 se interrumpió; la instalación posterior con `winget install --id Microsoft.EdgeWebView2Runtime --exact --silent` terminó correctamente.
 
 ## Pendiente de verificación
 
-La aplicación instalada mostró el diálogo `Could not find the WebView2 Runtime`. Por eso no se pudieron comprobar el arranque de la interfaz, las dos URL de Avanzado, su persistencia tras reiniciar, el botón «Probar conexión» ni la memoria de la app y WebView en reposo. Se debe completar la actualización de WebView2 para este usuario y repetir estas pruebas; no se inventa un valor de memoria. El log está en `orchestor/logs/weir-windows.txt`.
+La aplicación instalada abre; Avanzado muestra ambas URL y «Probar conexión» respondió para Ollama. No se verificó que ambas URL se guarden y persistan tras reiniciar: al volver a inspeccionar la interfaz, Ollama aparecía vacío y no había `config.json` en `%APPDATA%\Weir`. No se debe dar por configurada esa URL. Castor no estaba ejecutándose, así que su prueba positiva requiere iniciarlo. En reposo, el conjunto de `weir-desktop.exe` y seis procesos `msedgewebview2.exe` consumió 436.5 MiB de working set (34.1 MiB de Weir y 402.4 MiB de WebView2), por encima del objetivo de 120 MB. No se reinició Windows; la prueba de persistencia solicitada era tras reiniciar la app. El log está en `orchestor/logs/weir-windows.txt`.
 
 WEIR WINDOWS: INCOMPLETO

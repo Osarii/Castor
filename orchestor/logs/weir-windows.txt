@@ -11,3 +11,9 @@ bun run build: PASS; entrada 49.76 KB gzip, lienzo 61.70 KB gzip y terminal 83.9
 cargo tauri build --bundles nsis: PASS; target/release/bundle/nsis/Weir_0.1.0_x64-setup.exe (3.22 MiB).
 Instalador NSIS /S: exit 0; HKCU registra Weir 0.1.0 en %LOCALAPPDATA%\Weir.
 Apertura gráfica: FAIL; diálogo "Could not find the WebView2 Runtime". No se pudo comprobar Avanzado, guardar y persistir URL, Probar conexión ni memoria en reposo.
+WebView2 Runtime 157.0.4341.46: winget install --id Microsoft.EdgeWebView2Runtime --exact --silent PASS.
+Apertura grafica: PASS; Fiber Operativo; Avanzado/Servicios visible.
+Probar conexion Ollama http://100.69.82.115:11434: Disponible, v0.40.14, 1.2 ms.
+Castor 127.0.0.1:8080: Caido; servicio no iniciado.
+Persistencia de las dos URL: NO VERIFICADA; Ollama volvio a aparecer vacio y no existe %APPDATA%\Weir\config.json.
+Memoria en reposo: weir-desktop + seis msedgewebview2 = 436.5 MiB working set; supera 120 MB.
