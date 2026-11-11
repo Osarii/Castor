@@ -220,7 +220,7 @@ fn main() {
                 .unwrap_or_else(|_| "7a4fe1b3bdc968f9ee61c372677f1b4026081483".to_string());
 
             let castor_config = CastorConfig {
-                url: fiber::resolver_castor_url(Some(&fiber::real_backend::default_data_dir())).0,
+                url: fiber::resolver_castor_url(Some(&fiber::config::default_data_dir())).0,
                 reranker: env::var("ORCHESTOR_FIBER_CASTOR_RERANKER")
                     .or_else(|_| env::var("CASTOR_RERANKER"))
                     .ok()

@@ -42,7 +42,7 @@ impl Default for ServerConfig {
             allowed_emails: Vec::new(),
             allow_anonymous: false,
             castor_url: DEFAULT_CASTOR_URL.to_string(),
-            data_dir: default_server_data_dir(),
+            data_dir: crate::config::default_data_dir(),
             ollama_url: None,
             use_mock_backend: false,
         }
@@ -76,7 +76,7 @@ impl ServerConfig {
                     let token = generate_random_token();
                     use std::io::Write;
                     let path = if cfg!(windows) {
-                        crate::real_backend::default_data_dir().join("token-inicial")
+                        crate::config::default_data_dir().join("token-inicial")
                     } else {
                         std::path::PathBuf::from("/var/lib/weir/token-inicial")
                     };
@@ -112,7 +112,7 @@ impl ServerConfig {
 
         let data_dir = std::env::var("WEIR_DATA_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| default_server_data_dir());
+            .unwrap_or_else(|_| crate::config::default_data_dir());
 
         let ollama_url = std::env::var("OLLAMA_URL")
             .ok()
@@ -135,23 +135,6 @@ impl ServerConfig {
             use_mock_backend,
         }
     }
-}
-
-pub fn default_server_data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("WEIR_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    #[cfg(target_os = "windows")]
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        return PathBuf::from(appdata).join("Weir");
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        let p = PathBuf::from(&home).join(".data/weir");
-        if p.exists() {
-            return p;
-        }
-    }
-    PathBuf::from("/var/lib/weir")
 }
 
 pub fn default_ui_dir() -> PathBuf {

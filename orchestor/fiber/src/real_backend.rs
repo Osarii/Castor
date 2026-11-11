@@ -50,7 +50,7 @@ impl Default for RealFiberBackend {
 
 impl RealFiberBackend {
     pub fn new() -> Self {
-        let data_dir = default_data_dir();
+        let data_dir = crate::config::default_data_dir();
         let evidence_dirs = find_evidence_dirs(&data_dir);
         let castor_url = crate::config::resolver_castor_url(Some(&data_dir)).0;
         Self::with_config(
@@ -91,23 +91,6 @@ impl RealFiberBackend {
             cb(event);
         }
     }
-}
-
-pub fn default_data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("WEIR_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    #[cfg(target_os = "windows")]
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        return PathBuf::from(appdata).join("Weir");
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        let mac_dir = PathBuf::from(&home).join("Library/Application Support/Weir");
-        if mac_dir.exists() || cfg!(target_os = "macos") {
-            return mac_dir;
-        }
-    }
-    PathBuf::from(".data")
 }
 
 pub fn find_evidence_dirs(data_dir: &Path) -> Vec<PathBuf> {

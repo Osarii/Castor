@@ -1,7 +1,29 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Directorio de datos compartido por todos los procesos de Weir.
+pub fn default_data_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("WEIR_DATA_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("Weir");
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let mac_dir = PathBuf::from(&home).join("Library/Application Support/Weir");
+        if mac_dir.exists() || cfg!(target_os = "macos") {
+            return mac_dir;
+        }
+    }
+    PathBuf::from(".data")
+}
 
 /// Configuración de usuario persistida en disco (JSON).
 /// Ubicación típica: `~/.config/weir/config.json` o `<data_dir>/config.json`.
@@ -95,9 +117,8 @@ pub fn resolver_ruta_config(data_dir: Option<&Path>) -> PathBuf {
 ///
 /// Precedencia de ubicación:
 /// 1. `WEIR_CONFIG_PATH` si la variable está definida.
-/// 2. `~/.config/weir/config.json` si ya existe en disco.
-/// 3. `<data_dir>/config.json` si existe en disco.
-/// 4. Si ninguno existe, se prefiere `~/.config/weir/config.json` (o `<data_dir>/config.json` si no hay HOME).
+/// 2. `<data_dir>/config.json` cuando el llamador proporciona el directorio.
+/// 3. `<default_data_dir>/config.json` en los demás casos.
 pub fn resolver_ruta_config_con_env<F>(data_dir: Option<&Path>, get_env: &F) -> PathBuf
 where
     F: Fn(&str) -> Option<String>,
@@ -110,32 +131,10 @@ where
     }
 
     if let Some(dir) = data_dir {
-        let candidate = dir.join("config.json");
-        if candidate.is_file() {
-            return candidate;
-        }
+        return dir.join("config.json");
     }
 
-    if let Some(home) = get_env("HOME") {
-        let candidate = PathBuf::from(&home).join(".config/weir/config.json");
-        if candidate.is_file() {
-            return candidate;
-        }
-    }
-
-    if let Some(dir) = data_dir {
-        if dir.exists() {
-            return dir.join("config.json");
-        }
-    }
-
-    if let Some(home) = get_env("HOME") {
-        return PathBuf::from(&home).join(".config/weir/config.json");
-    }
-
-    data_dir
-        .map(|d| d.join("config.json"))
-        .unwrap_or_else(|| PathBuf::from("config.json"))
+    default_data_dir().join("config.json")
 }
 
 /// Lee la configuración del usuario desde disco.
@@ -188,8 +187,7 @@ where
     let json_str = serde_json::to_string_pretty(config)
         .map_err(|e| format!("Error serializando configuración JSON: {e}"))?;
 
-    fs::write(&ruta, json_str)
-        .map_err(|e| format!("No se pudo escribir el archivo {}: {e}", ruta.display()))?;
+    escribir_atomico(&ruta, json_str.as_bytes())?;
 
     #[cfg(unix)]
     {
@@ -198,6 +196,90 @@ where
     }
 
     Ok(ruta)
+}
+
+fn escribir_atomico(ruta: &Path, contenido: &[u8]) -> Result<(), String> {
+    let padre = ruta
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(padre)
+        .map_err(|e| format!("No se pudo crear el directorio {}: {e}", padre.display()))?;
+
+    let mut temporal = tempfile::NamedTempFile::new_in(padre).map_err(|e| {
+        format!(
+            "No se pudo crear un archivo temporal en {}: {e}",
+            padre.display()
+        )
+    })?;
+    temporal
+        .write_all(contenido)
+        .and_then(|_| temporal.as_file_mut().sync_all())
+        .map_err(|e| {
+            format!(
+                "No se pudo escribir el archivo temporal para {}: {e}",
+                ruta.display()
+            )
+        })?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(temporal.path(), fs::Permissions::from_mode(0o600)).map_err(|e| {
+            format!(
+                "No se pudieron proteger los permisos temporales de {}: {e}",
+                ruta.display()
+            )
+        })?;
+    }
+
+    reemplazar_archivo(temporal.path(), ruta)?;
+    let _ = temporal.keep();
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn reemplazar_archivo(temporal: &Path, destino: &Path) -> Result<(), String> {
+    fs::rename(temporal, destino).map_err(|e| {
+        format!(
+            "No se pudo reemplazar atómicamente {}: {e}",
+            destino.display()
+        )
+    })
+}
+
+#[cfg(windows)]
+fn reemplazar_archivo(temporal: &Path, destino: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    let temporal_wide: Vec<u16> = temporal
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let destino_wide: Vec<u16> = destino
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let resultado = unsafe {
+        MoveFileExW(
+            temporal_wide.as_ptr(),
+            destino_wide.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if resultado == 0 {
+        return Err(format!(
+            "No se pudo reemplazar atómicamente {}: {}",
+            destino.display(),
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
 }
 
 /// Resuelve la URL de Ollama aplicando la precedencia estricta:
@@ -254,6 +336,49 @@ where
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn guarda_y_relee_ambas_urls_en_directorio_inexistente() {
+        let temp = tempdir().unwrap();
+        let data_dir = temp.path().join("nuevo").join("weir");
+        let env = |_key: &str| None;
+        let esperada = WeirConfig {
+            castor_url: Some("http://127.0.0.1:8080".into()),
+            ollama_url: Some("http://100.69.82.115:11434".into()),
+            ..Default::default()
+        };
+
+        let ruta = guardar_configuracion_con_env(Some(&data_dir), &esperada, &env).unwrap();
+
+        assert_eq!(ruta, data_dir.join("config.json"));
+        assert_eq!(leer_configuracion_con_env(Some(&data_dir), &env), esperada);
+    }
+
+    #[test]
+    fn reemplaza_atomicamente_un_config_existente() {
+        let temp = tempdir().unwrap();
+        let env = |_key: &str| None;
+        let anterior = WeirConfig {
+            ollama_url: Some("http://127.0.0.1:11434".into()),
+            ..Default::default()
+        };
+        guardar_configuracion_con_env(Some(temp.path()), &anterior, &env).unwrap();
+        let nueva = WeirConfig {
+            castor_url: Some("http://127.0.0.1:8080".into()),
+            ollama_url: Some("http://100.69.82.115:11434".into()),
+            ..Default::default()
+        };
+
+        guardar_configuracion_con_env(Some(temp.path()), &nueva, &env).unwrap();
+
+        assert_eq!(leer_configuracion_con_env(Some(temp.path()), &env), nueva);
+        let temporales = fs::read_dir(temp.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name() != "config.json")
+            .count();
+        assert_eq!(temporales, 0);
+    }
 
     #[test]
     fn castor_precedencia_y_url_invalida() {

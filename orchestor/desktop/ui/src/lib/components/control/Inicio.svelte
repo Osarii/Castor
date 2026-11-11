@@ -162,6 +162,13 @@
             </article>
           </section>
 
+          {#if model.errorCargaConfiguracion}
+            <div class="state-box error" role="alert">
+              <strong>No se pudo cargar la configuración guardada.</strong>
+              <span>{model.errorCargaConfiguracion}</span>
+            </div>
+          {/if}
+
           <!-- Configuración del servidor de modelos (Ollama) -->
           <section class="card" aria-label="Configuración de Ollama">
             <div class="card-header">
