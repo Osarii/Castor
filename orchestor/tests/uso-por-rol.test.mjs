@@ -23,9 +23,9 @@ test('suma uso Claude y Codex por rol y cuenta ciclos de reparación una vez', (
     { role: 'auditor', phase: 'audit-2' },
     { role: 'implementer', phase: 'repair-2', agent_outcome: { usage: { input_tokens: 2, output_tokens: 1 } } },
   ]), { por_rol: {
-    supervisor: { invocaciones: 1, input_tokens: 10, cache_tokens: 5, output_tokens: 4, sin_uso: 0 },
-    implementer: { invocaciones: 4, input_tokens: 32, cache_tokens: 6, output_tokens: 23, sin_uso: 1 },
-    auditor: { invocaciones: 2, input_tokens: 10, cache_tokens: 5, output_tokens: 4, sin_uso: 1 },
+    supervisor: { invocaciones: 1, input_tokens: 10, cache_claude_tokens: 5, cache_codex_tokens: null, output_tokens: 4, sin_uso: 0, uso_parcial: 0 },
+    implementer: { invocaciones: 4, input_tokens: 32, cache_claude_tokens: null, cache_codex_tokens: 6, output_tokens: 23, sin_uso: 1, uso_parcial: 1 },
+    auditor: { invocaciones: 2, input_tokens: 10, cache_claude_tokens: 5, cache_codex_tokens: null, output_tokens: 4, sin_uso: 1, uso_parcial: 0 },
   }, ciclos_reparacion: 2 });
 });
 
@@ -35,9 +35,20 @@ test('eventos de proveedor y uso ausente', () => {
     { type: 'provider_completed', role: 'supervisor', usage: { input_tokens: 1, output_tokens: 2 } },
     { type: 'provider_failed', role: 'auditor', phase: 'audit-0' },
   ]), { por_rol: {
-    supervisor: { invocaciones: 1, input_tokens: 1, cache_tokens: 0, output_tokens: 2, sin_uso: 0 },
-    auditor: { invocaciones: 1, input_tokens: 0, cache_tokens: 0, output_tokens: 0, sin_uso: 1 },
+    supervisor: { invocaciones: 1, input_tokens: 1, cache_claude_tokens: null, cache_codex_tokens: null, output_tokens: 2, sin_uso: 0, uso_parcial: 1 },
+    auditor: { invocaciones: 1, input_tokens: null, cache_claude_tokens: null, cache_codex_tokens: null, output_tokens: null, sin_uso: 1, uso_parcial: 0 },
   }, ciclos_reparacion: 0 });
+});
+
+test('uso parcial conserva ausencias y separa cachés con distinta semántica', () => {
+  assert.deepEqual(resumirUsoPorRol([
+    { role: 'implementer', usage: { input_tokens: 10, cached_input_tokens: 4 } },
+    { role: 'implementer', usage: { cache_read_input_tokens: 3, output_tokens: 2 } },
+    { role: 'implementer', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } },
+  ]).por_rol.implementer, {
+    invocaciones: 3, input_tokens: 10, cache_claude_tokens: null, cache_codex_tokens: 4,
+    output_tokens: 2, sin_uso: 0, uso_parcial: 2,
+  });
 });
 
 test('la evidencia de misión terminada incluye el resumen', t => {
@@ -51,6 +62,6 @@ test('la evidencia de misión terminada incluye el resumen', t => {
   });
   const evidence = JSON.parse(readFileSync(join(dir, 'mission-test.json'), 'utf8'));
   assert.deepEqual(evidence.uso_por_rol, { por_rol: {
-    supervisor: { invocaciones: 1, input_tokens: 4, cache_tokens: 0, output_tokens: 2, sin_uso: 0 },
+    supervisor: { invocaciones: 1, input_tokens: 4, cache_claude_tokens: null, cache_codex_tokens: null, output_tokens: 2, sin_uso: 0, uso_parcial: 1 },
   }, ciclos_reparacion: 0 });
 });
