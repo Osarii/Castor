@@ -25,6 +25,16 @@ export const ETIQUETAS_LIBRE = new Set([...ETIQUETAS, 'html', 'head', 'body', 'm
 export const ATRIBUTOS_LIBRE = new Set([...ATRIBUTOS, 'lang', 'charset', 'content', 'id', 'for']);
 const CSS_VARS = new Set(['--ancho-maximo']);
 
+const ESQUEMAS_URL = new Set(['http', 'https', 'mailto', 'tel']);
+// El navegador decodifica entidades y descarta tabuladores, saltos y controles dentro del esquema,
+// así que se rechaza "&" y se normaliza antes de mirar el esquema.
+function urlSegura(valor) {
+  if (valor.includes('&')) return false;
+  const limpio = valor.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');
+  const esquema = /^([a-z][a-z0-9+.-]*):/i.exec(limpio)?.[1];
+  return !esquema || ESQUEMAS_URL.has(esquema.toLowerCase());
+}
+
 export function validarHtml(html, error, { etiquetas = ETIQUETAS, atributos = ATRIBUTOS, esLibre = false } = {}) {
   for (let i = 0; i < html.length; i++) {
     if (html[i] !== '<') continue;
@@ -57,7 +67,7 @@ export function validarHtml(html, error, { etiquetas = ETIQUETAS, atributos = AT
       const fin = html.indexOf(comilla, j);
       if (fin < 0) error(`atributo ${attr} sin cierre`);
       const valor = html.slice(j, fin);
-      if (/^(href|src|action)$/i.test(attr) && /^(javascript|data|vbscript):/i.test(valor.trim())) error(`URL ${attr} no permitida`);
+      if (/^(href|src|action)$/i.test(attr) && !urlSegura(valor)) error(`URL ${attr} no permitida`);
       j = fin + 1;
     }
     const esAutocierre = html[j] === '/';

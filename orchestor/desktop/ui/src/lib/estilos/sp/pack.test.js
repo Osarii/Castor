@@ -110,3 +110,10 @@ test('validarHtmlLibre rechaza romper style con etiquetas y funciones o URLs en 
 test('validarHtmlLibre permite atributos estándar como id y for en formularios', () => {
   expect(() => validarHtmlLibre('<form><label for="nombre">Nombre</label><input id="nombre" name="nombre" type="text"/></form>')).not.toThrow();
 });
+
+test('validarHtmlLibre rechaza javascript: ofuscado en href', () => {
+  for (const v of ['&#106;avascript:alert(1)', '&Tab;javascript:x', 'java\tscript:x', '\u0001javascript:x', ' JaVaScRiPt:x', 'file:///etc/passwd'])
+    expect(() => validarHtmlLibre(`<a href="${v}">x</a>`)).toThrow(/URL href no permitida/);
+  for (const v of ['https://x.com/a', 'mailto:a@b.c', '/contacto', '#top', 'pagina.html'])
+    expect(() => validarHtmlLibre(`<a href="${v}">x</a>`)).not.toThrow();
+});
