@@ -812,12 +812,12 @@ export class LiveRunner {
         // Out-of-scope work never reaches the candidate; the owner must remove it before an audit is spent.
         findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.` , agent: violation.agent }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
-      } else if (plan.assignments.length === 1 && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) {
+      } else if (this.mission.skipAuditOnRedTests === true && plan.assignments.length === 1 && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) {
         audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED' };
         this.emit(run, 'audit_skipped', { role: 'auditor', cycle, reason: 'TESTS_FAILED', candidate_sha: candidate.candidate_sha });
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
+        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests, diffLimit: this.mission.auditDiffLimit ?? undefined, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
         catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, provider: orchestrator }); }
         if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle, provider: orchestrator }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };

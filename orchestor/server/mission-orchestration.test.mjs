@@ -1004,13 +1004,15 @@ test('the Supervisor prompt presents S0 as fixed facts, asks only for instructio
 test('auditor prompt omits hashes and keeps complete small diffs or reading guidance for truncated diffs', () => {
   const candidate = { candidate_sha: 'b'.repeat(40), base_sha: 'a'.repeat(40), files: [{ path: 'src/a.js', agent: 'codex', sha256: 'f'.repeat(64) }], scope_ok: true, diff_sha256: 'e'.repeat(64) };
   const input = { objective: 'x', plan: { assignments: [] }, tests: { exit_code: 0, passed: 1, total: 1 } };
-  const small = auditorPrompt({ ...input, candidate: { ...candidate, diff: 'x'.repeat(20_000) } });
+  const small = auditorPrompt({ ...input, diffLimit: 20_000, candidate: { ...candidate, diff: 'x'.repeat(20_000) } });
   assert.ok(small.includes('x'.repeat(20_000)));
   assert.ok(!small.includes('f'.repeat(64)) && !small.includes('e'.repeat(64)));
   assert.ok(!small.includes('diff is truncated'));
-  const large = auditorPrompt({ ...input, candidate: { ...candidate, diff: 'x'.repeat(20_001) } });
+  const large = auditorPrompt({ ...input, diffLimit: 20_000, candidate: { ...candidate, diff: 'x'.repeat(20_001) } });
   assert.ok(large.includes('x'.repeat(20_000)) && !large.includes('x'.repeat(20_001)));
   assert.ok(large.includes('diff is truncated; use the read-only tools'));
+  const porOmision = auditorPrompt({ ...input, candidate: { ...candidate, diff: 'x'.repeat(40_001) } });
+  assert.ok(porOmision.includes('x'.repeat(40_000)) && !porOmision.includes('x'.repeat(40_001)), 'límite por omisión 40.000');
 });
 
 /** A fake Castor HTTP server (/search and /v1/rerank) on loopback; records every request body. */

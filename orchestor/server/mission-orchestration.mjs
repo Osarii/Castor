@@ -316,8 +316,7 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   ].filter(Boolean).join('\n');
 }
 
-export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude' }) {
-  const diffLimit = 20_000;
+export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude', diffLimit = 40_000 }) {
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
