@@ -81,7 +81,7 @@ export async function ejecutar({ dryRun = false, solo, destino } = {}) {
       const prompt = intento === 1 ? montaje.prompt : `${montaje.prompt}\n\nEl intento anterior falló: ${error}. Corrige ${montaje.archivo}.`;
       try {
         const eventos = usoEventos(await ejecutarCodex(carpeta, prompt));
-        entrada += eventos.entrada; entradaAcumulada += eventos.entrada; cache += eventos.cache; salida += eventos.salida; modelo ||= eventos.modelo;
+        entrada += eventos.entrada; entradaAcumulada += eventos.entrada - eventos.cache; cache += eventos.cache; salida += eventos.salida; modelo ||= eventos.modelo;
         const contenido = await readFile(join(carpeta, montaje.archivo), 'utf8');
         caracteresSalida = contenido.length;
         raw = condicion === 'A' ? (contenido.match(/\braw\s*\{/g) || []).length : 0;
