@@ -187,6 +187,7 @@ export class LiveRunner {
     this.missionExplicit = new Set(Object.keys(mission).filter(key => mission[key] !== undefined && mission[key] !== null));
     this.mission = { enabled: false, implementers: [...MISSION_IMPLEMENTERS], codexHome: null, maxRepairs: MAX_REPAIRS, maxProviderInvocations: null, manifest: null, assignments: null, ...mission,
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
+    if (this.mission.max_tokens != null && (!Number.isSafeInteger(this.mission.max_tokens) || this.mission.max_tokens < 0)) throw new Error('MISSION_MAX_TOKENS_INVALID');
     if (this.mission.codexRoles != null && (typeof this.mission.codexRoles !== 'object' || Array.isArray(this.mission.codexRoles))) throw new Error('MISSION_CODEX_ROLE_INVALID');
     for (const [role, options] of Object.entries(this.mission.codexRoles ?? {})) {
       if (!['supervisor', 'implementation', 'audit', 'repair'].includes(role) || !options || typeof options !== 'object' || Array.isArray(options)) throw new Error('MISSION_CODEX_ROLE_INVALID');
@@ -316,7 +317,7 @@ export class LiveRunner {
     const worktree = provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId, baseSha });
     const identity = restoreWorktreeIdentity(worktree.git_identity, { repo: project.repoPath, worktree: worktree.path, name: taskId });
     const repoPath = worktree.path;
-    const run = { id: randomUUID(), mode, executables, s0, budget: mode !== 'single' ? s0.limits.max_provider_invocations : null, maxRepairs: mode !== 'single' ? s0.limits.maxRepairs : null, providerTimeoutMs: mode !== 'single' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode !== 'single' ? s0.test : selectedSingleTestContract, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
+    const run = { id: randomUUID(), mode, executables, s0, budget: mode !== 'single' ? s0.limits.max_provider_invocations : null, maxTokens: mode !== 'single' ? this.mission.max_tokens ?? null : null, maxRepairs: mode !== 'single' ? s0.limits.maxRepairs : null, providerTimeoutMs: mode !== 'single' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode !== 'single' ? s0.test : selectedSingleTestContract, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
     this.runs.set(run.id, run);
     this.emit(run, 'run_started', { run_id: run.id, project_id: projectId, provider, mode, provenance: 'RUNTIME', invocation_budget: run.budget });
     run.plan = mode !== 'single'
@@ -340,7 +341,7 @@ export class LiveRunner {
       provider: { name: provider, model: 'cli-default', budget: { timeout_ms: 900000, context_bytes: 1048576, output_bytes: 1048576 } }, verification_commands: [['node', ...run.testContract.args]],
     }] };
     const dispatcher = { dispatch: async () => {
-      let result; try { result = run.mode !== 'single' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode !== 'single' ? { mission_status: 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
+      let result; try { result = run.mode !== 'single' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode !== 'single' ? { mission_status: error.message === 'MISSION_MAX_TOKENS_EXCEEDED' ? 'BLOCKED' : 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
       // A run that was already cancelled or interrupted keeps the result it finished with.
       if (!terminal.has(run.status)) run.result = result;
       return result.error ? { status: 'FAILED', verification: { ok: false, reason: result.error } } : { status: 'COMPLETED', verification: { ok: result.verified } };
@@ -610,6 +611,15 @@ export class LiveRunner {
    */
   async invoke(run, { provider, role, agent = provider, phase, command, args, promptIndex, cwd, env, executable, stream = null, sandboxProfile = null }) {
     if (terminal.has(run.status)) throw new Error(run.status);
+    if (run.maxTokens != null) {
+      const usage = resumirUsoPorRol(run.cliReceipts).por_rol;
+      // Acumulado = entrada no en caché + salida; Claude reporta caché aparte, Codex la incluye en input_tokens.
+      const used = Object.values(usage).reduce((total, role) => total + (role.input_tokens ?? 0) - (role.cache_codex_tokens ?? 0) + (role.output_tokens ?? 0) + (role.cache_claude_tokens ?? 0), 0);
+      if (used > run.maxTokens) {
+        this.emit(run, 'mission_token_limit_exceeded', { used_tokens: used, max_tokens: run.maxTokens });
+        throw new Error('MISSION_MAX_TOKENS_EXCEEDED');
+      }
+    }
     if (run.budget !== null && run.invocations >= run.budget) throw new Error('MISSION_BUDGET_EXHAUSTED');
     if (provider === 'codex') { args = this.codexArgs(phase.startsWith('repair-') ? 'repair' : 'implementation', args); promptIndex = args.length - 1; }
     this.providerInvocations++; run.invocations++;
