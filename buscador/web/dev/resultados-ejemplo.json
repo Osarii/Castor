@@ -1,0 +1,446 @@
+{
+  "es_ejemplo": true,
+  "generado_utc": "2026-11-05T00:15:00Z",
+  "base": {
+    "casos": 3562,
+    "esquema": 3
+  },
+  "consultas_total": 90,
+  "k": 5,
+  "configuraciones": [
+    {
+      "nombre": "base",
+      "descripcion": "Pesos actuales (Exacto 10, Léxico 2, Semántico 1), RRF k=60",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.444,
+        "hit3": 0.656,
+        "hit5": 0.744,
+        "mrr10": 0.562,
+        "p50_ms": 64.2,
+        "p95_ms": 118.5
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.310, "hit3": 0.500, "hit5": 0.619, "mrr10": 0.421, "n": 42 },
+        "en": { "hit1": 0.563, "hit3": 0.792, "hit5": 0.854, "mrr10": 0.685, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.850, "hit3": 0.950, "hit5": 1.000, "mrr10": 0.902, "n": 20 },
+        "sintoma": { "hit1": 0.329, "hit3": 0.571, "hit5": 0.671, "mrr10": 0.465, "n": 70 }
+      },
+      "consultas": [
+        {
+          "n": 1,
+          "consulta": "npm ERR! code ERESOLVE unable to resolve dependency tree",
+          "idioma": "en",
+          "tipo": "codigo",
+          "esperado": "npm:ERESOLVE:peer-dependency-conflict-react-18",
+          "rango": 1,
+          "top": [
+            {
+              "fingerprint": "npm:ERESOLVE:peer-dependency-conflict-react-18",
+              "error_code": "ERESOLVE",
+              "tool": "npm",
+              "rangos": { "exacto": 1, "lexico": 1, "semantico": 2, "reranker": 0 }
+            },
+            {
+              "fingerprint": "npm:EPEERINVALID:legacy-peer-mismatch",
+              "error_code": "EPEERINVALID",
+              "tool": "npm",
+              "rangos": { "exacto": 0, "lexico": 2, "semantico": 1, "reranker": 0 }
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "consulta": "La base de datos PostgreSQL rechaza la contraseña del usuario local",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "postgres:28P01:password-authentication-failed",
+          "rango": 4,
+          "top": [
+            {
+              "fingerprint": "postgres:08006:connection-refused-port-5432",
+              "error_code": "08006",
+              "tool": "postgres",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 3, "reranker": 0 }
+            },
+            {
+              "fingerprint": "mysql:1045:access-denied-for-user",
+              "error_code": "1045",
+              "tool": "mysql",
+              "rangos": { "exacto": 0, "lexico": 0, "semantico": 1, "reranker": 0 }
+            },
+            {
+              "fingerprint": "postgres:3D000:database-does-not-exist",
+              "error_code": "3D000",
+              "tool": "postgres",
+              "rangos": { "exacto": 0, "lexico": 2, "semantico": 4, "reranker": 0 }
+            },
+            {
+              "fingerprint": "postgres:28P01:password-authentication-failed",
+              "error_code": "28P01",
+              "tool": "postgres",
+              "rangos": { "exacto": 0, "lexico": 0, "semantico": 2, "reranker": 0 }
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "consulta": "El contenedor se muere solo sin dejar traza cuando procesa archivos grandes",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "docker:EXIT_137:oom-killed-container",
+          "rango": 0,
+          "top": [
+            {
+              "fingerprint": "node:ERR_FS_FILE_TOO_LARGE:buffer-limit",
+              "error_code": "ERR_FS_FILE_TOO_LARGE",
+              "tool": "node",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 2, "reranker": 0 }
+            },
+            {
+              "fingerprint": "nginx:413:client-intended-to-send-too-large-body",
+              "error_code": "HTTP_413",
+              "tool": "nginx",
+              "rangos": { "exacto": 0, "lexico": 2, "semantico": 1, "reranker": 0 }
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "consulta": "Go panic assignment to entry in nil map",
+          "idioma": "en",
+          "tipo": "codigo",
+          "esperado": "go:runtime:assignment-to-entry-in-nil-map",
+          "rango": 1,
+          "top": [
+            {
+              "fingerprint": "go:runtime:assignment-to-entry-in-nil-map",
+              "error_code": "NIL_MAP_ASSIGN",
+              "tool": "go",
+              "rangos": { "exacto": 1, "lexico": 1, "semantico": 1, "reranker": 0 }
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "consulta": "Error de permisos al montar volumen compartido en Linux con SELinux activo",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "docker:EACCES:bind-mount-selinux-z-flag",
+          "rango": 7,
+          "top": [
+            {
+              "fingerprint": "linux:EACCES:chmod-permission-denied",
+              "error_code": "EACCES",
+              "tool": "bash",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 2, "reranker": 0 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "solo_exacto",
+      "descripcion": "Únicamente canal exacto (código de error y subcadena literal)",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.256,
+        "hit3": 0.311,
+        "hit5": 0.333,
+        "mrr10": 0.289,
+        "p50_ms": 2.4,
+        "p95_ms": 5.8
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.119, "hit3": 0.167, "hit5": 0.190, "mrr10": 0.148, "n": 42 },
+        "en": { "hit1": 0.375, "hit3": 0.438, "hit5": 0.458, "mrr10": 0.412, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.800, "hit3": 0.900, "hit5": 0.900, "mrr10": 0.845, "n": 20 },
+        "sintoma": { "hit1": 0.100, "hit3": 0.143, "hit5": 0.171, "mrr10": 0.130, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "solo_lexico",
+      "descripcion": "Únicamente canal léxico FTS5 BM25 con plegado diacrítico",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.378,
+        "hit3": 0.544,
+        "hit5": 0.622,
+        "mrr10": 0.468,
+        "p50_ms": 6.1,
+        "p95_ms": 14.3
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.190, "hit3": 0.310, "hit5": 0.381, "mrr10": 0.264, "n": 42 },
+        "en": { "hit1": 0.542, "hit3": 0.750, "hit5": 0.833, "mrr10": 0.646, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.800, "hit3": 0.950, "hit5": 0.950, "mrr10": 0.870, "n": 20 },
+        "sintoma": { "hit1": 0.257, "hit3": 0.429, "hit5": 0.529, "mrr10": 0.353, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "solo_semantico",
+      "descripcion": "Únicamente canal vectorial sqlite-vec (nomic-embed-text)",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.411,
+        "hit3": 0.633,
+        "hit5": 0.733,
+        "mrr10": 0.531,
+        "p50_ms": 58.7,
+        "p95_ms": 109.2
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.357, "hit3": 0.571, "hit5": 0.690, "mrr10": 0.472, "n": 42 },
+        "en": { "hit1": 0.458, "hit3": 0.688, "hit5": 0.771, "mrr10": 0.583, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.650, "hit3": 0.850, "hit5": 0.900, "mrr10": 0.745, "n": 20 },
+        "sintoma": { "hit1": 0.343, "hit3": 0.571, "hit5": 0.686, "mrr10": 0.470, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "stop_and",
+      "descripcion": "Filtrado de stopwords ES/EN + prioridad léxica AND antes de OR",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.511,
+        "hit3": 0.733,
+        "hit5": 0.811,
+        "mrr10": 0.634,
+        "p50_ms": 66.8,
+        "p95_ms": 122.0
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.381, "hit3": 0.595, "hit5": 0.714, "mrr10": 0.502, "n": 42 },
+        "en": { "hit1": 0.625, "hit3": 0.854, "hit5": 0.896, "mrr10": 0.749, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.900, "hit3": 1.000, "hit5": 1.000, "mrr10": 0.945, "n": 20 },
+        "sintoma": { "hit1": 0.400, "hit3": 0.657, "hit5": 0.757, "mrr10": 0.545, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "sem_pesado",
+      "descripcion": "Pesos balanceados a favor semántico (Exacto 8, Léxico 2, Semántico 4)",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.533,
+        "hit3": 0.767,
+        "hit5": 0.844,
+        "mrr10": 0.659,
+        "p50_ms": 67.4,
+        "p95_ms": 125.1
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.452, "hit3": 0.690, "hit5": 0.786, "mrr10": 0.579, "n": 42 },
+        "en": { "hit1": 0.604, "hit3": 0.833, "hit5": 0.896, "mrr10": 0.729, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.900, "hit3": 1.000, "hit5": 1.000, "mrr10": 0.948, "n": 20 },
+        "sintoma": { "hit1": 0.429, "hit3": 0.700, "hit5": 0.800, "mrr10": 0.576, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "rrf_k20",
+      "descripcion": "Constante RRF reducida (k=20) con stopwords y peso semántico 3",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.544,
+        "hit3": 0.778,
+        "hit5": 0.856,
+        "mrr10": 0.672,
+        "p50_ms": 65.9,
+        "p95_ms": 121.4
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.452, "hit3": 0.714, "hit5": 0.810, "mrr10": 0.591, "n": 42 },
+        "en": { "hit1": 0.625, "hit3": 0.833, "hit5": 0.896, "mrr10": 0.743, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.900, "hit3": 1.000, "hit5": 1.000, "mrr10": 0.950, "n": 20 },
+        "sintoma": { "hit1": 0.443, "hit3": 0.714, "hit5": 0.814, "mrr10": 0.593, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "glosario_es",
+      "descripcion": "Expansión de términos técnicos ES->EN + stopwords + RRF k=20",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.578,
+        "hit3": 0.811,
+        "hit5": 0.878,
+        "mrr10": 0.704,
+        "p50_ms": 68.1,
+        "p95_ms": 126.7
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.524, "hit3": 0.762, "hit5": 0.833, "mrr10": 0.648, "n": 42 },
+        "en": { "hit1": 0.625, "hit3": 0.854, "hit5": 0.917, "mrr10": 0.753, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.900, "hit3": 1.000, "hit5": 1.000, "mrr10": 0.950, "n": 20 },
+        "sintoma": { "hit1": 0.486, "hit3": 0.757, "hit5": 0.843, "mrr10": 0.634, "n": 70 }
+      },
+      "consultas": []
+    },
+    {
+      "nombre": "rerank_top15",
+      "descripcion": "Híbrido glosario_es + Reranker cruzado sobre el top-15 de candidatos",
+      "estado": "ok",
+      "motivo": "",
+      "metricas": {
+        "hit1": 0.644,
+        "hit3": 0.867,
+        "hit5": 0.911,
+        "mrr10": 0.761,
+        "p50_ms": 112.4,
+        "p95_ms": 194.8
+      },
+      "por_idioma": {
+        "es": { "hit1": 0.595, "hit3": 0.833, "hit5": 0.881, "mrr10": 0.718, "n": 42 },
+        "en": { "hit1": 0.688, "hit3": 0.896, "hit5": 0.938, "mrr10": 0.799, "n": 48 }
+      },
+      "por_tipo": {
+        "codigo": { "hit1": 0.950, "hit3": 1.000, "hit5": 1.000, "mrr10": 0.975, "n": 20 },
+        "sintoma": { "hit1": 0.557, "hit3": 0.829, "hit5": 0.886, "mrr10": 0.700, "n": 70 }
+      },
+      "consultas": [
+        {
+          "n": 1,
+          "consulta": "npm ERR! code ERESOLVE unable to resolve dependency tree",
+          "idioma": "en",
+          "tipo": "codigo",
+          "esperado": "npm:ERESOLVE:peer-dependency-conflict-react-18",
+          "rango": 1,
+          "top": [
+            {
+              "fingerprint": "npm:ERESOLVE:peer-dependency-conflict-react-18",
+              "error_code": "ERESOLVE",
+              "tool": "npm",
+              "rangos": { "exacto": 1, "lexico": 1, "semantico": 2, "reranker": 1 }
+            },
+            {
+              "fingerprint": "npm:EPEERINVALID:legacy-peer-mismatch",
+              "error_code": "EPEERINVALID",
+              "tool": "npm",
+              "rangos": { "exacto": 0, "lexico": 2, "semantico": 1, "reranker": 2 }
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "consulta": "La base de datos PostgreSQL rechaza la contraseña del usuario local",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "postgres:28P01:password-authentication-failed",
+          "rango": 1,
+          "top": [
+            {
+              "fingerprint": "postgres:28P01:password-authentication-failed",
+              "error_code": "28P01",
+              "tool": "postgres",
+              "rangos": { "exacto": 0, "lexico": 3, "semantico": 2, "reranker": 1 }
+            },
+            {
+              "fingerprint": "postgres:08006:connection-refused-port-5432",
+              "error_code": "08006",
+              "tool": "postgres",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 3, "reranker": 2 }
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "consulta": "El contenedor se muere solo sin dejar traza cuando procesa archivos grandes",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "docker:EXIT_137:oom-killed-container",
+          "rango": 2,
+          "top": [
+            {
+              "fingerprint": "node:ERR_FS_FILE_TOO_LARGE:buffer-limit",
+              "error_code": "ERR_FS_FILE_TOO_LARGE",
+              "tool": "node",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 2, "reranker": 1 }
+            },
+            {
+              "fingerprint": "docker:EXIT_137:oom-killed-container",
+              "error_code": "EXIT_137",
+              "tool": "docker",
+              "rangos": { "exacto": 0, "lexico": 4, "semantico": 1, "reranker": 2 }
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "consulta": "Go panic assignment to entry in nil map",
+          "idioma": "en",
+          "tipo": "codigo",
+          "esperado": "go:runtime:assignment-to-entry-in-nil-map",
+          "rango": 1,
+          "top": [
+            {
+              "fingerprint": "go:runtime:assignment-to-entry-in-nil-map",
+              "error_code": "NIL_MAP_ASSIGN",
+              "tool": "go",
+              "rangos": { "exacto": 1, "lexico": 1, "semantico": 1, "reranker": 1 }
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "consulta": "Error de permisos al montar volumen compartido en Linux con SELinux activo",
+          "idioma": "es",
+          "tipo": "sintoma",
+          "esperado": "docker:EACCES:bind-mount-selinux-z-flag",
+          "rango": 0,
+          "top": [
+            {
+              "fingerprint": "linux:EACCES:chmod-permission-denied",
+              "error_code": "EACCES",
+              "tool": "bash",
+              "rangos": { "exacto": 0, "lexico": 1, "semantico": 2, "reranker": 1 }
+            },
+            {
+              "fingerprint": "docker:EROFS:read-only-file-system-volume",
+              "error_code": "EROFS",
+              "tool": "docker",
+              "rangos": { "exacto": 0, "lexico": 2, "semantico": 3, "reranker": 2 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "rerank_llm_pesado",
+      "descripcion": "Reranker generativo de 14B parámetros sobre top-30 candidatos",
+      "estado": "omitida",
+      "motivo": "modelo bge-reranker-v2-gemma no disponible en la instancia local de Ollama",
+      "metricas": null,
+      "por_idioma": {},
+      "por_tipo": {},
+      "consultas": []
+    }
+  ]
+}
+

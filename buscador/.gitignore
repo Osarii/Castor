@@ -1,0 +1,9 @@
+*.db
+*.db-journal
+*.diff
+
+/bin/
+/dist/
+
+*.db-wal
+*.db-shm

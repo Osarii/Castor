@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Ayuda · Castor Buscador de errores</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a href="#contenido-principal" class="skip-link visually-hidden">Saltar al contenido principal</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <img src="./assets/logo.svg" alt="" width="28" height="28" class="brand-logo">
+        <div class="brand-titles">
+          <h1 class="site-title">Guía de uso · Castor</h1>
+          <p class="site-subtitle">Cómo buscar errores técnicos verificados e interpretar los resultados</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <nav aria-label="Volver al buscador">
+          <a href="./index.html" class="header-help-link">← Volver al buscador</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido-principal" class="container main-content" tabindex="-1">
+    <nav class="help-toc-card" aria-label="Índice de la página de ayuda">
+      <h2 class="help-toc-title">Índice de contenidos</h2>
+      <ol class="help-toc-list">
+        <li><a href="#que-es">Qué es Castor</a></li>
+        <li><a href="#consulta">Cómo escribir una buena consulta</a></li>
+        <li><a href="#buscar-captura">Buscar desde una captura de pantalla</a></li>
+        <li><a href="#insignias">Qué significan las insignias</a></li>
+        <li><a href="#leer-resultado">Cómo leer el resultado</a></li>
+        <li><a href="#te-sirvio">«¿Te sirvió esta solución?»</a></li>
+        <li><a href="#privacidad">Privacidad y ejecución local</a></li>
+        <li><a href="#sin-resultados">Si no encuentra nada</a></li>
+      </ol>
+    </nav>
+
+    <section id="que-es" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">1. Qué es Castor</h2>
+      <p class="help-text">
+        Castor es un buscador local sobre una base curada de <strong>3,562 errores técnicos verificados</strong> (herramientas como <code>npm</code>, <code>postgres</code>, <code>docker</code>, <code>git</code>, <code>go</code>, <code>python</code> o <code>vite</code>). Cada caso cuenta con su solución verificada y su fuente de documentación oficial para que diagnostiques fallas sin depender de servicios externos.
+      </p>
+    </section>
+
+    <section id="consulta" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">2. Cómo escribir una buena consulta</h2>
+      <p class="help-text">
+        El motor combina coincidencia exacta de códigos, búsqueda por palabras y similitud semántica. Tenés dos formas principales de consultar:
+      </p>
+
+      <div class="help-subblock">
+        <h3 class="help-subtitle">A. Pegar el error completo de consola (el mejor caso)</h3>
+        <p class="help-text">
+          Copiá y pegá directamente la salida de la terminal o de la consola del navegador incluyendo el código de error (por ejemplo <code>ERESOLVE</code>, <code>28P01</code> o <code>EADDRINUSE</code>) y la primera línea del stack trace.
+        </p>
+        <div class="help-examples-grid">
+          <div class="help-example-col" data-quality="good">
+            <span class="help-example-tag help-tag-good">✓ Ejemplo bueno (error completo)</span>
+            <pre class="case-example" tabindex="0"><code>npm ERR! code ERESOLVE
+npm ERR! ERESOLVE unable to resolve dependency tree
+npm ERR! Could not resolve dependency:
+npm ERR! peer react@"^17.0.0" from legacy-chart@2.4.0</code></pre>
+          </div>
+          <div class="help-example-col" data-quality="bad">
+            <span class="help-example-tag help-tag-bad">✗ Ejemplo malo (demasiado vago)</span>
+            <pre class="case-example" tabindex="0"><code>no me deja instalar paquetes en react</code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="help-subblock">
+        <h3 class="help-subtitle">B. Si no tenés el texto del error, describí el síntoma con detalle</h3>
+        <p class="help-text">
+          Indicá qué estabas haciendo, qué herramienta usabas, qué esperabas que ocurriera y qué pasó exactamente.
+        </p>
+        <div class="help-examples-grid">
+          <div class="help-example-col" data-quality="good">
+            <span class="help-example-tag help-tag-good">✓ Ejemplo bueno (síntoma detallado)</span>
+            <pre class="case-example" tabindex="0"><code>Al conectar con psql a PostgreSQL en localhost puerto 5432 rechaza la autenticación del usuario postgres aunque la contraseña en .env es correcta</code></pre>
+          </div>
+          <div class="help-example-col" data-quality="bad">
+            <span class="help-example-tag help-tag-bad">✗ Ejemplo malo (sin herramienta ni contexto)</span>
+            <pre class="case-example" tabindex="0"><code>la base de datos no entra</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="buscar-captura" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">3. Buscar desde una captura de pantalla</h2>
+      <p class="help-text">
+        Cuando el servicio de visión local está disponible, podés pegar una imagen con <kbd>Ctrl+V</kbd> / <kbd>Cmd+V</kbd> en cualquier parte de la página, arrastrarla a la zona punteada o usar el botón <strong>«Subir captura»</strong> (formatos PNG, JPEG o WebP de hasta 5 MB).
+      </p>
+      <p class="help-text">
+        El modelo lee el texto de la captura en 10 a 30 segundos y lo coloca en el cuadro de búsqueda para que lo revises. <strong>Revisá siempre el texto antes de presionar «Buscar»</strong>, ya que el modelo puede confundir alguna letra o número.
+      </p>
+    </section>
+
+    <section id="insignias" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">4. Qué significan las insignias</h2>
+      <p class="help-text">
+        En la esquina superior de cada tarjeta verás por cuáles canales apareció ese caso y en qué posición:
+      </p>
+      <dl class="help-badges-list">
+        <div class="help-badge-row">
+          <dt><span class="rank-badge" data-channel="exacto">Exacto #1</span></dt>
+          <dd>Coincidió el código o identificador exacto del error en tu consulta.</dd>
+        </div>
+        <div class="help-badge-row">
+          <dt><span class="rank-badge" data-channel="lexico">Texto #1</span></dt>
+          <dd>Coincidieron las palabras clave técnicas del mensaje de error (búsqueda léxica BM25).</dd>
+        </div>
+        <div class="help-badge-row">
+          <dt><span class="rank-badge" data-channel="semantico">Semántica #1</span></dt>
+          <dd>El significado del problema es parecido aunque uses otras palabras o consultes en español.</dd>
+        </div>
+        <div class="help-badge-row">
+          <dt><span class="rank-badge" data-channel="reranker">Reranker #1</span></dt>
+          <dd>La revisión final que evalúa la consulta junto al caso y reordena los mejores resultados.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="leer-resultado" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">5. Cómo leer el resultado</h2>
+      <ul class="help-bullet-list">
+        <li>
+          <strong>Soluciones verificadas:</strong> muestran los pasos concretos para resolver el error. La etiqueta <span class="verified-runtime-badge">✓ Verificada en runtime</span> indica que la solución fue comprobada en ejecución real.
+        </li>
+        <li>
+          <strong>Confirmaciones y fallas:</strong> los contadores <span class="stats-pill">Confirmaciones: 48</span> y <span class="stats-pill">Fallas: 2</span> reflejan cuántas veces la solución resolvió el problema o no funcionó en el entorno.
+        </li>
+        <li>
+          <strong>Copiar solución:</strong> el botón <strong>«Copiar solución»</strong> copia el texto al portapapeles para pegarlo en tu terminal o notas. Si un caso tiene varias soluciones, podés desplegar las adicionales con «Ver soluciones adicionales».
+        </li>
+        <li>
+          <strong>Fuentes de referencia:</strong> enlaces directos a la documentación oficial de la herramienta donde se explica la causa raíz.
+        </li>
+      </ul>
+    </section>
+
+    <section id="te-sirvio" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">6. «¿Te sirvió esta solución?»</h2>
+      <p class="help-text">
+        Debajo de cada solución podés responder <strong>«Sí, funcionó»</strong> o <strong>«No funcionó»</strong>. Tu voto incrementa las confirmaciones o las fallas de esa solución en la base local para que las soluciones más efectivas aparezcan primero en futuras búsquedas. El navegador recuerda tu voto localmente para no preguntarte dos veces por la misma solución.
+      </p>
+    </section>
+
+    <section id="privacidad" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">7. Privacidad y ejecución local</h2>
+      <p class="help-text">
+        Todo el buscador de Castor (base SQLite, embeddings, reranker y lectura de capturas de pantalla) <strong>corre íntegramente en tu red local</strong>. Tus consultas, capturas de pantalla y votos anónimos no se envían a servicios externos ni se guardan en los registros del servidor.
+      </p>
+    </section>
+
+    <section id="sin-resultados" class="help-section case-card" tabindex="-1">
+      <h2 class="help-section-title">8. Si no encuentra nada</h2>
+      <ul class="help-bullet-list">
+        <li><strong>Pegá el mensaje exacto:</strong> incluí el código de error (como <code>ECONNREFUSED</code>, <code>SQLSTATE</code> o <code>SyntaxError</code>) y la primera línea del error.</li>
+        <li><strong>Quitá datos personales o rutas locales:</strong> eliminá nombres de usuario, direcciones IP privadas, tokens o rutas largas de carpetas propias que puedan meter ruido.</li>
+        <li><strong>Probá con los términos clave en inglés:</strong> muchos mensajes originales de compiladores y herramientas están en inglés técnico.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Castor · Motor de búsqueda híbrida (Exacto + BM25 + Semántico)</span>
+      <a href="./index.html">Volver al buscador</a>
+    </div>
+  </footer>
+
+  <script type="module" src="./ayuda.js"></script>
+</body>
+</html>
+

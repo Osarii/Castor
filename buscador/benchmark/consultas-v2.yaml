@@ -1,0 +1,859 @@
+# Benchmark del buscador de Castor: consultas v2 = las 30 de v1 + 60 variantes generadas con qwen3:8b (borrador para revisión)
+# Generado el 2026-11-04 a partir de castor-busqueda.db (esquema v2, 3562 casos).
+# La respuesta correcta es el caso con ese fingerprint. 'alternativos' son otros casos que también cuentan como correctos (duplicados o casi duplicados).
+# v1 (n 1–30): 10 en inglés con código, 8 en inglés por síntoma y 12 en español por síntoma. v2 agrega n 31–60 (español por síntoma) y n 61–90 (log en inglés), generadas por qwen3:8b; las marcadas con revisar: true tienen un problema detectado.
+# Para revisar: que cada consulta suene como la escribiría alguien de verdad; corregir el texto si no; agregar alternativos si los conoce.
+consultas:
+  - n: 1
+    consulta: "Error [ERR_REQUIRE_ESM]: require() of ES Module node-fetch not supported"
+    idioma: en
+    tipo: codigo
+    esperado: 649b77fe4338182deda063ec88ba8bd8a9106f6062e75e56156d81828246c328
+    error_code: 'ERR_REQUIRE_ESM'
+    id_v2: 1431
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - f03d37caea1c70a778580d915f6fa09d8a926b7700722e7f601f9729c405ef2d  # 0.910
+  - n: 2
+    consulta: "npm ERR! code ENOTEMPTY directory not empty, rename"
+    idioma: en
+    tipo: codigo
+    esperado: bce986805c25f4fbf7e502ebfb894e8e37d2770244d20ddd9649d7da275d2fa7
+    error_code: 'ENOTEMPTY'
+    id_v2: 2593
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 9c9a97e06a2e20ea5c9326f35f43a7fb84af81e1d40d9d18f28317664d3b44fd  # 0.943
+  - n: 3
+    consulta: 'TS2322: Type ''undefined'' is not assignable to type ''string'' with exactOptionalPropertyTypes'
+    idioma: en
+    tipo: codigo
+    esperado: e48ec7263ef65a4724b336dbef3f3def0803c51227ca1b00af0c74b128ae70b1
+    error_code: 'TS2322'
+    id_v2: 3170
+    alternativos: []
+  - n: 4
+    consulta: "PrismaClientKnownRequestError P2025 record to update not found"
+    idioma: en
+    tipo: codigo
+    esperado: f9b6bb65087bb506e1bb2f40efae9988875324a1125cf5fe8822c7c1435dfa6d
+    error_code: 'P2025'
+    id_v2: 3468
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - ba892fa85c2efe822b1789752789cd79469d7609a3b775c7d442794e64d29962  # 0.915
+  - n: 5
+    consulta: "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH cannot install with frozen-lockfile in CI"
+    idioma: en
+    tipo: codigo
+    esperado: c62e62876527115caabb48e58dc95e4d48d54a400f2adb9ba40038f11017e897
+    error_code: 'ERR_PNPM_LOCKFILE_CONFIG_MISMATCH'
+    id_v2: 2723
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0d5c9876cb2bc87818a04cf2ba1d8aff72b56829e4b749c111f49910aacbbdc6  # 0.953
+      - dc616091d10ea04b072f1501921bfd62c402dbb8231940788dc64a788efd9108  # 0.924
+      - 4f2eca1b31bcd7acc6ea1a9edbaff8c9d195803082c5f62b006c243ae227e05e  # 0.913
+  - n: 6
+    consulta: "supabase insert fails: new row violates row-level security policy (42501)"
+    idioma: en
+    tipo: codigo
+    esperado: cc2668403a34321937cca52accd8703046390ccbefca0942db7349f57bd10b67
+    error_code: '42501'
+    id_v2: 2802
+    alternativos: []
+  - n: 7
+    consulta: "sqlite3.OperationalError: database is locked"
+    idioma: en
+    tipo: codigo
+    esperado: d4873218ea1c3d0350755aa63ad8897262c5120c3d0be031b428018427b7b65b
+    error_code: 'SQLITE_BUSY (code 5)'
+    id_v2: 2926
+    alternativos: []
+  - n: 8
+    consulta: "docker pull: manifest for my image tag v1.0 not found: manifest unknown"
+    idioma: en
+    tipo: codigo
+    esperado: 915864cfcd5c05f24b56d461db8d1d147cc0f47c71a51cc75334fc92c6097761
+    error_code: 'MANIFEST_UNKNOWN'
+    id_v2: 2048
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0e6d5523fe0f805177b84e290e05bc68ef0a4f83fcb066b27408d816a400bd4f  # 0.917
+  - n: 9
+    consulta: 'READONLY You can''t write against a read only replica'
+    idioma: en
+    tipo: codigo
+    esperado: 768eb424acbb60515702852ce7c9510a8f42af23534d9b01043bf317820b4492
+    error_code: 'READONLY_REPLICA_WRITE'
+    id_v2: 1674
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 291168ffc15eec78c91231a4cec5ff225cd7c751fea64ebd4652183a2d2887e7  # 0.917
+  - n: 10
+    consulta: "context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    idioma: en
+    tipo: codigo
+    esperado: 96b5ff489c7a348a7bd7cbc69cd778fcb3f00d12ab7dd05768e351b82f847c6b
+    error_code: 'DEADLINE_EXCEEDED'
+    id_v2: 2114
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 549c2f06c79e0292bb03212225f54260d66e1f94246e7e01eaa1452302a67c1a  # 0.912
+  - n: 11
+    consulta: "next.js 15 says params should be awaited before using its properties"
+    idioma: en
+    tipo: sintoma
+    esperado: 528e3f515909d39880f334253633af47807c2bf28697231c9d6f57d7dc79a3b0
+    error_code: 'SYNC_DYNAMIC_APIS_PROMISE'
+    id_v2: 1166
+    alternativos: []
+  - n: 12
+    consulta: "playwright click fails because another element intercepts pointer events"
+    idioma: en
+    tipo: sintoma
+    esperado: e62e7b27d0d96d2271703758fd349fa809aa6469b94b876b9f7956a4bbd6414f
+    error_code: 'ELEMENT_CLICK_INTERCEPTED'
+    id_v2: 3206
+    alternativos: []
+  - n: 13
+    consulta: "environment variable exported in one github actions step is missing in the next step"
+    idioma: en
+    tipo: sintoma
+    esperado: 552f63e7bee0e8bb4401c08390b47798d548d1fdc5f6e06f56b10ae7ceca1169
+    error_code: 'GHA_ENV_STEP_OUTPUT_NOT_PERSISTED_WITHOUT_GITHUB_ENV'
+    id_v2: 1208
+    alternativos: []
+  - n: 14
+    consulta: "postgres says relation does not exist but the table exists with an uppercase name"
+    idioma: en
+    tipo: sintoma
+    esperado: 633580aafd77bc662d5f95873e87f3709a7f42e3e518daed0e2d68982cd13ecf
+    error_code: 'POSTGRES_42P01_UNDEFINED_TABLE'
+    id_v2: 1401
+    alternativos: []
+  - n: 15
+    consulta: "websocket handshake fails with 400 behind nginx reverse proxy"
+    idioma: en
+    tipo: sintoma
+    esperado: 760ec6c1f6c64c233a4a75e592dfd4f2d766e3c9dbb4b7eac6616f314e33bec3
+    error_code: 'NGINX_WEBSOCKET_UPGRADE_FAILED'
+    id_v2: 1666
+    alternativos: []
+  - n: 16
+    consulta: "too many open files on my mac when running the dev server"
+    idioma: en
+    tipo: sintoma
+    esperado: 1caffce6d5a87256e473507417995c960d22450a283676b179184de4f3599768
+    error_code: 'MACOS_EMFILE_TOO_MANY_OPEN_FILES_ULIMIT'
+    id_v2: 385
+    alternativos: []
+  - n: 17
+    consulta: "vite keeps reloading the page saying optimized dependencies changed"
+    idioma: en
+    tipo: sintoma
+    esperado: d5c842fbb4fafe530910f3771e27574935e5ea2416e130bb650b8e68df94cda9
+    error_code: 'OUTDATED_OPTIMIZED_DEP'
+    id_v2: 2947
+    alternativos: []
+  - n: 18
+    consulta: "terraform apply fails because the security group already exists"
+    idioma: en
+    tipo: sintoma
+    esperado: cc33b44a9f7ab434929ec4f7020c62dfb015d89bf12dd61d3c4ef3af1ae001a7
+    error_code: 'TF_RESOURCE_ALREADY_EXISTS'
+    id_v2: 2803
+    alternativos: []
+  - n: 19
+    consulta: "npm install falla con 404 al instalar un paquete privado de mi organización"
+    idioma: es
+    tipo: sintoma
+    esperado: 1298905fa72671fb6a6cc114b7a37375ab924e3231a3c947d0f0588bda2c9cf9
+    error_code: 'NPM_PRIVATE_SCOPED_PACKAGE_E404_AUTH_MISSING'
+    id_v2: 244
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 4d1e0fa963b0e64e7eb70f81c9554a8288ea33fce1fb5e875a3324e83c45bed1  # 0.934
+  - n: 20
+    consulta: "TypeScript me obliga a usar corchetes para acceder a una propiedad del objeto"
+    idioma: es
+    tipo: sintoma
+    esperado: b11eb130b996e620ba56dc690ed773dace0b5109e52190530cd0eb7d6aab364c
+    error_code: 'TS4111'
+    id_v2: 2446
+    alternativos: []
+  - n: 21
+    consulta: "Next.js no puede generar la página estática porque estoy leyendo las cookies"
+    idioma: es
+    tipo: sintoma
+    esperado: 49c717cc92f9032d76b20a3b1e4119c200df81ba7a91b27eb866d8662231fbc5
+    error_code: 'DYNAMIC_SERVER_USAGE'
+    id_v2: 1039
+    alternativos: []
+  - n: 22
+    consulta: "la transacción de prisma se cierra sola por tiempo de espera"
+    idioma: es
+    tipo: sintoma
+    esperado: 3b0a36d6cde93b5338141e275feaf2dbe319c53bd5c933a1054b57e34dfbdc60
+    error_code: 'P2028'
+    id_v2: 837
+    alternativos: []
+  - n: 23
+    consulta: "pnpm no encuentra el paquete del workspace cuando uso workspace:*"
+    idioma: es
+    tipo: sintoma
+    esperado: 8655747dc273b94ef6771343b39bc47ec3499e25b46dbdfc0ddbc52700d6d26c
+    error_code: 'ERR_PNPM_WORKSPACE_PKG_NOT_FOUND'
+    id_v2: 1882
+    alternativos: []
+  - n: 24
+    consulta: "github actions cancela los otros jobs de la matriz cuando uno falla"
+    idioma: es
+    tipo: sintoma
+    esperado: a8ed150b5e7075e4a2a60e14e814ef74ac4ff279c0df49b5166014e4dc7ca702
+    error_code: 'GHA_MATRIX_FAIL_FAST_CANCELLED'
+    id_v2: 2337
+    alternativos: []
+  - n: 25
+    consulta: "error de llave duplicada al insertar un registro en postgres"
+    idioma: es
+    tipo: sintoma
+    esperado: 7a0406001ed0ddeb7a7fbd586a05858e494884cd1724e17e9eb2de4f9681715c
+    error_code: '23505'
+    id_v2: 1711
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 75c4673914104af7fd2b24cdce596f73855484454708cccf7f0d1547ab8510e3  # 0.922
+      - 230983c5bedde10c4ed3b2990a80feb91f8aed94a6ad056a352448233d42f83a  # 0.913
+  - n: 26
+    consulta: "no puedo hacer un INSERT, dice que la transacción es de solo lectura en la réplica"
+    idioma: es
+    tipo: sintoma
+    esperado: c244553d36175b4de12e74d38cd0edf124b192790392d7a0eb809b83169cf9f4
+    error_code: '25006'
+    id_v2: 2663
+    alternativos: []
+  - n: 27
+    consulta: "mi base de datos sqlite está dañada y ya no abre"
+    idioma: es
+    tipo: sintoma
+    esperado: a32745acf5587a16efed652f3127d1b141ed2dabc1494b7d5164361e461dade7
+    error_code: 'SQLITE_CORRUPT (code 11)'
+    id_v2: 2270
+    alternativos: []
+  - n: 28
+    consulta: "mi servicio de systemd no arranca, el proceso termina con status=203/EXEC"
+    idioma: es
+    tipo: sintoma
+    esperado: e58bf9d541102d32a74e642082e757f67818e397b768bb8ba671d507b1bdac2e
+    error_code: '203/EXEC'
+    id_v2: 3194
+    alternativos: []
+  - n: 29
+    consulta: "vitest se queda sin memoria cuando corro la cobertura"
+    idioma: es
+    tipo: sintoma
+    esperado: 04147b2daead121bfb239a4184e73827427082ddc5475077296b8858683be57c
+    error_code: 'ERR_WORKER_OUT_OF_MEMORY'
+    id_v2: 55
+    alternativos: []
+  - n: 30
+    consulta: "eslint 9 dice que no encuentra ninguna configuración en el proyecto"
+    idioma: es
+    tipo: sintoma
+    esperado: d32ef45e5d4144ce37d2e439ddbd05e199df7a2648348b45e8eb02b2456077f4
+    error_code: 'ESLINT_FLAT_CONFIG_ERROR'
+    id_v2: 2905
+    alternativos: []
+  - n: 31
+    consulta: "Al intentar requerir un módulo ES con CommonJS aparece error de tipo ESM"
+    idioma: es
+    tipo: sintoma
+    esperado: 649b77fe4338182deda063ec88ba8bd8a9106f6062e75e56156d81828246c328
+    error_code: "ERR_REQUIRE_ESM"
+    origen: "qwen3:8b variante de n=1"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - f03d37caea1c70a778580d915f6fa09d8a926b7700722e7f601f9729c405ef2d  # 0.910
+    revisar: false
+  - n: 32
+    consulta: "npm no puede mover la carpeta node_modules al instalar paquetes"
+    idioma: es
+    tipo: sintoma
+    esperado: bce986805c25f4fbf7e502ebfb894e8e37d2770244d20ddd9649d7da275d2fa7
+    error_code: "ENOTEMPTY"
+    origen: "qwen3:8b variante de n=2"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 9c9a97e06a2e20ea5c9326f35f43a7fb84af81e1d40d9d18f28317664d3b44fd  # 0.943
+    revisar: false
+  - n: 33
+    consulta: "Al asignar undefined a una propiedad string, TypeScript muestra error de tipo."
+    idioma: es
+    tipo: sintoma
+    esperado: e48ec7263ef65a4724b336dbef3f3def0803c51227ca1b00af0c74b128ae70b1
+    error_code: "TS2322"
+    origen: "qwen3:8b variante de n=3"
+    alternativos: []
+    revisar: false
+  - n: 34
+    consulta: "Al intentar actualizar un registro no existe, Prisma lanza error P2025."
+    idioma: es
+    tipo: sintoma
+    esperado: f9b6bb65087bb506e1bb2f40efae9988875324a1125cf5fe8822c7c1435dfa6d
+    error_code: "P2025"
+    origen: "qwen3:8b variante de n=4"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - ba892fa85c2efe822b1789752789cd79469d7609a3b775c7d442794e64d29962  # 0.915
+    revisar: true
+    nota: "trae el código P2025; quitarlo"
+  - n: 35
+    consulta: "Error al instalar con frozen-lockfile por desactualización del pnpm-lock.yaml"
+    idioma: es
+    tipo: sintoma
+    esperado: c62e62876527115caabb48e58dc95e4d48d54a400f2adb9ba40038f11017e897
+    error_code: "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"
+    origen: "qwen3:8b variante de n=5"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0d5c9876cb2bc87818a04cf2ba1d8aff72b56829e4b749c111f49910aacbbdc6  # 0.953
+      - dc616091d10ea04b072f1501921bfd62c402dbb8231940788dc64a788efd9108  # 0.924
+      - 4f2eca1b31bcd7acc6ea1a9edbaff8c9d195803082c5f62b006c243ae227e05e  # 0.913
+    revisar: false
+  - n: 36
+    consulta: "Error al insertar registro por política de seguridad en nivel de fila"
+    idioma: es
+    tipo: sintoma
+    esperado: cc2668403a34321937cca52accd8703046390ccbefca0942db7349f57bd10b67
+    error_code: "42501"
+    origen: "qwen3:8b variante de n=6"
+    alternativos: []
+    revisar: false
+  - n: 37
+    consulta: "Base de datos bloqueada por una transacción de escritura concurrente en SQLite"
+    idioma: es
+    tipo: sintoma
+    esperado: d4873218ea1c3d0350755aa63ad8897262c5120c3d0be031b428018427b7b65b
+    error_code: "SQLITE_BUSY (code 5)"
+    origen: "qwen3:8b variante de n=7"
+    alternativos: []
+    revisar: false
+  - n: 38
+    consulta: "No se encuentra el manifiesto de la imagen en el registro especificado."
+    idioma: es
+    tipo: sintoma
+    esperado: 915864cfcd5c05f24b56d461db8d1d147cc0f47c71a51cc75334fc92c6097761
+    error_code: "MANIFEST_UNKNOWN"
+    origen: "qwen3:8b variante de n=8"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0e6d5523fe0f805177b84e290e05bc68ef0a4f83fcb066b27408d816a400bd4f  # 0.917
+    revisar: false
+  - n: 39
+    consulta: "No se puede escribir en la replica solo de lectura, error al intentar guardar datos"
+    idioma: es
+    tipo: sintoma
+    esperado: 768eb424acbb60515702852ce7c9510a8f42af23534d9b01043bf317820b4492
+    error_code: "READONLY_REPLICA_WRITE"
+    origen: "qwen3:8b variante de n=9"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 291168ffc15eec78c91231a4cec5ff225cd7c751fea64ebd4652183a2d2887e7  # 0.917
+    revisar: false
+  - n: 40
+    consulta: "Cliente HTTP no recibe respuesta por tiempo límite excedido en llamada a API"
+    idioma: es
+    tipo: sintoma
+    esperado: 96b5ff489c7a348a7bd7cbc69cd778fcb3f00d12ab7dd05768e351b82f847c6b
+    error_code: "DEADLINE_EXCEEDED"
+    origen: "qwen3:8b variante de n=10"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 549c2f06c79e0292bb03212225f54260d66e1f94246e7e01eaa1452302a67c1a  # 0.912
+    revisar: false
+  - n: 41
+    consulta: "Error en Next.js 15 al acceder a params sin esperar en una ruta dinámica"
+    idioma: es
+    tipo: sintoma
+    esperado: 528e3f515909d39880f334253633af47807c2bf28697231c9d6f57d7dc79a3b0
+    error_code: "SYNC_DYNAMIC_APIS_PROMISE"
+    origen: "qwen3:8b variante de n=11"
+    alternativos: []
+    revisar: false
+  - n: 42
+    consulta: "Al hacer clic en un botón, aparece un overlay que intercepta el evento y no se puede hacer clic."
+    idioma: es
+    tipo: sintoma
+    esperado: e62e7b27d0d96d2271703758fd349fa809aa6469b94b876b9f7956a4bbd6414f
+    error_code: "ELEMENT_CLICK_INTERCEPTED"
+    origen: "qwen3:8b variante de n=12"
+    alternativos: []
+    revisar: false
+  - n: 43
+    consulta: "Variable de entorno no se mantiene entre pasos de GitHub Actions"
+    idioma: es
+    tipo: sintoma
+    esperado: 552f63e7bee0e8bb4401c08390b47798d548d1fdc5f6e06f56b10ae7ceca1169
+    error_code: "GHA_ENV_STEP_OUTPUT_NOT_PERSISTED_WITHOUT_GITHUB_ENV"
+    origen: "qwen3:8b variante de n=13"
+    alternativos: []
+    revisar: false
+  - n: 44
+    consulta: "Tabla no encontrada al queryar sin comillas, nombre con mayúsculas"
+    idioma: es
+    tipo: sintoma
+    esperado: 633580aafd77bc662d5f95873e87f3709a7f42e3e518daed0e2d68982cd13ecf
+    error_code: "POSTGRES_42P01_UNDEFINED_TABLE"
+    origen: "qwen3:8b variante de n=14"
+    alternativos: []
+    revisar: false
+  - n: 45
+    consulta: "Conexión WebSocket falla con código 400 o 502 en Nginx"
+    idioma: es
+    tipo: sintoma
+    esperado: 760ec6c1f6c64c233a4a75e592dfd4f2d766e3c9dbb4b7eac6616f314e33bec3
+    error_code: "NGINX_WEBSOCKET_UPGRADE_FAILED"
+    origen: "qwen3:8b variante de n=15"
+    alternativos: []
+    revisar: false
+  - n: 46
+    consulta: "Servidor no inicia por límite de archivos abiertos en macOS"
+    idioma: es
+    tipo: sintoma
+    esperado: 1caffce6d5a87256e473507417995c960d22450a283676b179184de4f3599768
+    error_code: "MACOS_EMFILE_TOO_MANY_OPEN_FILES_ULIMIT"
+    origen: "qwen3:8b variante de n=16"
+    alternativos: []
+    revisar: false
+  - n: 47
+    consulta: "Servidor de Vite no carga correctamente las dependencias optimizadas de Radix UI"
+    idioma: es
+    tipo: sintoma
+    esperado: d5c842fbb4fafe530910f3771e27574935e5ea2416e130bb650b8e68df94cda9
+    error_code: "OUTDATED_OPTIMIZED_DEP"
+    origen: "qwen3:8b variante de n=17"
+    alternativos: []
+    revisar: false
+  - n: 48
+    consulta: "Error al crear recurso ya existente, necesito importar en Terraform"
+    idioma: es
+    tipo: sintoma
+    esperado: cc33b44a9f7ab434929ec4f7020c62dfb015d89bf12dd61d3c4ef3af1ae001a7
+    error_code: "TF_RESOURCE_ALREADY_EXISTS"
+    origen: "qwen3:8b variante de n=18"
+    alternativos: []
+    revisar: false
+  - n: 49
+    consulta: "No se encuentra paquete privado sin autenticación en npm"
+    idioma: es
+    tipo: sintoma
+    esperado: 1298905fa72671fb6a6cc114b7a37375ab924e3231a3c947d0f0588bda2c9cf9
+    error_code: "NPM_PRIVATE_SCOPED_PACKAGE_E404_AUTH_MISSING"
+    origen: "qwen3:8b variante de n=19"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 4d1e0fa963b0e64e7eb70f81c9554a8288ea33fce1fb5e875a3324e83c45bed1  # 0.934
+    revisar: false
+  - n: 50
+    consulta: "Error al acceder a una propiedad dinámica con notación de punto en TypeScript"
+    idioma: es
+    tipo: sintoma
+    esperado: b11eb130b996e620ba56dc690ed773dace0b5109e52190530cd0eb7d6aab364c
+    error_code: "TS4111"
+    origen: "qwen3:8b variante de n=20"
+    alternativos: []
+    revisar: false
+  - n: 51
+    consulta: "Error al generar contenido estático por uso de cookies en una ruta dinámica"
+    idioma: es
+    tipo: sintoma
+    esperado: 49c717cc92f9032d76b20a3b1e4119c200df81ba7a91b27eb866d8662231fbc5
+    error_code: "DYNAMIC_SERVER_USAGE"
+    origen: "qwen3:8b variante de n=21"
+    alternativos: []
+    revisar: false
+  - n: 52
+    consulta: "Transacción Prisma cerrada o tiempo agotado en bloque de transacción"
+    idioma: es
+    tipo: sintoma
+    esperado: 3b0a36d6cde93b5338141e275feaf2dbe319c53bd5c933a1054b57e34dfbdc60
+    error_code: "P2028"
+    origen: "qwen3:8b variante de n=22"
+    alternativos: []
+    revisar: false
+  - n: 53
+    consulta: "No se encuentra el paquete del espacio de trabajo en el archivo pnpm-workspace.yaml"
+    idioma: es
+    tipo: sintoma
+    esperado: 8655747dc273b94ef6771343b39bc47ec3499e25b46dbdfc0ddbc52700d6d26c
+    error_code: "ERR_PNPM_WORKSPACE_PKG_NOT_FOUND"
+    origen: "qwen3:8b variante de n=23"
+    alternativos: []
+    revisar: false
+  - n: 54
+    consulta: "Jobs de matriz se cancelan al fallar uno en GitHub Actions con fail-fast activado"
+    idioma: es
+    tipo: sintoma
+    esperado: a8ed150b5e7075e4a2a60e14e814ef74ac4ff279c0df49b5166014e4dc7ca702
+    error_code: "GHA_MATRIX_FAIL_FAST_CANCELLED"
+    origen: "qwen3:8b variante de n=24"
+    alternativos: []
+    revisar: false
+  - n: 55
+    consulta: "Intento insertar datos duplicados en una tabla con restricción única"
+    idioma: es
+    tipo: sintoma
+    esperado: 7a0406001ed0ddeb7a7fbd586a05858e494884cd1724e17e9eb2de4f9681715c
+    error_code: "23505"
+    origen: "qwen3:8b variante de n=25"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 75c4673914104af7fd2b24cdce596f73855484454708cccf7f0d1547ab8510e3  # 0.922
+      - 230983c5bedde10c4ed3b2990a80feb91f8aed94a6ad056a352448233d42f83a  # 0.913
+    revisar: false
+  - n: 56
+    consulta: "No se puede insertar datos en una replicación de solo lectura, error de base de datos."
+    idioma: es
+    tipo: sintoma
+    esperado: c244553d36175b4de12e74d38cd0edf124b192790392d7a0eb809b83169cf9f4
+    error_code: "25006"
+    origen: "qwen3:8b variante de n=26"
+    alternativos: []
+    revisar: false
+  - n: 57
+    consulta: "Base de datos SQLite da error al leer el archivo debido a daño en las páginas."
+    idioma: es
+    tipo: sintoma
+    esperado: a32745acf5587a16efed652f3127d1b141ed2dabc1494b7d5164361e461dade7
+    error_code: "SQLITE_CORRUPT (code 11)"
+    origen: "qwen3:8b variante de n=27"
+    alternativos: []
+    revisar: false
+  - n: 58
+    consulta: "Servicio no inicia porque el ejecutable no se encuentra o no tiene permisos de ejecución."
+    idioma: es
+    tipo: sintoma
+    esperado: e58bf9d541102d32a74e642082e757f67818e397b768bb8ba671d507b1bdac2e
+    error_code: "203/EXEC"
+    origen: "qwen3:8b variante de n=28"
+    alternativos: []
+    revisar: false
+  - n: 59
+    consulta: "Vitest worker se cierra por falta de memoria al generar cobertura"
+    idioma: es
+    tipo: sintoma
+    esperado: 04147b2daead121bfb239a4184e73827427082ddc5475077296b8858683be57c
+    error_code: "ERR_WORKER_OUT_OF_MEMORY"
+    origen: "qwen3:8b variante de n=29"
+    alternativos: []
+    revisar: false
+  - n: 60
+    consulta: "ESLint no encuentra configuración válida en el directorio, muestra error de sintaxis"
+    idioma: es
+    tipo: sintoma
+    esperado: d32ef45e5d4144ce37d2e439ddbd05e199df7a2648348b45e8eb02b2456077f4
+    error_code: "ESLINT_FLAT_CONFIG_ERROR"
+    origen: "qwen3:8b variante de n=30"
+    alternativos: []
+    revisar: false
+  - n: 61
+    consulta: "Error [ERR_REQUIRE_ESM]: require() of ES Module /home/user/project/node_modules/http-request/index.js from /home/user/project/app.js not supported."
+    idioma: en
+    tipo: log
+    esperado: 649b77fe4338182deda063ec88ba8bd8a9106f6062e75e56156d81828246c328
+    error_code: "ERR_REQUIRE_ESM"
+    origen: "qwen3:8b variante de n=1"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - f03d37caea1c70a778580d915f6fa09d8a926b7700722e7f601f9729c405ef2d  # 0.910
+    revisar: false
+  - n: 62
+    consulta: "npm ERR! code ENOTEMPTY\nnpm ERR! Directory not empty, rename \"node_modules/.staging/utils-123\" -> \"node_modules/utils\""
+    idioma: en
+    tipo: log
+    esperado: bce986805c25f4fbf7e502ebfb894e8e37d2770244d20ddd9649d7da275d2fa7
+    error_code: "ENOTEMPTY"
+    origen: "qwen3:8b variante de n=2"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 9c9a97e06a2e20ea5c9326f35f43a7fb84af81e1d40d9d18f28317664d3b44fd  # 0.943
+    revisar: false
+  - n: 63
+    consulta: "src/user.ts:8:3 - error TS2322: Type 'undefined' is not assignable to type 'string' with 'exactOptionalPropertyTypes: true'."
+    idioma: en
+    tipo: log
+    esperado: e48ec7263ef65a4724b336dbef3f3def0803c51227ca1b00af0c74b128ae70b1
+    error_code: "TS2322"
+    origen: "qwen3:8b variante de n=3"
+    alternativos: []
+    revisar: false
+  - n: 64
+    consulta: "PrismaClientKnownRequestError: An operation failed because it depends on one or more records that were required but not found. Expected a record, found none."
+    idioma: en
+    tipo: log
+    esperado: f9b6bb65087bb506e1bb2f40efae9988875324a1125cf5fe8822c7c1435dfa6d
+    error_code: "P2025"
+    origen: "qwen3:8b variante de n=4"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - ba892fa85c2efe822b1789752789cd79469d7609a3b775c7d442794e64d29962  # 0.915
+    revisar: true
+    nota: "copia casi literal el mensaje"
+  - n: 65
+    consulta: "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: Cannot install with 'frozen-lockfile' because pnpm-lockfile is outdated"
+    idioma: en
+    tipo: log
+    esperado: c62e62876527115caabb48e58dc95e4d48d54a400f2adb9ba40038f11017e897
+    error_code: "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"
+    origen: "qwen3:8b variante de n=5"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0d5c9876cb2bc87818a04cf2ba1d8aff72b56829e4b749c111f49910aacbbdc6  # 0.953
+      - dc616091d10ea04b072f1501921bfd62c402dbb8231940788dc64a788efd9108  # 0.924
+      - 4f2eca1b31bcd7acc6ea1a9edbaff8c9d195803082c5f62b006c243ae227e05e  # 0.913
+    revisar: true
+    nota: "copia casi literal el mensaje"
+  - n: 66
+    consulta: "PostgresError: new row violates row-level security policy for table \"papers\" (WITH CHECK expression failed)"
+    idioma: en
+    tipo: log
+    esperado: cc2668403a34321937cca52accd8703046390ccbefca0942db7349f57bd10b67
+    error_code: "42501"
+    origen: "qwen3:8b variante de n=6"
+    alternativos: []
+    revisar: false
+  - n: 67
+    consulta: "sqlite3.OperationalError: database is locked\nFile 'db_utils.py', line 42\ncursor.execute('UPDATE logs SET status = ? WHERE id = ?', (2, 15))"
+    idioma: en
+    tipo: log
+    esperado: d4873218ea1c3d0350755aa63ad8897262c5120c3d0be031b428018427b7b65b
+    error_code: "SQLITE_BUSY (code 5)"
+    origen: "qwen3:8b variante de n=7"
+    alternativos: []
+    revisar: false
+  - n: 68
+    consulta: "Error response from daemon: manifest for reg.example.com/myapp:latest not found: manifest unknown"
+    idioma: en
+    tipo: log
+    esperado: 915864cfcd5c05f24b56d461db8d1d147cc0f47c71a51cc75334fc92c6097761
+    error_code: "MANIFEST_UNKNOWN"
+    origen: "qwen3:8b variante de n=8"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 0e6d5523fe0f805177b84e290e05bc68ef0a4f83fcb066b27408d816a400bd4f  # 0.917
+    revisar: false
+  - n: 69
+    consulta: "ReplyError: READONLY Can't write to read-only replica. command: XADD stream:logs executed on port 6381 (replica node)."
+    idioma: en
+    tipo: log
+    esperado: 768eb424acbb60515702852ce7c9510a8f42af23534d9b01043bf317820b4492
+    error_code: "READONLY_REPLICA_WRITE"
+    origen: "qwen3:8b variante de n=9"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 291168ffc15eec78c91231a4cec5ff225cd7c751fea64ebd4652183a2d2887e7  # 0.917
+    revisar: false
+  - n: 70
+    consulta: "Get \"https://api.dev.example.com/v2/data\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    idioma: en
+    tipo: log
+    esperado: 96b5ff489c7a348a7bd7cbc69cd778fcb3f00d12ab7dd05768e351b82f847c6b
+    error_code: "DEADLINE_EXCEEDED"
+    origen: "qwen3:8b variante de n=10"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 549c2f06c79e0292bb03212225f54260d66e1f94246e7e01eaa1452302a67c1a  # 0.912
+    revisar: false
+  - n: 71
+    consulta: "Error: Route '/posts/[id]': 'params' should be awaited before using its properties in Next.js 15. Accessing params.id synchronously is deprecated."
+    idioma: en
+    tipo: log
+    esperado: 528e3f515909d39880f334253633af47807c2bf28697231c9d6f57d7dc79a3b0
+    error_code: "SYNC_DYNAMIC_APIS_PROMISE"
+    origen: "qwen3:8b variante de n=11"
+    alternativos: []
+    revisar: false
+  - n: 72
+    consulta: "Error: element is not visible or pointer-events are intercepted by another element."
+    idioma: en
+    tipo: log
+    esperado: e62e7b27d0d96d2271703758fd349fa809aa6469b94b876b9f7956a4bbd6414f
+    error_code: "ELEMENT_CLICK_INTERCEPTED"
+    origen: "qwen3:8b variante de n=12"
+    alternativos: []
+    revisar: false
+  - n: 73
+    consulta: "export DEPLOY_ENV=prod\necho \"Deploying to $DEPLOY_ENV\""
+    idioma: en
+    tipo: log
+    esperado: 552f63e7bee0e8bb4401c08390b47798d548d1fdc5f6e06f56b10ae7ceca1169
+    error_code: "GHA_ENV_STEP_OUTPUT_NOT_PERSISTED_WITHOUT_GITHUB_ENV"
+    origen: "qwen3:8b variante de n=13"
+    alternativos: []
+    revisar: true
+    nota: "no es un error, solo comandos; reescribir"
+  - n: 74
+    consulta: "ERROR: relation \"orderitems\" does not exist at character 15\nTable was created as \"OrderItems\" and requires double quotes."
+    idioma: en
+    tipo: log
+    esperado: 633580aafd77bc662d5f95873e87f3709a7f42e3e518daed0e2d68982cd13ecf
+    error_code: "POSTGRES_42P01_UNDEFINED_TABLE"
+    origen: "qwen3:8b variante de n=14"
+    alternativos: []
+    revisar: false
+  - n: 75
+    consulta: "WebSocket connection to wss://api.myapp.com/socket failed: Unexpected response code: 400"
+    idioma: en
+    tipo: log
+    esperado: 760ec6c1f6c64c233a4a75e592dfd4f2d766e3c9dbb4b7eac6616f314e33bec3
+    error_code: "NGINX_WEBSOCKET_UPGRADE_FAILED"
+    origen: "qwen3:8b variante de n=15"
+    alternativos: []
+    revisar: false
+  - n: 76
+    consulta: "Error: EMFILE, too many open files at Server.listen; node server exceeded macOS default per-process file descriptor limit of 512."
+    idioma: en
+    tipo: log
+    esperado: 1caffce6d5a87256e473507417995c960d22450a283676b179184de4f3599768
+    error_code: "MACOS_EMFILE_TOO_MANY_OPEN_FILES_ULIMIT"
+    origen: "qwen3:8b variante de n=16"
+    alternativos: []
+    revisar: false
+  - n: 77
+    consulta: "[vite] Failed to resolve import \"@radix-ui/react-dialog\" from \"src/components/Modal.tsx\". File not found."
+    idioma: en
+    tipo: log
+    esperado: d5c842fbb4fafe530910f3771e27574935e5ea2416e130bb650b8e68df94cda9
+    error_code: "OUTDATED_OPTIMIZED_DEP"
+    origen: "qwen3:8b variante de n=17"
+    alternativos: []
+    revisar: true
+    nota: "describe otro error (import no resuelto), no 'optimized dependencies changed'; reescribir"
+  - n: 78
+    consulta: "Error: A resource with the ID \"vol-9876543210abcdefg\" already exists"
+    idioma: en
+    tipo: log
+    esperado: cc33b44a9f7ab434929ec4f7020c62dfb015d89bf12dd61d3c4ef3af1ae001a7
+    error_code: "TF_RESOURCE_ALREADY_EXISTS"
+    origen: "qwen3:8b variante de n=18"
+    alternativos: []
+    revisar: false
+  - n: 79
+    consulta: "npm ERR! 404 Not Found - GET https://registry.npmjs.org/@team%2futils - Not found"
+    idioma: en
+    tipo: log
+    esperado: 1298905fa72671fb6a6cc114b7a37375ab924e3231a3c947d0f0588bda2c9cf9
+    error_code: "NPM_PRIVATE_SCOPED_PACKAGE_E404_AUTH_MISSING"
+    origen: "qwen3:8b variante de n=19"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 4d1e0fa963b0e64e7eb70f81c9554a8288ea33fce1fb5e875a3324e83c45bed1  # 0.934
+    revisar: false
+  - n: 80
+    consulta: "error TS4111: Property 'token' comes from an index signature, must use ['token'] in file /project/api.ts"
+    idioma: en
+    tipo: log
+    esperado: b11eb130b996e620ba56dc690ed773dace0b5109e52190530cd0eb7d6aab364c
+    error_code: "TS4111"
+    origen: "qwen3:8b variante de n=20"
+    alternativos: []
+    revisar: false
+  - n: 81
+    consulta: "Error: Dynamic server usage: Route /user/[id] couldn't be rendered statically because it used `cookies` in generateStaticParams."
+    idioma: en
+    tipo: log
+    esperado: 49c717cc92f9032d76b20a3b1e4119c200df81ba7a91b27eb866d8662231fbc5
+    error_code: "DYNAMIC_SERVER_USAGE"
+    origen: "qwen3:8b variante de n=21"
+    alternativos: []
+    revisar: false
+  - n: 82
+    consulta: "PrismaClientKnownRequestError: Transaction API error: Transaction already closed: Transaction timed out after 3000ms at prisma.$transaction(...)"
+    idioma: en
+    tipo: log
+    esperado: 3b0a36d6cde93b5338141e275feaf2dbe319c53bd5c933a1054b57e34dfbdc60
+    error_code: "P2028"
+    origen: "qwen3:8b variante de n=22"
+    alternativos: []
+    revisar: false
+  - n: 83
+    consulta: "ERR_PNPM_WORKSPACE_PKG_NOT_FOUND: No matching package found for \"workspace:*\" in pnpm-workspace.yaml packages\npackages/ui depends on \"@company/utils@workspace:*\",\nbut no package with name \"@company/utils\" was discovered."
+    idioma: en
+    tipo: log
+    esperado: 8655747dc273b94ef6771343b39bc47ec3499e25b46dbdfc0ddbc52700d6d26c
+    error_code: "ERR_PNPM_WORKSPACE_PKG_NOT_FOUND"
+    origen: "qwen3:8b variante de n=23"
+    alternativos: []
+    revisar: true
+    nota: "copia casi literal el mensaje"
+  - n: 84
+    consulta: "Error: Canceled due to sibling job failure: job \"deploy (linux-x64, 14.18)\" failed;"
+    idioma: en
+    tipo: log
+    esperado: a8ed150b5e7075e4a2a60e14e814ef74ac4ff279c0df49b5166014e4dc7ca702
+    error_code: "GHA_MATRIX_FAIL_FAST_CANCELLED"
+    origen: "qwen3:8b variante de n=24"
+    alternativos: []
+    revisar: false
+  - n: 85
+    consulta: "ERROR: duplicate key value violates unique constraint \"error_sources_fingerprint_url_key\"\nDetail: Key (fingerprint, url)=(\"abc123\", \"https://example.com\") already exists."
+    idioma: en
+    tipo: log
+    esperado: 7a0406001ed0ddeb7a7fbd586a05858e494884cd1724e17e9eb2de4f9681715c
+    error_code: "23505"
+    origen: "qwen3:8b variante de n=25"
+    alternativos:  # automáticos: similitud nomic >= 0.91 con el esperado
+      - 75c4673914104af7fd2b24cdce596f73855484454708cccf7f0d1547ab8510e3  # 0.922
+      - 230983c5bedde10c4ed3b2990a80feb91f8aed94a6ad056a352448233d42f83a  # 0.913
+    revisar: false
+  - n: 86
+    consulta: "ERROR: cannot execute INSERT in a read-only transaction\nSTATEMENT: INSERT INTO users (id) VALUES ('123')\nSQLSTATE: 25006"
+    idioma: en
+    tipo: log
+    esperado: c244553d36175b4de12e74d38cd0edf124b192790392d7a0eb809b83169cf9f4
+    error_code: "25006"
+    origen: "qwen3:8b variante de n=26"
+    alternativos: []
+    revisar: false
+  - n: 87
+    consulta: "sqlite3.DatabaseError: database disk image is malformed\nFile \"process.py\", line 22, in load_data\n  cursor.execute(\"SELECT * FROM logs WHERE time > '2023-01-01'\").fetchall()"
+    idioma: en
+    tipo: log
+    esperado: a32745acf5587a16efed652f3127d1b141ed2dabc1494b7d5164361e461dade7
+    error_code: "SQLITE_CORRUPT (code 11)"
+    origen: "qwen3:8b variante de n=27"
+    alternativos: []
+    revisar: false
+  - n: 88
+    consulta: "systemd[1]: my-backup.service: Main process exited, code=exited, status=203/EXEC\nsystemd[1]: my-backup.service: Failed with result 'exit-code'."
+    idioma: en
+    tipo: log
+    esperado: e58bf9d541102d32a74e642082e757f67818e397b768bb8ba671d507b1bdac2e
+    error_code: "203/EXEC"
+    origen: "qwen3:8b variante de n=28"
+    alternativos: []
+    revisar: false
+  - n: 89
+    consulta: "FATAL ERROR: Out of memory Allocation failed - JavaScript heap\nat node:internal/process/promises:288\n[vitest] Worker exited with code 134. Pool 'processes' failed."
+    idioma: en
+    tipo: log
+    esperado: 04147b2daead121bfb239a4184e73827427082ddc5475077296b8858683be57c
+    error_code: "ERR_WORKER_OUT_OF_MEMORY"
+    origen: "qwen3:8b variante de n=29"
+    alternativos: []
+    revisar: false
+  - n: 90
+    consulta: "ESLint: 9.1.0\nInvalid Options: No ESLint configuration found in directory or flat config syntax violation\nAn error occurred while parsing eslint.config.js: Cannot read properties of undefined (reading 'rules')"
+    idioma: en
+    tipo: log
+    esperado: d32ef45e5d4144ce37d2e439ddbd05e199df7a2648348b45e8eb02b2456077f4
+    error_code: "ESLINT_FLAT_CONFIG_ERROR"
+    origen: "qwen3:8b variante de n=30"
+    alternativos: []
+    revisar: true
+    nota: "copia casi literal el mensaje"
+  # Casos difíciles agregados el 2026-11-04: solo el síntoma, en español, sin códigos ni términos clave.
+  - n: 91
+    consulta: "mi servicio en kubernetes a veces responde lentisimo aunque el cpu del nodo esta casi sin usar"
+    idioma: es
+    tipo: dificil
+    esperado: bc9c817331caa9987421ef06da7f2b81c6c452f10704cbc054ee45724e125202
+    error_code: "K8S_CPU_CFS_QUOTA_THROTTLING_LATENCY_SPIKE"
+    origen: "claude: caso difícil"
+    alternativos: []
+    revisar: false
+  - n: 92
+    consulta: "mi programa en go se congela para siempre cuando un lector vuelve a pedir el candado mientras otro quiere escribir"
+    idioma: es
+    tipo: dificil
+    esperado: 9a4217d8b453f5e5afbad8e57d47de36f76c728ab18fd60ac6b32398a6a14504
+    error_code: "GO_RWMUTEX_WRITER_STARVATION_DEADLOCK"
+    origen: "claude: caso difícil"
+    alternativos: []
+    revisar: false
+  - n: 93
+    consulta: "a veces dos procesos creen que tienen el mismo candado distribuido y se pisan los datos"
+    idioma: es
+    tipo: dificil
+    esperado: 8068c98838c2686b4250355eaba2e275e41625a4f26e06404ed5962ddc3674a8
+    error_code: "DISTRIBUTED_LOCK_EXPIRED_PREMATURELY"
+    origen: "claude: caso difícil"
+    alternativos:
+      - cf1c01b5e9c2cc253bbdef60266a0515c478b289f607ec18ac348af7f2f93aec  # REDIS_REDLOCK_CLOCK_DRIFT_VIOLATION
+      - d4fd28e20e88ffb63c6e544dd05ff0e49ecfa2709e5b758ae172b3309fcccdbe  # REDIS_REDLOCK_SPLIT_BRAIN_CLOCK_DRIFT
+    revisar: false
