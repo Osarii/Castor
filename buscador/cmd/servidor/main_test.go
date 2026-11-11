@@ -18,18 +18,19 @@ import (
 	"testing"
 	"time"
 
+	"orchestor/buscador/internal/cuentas"
 	"orchestor/buscador/internal/testfixture"
 	"orchestor/buscador/internal/vision"
 )
 
 func TestConfiguration(t *testing.T) {
-	for _, name := range []string{"CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX", "CASTOR_VOTOS_DB", "CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER", "CASTOR_VISION_MODELO", "CASTOR_OLLAMA_KEEP_ALIVE"} {
+	for _, name := range []string{"CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX", "CASTOR_VOTOS_DB", "CASTOR_DB", "CASTOR_OLLAMA", "CASTOR_ESCUCHAR", "CASTOR_RERANKER", "CASTOR_VISION_MODELO", "CASTOR_OLLAMA_KEEP_ALIVE", "CASTOR_CUENTAS_DB", "CASTOR_AUTH"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("CASTOR_VISION_MODELO", "qwen2.5vl:7b")
 	t.Setenv("CASTOR_OLLAMA_KEEP_ALIVE", "30m")
 	defaults, err := configuration(nil)
-	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" || defaults.VotosDB != "" {
+	if err != nil || defaults.Listen != "127.0.0.1:8080" || defaults.DB != "castor-busqueda.db" || defaults.Ollama != "http://127.0.0.1:11434" || defaults.MaxConcurrentes != 16 || defaults.Modelo != "bge-m3" || defaults.Reranker != "" || defaults.VotosDB != "" || defaults.CuentasDB != "castor-cuentas.db" || defaults.Auth != "on" {
 		t.Fatalf("defaults: %+v %v", defaults, err)
 	}
 	opt := defaults.opcionesBusqueda()
@@ -57,10 +58,14 @@ func TestConfiguration(t *testing.T) {
 	if err != nil || flags.DB != "flag.db" || flags.Ollama != "http://127.0.0.1:12345" || flags.Listen != "[::1]:7000" || !flags.SinSemantica || flags.MaxConcurrentes != 2 {
 		t.Fatalf("flags: %+v %v", flags, err)
 	}
-	for _, args := range [][]string{{"-escuchar", "0.0.0.0:8080"}, {"-escuchar", "192.168.1.145:8080"}, {"-escuchar", "evil.com:80"}, {"-escuchar", "127.0.0.1:bad"}, {"-escuchar", "127.0.0.1:65536"}, {"-max-concurrentes", "0"}, {"unexpected"}} {
+	for _, args := range [][]string{{"-escuchar", "0.0.0.0:8080", "-auth", "off"}, {"-escuchar", "192.168.1.145:8080", "-auth", "off"}, {"-escuchar", "evil.com:80"}, {"-escuchar", "127.0.0.1:bad"}, {"-escuchar", "127.0.0.1:65536"}, {"-max-concurrentes", "0"}, {"unexpected"}} {
 		if _, err := configuration(args); err == nil {
 			t.Errorf("accepted unsafe configuration: %v", args)
 		}
+	}
+	tailscale, err := configuration([]string{"-escuchar", "100.64.0.20:8080"})
+	if err != nil || tailscale.Listen != "100.64.0.20:8080" {
+		t.Fatalf("tailscale listen rejected: %+v %v", tailscale, err)
 	}
 	server := httpServer(defaults.Listen, http.NotFoundHandler(), defaults.VisionTimeout)
 	if server.Addr != "127.0.0.1:8080" || server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.WriteTimeout != 90*time.Second || server.IdleTimeout != 60*time.Second {
@@ -457,9 +462,251 @@ func TestVisionEnvironmentConfiguration(t *testing.T) {
 	}
 }
 
+func TestServidorAutenticacion(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"models":[{"name":"bge-m3"}]}`)
+	}))
+	defer fake.Close()
+
+	cuentasPath := filepath.Join(t.TempDir(), "cuentas.db")
+	almacen, err := cuentas.Abrir(cuentasPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenPlano, hash, _ := cuentas.GenerarToken()
+	u, err := almacen.CrearUsuario(context.Background(), "tester1", cuentas.RolProbador, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = u
+	almacen.Close()
+
+	searchPath := testfixture.Crear(t, 30)
+	cfg := config{
+		CuentasDB:       cuentasPath,
+		Auth:            "on",
+		KeepAlive:       "30m",
+		DB:              searchPath,
+		Modelo:          "bge-m3",
+		Ollama:          fake.URL,
+		Listen:          "127.0.0.1:0",
+		SinSemantica:    true,
+		MaxConcurrentes: 16,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	logs := &eventLog{events: make(chan map[string]any, 100)}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil))) }()
+	defer func() {
+		cancel()
+		_ = <-done
+	}()
+
+	address := ""
+	for address == "" {
+		select {
+		case record := <-logs.events:
+			if record["msg"] == "configuración efectiva" {
+				address = record["escuchar"].(string)
+			}
+		case <-ctx.Done():
+			t.Fatal("no listener")
+		}
+	}
+
+	client := &http.Client{Timeout: 2 * time.Second}
+
+	// 1. /health sin autenticación
+	resp, err := client.Get("http://" + address + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 {
+		t.Fatalf("/health esperado 200, obtenido %d", resp.StatusCode)
+	}
+	var healthMap map[string]any
+	json.NewDecoder(resp.Body).Decode(&healthMap)
+	resp.Body.Close()
+	// Comprobar que /health no contiene datos sensibles de usuarios ni tokens
+	if _, ok := healthMap["token"]; ok {
+		t.Fatal("/health expone token")
+	}
+	if _, ok := healthMap["usuarios"]; ok {
+		t.Fatal("/health expone usuarios")
+	}
+
+	// 2. /search sin token -> 401
+	payload := `{"texto":"test query"}`
+	resp, err = client.Post("http://"+address+"/search", "application/json", strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("esperado 401 sin token, obtenido %d", resp.StatusCode)
+	}
+
+	// 3. /search con token inválido -> 401
+	req, _ := http.NewRequest("POST", "http://"+address+"/search", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer token-invalido-12345")
+	resp, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("esperado 401 con token inválido, obtenido %d", resp.StatusCode)
+	}
+
+	// 4. /search con token válido -> 200
+	req, _ = http.NewRequest("POST", "http://"+address+"/search", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tokenPlano)
+	req.Header.Set("X-Weir-Prueba", "suite-smoke-pc")
+	resp, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("esperado 200 con token válido, obtenido %d", resp.StatusCode)
+	}
+
+	// 5. Revocar usuario y probar -> 403
+	almacen, err = cuentas.Abrir(cuentasPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := almacen.RevocarUsuario(context.Background(), "tester1"); err != nil {
+		t.Fatal(err)
+	}
+	almacen.Close()
+
+	req, _ = http.NewRequest("POST", "http://"+address+"/search", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tokenPlano)
+	resp, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Fatalf("esperado 403 con usuario revocado, obtenido %d", resp.StatusCode)
+	}
+
+	// 6. Verificar que el registro con latencia, usuario y X-Weir-Prueba fue guardado
+	almacen, err = cuentas.Abrir(cuentasPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer almacen.Close()
+	almacen.Flush()
+
+	regs, err := almacen.ListarRegistros(context.Background(), cuentas.FiltroRegistros{Usuario: "tester1"})
+	if err != nil || len(regs) == 0 {
+		t.Fatalf("no se encontraron registros guardados: %v (len=%d)", err, len(regs))
+	}
+
+	encontradoSmoke := false
+	for _, r := range regs {
+		if r.Prueba == "suite-smoke-pc" {
+			encontradoSmoke = true
+			if r.Usuario != "tester1" || r.Estado != 200 || r.LatenciaMS <= 0 || r.Endpoint != "/search" {
+				t.Fatalf("metadatos de registro incorrectos: %+v", r)
+			}
+		}
+	}
+	if !encontradoSmoke {
+		t.Fatal("no se encontró registro con suite-smoke-pc")
+	}
+}
+
+func TestServidorModoCompatibilidad(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"models":[{"name":"bge-m3"}]}`)
+	}))
+	defer fake.Close()
+
+	cuentasPath := filepath.Join(t.TempDir(), "cuentas-vacia.db")
+	searchPath := testfixture.Crear(t, 30)
+
+	cfg := config{
+		CuentasDB:       cuentasPath,
+		Auth:            "off",
+		KeepAlive:       "30m",
+		DB:              searchPath,
+		Modelo:          "bge-m3",
+		Ollama:          fake.URL,
+		Listen:          "127.0.0.1:0",
+		SinSemantica:    true,
+		MaxConcurrentes: 16,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	logs := &eventLog{events: make(chan map[string]any, 100)}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil))) }()
+	defer func() {
+		cancel()
+		_ = <-done
+	}()
+
+	address := ""
+	for address == "" {
+		select {
+		case record := <-logs.events:
+			if record["msg"] == "configuración efectiva" {
+				address = record["escuchar"].(string)
+			}
+		case <-ctx.Done():
+			t.Fatal("no listener")
+		}
+	}
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	payload := `{"texto":"test compat"}`
+	resp, err := client.Post("http://"+address+"/search", "application/json", strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("modo compatibilidad debía devolver 200 sin auth, obtenido %d", resp.StatusCode)
+	}
+}
+
+func TestServidorExigeCuentasFueraLoopback(t *testing.T) {
+	cuentasPath := filepath.Join(t.TempDir(), "cuentas-vacia.db")
+	searchPath := testfixture.Crear(t, 30)
+
+	cfg := config{
+		CuentasDB:       cuentasPath,
+		Auth:            "on",
+		KeepAlive:       "30m",
+		DB:              searchPath,
+		Modelo:          "bge-m3",
+		Ollama:          "http://127.0.0.1:11434",
+		Listen:          "100.64.0.10:8080",
+		SinSemantica:    true,
+		MaxConcurrentes: 16,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	err := run(ctx, cfg, logger)
+	if err == nil || !strings.Contains(err.Error(), "se requiere al menos una cuenta de usuario activa para escuchar fuera de loopback") {
+		t.Fatalf("se esperaba error de cuentas requeridas en tailscale, obtenido: %v", err)
+	}
+}
+
 func TestMain(m *testing.M) {
 	// La configuración del operador nunca debe dirigir pruebas a sus bases ni modelos.
-	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX"} {
+	for _, name := range []string{"CASTOR_VOTOS_DB", "CASTOR_VISION_TIMEOUT", "CASTOR_VISION_NUM_CTX", "CASTOR_CUENTAS_DB", "CASTOR_AUTH"} {
 		os.Unsetenv(name)
 	}
 	os.Exit(m.Run())

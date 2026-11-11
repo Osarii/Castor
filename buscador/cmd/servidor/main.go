@@ -19,6 +19,7 @@ import (
 
 	"orchestor/buscador"
 	"orchestor/buscador/internal/api"
+	"orchestor/buscador/internal/cuentas"
 	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/feedback"
 	"orchestor/buscador/internal/ollama"
@@ -38,6 +39,16 @@ type config struct {
 	Modelo, Reranker        string
 	SinSemantica            bool
 	MaxConcurrentes         int
+	CuentasDB               string
+	Auth                    string
+}
+
+func esLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func configuration(args []string) (config, error) {
@@ -55,6 +66,8 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.Listen, "escuchar", env("CASTOR_ESCUCHAR", "127.0.0.1:8080"), "Dirección local")
 	flags.StringVar(&c.Modelo, "modelo", "bge-m3", "Perfil de embeddings")
 	flags.StringVar(&c.Reranker, "reranker", os.Getenv("CASTOR_RERANKER"), "URL del reranker; vacío lo desactiva")
+	flags.StringVar(&c.CuentasDB, "cuentas-db", env("CASTOR_CUENTAS_DB", "castor-cuentas.db"), "Base local SQLite de cuentas y registros")
+	flags.StringVar(&c.Auth, "auth", env("CASTOR_AUTH", "on"), "Modo de autenticación: on u off")
 	visionModel := vision.DefaultModel
 	if value, ok := os.LookupEnv("CASTOR_VISION_MODELO"); ok {
 		visionModel = value
@@ -80,8 +93,16 @@ func configuration(args []string) (config, error) {
 	}
 	host, port, err := net.SplitHostPort(c.Listen)
 	n, portErr := strconv.Atoi(port)
-	if err != nil || portErr != nil || n < 0 || n > 65535 || (host != "localhost" && host != "127.0.0.1" && host != "::1") {
-		return c, fmt.Errorf("escuchar debe usar localhost, 127.0.0.1 o [::1] y un puerto válido")
+	if err != nil || portErr != nil || n < 0 || n > 65535 {
+		return c, fmt.Errorf("escuchar debe tener un host y un puerto válido")
+	}
+	ip := net.ParseIP(host)
+	if host != "localhost" && ip == nil {
+		return c, fmt.Errorf("escuchar debe usar localhost o una IP válida y un puerto válido")
+	}
+	isLoop := esLoopback(host)
+	if !isLoop && c.Auth == "off" {
+		return c, fmt.Errorf("CASTOR_AUTH=off no está permitido fuera de loopback (%s)", c.Listen)
 	}
 	if c.MaxConcurrentes < 1 {
 		return c, fmt.Errorf("max-concurrentes debe ser mayor que cero")
@@ -207,6 +228,39 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		return err == nil || errors.Is(err, ollama.ErrModeloNoDescargado), err == nil
 	}, healthOptions)
 	handler := api.Nuevo(motor, salud, handlerOptions)
+	host, _, _ := net.SplitHostPort(c.Listen)
+	isLoop := esLoopback(host)
+	if c.CuentasDB != "" {
+		cuentasStore, err := cuentas.Abrir(c.CuentasDB, logger)
+		if err != nil {
+			return fmt.Errorf("abrir base de cuentas: %w", err)
+		}
+		defer cuentasStore.Close()
+
+		userCount, err := cuentasStore.ContarUsuarios(ctx)
+		if err != nil {
+			return fmt.Errorf("contar usuarios: %w", err)
+		}
+		activeCount, err := cuentasStore.ContarUsuariosActivos(ctx)
+		if err != nil {
+			return fmt.Errorf("contar usuarios activos: %w", err)
+		}
+
+		if !isLoop && activeCount == 0 {
+			return fmt.Errorf("se requiere al menos una cuenta de usuario activa para escuchar fuera de loopback (%s); cree una con 'castor-cuentas crear <nombre>'", c.Listen)
+		}
+
+		modoCompat := false
+		if isLoop && c.Auth == "off" && userCount == 0 {
+			modoCompat = true
+		}
+
+		handler = cuentas.Middleware(cuentasStore, cuentas.ConfigMiddleware{
+			ModoCompatibilidad: modoCompat,
+			ExcluirRutas:       []string{"/health"},
+			Logger:             logger,
+		})(handler)
+	}
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return err
