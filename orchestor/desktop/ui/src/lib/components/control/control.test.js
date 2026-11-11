@@ -29,6 +29,19 @@ test('Servicios conserva latencias reales tras separar Mission Control', async (
   expect(body).toContain('Encender puente');
 });
 
+test('Servicios advierte cuando Castor usa otro servidor de modelos', async () => {
+  const { default: Inicio } = await import('./Inicio.svelte');
+  const { body } = render(Inicio, { props: { model: {
+    servicios: {
+      motor: { checkpoint: 'abc', agentes_configurados: [] },
+      castor: { detalle: 'Castor usa otro servidor de modelos' },
+      pc: { ollama: {}, reranker: {} },
+    },
+    infoMotor: {}, infoCastor: {}, infoPc: {}, proyectos: [], misiones: [], formatearNumero: String,
+  } } });
+  expect(body).toContain('Castor usa otro servidor de modelos');
+});
+
 test('Servicios oculta latencias de la PC sin respuesta', async () => {
   const { default: Inicio } = await import('./Inicio.svelte');
   const { body } = render(Inicio, { props: { model: {

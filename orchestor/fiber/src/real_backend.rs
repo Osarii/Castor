@@ -1,9 +1,9 @@
 use crate::backend::{
     consultar_salud_castor, verificar_salud_ollama_remoto, ArchivoCandidato, AsignacionS0,
     AuditoriaCiclo, BackendError, CandidatoCiclo, CasoCastorEvaluado, CicloMision,
-    ConfiguracionUsuario, ConsultaCastor, DetalleMision, EstadoMotor, EstadoServicios,
-    EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision, PresupuestoS0,
-    ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
+    ConfiguracionUsuario, ConsultaCastor, DetalleMision, EstadoCastor, EstadoMotor,
+    EstadoServicios, EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision,
+    PresupuestoS0, ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
     ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision, ResumenProyecto, UsoTokens,
     VeredictoMision, DEFAULT_CASTOR_URL, ENGINE_CHECKPOINT,
 };
@@ -872,15 +872,19 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 
 impl FiberBackend for RealFiberBackend {
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
-        let (castor, mut pc) = consultar_salud_castor(&self.castor_url, self.timeout);
+        let (mut castor, mut pc) = consultar_salud_castor(&self.castor_url, self.timeout);
 
         let (ollama_cfg, _origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
         if let Some(target_url) = ollama_cfg {
+            let castor_url = pc.ollama.url.clone();
+            if castor_usa_otro_servidor(&castor, castor_url.as_deref(), &target_url) {
+                castor.detalle = "Castor usa otro servidor de modelos".into();
+            }
             pc.ollama.url = Some(target_url.clone());
             // Si Castor no reporta Ollama o su URL reportada no coincide, verificar directamente
             let castor_mismo_url = castor.estado == "ok"
                 && pc.ollama.disponible
-                && pc.ollama.url.as_deref() == Some(&target_url);
+                && castor_url.as_deref() == Some(&target_url);
             if !castor_mismo_url {
                 let (disponible, latencia_ms) =
                     verificar_salud_ollama_remoto(&target_url, self.timeout);
@@ -1551,9 +1555,39 @@ impl FiberBackend for RealFiberBackend {
     }
 }
 
+fn castor_usa_otro_servidor(castor: &EstadoCastor, actual: Option<&str>, esperado: &str) -> bool {
+    castor.estado != "caido" && actual.is_some_and(|url| url != esperado)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advierte_url_distinta_solo_si_castor_responde() {
+        let castor = EstadoCastor {
+            estado: "ok".into(),
+            url: String::new(),
+            version: None,
+            casos: None,
+            vectores: None,
+            cobertura: None,
+            modelo: None,
+            latencia_ms: None,
+            detalle: String::new(),
+        };
+        assert!(castor_usa_otro_servidor(
+            &castor,
+            Some("http://a:11434"),
+            "http://b:11434"
+        ));
+        assert!(!castor_usa_otro_servidor(
+            &castor,
+            Some("http://a:11434"),
+            "http://a:11434"
+        ));
+        assert!(!castor_usa_otro_servidor(&castor, None, "http://b:11434"));
+    }
     use tempfile::tempdir;
 
     #[test]

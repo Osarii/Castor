@@ -23,16 +23,16 @@ Esta guía explica cómo conectar **Weir.app** en su Mac con el servidor de infe
 
 ## 2. Configurar Ollama en la PC de casa
 
-Por defecto, Ollama solo acepta conexiones locales desde `127.0.0.1`. Debe configurarse para escuchar en la interfaz de Tailscale o en todas las interfaces de red.
+Por defecto, Ollama solo acepta conexiones locales desde `127.0.0.1`. Configúrelo para escuchar en la IP de Tailscale. Si usa `0.0.0.0`, restrinja el puerto `11434` con una regla de cortafuegos que admita únicamente el origen `100.64.0.0/10`.
 
 ### En Windows
 1. Abra el menú de inicio y busque **Editar las variables de entorno del sistema**.
 2. En la pestaña *Opciones avanzadas*, haga clic en **Variables de entorno**.
 3. En *Variables del sistema* (o de usuario), cree una nueva variable:
    - **Nombre:** `OLLAMA_HOST`
-   - **Valor:** `0.0.0.0:11434` (o directamente la IP de Tailscale: `100.x.y.z:11434`)
+   - **Valor:** `100.x.y.z:11434` (la IP de Tailscale de la PC).
 4. Cierre la aplicación Ollama desde la bandeja del sistema (clic derecho → *Quit Ollama*) y vuelva a iniciarla para que tome la variable.
-5. **Cortafuegos de Windows:** Asegúrese de permitir conexiones entrantes en el puerto TCP `11434` para el adaptador de red de Tailscale, o acepte el aviso de red de Windows cuando Ollama se reinicie.
+5. **Cortafuegos de Windows:** Permita conexiones entrantes al puerto TCP `11434` solo desde `100.64.0.0/10`. No acepte una regla general para todas las redes.
 
 ### En Linux (systemd)
 1. Cree un archivo de anulación para el servicio de Ollama:
@@ -42,13 +42,14 @@ Por defecto, Ollama solo acepta conexiones locales desde `127.0.0.1`. Debe confi
 2. Inserte las siguientes líneas:
    ```ini
    [Service]
-   Environment="OLLAMA_HOST=0.0.0.0:11434"
+   Environment="OLLAMA_HOST=100.x.y.z:11434"
    ```
 3. Guarde y reinicie el servicio:
    ```bash
    sudo systemctl daemon-reload
    sudo systemctl restart ollama
    ```
+   Sustituya `100.x.y.z` por la IP de Tailscale de la PC. Si necesita `OLLAMA_HOST=0.0.0.0:11434`, limite también el acceso al puerto con una regla de cortafuegos para el origen `100.64.0.0/10`.
 
 ---
 
@@ -90,7 +91,7 @@ Si recibe un objeto JSON con la versión, la conexión de red entre la Mac y la 
 
 ### Error: «Conexión rechazada» (Connection refused)
 - **Causa:** Ollama no se está ejecutando o continúa escuchando exclusivamente en `127.0.0.1`.
-- **Solución:** Compruebe que la variable de entorno `OLLAMA_HOST=0.0.0.0:11434` esté activa en la PC y que haya reiniciado el proceso de Ollama tras fijarla.
+- **Solución:** Compruebe que `OLLAMA_HOST=100.x.y.z:11434` use la IP de Tailscale de la PC y que haya reiniciado Ollama tras fijarla.
 
 ### Error: «Tiempo de espera agotado» (Timeout)
 - **Causa 1:** La PC de casa está suspendida o apagada.
