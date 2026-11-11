@@ -59,7 +59,7 @@ test('single mode is refused at start(), before any provider, when the project d
   for (const provider of ['codex', 'claude']) {
     let refusal; try { h.start(provider); } catch (error) { refusal = error; }
     assert.equal(refusal?.message, 'SINGLE_MODE_TEST_CONTRACT_MISMATCH', provider);
-    assert.deepEqual([refusal.detail.contract, refusal.detail.required_script], ['npm test (node --test)', 'node --test']);
+    assert.deepEqual(refusal.detail, { allowed_scripts: ['node --test', 'vitest run'], project: marker(markers, 'test') });
   }
   await sleep(500); // nothing was started that could still write
   assert.deepEqual(h.log(), [], 'no provider process started');
