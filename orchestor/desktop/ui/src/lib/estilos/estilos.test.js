@@ -232,5 +232,6 @@ describe('Renderizado de la vista EstilosView en SSR', () => {
     expect(body).toContain('$49 USD');
     expect(body).toContain('Vista previa de las instrucciones');
     expect(body).toContain('Validador visual mínimo');
+    expect(body).toContain('Compilador de páginas .sp');
   });
 });
