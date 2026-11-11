@@ -18,7 +18,7 @@ pub const FIBER_CASTOR_DEFAULT_TIMEOUT_MS: u64 = 5000;
 pub fn sanear_etiqueta_prueba(valor: &str) -> String {
     valor
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
         .take(64)
         .collect()
 }
@@ -884,9 +884,14 @@ impl HttpCastorBridge {
 }
 
 impl CastorBridge for HttpCastorBridge {
-    fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation> {
+    fn consult(
+        &self,
+        mission_id: &str,
+        cycle: usize,
+        test_output: &str,
+    ) -> Option<CastorConsultation> {
         self.call_count.fetch_add(1, Ordering::SeqCst);
-        let etiqueta = format!("ciclo-{cycle}");
+        let etiqueta = format!("{mission_id}/ciclo-{cycle}");
         let mut record = consult_castor_with_client_etiqueta(
             test_output,
             &self.config,
@@ -1149,9 +1154,37 @@ pub fn run_mutaciones_check(
 #[cfg(test)]
 pub mod tests {
     #[test]
+    fn puente_envia_etiqueta_de_mision_y_ciclo() {
+        use crate::live_runner::CastorBridge;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let n = stream.read(&mut request).unwrap();
+            let headers = String::from_utf8_lossy(&request[..n]).to_ascii_lowercase();
+            assert!(headers.contains("x-weir-prueba: mision-42/ciclo-3\r\n"));
+            stream
+                .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        });
+        let bridge = super::HttpCastorBridge::new(super::CastorConfig {
+            url,
+            reranker: None,
+            ..Default::default()
+        });
+        let result = bridge
+            .consult("mision-42", 3, OUTPUT_MISSING_PACKAGE)
+            .unwrap();
+        assert_eq!(result.reason.as_deref(), Some("castor_pide_cuenta"));
+        handle.join().unwrap();
+    }
+    #[test]
     fn etiqueta_solo_caracteres_permitidos_y_64_bytes() {
         let etiqueta = super::sanear_etiqueta_prueba(&format!("á/\r\n{}", "a".repeat(80)));
-        assert_eq!(etiqueta, "a".repeat(64));
+        assert_eq!(etiqueta, format!("/{}", "a".repeat(63)));
     }
     use super::*;
     use std::sync::atomic::AtomicBool;

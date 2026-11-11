@@ -218,14 +218,24 @@ impl CastorConsultation {
 
 /// Hook trait for Stage 3 (Castor Bridge).
 pub trait CastorBridge: Send + Sync {
-    fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation>;
+    fn consult(
+        &self,
+        mission_id: &str,
+        cycle: usize,
+        test_output: &str,
+    ) -> Option<CastorConsultation>;
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct NoopCastorBridge;
 
 impl CastorBridge for NoopCastorBridge {
-    fn consult(&self, _cycle: usize, _test_output: &str) -> Option<CastorConsultation> {
+    fn consult(
+        &self,
+        _mission_id: &str,
+        _cycle: usize,
+        _test_output: &str,
+    ) -> Option<CastorConsultation> {
         None
     }
 }
@@ -3026,7 +3036,7 @@ impl LiveRunner {
                 {
                     if let Some(bridge) = &self.config.castor_bridge {
                         if let Some(mut consultation) =
-                            bridge.consult(cycle + 1, &test_result.output)
+                            bridge.consult(run_id, cycle + 1, &test_result.output)
                         {
                             consultation.cycle = cycle + 1;
                             consultation.agents = targets.iter().map(|t| t.agent.clone()).collect();

@@ -24,7 +24,12 @@ impl TestCastorBridge {
 }
 
 impl CastorBridge for TestCastorBridge {
-    fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation> {
+    fn consult(
+        &self,
+        _mission_id: &str,
+        cycle: usize,
+        test_output: &str,
+    ) -> Option<CastorConsultation> {
         self.call_count.fetch_add(1, Ordering::SeqCst);
         Some(CastorConsultation {
             cycle,

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::exit;
 
 use fiber::{
-    canonical_json, run_mutaciones_check, sha256_hex, validate_manifest, CastorConfig, LiveRunner,
-    LiveRunnerConfig,
+    canonical_json, run_mutaciones_check, sha256_hex, validate_manifest, CastorBridge,
+    CastorConfig, HttpCastorBridge, LiveRunner, LiveRunnerConfig,
 };
 use serde_json::Value;
 
@@ -14,6 +14,7 @@ fn print_usage() {
     eprintln!("  fiber validar <manifiesto>");
     eprintln!("  fiber correr <manifiesto> --repo <ruta> --seco");
     eprintln!("  fiber mutaciones-check [--castor] [--json] <carpeta>");
+    eprintln!("  fiber castor-consultar <mision> <salida-prueba.txt>");
 }
 
 fn main() {
@@ -24,6 +25,29 @@ fn main() {
     }
 
     match args[1].as_str() {
+        "castor-consultar" => {
+            if args.len() != 4 {
+                print_usage();
+                exit(1);
+            }
+            let output = fs::read_to_string(&args[3]).unwrap_or_else(|e| {
+                eprintln!("Error al leer prueba: {e}");
+                exit(1)
+            });
+            let config = CastorConfig {
+                url: env::var("CASTOR_URL")
+                    .unwrap_or_else(|_| fiber::FIBER_CASTOR_DEFAULT_URL.to_string()),
+                reranker: env::var("CASTOR_RERANKER").ok(),
+                ..Default::default()
+            };
+            let result = HttpCastorBridge::new(config)
+                .consult(&args[2], 1, &output)
+                .unwrap();
+            println!(
+                "{}",
+                serde_json::to_string(&result.to_event_value()).unwrap()
+            );
+        }
         "validar" => {
             if args.len() < 3 {
                 eprintln!("Error: falta la ruta al manifiesto.");
