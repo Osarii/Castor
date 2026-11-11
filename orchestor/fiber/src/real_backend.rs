@@ -5,7 +5,7 @@ use crate::backend::{
     EstadoServicios, EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision,
     PresupuestoS0, ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
     ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision, ResumenProyecto, UsoTokens,
-    VeredictoMision, DEFAULT_CASTOR_URL, ENGINE_CHECKPOINT,
+    VeredictoMision, ENGINE_CHECKPOINT,
 };
 use crate::contracts::{sha256_hex, validate_manifest};
 use crate::live_projects::LiveProjects;
@@ -52,10 +52,11 @@ impl RealFiberBackend {
     pub fn new() -> Self {
         let data_dir = default_data_dir();
         let evidence_dirs = find_evidence_dirs(&data_dir);
+        let castor_url = crate::config::resolver_castor_url(Some(&data_dir)).0;
         Self::with_config(
             data_dir,
             evidence_dirs,
-            DEFAULT_CASTOR_URL.to_string(),
+            castor_url,
             Duration::from_millis(750),
         )
     }
@@ -95,6 +96,10 @@ impl RealFiberBackend {
 pub fn default_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("WEIR_DATA_DIR") {
         return PathBuf::from(dir);
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("Weir");
     }
     if let Ok(home) = std::env::var("HOME") {
         let mac_dir = PathBuf::from(&home).join("Library/Application Support/Weir");
@@ -872,7 +877,8 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 
 impl FiberBackend for RealFiberBackend {
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
-        let (mut castor, mut pc) = consultar_salud_castor(&self.castor_url, self.timeout);
+        let castor_url = crate::config::resolver_castor_url(Some(&self.data_dir)).0;
+        let (mut castor, mut pc) = consultar_salud_castor(&castor_url, self.timeout);
 
         let (ollama_cfg, _origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
         if let Some(target_url) = ollama_cfg {
@@ -1443,7 +1449,10 @@ impl FiberBackend for RealFiberBackend {
     fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {
         let ruta = crate::config::resolver_ruta_config(Some(&self.data_dir));
         let (ollama_url, origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
+        let (castor_url, origen_castor) = crate::config::resolver_castor_url(Some(&self.data_dir));
         Ok(ConfiguracionUsuario {
+            castor_url,
+            origen_castor: origen_castor.into(),
             ollama_url,
             origen: origen.to_string(),
             archivo_ruta: Some(ruta.to_string_lossy().to_string()),
@@ -1463,11 +1472,27 @@ impl FiberBackend for RealFiberBackend {
             .map_err(BackendError::ConfiguracionInvalida)?;
 
         let (actual, origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
+        let (castor_url, origen_castor) = crate::config::resolver_castor_url(Some(&self.data_dir));
         Ok(ConfiguracionUsuario {
+            castor_url,
+            origen_castor: origen_castor.into(),
             ollama_url: actual,
             origen: origen.to_string(),
             archivo_ruta: Some(ruta.to_string_lossy().to_string()),
         })
+    }
+
+    fn guardar_configuracion_castor(
+        &self,
+        url: &str,
+    ) -> Result<ConfiguracionUsuario, BackendError> {
+        let url =
+            crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
+        let mut cfg = crate::config::leer_configuracion(Some(&self.data_dir));
+        cfg.castor_url = Some(url);
+        crate::config::guardar_configuracion(Some(&self.data_dir), &cfg)
+            .map_err(BackendError::ConfiguracionInvalida)?;
+        self.obtener_configuracion()
     }
 
     fn probar_conexion_ollama(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {

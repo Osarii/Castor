@@ -5,7 +5,7 @@ use std::process::exit;
 
 use fiber::{
     canonical_json, run_mutaciones_check, sha256_hex, validate_manifest, CastorConfig, LiveRunner,
-    LiveRunnerConfig, FIBER_CASTOR_DEFAULT_URL,
+    LiveRunnerConfig,
 };
 use serde_json::Value;
 
@@ -220,8 +220,7 @@ fn main() {
                 .unwrap_or_else(|_| "7a4fe1b3bdc968f9ee61c372677f1b4026081483".to_string());
 
             let castor_config = CastorConfig {
-                url: env::var("ORCHESTOR_FIBER_CASTOR_URL")
-                    .unwrap_or_else(|_| FIBER_CASTOR_DEFAULT_URL.to_string()),
+                url: fiber::resolver_castor_url(Some(&fiber::real_backend::default_data_dir())).0,
                 reranker: env::var("ORCHESTOR_FIBER_CASTOR_RERANKER")
                     .or_else(|_| env::var("CASTOR_RERANKER"))
                     .ok()

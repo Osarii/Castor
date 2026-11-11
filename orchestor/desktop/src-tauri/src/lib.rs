@@ -110,6 +110,22 @@ fn probar_conexion_ollama(
     state.backend.probar_conexion_ollama(&url)
 }
 
+#[tauri::command]
+fn guardar_configuracion_castor(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<ConfiguracionUsuario, BackendError> {
+    state.backend.guardar_configuracion_castor(&url)
+}
+
+#[tauri::command]
+fn probar_conexion_castor(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<ResultadoPruebaConexion, BackendError> {
+    state.backend.probar_conexion_castor(&url)
+}
+
 pub fn run() {
     let state = AppState::default();
     let backend = Arc::clone(&state.backend);
@@ -136,6 +152,8 @@ pub fn run() {
             obtener_configuracion,
             guardar_configuracion_ollama,
             probar_conexion_ollama,
+            guardar_configuracion_castor,
+            probar_conexion_castor,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

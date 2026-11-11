@@ -253,6 +253,97 @@
             {/if}
           </section>
 
+          <!-- Configuración del servidor de modelos (Castor) -->
+          <section class="card" aria-label="Configuración de Castor">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Servidor de Castor</h3>
+                <p class="card-subtitle">
+                  Dirección alcanzada por Tailscale o red local (ej. http://100.x.y.z:8080).
+                </p>
+              </div>
+              {#if model.origenCastor}
+                <span class="badge {model.origenCastor === 'entorno' ? 'curso' : model.origenCastor === 'archivo' ? 'exito' : 'neutro'}">
+                  {model.origenCastor === 'entorno' ? 'Variable de entorno' : model.origenCastor === 'archivo' ? 'Archivo de configuración' : 'Por defecto'}
+                </span>
+              {/if}
+            </div>
+
+            {#if model.origenCastor === 'entorno'}
+              <div class="state-box" style="margin-bottom: 12px; border-left: 3px solid #f59e0b;">
+                <span>
+                  La variable de entorno <code>CASTOR_URL</code> está activa y tiene prioridad sobre el archivo de configuración.
+                </span>
+              </div>
+            {/if}
+
+            <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+              <div style="flex: 1; min-width: 240px;">
+                <label for="input-castor-url" class="kv-label" style="display: block; margin-bottom: 6px;">
+                  URL del servidor
+                </label>
+                <input
+                  id="input-castor-url"
+                  type="text"
+                  class="input mono"
+                  style="width: 100%; box-sizing: border-box;"
+                  placeholder="http://100.x.y.z:8080"
+                  bind:value={model.urlCastorInput}
+                  disabled={model.guardandoCastor || model.probandoCastor}
+                />
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button
+                  type="button"
+                  class="btn"
+                  onclick={model.ejecutarProbarConexionCastor}
+                  disabled={model.probandoCastor || !(model.urlCastorInput || '').trim()}
+                >
+                  {model.probandoCastor ? 'Probando…' : 'Probar conexión'}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  onclick={model.ejecutarGuardarCastor}
+                  disabled={model.guardandoCastor || !(model.urlCastorInput || '').trim()}
+                >
+                  {model.guardandoCastor ? 'Guardando…' : 'Guardar'}
+                </button>
+              </div>
+            </div>
+
+            {#if model.resultadoPruebaCastor}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="status">
+                {#if model.resultadoPruebaCastor.disponible}
+                  <span class="badge exito">Disponible</span>
+                  <span style="font-size: 12px;">
+                    {model.resultadoPruebaCastor.latencia_ms != null ? `Latencia: ${model.resultadoPruebaCastor.latencia_ms} ms` : 'Conexión exitosa'}
+                    {model.resultadoPruebaCastor.version ? ` · v${model.resultadoPruebaCastor.version}` : ''}
+                  </span>
+                {:else}
+                  <span class="badge error">No disponible</span>
+                  <span style="font-size: 12px; color: var(--error-fg, #ef4444);">
+                    {model.resultadoPruebaCastor.error || 'No se pudo conectar con el servidor Castor.'}
+                  </span>
+                {/if}
+              </div>
+            {/if}
+
+            {#if model.mensajeGuardadoCastor}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="status">
+                <span class="badge exito">Guardado</span>
+                <span style="font-size: 12px;">{model.mensajeGuardadoCastor}</span>
+              </div>
+            {/if}
+
+            {#if model.errorGuardadoCastor}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="alert">
+                <span class="badge error">Error</span>
+                <span style="font-size: 12px; color: var(--error-fg, #ef4444);">{model.errorGuardadoCastor}</span>
+              </div>
+            {/if}
+          </section>
+
           <!-- Resumen rápido de misiones -->
           <section class="card">
             <div class="card-header">

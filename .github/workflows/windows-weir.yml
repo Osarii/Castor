@@ -1,0 +1,29 @@
+name: Weir Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["orchestor/fiber/**", "orchestor/desktop/**", ".github/workflows/windows-weir.yml"]
+  pull_request:
+    paths: ["orchestor/fiber/**", "orchestor/desktop/**", ".github/workflows/windows-weir.yml"]
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: orchestor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install tauri-cli --version '^2' --locked
+        working-directory: orchestor
+      - run: bun install --frozen-lockfile
+        working-directory: orchestor/desktop/ui
+      - run: cargo test --workspace
+      - run: cargo tauri build --bundles nsis
+        working-directory: orchestor/desktop/src-tauri
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weir-windows-installer
+          path: orchestor/target/release/bundle/nsis/*.exe

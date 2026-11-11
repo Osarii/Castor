@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 /// Ubicación típica: `~/.config/weir/config.json` o `<data_dir>/config.json`.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub struct WeirConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub castor_url: Option<String>,
     /// URL de Ollama remoto o local (ej. `http://100.x.y.z:11434`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ollama_url: Option<String>,
@@ -14,6 +16,33 @@ pub struct WeirConfig {
     /// Campos adicionales para compatibilidad futura sin perder claves desconocidas.
     #[serde(flatten)]
     pub otros: HashMap<String, serde_json::Value>,
+}
+
+pub const DEFAULT_CASTOR_URL: &str = "http://127.0.0.1:8080";
+
+pub fn resolver_castor_url(data_dir: Option<&Path>) -> (String, &'static str) {
+    resolver_castor_url_con_env(data_dir, &|k| std::env::var(k).ok())
+}
+
+pub fn resolver_castor_url_con_env<F>(
+    data_dir: Option<&Path>,
+    get_env: &F,
+) -> (String, &'static str)
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for key in ["CASTOR_URL", "ORCHESTOR_FIBER_CASTOR_URL"] {
+        if let Some(url) = get_env(key).and_then(|u| validar_url_ollama(&u).ok()) {
+            return (url, "entorno");
+        }
+    }
+    if let Some(url) = leer_configuracion_con_env(data_dir, get_env)
+        .castor_url
+        .and_then(|u| validar_url_ollama(&u).ok())
+    {
+        return (url, "archivo");
+    }
+    (DEFAULT_CASTOR_URL.to_string(), "por_defecto")
 }
 
 /// Valida rigurosamente la URL de Ollama.
@@ -225,6 +254,53 @@ where
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn castor_precedencia_y_url_invalida() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("config.json");
+        let env = |key: &str| (key == "WEIR_CONFIG_PATH").then(|| path.display().to_string());
+        assert_eq!(
+            resolver_castor_url_con_env(Some(temp.path()), &env),
+            (DEFAULT_CASTOR_URL.into(), "por_defecto")
+        );
+        guardar_configuracion_con_env(
+            Some(temp.path()),
+            &WeirConfig {
+                castor_url: Some("http://100.64.0.2:8080/".into()),
+                ..Default::default()
+            },
+            &env,
+        )
+        .unwrap();
+        assert_eq!(
+            resolver_castor_url_con_env(Some(temp.path()), &env),
+            ("http://100.64.0.2:8080".into(), "archivo")
+        );
+        let with_env = |key: &str| {
+            if key == "CASTOR_URL" {
+                Some("http://100.64.0.3:8080".into())
+            } else {
+                env(key)
+            }
+        };
+        assert_eq!(
+            resolver_castor_url_con_env(Some(temp.path()), &with_env),
+            ("http://100.64.0.3:8080".into(), "entorno")
+        );
+        let invalid = |key: &str| {
+            if key == "CASTOR_URL" {
+                Some("file:///etc/passwd".into())
+            } else {
+                env(key)
+            }
+        };
+        assert_eq!(
+            resolver_castor_url_con_env(Some(temp.path()), &invalid).1,
+            "archivo"
+        );
+        assert!(validar_url_ollama("http://user:pass@100.64.0.2:8080").is_err());
+    }
 
     #[test]
     fn test_validar_url_ollama_casos_exitosos() {

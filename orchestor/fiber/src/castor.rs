@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::live_runner::{CastorBridge, CastorConsultation};
 
-pub const FIBER_CASTOR_DEFAULT_URL: &str = "http://127.0.0.1:8080";
+pub use crate::config::DEFAULT_CASTOR_URL as FIBER_CASTOR_DEFAULT_URL;
 pub const FIBER_CASTOR_DEFAULT_THRESHOLD: f64 = 3.0;
 pub const FIBER_CASTOR_DEFAULT_MARGIN: f64 = 2.0;
 pub const FIBER_CASTOR_DEFAULT_MAX: usize = 3;
@@ -92,11 +92,16 @@ pub fn fiber_castor_from_env(
             }
         };
 
-    let url_raw = env
-        .get("ORCHESTOR_FIBER_CASTOR_URL")
-        .map(|s| s.as_str())
-        .unwrap_or(FIBER_CASTOR_DEFAULT_URL);
-    let url = url_raw.trim_end_matches('/').to_string();
+    if let Some(raw) = env.get("ORCHESTOR_FIBER_CASTOR_URL") {
+        if crate::config::validar_url_ollama(raw).is_err() {
+            return Err(CastorConfigError::new("ORCHESTOR_FIBER_CASTOR_URL_INVALID"));
+        }
+    }
+    let url = crate::config::resolver_castor_url_con_env(
+        Some(&crate::real_backend::default_data_dir()),
+        &|key| env.get(key).cloned(),
+    )
+    .0;
 
     let reranker_raw = env
         .get("ORCHESTOR_FIBER_CASTOR_RERANKER")

@@ -107,3 +107,12 @@ Si recibe un objeto JSON con la versión, la conexión de red entre la Mac y la 
 
 ### Precedencia de configuración en Weir
 Si definió la variable de entorno `OLLAMA_URL` en su terminal de macOS antes de abrir la aplicación (o en un entorno de desarrollo), esta variable tiene **prioridad** sobre el valor guardado en el archivo `~/.config/weir/config.json`. En la interfaz de Weir se le indicará con una insignia si el valor actual proviene de una variable de entorno. Para que la app utilice exclusivamente el archivo guardado, asegúrese de no tener `OLLAMA_URL` fijada en su sesión de shell.
+
+
+## Castor remoto y usuarios de Windows
+
+En la PC que ejecuta Castor, obtenga su IPv4 de Tailscale con `tailscale ip -4` y arranque el servidor Go con `-escuchar 100.x.y.z:8080` (sustituya la IP por la propia). Compruebe desde otra máquina del tailnet `curl http://100.x.y.z:8080/health`. No use `0.0.0.0` sin un cortafuegos que limite el puerto TCP 8080 al origen `100.64.0.0/10`; limite igualmente 11434 para Ollama. No redirija estos puertos en el router ni los publique en internet.
+
+Para invitar a otra persona, abra la consola de administración de Tailscale, sección **Users**, seleccione **Invite users** e invite su dirección de correo. La persona acepta la invitación e inicia sesión en Tailscale en su equipo Windows. El administrador debe comprobar que las reglas de acceso del tailnet permiten a esa identidad llegar a la PC en los puertos 8080 y 11434.
+
+En Windows, instale Tailscale y conéctese al tailnet invitado. Instale el paquete de Weir para Windows. En **Avanzado → Servicios**, escriba `http://100.x.y.z:8080` en **Servidor de Castor** y `http://100.x.y.z:11434` en **Servidor de modelos (Ollama)**. Use **Probar conexión** y **Guardar** en cada tarjeta. La configuración queda en `config.json`; `CASTOR_URL` (o `ORCHESTOR_FIBER_CASTOR_URL`) y `OLLAMA_URL` tienen prioridad si están definidas en el entorno del proceso.
