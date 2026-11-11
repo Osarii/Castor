@@ -1,0 +1,13 @@
+Windows nativo x86_64-pc-windows-msvc; base 3c6da71; rama claude/weir-windows.
+Instalado: Rustup 1.29.3 / Rust 1.99.1; Visual Studio Build Tools 2022 17.14.44 con C++ y SDK; Bun 1.4.4; NSIS 3.13; tauri-cli 2.12.4.
+WebView2 Runtime 152.0.4191.66 estaba instalado; se intentó actualizar a 157.0.4341.42, pero la versión instalada siguió siendo 152 tras la interrupción del aviso UAC.
+cargo build --workspace: PASS (tras portar Fiber y añadir icon.ico).
+cargo fmt --all -- --check: PASS tras aplicar cargo fmt.
+cargo clippy --workspace --all-targets -- -D warnings: PASS.
+cargo test --workspace: PASS; Fiber 111/111, paridad Tauri 8/8; suites POSIX excluidas de Windows.
+bun install --frozen-lockfile: PASS; 93 paquetes.
+bun test: PASS; 29/29.
+bun run build: PASS; entrada 49.76 KB gzip, lienzo 61.70 KB gzip y terminal 83.99 KB gzip en chunks diferidos.
+cargo tauri build --bundles nsis: PASS; target/release/bundle/nsis/Weir_0.1.0_x64-setup.exe (3.22 MiB).
+Instalador NSIS /S: exit 0; HKCU registra Weir 0.1.0 en %LOCALAPPDATA%\Weir.
+Apertura gráfica: FAIL; diálogo "Could not find the WebView2 Runtime". No se pudo comprobar Avanzado, guardar y persistir URL, Probar conexión ni memoria en reposo.

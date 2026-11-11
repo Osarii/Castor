@@ -75,18 +75,26 @@ impl ServerConfig {
                 } else {
                     let token = generate_random_token();
                     use std::io::Write;
-                    use std::os::unix::fs::OpenOptionsExt;
-                    let path = "/var/lib/weir/token-inicial";
+                    let path = if cfg!(windows) {
+                        crate::real_backend::default_data_dir().join("token-inicial")
+                    } else {
+                        std::path::PathBuf::from("/var/lib/weir/token-inicial")
+                    };
+                    if let Some(parent) = path.parent() {
+                        fs::create_dir_all(parent).unwrap_or_else(|e| {
+                            panic!("No se pudo crear {}: {e}", parent.display())
+                        });
+                    }
                     let mut file = fs::OpenOptions::new()
                         .write(true)
                         .create(true)
                         .truncate(true)
-                        .mode(0o600)
-                        .open(path)
-                        .unwrap_or_else(|e| panic!("No se pudo guardar {path}: {e}"));
+                        .open(&path)
+                        .unwrap_or_else(|e| panic!("No se pudo guardar {}: {e}", path.display()));
+                    let _ = crate::platform::set_private_permissions(&path, false);
                     file.write_all(token.as_bytes())
-                        .unwrap_or_else(|e| panic!("No se pudo guardar {path}: {e}"));
-                    eprintln!("[WEIR AUTH] Token inicial guardado en {path}");
+                        .unwrap_or_else(|e| panic!("No se pudo guardar {}: {e}", path.display()));
+                    eprintln!("[WEIR AUTH] Token inicial guardado en {}", path.display());
                     Some(token)
                 }
             });

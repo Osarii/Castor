@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::platform::set_private_permissions;
 use crate::safe_git::{create_safe_git, repository_identity, GitRunOptions};
 use crate::worktrees::DISPOSABLE_MARKER;
 
@@ -37,11 +37,11 @@ fn is_valid_project_id(id: &str) -> bool {
 fn init_repository(repo_path: &Path) -> Result<(), String> {
     let git_dir = repo_path.join(".git");
     fs::create_dir(&git_dir).map_err(|_| "PROJECT_GIT_INIT_FAILED".to_string())?;
-    let _ = fs::set_permissions(&git_dir, fs::Permissions::from_mode(0o700));
+    let _ = set_private_permissions(&git_dir, true);
     for dir in ["objects", "refs", "refs/heads", "refs/tags"] {
         let sub = git_dir.join(dir);
         fs::create_dir(&sub).map_err(|_| "PROJECT_GIT_INIT_FAILED".to_string())?;
-        let _ = fs::set_permissions(&sub, fs::Permissions::from_mode(0o700));
+        let _ = set_private_permissions(&sub, true);
     }
     let ignorecase = if repo_path.join("readme.md").exists() {
         "\tignorecase = true\n"
@@ -64,11 +64,8 @@ fn init_repository(repo_path: &Path) -> Result<(), String> {
 }
 
 fn write_wx(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
+    let mut f = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let _ = set_private_permissions(path, false);
     f.write_all(bytes)?;
     f.sync_all()
 }
@@ -78,8 +75,8 @@ fn write_0600(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
         .open(path)?;
+    let _ = set_private_permissions(path, false);
     f.write_all(bytes)?;
     f.sync_all()
 }
@@ -102,7 +99,7 @@ impl LiveProjects {
             base.join("live-projects")
         };
         fs::create_dir_all(&root).map_err(|e| format!("failed to create projects root: {e}"))?;
-        let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
+        let _ = set_private_permissions(&root, true);
         let root = fs::canonicalize(&root).unwrap_or(root);
         Ok(Self { root })
     }
@@ -118,10 +115,10 @@ impl LiveProjects {
         let worktree_root = root.join("worktrees");
 
         fs::create_dir_all(&repo_path).map_err(|_| "PROJECT_GIT_INIT_FAILED".to_string())?;
-        let _ = fs::set_permissions(&root, fs::Permissions::from_mode(0o700));
-        let _ = fs::set_permissions(&repo_path, fs::Permissions::from_mode(0o700));
+        let _ = set_private_permissions(&root, true);
+        let _ = set_private_permissions(&repo_path, true);
         fs::create_dir_all(&worktree_root).map_err(|_| "PROJECT_GIT_INIT_FAILED".to_string())?;
-        let _ = fs::set_permissions(&worktree_root, fs::Permissions::from_mode(0o700));
+        let _ = set_private_permissions(&worktree_root, true);
 
         write_0600(
             &repo_path.join(".orchestor-disposable"),
@@ -152,11 +149,11 @@ impl LiveProjects {
 
         init_repository(&repo_path)?;
 
-        let id_pin =
-            repository_identity(&repo_path).map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e}"))?;
-        let git = create_safe_git(id_pin).map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e}"))?;
+        let id_pin = repository_identity(&repo_path)
+            .map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e:?}"))?;
+        let git = create_safe_git(id_pin).map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e:?}"))?;
         git.run(&["add", "--", "."])
-            .map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e}"))?;
+            .map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e:?}"))?;
         let mut config = BTreeMap::new();
         config.insert("user.name".to_string(), "ORCHESTOR".to_string());
         config.insert("user.email".to_string(), "orchestor@localhost".to_string());
@@ -167,7 +164,7 @@ impl LiveProjects {
                 ..Default::default()
             },
         )
-        .map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e}"))?;
+        .map_err(|e| format!("PROJECT_GIT_INIT_FAILED: {e:?}"))?;
 
         self.get(&id)
     }

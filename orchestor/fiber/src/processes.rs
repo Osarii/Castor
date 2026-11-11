@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::MetadataExt;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,6 +8,10 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
+
+use crate::platform::{
+    configure_process_group, exit_signal, metadata_file_id, KILL_SIGNAL, TERM_SIGNAL,
+};
 
 pub const OUTPUT_LIMIT: usize = 256 * 1024;
 pub const BROKER_MAX_OUTPUT_BYTES: usize = 64 * 1024;
@@ -133,15 +135,25 @@ pub fn minimal_env(
 /// Base minimal environment for LiveRunner (`server/live-runner.mjs`).
 pub fn base_env(extra: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_default();
     let path = std::env::var("PATH").unwrap_or_else(|_| {
-        "/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string()
+        if cfg!(windows) {
+            String::new()
+        } else {
+            "/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string()
+        }
     });
-    let tmpdir = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
+    let tmpdir = std::env::var("TMPDIR")
+        .or_else(|_| std::env::var("TEMP"))
+        .unwrap_or_else(|_| std::env::temp_dir().to_string_lossy().to_string());
     let lang = std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".to_string());
     let user = std::env::var("USER").unwrap_or_default();
     let logname = std::env::var("LOGNAME").unwrap_or_else(|_| user.clone());
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let shell = std::env::var("SHELL")
+        .or_else(|_| std::env::var("COMSPEC"))
+        .unwrap_or_else(|_| if cfg!(windows) { "cmd.exe" } else { "/bin/zsh" }.to_string());
 
     env.insert("HOME".to_string(), home);
     env.insert("PATH".to_string(), path);
@@ -205,7 +217,13 @@ pub fn test_sandbox_env(
             std::env::var(k).ok()
         }
     };
-    let path = get_var("PATH").unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
+    let path = get_var("PATH").unwrap_or_else(|| {
+        if cfg!(windows) {
+            String::new()
+        } else {
+            "/usr/bin:/bin:/usr/sbin:/sbin".to_string()
+        }
+    });
     let lang = get_var("LANG").unwrap_or_else(|| "en_US.UTF-8".to_string());
     let tmp_str = tmp_dir.to_string_lossy().to_string();
 
@@ -219,8 +237,9 @@ pub fn test_sandbox_env(
     env.insert("NODE_OPTIONS".to_string(), String::new());
     env.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
     env.insert("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string());
-    env.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
-    env.insert("NPM_CONFIG_USERCONFIG".to_string(), "/dev/null".to_string());
+    let null_device = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    env.insert("GIT_CONFIG_GLOBAL".to_string(), null_device.to_string());
+    env.insert("NPM_CONFIG_USERCONFIG".to_string(), null_device.to_string());
     env.insert(
         "NPM_CONFIG_CACHE".to_string(),
         tmp_dir.join("npm-cache").to_string_lossy().to_string(),
@@ -233,13 +252,25 @@ pub fn is_process_group_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
     }
-    let pgid = -(pid as i32);
-    let rc = unsafe { libc::kill(pgid, 0) };
-    if rc == 0 {
-        return true;
+    #[cfg(unix)]
+    {
+        let pgid = -(pid as i32);
+        let rc = unsafe { libc::kill(pgid, 0) };
+        if rc == 0 {
+            return true;
+        }
+        let err = std::io::Error::last_os_error();
+        err.raw_os_error() == Some(libc::EPERM)
     }
-    let err = std::io::Error::last_os_error();
-    err.raw_os_error() == Some(libc::EPERM)
+    #[cfg(windows)]
+    {
+        let filter = format!("PID eq {pid}");
+        Command::new("tasklist.exe")
+            .args(["/FI", &filter, "/NH"])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).contains(&pid.to_string()))
+            .unwrap_or(false)
+    }
 }
 
 /// Send signal to process group `-pid`, falling back to `pid`.
@@ -247,15 +278,31 @@ pub fn signal_process_group(pid: u32, sig: i32) {
     if pid == 0 {
         return;
     }
-    let pgid = -(pid as i32);
-    let rc = unsafe { libc::kill(pgid, sig) };
-    if rc != 0 {
-        let err = std::io::Error::last_os_error();
-        if err.raw_os_error() != Some(libc::ESRCH) {
-            unsafe {
-                libc::kill(pid as i32, sig);
+    #[cfg(unix)]
+    {
+        let pgid = -(pid as i32);
+        let rc = unsafe { libc::kill(pgid, sig) };
+        if rc != 0 {
+            let err = std::io::Error::last_os_error();
+            if err.raw_os_error() != Some(libc::ESRCH) {
+                unsafe {
+                    libc::kill(pid as i32, sig);
+                }
             }
         }
+    }
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("taskkill.exe");
+        command.args(["/PID", &pid.to_string(), "/T"]);
+        if sig == KILL_SIGNAL {
+            command.arg("/F");
+        }
+        let _ = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
 }
 
@@ -264,12 +311,24 @@ pub fn leaked_descendants(pid: u32, cwd: Option<&Path>) -> Vec<u32> {
     if pid == 0 {
         return Vec::new();
     }
+    #[cfg(unix)]
     let output = Command::new("/bin/ps")
         .args(["-axo", "pid=,pgid=,command="])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output();
+
+    #[cfg(windows)]
+    let output = {
+        let script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId,$_.ParentProcessId,$_.CommandLine }";
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+    };
 
     let Ok(out) = output else {
         return Vec::new();
@@ -290,18 +349,23 @@ pub fn leaked_descendants(pid: u32, cwd: Option<&Path>) -> Vec<u32> {
         }
         let mut parts = line.split_whitespace();
         let Some(p_str) = parts.next() else { continue };
-        let Some(pg_str) = parts.next() else { continue };
+        let Some(group_or_parent_str) = parts.next() else {
+            continue;
+        };
         let Ok(row_pid) = p_str.parse::<u32>() else {
             continue;
         };
-        let Ok(row_pgid) = pg_str.parse::<u32>() else {
+        let Ok(row_group_or_parent) = group_or_parent_str.parse::<u32>() else {
             continue;
         };
         if row_pid == self_pid {
             continue;
         }
         let cmd_rest: String = parts.collect::<Vec<_>>().join(" ");
-        let in_group = row_pgid == pid;
+        #[cfg(unix)]
+        let in_group = row_group_or_parent == pid;
+        #[cfg(windows)]
+        let in_group = row_group_or_parent == pid;
         let in_cwd = cwd_str
             .as_ref()
             .map(|c| !c.is_empty() && cmd_rest.contains(c.as_str()))
@@ -331,23 +395,30 @@ pub fn bounded_output(bytes: &[u8], limit: usize) -> (String, bool) {
 pub fn kill_pids(pids: &[u32], sig: i32) {
     for &p in pids {
         if p > 0 {
-            unsafe {
-                libc::kill(p as i32, sig);
-            }
+            signal_process_group(p, sig);
         }
     }
 }
 
 pub fn signal_name(sig: i32) -> String {
+    if sig == TERM_SIGNAL {
+        return "SIGTERM".to_string();
+    }
+    if sig == KILL_SIGNAL {
+        return "SIGKILL".to_string();
+    }
+    #[cfg(unix)]
     match sig {
-        libc::SIGTERM => "SIGTERM".to_string(),
-        libc::SIGKILL => "SIGKILL".to_string(),
         libc::SIGINT => "SIGINT".to_string(),
         libc::SIGHUP => "SIGHUP".to_string(),
         libc::SIGABRT => "SIGABRT".to_string(),
         libc::SIGALRM => "SIGALRM".to_string(),
         libc::SIGPIPE => "SIGPIPE".to_string(),
         other => format!("SIG{}", other),
+    }
+    #[cfg(windows)]
+    {
+        format!("SIG{sig}")
     }
 }
 
@@ -463,9 +534,9 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
         .current_dir(&options.cwd)
         .env_clear()
         .envs(&options.env)
-        .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    configure_process_group(&mut cmd);
 
     if options.stdin_data.is_some() {
         cmd.stdin(Stdio::piped());
@@ -545,7 +616,7 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
                 if cancel.load(Ordering::SeqCst) {
                     cancelled = true;
                     killed = true;
-                    signal_process_group(pid, libc::SIGTERM);
+                    signal_process_group(pid, TERM_SIGNAL);
                     kill_sent_at = Some(Instant::now());
                 }
             }
@@ -554,7 +625,7 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
         if !killed && started_instant.elapsed() >= timeout_dur {
             timed_out = true;
             killed = true;
-            signal_process_group(pid, libc::SIGTERM);
+            signal_process_group(pid, TERM_SIGNAL);
             kill_sent_at = Some(Instant::now());
         }
 
@@ -562,7 +633,7 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
             if let Some(sent_at) = kill_sent_at {
                 if sent_at.elapsed() >= grace_dur {
                     sigkill_sent = true;
-                    signal_process_group(pid, libc::SIGKILL);
+                    signal_process_group(pid, KILL_SIGNAL);
                 }
             }
         }
@@ -589,16 +660,16 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
     let group_still_alive = is_process_group_alive(pid);
 
     let termination = if killed || group_still_alive || !leaked.is_empty() {
-        signal_process_group(pid, libc::SIGTERM);
+        signal_process_group(pid, TERM_SIGNAL);
         let grace_deadline = Instant::now() + grace_dur;
         while Instant::now() < grace_deadline && is_process_group_alive(pid) {
             thread::sleep(Duration::from_millis(20));
         }
         if is_process_group_alive(pid) {
-            signal_process_group(pid, libc::SIGKILL);
+            signal_process_group(pid, KILL_SIGNAL);
         }
         if !leaked.is_empty() {
-            kill_pids(&leaked, libc::SIGKILL);
+            kill_pids(&leaked, KILL_SIGNAL);
         }
 
         let confirm_deadline =
@@ -608,9 +679,9 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
             if !is_process_group_alive(pid) && leaked.is_empty() {
                 break;
             }
-            signal_process_group(pid, libc::SIGKILL);
+            signal_process_group(pid, KILL_SIGNAL);
             if !leaked.is_empty() {
-                kill_pids(&leaked, libc::SIGKILL);
+                kill_pids(&leaked, KILL_SIGNAL);
             }
             thread::sleep(Duration::from_millis(25));
         }
@@ -635,7 +706,7 @@ pub fn spawn_group(options: SpawnGroupOptions) -> SpawnGroupResult {
     };
 
     let code = exit_status.and_then(|s| s.code());
-    let signal = exit_status.and_then(|s| s.signal()).map(signal_name);
+    let signal = exit_status.and_then(exit_signal).map(signal_name);
 
     let stdout_bytes = stdout_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let stderr_bytes = stderr_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -842,8 +913,8 @@ pub fn validate_broker_cwd(cwd: &Path, allowed_root: &Path) -> Result<PathBuf, P
     let root_lstat = fs::symlink_metadata(allowed_root).ok();
     let cwd_lstat = fs::symlink_metadata(cwd).ok();
     if let (Some(rl), Some(cl)) = (root_lstat, cwd_lstat) {
-        if rl.ino() == root_meta.ino()
-            && cl.ino() != cwd_meta.ino()
+        if metadata_file_id(&rl) == metadata_file_id(&root_meta)
+            && metadata_file_id(&cl) != metadata_file_id(&cwd_meta)
             && cwd.starts_with(allowed_root)
         {
             return Err(ProcessError::broker(
@@ -957,7 +1028,7 @@ pub fn run_command(
 /// Build a set of active PIDs helper for process management.
 pub type ActivePidSet = Arc<Mutex<HashSet<u32>>>;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use tempfile::TempDir;

@@ -4,13 +4,14 @@ use crate::processes::{
 };
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crate::platform::{configure_process_group, exit_signal, KILL_SIGNAL, TERM_SIGNAL};
 
 pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 pub const DEFAULT_GRACE_MS: u64 = 200;
@@ -121,7 +122,7 @@ impl TrustedRunnerDispatcher {
     pub fn kill_all(&self) {
         let pids = self.active_pids();
         for pid in pids {
-            signal_process_group(pid, libc::SIGTERM);
+            signal_process_group(pid, TERM_SIGNAL);
         }
         let deadline = Instant::now() + Duration::from_millis(self.grace_ms);
         while Instant::now() < deadline {
@@ -136,7 +137,7 @@ impl TrustedRunnerDispatcher {
         }
         for pid in self.active_pids() {
             if is_process_group_alive(pid) {
-                signal_process_group(pid, libc::SIGKILL);
+                signal_process_group(pid, KILL_SIGNAL);
             }
             let _ = self.wait_for_group_dead(pid);
             self.active.lock().unwrap().remove(&pid);
@@ -170,10 +171,10 @@ impl TrustedRunnerDispatcher {
             .current_dir(&cwd)
             .env_clear()
             .envs(&env)
-            .process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        configure_process_group(&mut cmd);
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -288,7 +289,7 @@ impl TrustedRunnerDispatcher {
                 if let Some(cancel) = &request.cancel_flag {
                     if cancel.load(Ordering::SeqCst) {
                         aborted = true;
-                        signal_process_group(pid, libc::SIGTERM);
+                        signal_process_group(pid, TERM_SIGNAL);
                         kill_initiated_at = Some(Instant::now());
                     }
                 }
@@ -296,13 +297,13 @@ impl TrustedRunnerDispatcher {
 
             if kill_initiated_at.is_none() && overflow_flag.load(Ordering::SeqCst) {
                 output_overflow = true;
-                signal_process_group(pid, libc::SIGTERM);
+                signal_process_group(pid, TERM_SIGNAL);
                 kill_initiated_at = Some(Instant::now());
             }
 
             if kill_initiated_at.is_none() && started.elapsed() >= timeout_dur {
                 timed_out = true;
-                signal_process_group(pid, libc::SIGTERM);
+                signal_process_group(pid, TERM_SIGNAL);
                 kill_initiated_at = Some(Instant::now());
             }
 
@@ -310,7 +311,7 @@ impl TrustedRunnerDispatcher {
                 if !sigkill_sent && sent_at.elapsed() >= grace_dur {
                     sigkill_sent = true;
                     if is_process_group_alive(pid) {
-                        signal_process_group(pid, libc::SIGKILL);
+                        signal_process_group(pid, KILL_SIGNAL);
                     }
                 }
             }
@@ -326,13 +327,13 @@ impl TrustedRunnerDispatcher {
         // Wait for the entire process group to die, killing any background grandchildren
         // that survived the leader exit so they cannot hold stdio pipes or stay alive.
         if is_process_group_alive(pid) {
-            signal_process_group(pid, libc::SIGTERM);
+            signal_process_group(pid, TERM_SIGNAL);
             let grace_deadline = Instant::now() + grace_dur;
             while Instant::now() < grace_deadline && is_process_group_alive(pid) {
                 thread::sleep(Duration::from_millis(15));
             }
             if is_process_group_alive(pid) {
-                signal_process_group(pid, libc::SIGKILL);
+                signal_process_group(pid, KILL_SIGNAL);
             }
         }
 
@@ -355,7 +356,7 @@ impl TrustedRunnerDispatcher {
         }
 
         let code = exit_status.and_then(|s| s.code());
-        let signal = exit_status.and_then(|s| s.signal()).map(signal_name);
+        let signal = exit_status.and_then(exit_signal).map(signal_name);
         let group_alive = !group_dead;
 
         let reason = if aborted {
@@ -394,7 +395,7 @@ impl TrustedRunnerDispatcher {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::processes::{run_command, BrokerOptions, BROKER_MAX_OUTPUT_BYTES};

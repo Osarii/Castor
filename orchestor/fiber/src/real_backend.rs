@@ -1390,10 +1390,10 @@ impl FiberBackend for RealFiberBackend {
 
         // 2. Si hay PGID asociado, matar grupo de procesos de forma segura
         if let Some(pgid) = active.pgid {
-            crate::processes::signal_process_group(pgid, libc::SIGTERM);
+            crate::processes::signal_process_group(pgid, crate::platform::TERM_SIGNAL);
             thread::sleep(Duration::from_millis(50));
             if crate::processes::is_process_group_alive(pgid) {
-                crate::processes::signal_process_group(pgid, libc::SIGKILL);
+                crate::processes::signal_process_group(pgid, crate::platform::KILL_SIGNAL);
             }
         }
 

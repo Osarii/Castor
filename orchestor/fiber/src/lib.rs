@@ -8,6 +8,7 @@ pub mod experiment;
 pub mod live_projects;
 pub mod live_runner;
 pub mod mission;
+pub mod platform;
 pub mod processes;
 pub mod providers;
 pub mod real_backend;

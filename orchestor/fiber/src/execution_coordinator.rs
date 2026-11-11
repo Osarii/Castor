@@ -1,6 +1,5 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -8,6 +7,8 @@ use std::sync::Arc;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+use crate::platform::set_private_permissions;
 
 use crate::contracts::{canonical_json, plan_hash, sha256_hex, validate_plan, Plan, PlanTask};
 use crate::processes::{run_command, BrokerOptions};
@@ -186,7 +187,7 @@ impl ExecutionCoordinator {
         };
         if let Some(parent) = self.file.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+            let _ = set_private_permissions(parent, true);
         }
         let next = self.file.with_extension("json.next");
         let bytes = serde_json::to_vec(state).map_err(|e| format!("serialize failed: {e}"))?;
@@ -194,9 +195,9 @@ impl ExecutionCoordinator {
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
             .open(&next)
             .map_err(|e| format!("open failed: {e}"))?;
+        let _ = set_private_permissions(&next, false);
         f.write_all(&bytes)
             .map_err(|e| format!("write failed: {e}"))?;
         f.sync_all().map_err(|e| format!("sync failed: {e}"))?;
@@ -497,7 +498,7 @@ impl ExecutionCoordinator {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::live_projects::LiveProjects;
