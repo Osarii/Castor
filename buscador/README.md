@@ -122,7 +122,7 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 
 | Comando | Flag | Variable de entorno | Predeterminado / función |
 |---|---|---|---|
-| exportar, enriquecer, embeddings, buscar, servidor | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
+| exportar, enriquecer, embeddings, buscar, servidor, castor-cuentas | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
 | exportar | `-salida` | — | `castor-busqueda.db` |
 | exportar | `-forzar` | — | false; reemplaza el destino existente |
 | exportar | `-mcp-config` | — | `~/.gemini/config/mcp_config.json` |
@@ -144,7 +144,9 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 | buscar | `-timeout` | — | `5s`, límite total de búsqueda |
 | servidor | `-db` | `CASTOR_DB` | `castor-busqueda.db` |
 | servidor | `-ollama` | `CASTOR_OLLAMA` | `http://127.0.0.1:11434` |
-| servidor | `-escuchar` | `CASTOR_ESCUCHAR` | `127.0.0.1:8080`; sólo localhost, 127.0.0.1 o ::1 |
+| servidor | `-escuchar` | `CASTOR_ESCUCHAR` | `127.0.0.1:8080`; localhost, IP local o IP de Tailscale |
+| servidor, castor-cuentas | `-cuentas-db` | `CASTOR_CUENTAS_DB` | `castor-cuentas.db`; base SQLite de usuarios y registros |
+| servidor | `-auth` | `CASTOR_AUTH` | `on`; si es `off` en loopback sin usuarios activa modo compatibilidad |
 | servidor | `-modelo` | — | `bge-m3` |
 | servidor | `-reranker` | `CASTOR_RERANKER` | Vacío; URL del endpoint `/v1/rerank` |
 | servidor, votos | — | `CASTOR_VOTOS_DB` | Sin valor deshabilita votos; ruta a una SQLite aparte, por ejemplo `votos.db` |
@@ -248,6 +250,12 @@ Errores: 400 (JSON/campos/tipos), 403 (Origin ajeno), 404 (solución o fingerpri
 503 (apagado, base inaccesible o semáforo lleno). El exportador abre sólo para
 lectura, no sobrescribe una salida existente y emite únicamente `solucion_id`,
 `fingerprint`, `funciono` y `creado_utc`, sin el identificador del votante.
+
+## Cuentas de usuario y registro de pruebas
+
+Para registrar pruebas por colaborador o amigo y autenticar peticiones en red (por ejemplo sobre Tailscale), Castor incluye gestión de cuentas en SQLite (`castor-cuentas.db`), tokens aleatorios de 256 bits (guardados exclusivamente como hash SHA-256) y registro automático en búfer asíncrono.
+
+Para detalles de CLI, configuración en Tailscale y contrato cliente, consulte [LEEME.md](LEEME.md).
 
 ## Calidad medida
 
