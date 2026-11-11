@@ -120,13 +120,23 @@ raw {
 
 Medición reproducible con `bun run sp:medir`. La página de referencia ocupa 872 caracteres (~218 tokens), frente a 2.945 caracteres (~736 tokens) de HTML/CSS manual.
 
-| Pack | Archivo .sp | Pack + base compartida | Firma y reglas por llamada | Tokens aprox./llamada |
+| Pack | Archivo .sp | Pack + base compartida | Firma y reglas por llamada | Tokens aprox./llamada (estimación previa: caracteres/4) |
 |---|---:|---:|---:|---:|
 | castor-minimal | 2.134 | 11.097 | 1.917 | ~479 |
 | castor-aurea | 10.691 | 19.654 | 1.748 | ~437 |
 | castor-monolito | 1.883 | 10.846 | 1.734 | ~434 |
 
 El catálogo de firmas propio de cada pack se paga en **cada llamada** del agente. El HTML/CSS de las plantillas solo lo lee el compilador. La estimación divide caracteres entre cuatro; no mide tokens reales ni costo facturado.
+
+La [prueba real de Castor Minimal](../../informes/sp-prueba.md) registró 11 de 18 corridas antes de alcanzar el límite de 1,5 millones de tokens de entrada. Esta tabla usa eventos JSONL de `codex exec` y muestra medias por corrida; C solo tiene tres corridas y no se midió Producto.
+
+| Condición | Corridas | Entrada real | Entrada en caché | Salida real | Intentos medios | Cumplimiento |
+|---|---:|---:|---:|---:|---:|---:|
+| A `.sp` | 4 | 192.423 | 170.016 | 1.961 | 2,0 | 3/4 |
+| B guía en prosa | 4 | 110.412 | 100.096 | 2.081 | 1,0 | 4/4 |
+| C JSON completo | 3 | 107.002 | 93.483 | 1.653 | 1,0 | 3/3 |
+
+En esta muestra, `.sp` redujo la salida frente a la guía B solo en Portafolio, pero costó más en el flujo completo y usó `raw` en tres de cuatro corridas A. No hay punto de equilibrio observado con conversaciones efímeras. La medición anterior de caracteres/4 queda como estimación previa, no como ahorro demostrado.
 
 `sp 1` versiona el formato; `version` versiona el pack. `incluir componentes` hereda la base, mientras un `comp` local con el mismo id y alias la sustituye. Un pack también puede contener todos los componentes sin `incluir`, como Áurea. `alias-de <id viejo>` conserva un id legible antiguo. `pagina` contiene una especificación por defecto en líneas indentadas. Cada `comp` declara `prop <nombre> <texto|url|numero|hueco|enum(a|b)>`, más `html`, `css` y variantes. `raw` exige activación explícita y está prohibido en packs.
 
