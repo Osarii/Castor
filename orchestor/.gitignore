@@ -9,6 +9,7 @@ mcp_config.json
 desktop/node_modules/
 desktop/ui/node_modules/
 desktop/ui/dist/
+desktop/ui/dist-sp/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 # Target de compilación del workspace Cargo
