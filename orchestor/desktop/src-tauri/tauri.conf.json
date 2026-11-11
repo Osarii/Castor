@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeDevCommand": "if [ -d desktop/ui ]; then cd desktop/ui; elif [ -d ui ]; then cd ui; else cd ../ui; fi && PATH=\"$HOME/.bun/bin:$PATH\" bun run dev",
-    "beforeBuildCommand": "if [ -d desktop/ui ]; then cd desktop/ui; elif [ -d ui ]; then cd ui; else cd ../ui; fi && PATH=\"$HOME/.bun/bin:$PATH\" bun run build"
+    "beforeDevCommand": "cd ui && bun run dev",
+    "beforeBuildCommand": "cd ui && bun run build"
   },
   "app": {
     "windows": [

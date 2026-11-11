@@ -98,6 +98,18 @@ export function probarConexionOllama(url) {
   return llamarComando('probar_conexion_ollama', { url: String(url) });
 }
 
+export function guardarConfiguracionCastor(url) {
+  return llamarComando('guardar_configuracion_castor', { url: String(url) });
+}
+
+export function probarConexionCastor(url, token) {
+  return llamarComando('probar_conexion_castor', { url: String(url), token: token || null });
+}
+
+export function guardarTokenCastor(token) {
+  return llamarComando('guardar_token_castor', { token: String(token) });
+}
+
 /**
  * Escucha eventos de misiones en tiempo real.
  * En Tauri usa listen('mision_evento', ...).

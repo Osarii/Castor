@@ -8,12 +8,20 @@ use thiserror::Error;
 
 use crate::live_runner::{CastorBridge, CastorConsultation};
 
-pub const FIBER_CASTOR_DEFAULT_URL: &str = "http://127.0.0.1:8080";
+pub use crate::config::DEFAULT_CASTOR_URL as FIBER_CASTOR_DEFAULT_URL;
 pub const FIBER_CASTOR_DEFAULT_THRESHOLD: f64 = 3.0;
 pub const FIBER_CASTOR_DEFAULT_MARGIN: f64 = 2.0;
 pub const FIBER_CASTOR_DEFAULT_MAX: usize = 3;
 pub const FIBER_CASTOR_DEFAULT_K: usize = 5;
 pub const FIBER_CASTOR_DEFAULT_TIMEOUT_MS: u64 = 5000;
+
+pub fn sanear_etiqueta_prueba(valor: &str) -> String {
+    valor
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+        .take(64)
+        .collect()
+}
 
 pub const TOOL_PHRASES: &[&str] = &[
     "cannot find module",
@@ -92,11 +100,16 @@ pub fn fiber_castor_from_env(
             }
         };
 
-    let url_raw = env
-        .get("ORCHESTOR_FIBER_CASTOR_URL")
-        .map(|s| s.as_str())
-        .unwrap_or(FIBER_CASTOR_DEFAULT_URL);
-    let url = url_raw.trim_end_matches('/').to_string();
+    if let Some(raw) = env.get("ORCHESTOR_FIBER_CASTOR_URL") {
+        if crate::config::validar_url_ollama(raw).is_err() {
+            return Err(CastorConfigError::new("ORCHESTOR_FIBER_CASTOR_URL_INVALID"));
+        }
+    }
+    let url = crate::config::resolver_castor_url_con_env(
+        Some(&crate::real_backend::default_data_dir()),
+        &|key| env.get(key).cloned(),
+    )
+    .0;
 
     let reranker_raw = env
         .get("ORCHESTOR_FIBER_CASTOR_RERANKER")
@@ -540,6 +553,15 @@ pub fn consult_castor_with_client(
     config: &CastorConfig,
     client: &reqwest::blocking::Client,
 ) -> CastorRecord {
+    consult_castor_with_client_etiqueta(output, config, client, None)
+}
+
+fn consult_castor_with_client_etiqueta(
+    output: &str,
+    config: &CastorConfig,
+    client: &reqwest::blocking::Client,
+    etiqueta: Option<&str>,
+) -> CastorRecord {
     let started = Instant::now();
     let signature = extract_error_signature(output);
     let search_url = format!("{}/search", config.url);
@@ -593,8 +615,19 @@ pub fn consult_castor_with_client(
 
     // 1. Search in Castor
     let search_start = Instant::now();
-    let search_res = client
-        .post(&search_url)
+    let mut request = client.post(&search_url);
+    if let Some(token) =
+        crate::config::resolver_castor_token(Some(&crate::real_backend::default_data_dir())).0
+    {
+        request = request.bearer_auth(token);
+    }
+    if let Some(etiqueta) = etiqueta
+        .map(sanear_etiqueta_prueba)
+        .filter(|s| !s.is_empty())
+    {
+        request = request.header("X-Weir-Prueba", etiqueta);
+    }
+    let search_res = request
         .json(&json!({
             "texto": query_text,
             "k": config.k,
@@ -606,8 +639,16 @@ pub fn consult_castor_with_client(
     let mut cases = match search_res {
         Ok(resp) => {
             if !resp.status().is_success() {
-                record.error = Some(format!("HTTP_{}", resp.status().as_u16()));
-                done(&mut record, "castor_no_responde");
+                let status = resp.status().as_u16();
+                record.error = Some(format!("HTTP_{status}"));
+                done(
+                    &mut record,
+                    match status {
+                        401 => "castor_pide_cuenta",
+                        403 => "cuenta_revocada",
+                        _ => "castor_no_responde",
+                    },
+                );
                 return record;
             }
             match resp.json::<SearchReply>() {
@@ -843,9 +884,20 @@ impl HttpCastorBridge {
 }
 
 impl CastorBridge for HttpCastorBridge {
-    fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation> {
+    fn consult(
+        &self,
+        mission_id: &str,
+        cycle: usize,
+        test_output: &str,
+    ) -> Option<CastorConsultation> {
         self.call_count.fetch_add(1, Ordering::SeqCst);
-        let mut record = consult_castor_with_client(test_output, &self.config, &self.client);
+        let etiqueta = format!("{mission_id}/ciclo-{cycle}");
+        let mut record = consult_castor_with_client_etiqueta(
+            test_output,
+            &self.config,
+            &self.client,
+            Some(&etiqueta),
+        );
         record.cycle = Some(cycle);
         let guide = castor_guide(&record.accepted);
         let added_to_prompt = !guide.is_empty();
@@ -1101,6 +1153,39 @@ pub fn run_mutaciones_check(
 
 #[cfg(test)]
 pub mod tests {
+    #[test]
+    fn puente_envia_etiqueta_de_mision_y_ciclo() {
+        use crate::live_runner::CastorBridge;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let n = stream.read(&mut request).unwrap();
+            let headers = String::from_utf8_lossy(&request[..n]).to_ascii_lowercase();
+            assert!(headers.contains("x-weir-prueba: mision-42/ciclo-3\r\n"));
+            stream
+                .write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        });
+        let bridge = super::HttpCastorBridge::new(super::CastorConfig {
+            url,
+            reranker: None,
+            ..Default::default()
+        });
+        let result = bridge
+            .consult("mision-42", 3, OUTPUT_MISSING_PACKAGE)
+            .unwrap();
+        assert_eq!(result.reason.as_deref(), Some("castor_pide_cuenta"));
+        handle.join().unwrap();
+    }
+    #[test]
+    fn etiqueta_solo_caracteres_permitidos_y_64_bytes() {
+        let etiqueta = super::sanear_etiqueta_prueba(&format!("á/\r\n{}", "a".repeat(80)));
+        assert_eq!(etiqueta, format!("/{}", "a".repeat(63)));
+    }
     use super::*;
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};

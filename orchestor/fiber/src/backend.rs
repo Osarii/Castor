@@ -10,7 +10,7 @@ use std::{
 };
 use thiserror::Error;
 
-pub const DEFAULT_CASTOR_URL: &str = "http://127.0.0.1:8080";
+pub use crate::config::DEFAULT_CASTOR_URL;
 pub const ENGINE_CHECKPOINT: &str = "4ca7ce3edb7130b6742b5a74a6c350b0427646c1";
 pub const ALLOWED_TEST_COMMANDS: &[&str] = &[
     "npm test (node --test)",
@@ -38,6 +38,12 @@ pub enum BackendError {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConfiguracionUsuario {
+    pub castor_url: String,
+    pub origen_castor: String,
+    #[serde(default)]
+    pub castor_token_configurado: bool,
+    #[serde(default)]
+    pub origen_castor_token: String,
     pub ollama_url: Option<String>,
     pub origen: String,
     pub archivo_ruta: Option<String>,
@@ -355,6 +361,10 @@ pub trait FiberBackend: Send + Sync {
     fn configurar_puente_castor(&self, activo: bool) -> Result<EstadoServicios, BackendError>;
     fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {
         Ok(ConfiguracionUsuario {
+            castor_url: DEFAULT_CASTOR_URL.into(),
+            origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: None,
             origen: "por_defecto".into(),
             archivo_ruta: None,
@@ -365,6 +375,10 @@ pub trait FiberBackend: Send + Sync {
         _url: &str,
     ) -> Result<ConfiguracionUsuario, BackendError> {
         Ok(ConfiguracionUsuario {
+            castor_url: DEFAULT_CASTOR_URL.into(),
+            origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: None,
             origen: "archivo".into(),
             archivo_ruta: None,
@@ -377,6 +391,61 @@ pub trait FiberBackend: Send + Sync {
             latencia_ms: None,
             error: Some("No implementado".into()),
             version: None,
+        })
+    }
+    fn guardar_configuracion_castor(
+        &self,
+        _url: &str,
+    ) -> Result<ConfiguracionUsuario, BackendError> {
+        self.obtener_configuracion()
+    }
+    fn guardar_token_castor(&self, _token: &str) -> Result<ConfiguracionUsuario, BackendError> {
+        self.obtener_configuracion()
+    }
+    fn probar_token_castor(
+        &self,
+        url: &str,
+        token: &str,
+    ) -> Result<ResultadoPruebaConexion, BackendError> {
+        let url =
+            crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
+        let mut request = reqwest::blocking::Client::new().post(format!("{url}/search"));
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request
+            .json(&serde_json::json!({"texto":"conexion", "k":1}))
+            .send();
+        let (disponible, error) = match response {
+            Ok(r) if r.status().is_success() => (true, None),
+            Ok(r) if r.status().as_u16() == 401 => (
+                false,
+                Some("Castor pide cuenta: ponga su token en Avanzado".into()),
+            ),
+            Ok(r) if r.status().as_u16() == 403 => (false, Some("Su cuenta fue revocada".into())),
+            Ok(r) => (false, Some(format!("Castor devolvió HTTP {}", r.status()))),
+            Err(_) => (false, Some("Castor no responde".into())),
+        };
+        Ok(ResultadoPruebaConexion {
+            disponible,
+            url,
+            latencia_ms: None,
+            error,
+            version: None,
+        })
+    }
+    fn probar_conexion_castor(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {
+        let estado = consultar_salud_castor(url, Duration::from_millis(750)).0;
+        Ok(ResultadoPruebaConexion {
+            disponible: estado.estado != "caido",
+            url: estado.url,
+            latencia_ms: estado.latencia_ms.map(|v| v as f64),
+            error: if estado.estado == "caido" {
+                Some(estado.detalle)
+            } else {
+                None
+            },
+            version: estado.version,
         })
     }
     fn set_event_sink(&self, _sink: std::sync::Arc<dyn Fn(EventoMision) + Send + Sync>) {}
@@ -845,7 +914,7 @@ pub fn consultar_salud_castor(
             return (
                 EstadoCastor {
                     estado: "caido".into(),
-                    url,
+                    url: url.clone(),
                     version: None,
                     casos: None,
                     vectores: None,
@@ -859,26 +928,27 @@ pub fn consultar_salud_castor(
         }
     };
 
-    let mut stream =
-        match TcpStream::connect_timeout(&addr, timeout) {
-            Ok(s) => s,
-            Err(_) => return (
+    let mut stream = match TcpStream::connect_timeout(&addr, timeout) {
+        Ok(s) => s,
+        Err(_) => {
+            return (
                 EstadoCastor {
                     estado: "caido".into(),
-                    url,
+                    url: url.clone(),
                     version: None,
                     casos: None,
                     vectores: None,
                     cobertura: None,
                     modelo: None,
                     latencia_ms: None,
-                    detalle:
-                        "Castor no responde en 127.0.0.1:8080 (servicio detenido o inaccesible)."
-                            .into(),
+                    detalle: format!(
+                        "Castor no responde en {url} (servicio detenido o inaccesible)."
+                    ),
                 },
                 pc_caida(),
-            ),
-        };
+            )
+        }
+    };
 
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
@@ -1500,6 +1570,10 @@ impl FiberBackend for MockFiberBackend {
             "por_defecto".to_string()
         };
         Ok(ConfiguracionUsuario {
+            castor_url: self.castor_url.clone(),
+            origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: guard.ollama_url.clone(),
             origen,
             archivo_ruta: Some("~/.config/weir/config.json".into()),
@@ -1518,6 +1592,10 @@ impl FiberBackend for MockFiberBackend {
             .map_err(|_| BackendError::EstadoInterno("Candado envenenado".into()))?;
         guard.ollama_url = Some(url_validada.clone());
         Ok(ConfiguracionUsuario {
+            castor_url: self.castor_url.clone(),
+            origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: Some(url_validada),
             origen: "archivo".into(),
             archivo_ruta: Some("~/.config/weir/config.json".into()),
@@ -2717,6 +2795,45 @@ fn misiones_iniciales_prueba() -> Vec<DetalleMision> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prueba_token_envia_bearer_y_distingue_estados() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        for (code, esperado) in [(401, "pide cuenta"), (403, "revocada"), (200, "")] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut bytes = [0; 2048];
+                let n = socket.read(&mut bytes).unwrap();
+                let request = String::from_utf8_lossy(&bytes[..n]);
+                assert!(
+                    request.contains("Authorization: Bearer secreto-prueba")
+                        || request.contains("authorization: Bearer secreto-prueba")
+                );
+                socket
+                    .write_all(
+                        format!("HTTP/1.1 {code} Test\r\nContent-Length: 2\r\n\r\n{{}}").as_bytes(),
+                    )
+                    .unwrap();
+            });
+            let result = MockFiberBackend::new()
+                .probar_token_castor(&url, "secreto-prueba")
+                .unwrap();
+            assert_eq!(result.disponible, code == 200);
+            assert!(result.error.as_deref().unwrap_or("").contains(esperado));
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn error_castor_muestra_url_configurada() {
+        let url = "http://127.0.0.1:1";
+        let (estado, _) = consultar_salud_castor(url, Duration::from_millis(100));
+        assert_eq!(estado.url, url);
+        assert!(estado.detalle.contains(url), "{}", estado.detalle);
+    }
     use std::net::TcpListener;
     use std::thread;
 

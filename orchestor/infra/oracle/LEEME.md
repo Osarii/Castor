@@ -1,3 +1,5 @@
+> **Descartado:** Oracle no forma parte de la arquitectura actual. Castor y Ollama se alojan en la PC del usuario y se accede por Tailscale.
+
 # Despliegue de Weir en Oracle Cloud Always Free (ARM64)
 
 Esta guía describe el procedimiento paso a paso para desplegar **Weir** (con el motor Fiber y el buscador Castor) en una máquina virtual gratuita en la nube de Oracle Cloud Infrastructure (OCI), manteniendo la ejecución de modelos de inteligencia artificial (Ollama con GPU RTX 4060 de 8 GB) en la computadora personal del usuario de forma privada y segura.

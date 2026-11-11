@@ -110,6 +110,34 @@ fn probar_conexion_ollama(
     state.backend.probar_conexion_ollama(&url)
 }
 
+#[tauri::command]
+fn guardar_configuracion_castor(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<ConfiguracionUsuario, BackendError> {
+    state.backend.guardar_configuracion_castor(&url)
+}
+
+#[tauri::command]
+fn probar_conexion_castor(
+    url: String,
+    token: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<ResultadoPruebaConexion, BackendError> {
+    let token = token
+        .or_else(|| fiber::config::resolver_castor_token(None).0)
+        .unwrap_or_default();
+    state.backend.probar_token_castor(&url, &token)
+}
+
+#[tauri::command]
+fn guardar_token_castor(
+    token: String,
+    state: State<'_, AppState>,
+) -> Result<ConfiguracionUsuario, BackendError> {
+    state.backend.guardar_token_castor(&token)
+}
+
 pub fn run() {
     let state = AppState::default();
     let backend = Arc::clone(&state.backend);
@@ -136,6 +164,9 @@ pub fn run() {
             obtener_configuracion,
             guardar_configuracion_ollama,
             probar_conexion_ollama,
+            guardar_configuracion_castor,
+            probar_conexion_castor,
+            guardar_token_castor,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

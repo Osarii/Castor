@@ -18,7 +18,7 @@ use std::{
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 pub const DEFAULT_SERVER_LISTEN: &str = "127.0.0.1:3000";
-pub const DEFAULT_CASTOR_URL: &str = "http://127.0.0.1:8080";
+use crate::config::DEFAULT_CASTOR_URL;
 
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
@@ -102,9 +102,6 @@ impl ServerConfig {
             })
             .unwrap_or_default();
 
-        let castor_url =
-            std::env::var("CASTOR_URL").unwrap_or_else(|_| DEFAULT_CASTOR_URL.to_string());
-
         let data_dir = std::env::var("WEIR_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| default_server_data_dir());
@@ -124,7 +121,7 @@ impl ServerConfig {
             auth_token,
             allowed_emails,
             allow_anonymous,
-            castor_url,
+            castor_url: crate::config::resolver_castor_url(Some(&data_dir)).0,
             data_dir,
             ollama_url,
             use_mock_backend,
@@ -135,6 +132,10 @@ impl ServerConfig {
 pub fn default_server_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("WEIR_DATA_DIR") {
         return PathBuf::from(dir);
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("Weir");
     }
     if let Ok(home) = std::env::var("HOME") {
         let p = PathBuf::from(&home).join(".data/weir");
@@ -654,7 +655,9 @@ impl WeirServer {
                     let _ = req.respond(backend_error_response(e));
                 }
             },
-            "guardar_configuracion_ollama" => {
+            "guardar_configuracion_ollama"
+            | "guardar_configuracion_castor"
+            | "guardar_token_castor" => {
                 let Ok(body) = read_body_string(&mut req) else {
                     let _ = req.respond(error_response(
                         400,
@@ -667,7 +670,14 @@ impl WeirServer {
                     let _ = req.respond(error_response(400, "json_invalido", "JSON malformado."));
                     return;
                 };
-                let Some(url) = val.get("url").and_then(|v| v.as_str()) else {
+                let Some(url) = val
+                    .get(if cmd == "guardar_token_castor" {
+                        "token"
+                    } else {
+                        "url"
+                    })
+                    .and_then(|v| v.as_str())
+                else {
                     let _ = req.respond(error_response(
                         400,
                         "parametro_faltante",
@@ -675,7 +685,13 @@ impl WeirServer {
                     ));
                     return;
                 };
-                match self.backend.guardar_configuracion_ollama(url) {
+                match if cmd == "guardar_token_castor" {
+                    self.backend.guardar_token_castor(url)
+                } else if cmd == "guardar_configuracion_castor" {
+                    self.backend.guardar_configuracion_castor(url)
+                } else {
+                    self.backend.guardar_configuracion_ollama(url)
+                } {
                     Ok(cfg) => {
                         let _ = req.respond(json_response(200, &cfg));
                     }
@@ -684,7 +700,7 @@ impl WeirServer {
                     }
                 }
             }
-            "probar_conexion_ollama" => {
+            "probar_conexion_ollama" | "probar_conexion_castor" => {
                 let Ok(body) = read_body_string(&mut req) else {
                     let _ = req.respond(error_response(
                         400,
@@ -705,7 +721,17 @@ impl WeirServer {
                     ));
                     return;
                 };
-                match self.backend.probar_conexion_ollama(url) {
+                match if cmd == "probar_conexion_castor" {
+                    let token = val
+                        .get("token")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .or_else(|| crate::config::resolver_castor_token(None).0)
+                        .unwrap_or_default();
+                    self.backend.probar_token_castor(url, &token)
+                } else {
+                    self.backend.probar_conexion_ollama(url)
+                } {
                     Ok(res) => {
                         let _ = req.respond(json_response(200, &res));
                     }

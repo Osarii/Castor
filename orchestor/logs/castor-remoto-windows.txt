@@ -1,0 +1,9 @@
+Rama codex/castor-remoto-windows creada desde main. Sin push ni merge.
+cargo fmt --check: OK.
+cargo clippy --workspace --all-targets -- -D warnings: OK macOS.
+cargo test --workspace: primer intento 168 passed, 1 failed (timeout en mission_cancellation_during_run_is_interrupted_and_never_verified); segundo intento 184 passed (10 suites, 170.29s).
+bun test: 29 pass, 0 fail.
+bun run build: OK; index JS 49.76 KB gzip, CSS 9.95 KB gzip; UniverseCanvas y ReadOnlyTerminal separados.
+cargo check --workspace --target x86_64-pc-windows-msvc: falló en ring por assert.h ausente (sin SDK de MSVC en Mac).
+cargo tauri build --bundles app: OK; Weir.app de 14.09 MiB.
+footprint: 44 MB en reposo (PID 36534); app cerrada tras la medición.
