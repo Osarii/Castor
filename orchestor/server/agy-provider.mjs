@@ -21,9 +21,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
-export const AGY_VERSION = '1.4.2';
+export const AGY_VERSION = '1.5.6';
 /** Google LLC Developer ID signed darwin-x64 build verified during AGY-CLI-001. */
-export const AGY_EXPECTED_SHA256 = 'fa85a90abded17bcd1b185bbd1d6b1b82065f093ad4700d4dbacd3be2433294c';
+export const AGY_EXPECTED_SHA256 = '8ae58fb7bee93357dc310c51319d32ca2b80699d381115df57534b585c8b9043';
 export const AGY_SOURCE = join(homedir(), '.local/bin/agy');
 export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 export const AGY_MODES = Object.freeze({ implementation: 'accept-edits', readOnly: 'plan' });
