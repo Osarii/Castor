@@ -56,6 +56,7 @@ El formato `.sp` (Style Pack compacto) es una gramática línea a línea de text
 
 ```
 sp 1
+version 1.0.0
 pack castor-minimal "Castor Minimal"
 autor "Taller Castor"
 licencia personal
@@ -73,9 +74,14 @@ token radio.m 8px
 token ancho.max 960px
 
 comp button.primary 103
+  prop href url
+  prop texto texto
   html <a class="sp-btn sp-btn-primary" href="{href}">{texto}</a>
   css .sp-btn-primary{background:var(--color-primario);color:var(--color-fondo);padding:var(--espacio-2) var(--espacio-4);border-radius:var(--radio-m)}
   variante grande css .sp-btn-primary{padding:var(--espacio-4) var(--espacio-6)}
+
+pagina
+  hero titulo="Hola" subtitulo="Presentación"
 
 regla Todo contenedor principal debe respetar un max-width de 1040px y centrarse con margin auto.
 evitar Evitar sombras difusas pronunciadas o multicolores (usar solo bordes de 1px con #e5e7eb).
@@ -112,21 +118,17 @@ raw {
 
 ### 4.3. Medición honesta de eficiencia
 
-Medición reproducible ejecutando `bun run sp:medir` sobre la misma página de ejemplo principal (`ejemplo-1.sp`):
+Medición reproducible con `bun run sp:medir`. La página de referencia ocupa 872 caracteres (~218 tokens), frente a 2.945 caracteres (~736 tokens) de HTML/CSS manual.
 
-| Representación | Caracteres | Tokens aprox. (caracteres/4) |
-|---|---|---|
-| Especificación `.sp` de la página | 570 | ~143 |
-| HTML/CSS equivalente escrito a mano (completo, con su CSS) | 2,945 | ~736 |
-| Pack JSON equivalente | 3,033 | ~758 |
+| Pack | Archivo .sp | Pack + base compartida | Firma y reglas por llamada | Tokens aprox./llamada |
+|---|---:|---:|---:|---:|
+| castor-minimal | 2.134 | 11.097 | 1.917 | ~479 |
+| castor-aurea | 10.691 | 19.654 | 1.748 | ~437 |
+| castor-monolito | 1.883 | 10.846 | 1.734 | ~434 |
 
-> **Nota metodológica**: `sp:medir` calcula tokens como `caracteres / 4`; no utiliza un tokenizador ni mide el consumo de una ejecución real. La prueba real se añadirá después.
+El catálogo de firmas propio de cada pack se paga en **cada llamada** del agente. El HTML/CSS de las plantillas solo lo lee el compilador. La estimación divide caracteres entre cuatro; no mide tokens reales ni costo facturado.
 
-#### Costo de una sola vez frente al costo por página
-- **Costo de inversión única del Style Pack**: 8,959 caracteres (~2,240 tokens), que incluye las definiciones de tokens y el juego completo de 10 componentes compartidos.
-- **Diferencia de longitud en esta comparación**: 2,375 caracteres (~594 tokens estimados por página), equivalente al 81% del HTML/CSS manuscrito usado como referencia.
-- **Amortización hipotética**: con páginas repetitivas de esta misma longitud, el costo inicial equivale a unas 3.8 páginas. El formato puede compensar con volumen; esta medición no demuestra un ahorro de costo fuera de esta prueba.
-
+`sp 1` versiona el formato; `version` versiona el pack. `incluir componentes` hereda la base, mientras un `comp` local con el mismo id y alias la sustituye. Un pack también puede contener todos los componentes sin `incluir`, como Áurea. `alias-de <id viejo>` conserva un id legible antiguo. `pagina` contiene una especificación por defecto en líneas indentadas. Cada `comp` declara `prop <nombre> <texto|url|numero|hueco|enum(a|b)>`, más `html`, `css` y variantes. `raw` exige activación explícita y está prohibido en packs.
 
 El siguiente hito natural consiste en evaluar empíricamente el ahorro generado por un Style Pack frente a la generación libre de frontend:
 
