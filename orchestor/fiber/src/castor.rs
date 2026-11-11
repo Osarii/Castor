@@ -15,6 +15,14 @@ pub const FIBER_CASTOR_DEFAULT_MAX: usize = 3;
 pub const FIBER_CASTOR_DEFAULT_K: usize = 5;
 pub const FIBER_CASTOR_DEFAULT_TIMEOUT_MS: u64 = 5000;
 
+pub fn sanear_etiqueta_prueba(valor: &str) -> String {
+    valor
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .take(64)
+        .collect()
+}
+
 pub const TOOL_PHRASES: &[&str] = &[
     "cannot find module",
     "cannot find package",
@@ -545,6 +553,15 @@ pub fn consult_castor_with_client(
     config: &CastorConfig,
     client: &reqwest::blocking::Client,
 ) -> CastorRecord {
+    consult_castor_with_client_etiqueta(output, config, client, None)
+}
+
+fn consult_castor_with_client_etiqueta(
+    output: &str,
+    config: &CastorConfig,
+    client: &reqwest::blocking::Client,
+    etiqueta: Option<&str>,
+) -> CastorRecord {
     let started = Instant::now();
     let signature = extract_error_signature(output);
     let search_url = format!("{}/search", config.url);
@@ -598,8 +615,19 @@ pub fn consult_castor_with_client(
 
     // 1. Search in Castor
     let search_start = Instant::now();
-    let search_res = client
-        .post(&search_url)
+    let mut request = client.post(&search_url);
+    if let Some(token) =
+        crate::config::resolver_castor_token(Some(&crate::real_backend::default_data_dir())).0
+    {
+        request = request.bearer_auth(token);
+    }
+    if let Some(etiqueta) = etiqueta
+        .map(sanear_etiqueta_prueba)
+        .filter(|s| !s.is_empty())
+    {
+        request = request.header("X-Weir-Prueba", etiqueta);
+    }
+    let search_res = request
         .json(&json!({
             "texto": query_text,
             "k": config.k,
@@ -611,8 +639,16 @@ pub fn consult_castor_with_client(
     let mut cases = match search_res {
         Ok(resp) => {
             if !resp.status().is_success() {
-                record.error = Some(format!("HTTP_{}", resp.status().as_u16()));
-                done(&mut record, "castor_no_responde");
+                let status = resp.status().as_u16();
+                record.error = Some(format!("HTTP_{status}"));
+                done(
+                    &mut record,
+                    match status {
+                        401 => "castor_pide_cuenta",
+                        403 => "cuenta_revocada",
+                        _ => "castor_no_responde",
+                    },
+                );
                 return record;
             }
             match resp.json::<SearchReply>() {
@@ -850,7 +886,13 @@ impl HttpCastorBridge {
 impl CastorBridge for HttpCastorBridge {
     fn consult(&self, cycle: usize, test_output: &str) -> Option<CastorConsultation> {
         self.call_count.fetch_add(1, Ordering::SeqCst);
-        let mut record = consult_castor_with_client(test_output, &self.config, &self.client);
+        let etiqueta = format!("ciclo-{cycle}");
+        let mut record = consult_castor_with_client_etiqueta(
+            test_output,
+            &self.config,
+            &self.client,
+            Some(&etiqueta),
+        );
         record.cycle = Some(cycle);
         let guide = castor_guide(&record.accepted);
         let added_to_prompt = !guide.is_empty();
@@ -1106,6 +1148,11 @@ pub fn run_mutaciones_check(
 
 #[cfg(test)]
 pub mod tests {
+    #[test]
+    fn etiqueta_solo_caracteres_permitidos_y_64_bytes() {
+        let etiqueta = super::sanear_etiqueta_prueba(&format!("á/\r\n{}", "a".repeat(80)));
+        assert_eq!(etiqueta, "a".repeat(64));
+    }
     use super::*;
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};

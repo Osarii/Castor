@@ -40,6 +40,10 @@ pub enum BackendError {
 pub struct ConfiguracionUsuario {
     pub castor_url: String,
     pub origen_castor: String,
+    #[serde(default)]
+    pub castor_token_configurado: bool,
+    #[serde(default)]
+    pub origen_castor_token: String,
     pub ollama_url: Option<String>,
     pub origen: String,
     pub archivo_ruta: Option<String>,
@@ -359,6 +363,8 @@ pub trait FiberBackend: Send + Sync {
         Ok(ConfiguracionUsuario {
             castor_url: DEFAULT_CASTOR_URL.into(),
             origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: None,
             origen: "por_defecto".into(),
             archivo_ruta: None,
@@ -371,6 +377,8 @@ pub trait FiberBackend: Send + Sync {
         Ok(ConfiguracionUsuario {
             castor_url: DEFAULT_CASTOR_URL.into(),
             origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: None,
             origen: "archivo".into(),
             archivo_ruta: None,
@@ -390,6 +398,41 @@ pub trait FiberBackend: Send + Sync {
         _url: &str,
     ) -> Result<ConfiguracionUsuario, BackendError> {
         self.obtener_configuracion()
+    }
+    fn guardar_token_castor(&self, _token: &str) -> Result<ConfiguracionUsuario, BackendError> {
+        self.obtener_configuracion()
+    }
+    fn probar_token_castor(
+        &self,
+        url: &str,
+        token: &str,
+    ) -> Result<ResultadoPruebaConexion, BackendError> {
+        let url =
+            crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
+        let mut request = reqwest::blocking::Client::new().post(format!("{url}/search"));
+        if !token.is_empty() {
+            request = request.bearer_auth(token);
+        }
+        let response = request
+            .json(&serde_json::json!({"texto":"conexion", "k":1}))
+            .send();
+        let (disponible, error) = match response {
+            Ok(r) if r.status().is_success() => (true, None),
+            Ok(r) if r.status().as_u16() == 401 => (
+                false,
+                Some("Castor pide cuenta: ponga su token en Avanzado".into()),
+            ),
+            Ok(r) if r.status().as_u16() == 403 => (false, Some("Su cuenta fue revocada".into())),
+            Ok(r) => (false, Some(format!("Castor devolvió HTTP {}", r.status()))),
+            Err(_) => (false, Some("Castor no responde".into())),
+        };
+        Ok(ResultadoPruebaConexion {
+            disponible,
+            url,
+            latencia_ms: None,
+            error,
+            version: None,
+        })
     }
     fn probar_conexion_castor(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {
         let estado = consultar_salud_castor(url, Duration::from_millis(750)).0;
@@ -1529,6 +1572,8 @@ impl FiberBackend for MockFiberBackend {
         Ok(ConfiguracionUsuario {
             castor_url: self.castor_url.clone(),
             origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: guard.ollama_url.clone(),
             origen,
             archivo_ruta: Some("~/.config/weir/config.json".into()),
@@ -1549,6 +1594,8 @@ impl FiberBackend for MockFiberBackend {
         Ok(ConfiguracionUsuario {
             castor_url: self.castor_url.clone(),
             origen_castor: "por_defecto".into(),
+            castor_token_configurado: false,
+            origen_castor_token: "por_defecto".into(),
             ollama_url: Some(url_validada),
             origen: "archivo".into(),
             archivo_ruta: Some("~/.config/weir/config.json".into()),
@@ -2748,6 +2795,37 @@ fn misiones_iniciales_prueba() -> Vec<DetalleMision> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prueba_token_envia_bearer_y_distingue_estados() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        for (code, esperado) in [(401, "pide cuenta"), (403, "revocada"), (200, "")] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut bytes = [0; 2048];
+                let n = socket.read(&mut bytes).unwrap();
+                let request = String::from_utf8_lossy(&bytes[..n]);
+                assert!(
+                    request.contains("Authorization: Bearer secreto-prueba")
+                        || request.contains("authorization: Bearer secreto-prueba")
+                );
+                socket
+                    .write_all(
+                        format!("HTTP/1.1 {code} Test\r\nContent-Length: 2\r\n\r\n{{}}").as_bytes(),
+                    )
+                    .unwrap();
+            });
+            let result = MockFiberBackend::new()
+                .probar_token_castor(&url, "secreto-prueba")
+                .unwrap();
+            assert_eq!(result.disponible, code == 200);
+            assert!(result.error.as_deref().unwrap_or("").contains(esperado));
+            server.join().unwrap();
+        }
+    }
 
     #[test]
     fn error_castor_muestra_url_configurada() {

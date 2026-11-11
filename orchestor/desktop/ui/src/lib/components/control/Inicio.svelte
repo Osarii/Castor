@@ -224,7 +224,7 @@
             {#if model.resultadoPruebaOllama}
               <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="status">
                 {#if model.resultadoPruebaOllama.disponible}
-                  <span class="badge exito">Disponible</span>
+                  <span class="badge exito">Token válido</span>
                   <span style="font-size: 12px;">
                     {model.resultadoPruebaOllama.latencia_ms != null ? `Latencia: ${model.resultadoPruebaOllama.latencia_ms} ms` : 'Conexión exitosa'}
                     {model.resultadoPruebaOllama.version ? ` · v${model.resultadoPruebaOllama.version}` : ''}
@@ -309,6 +309,14 @@
                 >
                   {model.guardandoCastor ? 'Guardando…' : 'Guardar'}
                 </button>
+              </div>
+            </div>
+
+            <div style="margin: 12px 0;">
+              <label for="input-castor-token" class="kv-label">Token de Castor ({model.origenTokenCastor === 'entorno' ? 'entorno' : model.origenTokenCastor === 'archivo' ? 'archivo' : 'sin configurar'})</label>
+              <div style="display: flex; gap: 8px;">
+                <input id="input-castor-token" class="input" style="flex: 1;" type={model.mostrarTokenCastor ? 'text' : 'password'} autocomplete="off" placeholder={model.tokenCastorConfigurado ? 'Token configurado; escriba para sustituirlo' : 'Token de Castor'} bind:value={model.tokenCastorInput} />
+                <button type="button" class="btn" onclick={() => model.mostrarTokenCastor = !model.mostrarTokenCastor}>{model.mostrarTokenCastor ? 'Ocultar' : 'Mostrar'}</button>
               </div>
             </div>
 

@@ -655,7 +655,9 @@ impl WeirServer {
                     let _ = req.respond(backend_error_response(e));
                 }
             },
-            "guardar_configuracion_ollama" | "guardar_configuracion_castor" => {
+            "guardar_configuracion_ollama"
+            | "guardar_configuracion_castor"
+            | "guardar_token_castor" => {
                 let Ok(body) = read_body_string(&mut req) else {
                     let _ = req.respond(error_response(
                         400,
@@ -668,7 +670,14 @@ impl WeirServer {
                     let _ = req.respond(error_response(400, "json_invalido", "JSON malformado."));
                     return;
                 };
-                let Some(url) = val.get("url").and_then(|v| v.as_str()) else {
+                let Some(url) = val
+                    .get(if cmd == "guardar_token_castor" {
+                        "token"
+                    } else {
+                        "url"
+                    })
+                    .and_then(|v| v.as_str())
+                else {
                     let _ = req.respond(error_response(
                         400,
                         "parametro_faltante",
@@ -676,7 +685,9 @@ impl WeirServer {
                     ));
                     return;
                 };
-                match if cmd == "guardar_configuracion_castor" {
+                match if cmd == "guardar_token_castor" {
+                    self.backend.guardar_token_castor(url)
+                } else if cmd == "guardar_configuracion_castor" {
                     self.backend.guardar_configuracion_castor(url)
                 } else {
                     self.backend.guardar_configuracion_ollama(url)
@@ -711,7 +722,13 @@ impl WeirServer {
                     return;
                 };
                 match if cmd == "probar_conexion_castor" {
-                    self.backend.probar_conexion_castor(url)
+                    let token = val
+                        .get("token")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .or_else(|| crate::config::resolver_castor_token(None).0)
+                        .unwrap_or_default();
+                    self.backend.probar_token_castor(url, &token)
                 } else {
                     self.backend.probar_conexion_ollama(url)
                 } {

@@ -24,6 +24,7 @@ import Inicio from './Inicio.svelte';
     estadoServicios,
     guardarConfiguracionOllama,
     guardarConfiguracionCastor,
+    guardarTokenCastor,
     listarMisiones,
     listarProyectos,
     obtenerConfiguracion,
@@ -53,6 +54,10 @@ import Inicio from './Inicio.svelte';
 
   let urlCastorInput = $state('');
   let origenCastor = $state('');
+  let tokenCastorInput = $state('');
+  let origenTokenCastor = $state('');
+  let tokenCastorConfigurado = $state(false);
+  let mostrarTokenCastor = $state(false);
   let probandoCastor = $state(false);
   let guardandoCastor = $state(false);
   let resultadoPruebaCastor = $state(null);
@@ -231,6 +236,8 @@ import Inicio from './Inicio.svelte';
         urlOllamaInput = cfg.ollama_url || '';
         urlCastorInput = cfg.castor_url || '';
         origenCastor = cfg.origen_castor || 'por_defecto';
+        origenTokenCastor = cfg.origen_castor_token || 'por_defecto';
+        tokenCastorConfigurado = Boolean(cfg.castor_token_configurado);
         origenOllama = cfg.origen || 'por_defecto';
         archivoRutaOllama = cfg.archivo_ruta || '';
         avisoOllamaEntorno = cfg.origen === 'entorno';
@@ -291,7 +298,7 @@ import Inicio from './Inicio.svelte';
     probandoCastor = true;
     resultadoPruebaCastor = null;
     try {
-      resultadoPruebaCastor = await probarConexionCastor(urlCastorInput.trim());
+      resultadoPruebaCastor = await probarConexionCastor(urlCastorInput.trim(), tokenCastorInput);
     } catch (err) {
       resultadoPruebaCastor = { disponible: false, error: err.message };
     } finally {
@@ -305,6 +312,12 @@ import Inicio from './Inicio.svelte';
     mensajeGuardadoCastor = '';
     try {
       const cfg = await guardarConfiguracionCastor(urlCastorInput.trim());
+      if (tokenCastorInput) {
+        const tokenCfg = await guardarTokenCastor(tokenCastorInput);
+        origenTokenCastor = tokenCfg.origen_castor_token;
+        tokenCastorConfigurado = tokenCfg.castor_token_configurado;
+        tokenCastorInput = '';
+      }
       urlCastorInput = cfg.castor_url;
       origenCastor = cfg.origen_castor;
       mensajeGuardadoCastor = origenCastor === 'entorno'
@@ -324,7 +337,7 @@ import Inicio from './Inicio.svelte';
     cargarConfiguracionOllama();
   });
 
-const model = { get vista() { return vista; }, set vista(v) { vista = v; }, get servicios() { return servicios; }, set servicios(v) { servicios = v; }, get cargandoEstado() { return cargandoEstado; }, set cargandoEstado(v) { cargandoEstado = v; }, get errorEstado() { return errorEstado; }, set errorEstado(v) { errorEstado = v; }, get cambiandoPuente() { return cambiandoPuente; }, set cambiandoPuente(v) { cambiandoPuente = v; }, get urlCastorInput() { return urlCastorInput; }, set urlCastorInput(v) { urlCastorInput = v; }, get origenCastor() { return origenCastor; }, get probandoCastor() { return probandoCastor; }, get guardandoCastor() { return guardandoCastor; }, get resultadoPruebaCastor() { return resultadoPruebaCastor; }, get mensajeGuardadoCastor() { return mensajeGuardadoCastor; }, get errorGuardadoCastor() { return errorGuardadoCastor; }, ejecutarProbarConexionCastor, ejecutarGuardarCastor, get urlOllamaInput() { return urlOllamaInput; }, set urlOllamaInput(v) { urlOllamaInput = v; }, get origenOllama() { return origenOllama; }, get archivoRutaOllama() { return archivoRutaOllama; }, get avisoOllamaEntorno() { return avisoOllamaEntorno; }, get probandoOllama() { return probandoOllama; }, get guardandoOllama() { return guardandoOllama; }, get resultadoPruebaOllama() { return resultadoPruebaOllama; }, get mensajeGuardadoOllama() { return mensajeGuardadoOllama; }, get errorGuardadoOllama() { return errorGuardadoOllama; }, get proyectos() { return proyectos; }, set proyectos(v) { proyectos = v; }, get misiones() { return misiones; }, set misiones(v) { misiones = v; }, get cargandoLista() { return cargandoLista; }, set cargandoLista(v) { cargandoLista = v; }, get errorLista() { return errorLista; }, set errorLista(v) { errorLista = v; }, get filtroProyecto() { return filtroProyecto; }, set filtroProyecto(v) { filtroProyecto = v; }, get filtroEstado() { return filtroEstado; }, set filtroEstado(v) { filtroEstado = v; }, get busquedaMision() { return busquedaMision; }, set busquedaMision(v) { busquedaMision = v; }, get misionActual() { return misionActual; }, set misionActual(v) { misionActual = v; }, get cargandoDetalle() { return cargandoDetalle; }, set cargandoDetalle(v) { cargandoDetalle = v; }, get errorDetalle() { return errorDetalle; }, set errorDetalle(v) { errorDetalle = v; }, get cancelandoMision() { return cancelandoMision; }, set cancelandoMision(v) { cancelandoMision = v; }, get textoManifiesto() { return textoManifiesto; }, set textoManifiesto(v) { textoManifiesto = v; }, get resultadoValidacion() { return resultadoValidacion; }, set resultadoValidacion(v) { resultadoValidacion = v; }, get validandoManifiesto() { return validandoManifiesto; }, set validandoManifiesto(v) { validandoManifiesto = v; }, get creandoMision() { return creandoMision; }, set creandoMision(v) { creandoMision = v; }, get errorNuevaMision() { return errorNuevaMision; }, set errorNuevaMision(v) { errorNuevaMision = v; }, get misionesFiltradas() { return misionesFiltradas; }, get infoMotor() { return infoMotor; }, get infoCastor() { return infoCastor; }, get infoPc() { return infoPc; }, cargarEstadoServicios, cargarProyectosYMisiones, cargarConfiguracionOllama, ejecutarProbarConexionOllama, ejecutarGuardarOllama, cargarDetalle, alternarPuenteCastor, ejecutarValidacionManifiesto, ejecutarCrearMision, ejecutarCancelarMision, elegirEjemploManifiesto, cargarArchivoManifiesto, filtrarMisiones, formatearDuracion, formatearEstadoPc, formatearEstadoServicio, formatearMotivoVeredicto, formatearNumero, formatearVeredicto, MANIFIESTOS_EJEMPLO, validarManifiestoCliente };
+const model = { get vista() { return vista; }, set vista(v) { vista = v; }, get servicios() { return servicios; }, set servicios(v) { servicios = v; }, get cargandoEstado() { return cargandoEstado; }, set cargandoEstado(v) { cargandoEstado = v; }, get errorEstado() { return errorEstado; }, set errorEstado(v) { errorEstado = v; }, get cambiandoPuente() { return cambiandoPuente; }, set cambiandoPuente(v) { cambiandoPuente = v; }, get urlCastorInput() { return urlCastorInput; }, set urlCastorInput(v) { urlCastorInput = v; }, get origenCastor() { return origenCastor; }, get tokenCastorInput() { return tokenCastorInput; }, set tokenCastorInput(v) { tokenCastorInput = v; }, get origenTokenCastor() { return origenTokenCastor; }, get tokenCastorConfigurado() { return tokenCastorConfigurado; }, get mostrarTokenCastor() { return mostrarTokenCastor; }, set mostrarTokenCastor(v) { mostrarTokenCastor = v; }, get probandoCastor() { return probandoCastor; }, get guardandoCastor() { return guardandoCastor; }, get resultadoPruebaCastor() { return resultadoPruebaCastor; }, get mensajeGuardadoCastor() { return mensajeGuardadoCastor; }, get errorGuardadoCastor() { return errorGuardadoCastor; }, ejecutarProbarConexionCastor, ejecutarGuardarCastor, get urlOllamaInput() { return urlOllamaInput; }, set urlOllamaInput(v) { urlOllamaInput = v; }, get origenOllama() { return origenOllama; }, get archivoRutaOllama() { return archivoRutaOllama; }, get avisoOllamaEntorno() { return avisoOllamaEntorno; }, get probandoOllama() { return probandoOllama; }, get guardandoOllama() { return guardandoOllama; }, get resultadoPruebaOllama() { return resultadoPruebaOllama; }, get mensajeGuardadoOllama() { return mensajeGuardadoOllama; }, get errorGuardadoOllama() { return errorGuardadoOllama; }, get proyectos() { return proyectos; }, set proyectos(v) { proyectos = v; }, get misiones() { return misiones; }, set misiones(v) { misiones = v; }, get cargandoLista() { return cargandoLista; }, set cargandoLista(v) { cargandoLista = v; }, get errorLista() { return errorLista; }, set errorLista(v) { errorLista = v; }, get filtroProyecto() { return filtroProyecto; }, set filtroProyecto(v) { filtroProyecto = v; }, get filtroEstado() { return filtroEstado; }, set filtroEstado(v) { filtroEstado = v; }, get busquedaMision() { return busquedaMision; }, set busquedaMision(v) { busquedaMision = v; }, get misionActual() { return misionActual; }, set misionActual(v) { misionActual = v; }, get cargandoDetalle() { return cargandoDetalle; }, set cargandoDetalle(v) { cargandoDetalle = v; }, get errorDetalle() { return errorDetalle; }, set errorDetalle(v) { errorDetalle = v; }, get cancelandoMision() { return cancelandoMision; }, set cancelandoMision(v) { cancelandoMision = v; }, get textoManifiesto() { return textoManifiesto; }, set textoManifiesto(v) { textoManifiesto = v; }, get resultadoValidacion() { return resultadoValidacion; }, set resultadoValidacion(v) { resultadoValidacion = v; }, get validandoManifiesto() { return validandoManifiesto; }, set validandoManifiesto(v) { validandoManifiesto = v; }, get creandoMision() { return creandoMision; }, set creandoMision(v) { creandoMision = v; }, get errorNuevaMision() { return errorNuevaMision; }, set errorNuevaMision(v) { errorNuevaMision = v; }, get misionesFiltradas() { return misionesFiltradas; }, get infoMotor() { return infoMotor; }, get infoCastor() { return infoCastor; }, get infoPc() { return infoPc; }, cargarEstadoServicios, cargarProyectosYMisiones, cargarConfiguracionOllama, ejecutarProbarConexionOllama, ejecutarGuardarOllama, cargarDetalle, alternarPuenteCastor, ejecutarValidacionManifiesto, ejecutarCrearMision, ejecutarCancelarMision, elegirEjemploManifiesto, cargarArchivoManifiesto, filtrarMisiones, formatearDuracion, formatearEstadoPc, formatearEstadoServicio, formatearMotivoVeredicto, formatearNumero, formatearVeredicto, MANIFIESTOS_EJEMPLO, validarManifiestoCliente };
 </script>
 <header class="control-header"><div><h1>Avanzado</h1><p>Servicios, misiones y evidencia del sistema.</p></div></header>
 <nav class="control-tabs" aria-label="Secciones de Avanzado">

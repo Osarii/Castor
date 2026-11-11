@@ -86,6 +86,8 @@ test('Servicios muestra el ajuste de Castor y su origen', async () => {
     resultadoPruebaCastor: { disponible: true, latencia_ms: 12, version: '1' },
   } } });
   expect(body).toContain('Servidor de Castor');
+  expect(body).toContain('Token de Castor');
+  expect(body).toContain('type="password"');
   expect(body).toContain('http://100.64.0.10:8080');
   expect(body).toContain('Archivo de configuración');
   expect(body).toContain('Latencia: 12 ms');

@@ -879,6 +879,19 @@ impl FiberBackend for RealFiberBackend {
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
         let castor_url = crate::config::resolver_castor_url(Some(&self.data_dir)).0;
         let (mut castor, mut pc) = consultar_salud_castor(&castor_url, self.timeout);
+        if castor.estado != "caido" {
+            let token = crate::config::resolver_castor_token(Some(&self.data_dir))
+                .0
+                .unwrap_or_default();
+            if let Ok(prueba) = self.probar_token_castor(&castor_url, &token) {
+                if let Some(error) = prueba.error {
+                    if error.contains("pide cuenta") || error.contains("revocada") {
+                        castor.estado = "cuenta".into();
+                        castor.detalle = error;
+                    }
+                }
+            }
+        }
 
         let (ollama_cfg, _origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
         if let Some(target_url) = ollama_cfg {
@@ -1450,9 +1463,12 @@ impl FiberBackend for RealFiberBackend {
         let ruta = crate::config::resolver_ruta_config(Some(&self.data_dir));
         let (ollama_url, origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
         let (castor_url, origen_castor) = crate::config::resolver_castor_url(Some(&self.data_dir));
+        let (token, origen_token) = crate::config::resolver_castor_token(Some(&self.data_dir));
         Ok(ConfiguracionUsuario {
             castor_url,
             origen_castor: origen_castor.into(),
+            castor_token_configurado: token.is_some(),
+            origen_castor_token: origen_token.into(),
             ollama_url,
             origen: origen.to_string(),
             archivo_ruta: Some(ruta.to_string_lossy().to_string()),
@@ -1476,6 +1492,12 @@ impl FiberBackend for RealFiberBackend {
         Ok(ConfiguracionUsuario {
             castor_url,
             origen_castor: origen_castor.into(),
+            castor_token_configurado: crate::config::resolver_castor_token(Some(&self.data_dir))
+                .0
+                .is_some(),
+            origen_castor_token: crate::config::resolver_castor_token(Some(&self.data_dir))
+                .1
+                .into(),
             ollama_url: actual,
             origen: origen.to_string(),
             archivo_ruta: Some(ruta.to_string_lossy().to_string()),
@@ -1490,6 +1512,18 @@ impl FiberBackend for RealFiberBackend {
             crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
         let mut cfg = crate::config::leer_configuracion(Some(&self.data_dir));
         cfg.castor_url = Some(url);
+        crate::config::guardar_configuracion(Some(&self.data_dir), &cfg)
+            .map_err(BackendError::ConfiguracionInvalida)?;
+        self.obtener_configuracion()
+    }
+
+    fn guardar_token_castor(&self, token: &str) -> Result<ConfiguracionUsuario, BackendError> {
+        let mut cfg = crate::config::leer_configuracion(Some(&self.data_dir));
+        cfg.castor_token = if token.is_empty() {
+            None
+        } else {
+            Some(token.to_string())
+        };
         crate::config::guardar_configuracion(Some(&self.data_dir), &cfg)
             .map_err(BackendError::ConfiguracionInvalida)?;
         self.obtener_configuracion()
