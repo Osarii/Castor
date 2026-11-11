@@ -4,17 +4,24 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
+use crate::platform::{
+    exit_signal, metadata_ctime_ns, metadata_file_id, metadata_links, metadata_mode,
+    metadata_mtime_ns, metadata_size, metadata_volume_id, path_is_executable, KILL_SIGNAL,
+};
+
+#[cfg(unix)]
 pub const GIT_BINARY: &str = "/usr/bin/git";
+#[cfg(windows)]
+pub const GIT_BINARY: &str = "git.exe";
 pub const METADATA_LIMIT: u64 = 1024 * 1024;
 
+#[cfg(unix)]
 pub const GIT_ENV: &[(&str, &str)] = &[
     ("PATH", "/usr/bin:/bin"),
     ("LANG", "C"),
@@ -29,9 +36,26 @@ pub const GIT_ENV: &[(&str, &str)] = &[
     ("GIT_ADVICE", "0"),
 ];
 
+#[cfg(windows)]
+pub const GIT_ENV: &[(&str, &str)] = &[
+    ("LANG", "C"),
+    ("LC_ALL", "C"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", "NUL"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_OPTIONAL_LOCKS", "0"),
+    ("GIT_NO_REPLACE_OBJECTS", "1"),
+    ("GIT_ADVICE", "0"),
+];
+
 pub const GIT_CONFIG_OVERRIDES: &[&str] = &[
     "core.fsmonitor=false",
-    "core.hooksPath=/dev/null",
+    if cfg!(windows) {
+        "core.hooksPath=NUL"
+    } else {
+        "core.hooksPath=/dev/null"
+    },
     "core.untrackedCache=false",
     "core.splitIndex=false",
     "core.pager=cat",
@@ -188,6 +212,9 @@ pub fn physical_path(path: &Path, short_code: &str) -> Result<PathBuf, SafeGitEr
     }
     let canonical =
         std::fs::canonicalize(path).map_err(|_| SafeGitError::new(short_code, Some(json!(s))))?;
+    #[cfg(windows)]
+    let _ = &canonical;
+    #[cfg(unix)]
     if canonical != path {
         return Err(SafeGitError::new(short_code, Some(json!(s))));
     }
@@ -242,15 +269,18 @@ fn fingerprint(path: &Path, role: &str) -> Result<ProtectedFilePin, SafeGitError
         Err(_) => return Err(SafeGitError::new("GIT_IDENTITY", Some(json!(path_str)))),
     };
 
-    if !stat.file_type().is_file() || stat.nlink() != 1 || stat.size() > METADATA_LIMIT {
+    if !stat.file_type().is_file()
+        || metadata_links(&stat) != 1
+        || metadata_size(&stat) > METADATA_LIMIT
+    {
         return Ok(ProtectedFilePin {
             path: path_str,
             role: role.to_string(),
             exists: true,
             unsafe_file: true,
             dev: None,
-            ino: Some(stat.ino()),
-            mode: Some(stat.mode()),
+            ino: Some(metadata_file_id(&stat)),
+            mode: Some(metadata_mode(&stat)),
             size: None,
             mtime_ns: None,
             ctime_ns: None,
@@ -259,23 +289,30 @@ fn fingerprint(path: &Path, role: &str) -> Result<ProtectedFilePin, SafeGitError
         });
     }
 
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options
         .open(path)
         .map_err(|_| SafeGitError::new("GIT_METADATA_TAMPERED", Some(json!(path_str))))?;
 
     let opened = file
         .metadata()
         .map_err(|_| SafeGitError::new("GIT_METADATA_TAMPERED", Some(json!(path_str))))?;
-    if opened.ino() != stat.ino() || opened.dev() != stat.dev() {
+    if metadata_file_id(&opened) != metadata_file_id(&stat)
+        || metadata_volume_id(&opened) != metadata_volume_id(&stat)
+    {
         return Err(SafeGitError::new(
             "GIT_METADATA_TAMPERED",
             Some(json!(path_str)),
         ));
     }
 
-    let mut bytes = vec![0u8; opened.size() as usize];
+    let mut bytes = vec![0u8; metadata_size(&opened) as usize];
     let mut offset = 0;
     while offset < bytes.len() {
         let n = file
@@ -288,18 +325,18 @@ fn fingerprint(path: &Path, role: &str) -> Result<ProtectedFilePin, SafeGitError
     }
     bytes.truncate(offset);
 
-    let mtime_ns = (opened.mtime() as i128) * 1_000_000_000 + (opened.mtime_nsec() as i128);
-    let ctime_ns = (opened.ctime() as i128) * 1_000_000_000 + (opened.ctime_nsec() as i128);
+    let mtime_ns = metadata_mtime_ns(&opened);
+    let ctime_ns = metadata_ctime_ns(&opened);
 
     Ok(ProtectedFilePin {
         path: path_str,
         role: role.to_string(),
         exists: true,
         unsafe_file: false,
-        dev: Some(opened.dev()),
-        ino: Some(opened.ino()),
-        mode: Some(opened.mode()),
-        size: Some(opened.size()),
+        dev: Some(metadata_volume_id(&opened)),
+        ino: Some(metadata_file_id(&opened)),
+        mode: Some(metadata_mode(&opened)),
+        size: Some(metadata_size(&opened)),
         mtime_ns: Some(mtime_ns),
         ctime_ns: Some(ctime_ns),
         sha256: Some(sha256_hex(&bytes)),
@@ -692,17 +729,58 @@ fn check_binary(binary: &Path) -> Result<(), SafeGitError> {
     physical_path(binary, "GIT_BINARY")?;
     let stat = std::fs::symlink_metadata(binary)
         .map_err(|_| SafeGitError::new("GIT_BINARY", Some(json!(binary.to_string_lossy()))))?;
-    if !stat.file_type().is_file()
-        || stat.uid() != 0
-        || (stat.mode() & 0o022) != 0
-        || (stat.mode() & 0o111) == 0
-    {
+    #[cfg(unix)]
+    let invalid = {
+        use std::os::unix::fs::MetadataExt;
+        !stat.file_type().is_file()
+            || stat.uid() != 0
+            || (stat.mode() & 0o022) != 0
+            || (stat.mode() & 0o111) == 0
+    };
+    #[cfg(windows)]
+    let invalid = !stat.file_type().is_file() || !path_is_executable(binary);
+    if invalid {
         return Err(SafeGitError::new(
             "GIT_BINARY",
             Some(json!(binary.to_string_lossy())),
         ));
     }
     Ok(())
+}
+
+fn default_git_binary() -> PathBuf {
+    #[cfg(unix)]
+    {
+        PathBuf::from(GIT_BINARY)
+    }
+    #[cfg(windows)]
+    {
+        if let Some(path_env) = std::env::var_os("PATH") {
+            for directory in std::env::split_paths(&path_env) {
+                for name in ["git.exe", "git.cmd", "git.bat"] {
+                    let candidate = directory.join(name);
+                    if candidate.is_file() {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        PathBuf::from(GIT_BINARY)
+    }
+}
+
+fn process_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    #[cfg(windows)]
+    {
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}");
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return rest.to_string();
+        }
+    }
+    text.to_string()
 }
 
 fn is_forbidden_option(opt: &str) -> bool {
@@ -830,7 +908,7 @@ pub struct SafeGitConfig {
 impl Default for SafeGitConfig {
     fn default() -> Self {
         Self {
-            binary: PathBuf::from(GIT_BINARY),
+            binary: default_git_binary(),
             timeout_ms: 30_000,
             max_buffer: 16 * 1024 * 1024,
             runner: None,
@@ -867,9 +945,9 @@ impl SafeGit {
         let rest = &args[1..];
         let mut argv = vec![
             "--git-dir".to_string(),
-            self.identity.git_dir.to_string_lossy().to_string(),
+            process_path(&self.identity.git_dir),
             "--work-tree".to_string(),
-            self.identity.work_tree.to_string_lossy().to_string(),
+            process_path(&self.identity.work_tree),
             "--no-replace-objects".to_string(),
         ];
         for ov in GIT_CONFIG_OVERRIDES {
@@ -923,10 +1001,23 @@ impl SafeGit {
         check_binary(&self.binary)?;
 
         let argv = self.build_argv(args, &options.config);
-        let env: BTreeMap<String, String> = GIT_ENV
+        let mut env: BTreeMap<String, String> = GIT_ENV
             .iter()
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
             .collect();
+        #[cfg(windows)]
+        for key in [
+            "PATH",
+            "SystemRoot",
+            "COMSPEC",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+        ] {
+            if let Ok(value) = std::env::var(key) {
+                env.insert(key.to_string(), value);
+            }
+        }
 
         let invocation = RunnerInvocation {
             file: self.binary.clone(),
@@ -1058,7 +1149,7 @@ fn default_exec_git(inv: &RunnerInvocation) -> Result<RunnerOutput, RunnerOutput
     if stdout.len() > inv.max_buffer || stderr.len() > inv.max_buffer {
         return Err(RunnerOutput {
             status: None,
-            signal: Some(libc::SIGKILL),
+            signal: Some(KILL_SIGNAL),
             stdout,
             stderr: b"maxBuffer exceeded".to_vec(),
         });
@@ -1068,7 +1159,7 @@ fn default_exec_git(inv: &RunnerInvocation) -> Result<RunnerOutput, RunnerOutput
         Ok(exit_status) => {
             let out = RunnerOutput {
                 status: exit_status.code(),
-                signal: exit_status.signal(),
+                signal: exit_signal(exit_status),
                 stdout,
                 stderr,
             };
@@ -1080,14 +1171,14 @@ fn default_exec_git(inv: &RunnerInvocation) -> Result<RunnerOutput, RunnerOutput
         }
         Err(reason) => Err(RunnerOutput {
             status: None,
-            signal: Some(libc::SIGKILL),
+            signal: Some(KILL_SIGNAL),
             stdout,
             stderr: reason.into_bytes(),
         }),
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) mod test_support {
     use super::*;
     use std::os::unix::fs::symlink;
@@ -1216,7 +1307,7 @@ pub(crate) mod test_support {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::test_support::{create_git_fixture, RunnerSpy};
     use super::*;

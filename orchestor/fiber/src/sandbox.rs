@@ -546,6 +546,7 @@ mod tests {
     use std::process::Command;
     use tempfile::TempDir;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn builds_agy_sandbox_profile_with_worktree_allow_and_git_deny() {
         let profile = build_agy_sandbox_profile(&AgySandboxOptions {
@@ -562,6 +563,7 @@ mod tests {
         assert!(profile.contains("(deny file-read* (subpath \"/Users/tester/.claude\"))"));
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn builds_test_sandbox_profile_denying_network_and_worktree_writes() {
         let profile = build_test_sandbox_profile(&TestSandboxOptions {
@@ -578,6 +580,7 @@ mod tests {
         assert!(profile.contains("(deny file-read* (subpath \"/Users/tester/.gemini\"))"));
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn builds_claude_read_only_profile_and_records_sha256() {
         let backend = MacOsSeatbeltSandbox::default();
@@ -599,6 +602,7 @@ mod tests {
             .contains("(deny file-write* (subpath \"/tmp/repo-main/.orchestor/worktrees/t1\"))"));
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn test_canary_expected_and_user_cache_dir_work() {
         let root = TempDir::new().unwrap();

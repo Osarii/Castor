@@ -1,0 +1,69 @@
+2026-11-11 - Weir Windows: persistencia de URL
+
+Repositorio: https://github.com/Osarii/Castor
+Rama: claude/weir-windows
+Worktree: work/weir-windows
+Fetch: git fetch origin claude/weir-windows (correcto; HEAD inicialmente 5793723)
+
+DIAGNOSTICO PREVIO AL CODIGO
+- La app instalada abrió y cargó Ollama=http://100.69.82.115:11434 y Castor=http://127.0.0.1:8080.
+- Se pulsó Guardar para Ollama y Guardar para Castor; ambos mostraron "Configuración guardada correctamente".
+- Se cerró por completo Weir. El proceso terminó y %APPDATA%\Weir\config.json contenía ambas URL.
+- La causa del pendiente anterior fue una prueba incompleta: "Probar conexión" no persiste y no se había confirmado "Guardar".
+- UI y host no usan directorios distintos: la UI invoca Tauri; RealFiberBackend lee y escribe el mismo data_dir.
+- Riesgos latentes encontrados: resolución duplicada de data_dir, fs::write no atómico y error inicial de carga descartado por la UI.
+
+CAMBIOS
+- Una única función fiber::config::default_data_dir.
+- config.json fijado al data_dir explícito.
+- Escritura temporal en el mismo directorio, sync y reemplazo atómico.
+- Windows: MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH).
+- Unix: rename en el mismo directorio.
+- Errores de carga visibles en Avanzado.
+- Pruebas para ambas URL, directorio inexistente y reemplazo de archivo existente.
+
+VERIFICACIONES AUTOMATICAS
+- cargo fmt --all -- --check: OK
+- cargo clippy --workspace --all-targets -- -D warnings: OK
+- cargo test --workspace: OK (113 Fiber, 8 Tauri)
+- bun test: OK (29)
+- bun run build: OK
+- cargo tauri build --bundles nsis: OK
+- Instalador: orchestor/target/release/bundle/nsis/Weir_0.1.0_x64-setup.exe (3.22 MiB)
+- Desinstalación previa: exit 0
+- Instalación NSIS nueva: exit 0
+
+VERIFICACION INSTALADA NUEVA
+- Guardar Ollama: OK
+- Guardar Castor: OK
+- Cierre completo y reapertura: OK
+- Ambas URL recuperadas: OK
+- %APPDATA%\Weir\config.json válido: OK
+- Temporales residuales: ninguno
+- Probar Ollama: TIMEOUT; máquina remota/Tailscale no disponibles
+- Probar Castor: NO DISPONIBLE; sin servicio Go en el checkout, sin listener 8080 y sin Go instalado
+
+MEMORIA EN REPOSO
+- Procesos: weir-desktop.exe + 6 descendientes msedgewebview2.exe
+- WorkingSetPrivate sumado: 93.25 MiB
+- PrivateBytes sumado: 191.20 MiB
+- Meta < 300 MiB: CUMPLIDA en ambas métricas
+- Método: Win32_Process para árbol de PID y Win32_PerfFormattedData_PerfProc_Process para WorkingSetPrivate/PrivateBytes.
+- Explicación de 436.5 MiB anterior: suma de WorkingSet64 total, que cuenta páginas compartidas de WebView2 repetidamente; no era comparable con la columna Memoria (working set privado) del Administrador de tareas.
+
+COMMITS
+- 38dd33a fix(weir): persist Windows service URLs safely
+- El commit de informe y log se registra después de escribir este archivo.
+
+ESTADO
+- Persistencia: cerrada.
+- Conectividad positiva externa: pendiente por indisponibilidad de Ollama y Castor.
+- Sin push ni merge.
+
+CIERRE 2026-11-11
+- Firewall: ya existía y estaba habilitada la regla de entrada "Ollama - solo Tailscale (TCP 11434)".
+- El proceso ollama.exe anterior escuchaba en 100.69.82.115:11434, pero no respondía HTTP y acumulaba conexiones CloseWait.
+- Se reinició Ollama con OLLAMA_HOST=100.69.82.115:11434.
+- GET /api/version: HTTP correcto, versión 0.40.14.
+- Weir > Avanzado > Ollama > Probar conexión: Disponible, v0.40.14, 2.2 ms.
+- Informe cerrado como WEIR WINDOWS: TERMINADO.

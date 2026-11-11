@@ -8,6 +8,7 @@ pub mod experiment;
 pub mod live_projects;
 pub mod live_runner;
 pub mod mission;
+pub mod platform;
 pub mod processes;
 pub mod providers;
 pub mod real_backend;
@@ -29,8 +30,8 @@ pub use backend::{
     VeredictoMision,
 };
 pub use config::{
-    guardar_configuracion, leer_configuracion, resolver_castor_url, resolver_ollama_url,
-    resolver_ruta_config, validar_url_ollama, WeirConfig,
+    default_data_dir, guardar_configuracion, leer_configuracion, resolver_castor_url,
+    resolver_ollama_url, resolver_ruta_config, validar_url_ollama, WeirConfig,
 };
 pub use real_backend::RealFiberBackend;
 

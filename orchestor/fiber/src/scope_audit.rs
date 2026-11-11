@@ -9,10 +9,13 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{Metadata, OpenOptions};
 use std::io::Read;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use thiserror::Error;
+
+use crate::platform::{
+    metadata_ctime_ns, metadata_file_id, metadata_links, metadata_mode, metadata_mtime_ns,
+    metadata_size, metadata_volume_id,
+};
 
 pub const SCOPE_AUDIT_SCHEMA: &str = "orchestor.scope-audit/v1";
 
@@ -237,22 +240,25 @@ fn blob_id(format: &str, bytes: &[u8]) -> String {
 
 fn read_regular(path: &Path, stat: &Metadata, max_bytes: u64) -> Result<Vec<u8>, ScopeAuditError> {
     let path_str = path.to_string_lossy().to_string();
-    if stat.size() > max_bytes {
+    if metadata_size(stat) > max_bytes {
         return Err(ScopeAuditError::new(
             "SCOPE_UNVERIFIABLE",
             Some(json!({ "reason": "FILE_TOO_LARGE", "path": path_str })),
         ));
     }
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| {
-            ScopeAuditError::new(
-                "SCOPE_UNVERIFIABLE",
-                Some(json!({ "reason": "OPEN_FAILED", "path": path_str })),
-            )
-        })?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let mut file = options.open(path).map_err(|_| {
+        ScopeAuditError::new(
+            "SCOPE_UNVERIFIABLE",
+            Some(json!({ "reason": "OPEN_FAILED", "path": path_str })),
+        )
+    })?;
     let opened = file.metadata().map_err(|_| {
         ScopeAuditError::new(
             "SCOPE_UNVERIFIABLE",
@@ -260,16 +266,16 @@ fn read_regular(path: &Path, stat: &Metadata, max_bytes: u64) -> Result<Vec<u8>,
         )
     })?;
     if !opened.file_type().is_file()
-        || opened.ino() != stat.ino()
-        || opened.dev() != stat.dev()
-        || opened.size() != stat.size()
+        || metadata_file_id(&opened) != metadata_file_id(stat)
+        || metadata_volume_id(&opened) != metadata_volume_id(stat)
+        || metadata_size(&opened) != metadata_size(stat)
     {
         return Err(ScopeAuditError::new(
             "SCOPE_UNVERIFIABLE",
             Some(json!({ "reason": "CONCURRENT_MODIFICATION", "path": path_str })),
         ));
     }
-    let mut bytes = vec![0u8; opened.size() as usize];
+    let mut bytes = vec![0u8; metadata_size(&opened) as usize];
     let mut offset = 0;
     while offset < bytes.len() {
         let n = file.read(&mut bytes[offset..]).map_err(|_| {
@@ -484,14 +490,14 @@ fn shape(entries: &[WalkEntry]) -> String {
         .iter()
         .map(|entry| {
             if let Some(ref st) = entry.stat {
-                let mtime_ns = (st.mtime() as i128) * 1_000_000_000 + (st.mtime_nsec() as i128);
-                let ctime_ns = (st.ctime() as i128) * 1_000_000_000 + (st.ctime_nsec() as i128);
+                let mtime_ns = metadata_mtime_ns(st);
+                let ctime_ns = metadata_ctime_ns(st);
                 format!(
                     "{}\0{}\0{}\0{}\0{}\0{}",
                     entry.path,
                     entry.kind,
-                    st.ino(),
-                    st.size(),
+                    metadata_file_id(st),
+                    metadata_size(st),
                     mtime_ns,
                     ctime_ns
                 )
@@ -614,7 +620,7 @@ pub fn audit_worktree_scope(
                     Some(json!({ "reason": "READLINK", "path": path })),
                 )
             })?;
-            let oid = blob_id(&base.format, target.as_os_str().as_bytes());
+            let oid = blob_id(&base.format, target.as_os_str().as_encoded_bytes());
             if let Some(b) = before {
                 if b.mode == "120000" && b.oid == oid {
                     continue;
@@ -645,13 +651,13 @@ pub fn audit_worktree_scope(
                 Some(json!({ "reason": "MISSING_STAT", "path": path })),
             )
         })?;
-        if stat.nlink() != 1 {
+        if metadata_links(stat) != 1 {
             violate("UNSAFE_FILE_TYPE", path, Some("hard_link"));
         }
-        if (stat.mode() & SPECIAL_BITS) != 0 {
+        if (metadata_mode(stat) & SPECIAL_BITS) != 0 {
             violate("UNSAFE_FILE_TYPE", path, Some("special_mode_bits"));
         }
-        total += stat.size();
+        total += metadata_size(stat);
         if total > options.limits.max_total_bytes {
             return Err(ScopeAuditError::new(
                 "SCOPE_UNVERIFIABLE",
@@ -664,7 +670,7 @@ pub fn audit_worktree_scope(
             stat,
             options.limits.max_file_bytes,
         )?;
-        let mode = if (stat.mode() & 0o111) != 0 {
+        let mode = if (metadata_mode(stat) & 0o111) != 0 {
             "100755"
         } else {
             "100644"
@@ -802,12 +808,14 @@ pub fn assert_scope_clean(report: &ScopeAuditReport) -> Result<&ScopeAuditReport
     Ok(report)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::safe_git::test_support::{create_git_fixture, fixture_git, GitFixture};
     use crate::safe_git::{create_safe_git, worktree_identity};
     use std::ffi::CString;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     struct AuditSetup {

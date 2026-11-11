@@ -3,11 +3,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+use crate::platform::{path_is_executable, set_private_permissions};
+
+#[cfg(unix)]
 pub const AGY_DEFAULT_CLI_PATH: &str = "/Users/osariii/.antigravity/antigravity/bin/agy";
+#[cfg(windows)]
+pub const AGY_DEFAULT_CLI_PATH: &str = "agy.exe";
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ProviderError {
@@ -48,13 +52,7 @@ pub fn file_sha256(file_path: &Path) -> Option<String> {
 }
 
 pub fn is_executable_file(file_path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(file_path) else {
-        return false;
-    };
-    if !meta.is_file() {
-        return false;
-    }
-    (meta.permissions().mode() & 0o111) != 0
+    path_is_executable(file_path)
 }
 
 pub fn resolve_executable(
@@ -80,13 +78,13 @@ pub fn resolve_executable(
     }
 
     let mut dirs: Vec<PathBuf> = search_dirs.to_vec();
-    if let Ok(path_env) = std::env::var("PATH") {
-        for part in path_env.split(':').filter(|s| !s.is_empty()) {
-            dirs.push(PathBuf::from(part));
-        }
+    if let Some(path_env) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path_env));
     }
-    for fallback in ["/opt/local/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
-        dirs.push(PathBuf::from(fallback));
+    if cfg!(unix) {
+        for fallback in ["/opt/local/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+            dirs.push(PathBuf::from(fallback));
+        }
     }
 
     for dir in dirs {
@@ -98,6 +96,22 @@ pub fn resolve_executable(
                 path: Some(candidate.to_string_lossy().to_string()),
                 sha256: file_sha256(&candidate),
             };
+        }
+        #[cfg(windows)]
+        if candidate.extension().is_none() {
+            let path_ext =
+                std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
+            for extension in path_ext.split(';').filter(|value| !value.is_empty()) {
+                let with_extension = dir.join(format!("{name}{extension}"));
+                if is_executable_file(&with_extension) {
+                    return ResolvedBinary {
+                        provider: name.to_string(),
+                        available: true,
+                        path: Some(with_extension.to_string_lossy().to_string()),
+                        sha256: file_sha256(&with_extension),
+                    };
+                }
+            }
         }
     }
 
@@ -184,7 +198,7 @@ pub fn pin_agy_binary(source_path: &Path, dest_dir: &Path) -> Result<PinnedBinar
             format!("Failed to create pin dir {}: {}", dest_dir.display(), e),
         )
     })?;
-    let _ = fs::set_permissions(dest_dir, fs::Permissions::from_mode(0o700));
+    let _ = set_private_permissions(dest_dir, true);
 
     let pid = std::process::id();
     let pinned_path = dest_dir.join(format!("agy-{}-{}", &verified.sha256[..16], pid));
@@ -196,14 +210,14 @@ pub fn pin_agy_binary(source_path: &Path, dest_dir: &Path) -> Result<PinnedBinar
             format!("Failed to copy agy binary: {}", e),
         )
     })?;
-    let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o700));
+    let _ = set_private_permissions(&tmp_path, false);
     fs::rename(&tmp_path, &pinned_path).map_err(|e| {
         ProviderError::new(
             "AGY_PIN_RENAME_ERROR",
             format!("Failed to rename pinned agy binary: {}", e),
         )
     })?;
-    let _ = fs::set_permissions(dest_dir, fs::Permissions::from_mode(0o500));
+    let _ = set_private_permissions(dest_dir, true);
 
     let recheck = verify_agy_binary(&pinned_path, Some(&verified.sha256)).map_err(|_| {
         ProviderError::new(
@@ -1285,6 +1299,9 @@ pub fn default_provider_descriptors() -> BTreeMap<String, Value> {
 mod tests {
     use super::*;
     use crate::processes::agy_child_env;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
     use tempfile::TempDir;
 
     #[test]
@@ -1423,6 +1440,7 @@ mod tests {
         assert_eq!(states.lock().unwrap().len(), 3);
     }
 
+    #[cfg(unix)]
     #[test]
     fn pins_and_verifies_agy_binary_by_sha256() {
         let root = TempDir::new().unwrap();
@@ -1462,7 +1480,11 @@ mod tests {
 
         let env = agy_child_env(Some(&base), Path::new("/tmp/wt"));
         assert_eq!(env.get("PATH").map(|s| s.as_str()), Some("/usr/bin:/bin"));
-        assert_eq!(env.get("TMPDIR").map(|s| s.as_str()), Some("/tmp/wt/.tmp"));
+        let expected_tmp = Path::new("/tmp/wt")
+            .join(".tmp")
+            .to_string_lossy()
+            .to_string();
+        assert_eq!(env.get("TMPDIR"), Some(&expected_tmp));
         assert!(!env.contains_key("ANTHROPIC_API_KEY"));
         assert!(!env.contains_key("OPENAI_API_KEY"));
         assert!(!env.contains_key("GITHUB_TOKEN"));

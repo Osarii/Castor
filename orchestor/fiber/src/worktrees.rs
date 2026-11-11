@@ -4,9 +4,10 @@ use crate::safe_git::{
     serialize_identity, worktree_identity, GitIdentity, SafeGit, SafeGitError, SerializedIdentity,
 };
 use serde::{Deserialize, Serialize};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
+
+use crate::platform::set_private_permissions;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{code}")]
@@ -256,7 +257,7 @@ pub fn assert_state_file(opts: StateFileOptions<'_>) -> Result<PathBuf, Worktree
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
-            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            let _ = set_private_permissions(parent, true);
         }
     }
 
@@ -325,7 +326,7 @@ pub fn provision_worktree(
 
     std::fs::create_dir_all(&verified.worktrees)
         .map_err(|_| WorktreeError::boundary("DISPOSABLE_BOUNDARY"))?;
-    let _ = std::fs::set_permissions(&verified.worktrees, std::fs::Permissions::from_mode(0o700));
+    let _ = set_private_permissions(&verified.worktrees, true);
 
     let branch = format!("task/{}", opts.task_id);
     let path_str = path
@@ -564,7 +565,7 @@ pub fn restore_pinned_worktree(
     restore_worktree_identity(record, repo, worktree, name)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::safe_git::test_support::fixture_git;

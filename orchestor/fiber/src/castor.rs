@@ -106,7 +106,7 @@ pub fn fiber_castor_from_env(
         }
     }
     let url = crate::config::resolver_castor_url_con_env(
-        Some(&crate::real_backend::default_data_dir()),
+        Some(&crate::config::default_data_dir()),
         &|key| env.get(key).cloned(),
     )
     .0;

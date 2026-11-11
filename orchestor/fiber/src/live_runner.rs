@@ -48,11 +48,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
+
+use crate::platform::set_private_permissions;
 
 pub const DEFAULT_TIMEOUT_MS: u64 = 180_000;
 pub const MISSION_TIMEOUT_MS: u64 = 900_000;
@@ -1281,7 +1282,7 @@ impl LiveRunner {
         let mut guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(pinned) = guard.take() {
             if let Some(parent) = pinned.pinned_path.parent() {
-                let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+                let _ = set_private_permissions(parent, true);
                 let _ = fs::remove_dir_all(parent);
             }
         }
@@ -1754,8 +1755,7 @@ impl LiveRunner {
                 if real_auth.exists() && !target_auth.exists() {
                     if let Ok(bytes) = fs::read(&real_auth) {
                         let _ = fs::write(&target_auth, bytes);
-                        let _ =
-                            fs::set_permissions(&target_auth, fs::Permissions::from_mode(0o600));
+                        let _ = set_private_permissions(&target_auth, false);
                     }
                 }
             }
@@ -3670,21 +3670,23 @@ impl LiveRunner {
                 Some(json!({ "message": e.to_string() })),
             )
         })?;
-        let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+        let _ = set_private_permissions(&tmp_path, false);
         fs::rename(&tmp_path, &file_path).map_err(|e| {
             RunnerRefusal::new(
                 "EVIDENCE_WRITE_FAILED",
                 Some(json!({ "message": e.to_string() })),
             )
         })?;
-        let _ = fs::set_permissions(&file_path, fs::Permissions::from_mode(0o600));
+        let _ = set_private_permissions(&file_path, false);
         Ok(file_path)
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use std::thread;
     use std::time::{Duration, Instant};
 
