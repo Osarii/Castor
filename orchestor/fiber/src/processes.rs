@@ -1031,6 +1031,8 @@ pub type ActivePidSet = Arc<Mutex<HashSet<u32>>>;
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::process::CommandExt;
     use tempfile::TempDir;
 
     fn is_pid_alive(pid: u32) -> bool {

@@ -1300,6 +1300,8 @@ mod tests {
     use super::*;
     use crate::processes::agy_child_env;
     #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
     use tempfile::TempDir;
 
     #[test]

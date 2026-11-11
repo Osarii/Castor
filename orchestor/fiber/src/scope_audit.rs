@@ -814,6 +814,8 @@ mod tests {
     use crate::safe_git::test_support::{create_git_fixture, fixture_git, GitFixture};
     use crate::safe_git::{create_safe_git, worktree_identity};
     use std::ffi::CString;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     struct AuditSetup {
