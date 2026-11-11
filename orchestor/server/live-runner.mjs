@@ -812,7 +812,7 @@ export class LiveRunner {
         // Out-of-scope work never reaches the candidate; the owner must remove it before an audit is spent.
         findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.` , agent: violation.agent }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
-      } else if (!(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) {
+      } else if (plan.assignments.length === 1 && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) {
         audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED' };
         this.emit(run, 'audit_skipped', { role: 'auditor', cycle, reason: 'TESTS_FAILED', candidate_sha: candidate.candidate_sha });
       } else {
@@ -823,6 +823,7 @@ export class LiveRunner {
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
+        if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
       this.emit(run, 'audit_completed', { provider: audit.engine_reason ? 'engine' : orchestrator, role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
       summary.cycles.push({ cycle, candidate_sha: candidate.candidate_sha, manifest_sha256: candidate.manifest_sha256, diff_sha256: candidate.diff_sha256, tests: { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed }, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
