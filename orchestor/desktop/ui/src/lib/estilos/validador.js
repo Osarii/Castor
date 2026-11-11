@@ -12,6 +12,7 @@
  */
 
 import { normalizarHex } from './schema.js';
+import { PACKS_SP_MAP } from './sp/compilar.js';
 
 // Palabras clave de color válidas que no representan violaciones de paleta
 export const PALABRAS_CLAVE_COLOR = new Set([
@@ -282,6 +283,15 @@ export function validarCssVisual(cssOTexto, pack) {
   }
 
   const { colores, fuentes, radios, ancho_maximo } = pack.tokens;
+  const tokensSp = PACKS_SP_MAP[pack.id]?.tokens || {};
+  const variables = Object.fromEntries(Object.entries(tokensSp)
+    .filter(([clave]) => !clave.endsWith('.permitidos') && !clave.endsWith('.permitidas'))
+    .map(([clave, valor]) => [`--${clave.replace(/[._]/g, '-')}`, valor]));
+  const cssResuelto = cssOTexto.replace(/var\(\s*(--[\w-]+)\s*\)/g, (uso, nombre) => {
+    if (Object.hasOwn(variables, nombre)) return variables[nombre];
+    incumplimientos.push(`Token CSS inexistente: ${nombre}.`);
+    return uso;
+  });
 
   // Preparar conjunto de colores permitidos normalizados
   const coloresPermitidos = new Set(
@@ -291,7 +301,7 @@ export function validarCssVisual(cssOTexto, pack) {
   // 1. Detección y validación de colores
 
   // A. Hexadecimales: #abc o #aabbcc
-  const hexMatches = cssOTexto.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  const hexMatches = cssResuelto.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   for (const rawHex of hexMatches) {
     stats.colores += 1;
     const normalizado = normalizarHex(rawHex);
@@ -304,7 +314,7 @@ export function validarCssVisual(cssOTexto, pack) {
   }
 
   // B. Colores rgb/rgba
-  const rgbMatches = cssOTexto.match(/rgba?\s*\(\s*\d{1,3}[,\s]+[\d.%\s,/]+\)/gi) || [];
+  const rgbMatches = cssResuelto.match(/rgba?\s*\(\s*\d{1,3}[,\s]+[\d.%\s,/]+\)/gi) || [];
   for (const rawRgb of rgbMatches) {
     stats.colores += 1;
     const hex = rgbAHex(rawRgb);
@@ -317,7 +327,7 @@ export function validarCssVisual(cssOTexto, pack) {
   }
 
   // C. Colores hsl/hsla
-  const hslMatches = cssOTexto.match(/hsla?\s*\(\s*\d+(?:\.\d+)?(?:deg)?[\s,]+[\d.%\s,/]+\)/gi) || [];
+  const hslMatches = cssResuelto.match(/hsla?\s*\(\s*\d+(?:\.\d+)?(?:deg)?[\s,]+[\d.%\s,/]+\)/gi) || [];
   for (const rawHsl of hslMatches) {
     stats.colores += 1;
     const hex = hslAHex(rawHsl);
@@ -333,7 +343,7 @@ export function validarCssVisual(cssOTexto, pack) {
   // Regex para propiedades de estilo que admiten colores
   const propColorRegex = /(?:^|[{;\s])(color|background(?:-color)?|border(?:-(?:top|bottom|left|right))?(?:-color)?|outline(?:-color)?|fill|stroke)\s*:\s*([^;}"']+)/gi;
   let matchPropColor;
-  while ((matchPropColor = propColorRegex.exec(cssOTexto)) !== null) {
+  while ((matchPropColor = propColorRegex.exec(cssResuelto)) !== null) {
     const valorDeclarado = matchPropColor[2].trim().toLowerCase();
     // Extraer tokens que correspondan a nombres de color
     const tokensVal = valorDeclarado.split(/\s+/);
@@ -364,7 +374,7 @@ export function validarCssVisual(cssOTexto, pack) {
   const radiosPermitidos = new Set(radios || []);
   const radiusPropRegex = /border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:\s*([^;}"']+)/gi;
   let matchRadius;
-  while ((matchRadius = radiusPropRegex.exec(cssOTexto)) !== null) {
+  while ((matchRadius = radiusPropRegex.exec(cssResuelto)) !== null) {
     const valorCompleto = matchRadius[1].trim();
     const tokens = valorCompleto.split(/\s+/);
     for (const token of tokens) {
@@ -393,7 +403,7 @@ export function validarCssVisual(cssOTexto, pack) {
   if (typeof ancho_maximo === 'number' && ancho_maximo > 0) {
     const widthRegex = /(?:max-width|width)\s*:\s*(\d+(?:\.\d+)?)(px|rem)/gi;
     let matchWidth;
-    while ((matchWidth = widthRegex.exec(cssOTexto)) !== null) {
+    while ((matchWidth = widthRegex.exec(cssResuelto)) !== null) {
       const numero = parseFloat(matchWidth[1]);
       const unidad = matchWidth[2].toLowerCase();
       let pxTotal = numero;
@@ -440,7 +450,7 @@ export function validarCssVisual(cssOTexto, pack) {
   // A. Declaraciones explícitas de font-family
   const fontFamilyRegex = /font-family\s*:\s*([^;\r\n}]+)/gi;
   let matchFont;
-  while ((matchFont = fontFamilyRegex.exec(cssOTexto)) !== null) {
+  while ((matchFont = fontFamilyRegex.exec(cssResuelto)) !== null) {
     stats.fuentes += 1;
     validarFamiliasTipograficas(matchFont[1]);
   }
@@ -448,7 +458,7 @@ export function validarCssVisual(cssOTexto, pack) {
   // B. Declaraciones con abreviatura font: (e.g. font: 14px Comic Sans)
   const fontShorthandRegex = /(?:^|[;{\s])(?<!-)\bfont\s*:\s*([^;\r\n}]+)/gi;
   let matchShorthand;
-  while ((matchShorthand = fontShorthandRegex.exec(cssOTexto)) !== null) {
+  while ((matchShorthand = fontShorthandRegex.exec(cssResuelto)) !== null) {
     const val = matchShorthand[1].trim();
     // Excluir si es font-family, font-size, etc. (garantizado por regex lookbehind)
     const familiasDetectadas = extraerFamiliaDeFontShorthand(val);

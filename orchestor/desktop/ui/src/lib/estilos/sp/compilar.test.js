@@ -4,11 +4,27 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compilarPagina } from './compilar.js';
+import { validarCssVisual } from '../validador.js';
+import { STYLE_PACKS_POR_ID } from '../packs.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe('Compilador determinista de páginas .sp', () => {
   const packs = ['castor-minimal', 'castor-aurea', 'castor-monolito'];
+
+  test('los ejemplos cumplen con cada pack', () => {
+    for (const ejemplo of ['ejemplo-1.sp', 'ejemplo-2.sp']) {
+      const spec = readFileSync(resolve(__dirname, 'ejemplos', ejemplo), 'utf-8');
+      for (const packId of packs) {
+        const { css } = compilarPagina(spec, { packPredeterminado: packId });
+        expect(validarCssVisual(css, STYLE_PACKS_POR_ID[packId]).incumplimientos).toEqual([]);
+      }
+    }
+  });
+
+  test('el pack desconocido se informa antes de validar huecos', () => {
+    expect(() => compilarPagina('pack nada\nhero')).toThrow(/Pack desconocido: "nada"/);
+  });
 
   test('compilación es 100% determinista (misma entrada -> misma salida byte a byte)', () => {
     const spec = `pack castor-minimal

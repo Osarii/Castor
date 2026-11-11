@@ -30,185 +30,14 @@ class HtmlSeguro {
   }
 }
 
-/**
- * Distancia de Levenshtein para sugerencias de nombres similares.
- * @param {string} a
- * @param {string} b
- * @returns {number}
- */
-export function levenshtein(a, b) {
-  const m = a.length;
-  const n = b.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + cost
-      );
-    }
-  }
-  return dp[m][n];
-}
-
-/**
- * Sugiere identificadores similares cuando uno no existe.
- * @param {string} solicitado
- * @param {string[]} candidatos
- * @param {number} [limite=3]
- * @returns {string[]}
- */
-export function sugerirCercanos(solicitado, candidatos, limite = 3) {
-  const req = String(solicitado).toLowerCase();
-  const calculados = candidatos
-    .map((c) => ({ candidato: c, dist: levenshtein(req, c.toLowerCase()) }))
-    .filter((item) => item.dist <= 2 || (item.dist <= 3 && item.candidato.toLowerCase().includes(req)))
-    .sort((a, b) => a.dist - b.dist);
-
-  return calculados.slice(0, limite).map((item) => item.candidato);
-}
-
-/**
- * Escapa caracteres HTML peligrosos en texto.
- * @param {string} str
- * @returns {string}
- */
-export function escaparHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Genera el archivo tokens.css (:root con variables CSS) en orden alfabético estricto.
- * @param {Object} packAst
- * @returns {string}
- */
-export function generarTokensCss(packAst) {
-  if (!packAst || !packAst.tokens) return ':root {}\n';
-
-  const lineas = [':root {'];
-  const tokens = packAst.tokens;
-  const varsMap = {};
-
-  for (const [k, v] of Object.entries(tokens)) {
-    // Si es una lista como permitidos o espaciado en crudo, no generar variable
-    if (k.endsWith('.permitidos') || k.endsWith('.permitidas') || k === 'espaciado' || k === 'radios' || k === 'ancho_maximo') {
-      continue;
-    }
-    // Normalizar a nombre de variable CSS: color.fondo -> --color-fondo
-    const varName = `--${k.replace(/[._]/g, '-')}`;
-    varsMap[varName] = v;
-  }
-
-  // Asegurar que --ancho-maximo esté definido
-  if (!varsMap['--ancho-maximo']) {
-    if (tokens['ancho.max']) {
-      varsMap['--ancho-maximo'] = tokens['ancho.max'];
-    } else if (tokens['ancho_maximo']) {
-      varsMap['--ancho-maximo'] = `${tokens['ancho_maximo']}px`;
-    }
-  }
-
-  const clavesOrdenadas = Object.keys(varsMap).sort();
-  for (const c of clavesOrdenadas) {
-    lineas.push(`  ${c}: ${varsMap[c]};`);
-  }
-
-  lineas.push('}');
-  return lineas.join('\n') + '\n';
-}
-
-/**
- * Parsea una línea de parámetros con soporte para comillas y sub-componentes.
- * Ejemplo: titulo="Hola mundo" cta=button.primary("Ir", href="#go")
- * @param {string} str
- * @param {number} numLinea
- * @returns {Record<string, string>}
- */
-export function parsearParametros(str, numLinea) {
-  const params = {};
-  if (!str) return params;
-
-  let i = 0;
-  const len = str.length;
-
-  while (i < len) {
-    // Saltar espacios
-    while (i < len && /\s/.test(str[i])) i++;
-    if (i >= len) break;
-
-    // Leer clave
-    let clave = '';
-    while (i < len && /[a-zA-Z0-9_.-]/.test(str[i])) {
-      clave += str[i];
-      i++;
-    }
-
-    if (!clave) {
-      i++;
-      continue;
-    }
-
-    // Saltar espacios antes del '='
-    while (i < len && /\s/.test(str[i])) i++;
-
-    if (i < len && str[i] === '=') {
-      i++; // saltar '='
-      while (i < len && /\s/.test(str[i])) i++;
-
-      // Caso 1: Cadena entre comillas dobles o simples
-      if (i < len && (str[i] === '"' || str[i] === "'")) {
-        const quote = str[i];
-        i++;
-        let valor = '';
-        while (i < len && str[i] !== quote) {
-          if (str[i] === '\\' && i + 1 < len) {
-            i++;
-            valor += str[i];
-          } else {
-            valor += str[i];
-          }
-          i++;
-        }
-        if (i < len && str[i] === quote) {
-          i++; // cerrar quote
-        }
-        params[clave] = valor;
-      }
-      // Caso 2: Llamada a sub-componente cta=button.primary("texto", href="#")
-      else if (i < len && /[a-zA-Z0-9_.-]/.test(str[i])) {
-        let valResto = '';
-        let nivelParentesis = 0;
-        while (i < len) {
-          const ch = str[i];
-          if (ch === '(') nivelParentesis++;
-          if (ch === ')') nivelParentesis--;
-
-          if (nivelParentesis === 0 && /\s/.test(ch)) {
-            break;
-          }
-          valResto += ch;
-          i++;
-        }
-        params[clave] = valResto;
-      }
-    } else {
-      // Clave sin '=' (ej. flag o indicador)
-      params[clave] = 'true';
-    }
-  }
-
-  return params;
-}
+import { sugerirCercanos } from './sugerencias.js';
+import { escaparHtml } from './escape.js';
+import { generarTokensCss } from './tokens-css.js';
+import { parsearParametros } from './parametros.js';
+export { levenshtein, sugerirCercanos } from './sugerencias.js';
+export { escaparHtml } from './escape.js';
+export { generarTokensCss } from './tokens-css.js';
+export { parsearParametros } from './parametros.js';
 
 /**
  * Resuelve un pack por ID (desde los packs .sp precargados o desde packs.js).
@@ -243,6 +72,24 @@ export function compilarPagina(specTexto, opciones = {}) {
   const compsAst = opciones.componentesAst || COMPONENTES_BASE_AST;
 
   let packIdSeleccionado = opciones.packPredeterminado || 'castor-minimal';
+  let dentroDeRaw = false;
+  for (const linea of lineas) {
+    const texto = linea.trim();
+    if (dentroDeRaw) {
+      if (texto === '}') dentroDeRaw = false;
+    } else if (texto.startsWith('raw {')) {
+      dentroDeRaw = true;
+    } else if (!texto.startsWith('#')) {
+      packIdSeleccionado = texto.match(/^pack\s+([a-zA-Z0-9_-]+)$/)?.[1] || packIdSeleccionado;
+    }
+  }
+  const packAst = resolverPack(packIdSeleccionado);
+  if (!packAst) {
+    const packsDisponibles = Object.keys(PACKS_SP_MAP);
+    const sugerencias = sugerirCercanos(packIdSeleccionado, packsDisponibles);
+    const msgSug = sugerencias.length > 0 ? ` ¿Quizá quisiste decir: ${sugerencias.join(', ')}?` : '';
+    throw new Error(`Pack desconocido: "${packIdSeleccionado}".${msgSug}`);
+  }
   const bloquesHtml = [];
   const compsUsados = new Set();
   const variantesUsadas = new Map(); // compId -> Set de variantes
@@ -288,12 +135,8 @@ export function compilarPagina(specTexto, opciones = {}) {
       continue;
     }
 
-    // Directiva pack <id>
-    const matchPack = lineaTrim.match(/^pack\s+([a-zA-Z0-9_-]+)$/);
-    if (matchPack) {
-      packIdSeleccionado = matchPack[1];
-      continue;
-    }
+    // La directiva ya se resolvió antes de procesar componentes.
+    if (/^pack\s+([a-zA-Z0-9_-]+)$/.test(lineaTrim)) continue;
 
     // Parsear invocación de componente
     // Formato: <idOAlias> [param1="val" ...]
@@ -363,7 +206,7 @@ export function compilarPagina(specTexto, opciones = {}) {
     }
 
     // Función auxiliar para renderizar una instancia de componente con parámetros
-    function renderizarInstancia(c, cParams, sufijoRep = '') {
+    function renderizarInstancia(c, cParams) {
       let plantilla = c.html;
       if (variante && c.variantes[variante]?.html) {
         plantilla = c.variantes[variante].html;
@@ -438,7 +281,7 @@ export function compilarPagina(specTexto, opciones = {}) {
         if (itemParams.titulo) {
           itemParams.titulo = `${itemParams.titulo} ${r}`;
         }
-        innerHtmls.push(renderizarInstancia(comp, itemParams, String(r)));
+        innerHtmls.push(renderizarInstancia(comp, itemParams));
       }
       bloquesHtml.push(`<div class="sp-grid">\n  ${innerHtmls.join('\n  ')}\n</div>`);
     } else {
@@ -448,15 +291,6 @@ export function compilarPagina(specTexto, opciones = {}) {
 
   if (enRaw) {
     throw new Error(`Línea ${lineaInicioRaw}: Bloque "raw {" sin cerrar al final del archivo.`);
-  }
-
-  // Resolver pack seleccionado
-  const packAst = resolverPack(packIdSeleccionado);
-  if (!packAst) {
-    const packsDisponibles = Object.keys(PACKS_SP_MAP);
-    const sugerencias = sugerirCercanos(packIdSeleccionado, packsDisponibles);
-    const msgSug = sugerencias.length > 0 ? ` ¿Quizá quisiste decir: ${sugerencias.join(', ')}?` : '';
-    throw new Error(`Pack desconocido: "${packIdSeleccionado}".${msgSug}`);
   }
 
   // Generar CSS de forma DETERMINISTA

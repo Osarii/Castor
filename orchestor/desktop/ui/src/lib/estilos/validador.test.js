@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { validarCssVisual } from './validador.js';
+
+test('resuelve variables del pack y rechaza tokens y literales ajenos', () => {
+  const css = 'color: var(--color-texto); border-radius: var(--radio-m); max-width: var(--ancho-maximo); font-family: var(--fuente-principal);';
+  expect(validarCssVisual(css, CASTOR_MINIMAL).cumple).toBe(true);
+  for (const valor of ['color: var(--inexistente)', 'border-radius: var(--inexistente)', 'max-width: var(--inexistente)', 'font-family: var(--inexistente)']) {
+    expect(validarCssVisual(valor, CASTOR_MINIMAL).incumplimientos).toContain('Token CSS inexistente: --inexistente.');
+  }
+  for (const valor of ['color: #123456', 'border-radius: 25px', 'max-width: 2000px', 'font-family: Fantasia']) {
+    expect(validarCssVisual(valor, CASTOR_MINIMAL).cumple).toBe(false);
+  }
+});
 import { CASTOR_MINIMAL } from './packs.js';
 
 describe('Correcciones y extensiones del validador visual', () => {
