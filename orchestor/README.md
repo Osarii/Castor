@@ -32,3 +32,10 @@ Mission mode runs real providers: Claude Supervisor → ORCHESTOR → Codex + An
 - Without it, preflight still shows `READY`, but the Antigravity invocation fails closed ("Please sign in").
 
 Runs live in the API process: after a restart the live view is gone, but `evidence/<run_id>.json` keeps the full record.
+
+## Ejecución de pruebas
+
+El ejecutor oficial de pruebas es `node --test tests/*.test.mjs` y `node --test server/*.test.mjs` (Node 22).
+
+> **Nota:** `bun test` da ~34 fallos falsos por SQLite WAL y hooks de módulos; debe utilizarse el ejecutor oficial con Node 22.
+
