@@ -8,6 +8,7 @@ import { auditWorktreeScope } from '../src/scope-audit.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
+import { resumirUsoPorRol } from './uso-por-rol.mjs';
 import { castorGuide, consultCastor } from './fiber-castor.mjs';
 import { applyMutation, experimentSha256 } from './experiment-replay.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
@@ -186,6 +187,17 @@ export class LiveRunner {
     this.missionExplicit = new Set(Object.keys(mission).filter(key => mission[key] !== undefined && mission[key] !== null));
     this.mission = { enabled: false, implementers: [...MISSION_IMPLEMENTERS], codexHome: null, maxRepairs: MAX_REPAIRS, maxProviderInvocations: null, manifest: null, assignments: null, ...mission,
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
+    if (this.mission.max_tokens != null && (!Number.isSafeInteger(this.mission.max_tokens) || this.mission.max_tokens < 0)) throw new Error('MISSION_MAX_TOKENS_INVALID');
+    if (this.mission.codexRoles != null && (typeof this.mission.codexRoles !== 'object' || Array.isArray(this.mission.codexRoles))) throw new Error('MISSION_CODEX_ROLE_INVALID');
+    for (const [role, options] of Object.entries(this.mission.codexRoles ?? {})) {
+      if (!['supervisor', 'implementation', 'audit', 'repair'].includes(role) || !options || typeof options !== 'object' || Array.isArray(options)) throw new Error('MISSION_CODEX_ROLE_INVALID');
+      for (const [key, value] of Object.entries(options)) if (!['model', 'model_reasoning_effort'].includes(key) || (value != null && (typeof value !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(value)))) throw new Error('MISSION_CODEX_ROLE_INVALID');
+    }
+  }
+
+  codexArgs(role, args) {
+    const { model, model_reasoning_effort: effort } = this.mission.codexRoles?.[role] ?? {};
+    return ['exec', ...(model ? ['--model', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []), ...args.slice(1)];
   }
 
   /** Refuses a mission before anything is provisioned unless every enabled implementer can run under its contract. */
@@ -305,7 +317,7 @@ export class LiveRunner {
     const worktree = provisionWorktree({ repo: project.repoPath, disposableRoot: project.root, worktreeRoot: project.worktreeRoot, taskId, baseSha });
     const identity = restoreWorktreeIdentity(worktree.git_identity, { repo: project.repoPath, worktree: worktree.path, name: taskId });
     const repoPath = worktree.path;
-    const run = { id: randomUUID(), mode, executables, s0, budget: mode !== 'single' ? s0.limits.max_provider_invocations : null, maxRepairs: mode !== 'single' ? s0.limits.maxRepairs : null, providerTimeoutMs: mode !== 'single' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode !== 'single' ? s0.test : selectedSingleTestContract, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
+    const run = { id: randomUUID(), mode, executables, s0, budget: mode !== 'single' ? s0.limits.max_provider_invocations : null, maxTokens: mode !== 'single' ? this.mission.max_tokens ?? null : null, maxRepairs: mode !== 'single' ? s0.limits.maxRepairs : null, providerTimeoutMs: mode !== 'single' ? s0.limits.timeout_per_invocation_ms : this.providerTimeoutMs, testContract: mode !== 'single' ? s0.test : selectedSingleTestContract, runtime, projectId, project, provider, repoPath, sourceRoot: project.repoPath, baseSha, taskId, worktree, gitIdentity: identity, packageJson: readFileSync(join(project.repoPath, 'package.json'), 'utf8'), prompt: text, owner, sessionId, onFinish, events: [], listeners: new Set(), cliReceipts: [], status: 'RUNNING', abort: null, children: new Set(), stopRequested: false, invocations: 0, started_at: new Date().toISOString() };
     this.runs.set(run.id, run);
     this.emit(run, 'run_started', { run_id: run.id, project_id: projectId, provider, mode, provenance: 'RUNTIME', invocation_budget: run.budget });
     run.plan = mode !== 'single'
@@ -329,7 +341,7 @@ export class LiveRunner {
       provider: { name: provider, model: 'cli-default', budget: { timeout_ms: 900000, context_bytes: 1048576, output_bytes: 1048576 } }, verification_commands: [['node', ...run.testContract.args]],
     }] };
     const dispatcher = { dispatch: async () => {
-      let result; try { result = run.mode !== 'single' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode !== 'single' ? { mission_status: 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
+      let result; try { result = run.mode !== 'single' ? await this.executeMission(run) : await this.execute(run); } catch (error) { result = { error: error.message, ...(error.detail !== undefined ? { error_detail: error.detail } : {}), ...(run.mode !== 'single' ? { mission_status: error.message === 'MISSION_MAX_TOKENS_EXCEEDED' ? 'BLOCKED' : 'FAILED', mission: run.missionSummary ?? null } : {}) }; }
       // A run that was already cancelled or interrupted keeps the result it finished with.
       if (!terminal.has(run.status)) run.result = result;
       return result.error ? { status: 'FAILED', verification: { ok: false, reason: result.error } } : { status: 'COMPLETED', verification: { ok: result.verified } };
@@ -448,11 +460,13 @@ export class LiveRunner {
   }
 
   async command(run, provider, args, phase) {
+    if (provider === 'codex') args = this.codexArgs(phase === 'correction' ? 'repair' : phase, args);
     if (terminal.has(run.status)) throw new Error(run.status);
     this.providerInvocations++; run.invocations++;
-    const receipt = { provider, phase, command: provider, runtime: runtimeStamp(run), arguments: args.map((value, index) => (provider === 'codex' ? index === args.length - 1 : index === 1) ? '[PROMPT]' : value), started_at: new Date().toISOString(), exit_code: null };
+    const role = phase === 'correction' ? 'repair' : phase;
+    const receipt = { provider, phase, command: provider, runtime: runtimeStamp(run), arguments: args.map((value, index) => (provider === 'codex' ? index === args.length - 1 : index === 1) ? '[PROMPT]' : value), ...(provider === 'codex' ? { model: this.mission.codexRoles?.[role]?.model ?? null, model_reasoning_effort: this.mission.codexRoles?.[role]?.model_reasoning_effort ?? null } : {}), started_at: new Date().toISOString(), exit_code: null };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, phase, command: provider, provider_invocations: this.providerInvocations });
+    this.emit(run, 'provider_started', { provider, phase, command: provider, provider_invocations: this.providerInvocations, ...(provider === 'codex' ? { model: receipt.model, model_reasoning_effort: receipt.model_reasoning_effort } : {}) });
     const result = await this.spawnGroup(run, provider, args, {
       timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (stream, text) => { for (const value of text.split(/\r?\n/).filter(Boolean).slice(-4)) this.emit(run, 'provider_output', { provider, phase, stream, bytes: Buffer.byteLength(value) }); },
@@ -558,7 +572,7 @@ export class LiveRunner {
     const git = createSafeGit(run.gitIdentity);
     const baseSha = run.baseSha;
     const scope = () => auditWorktreeScope({ git, baseSha, writeScope: ['src/**', 'tests/**'] });
-    const implPrompt = `Implement this programming task in the isolated Git worktree at ${run.repoPath}. The original disposable repository is ${run.sourceRoot}. Write implementation only under src/** and automated tests under tests/**. Do not modify any other path and do not commit. Task: ${run.prompt}`;
+    const implPrompt = `Implement this programming task. Write implementation only under src/** and automated tests under tests/**. Do not modify any other path and do not commit. Task: ${run.prompt}. The isolated Git worktree is at ${run.repoPath}. The original disposable repository is ${run.sourceRoot}.`;
     const impl = () => implementer === 'codex'
       ? this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', implPrompt], 'implementation')
       : this.command(run, 'claude', ['-p', implPrompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm test)'], 'implementation');
@@ -567,7 +581,7 @@ export class LiveRunner {
     const corrections = []; let auditPassed = false;
     for (let cycle = 0; cycle < 3; cycle++) {
       const scopeReport = scope();
-      const auditPrompt = `Independently audit this implementation in ${run.repoPath} against the user task and the automated test output. Do not edit files. Only src/** and tests/** are approved. The deterministic test exit code is ${initial.exit_code}. The host scope audit found: ${JSON.stringify(scopeReport.violations)}. Treat any scope violation, missing requested behavior, or incorrect tests as a FAIL finding with a concrete file and correction. Return ONLY one JSON object: {"verdict":"PASS"|"FAIL","findings":[{"file":"relative/path","problem":"...","fix":"..."}]}. Use PASS and an empty findings array only when correct.\nRequest: ${run.prompt}`;
+      const auditPrompt = `Independently audit this implementation against the user task and the automated test output. Do not edit files. Only src/** and tests/** are approved. Treat any scope violation, missing requested behavior, or incorrect tests as a FAIL finding with a concrete file and correction. Return ONLY one JSON object: {"verdict":"PASS"|"FAIL","findings":[{"file":"relative/path","problem":"...","fix":"..."}]}. Use PASS and an empty findings array only when correct.\nRequest: ${run.prompt}\nThe implementation is in ${run.repoPath}. The deterministic test exit code is ${initial.exit_code}. The host scope audit found: ${JSON.stringify(scopeReport.violations)}.`;
       const auditRaw = auditor === 'claude'
         ? await this.command(run, 'claude', ['-p', auditPrompt, '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read', 'Glob', 'Grep'], 'audit')
         : await this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'read-only', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', auditPrompt], 'audit');
@@ -579,7 +593,7 @@ export class LiveRunner {
       if (auditPassed && initial.exit_code === 0) break;
       if (cycle === 2) { corrections.push({ cycle: cycle + 1, outcome: 'LIMIT_REACHED' }); break; }
       corrections.push({ cycle: cycle + 1, findings: audit.findings, scope_violations: scopeReport.violations, test_exit_code: initial.exit_code });
-      const repairPrompt = `Correct the implementation and tests using the independent audit, scope violations, and test results. You may modify only src/** and tests/**. Remove every out-of-scope file you created. Make only necessary changes and do not commit. Audit: ${JSON.stringify(audit)}. Scope violations: ${JSON.stringify(scopeReport.violations)}. Test exit code: ${initial.exit_code}. User task: ${run.prompt}`;
+      const repairPrompt = `Correct the implementation and tests using the independent audit, scope violations, and test results. You may modify only src/** and tests/**. Remove every out-of-scope file you created. Make only necessary changes and do not commit. User task: ${run.prompt}. Audit: ${JSON.stringify(audit)}. Scope violations: ${JSON.stringify(scopeReport.violations)}. Test exit code: ${initial.exit_code}.`;
       if (implementer === 'codex') await this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', repairPrompt], 'correction');
       else await this.command(run, 'claude', ['-p', repairPrompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm test)'], 'correction');
       initial = await this.tests(run, `correction-${cycle + 1}`); testRuns.push(initial);
@@ -597,13 +611,23 @@ export class LiveRunner {
    */
   async invoke(run, { provider, role, agent = provider, phase, command, args, promptIndex, cwd, env, executable, stream = null, sandboxProfile = null }) {
     if (terminal.has(run.status)) throw new Error(run.status);
+    if (run.maxTokens != null) {
+      const usage = resumirUsoPorRol(run.cliReceipts).por_rol;
+      // Acumulado = entrada no en caché + salida; Claude reporta caché aparte, Codex la incluye en input_tokens.
+      const used = Object.values(usage).reduce((total, role) => total + (role.input_tokens ?? 0) - (role.cache_codex_tokens ?? 0) + (role.output_tokens ?? 0) + (role.cache_claude_tokens ?? 0), 0);
+      if (used > run.maxTokens) {
+        this.emit(run, 'mission_token_limit_exceeded', { used_tokens: used, max_tokens: run.maxTokens });
+        throw new Error('MISSION_MAX_TOKENS_EXCEEDED');
+      }
+    }
     if (run.budget !== null && run.invocations >= run.budget) throw new Error('MISSION_BUDGET_EXHAUSTED');
+    if (provider === 'codex') { args = this.codexArgs(phase.startsWith('repair-') ? 'repair' : 'implementation', args); promptIndex = args.length - 1; }
     this.providerInvocations++; run.invocations++;
     const receipt = { provider, role, agent, phase, command: executable.path, executable_sha256: executable.sha256, cwd,
       arguments: args.map((value, index) => index === promptIndex ? '[PROMPT]' : value.length > 400 ? `[${value.length} chars, sha256 ${sha256(value)}]` : value),
-      prompt_sha256: sha256(args[promptIndex]), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
+      prompt_sha256: sha256(args[promptIndex]), ...(provider === 'codex' ? { model: this.mission.codexRoles?.[phase.startsWith('repair-') ? 'repair' : 'implementation']?.model ?? null, model_reasoning_effort: this.mission.codexRoles?.[phase.startsWith('repair-') ? 'repair' : 'implementation']?.model_reasoning_effort ?? null } : {}), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget });
+    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget, ...(provider === 'codex' ? { model: receipt.model, model_reasoning_effort: receipt.model_reasoning_effort } : {}) });
     const result = await this.spawnGroup(run, command, args, { cwd, env, timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (channel, text) => {
         if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change }); return; }
@@ -788,18 +812,20 @@ export class LiveRunner {
         // Out-of-scope work never reaches the candidate; the owner must remove it before an audit is spent.
         findings = candidate.scope_violations.filter(violation => violation.agent).map(violation => ({ file: slots[violation.agent].assignment.write_scope[0], problem: `${violation.code} at ${violation.path}`, fix: `Remove or revert ${violation.path}; stay inside your scope.` , agent: violation.agent }));
         audit = { verdict: findings.length ? 'REPAIR' : 'BLOCK', findings, engine_reason: 'IMPLEMENTER_SCOPE_VIOLATION' };
+      } else if (this.mission.skipAuditOnRedTests === true && plan.assignments.length === 1 && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) {
+        audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED' };
+        this.emit(run, 'audit_skipped', { role: 'auditor', cycle, reason: 'TESTS_FAILED', candidate_sha: candidate.candidate_sha });
       } else {
         let auditor = null, refusal = null;
-        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
+        try { auditor = await readonly({ role: 'auditor', phase: `audit-${cycle}`, cwd: candidate.path, prompt: auditorPrompt({ objective: run.prompt, plan, candidate, tests, diffLimit: this.mission.auditDiffLimit ?? undefined, provider: orchestrator === 'antigravity' ? 'Gravity Orquesta' : 'Claude' }), schema: auditSchema() }); }
         catch (error) { if (!error.message.startsWith('CLAUDE_RESULT')) throw error; refusal = error; this.rejectReply(run, run.cliReceipts.at(-1), error, 'audit_reply_rejected', { cycle, provider: orchestrator }); }
         if (auditor) { try { audit = { ...parseAuditVerdict(auditor.text) }; } catch (error) { refusal = error; this.rejectReply(run, auditor.receipt, error, 'audit_reply_rejected', { cycle, provider: orchestrator }); } }
         if (refusal) audit = { verdict: 'BLOCK', findings: [], engine_reason: refusal.detail?.reason ? `${refusal.message}:${refusal.detail.reason}` : refusal.message };
         immutable = this.candidateFingerprint(candidate) === before;
         if (!immutable) audit = { verdict: 'BLOCK', findings: [], engine_reason: 'CANDIDATE_CHANGED_DURING_AUDIT' };
-        // The engine, not the Auditor, owns the test gate: a PASS on a failing candidate is sent back for repair.
         if (audit.verdict === 'PASS' && !(tests.exit_code === 0 && tests.total > 0 && tests.failed === 0)) audit = { verdict: 'REPAIR', findings: plan.assignments.map(({ write_scope }) => ({ file: write_scope[0], problem: 'Deterministic tests fail on the integrated candidate.', fix: 'Make npm test pass.' })), engine_reason: 'TESTS_FAILED_AFTER_AUDIT_PASS' };
       }
-      this.emit(run, 'audit_completed', { provider: candidate.scope_ok && immutable && !audit.engine_reason?.startsWith('IMPLEMENTER') ? orchestrator : 'engine', role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
+      this.emit(run, 'audit_completed', { provider: audit.engine_reason ? 'engine' : orchestrator, role: 'auditor', cycle, verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null, candidate_sha: candidate.candidate_sha, immutable, scope_violations: candidate.scope_violations });
       summary.cycles.push({ cycle, candidate_sha: candidate.candidate_sha, manifest_sha256: candidate.manifest_sha256, diff_sha256: candidate.diff_sha256, tests: { exit_code: tests.exit_code, total: tests.total, passed: tests.passed, failed: tests.failed }, audit: { verdict: audit.verdict, findings: audit.findings, engine_reason: audit.engine_reason ?? null }, immutable });
       if (audit.verdict !== 'REPAIR' || cycle >= run.maxRepairs) break;
       const { routes, unroutable } = routeRepairs(audit.findings, plan);
@@ -847,7 +873,7 @@ export class LiveRunner {
     const result = run.result;
     mkdirSync(this.evidenceDir, { recursive: true, mode: 0o700 });
     const file = join(this.evidenceDir, `${run.id}.json`);
-    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, ...(run.mode !== 'single' ? { uso_por_rol: resumirUsoPorRol(run.cliReceipts) } : {}), result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
     chmodSync(file, 0o600);
   }
 
