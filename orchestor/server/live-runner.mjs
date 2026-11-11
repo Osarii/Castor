@@ -187,6 +187,16 @@ export class LiveRunner {
     this.missionExplicit = new Set(Object.keys(mission).filter(key => mission[key] !== undefined && mission[key] !== null));
     this.mission = { enabled: false, implementers: [...MISSION_IMPLEMENTERS], codexHome: null, maxRepairs: MAX_REPAIRS, maxProviderInvocations: null, manifest: null, assignments: null, ...mission,
       agy: { expectedSha256: AGY_EXPECTED_SHA256, pinnedDir: join(this.dataDir, 'tools', 'agy'), keychainCli: false, model: null, effort: null, ...(mission.agy ?? {}) } };
+    if (this.mission.codexRoles != null && (typeof this.mission.codexRoles !== 'object' || Array.isArray(this.mission.codexRoles))) throw new Error('MISSION_CODEX_ROLE_INVALID');
+    for (const [role, options] of Object.entries(this.mission.codexRoles ?? {})) {
+      if (!['supervisor', 'implementation', 'audit', 'repair'].includes(role) || !options || typeof options !== 'object' || Array.isArray(options)) throw new Error('MISSION_CODEX_ROLE_INVALID');
+      for (const [key, value] of Object.entries(options)) if (!['model', 'model_reasoning_effort'].includes(key) || (value != null && (typeof value !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(value)))) throw new Error('MISSION_CODEX_ROLE_INVALID');
+    }
+  }
+
+  codexArgs(role, args) {
+    const { model, model_reasoning_effort: effort } = this.mission.codexRoles?.[role] ?? {};
+    return ['exec', ...(model ? ['--model', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []), ...args.slice(1)];
   }
 
   /** Refuses a mission before anything is provisioned unless every enabled implementer can run under its contract. */
@@ -449,11 +459,13 @@ export class LiveRunner {
   }
 
   async command(run, provider, args, phase) {
+    if (provider === 'codex') args = this.codexArgs(phase === 'correction' ? 'repair' : phase, args);
     if (terminal.has(run.status)) throw new Error(run.status);
     this.providerInvocations++; run.invocations++;
-    const receipt = { provider, phase, command: provider, runtime: runtimeStamp(run), arguments: args.map((value, index) => (provider === 'codex' ? index === args.length - 1 : index === 1) ? '[PROMPT]' : value), started_at: new Date().toISOString(), exit_code: null };
+    const role = phase === 'correction' ? 'repair' : phase;
+    const receipt = { provider, phase, command: provider, runtime: runtimeStamp(run), arguments: args.map((value, index) => (provider === 'codex' ? index === args.length - 1 : index === 1) ? '[PROMPT]' : value), ...(provider === 'codex' ? { model: this.mission.codexRoles?.[role]?.model ?? null, model_reasoning_effort: this.mission.codexRoles?.[role]?.model_reasoning_effort ?? null } : {}), started_at: new Date().toISOString(), exit_code: null };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, phase, command: provider, provider_invocations: this.providerInvocations });
+    this.emit(run, 'provider_started', { provider, phase, command: provider, provider_invocations: this.providerInvocations, ...(provider === 'codex' ? { model: receipt.model, model_reasoning_effort: receipt.model_reasoning_effort } : {}) });
     const result = await this.spawnGroup(run, provider, args, {
       timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (stream, text) => { for (const value of text.split(/\r?\n/).filter(Boolean).slice(-4)) this.emit(run, 'provider_output', { provider, phase, stream, bytes: Buffer.byteLength(value) }); },
@@ -599,12 +611,13 @@ export class LiveRunner {
   async invoke(run, { provider, role, agent = provider, phase, command, args, promptIndex, cwd, env, executable, stream = null, sandboxProfile = null }) {
     if (terminal.has(run.status)) throw new Error(run.status);
     if (run.budget !== null && run.invocations >= run.budget) throw new Error('MISSION_BUDGET_EXHAUSTED');
+    if (provider === 'codex') { args = this.codexArgs(phase.startsWith('repair-') ? 'repair' : 'implementation', args); promptIndex = args.length - 1; }
     this.providerInvocations++; run.invocations++;
     const receipt = { provider, role, agent, phase, command: executable.path, executable_sha256: executable.sha256, cwd,
       arguments: args.map((value, index) => index === promptIndex ? '[PROMPT]' : value.length > 400 ? `[${value.length} chars, sha256 ${sha256(value)}]` : value),
-      prompt_sha256: sha256(args[promptIndex]), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
+      prompt_sha256: sha256(args[promptIndex]), ...(provider === 'codex' ? { model: this.mission.codexRoles?.[phase.startsWith('repair-') ? 'repair' : 'implementation']?.model ?? null, model_reasoning_effort: this.mission.codexRoles?.[phase.startsWith('repair-') ? 'repair' : 'implementation']?.model_reasoning_effort ?? null } : {}), sandbox_profile_sha256: sandboxProfile ? sha256(sandboxProfile) : null, timeout_ms: run.providerTimeoutMs ?? this.providerTimeoutMs, runtime: runtimeStamp(run), started_at: new Date().toISOString(), exit_code: null, provenance: 'RUNTIME' };
     run.cliReceipts.push(receipt);
-    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget });
+    this.emit(run, 'provider_started', { provider, role, agent, phase, command: provider, provider_invocations: this.providerInvocations, invocation: run.invocations, invocation_budget: run.budget, ...(provider === 'codex' ? { model: receipt.model, model_reasoning_effort: receipt.model_reasoning_effort } : {}) });
     const result = await this.spawnGroup(run, command, args, { cwd, env, timeoutMs: run.providerTimeoutMs ?? this.providerTimeoutMs, maxBytes: 8_000_000, onStop: reason => { receipt.outcome = reason; },
       onChunk: (channel, text) => {
         if (stream && channel === 'stdout') { for (const change of stream.push(text)) this.emit(run, 'provider_state', { provider, role, agent, phase, ...change }); return; }
