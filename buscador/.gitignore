@@ -2,6 +2,10 @@
 *.db-journal
 *.diff
 
+castor-cuentas.db*
+registros-*.csv
+registros-*.json
+
 /bin/
 /dist/
 
