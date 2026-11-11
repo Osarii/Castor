@@ -310,13 +310,15 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
 }
 
 export function auditorPrompt({ objective, plan, candidate, tests, provider = 'Claude' }) {
+  const diffLimit = 20_000;
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
     `Mission objective: ${objective}`,
     `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
-    `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; file SHA-256: ${JSON.stringify(candidate.files.map(({ path, sha256: hash, agent }) => ({ path, sha256: hash, agent })))}`,
+    `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; files: ${JSON.stringify(candidate.files.map(({ path, agent }) => ({ path, agent })))}`,
     `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
-    `Diff (sha256 ${candidate.diff_sha256}):\n${candidate.diff.slice(0, 40_000)}`,
+    `Diff:\n${candidate.diff.slice(0, diffLimit)}`,
+    ...(candidate.diff.length > diffLimit ? ['The diff is truncated; use the read-only tools to inspect the complete files.'] : []),
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
     'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
     '- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);',
