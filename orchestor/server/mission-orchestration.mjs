@@ -287,12 +287,14 @@ export function parseSupervisorPlan(text, { assignments: s0 }) {
 export function implementerPrompt({ objective, assignment, worktree, acceptance }) {
   const accepted = acceptanceInstruction(acceptance);
   return [
-    `You are the ${assignment.agent} implementer of an ORCHESTOR mission, working in the isolated Git worktree ${worktree}.`,
-    `Mission objective: ${objective}`,
-    `Your instructions from the Supervisor: ${assignment.instructions}`,
-    `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}. Do not touch any other path, do not delete files, do not commit, do not install packages.`,
+    `You are the ${assignment.agent} implementer of an ORCHESTOR mission.`,
+    'Do not touch any other path, do not delete files, do not commit, do not install packages.',
     'Rely only on the interfaces named in your instructions.',
     accepted,
+    `Mission objective: ${objective}`,
+    `Your instructions from the Supervisor: ${assignment.instructions}`,
+    `You may create or modify ONLY these files: ${assignment.write_scope.join(', ')}.`,
+    `Working in the isolated Git worktree ${worktree}.`,
   ].join('\n');
 }
 
@@ -300,15 +302,17 @@ export function repairPrompt({ objective, assignment, findings, testReport, acce
   const accepted = acceptanceInstruction(acceptance);
   const failedTests = [...String(testReport?.output ?? '').matchAll(/^not ok \d+ - (.+)$/gm)].map(match => match[1]);
   return [
-    `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
+    'Repair your part of the ORCHESTOR mission.',
+    'Do not commit.',
+    accepted,
+    `Objective: ${objective}`,
     `Your instructions from the Supervisor: ${String(assignment.instructions).slice(0, 6000)}`,
-    `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
+    `You may modify ONLY: ${assignment.write_scope.join(', ')}.`,
     `Independent audit findings for your files: ${JSON.stringify(findings)}`,
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
     failedTests.length ? `Failed tests: ${JSON.stringify(failedTests)}` : '',
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
     castorGuide,
-    accepted,
   ].filter(Boolean).join('\n');
 }
 
@@ -316,12 +320,6 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
   const diffLimit = 20_000;
   return [
     `You are ${provider} Auditor for ORCHESTOR, in a fresh session with read-only tools. You did not write this code. Do not edit anything.`,
-    `Mission objective: ${objective}`,
-    `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
-    `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; files: ${JSON.stringify(candidate.files.map(({ path, agent }) => ({ path, agent })))}`,
-    `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
-    `Diff:\n${candidate.diff.slice(0, diffLimit)}`,
-    ...(candidate.diff.length > diffLimit ? ['The diff is truncated; use the read-only tools to inspect the complete files.'] : []),
     'Check that the change implements the objective, respects the contract scopes, and that the tests are meaningful.',
     'Output contract (strict: ORCHESTOR rejects the audit if any key is missing or any other key appears, at any level):',
     '- top level: exactly the keys "verdict" (one of "PASS", "REPAIR", "BLOCK") and "findings" (array of at most 50 findings);',
@@ -330,6 +328,12 @@ export function auditorPrompt({ objective, plan, candidate, tests, provider = 'C
     '- no other property anywhere (no summary, score, notes or metadata fields).',
     'Minimal valid examples (shape only): {"verdict":"PASS","findings":[]} and {"verdict":"REPAIR","findings":[{"file":"src/module.js","problem":"What is wrong.","fix":"What to change."}]}',
     'Reply with the JSON object only: no prose before or after it and no Markdown fence.',
+    `Mission objective: ${objective}`,
+    `Approved assignments (contract): ${JSON.stringify(plan.assignments.map(({ agent, write_scope }) => ({ agent, write_scope })))}`,
+    `Candidate commit ${candidate.candidate_sha} on base ${candidate.base_sha}; files: ${JSON.stringify(candidate.files.map(({ path, agent }) => ({ path, agent })))}`,
+    `Engine scope audit: ${candidate.scope_ok ? 'clean' : `violations ${JSON.stringify(candidate.scope_violations)}`}. Deterministic tests: exit ${tests.exit_code}, ${tests.passed}/${tests.total} passed.`,
+    `Diff:\n${candidate.diff.slice(0, diffLimit)}`,
+    ...(candidate.diff.length > diffLimit ? ['The diff is truncated; use the read-only tools to inspect the complete files.'] : []),
   ].join('\n');
 }
 

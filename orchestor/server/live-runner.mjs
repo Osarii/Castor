@@ -572,7 +572,7 @@ export class LiveRunner {
     const git = createSafeGit(run.gitIdentity);
     const baseSha = run.baseSha;
     const scope = () => auditWorktreeScope({ git, baseSha, writeScope: ['src/**', 'tests/**'] });
-    const implPrompt = `Implement this programming task in the isolated Git worktree at ${run.repoPath}. The original disposable repository is ${run.sourceRoot}. Write implementation only under src/** and automated tests under tests/**. Do not modify any other path and do not commit. Task: ${run.prompt}`;
+    const implPrompt = `Implement this programming task. Write implementation only under src/** and automated tests under tests/**. Do not modify any other path and do not commit. Task: ${run.prompt}. The isolated Git worktree is at ${run.repoPath}. The original disposable repository is ${run.sourceRoot}.`;
     const impl = () => implementer === 'codex'
       ? this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', implPrompt], 'implementation')
       : this.command(run, 'claude', ['-p', implPrompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm test)'], 'implementation');
@@ -581,7 +581,7 @@ export class LiveRunner {
     const corrections = []; let auditPassed = false;
     for (let cycle = 0; cycle < 3; cycle++) {
       const scopeReport = scope();
-      const auditPrompt = `Independently audit this implementation in ${run.repoPath} against the user task and the automated test output. Do not edit files. Only src/** and tests/** are approved. The deterministic test exit code is ${initial.exit_code}. The host scope audit found: ${JSON.stringify(scopeReport.violations)}. Treat any scope violation, missing requested behavior, or incorrect tests as a FAIL finding with a concrete file and correction. Return ONLY one JSON object: {"verdict":"PASS"|"FAIL","findings":[{"file":"relative/path","problem":"...","fix":"..."}]}. Use PASS and an empty findings array only when correct.\nRequest: ${run.prompt}`;
+      const auditPrompt = `Independently audit this implementation against the user task and the automated test output. Do not edit files. Only src/** and tests/** are approved. Treat any scope violation, missing requested behavior, or incorrect tests as a FAIL finding with a concrete file and correction. Return ONLY one JSON object: {"verdict":"PASS"|"FAIL","findings":[{"file":"relative/path","problem":"...","fix":"..."}]}. Use PASS and an empty findings array only when correct.\nRequest: ${run.prompt}\nThe implementation is in ${run.repoPath}. The deterministic test exit code is ${initial.exit_code}. The host scope audit found: ${JSON.stringify(scopeReport.violations)}.`;
       const auditRaw = auditor === 'claude'
         ? await this.command(run, 'claude', ['-p', auditPrompt, '--output-format', 'json', '--permission-mode', 'plan', '--tools', 'Read', 'Glob', 'Grep'], 'audit')
         : await this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'read-only', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', auditPrompt], 'audit');
@@ -593,7 +593,7 @@ export class LiveRunner {
       if (auditPassed && initial.exit_code === 0) break;
       if (cycle === 2) { corrections.push({ cycle: cycle + 1, outcome: 'LIMIT_REACHED' }); break; }
       corrections.push({ cycle: cycle + 1, findings: audit.findings, scope_violations: scopeReport.violations, test_exit_code: initial.exit_code });
-      const repairPrompt = `Correct the implementation and tests using the independent audit, scope violations, and test results. You may modify only src/** and tests/**. Remove every out-of-scope file you created. Make only necessary changes and do not commit. Audit: ${JSON.stringify(audit)}. Scope violations: ${JSON.stringify(scopeReport.violations)}. Test exit code: ${initial.exit_code}. User task: ${run.prompt}`;
+      const repairPrompt = `Correct the implementation and tests using the independent audit, scope violations, and test results. You may modify only src/** and tests/**. Remove every out-of-scope file you created. Make only necessary changes and do not commit. User task: ${run.prompt}. Audit: ${JSON.stringify(audit)}. Scope violations: ${JSON.stringify(scopeReport.violations)}. Test exit code: ${initial.exit_code}.`;
       if (implementer === 'codex') await this.command(run, 'codex', ['exec', '--json', '--ignore-user-config', '--sandbox', 'workspace-write', '--cd', run.repoPath, '--ephemeral', '--skip-git-repo-check', repairPrompt], 'correction');
       else await this.command(run, 'claude', ['-p', repairPrompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm test)'], 'correction');
       initial = await this.tests(run, `correction-${cycle + 1}`); testRuns.push(initial);
