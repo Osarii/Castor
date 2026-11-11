@@ -8,6 +8,7 @@ import { auditWorktreeScope } from '../src/scope-audit.mjs';
 import { provisionWorktree } from '../src/git-worktrees.mjs';
 import { DagScheduler } from '../src/m0-dag-scheduler.mjs';
 import { LiveProjects } from './live-projects.mjs';
+import { resumirUsoPorRol } from './uso-por-rol.mjs';
 import { castorGuide, consultCastor } from './fiber-castor.mjs';
 import { applyMutation, experimentSha256 } from './experiment-replay.mjs';
 import { AGY_EXPECTED_SHA256, AGY_MODES, AGY_PROMPT_INDEX, AgyStream, SANDBOX_EXEC, agyChildEnv, buildAgyArgv, buildAgySandboxProfile, pinAgyBinary, userCacheDir, verifyAgyBinary } from './agy-provider.mjs';
@@ -847,7 +848,7 @@ export class LiveRunner {
     const result = run.result;
     mkdirSync(this.evidenceDir, { recursive: true, mode: 0o700 });
     const file = join(this.evidenceDir, `${run.id}.json`);
-    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ run_id: run.id, mode: run.mode ?? 'single', provenance: 'RUNTIME', runtime: run.runtime ?? null, project_id: run.projectId, repo: run.sourceRoot, worktree: run.repoPath, plan: run.plan, implementer: result.implementer, implementers: result.implementers, supervisor: result.supervisor, auditor: result.auditor, provider_invocations: run.invocations, invocation_budget: run.budget ?? null, cli_receipts: run.cliReceipts, ...(run.mode !== 'single' ? { uso_por_rol: resumirUsoPorRol(run.cliReceipts) } : {}), result, started_at: run.started_at, finished_at: run.finished_at, chat_message_persisted: run.chatMessagePersisted, events: run.events }, null, 2), { mode: 0o600 });
     chmodSync(file, 0o600);
   }
 
