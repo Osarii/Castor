@@ -2,8 +2,9 @@ pub mod backend;
 pub mod real_backend;
 
 use backend::{
-    BackendError, DetalleMision, EstadoServicios, FiberBackend, MockFiberBackend,
-    ResultadoValidacionManifiesto, ResumenMision, ResumenProyecto,
+    BackendError, ConfiguracionUsuario, DetalleMision, EstadoServicios, FiberBackend,
+    MockFiberBackend, ResultadoPruebaConexion, ResultadoValidacionManifiesto, ResumenMision,
+    ResumenProyecto,
 };
 pub use real_backend::RealFiberBackend;
 use std::sync::Arc;
@@ -88,6 +89,27 @@ fn configurar_puente_castor(
     state.backend.configurar_puente_castor(activo)
 }
 
+#[tauri::command]
+fn obtener_configuracion(state: State<'_, AppState>) -> Result<ConfiguracionUsuario, BackendError> {
+    state.backend.obtener_configuracion()
+}
+
+#[tauri::command]
+fn guardar_configuracion_ollama(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<ConfiguracionUsuario, BackendError> {
+    state.backend.guardar_configuracion_ollama(&url)
+}
+
+#[tauri::command]
+fn probar_conexion_ollama(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<ResultadoPruebaConexion, BackendError> {
+    state.backend.probar_conexion_ollama(&url)
+}
+
 pub fn run() {
     let state = AppState::default();
     let backend = Arc::clone(&state.backend);
@@ -111,6 +133,9 @@ pub fn run() {
             crear_mision,
             cancelar_mision,
             configurar_puente_castor,
+            obtener_configuracion,
+            guardar_configuracion_ollama,
+            probar_conexion_ollama,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

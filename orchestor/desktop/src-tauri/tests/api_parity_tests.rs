@@ -245,3 +245,88 @@ fn test_b3_api_cancellation_rules() {
         ))
     );
 }
+
+// 8. Configuración y prueba de Ollama remoto (Tauri API parity)
+#[test]
+fn test_configuracion_ollama_y_prueba_conexion() {
+    let temp = tempfile::tempdir().unwrap();
+    let data_dir = temp.path().join("weir");
+    let config_path = data_dir.join("config.json");
+    std::env::set_var("WEIR_CONFIG_PATH", &config_path);
+
+    let backend = RealFiberBackend::with_config(
+        data_dir.clone(),
+        vec![data_dir.join("evidence")],
+        "http://127.0.0.1:1".into(),
+        Duration::from_millis(100),
+    );
+
+    // Inicialmente no hay URL configurada
+    let cfg_inicial = backend.obtener_configuracion().unwrap();
+    assert_eq!(cfg_inicial.ollama_url, None);
+
+    // Guardar URL válida de Tailscale
+    let guardada = backend
+        .guardar_configuracion_ollama("http://100.64.0.15:11434")
+        .unwrap();
+    assert_eq!(
+        guardada.ollama_url.as_deref(),
+        Some("http://100.64.0.15:11434")
+    );
+    assert_eq!(guardada.origen, "archivo");
+
+    // Comprobar que obtener_configuracion ahora la devuelve
+    let cfg_actualizada = backend.obtener_configuracion().unwrap();
+    assert_eq!(
+        cfg_actualizada.ollama_url.as_deref(),
+        Some("http://100.64.0.15:11434")
+    );
+
+    // Rechaza credenciales en la URL
+    let err_cred = backend.guardar_configuracion_ollama("http://user:secret@100.64.0.15:11434");
+    assert!(matches!(
+        err_cred,
+        Err(BackendError::ConfiguracionInvalida(_))
+    ));
+
+    // Rechaza esquemas que no sean http o https
+    let err_scheme = backend.guardar_configuracion_ollama("ftp://100.64.0.15:11434");
+    assert!(matches!(
+        err_scheme,
+        Err(BackendError::ConfiguracionInvalida(_))
+    ));
+
+    // Probar conexión con URL inválida reporta disponible = false
+    let prueba_invalida = backend.probar_conexion_ollama("").unwrap();
+    assert!(!prueba_invalida.disponible);
+    assert!(prueba_invalida.error.is_some());
+
+    // Probar conexión contra un servidor local de prueba
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server_handle = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            use std::io::{Read, Write};
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            let body = r#"{"version":"0.5.4"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let prueba_ok = backend
+        .probar_conexion_ollama(&format!("http://127.0.0.1:{port}"))
+        .unwrap();
+    assert!(prueba_ok.disponible);
+    assert_eq!(prueba_ok.version.as_deref(), Some("0.5.4"));
+    assert!(prueba_ok.latencia_ms.is_some());
+    assert!(prueba_ok.error.is_none());
+
+    let _ = server_handle.join();
+    std::env::remove_var("WEIR_CONFIG_PATH");
+}

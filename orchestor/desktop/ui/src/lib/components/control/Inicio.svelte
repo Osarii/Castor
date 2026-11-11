@@ -162,6 +162,97 @@
             </article>
           </section>
 
+          <!-- Configuración del servidor de modelos (Ollama) -->
+          <section class="card" aria-label="Configuración de Ollama">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Servidor de modelos (Ollama)</h3>
+                <p class="card-subtitle">
+                  Dirección alcanzada por Tailscale o red local (ej. http://100.x.y.z:11434).
+                </p>
+              </div>
+              {#if model.origenOllama}
+                <span class="badge {model.origenOllama === 'entorno' ? 'curso' : model.origenOllama === 'archivo' ? 'exito' : 'neutro'}">
+                  {model.origenOllama === 'entorno' ? 'Variable de entorno' : model.origenOllama === 'archivo' ? 'Archivo de configuración' : 'Por defecto'}
+                </span>
+              {/if}
+            </div>
+
+            {#if model.avisoOllamaEntorno}
+              <div class="state-box" style="margin-bottom: 12px; border-left: 3px solid #f59e0b;">
+                <span>
+                  La variable de entorno <code>OLLAMA_URL</code> está activa y tiene prioridad sobre el archivo de configuración.
+                </span>
+              </div>
+            {/if}
+
+            <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+              <div style="flex: 1; min-width: 240px;">
+                <label for="input-ollama-url" class="kv-label" style="display: block; margin-bottom: 6px;">
+                  URL del servidor
+                </label>
+                <input
+                  id="input-ollama-url"
+                  type="text"
+                  class="input mono"
+                  style="width: 100%; box-sizing: border-box;"
+                  placeholder="http://100.x.y.z:11434"
+                  bind:value={model.urlOllamaInput}
+                  disabled={model.guardandoOllama || model.probandoOllama}
+                />
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button
+                  type="button"
+                  class="btn"
+                  onclick={model.ejecutarProbarConexionOllama}
+                  disabled={model.probandoOllama || !(model.urlOllamaInput || '').trim()}
+                >
+                  {model.probandoOllama ? 'Probando…' : 'Probar conexión'}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  onclick={model.ejecutarGuardarOllama}
+                  disabled={model.guardandoOllama || !(model.urlOllamaInput || '').trim()}
+                >
+                  {model.guardandoOllama ? 'Guardando…' : 'Guardar'}
+                </button>
+              </div>
+            </div>
+
+            {#if model.resultadoPruebaOllama}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="status">
+                {#if model.resultadoPruebaOllama.disponible}
+                  <span class="badge exito">Disponible</span>
+                  <span style="font-size: 12px;">
+                    {model.resultadoPruebaOllama.latencia_ms != null ? `Latencia: ${model.resultadoPruebaOllama.latencia_ms} ms` : 'Conexión exitosa'}
+                    {model.resultadoPruebaOllama.version ? ` · v${model.resultadoPruebaOllama.version}` : ''}
+                  </span>
+                {:else}
+                  <span class="badge error">No disponible</span>
+                  <span style="font-size: 12px; color: var(--error-fg, #ef4444);">
+                    {model.resultadoPruebaOllama.error || 'No se pudo conectar con el servidor Ollama.'}
+                  </span>
+                {/if}
+              </div>
+            {/if}
+
+            {#if model.mensajeGuardadoOllama}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="status">
+                <span class="badge exito">Guardado</span>
+                <span style="font-size: 12px;">{model.mensajeGuardadoOllama}</span>
+              </div>
+            {/if}
+
+            {#if model.errorGuardadoOllama}
+              <div style="margin-top: 12px; display: flex; align-items: center; gap: 8px;" role="alert">
+                <span class="badge error">Error</span>
+                <span style="font-size: 12px; color: var(--error-fg, #ef4444);">{model.errorGuardadoOllama}</span>
+              </div>
+            {/if}
+          </section>
+
           <!-- Resumen rápido de misiones -->
           <section class="card">
             <div class="card-header">

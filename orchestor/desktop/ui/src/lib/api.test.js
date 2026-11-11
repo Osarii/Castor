@@ -11,6 +11,9 @@ import {
   crearMision,
   cancelarMision,
   configurarPuenteCastor,
+  obtenerConfiguracion,
+  guardarConfiguracionOllama,
+  probarConexionOllama,
 } from './api.js';
 
 describe('Adaptador UI (Tauri + Web HTTP)', () => {
@@ -85,6 +88,9 @@ describe('Adaptador UI (Tauri + Web HTTP)', () => {
     await crearMision('{"id":"test"}');
     await cancelarMision('mis-1');
     await configurarPuenteCastor(true);
+    await obtenerConfiguracion();
+    await guardarConfiguracionOllama('http://100.64.0.1:11434');
+    await probarConexionOllama('http://100.64.0.1:11434');
 
     expect(llamadas).toEqual([
       { url: '/api/listar_misiones', body: { proyecto: 'proy-1' } },
@@ -93,6 +99,9 @@ describe('Adaptador UI (Tauri + Web HTTP)', () => {
       { url: '/api/crear_mision', body: { manifiesto: '{"id":"test"}' } },
       { url: '/api/cancelar_mision', body: { id: 'mis-1' } },
       { url: '/api/configurar_puente_castor', body: { activo: true } },
+      { url: '/api/obtener_configuracion', body: {} },
+      { url: '/api/guardar_configuracion_ollama', body: { url: 'http://100.64.0.1:11434' } },
+      { url: '/api/probar_conexion_ollama', body: { url: 'http://100.64.0.1:11434' } },
     ]);
   });
 });

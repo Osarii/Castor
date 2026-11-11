@@ -22,8 +22,11 @@ import Inicio from './Inicio.svelte';
     crearMision,
     detalleMision,
     estadoServicios,
+    guardarConfiguracionOllama,
     listarMisiones,
     listarProyectos,
+    obtenerConfiguracion,
+    probarConexionOllama,
     validarManifiesto,
   } from '../../tauri-client.js';
 
@@ -34,6 +37,17 @@ import Inicio from './Inicio.svelte';
   let cargandoEstado = $state(true);
   let errorEstado = $state('');
   let cambiandoPuente = $state(false);
+
+  // Configuración de servidor de modelos (Ollama)
+  let urlOllamaInput = $state('');
+  let origenOllama = $state('');
+  let archivoRutaOllama = $state('');
+  let avisoOllamaEntorno = $state(false);
+  let probandoOllama = $state(false);
+  let guardandoOllama = $state(false);
+  let resultadoPruebaOllama = $state(null);
+  let mensajeGuardadoOllama = $state('');
+  let errorGuardadoOllama = $state('');
 
   // Proyectos y misiones
   let proyectos = $state([]);
@@ -200,12 +214,74 @@ import Inicio from './Inicio.svelte';
     lector.readAsText(archivo);
   }
 
+  async function cargarConfiguracionOllama() {
+    try {
+      const cfg = await obtenerConfiguracion();
+      if (cfg) {
+        urlOllamaInput = cfg.ollama_url || '';
+        origenOllama = cfg.origen || 'por_defecto';
+        archivoRutaOllama = cfg.archivo_ruta || '';
+        avisoOllamaEntorno = cfg.origen === 'entorno';
+      }
+    } catch {
+      // Si el backend no devuelve configuración aún, no interrumpe la UI
+    }
+  }
+
+  async function ejecutarProbarConexionOllama() {
+    const url = urlOllamaInput.trim();
+    if (!url) return;
+    probandoOllama = true;
+    resultadoPruebaOllama = null;
+    mensajeGuardadoOllama = '';
+    errorGuardadoOllama = '';
+    try {
+      const res = await probarConexionOllama(url);
+      resultadoPruebaOllama = res;
+    } catch (err) {
+      resultadoPruebaOllama = {
+        disponible: false,
+        url,
+        latencia_ms: null,
+        error: err.message || 'Error al probar conexión.',
+        version: null,
+      };
+    } finally {
+      probandoOllama = false;
+    }
+  }
+
+  async function ejecutarGuardarOllama() {
+    const url = urlOllamaInput.trim();
+    if (!url) return;
+    guardandoOllama = true;
+    mensajeGuardadoOllama = '';
+    errorGuardadoOllama = '';
+    try {
+      const cfg = await guardarConfiguracionOllama(url);
+      urlOllamaInput = cfg.ollama_url || url;
+      origenOllama = cfg.origen;
+      archivoRutaOllama = cfg.archivo_ruta || '';
+      avisoOllamaEntorno = cfg.origen === 'entorno';
+      mensajeGuardadoOllama =
+        cfg.origen === 'entorno'
+          ? 'Guardado en el archivo de configuración (la variable de entorno OLLAMA_URL sigue teniendo prioridad).'
+          : 'Configuración guardada correctamente.';
+      await cargarEstadoServicios();
+    } catch (err) {
+      errorGuardadoOllama = err.message || 'Error al guardar la configuración.';
+    } finally {
+      guardandoOllama = false;
+    }
+  }
+
   onMount(() => {
     cargarEstadoServicios();
     cargarProyectosYMisiones();
+    cargarConfiguracionOllama();
   });
 
-const model = { get vista() { return vista; }, set vista(v) { vista = v; }, get servicios() { return servicios; }, set servicios(v) { servicios = v; }, get cargandoEstado() { return cargandoEstado; }, set cargandoEstado(v) { cargandoEstado = v; }, get errorEstado() { return errorEstado; }, set errorEstado(v) { errorEstado = v; }, get cambiandoPuente() { return cambiandoPuente; }, set cambiandoPuente(v) { cambiandoPuente = v; }, get proyectos() { return proyectos; }, set proyectos(v) { proyectos = v; }, get misiones() { return misiones; }, set misiones(v) { misiones = v; }, get cargandoLista() { return cargandoLista; }, set cargandoLista(v) { cargandoLista = v; }, get errorLista() { return errorLista; }, set errorLista(v) { errorLista = v; }, get filtroProyecto() { return filtroProyecto; }, set filtroProyecto(v) { filtroProyecto = v; }, get filtroEstado() { return filtroEstado; }, set filtroEstado(v) { filtroEstado = v; }, get busquedaMision() { return busquedaMision; }, set busquedaMision(v) { busquedaMision = v; }, get misionActual() { return misionActual; }, set misionActual(v) { misionActual = v; }, get cargandoDetalle() { return cargandoDetalle; }, set cargandoDetalle(v) { cargandoDetalle = v; }, get errorDetalle() { return errorDetalle; }, set errorDetalle(v) { errorDetalle = v; }, get cancelandoMision() { return cancelandoMision; }, set cancelandoMision(v) { cancelandoMision = v; }, get textoManifiesto() { return textoManifiesto; }, set textoManifiesto(v) { textoManifiesto = v; }, get resultadoValidacion() { return resultadoValidacion; }, set resultadoValidacion(v) { resultadoValidacion = v; }, get validandoManifiesto() { return validandoManifiesto; }, set validandoManifiesto(v) { validandoManifiesto = v; }, get creandoMision() { return creandoMision; }, set creandoMision(v) { creandoMision = v; }, get errorNuevaMision() { return errorNuevaMision; }, set errorNuevaMision(v) { errorNuevaMision = v; }, get misionesFiltradas() { return misionesFiltradas; }, get infoMotor() { return infoMotor; }, get infoCastor() { return infoCastor; }, get infoPc() { return infoPc; }, cargarEstadoServicios, cargarProyectosYMisiones, cargarDetalle, alternarPuenteCastor, ejecutarValidacionManifiesto, ejecutarCrearMision, ejecutarCancelarMision, elegirEjemploManifiesto, cargarArchivoManifiesto, filtrarMisiones, formatearDuracion, formatearEstadoPc, formatearEstadoServicio, formatearMotivoVeredicto, formatearNumero, formatearVeredicto, MANIFIESTOS_EJEMPLO, validarManifiestoCliente };
+const model = { get vista() { return vista; }, set vista(v) { vista = v; }, get servicios() { return servicios; }, set servicios(v) { servicios = v; }, get cargandoEstado() { return cargandoEstado; }, set cargandoEstado(v) { cargandoEstado = v; }, get errorEstado() { return errorEstado; }, set errorEstado(v) { errorEstado = v; }, get cambiandoPuente() { return cambiandoPuente; }, set cambiandoPuente(v) { cambiandoPuente = v; }, get urlOllamaInput() { return urlOllamaInput; }, set urlOllamaInput(v) { urlOllamaInput = v; }, get origenOllama() { return origenOllama; }, get archivoRutaOllama() { return archivoRutaOllama; }, get avisoOllamaEntorno() { return avisoOllamaEntorno; }, get probandoOllama() { return probandoOllama; }, get guardandoOllama() { return guardandoOllama; }, get resultadoPruebaOllama() { return resultadoPruebaOllama; }, get mensajeGuardadoOllama() { return mensajeGuardadoOllama; }, get errorGuardadoOllama() { return errorGuardadoOllama; }, get proyectos() { return proyectos; }, set proyectos(v) { proyectos = v; }, get misiones() { return misiones; }, set misiones(v) { misiones = v; }, get cargandoLista() { return cargandoLista; }, set cargandoLista(v) { cargandoLista = v; }, get errorLista() { return errorLista; }, set errorLista(v) { errorLista = v; }, get filtroProyecto() { return filtroProyecto; }, set filtroProyecto(v) { filtroProyecto = v; }, get filtroEstado() { return filtroEstado; }, set filtroEstado(v) { filtroEstado = v; }, get busquedaMision() { return busquedaMision; }, set busquedaMision(v) { busquedaMision = v; }, get misionActual() { return misionActual; }, set misionActual(v) { misionActual = v; }, get cargandoDetalle() { return cargandoDetalle; }, set cargandoDetalle(v) { cargandoDetalle = v; }, get errorDetalle() { return errorDetalle; }, set errorDetalle(v) { errorDetalle = v; }, get cancelandoMision() { return cancelandoMision; }, set cancelandoMision(v) { cancelandoMision = v; }, get textoManifiesto() { return textoManifiesto; }, set textoManifiesto(v) { textoManifiesto = v; }, get resultadoValidacion() { return resultadoValidacion; }, set resultadoValidacion(v) { resultadoValidacion = v; }, get validandoManifiesto() { return validandoManifiesto; }, set validandoManifiesto(v) { validandoManifiesto = v; }, get creandoMision() { return creandoMision; }, set creandoMision(v) { creandoMision = v; }, get errorNuevaMision() { return errorNuevaMision; }, set errorNuevaMision(v) { errorNuevaMision = v; }, get misionesFiltradas() { return misionesFiltradas; }, get infoMotor() { return infoMotor; }, get infoCastor() { return infoCastor; }, get infoPc() { return infoPc; }, cargarEstadoServicios, cargarProyectosYMisiones, cargarConfiguracionOllama, ejecutarProbarConexionOllama, ejecutarGuardarOllama, cargarDetalle, alternarPuenteCastor, ejecutarValidacionManifiesto, ejecutarCrearMision, ejecutarCancelarMision, elegirEjemploManifiesto, cargarArchivoManifiesto, filtrarMisiones, formatearDuracion, formatearEstadoPc, formatearEstadoServicio, formatearMotivoVeredicto, formatearNumero, formatearVeredicto, MANIFIESTOS_EJEMPLO, validarManifiestoCliente };
 </script>
 <header class="control-header"><div><h1>Avanzado</h1><p>Servicios, misiones y evidencia del sistema.</p></div></header>
 <nav class="control-tabs" aria-label="Secciones de Avanzado">

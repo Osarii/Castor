@@ -1,5 +1,6 @@
 pub mod backend;
 pub mod castor;
+pub mod config;
 pub mod contracts;
 pub mod dag;
 pub mod execution_coordinator;
@@ -20,11 +21,16 @@ pub mod worktrees;
 
 pub use backend::{
     consultar_salud_castor, ArchivoCandidato, AsignacionS0, AuditoriaCiclo, BackendError,
-    CandidatoCiclo, CasoCastorEvaluado, CicloMision, ConsultaCastor, DetalleMision, EstadoCastor,
-    EstadoMotor, EstadoPc, EstadoServicioPc, EstadoServicios, EventoMision, FiberBackend,
-    HallazgoAuditoria, InfoCastorMision, MockFiberBackend, PresupuestoS0, ReciboInvocacion,
-    ResultadoPruebasCiclo, ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision,
-    ResumenProyecto, UsoTokens, VeredictoMision,
+    CandidatoCiclo, CasoCastorEvaluado, CicloMision, ConfiguracionUsuario, ConsultaCastor,
+    DetalleMision, EstadoCastor, EstadoMotor, EstadoPc, EstadoServicioPc, EstadoServicios,
+    EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision, MockFiberBackend,
+    PresupuestoS0, ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
+    ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision, ResumenProyecto, UsoTokens,
+    VeredictoMision,
+};
+pub use config::{
+    guardar_configuracion, leer_configuracion, resolver_ollama_url, resolver_ruta_config,
+    validar_url_ollama, WeirConfig,
 };
 pub use real_backend::RealFiberBackend;
 

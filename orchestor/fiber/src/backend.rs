@@ -32,6 +32,24 @@ pub enum BackendError {
     MisionNoActiva(String),
     #[error("Error interno de estado: {0}")]
     EstadoInterno(String),
+    #[error("Configuración inválida: {0}")]
+    ConfiguracionInvalida(String),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConfiguracionUsuario {
+    pub ollama_url: Option<String>,
+    pub origen: String,
+    pub archivo_ruta: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ResultadoPruebaConexion {
+    pub disponible: bool,
+    pub url: String,
+    pub latencia_ms: Option<f64>,
+    pub error: Option<String>,
+    pub version: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -335,6 +353,32 @@ pub trait FiberBackend: Send + Sync {
     fn crear_mision(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError>;
     fn cancelar_mision(&self, mision_id: &str) -> Result<DetalleMision, BackendError>;
     fn configurar_puente_castor(&self, activo: bool) -> Result<EstadoServicios, BackendError>;
+    fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {
+        Ok(ConfiguracionUsuario {
+            ollama_url: None,
+            origen: "por_defecto".into(),
+            archivo_ruta: None,
+        })
+    }
+    fn guardar_configuracion_ollama(
+        &self,
+        _url: &str,
+    ) -> Result<ConfiguracionUsuario, BackendError> {
+        Ok(ConfiguracionUsuario {
+            ollama_url: None,
+            origen: "archivo".into(),
+            archivo_ruta: None,
+        })
+    }
+    fn probar_conexion_ollama(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {
+        Ok(ResultadoPruebaConexion {
+            disponible: false,
+            url: url.to_string(),
+            latencia_ms: None,
+            error: Some("No implementado".into()),
+            version: None,
+        })
+    }
     fn set_event_sink(&self, _sink: std::sync::Arc<dyn Fn(EventoMision) + Send + Sync>) {}
 }
 
@@ -729,6 +773,7 @@ pub fn verificar_salud_ollama_remoto(ollama_url: &str, timeout: Duration) -> (bo
     let target = format!("{url}/api/version");
     let start = Instant::now();
     let client = reqwest::blocking::Client::builder()
+        .connect_timeout(timeout)
         .timeout(timeout)
         .build();
     if let Ok(c) = client {
@@ -1053,6 +1098,7 @@ struct EstadoMemoria {
     misiones: Vec<DetalleMision>,
     puente_castor: bool,
     secuencia_misiones: u32,
+    ollama_url: Option<String>,
 }
 
 pub struct MockFiberBackend {
@@ -1083,6 +1129,7 @@ impl MockFiberBackend {
                 misiones,
                 puente_castor: false,
                 secuencia_misiones: 100,
+                ollama_url: None,
             }),
         }
     }
@@ -1100,9 +1147,13 @@ impl FiberBackend for MockFiberBackend {
             .map(|m| m.resumen.invocaciones_proveedor)
             .sum();
         let puente_castor = guard.puente_castor;
+        let ollama_url = guard.ollama_url.clone();
         drop(guard);
 
-        let (castor, pc) = consultar_salud_castor(&self.castor_url, self.timeout);
+        let (castor, mut pc) = consultar_salud_castor(&self.castor_url, self.timeout);
+        if let Some(url) = ollama_url {
+            pc.ollama.url = Some(url);
+        }
 
         Ok(EstadoServicios {
             motor: EstadoMotor {
@@ -1436,6 +1487,74 @@ impl FiberBackend for MockFiberBackend {
             guard.puente_castor = activo;
         }
         self.estado_servicios()
+    }
+
+    fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {
+        let guard = self
+            .estado
+            .lock()
+            .map_err(|_| BackendError::EstadoInterno("Candado envenenado".into()))?;
+        let origen = if guard.ollama_url.is_some() {
+            "archivo".to_string()
+        } else {
+            "por_defecto".to_string()
+        };
+        Ok(ConfiguracionUsuario {
+            ollama_url: guard.ollama_url.clone(),
+            origen,
+            archivo_ruta: Some("~/.config/weir/config.json".into()),
+        })
+    }
+
+    fn guardar_configuracion_ollama(
+        &self,
+        url: &str,
+    ) -> Result<ConfiguracionUsuario, BackendError> {
+        let url_validada =
+            crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
+        let mut guard = self
+            .estado
+            .lock()
+            .map_err(|_| BackendError::EstadoInterno("Candado envenenado".into()))?;
+        guard.ollama_url = Some(url_validada.clone());
+        Ok(ConfiguracionUsuario {
+            ollama_url: Some(url_validada),
+            origen: "archivo".into(),
+            archivo_ruta: Some("~/.config/weir/config.json".into()),
+        })
+    }
+
+    fn probar_conexion_ollama(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {
+        let url_validada = match crate::config::validar_url_ollama(url) {
+            Ok(u) => u,
+            Err(e) => {
+                return Ok(ResultadoPruebaConexion {
+                    disponible: false,
+                    url: url.to_string(),
+                    latencia_ms: None,
+                    error: Some(format!("URL inválida: {e}")),
+                    version: None,
+                });
+            }
+        };
+
+        if url_validada.contains("inaccesible") || url_validada.contains("error") {
+            Ok(ResultadoPruebaConexion {
+                disponible: false,
+                url: url_validada,
+                latencia_ms: None,
+                error: Some("No se pudo conectar con Ollama en la dirección indicada.".into()),
+                version: None,
+            })
+        } else {
+            Ok(ResultadoPruebaConexion {
+                disponible: true,
+                url: url_validada,
+                latencia_ms: Some(12.5),
+                error: None,
+                version: Some("0.5.1".into()),
+            })
+        }
     }
 }
 

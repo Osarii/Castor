@@ -646,6 +646,74 @@ impl WeirServer {
                     }
                 }
             }
+            "obtener_configuracion" => match self.backend.obtener_configuracion() {
+                Ok(cfg) => {
+                    let _ = req.respond(json_response(200, &cfg));
+                }
+                Err(e) => {
+                    let _ = req.respond(backend_error_response(e));
+                }
+            },
+            "guardar_configuracion_ollama" => {
+                let Ok(body) = read_body_string(&mut req) else {
+                    let _ = req.respond(error_response(
+                        400,
+                        "cuerpo_invalido",
+                        "No se pudo leer el cuerpo.",
+                    ));
+                    return;
+                };
+                let Ok(val) = serde_json::from_str::<Value>(&body) else {
+                    let _ = req.respond(error_response(400, "json_invalido", "JSON malformado."));
+                    return;
+                };
+                let Some(url) = val.get("url").and_then(|v| v.as_str()) else {
+                    let _ = req.respond(error_response(
+                        400,
+                        "parametro_faltante",
+                        "Se requiere el campo 'url'.",
+                    ));
+                    return;
+                };
+                match self.backend.guardar_configuracion_ollama(url) {
+                    Ok(cfg) => {
+                        let _ = req.respond(json_response(200, &cfg));
+                    }
+                    Err(e) => {
+                        let _ = req.respond(backend_error_response(e));
+                    }
+                }
+            }
+            "probar_conexion_ollama" => {
+                let Ok(body) = read_body_string(&mut req) else {
+                    let _ = req.respond(error_response(
+                        400,
+                        "cuerpo_invalido",
+                        "No se pudo leer el cuerpo.",
+                    ));
+                    return;
+                };
+                let Ok(val) = serde_json::from_str::<Value>(&body) else {
+                    let _ = req.respond(error_response(400, "json_invalido", "JSON malformado."));
+                    return;
+                };
+                let Some(url) = val.get("url").and_then(|v| v.as_str()) else {
+                    let _ = req.respond(error_response(
+                        400,
+                        "parametro_faltante",
+                        "Se requiere el campo 'url'.",
+                    ));
+                    return;
+                };
+                match self.backend.probar_conexion_ollama(url) {
+                    Ok(res) => {
+                        let _ = req.respond(json_response(200, &res));
+                    }
+                    Err(e) => {
+                        let _ = req.respond(backend_error_response(e));
+                    }
+                }
+            }
             "eventos" => {
                 let (tx, rx) = channel();
                 {
@@ -821,10 +889,12 @@ pub fn run_server_from_env(
         config.data_dir.display()
     );
     println!("[WEIR-SERVER] Castor URL: {}", config.castor_url);
-    if let Some(ref o) = config.ollama_url {
-        println!("[WEIR-SERVER] Ollama Remoto: {o}");
+    let (ollama_resuelto, origen_ollama) =
+        crate::config::resolver_ollama_url(Some(&config.data_dir));
+    if let Some(ref o) = ollama_resuelto {
+        println!("[WEIR-SERVER] Ollama Remoto: {o} (origen: {origen_ollama})");
     } else {
-        println!("[WEIR-SERVER] Ollama Remoto: No configurado (OLLAMA_URL vacía)");
+        println!("[WEIR-SERVER] Ollama Remoto: No configurado");
     }
 
     let http_server = Server::http(&config.listen)
@@ -872,6 +942,7 @@ fn backend_error_response(err: BackendError) -> Response<Cursor<Vec<u8>>> {
         BackendError::ManifiestoInvalido(_) => 400,
         BackendError::MisionNoActiva(_) => 409,
         BackendError::EstadoInterno(_) => 500,
+        BackendError::ConfiguracionInvalida(_) => 400,
     };
     json_response(status, &err)
 }
@@ -1244,6 +1315,52 @@ mod tests {
         assert_eq!(resp.status().as_u16(), 200);
         let cancelada: Value = resp.json().unwrap();
         assert_eq!(cancelada["resumen"]["estado"], "CANCELLED");
+
+        // 4. Configuración Ollama
+        let resp = client
+            .post(format!("{}/api/obtener_configuracion", fixture.server_url))
+            .header("Authorization", "Bearer token-comandos")
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        let cfg: Value = resp.json().unwrap();
+        assert!(cfg.get("origen").is_some());
+
+        let resp = client
+            .post(format!(
+                "{}/api/guardar_configuracion_ollama",
+                fixture.server_url
+            ))
+            .header("Authorization", "Bearer token-comandos")
+            .json(&json!({ "url": "http://100.64.0.1:11434" }))
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        let cfg_guardada: Value = resp.json().unwrap();
+        assert_eq!(cfg_guardada["ollama_url"], "http://100.64.0.1:11434");
+
+        // Guardar URL inválida -> 400
+        let resp = client
+            .post(format!(
+                "{}/api/guardar_configuracion_ollama",
+                fixture.server_url
+            ))
+            .header("Authorization", "Bearer token-comandos")
+            .json(&json!({ "url": "ftp://invalido" }))
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 400);
+
+        // Probar conexión
+        let resp = client
+            .post(format!("{}/api/probar_conexion_ollama", fixture.server_url))
+            .header("Authorization", "Bearer token-comandos")
+            .json(&json!({ "url": "http://100.64.0.1:11434" }))
+            .send()
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        let test_res: Value = resp.json().unwrap();
+        assert_eq!(test_res["disponible"], true);
 
         fixture.running.store(false, Ordering::Relaxed);
     }

@@ -86,6 +86,18 @@ export function configurarPuenteCastor(activo) {
   return llamarComando('configurar_puente_castor', { activo: Boolean(activo) });
 }
 
+export function obtenerConfiguracion() {
+  return llamarComando('obtener_configuracion');
+}
+
+export function guardarConfiguracionOllama(url) {
+  return llamarComando('guardar_configuracion_ollama', { url: String(url) });
+}
+
+export function probarConexionOllama(url) {
+  return llamarComando('probar_conexion_ollama', { url: String(url) });
+}
+
 /**
  * Escucha eventos de misiones en tiempo real.
  * En Tauri usa listen('mision_evento', ...).

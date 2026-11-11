@@ -1,8 +1,9 @@
 use crate::backend::{
     consultar_salud_castor, verificar_salud_ollama_remoto, ArchivoCandidato, AsignacionS0,
-    AuditoriaCiclo, BackendError, CandidatoCiclo, CasoCastorEvaluado, CicloMision, ConsultaCastor,
-    DetalleMision, EstadoMotor, EstadoServicios, EventoMision, FiberBackend, HallazgoAuditoria,
-    InfoCastorMision, PresupuestoS0, ReciboInvocacion, ResultadoPruebasCiclo,
+    AuditoriaCiclo, BackendError, CandidatoCiclo, CasoCastorEvaluado, CicloMision,
+    ConfiguracionUsuario, ConsultaCastor, DetalleMision, EstadoMotor, EstadoServicios,
+    EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision, PresupuestoS0,
+    ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
     ResultadoValidacionManifiesto, ResumenManifiestoS0, ResumenMision, ResumenProyecto, UsoTokens,
     VeredictoMision, DEFAULT_CASTOR_URL, ENGINE_CHECKPOINT,
 };
@@ -18,7 +19,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -873,20 +874,20 @@ impl FiberBackend for RealFiberBackend {
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
         let (castor, mut pc) = consultar_salud_castor(&self.castor_url, self.timeout);
 
-        if let Ok(ollama_env) = std::env::var("OLLAMA_URL") {
-            let trimmed = ollama_env.trim().to_string();
-            if !trimmed.is_empty() {
-                if !pc.ollama.disponible {
-                    let (disponible, latencia_ms) =
-                        verificar_salud_ollama_remoto(&trimmed, self.timeout);
-                    pc.ollama.url = Some(trimmed);
-                    pc.ollama.disponible = disponible;
-                    pc.ollama.latencia_ms = latencia_ms;
-                    if disponible {
-                        pc.accesible = true;
-                    }
-                } else if pc.ollama.url.is_none() {
-                    pc.ollama.url = Some(trimmed);
+        let (ollama_cfg, _origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
+        if let Some(target_url) = ollama_cfg {
+            pc.ollama.url = Some(target_url.clone());
+            // Si Castor no reporta Ollama o su URL reportada no coincide, verificar directamente
+            let castor_mismo_url = castor.estado == "ok"
+                && pc.ollama.disponible
+                && pc.ollama.url.as_deref() == Some(&target_url);
+            if !castor_mismo_url {
+                let (disponible, latencia_ms) =
+                    verificar_salud_ollama_remoto(&target_url, self.timeout);
+                pc.ollama.disponible = disponible;
+                pc.ollama.latencia_ms = latencia_ms;
+                if disponible {
+                    pc.accesible = true;
                 }
             }
         }
@@ -1433,6 +1434,115 @@ impl FiberBackend for RealFiberBackend {
     fn configurar_puente_castor(&self, activo: bool) -> Result<EstadoServicios, BackendError> {
         self.puente_castor.store(activo, Ordering::SeqCst);
         self.estado_servicios()
+    }
+
+    fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {
+        let ruta = crate::config::resolver_ruta_config(Some(&self.data_dir));
+        let (ollama_url, origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
+        Ok(ConfiguracionUsuario {
+            ollama_url,
+            origen: origen.to_string(),
+            archivo_ruta: Some(ruta.to_string_lossy().to_string()),
+        })
+    }
+
+    fn guardar_configuracion_ollama(
+        &self,
+        url: &str,
+    ) -> Result<ConfiguracionUsuario, BackendError> {
+        let url_validada =
+            crate::config::validar_url_ollama(url).map_err(BackendError::ConfiguracionInvalida)?;
+
+        let mut cfg = crate::config::leer_configuracion(Some(&self.data_dir));
+        cfg.ollama_url = Some(url_validada);
+        let ruta = crate::config::guardar_configuracion(Some(&self.data_dir), &cfg)
+            .map_err(BackendError::ConfiguracionInvalida)?;
+
+        let (actual, origen) = crate::config::resolver_ollama_url(Some(&self.data_dir));
+        Ok(ConfiguracionUsuario {
+            ollama_url: actual,
+            origen: origen.to_string(),
+            archivo_ruta: Some(ruta.to_string_lossy().to_string()),
+        })
+    }
+
+    fn probar_conexion_ollama(&self, url: &str) -> Result<ResultadoPruebaConexion, BackendError> {
+        let url_validada = match crate::config::validar_url_ollama(url) {
+            Ok(u) => u,
+            Err(e) => {
+                return Ok(ResultadoPruebaConexion {
+                    disponible: false,
+                    url: url.to_string(),
+                    latencia_ms: None,
+                    error: Some(format!("URL inválida: {e}")),
+                    version: None,
+                });
+            }
+        };
+
+        let target = format!("{url_validada}/api/version");
+        let start = Instant::now();
+        let timeout = Duration::from_millis(3000);
+        let client = match reqwest::blocking::Client::builder()
+            .connect_timeout(timeout)
+            .timeout(timeout)
+            .build()
+        {
+            Ok(c) => c,
+            Err(e) => {
+                return Ok(ResultadoPruebaConexion {
+                    disponible: false,
+                    url: url_validada,
+                    latencia_ms: None,
+                    error: Some(format!("Error inicializando cliente HTTP: {e}")),
+                    version: None,
+                });
+            }
+        };
+
+        match client.get(&target).send() {
+            Ok(resp) => {
+                let lat = start.elapsed().as_secs_f64() * 1000.0;
+                let lat_redondeada = (lat * 10.0).round() / 10.0;
+                if resp.status().is_success() {
+                    let version = resp
+                        .json::<serde_json::Value>()
+                        .ok()
+                        .and_then(|v| v.get("version").and_then(|s| s.as_str()).map(String::from));
+                    Ok(ResultadoPruebaConexion {
+                        disponible: true,
+                        url: url_validada,
+                        latencia_ms: Some(lat_redondeada),
+                        error: None,
+                        version,
+                    })
+                } else {
+                    Ok(ResultadoPruebaConexion {
+                        disponible: false,
+                        url: url_validada,
+                        latencia_ms: Some(lat_redondeada),
+                        error: Some(format!("Ollama devolvió código HTTP {}.", resp.status())),
+                        version: None,
+                    })
+                }
+            }
+            Err(e) => {
+                let msg = if e.is_timeout() {
+                    format!("Tiempo de espera agotado al conectar a {url_validada}. Compruebe que la máquina remota esté encendida y Tailscale conectado.")
+                } else if e.is_connect() {
+                    format!("No se pudo conectar a {url_validada}. Compruebe la dirección IP, que Ollama esté ejecutándose y que no haya cortafuegos bloqueando el puerto 11434.")
+                } else {
+                    format!("Error al conectar con Ollama: {e}")
+                };
+                Ok(ResultadoPruebaConexion {
+                    disponible: false,
+                    url: url_validada,
+                    latencia_ms: None,
+                    error: Some(msg),
+                    version: None,
+                })
+            }
+        }
     }
 
     fn set_event_sink(&self, sink: Arc<dyn Fn(EventoMision) + Send + Sync>) {

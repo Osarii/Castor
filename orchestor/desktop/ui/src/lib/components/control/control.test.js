@@ -42,3 +42,24 @@ test('Servicios oculta latencias de la PC sin respuesta', async () => {
   expect(body).not.toContain('(715 ms)');
   expect(body).not.toContain('(0 ms)');
 });
+
+test('Servicios muestra sección de configuración de Ollama con botones de probar y guardar', async () => {
+  const { default: Inicio } = await import('./Inicio.svelte');
+  const { body } = render(Inicio, { props: { model: {
+    servicios: {
+      motor: { checkpoint: 'abc', agentes_configurados: [] }, castor: {},
+      pc: { ollama: { disponible: true, url: 'http://100.64.0.10:11434', latencia_ms: 15 }, reranker: { disponible: false } },
+    },
+    infoMotor: {}, infoCastor: {}, infoPc: {}, proyectos: [], misiones: [], formatearNumero: String,
+    urlOllamaInput: 'http://100.64.0.10:11434',
+    origenOllama: 'archivo',
+    avisoOllamaEntorno: false,
+    resultadoPruebaOllama: { disponible: true, latencia_ms: 14.5, version: '0.5.4' },
+  } } });
+  expect(body).toContain('Servidor de modelos (Ollama)');
+  expect(body).toContain('Probar conexión');
+  expect(body).toContain('Guardar');
+  expect(body).toContain('Archivo de configuración');
+  expect(body).toContain('Latencia: 14.5 ms');
+  expect(body).toContain('v0.5.4');
+});
