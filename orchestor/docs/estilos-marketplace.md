@@ -48,7 +48,85 @@ Para mantener el alcance acotado y evitar dependencias innecesarias, los siguien
 
 ---
 
-## 3. Siguiente paso: medición de tokens y ciclos de reparación
+## 4. Formato compacto `.sp` y compilador determinista
+
+### 4.1. Gramática y sintaxis del formato `.sp`
+
+El formato `.sp` (Style Pack compacto) es una gramática línea a línea de texto plano, sin dependencias externas ni anidación compleja. Está diseñado para que los agentes de IA no tengan que escribir HTML/CSS detallado desde cero, sino únicamente una especificación de bloques e identificadores legibles.
+
+```
+sp 1
+pack castor-minimal "Castor Minimal"
+autor "Taller Castor"
+licencia personal
+precio 0
+descripcion "Sistema austero y ligero..."
+incluir componentes
+
+token color.fondo #ffffff
+token color.texto #111111
+token color.acento #2255ff
+token fuente.base "Inter, sans-serif"
+token espacio.1 4px
+token espacio.2 8px
+token radio.m 8px
+token ancho.max 960px
+
+comp button.primary 103
+  html <a class="sp-btn sp-btn-primary" href="{href}">{texto}</a>
+  css .sp-btn-primary{background:var(--color-primario);color:var(--color-fondo);padding:var(--espacio-2) var(--espacio-4);border-radius:var(--radio-m)}
+  variante grande css .sp-btn-primary{padding:var(--espacio-4) var(--espacio-6)}
+
+regla Todo contenedor principal debe respetar un max-width de 1040px y centrarse con margin auto.
+evitar Evitar sombras difusas pronunciadas o multicolores (usar solo bordes de 1px con #e5e7eb).
+```
+
+#### Reglas de sintaxis
+1. **Instrucciones clave-valor por línea**: una directiva por línea (`clave valor`).
+2. **Tokens formales**: prefijo `token <nombre> <valor>`. Los nombres de token se transforman automáticamente a variables CSS (`--color-fondo`, `--radio-m`, etc.).
+3. **Componentes**: encabezado `comp <id legible> <alias numérico>` seguido de líneas indentadas (`html <plantilla>`, `css <estilos>`, `variante <nombre> css <estilos>`).
+4. **Huecos en plantillas**: sintaxis `{nombreHueco}`. Huecos sin cerrar (`{nombre`) lanzan error con número de línea.
+5. **Reglas y restricciones**: directivas `regla <texto>` y `evitar <texto>`.
+6. **Comentarios**: líneas que inician con `#` (tras espacios en blanco). Los caracteres `#` dentro de valores (como colores `#ffffff`) se preservan intactos.
+
+### 4.2. Compilador determinista de páginas
+
+El compilador (`src/lib/estilos/sp/compilar.js`) recibe una especificación corta de página:
+
+```
+pack castor-minimal
+nav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"
+hero titulo="Diseño y Construcción" subtitulo="Creamos productos coherentes." cta=button.primary("Ver proyectos", href="#proyectos")
+grid card.proyecto x3 titulo="Proyecto" descripcion="Interfaz accesible." etiqueta="2026"
+form etiqueta_nombre="Nombre" placeholder_nombre="Ana García" etiqueta_mensaje="Mensaje" placeholder_mensaje="Tu mensaje..." boton="Contactar"
+footer texto="© 2026 Castor Estilos · Demostración sin compras reales"
+raw {
+  <p>HTML libre cuando hace falta</p>
+}
+```
+
+- **Determinismo estricto**: misma especificación de entrada produce exactamente la misma salida byte a byte (verificado con pruebas unitarias).
+- **Escapado automático**: todos los valores inyectados en huecos se escapan (`<`, `>`, `&`, comillas) salvo dentro de bloques `raw { ... }`.
+- **Validación rigurosa con sugerencias**: rechaza identificadores desconocidos indicando el número de línea y sugerencias por distancia de Levenshtein.
+- **CLI**: ejecutable mediante `bun run sp:compilar <archivo.sp> --pack <id> --out <dir>`.
+
+### 4.3. Medición honesta de eficiencia
+
+Medición reproducible ejecutando `bun run sp:medir` sobre la misma página de ejemplo principal (`ejemplo-1.sp`):
+
+| Representación | Caracteres | Tokens aprox. (caracteres/4) |
+|---|---|---|
+| Especificación `.sp` de la página | 570 | ~143 |
+| HTML/CSS equivalente escrito a mano (completo, con su CSS) | 2,945 | ~736 |
+| Pack JSON equivalente | 3,033 | ~758 |
+
+> **Nota de honestidad metodológica**: la estimación de «tokens» es una aproximación estándar (`caracteres / 4`) para modelos modernos en texto técnico mixto, no un tokenizador específico.
+
+#### Costo de una sola vez frente al costo por página
+- **Costo de inversión única del Style Pack**: 8,959 caracteres (~2,240 tokens), que incluye las definiciones de tokens y el juego completo de 10 componentes compartidos.
+- **Ahorro neto por cada página generada**: 2,375 caracteres (~594 tokens por página), lo que equivale a un **81% de reducción** en el tamaño del texto generado por el agente.
+- **Punto de amortización**: a partir de la **4ª página generada** (3.8 páginas exactas), la inversión inicial del pack se amortiza completamente. Cada página subsiguiente ahorra ~594 tokens al contexto del agente.
+
 
 El siguiente hito natural consiste en evaluar empíricamente el ahorro generado por un Style Pack frente a la generación libre de frontend:
 
