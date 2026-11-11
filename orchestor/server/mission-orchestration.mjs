@@ -298,11 +298,14 @@ export function implementerPrompt({ objective, assignment, worktree, acceptance 
 
 export function repairPrompt({ objective, assignment, findings, testReport, acceptance, castorGuide = '' }) {
   const accepted = acceptanceInstruction(acceptance);
+  const failedTests = [...String(testReport?.output ?? '').matchAll(/^not ok \d+ - (.+)$/gm)].map(match => match[1]);
   return [
     `Repair your part of the ORCHESTOR mission. Objective: ${objective}`,
+    `Your instructions from the Supervisor: ${String(assignment.instructions).slice(0, 6000)}`,
     `You may modify ONLY: ${assignment.write_scope.join(', ')}. Do not commit.`,
     `Independent audit findings for your files: ${JSON.stringify(findings)}`,
     `Deterministic test result of the integrated candidate: exit ${testReport?.exit_code ?? 'n/a'}, ${testReport?.passed ?? 'n/a'}/${testReport?.total ?? 'n/a'} passed.`,
+    failedTests.length ? `Failed tests: ${JSON.stringify(failedTests)}` : '',
     testReport?.output ? `Test output tail:\n${String(testReport.output).slice(-3000)}` : '',
     castorGuide,
     accepted,

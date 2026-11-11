@@ -777,6 +777,18 @@ test('provider-facing prompts name the exact S0 acceptance contract and Node com
   assert.throws(() => supervisorPrompt({ objective: 'x', assignments: s0(), files: [] }), /MISSION_ACCEPTANCE_REQUIRED/);
 });
 
+test('repair prompt keeps bounded supervisor instructions, findings, failed TAP names and test tail', () => {
+  const instructions = 'I'.repeat(6100);
+  const output = `not ok 1 - broken interface\n${'x'.repeat(3100)}`;
+  const prompt = repairPrompt({ objective: 'fix', assignment: { instructions, write_scope: ['src/a.js'] }, findings: [{ problem: 'missing export' }], testReport: { exit_code: 1, passed: 0, total: 1, output }, acceptance: 'npm test (node --test)' });
+  assert.match(prompt, new RegExp(`Your instructions from the Supervisor: ${'I'.repeat(6000)}\\n`));
+  assert.ok(!prompt.includes('I'.repeat(6001)));
+  assert.match(prompt, /missing export/);
+  assert.match(prompt, /Failed tests: \["broken interface"\]/);
+  assert.ok(prompt.includes(`Test output tail:\n${output.slice(-3000)}`));
+  assert.ok(!prompt.includes('x'.repeat(3001)));
+});
+
 /** Minimal JSON Schema check for the keywords these schemas use (type, enum, required, properties, additionalProperties, items). */
 function schemaViolations(schema, value, path = '$') {
   const typeOf = v => Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
