@@ -619,7 +619,7 @@ footer texto="© 2026"`;
 
                     <span class="badge-ahorro">
                       {resultadoCompilacion.caracteresSpec} car. .sp → {resultadoCompilacion.caracteresDoc} car. generados
-                      ({Math.max(0, Math.round((1 - resultadoCompilacion.caracteresSpec / resultadoCompilacion.caracteresDoc) * 100))}% ahorro)
+                      ({Math.max(0, Math.round((1 - resultadoCompilacion.caracteresSpec / resultadoCompilacion.caracteresDoc) * 100))}% menos caracteres)
                     </span>
                   </div>
 

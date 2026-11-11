@@ -120,12 +120,12 @@ Medición reproducible ejecutando `bun run sp:medir` sobre la misma página de e
 | HTML/CSS equivalente escrito a mano (completo, con su CSS) | 2,945 | ~736 |
 | Pack JSON equivalente | 3,033 | ~758 |
 
-> **Nota de honestidad metodológica**: la estimación de «tokens» es una aproximación estándar (`caracteres / 4`) para modelos modernos en texto técnico mixto, no un tokenizador específico.
+> **Nota metodológica**: `sp:medir` calcula tokens como `caracteres / 4`; no utiliza un tokenizador ni mide el consumo de una ejecución real. La prueba real se añadirá después.
 
 #### Costo de una sola vez frente al costo por página
 - **Costo de inversión única del Style Pack**: 8,959 caracteres (~2,240 tokens), que incluye las definiciones de tokens y el juego completo de 10 componentes compartidos.
-- **Ahorro neto por cada página generada**: 2,375 caracteres (~594 tokens por página), lo que equivale a un **81% de reducción** en el tamaño del texto generado por el agente.
-- **Punto de amortización**: a partir de la **4ª página generada** (3.8 páginas exactas), la inversión inicial del pack se amortiza completamente. Cada página subsiguiente ahorra ~594 tokens al contexto del agente.
+- **Diferencia de longitud en esta comparación**: 2,375 caracteres (~594 tokens estimados por página), equivalente al 81% del HTML/CSS manuscrito usado como referencia.
+- **Amortización hipotética**: con páginas repetitivas de esta misma longitud, el costo inicial equivale a unas 3.8 páginas. El formato puede compensar con volumen; esta medición no demuestra un ahorro de costo fuera de esta prueba.
 
 
 El siguiente hito natural consiste en evaluar empíricamente el ahorro generado por un Style Pack frente a la generación libre de frontend:

@@ -92,14 +92,12 @@ console.log(`| Especificación \`.sp\` de la página | ${carSp.toLocaleString()}
 console.log(`| HTML/CSS equivalente escrito a mano (completo, con su CSS) | ${carHtml.toLocaleString()} | ~${tokHtml.toLocaleString()} |`);
 console.log(`| Pack JSON equivalente | ${carJson.toLocaleString()} | ~${tokJson.toLocaleString()} |`);
 
-console.log('\n--- ANÁLISIS DE COSTO ÚNICO Y RETORNO DE INVERSIÓN ---');
+console.log('\n--- COMPARACIÓN DE LONGITUD Y AMORTIZACIÓN HIPOTÉTICA ---');
 console.log(`- Costo de una sola vez del Style Pack (.sp tokens + componentes compartidos):`);
 console.log(`    ${costoUnicoPack.toLocaleString()} caracteres (~${toTokens(costoUnicoPack).toLocaleString()} tokens)`);
-console.log(`- Ahorro neto por cada página generada:`);
+console.log(`- Diferencia de longitud en esta página de referencia:`);
 console.log(`    ${ahorroPorPagina.toLocaleString()} caracteres (~${toTokens(ahorroPorPagina).toLocaleString()} tokens por página)`);
-console.log(`- Reducción del tamaño de entrada por página:`);
-console.log(`    ${Math.round((1 - carSp / carHtml) * 100)}% de reducción`);
-console.log(`- Punto de amortización:`);
-console.log(`    A partir de la ${Math.ceil(Number(paginasParaAmortizar))}ª página generada (${paginasParaAmortizar} páginas exactas),`);
-console.log(`    la inversión inicial en el pack se recupera completamente y cada`);
-console.log(`    página adicional ahorra más de ~${toTokens(ahorroPorPagina)} tokens al agente.\n`);
+console.log(`- Diferencia porcentual de longitud: ${Math.round((1 - carSp / carHtml) * 100)}%.`);
+console.log(`- Amortización hipotética con páginas idénticas: ${paginasParaAmortizar} páginas.`);
+console.log('Esta estimación usa caracteres/4; no mide tokens reales ni demuestra ahorro de costo.');
+console.log('La prueba real se añadirá después.\n');
