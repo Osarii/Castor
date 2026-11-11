@@ -20,7 +20,7 @@
     <button class="weir-brand" aria-label="Weir, volver al lienzo" onclick={() => vista='universo'}>w<span>weir</span></button>
     <nav><button aria-label="Lienzo" class:chosen={vista === 'universo'} onclick={() => vista='universo'}><Orbit size={18}/><span>Lienzo</span></button>
     <button aria-label="Buscar proyecto" onclick={() => { vista='universo'; buscar=true; }}><Search size={18}/><span>Buscar</span><kbd>⌘K</kbd></button></nav>
-    <div class="rail-bottom"><button class="advanced-entry" aria-label="Abrir Avanzado" class:chosen={vista === 'lista'} onclick={() => vista='lista'}><Settings2 size={18}/><span>Avanzado</span></button><div class="rail-assurance"><ShieldCheck size={16}/><span>Fiber decide.<br/>Vos tenés el control.</span></div></div>
+    <div class="rail-bottom"><button class="advanced-entry" aria-label="Abrir Avanzado" class:chosen={vista === 'lista'} onclick={() => vista='lista'}><Settings2 size={18}/><span>Avanzado</span></button><div class="rail-assurance"><ShieldCheck size={16}/><span>Fiber decide.<br/>Tú tienes el control.</span></div></div>
   </aside>
   <main class="app-main">
     {#if vista === 'universo'}<Universe bind:buscar/>{:else}

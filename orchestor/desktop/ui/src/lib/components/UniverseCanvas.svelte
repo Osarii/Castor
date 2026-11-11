@@ -43,7 +43,7 @@
   <SvelteFlow {nodes} {edges} {nodeTypes} {edgeTypes} fitView fitViewOptions={{ maxZoom: 1, padding: 0.3 }} minZoom={0.12} maxZoom={2.5}
     onlyRenderVisibleElements nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKey={null}
     onnodeclick={({ node }) => onopen(node.id)} onmoveend={semanticZoom}
-    ariaLabelConfig={{ 'controls.zoomIn.ariaLabel': 'Acercar', 'controls.zoomOut.ariaLabel': 'Alejar', 'controls.fitView.ariaLabel': 'Encuadrar', 'minimap.ariaLabel': 'Minimapa del lienzo', 'node.a11yDescription.default': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'node.a11yDescription.keyboardDisabled': 'Tab para recorrer nodos. Entrá con el botón Abrir detalle.', 'edge.a11yDescription.default': 'Cable del flujo, solo lectura.' }}>
+    ariaLabelConfig={{ 'controls.zoomIn.ariaLabel': 'Acercar', 'controls.zoomOut.ariaLabel': 'Alejar', 'controls.fitView.ariaLabel': 'Encuadrar', 'minimap.ariaLabel': 'Minimapa del lienzo', 'node.a11yDescription.default': 'Tab para recorrer nodos. Entra con el botón Abrir detalle.', 'node.a11yDescription.keyboardDisabled': 'Tab para recorrer nodos. Entra con el botón Abrir detalle.', 'edge.a11yDescription.default': 'Cable del flujo, solo lectura.' }}>
     <Background color="var(--canvas-dot)" gap={24} size={1}/>
     <Controls showInteractive={false}/>
     {#if mostrarMinimapa}<MiniMap pannable zoomable nodeColor="var(--text-muted)" maskColor="var(--minimap-mask)"/>{/if}

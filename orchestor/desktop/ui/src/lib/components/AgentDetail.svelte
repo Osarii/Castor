@@ -21,5 +21,5 @@
 {#if agente.lunas.length}<ul>{#each agente.lunas as luna (luna.id)}<li>{luna.nombre} · {luna.tipo} {luna.ejemplo ? '· Ejemplo' : ''}</li>{/each}</ul>{:else}<p>Disponible próximamente. Fiber aún no expone skills, plugins ni mods.</p>{/if}
 <Button onclick={() => terminal = !terminal}><TerminalSquare size={16}/>{terminal ? 'Cerrar terminal' : 'Ver terminal'}</Button>
 {#if terminal}
-  {#await import('./ReadOnlyTerminal.svelte')}<p role="status">Cargando terminal…</p>{:then module}<module.default texto={agente.salida} id={`${run.id}/${agente.id}`}/>{:catch}<p role="alert">No se pudo cargar la terminal. Cerrala y volvé a abrirla.</p>{/await}
+  {#await import('./ReadOnlyTerminal.svelte')}<p role="status">Cargando terminal…</p>{:then module}<module.default texto={agente.salida} id={`${run.id}/${agente.id}`}/>{:catch}<p role="alert">No se pudo cargar la terminal. Ciérrala y vuelve a abrirla.</p>{/await}
 {/if}

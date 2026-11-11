@@ -184,7 +184,7 @@
             {#if model.misiones.length === 0}
               <div class="state-box">
                 <strong>No hay misiones registradas todavía.</strong>
-                <span>Podés crear una misión a partir de un manifiesto S0.</span>
+                <span>Puedes crear una misión a partir de un manifiesto S0.</span>
               </div>
             {:else}
               <div class="table-wrap">

@@ -45,7 +45,7 @@
           <textarea
             class="textarea"
             aria-label="Manifiesto S0 en formato JSON"
-            placeholder="Pegá aquí el manifiesto S0 en formato JSON…"
+            placeholder="Pega aquí el manifiesto S0 en formato JSON…"
             bind:value={model.textoManifiesto}
           ></textarea>
 
@@ -82,7 +82,7 @@
             <div class="state-box">
               <strong>Manifiesto pendiente de validación.</strong>
               <span>
-                Hacé clic en «Validar manifiesto S0» para verificar el proyecto, el commit base, los alcances de escritura y el presupuesto de invocaciones.
+                Haz clic en «Validar manifiesto S0» para verificar el proyecto, el commit base, los alcances de escritura y el presupuesto de invocaciones.
               </span>
             </div>
           {:else if !model.resultadoValidacion.valido}

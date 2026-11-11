@@ -177,6 +177,32 @@ fn generate_random_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
+fn login_origin(req: &Request, listen: &str) -> String {
+    let remote = req
+        .remote_addr()
+        .map(|a| a.ip().to_string())
+        .unwrap_or_default();
+    if !listen
+        .parse::<SocketAddr>()
+        .is_ok_and(|a| a.ip().is_loopback())
+    {
+        return remote;
+    }
+    for name in ["cf-connecting-ip", "x-forwarded-for"] {
+        if let Some(ip) = req
+            .headers()
+            .iter()
+            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+            .and_then(|h| h.value.as_str().split(',').next())
+            .map(str::trim)
+            .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
+        {
+            return ip.to_string();
+        }
+    }
+    remote
+}
+
 pub struct WeirServer {
     config: ServerConfig,
     backend: Arc<dyn FiberBackend>,
@@ -342,10 +368,7 @@ impl WeirServer {
     }
 
     fn handle_login(&self, mut req: Request) {
-        let origin = req
-            .remote_addr()
-            .map(|a| a.ip().to_string())
-            .unwrap_or_default();
+        let origin = login_origin(&req, &self.config.listen);
         let mut attempts = self.login_attempts.lock().unwrap();
         attempts.retain(|_, (start, _)| start.elapsed() < Duration::from_secs(60));
         let entry = attempts.entry(origin).or_insert((Instant::now(), 0));
@@ -930,13 +953,21 @@ mod tests {
     }
 
     fn setup_test_server(token: Option<&str>, allow_anon: bool) -> TestFixture {
+        setup_test_server_with_listen(token, allow_anon, true)
+    }
+
+    fn setup_test_server_with_listen(
+        token: Option<&str>,
+        allow_anon: bool,
+        loopback: bool,
+    ) -> TestFixture {
         let http_server = Server::http("127.0.0.1:0").unwrap();
         let port = http_server.server_addr().to_ip().unwrap().port();
         let server_url = format!("http://127.0.0.1:{port}");
 
         let tok = token.unwrap_or("test-secret-token-1234567890").to_string();
         let config = ServerConfig {
-            listen: format!("127.0.0.1:{port}"),
+            listen: format!("{}:{port}", if loopback { "127.0.0.1" } else { "0.0.0.0" }),
             ui_dir: PathBuf::from("/nonexistent-ui-dir"),
             auth_token: if allow_anon { None } else { Some(tok.clone()) },
             allowed_emails: vec!["usuario@empresa.com".into()],
@@ -1112,6 +1143,57 @@ mod tests {
             .to_str()
             .unwrap()
             .contains("Secure"));
+        fixture.running.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn test_login_origen_proxy_solo_en_loopback() {
+        let client = reqwest::blocking::Client::new();
+        let fixture = setup_test_server(Some("token"), false);
+        for i in 0..6 {
+            let resp = client
+                .post(format!("{}/api/login", fixture.server_url))
+                .header(
+                    "Cf-Connecting-Ip",
+                    if i < 5 { "203.0.113.1" } else { "203.0.113.2" },
+                )
+                .header("X-Forwarded-For", "198.51.100.1, 198.51.100.2")
+                .json(&json!({"token":"wrong"}))
+                .send()
+                .unwrap();
+            assert_eq!(resp.status().as_u16(), 401);
+        }
+        fixture.running.store(false, Ordering::Relaxed);
+
+        let fixture = setup_test_server(Some("token"), false);
+        for i in 0..6 {
+            let resp = client
+                .post(format!("{}/api/login", fixture.server_url))
+                .header(
+                    "X-Forwarded-For",
+                    if i < 5 {
+                        "203.0.113.1, 198.51.100.1"
+                    } else {
+                        "203.0.113.2, 198.51.100.1"
+                    },
+                )
+                .json(&json!({"token":"wrong"}))
+                .send()
+                .unwrap();
+            assert_eq!(resp.status().as_u16(), 401);
+        }
+        fixture.running.store(false, Ordering::Relaxed);
+
+        let fixture = setup_test_server_with_listen(Some("token"), false, false);
+        for i in 0..6 {
+            let resp = client
+                .post(format!("{}/api/login", fixture.server_url))
+                .header("Cf-Connecting-Ip", format!("203.0.113.{i}"))
+                .json(&json!({"token":"wrong"}))
+                .send()
+                .unwrap();
+            assert_eq!(resp.status().as_u16(), if i == 5 { 429 } else { 401 });
+        }
         fixture.running.store(false, Ordering::Relaxed);
     }
 

@@ -90,7 +90,7 @@
               <div>
                 <h3 class="card-title">Misiones ({model.misionesFiltradas.length} de {model.misiones.length})</h3>
                 <p class="card-subtitle">
-                  Seleccioná una misión para inspeccionar su línea de tiempo, ciclos, auditoría y recibos
+                  Selecciona una misión para inspeccionar su línea de tiempo, ciclos, auditoría y recibos
                 </p>
               </div>
 
@@ -124,7 +124,7 @@
             {#if model.misionesFiltradas.length === 0}
               <div class="state-box">
                 <strong>No se encontraron misiones con los filtros aplicados.</strong>
-                <span>Probá restablecer el filtro de estado o búsqueda.</span>
+                <span>Prueba restablecer el filtro de estado o búsqueda.</span>
                 <button
                   type="button"
                   class="btn"

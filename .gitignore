@@ -1,2 +1,4 @@
 # B3 local runtime data (workspace sessions, project registry, disposable demos)
 .data/
+
+.serena/

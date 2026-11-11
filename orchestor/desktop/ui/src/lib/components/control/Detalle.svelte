@@ -56,7 +56,7 @@
         {:else if !model.misionActual}
           <div class="state-box">
             <strong>Ninguna misión seleccionada.</strong>
-            <span>Elegí una misión desde la lista de proyectos y misiones.</span>
+            <span>Elige una misión desde la lista de proyectos y misiones.</span>
             <button type="button" class="btn" onclick={() => (model.vista = 'misiones')}>
               Ir a Proyectos y misiones
             </button>

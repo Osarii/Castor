@@ -554,6 +554,7 @@ button { -webkit-tap-highlight-color: transparent; }
 :root { --edge-line: #ffffff29; }
 @media (prefers-color-scheme: light) { :root { --edge-line: #15172036; } }
 .edge-number { opacity: 0; transition: opacity 180ms ease-out; pointer-events: none; }
+.svelte-flow__edge-label { background: transparent !important; }
 .edge-number.shown, .svelte-flow__edge:hover .edge-number { opacity: 1; }
 .svelte-flow__edge:hover .svelte-flow__edge-path { stroke: var(--accent) !important; }
 .svelte-flow__controls { left: 16px; bottom: 18px; border: 1px solid var(--border-color); border-radius: 9px; overflow: hidden; box-shadow: none; }
