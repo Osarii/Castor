@@ -1,4 +1,5 @@
 sp 1
+version 1.0.0
 pack castor-minimal "Castor Minimal"
 autor "Taller Castor"
 licencia personal

@@ -144,3 +144,14 @@ comp button.primary 101
     expect(() => parseSp(sp)).toThrow(/Línea 2: Instrucción indentada fuera de la definición de un componente/);
   });
 });
+
+test('pack con versión, página y props conserva ida y vuelta', () => {
+  const fuente = 'sp 1\nversion 2.1.0\npack nuevo\nalias-de viejo\ncomp hero 102\n  prop titulo texto\n  html <section class="sp-hero">{titulo}</section>\n  css .sp-hero{color:var(--color-texto)}\npagina\n  hero titulo="Hola"\n';
+  const ast = parseSp(fuente);
+  const vuelta = parseSp(serializeSp(ast));
+  expect(vuelta.versionPack).toBe('2.1.0');
+  expect(vuelta.aliasDe).toEqual(['viejo']);
+  expect(vuelta.pagina).toEqual(['hero titulo="Hola"']);
+  expect(vuelta.componentes.hero.props.titulo).toBe('texto');
+  expect(() => parseSp('sp 2\npack nuevo')).toThrow(/Formato sp 2/);
+});

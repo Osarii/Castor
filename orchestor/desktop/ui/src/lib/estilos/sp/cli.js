@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { compilarPagina } from './compilar.js';
+import { parseSp } from './parser.js';
 
 const args = process.argv.slice(2);
 
@@ -17,7 +18,8 @@ Uso:
   bun run sp:compilar <archivo.sp> [opciones]
 
 Opciones:
-  --pack <id>   Forzar Style Pack (ej. castor-minimal, castor-aurea, castor-monolito)
+  --pack <id|archivo.sp>   Forzar Style Pack (ej. castor-minimal, castor-aurea, castor-monolito)
+  --permitir-raw Activa bloques raw de la página
   --out <dir>   Directorio de salida (por omisión: dist-sp/)
   --help, -h    Mostrar esta ayuda
 `);
@@ -49,7 +51,9 @@ try {
   const contenido = readFileSync(rutaAbsoluta, 'utf-8');
 
   const resultado = compilarPagina(contenido, {
-    packPredeterminado: packOverride,
+    packPredeterminado: packOverride?.endsWith('.sp') ? undefined : packOverride,
+    packAst: packOverride?.endsWith('.sp') ? parseSp(readFileSync(resolve(process.cwd(), packOverride), 'utf-8')) : undefined,
+    permitirRaw: args.includes('--permitir-raw'),
   });
 
   const outAbs = resolve(process.cwd(), outDir);
@@ -62,7 +66,7 @@ try {
   writeFileSync(rutaTokens, resultado.tokensCss, 'utf-8');
 
   console.log(`Compilación exitosa (.sp -> HTML/CSS):`);
-  console.log(`  Pack utilizado: ${resultado.packId}`);
+  console.log(`  Pack utilizado: ${resultado.packId} v${resultado.versionPack} #${resultado.hashPack}`);
   console.log(`  HTML:           ${rutaHtml} (${resultado.documentoCompleto.length} caracteres)`);
   console.log(`  Tokens CSS:     ${rutaTokens} (${resultado.tokensCss.length} caracteres)`);
 } catch (err) {

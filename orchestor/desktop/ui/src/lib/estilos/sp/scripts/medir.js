@@ -60,44 +60,18 @@ const htmlCssManuscrito = `<!DOCTYPE html>
 // 3. Pack JSON equivalente
 const packJsonStr = JSON.stringify(CASTOR_MINIMAL, null, 2);
 
-// 4. Costo de una sola vez del pack .sp
-const rutaPackSp = resolve(__dirname, '../packs/castor-minimal.sp');
-const rutaCompSp = resolve(__dirname, '../componentes.sp');
-const packSpTexto = readFileSync(rutaPackSp, 'utf-8');
-const compSpTexto = readFileSync(rutaCompSp, 'utf-8');
-const costoUnicoPack = packSpTexto.length + compSpTexto.length;
-
-// Cálculo de tokens estimados (aproximación heurística: caracteres / 4)
-const toTokens = (chars) => Math.round(chars / 4);
-
-const carSp = specSp.length;
-const tokSp = toTokens(carSp);
-
-const carHtml = htmlCssManuscrito.length;
-const tokHtml = toTokens(carHtml);
-
-const carJson = packJsonStr.length;
-const tokJson = toTokens(carJson);
-
-const ahorroPorPagina = carHtml - carSp;
-const paginasParaAmortizar = (costoUnicoPack / ahorroPorPagina).toFixed(1);
-
-console.log('\n========================================================================');
-console.log('MEDICIÓN HONESTA DE FORMATO .sp FRENTE A HTML/CSS Y PACK JSON');
-console.log('========================================================================\n');
-
-console.log('| Representación | Caracteres | Tokens aprox. (caracteres/4) |');
-console.log('|---|---|---|');
-console.log(`| Especificación \`.sp\` de la página | ${carSp.toLocaleString()} | ~${tokSp.toLocaleString()} |`);
-console.log(`| HTML/CSS equivalente escrito a mano (completo, con su CSS) | ${carHtml.toLocaleString()} | ~${tokHtml.toLocaleString()} |`);
-console.log(`| Pack JSON equivalente | ${carJson.toLocaleString()} | ~${tokJson.toLocaleString()} |`);
-
-console.log('\n--- COMPARACIÓN DE LONGITUD Y AMORTIZACIÓN HIPOTÉTICA ---');
-console.log(`- Costo de una sola vez del Style Pack (.sp tokens + componentes compartidos):`);
-console.log(`    ${costoUnicoPack.toLocaleString()} caracteres (~${toTokens(costoUnicoPack).toLocaleString()} tokens)`);
-console.log(`- Diferencia de longitud en esta página de referencia:`);
-console.log(`    ${ahorroPorPagina.toLocaleString()} caracteres (~${toTokens(ahorroPorPagina).toLocaleString()} tokens por página)`);
-console.log(`- Diferencia porcentual de longitud: ${Math.round((1 - carSp / carHtml) * 100)}%.`);
-console.log(`- Amortización hipotética con páginas idénticas: ${paginasParaAmortizar} páginas.`);
-console.log('Esta estimación usa caracteres/4; no mide tokens reales ni demuestra ahorro de costo.');
-console.log('La prueba real se añadirá después.\n');
+// La firma es lo que recibe el agente en cada llamada; las plantillas quedan en el compilador.
+import { STYLE_PACKS_CASTOR } from '../../packs.js';
+import { generarPromptEstilo } from '../../prompt.js';
+const base = readFileSync(resolve(__dirname, '../componentes.sp'), 'utf-8');
+const toTokens = n => Math.round(n / 4);
+console.log('| Pack | Archivo .sp | Pack + base compartida | Firma + reglas por llamada | Tokens aprox./llamada |');
+console.log('|---|---:|---:|---:|---:|');
+for (const pack of STYLE_PACKS_CASTOR) {
+  const texto = readFileSync(resolve(__dirname, `../packs/${pack.id}.sp`), 'utf-8');
+  const prompt = generarPromptEstilo(pack);
+  console.log(`| ${pack.id} | ${texto.length} | ${texto.length + base.length} | ${prompt.length} | ~${toTokens(prompt.length)} |`);
+}
+console.log(`\nPágina de referencia: .sp ${specSp.length} caracteres (~${toTokens(specSp.length)} tokens); HTML/CSS manual ${htmlCssManuscrito.length} caracteres (~${toTokens(htmlCssManuscrito.length)} tokens).`);
+console.log('El catálogo de firmas propio de cada pack se paga en cada llamada. Las plantillas HTML/CSS no se envían al agente.');
+console.log('Estimación caracteres/4; no mide tokens reales ni costo facturado.');

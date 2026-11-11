@@ -16,7 +16,7 @@ describe('Compilador determinista de páginas .sp', () => {
     for (const ejemplo of ['ejemplo-1.sp', 'ejemplo-2.sp']) {
       const spec = readFileSync(resolve(__dirname, 'ejemplos', ejemplo), 'utf-8');
       for (const packId of packs) {
-        const { css } = compilarPagina(spec, { packPredeterminado: packId });
+        const { css } = compilarPagina(spec, { packPredeterminado: packId, permitirRaw: true });
         expect(validarCssVisual(css, STYLE_PACKS_POR_ID[packId]).incumplimientos).toEqual([]);
       }
     }
@@ -46,7 +46,7 @@ footer texto="2026"
     const spec = readFileSync(rutaEj1, 'utf-8');
 
     for (const packId of packs) {
-      const res = compilarPagina(spec, { packPredeterminado: packId });
+      const res = compilarPagina(spec, { packPredeterminado: packId, permitirRaw: true });
       expect(res.html).toContain('Castor Estudio');
       expect(res.html).toContain('Diseño y Construcción');
       expect(res.html).toContain('Proyecto 1');
@@ -64,7 +64,7 @@ footer texto="2026"
     const spec = readFileSync(rutaEj2, 'utf-8');
 
     for (const packId of packs) {
-      const res = compilarPagina(spec, { packPredeterminado: packId });
+      const res = compilarPagina(spec, { packPredeterminado: packId, permitirRaw: true });
       expect(res.html).toContain('Observabilidad Continua');
       expect(res.html).toContain('<strong>NODO 01:</strong>');
       expect(res.documentoCompleto).toContain('<!DOCTYPE html>');

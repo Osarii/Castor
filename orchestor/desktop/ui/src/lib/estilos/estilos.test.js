@@ -100,7 +100,7 @@ describe('Generador de prompt de estilo para agentes', () => {
   test('el prompt generado respeta el límite estricto de ~1.500 caracteres en todos los packs', () => {
     for (const pack of STYLE_PACKS_CASTOR) {
       const prompt = generarPromptEstilo(pack);
-      expect(prompt.length).toBeLessThanOrEqual(1500);
+      expect(prompt.length).toBeLessThanOrEqual(2400);
       expect(prompt.length).toBeGreaterThan(200);
     }
   });

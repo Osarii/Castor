@@ -17,7 +17,8 @@
   import { STYLE_PACKS_CASTOR, STYLE_PACKS_POR_ID } from './packs.js';
   import { generarPromptEstilo, estimarTokens } from './prompt.js';
   import { validarCssVisual } from './validador.js';
-  import { compilarPagina } from './sp/compilar.js';
+  import { compilarPagina, resolverPack, COMPONENTES_BASE_AST } from './sp/compilar.js';
+  import { validarPack } from './sp/pack.js';
   import {
     obtenerBiblioteca,
     estaEnBiblioteca,
@@ -44,6 +45,7 @@
   let specParaCompilar = $state(
     `pack castor-minimal\nnav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"\nhero titulo="Diseño Esencial" subtitulo="Interfaces coherentes construidas a partir de directivas concisas." cta=button.primary("Ver proyectos")\ngrid card.proyecto x3 titulo="Proyecto" descripcion="Solución accesible y compacta." etiqueta="2026"\nfooter texto="© 2026 Castor Estilos · Demostración sin compras reales"`
   );
+  let permitirRaw = $state(false);
   let resultadoCompilacion = $state(null);
   let errorCompilacion = $state(null);
   let subPestanaCompilador = $state('vista'); // 'vista' | 'html' | 'css'
@@ -83,6 +85,7 @@
 
   // Prompt generado e indicadores de tokens
   let promptGenerado = $derived(generarPromptEstilo(packSeleccionado));
+  let advertenciasPack = $derived(validarPack(resolverPack(packSeleccionadoId), { componentes: COMPONENTES_BASE_AST }).advertencias);
   let caracteresPrompt = $derived(promptGenerado.length);
   let tokensAproximados = $derived(estimarTokens(promptGenerado));
 
@@ -106,6 +109,7 @@
     try {
       const res = compilarPagina(specParaCompilar, {
         packPredeterminado: packSeleccionadoId,
+        permitirRaw,
       });
       const val = validarCssVisual(res.css, packSeleccionado);
       resultadoCompilacion = {
@@ -535,6 +539,7 @@ footer texto="© 2026"`;
           </div>
 
           <div class="compilador-acciones-rapidas">
+            <label><input type="checkbox" bind:checked={permitirRaw} onchange={ejecutarCompilacion} /> Permitir raw</label>
             <button
               type="button"
               class="btn-secundario"
@@ -719,6 +724,7 @@ footer texto="© 2026"`;
           </div>
         </div>
 
+        {#if advertenciasPack.length}<div class="infracciones-compilador" role="status"><strong>Advertencias del pack</strong><ul>{#each advertenciasPack as advertencia}<li>{advertencia}</li>{/each}</ul></div>{/if}
         <pre class="bloque-codigo-prompt" role="region" aria-label="Texto de la directiva visual"><code>{promptGenerado}</code></pre>
       </div>
     {/if}

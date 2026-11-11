@@ -49,7 +49,8 @@ describe('Packs en formato .sp y componentes compartidos', () => {
       expect(spAst.autor).toBe(packJson.autor);
       expect(spAst.licencia).toBe(packJson.licencia);
       expect(spAst.precio).toBe(packJson.precio_usd);
-      expect(spAst.incluye).toContain('componentes');
+      if (spAst.id === 'castor-aurea') expect(Object.keys(spAst.componentes).length).toBe(10);
+      else expect(spAst.incluye).toContain('componentes');
 
       // Tokens básicos
       expect(spAst.tokens['color.fondo']).toBe(packJson.tokens.colores.fondo);

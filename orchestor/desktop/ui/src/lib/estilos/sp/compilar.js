@@ -4,7 +4,8 @@
  * utilizando un Style Pack y el juego de componentes compartidos.
  */
 
-import { parseSp } from './parser.js';
+import { parseSp, serializeSp } from './parser.js';
+import { validarPack } from './pack.js';
 import { STYLE_PACKS_POR_ID } from '../packs.js';
 import { convertirPackJsonASp } from './convertidor.js';
 
@@ -23,6 +24,7 @@ export const PACKS_SP_MAP = {
   'castor-aurea': parseSp(castorAureaSpTexto),
   'castor-monolito': parseSp(castorMonolitoSpTexto),
 };
+for (const pack of Object.values(PACKS_SP_MAP)) validarPack(pack, { componentes: COMPONENTES_BASE_AST });
 
 class HtmlSeguro {
   constructor(html) {
@@ -45,6 +47,8 @@ export { parsearParametros } from './parametros.js';
  * @returns {Object} AST del Style Pack
  */
 export function resolverPack(packId) {
+  const actual = Object.values(PACKS_SP_MAP).find(p => p.aliasDe.includes(packId));
+  if (actual) return actual;
   if (PACKS_SP_MAP[packId]) {
     return PACKS_SP_MAP[packId];
   }
@@ -68,8 +72,8 @@ export function compilarPagina(specTexto, opciones = {}) {
     throw new Error('La especificación de la página debe ser una cadena de texto.');
   }
 
-  const lineas = specTexto.split(/\r?\n/);
-  const compsAst = opciones.componentesAst || COMPONENTES_BASE_AST;
+  let lineas = specTexto.split(/\r?\n/);
+
 
   let packIdSeleccionado = opciones.packPredeterminado || 'castor-minimal';
   let dentroDeRaw = false;
@@ -83,13 +87,16 @@ export function compilarPagina(specTexto, opciones = {}) {
       packIdSeleccionado = texto.match(/^pack\s+([a-zA-Z0-9_-]+)$/)?.[1] || packIdSeleccionado;
     }
   }
-  const packAst = resolverPack(packIdSeleccionado);
+  const packAst = opciones.packAst || resolverPack(packIdSeleccionado);
   if (!packAst) {
     const packsDisponibles = Object.keys(PACKS_SP_MAP);
     const sugerencias = sugerirCercanos(packIdSeleccionado, packsDisponibles);
     const msgSug = sugerencias.length > 0 ? ` ¿Quizá quisiste decir: ${sugerencias.join(', ')}?` : '';
     throw new Error(`Pack desconocido: "${packIdSeleccionado}".${msgSug}`);
   }
+  if (!specTexto.trim() && packAst.pagina?.length) lineas = packAst.pagina;
+  const validado = validarPack(packAst, { componentes: opciones.componentesAst || COMPONENTES_BASE_AST });
+  const compsAst = validado;
   const bloquesHtml = [];
   const compsUsados = new Set();
   const variantesUsadas = new Map(); // compId -> Set de variantes
@@ -124,6 +131,7 @@ export function compilarPagina(specTexto, opciones = {}) {
     }
 
     if (lineaTrim === 'raw {' || lineaTrim.startsWith('raw {')) {
+      if (!opciones.permitirRaw) throw new Error(`Línea ${numLinea}: raw desactivado; usa permitirRaw explícitamente.`);
       enRaw = true;
       lineaInicioRaw = numLinea;
       rawBuffer = [];
@@ -192,7 +200,7 @@ export function compilarPagina(specTexto, opciones = {}) {
       if (!comp.variantes || !comp.variantes[variante]) {
         const variantesDisponibles = Object.keys(comp.variantes || {});
         const listaVars = variantesDisponibles.length > 0 ? variantesDisponibles.join(', ') : 'ninguna';
-        throw new Error(`Línea ${numLinea}: Variante "${variante}" inexistente para el componente "${comp.id}". Variantes disponibles: ${listaVars}.`);
+        throw new Error(`Línea ${numLinea}: Variante "${variante}" inexistente para el componente "${comp.id}". Variantes disponibles: ${listaVars}. Origen: ${packAst.componentes[comp.id] === comp ? `packs/${packAst.id}.sp` : "componentes.sp"}.`);
       }
     }
 
@@ -258,11 +266,15 @@ export function compilarPagina(specTexto, opciones = {}) {
           } else if (hueco === 'descripcion') {
             valorHueco = '';
           } else {
-            throw new Error(`Línea ${numLinea}: Hueco obligatorio "{${hueco}}" sin valor para el componente "${c.id}".`);
+            throw new Error(`Línea ${numLinea}: Hueco obligatorio "{${hueco}}" sin valor para el componente "${c.id}" (${packAst.componentes[c.id] === c ? `packs/${packAst.id}.sp` : "componentes.sp"}).`);
           }
         }
 
         // Si es una instancia de HtmlSeguro se inserta directo; si no, se escapa estrictamente
+        const tipo = c.props?.[hueco] || (hueco === 'href' ? 'url' : 'texto');
+        if (tipo === 'url' && !/^(?:https?:|mailto:|\/|\.\/|\.\.\/|#|[a-zA-Z0-9_-][^:]*$)/i.test(String(valorHueco))) throw new Error(`Línea ${numLinea}: URL no permitida para ${c.id}.${hueco} (${c.origen || 'componentes.sp'}).`);
+        if (tipo === 'numero' && !/^-?\d+(?:\.\d+)?$/.test(String(valorHueco))) throw new Error(`Línea ${numLinea}: Número inválido para ${c.id}.${hueco}.`);
+        if (tipo.startsWith('enum(') && !tipo.slice(5, -1).split('|').includes(String(valorHueco))) throw new Error(`Línea ${numLinea}: Valor inválido para ${c.id}.${hueco}.`);
         const textoReemplazo = valorHueco instanceof HtmlSeguro ? valorHueco.html : escaparHtml(valorHueco);
 
         // Reemplazar todas las ocurrencias de {hueco}
@@ -349,8 +361,12 @@ ${htmlFinal}
 </html>
 `;
 
+  let hash = 2166136261;
+  for (const c of serializeSp(packAst)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   return {
-    packId: packIdSeleccionado,
+    versionPack: packAst.versionPack,
+    hashPack: (hash >>> 0).toString(16).padStart(8, '0'),
+    packId: packAst.id,
     tokensCss,
     css: cssComponentes,
     html: htmlFinal,
@@ -423,6 +439,7 @@ function compilarSubcomponente(llamada, numLinea, compsAst, compsUsados, variant
       if (h === 'href') v = '#';
       else v = '';
     }
+    if ((comp.props?.[h] === 'url' || h === 'href') && /^(?:javascript|data|vbscript):/i.test(String(v))) throw new Error(`Línea ${numLinea}: URL no permitida para ${comp.id}.${h}.`);
     htmlSub = htmlSub.replace(new RegExp(`\\{${h}\\}`, 'g'), escaparHtml(v));
   }
 

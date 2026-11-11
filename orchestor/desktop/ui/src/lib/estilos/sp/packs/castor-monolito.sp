@@ -1,4 +1,5 @@
 sp 1
+version 1.0.0
 pack castor-monolito "Castor Monolito Técnico"
 autor "Laboratorio Castor"
 licencia agencia

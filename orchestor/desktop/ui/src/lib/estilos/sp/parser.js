@@ -87,6 +87,9 @@ export function parseSp(texto) {
   const lineas = texto.split(/\r?\n/);
   const resultado = {
     version: 1,
+    versionPack: '1.0.0',
+    aliasDe: [],
+    pagina: [],
     id: '',
     nombre: '',
     autor: '',
@@ -102,6 +105,7 @@ export function parseSp(texto) {
   };
 
   let compActual = null;
+  let enPagina = false;
 
   for (let i = 0; i < lineas.length; i++) {
     const numLinea = i + 1;
@@ -122,6 +126,7 @@ export function parseSp(texto) {
     const esIndentada = lineaRaw.startsWith('  ') || lineaRaw.startsWith('\t');
 
     if (esIndentada) {
+      if (enPagina) { resultado.pagina.push(lineaTrim); continue; }
       if (!compActual) {
         throw new Error(`Línea ${numLinea}: Instrucción indentada fuera de la definición de un componente: "${lineaTrim}".`);
       }
@@ -131,6 +136,8 @@ export function parseSp(texto) {
       // css <estilos>
       // variante <nombre> css <estilos>
       // variante <nombre> html <plantilla>
+      const matchProp = lineaTrim.match(/^prop\s+([a-zA-Z0-9_]+)\s+(texto|url|numero|hueco|enum\([a-zA-Z0-9_|-]+\))$/);
+      if (matchProp) { compActual.props[matchProp[1]] = matchProp[2]; continue; }
       const matchHtml = lineaTrim.match(/^html\s+(.*)$/);
       if (matchHtml) {
         const plantilla = matchHtml[1].trim();
@@ -167,11 +174,18 @@ export function parseSp(texto) {
 
     // Si llegamos aquí, no es indentada: cerramos compActual si había uno
     compActual = null;
+    enPagina = false;
+    if (lineaTrim === 'pagina') { enPagina = true; continue; }
+    const matchVersion = lineaTrim.match(/^version\s+([0-9]+\.[0-9]+\.[0-9]+)$/);
+    if (matchVersion) { resultado.versionPack = matchVersion[1]; continue; }
+    const matchAliasDe = lineaTrim.match(/^alias-de\s+([a-zA-Z0-9_-]+)$/);
+    if (matchAliasDe) { resultado.aliasDe.push(matchAliasDe[1]); continue; }
 
     // Directiva sp <version>
     const matchSp = lineaTrim.match(/^sp\s+(\d+)$/);
     if (matchSp) {
       resultado.version = parseInt(matchSp[1], 10);
+      if (resultado.version > 1) throw new Error(`Línea ${numLinea}: Formato sp ${resultado.version} no compatible.`);
       continue;
     }
 
@@ -253,7 +267,9 @@ export function parseSp(texto) {
         css: '',
         variantes: {},
         huecos: [],
+        props: {},
       };
+      Object.defineProperty(compActual, 'linea', { value: numLinea });
       resultado.componentes[compId] = compActual;
       resultado.aliasMap[aliasNum] = compId;
       continue;
@@ -295,6 +311,9 @@ export function serializeSp(sp) {
 
   // 1. Versión y encabezado
   lineas.push(`sp ${sp.version || 1}`);
+
+  if (sp.id) lineas.push(`version ${sp.versionPack || '1.0.0'}`);
+  for (const viejo of sp.aliasDe || []) lineas.push(`alias-de ${viejo}`);
 
   if (sp.id) {
     if (sp.nombre) {
@@ -343,6 +362,7 @@ export function serializeSp(sp) {
     for (const k of compKeys) {
       const comp = sp.componentes[k];
       lineas.push(`comp ${comp.id} ${comp.alias}`);
+      for (const [nombre, tipo] of Object.entries(comp.props || {})) lineas.push(`  prop ${nombre} ${tipo}`);
       if (comp.html) {
         lineas.push(`  html ${comp.html}`);
       }
@@ -363,6 +383,8 @@ export function serializeSp(sp) {
       }
     }
   }
+
+  if (sp.pagina?.length) { lineas.push('', 'pagina', ...sp.pagina.map(l => `  ${l}`)); }
 
   // 4. Reglas
   if (Array.isArray(sp.reglas) && sp.reglas.length > 0) {
