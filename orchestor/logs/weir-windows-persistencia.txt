@@ -59,3 +59,11 @@ ESTADO
 - Persistencia: cerrada.
 - Conectividad positiva externa: pendiente por indisponibilidad de Ollama y Castor.
 - Sin push ni merge.
+
+CIERRE 2026-11-11
+- Firewall: ya existía y estaba habilitada la regla de entrada "Ollama - solo Tailscale (TCP 11434)".
+- El proceso ollama.exe anterior escuchaba en 100.69.82.115:11434, pero no respondía HTTP y acumulaba conexiones CloseWait.
+- Se reinició Ollama con OLLAMA_HOST=100.69.82.115:11434.
+- GET /api/version: HTTP correcto, versión 0.40.14.
+- Weir > Avanzado > Ollama > Probar conexión: Disponible, v0.40.14, 2.2 ms.
+- Informe cerrado como WEIR WINDOWS: TERMINADO.

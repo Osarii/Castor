@@ -52,7 +52,7 @@ Instalador: `orchestor/target/release/bundle/nsis/Weir_0.1.0_x64-setup.exe`. La 
 - Ollama y Castor se guardaron con la compilación nueva: verificado.
 - Ambas URL reaparecieron tras cerrar por completo y reabrir: verificado.
 - `config.json` quedó válido, sin archivos temporales residuales: verificado.
-- Ollama `http://100.69.82.115:11434`: la prueba actual agotó el tiempo de espera. En la verificación anterior había respondido como v0.40.14, pero esa respuesta positiva no pudo repetirse el 11 de noviembre de 2026 porque la máquina remota o Tailscale no estaban disponibles.
+- Ollama `http://100.69.82.115:11434`: verificado en positivo el 11 de noviembre de 2026. El proceso anterior aceptaba TCP pero estaba bloqueado y acumulaba conexiones `CloseWait`; tras reiniciarlo enlazado a la IP de Tailscale, `/api/version` devolvió v0.40.14 y «Probar conexión» en Weir mostró **Disponible**, v0.40.14, con **2.2 ms** de latencia.
 - Castor `http://127.0.0.1:8080`: no verificado en positivo. Este checkout no contiene el servicio Go de Castor, no hay un proceso escuchando en 8080 y Go no está instalado, por lo que no fue posible arrancarlo desde este worktree.
 
 ## Memoria en reposo
@@ -66,10 +66,10 @@ Método: árbol de procesos obtenido con `Win32_Process` desde el PID raíz de W
 
 El informe anterior dio 436.5 MiB porque sumó `WorkingSet64`, el conjunto de trabajo total de cada proceso. Ese contador incluye páginas compartidas de WebView2 en cada proceso y las cuenta repetidamente. La columna «Memoria» del Administrador de tareas representa el conjunto de trabajo privado, por eso mostraba aproximadamente 105 MB para el grupo; la nueva medición comparable es 93.25 MiB. No se recortaron efectos ni diseño visual.
 
-## Pendiente externo
+## Cierre
 
-La persistencia y la corrección están cerradas. Solo quedan sin resultado positivo las conexiones a servicios externos: Ollama remoto no respondió durante esta sesión y Castor no estaba disponible para arrancarlo.
+La persistencia, la corrección y la conexión con Ollama están verificadas. El firewall ya tenía activa la regla de entrada «Ollama - solo Tailscale (TCP 11434)»; no se abrió una regla más amplia. Castor continúa detenido y no fue necesario para cerrar esta verificación específica de persistencia y Ollama.
 
 Log: `orchestor/logs/weir-windows-persistencia.txt`.
 
-WEIR WINDOWS: INCOMPLETO
+WEIR WINDOWS: TERMINADO
