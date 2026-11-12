@@ -332,6 +332,19 @@ fn desempaquetar_zip(
         let expected_crc = u32_le(bytes, pos + 16).map_err(|e| vec![e])? as u32;
         let compressed_size = u32_le(bytes, pos + 20).map_err(|e| vec![e])?;
         let uncompressed_size = u32_le(bytes, pos + 24).map_err(|e| vec![e])?;
+        if uncompressed_size > LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+            || total_uncompressed
+                .checked_add(uncompressed_size)
+                .filter(|&v| v <= LIMITE_MAX_BYTES_DESCOMPRIMIDOS)
+                .is_none()
+        {
+            errs.push(format!(
+                "Límite de tamaño descomprimido excedido: total de {} bytes supera el límite de {} bytes",
+                total_uncompressed.saturating_add(uncompressed_size),
+                LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+            ));
+            return Err(errs);
+        }
         let name_len = u16_le(bytes, pos + 28).map_err(|e| vec![e])?;
         let extra_len = u16_le(bytes, pos + 30).map_err(|e| vec![e])?;
         let comment_len = u16_le(bytes, pos + 32).map_err(|e| vec![e])?;
@@ -855,7 +868,7 @@ fn validar_seguridad_archivos(archivos: &BTreeMap<String, Vec<u8>>, res: &mut Re
 
         if es_js && texto.contains("{{") {
             res.errores.push(format!(
-                "Seguridad: se detectó marcador '{{' dentro del archivo de código ejecutable '{}'. Los marcadores están estrictamente prohibidos dentro de JavaScript; utilice un archivo config.json o atributos HTML en su lugar",
+                "Seguridad: se detectó marcador '{{{{' dentro del archivo de código ejecutable '{}'. Los marcadores están estrictamente prohibidos dentro de JavaScript; utilice un archivo config.json o atributos HTML en su lugar",
                 nombre_archivo
             ));
         }
@@ -920,7 +933,7 @@ fn validar_html_seguridad(nombre_archivo: &str, html: &str, res: &mut ResultadoV
 
         if !es_json && script_body.contains("{{") {
             res.errores.push(format!(
-                "Seguridad: se detectó marcador '{{' dentro de una etiqueta <script> ejecutable en '{}'. Los marcadores deben residir en config.json o en atributos HTML",
+                "Seguridad: se detectó marcador '{{{{' dentro de una etiqueta <script> ejecutable en '{}'. Los marcadores deben residir en config.json o en atributos HTML",
                 nombre_archivo
             ));
         }
@@ -987,7 +1000,7 @@ fn validar_marcadores_y_correspondencia(
             // Verificar si había un '}}' huérfano antes de este '{{'
             if rest[..start].contains("}}") {
                 res.errores.push(format!(
-                    "Marcador mal formado: delimitador de cierre '}}' huérfano en '{}'",
+                    "Marcador mal formado: delimitador de cierre '}}}}' huérfano en '{}'",
                     nombre_archivo
                 ));
             }
@@ -997,7 +1010,7 @@ fn validar_marcadores_y_correspondencia(
                 Some(e) => e,
                 None => {
                     res.errores.push(format!(
-                        "Marcador mal formado: delimitador de apertura '{{' sin cierre '}}' en '{}'",
+                        "Marcador mal formado: delimitador de apertura '{{{{' sin cierre '}}}}' en '{}'",
                         nombre_archivo
                     ));
                     break;
@@ -1095,7 +1108,7 @@ fn validar_marcadores_y_correspondencia(
         // Revisar si quedaron '}}' restantes después del último '{{'
         if rest.contains("}}") {
             res.errores.push(format!(
-                "Marcador mal formado: delimitador de cierre '}}' huérfano al final de '{}'",
+                "Marcador mal formado: delimitador de cierre '}}}}' huérfano al final de '{}'",
                 nombre_archivo
             ));
         }
