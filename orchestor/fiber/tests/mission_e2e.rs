@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use fiber::{
-    resolve_executable, CastorBridge, CastorConsultation, LiveProjects, LiveRunner,
+    resolve_executable, sha256_hex, CastorBridge, CastorConsultation, LiveProjects, LiveRunner,
     LiveRunnerConfig, StartRunInput,
 };
+use fiber::safe_git::{create_safe_git, repository_identity, GitRunOptions};
 use serde_json::{json, Value};
 
 struct TestCastorBridge {
@@ -57,6 +58,9 @@ fn create_fake_scripts(dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
     let claude_script = r#"#!/bin/sh
 ALL_ARGS="$*"
 AUDIT_STATE="${FAKE_AUDIT_STATE:-pass}"
+if [ -n "$FAKE_RECORD_CLAUDE_PROMPT" ]; then
+    echo "$ALL_ARGS" >> "$FAKE_RECORD_CLAUDE_PROMPT"
+fi
 
 if echo "$ALL_ARGS" | grep -q -i "Supervisor"; then
     echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"assignments\":[{\"assignment_id\":\"task-sum\",\"instructions\":\"Implement sum function in src/sum.js and tests in tests/sum.test.js\"}],\"integration_notes\":\"Ensure tests pass and scope is respected\"}"}'
@@ -993,4 +997,377 @@ exit 0
         1,
         "Castor must be consulted at most once per mission even with multiple repair cycles"
     );
+}
+
+#[test]
+fn test_e2e_mission_with_context_files_and_repo_file_listing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    fs::create_dir_all(&scripts_dir).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let mut project = projects.create("mission-context-e2e").unwrap();
+
+    // Add a read-only template file to the repository and commit it to base commit
+    let template_dir = project.repo_path.join("plantilla");
+    fs::create_dir_all(&template_dir).unwrap();
+    let template_content = "<!DOCTYPE html><html><head><title>Plantilla</title></head><body><h1>Plantilla HTML</h1></body></html>";
+    let template_path = template_dir.join("index.html");
+    fs::write(&template_path, template_content).unwrap();
+    let expected_sha256 = sha256_hex(template_content.as_bytes());
+
+    let repo_id = repository_identity(&project.repo_path).unwrap();
+    let git = create_safe_git(repo_id).unwrap();
+    git.run(&["add", "--", "."]).unwrap();
+    let mut git_cfg = BTreeMap::new();
+    git_cfg.insert("user.name".to_string(), "ORCHESTOR Tester".to_string());
+    git_cfg.insert("user.email".to_string(), "tester@localhost".to_string());
+    git.run_with_options(
+        &["commit", "-m", "add plantilla/index.html"],
+        &GitRunOptions {
+            config: git_cfg,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let new_head = git.run(&["rev-parse", "HEAD"]).unwrap().trim().to_string();
+    project.head = new_head.clone();
+
+    let claude_log = root.join("claude_prompt.log");
+    let codex_log = root.join("codex_prompt.log");
+    let mut extra_env = BTreeMap::new();
+    extra_env.insert(
+        "FAKE_RECORD_CLAUDE_PROMPT".to_string(),
+        claude_log.to_string_lossy().to_string(),
+    );
+    extra_env.insert(
+        "FAKE_RECORD_PROMPT".to_string(),
+        codex_log.to_string_lossy().to_string(),
+    );
+
+    let runner = build_runner(&scripts_dir, &evidence_dir, None, extra_env);
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E Context Files Test",
+        "mode": "mission",
+        "objective": "Copy plantilla/index.html to src/index.html and implement sum in src/sum.js with verification.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "context_files": ["plantilla/index.html"],
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_ok(), "Run should start: {:?}", run_res.err());
+    let evidence = run_res.unwrap();
+    assert_eq!(evidence.status, "VERIFIED");
+
+    // Check evidence.context_files
+    let ctx_map = evidence.context_files.expect("evidence.context_files must be present");
+    assert_eq!(
+        ctx_map.get("plantilla/index.html"),
+        Some(&expected_sha256),
+        "SHA256 in evidence must match template content"
+    );
+
+    // Check receipts context_files
+    assert!(!evidence.receipts.is_empty());
+    for receipt in &evidence.receipts {
+        let r_ctx = receipt
+            .context_files
+            .as_ref()
+            .expect("every invocation receipt must include context_files");
+        assert_eq!(r_ctx.get("plantilla/index.html"), Some(&expected_sha256));
+    }
+
+    // Verify Claude (supervisor) prompt contained the real repository files list and context block
+    let claude_prompt_text = fs::read_to_string(&claude_log).expect("read claude prompt log");
+    assert!(
+        !claude_prompt_text.contains("Existing repository files: []."),
+        "Supervisor prompt must not list empty repository files"
+    );
+    assert!(
+        claude_prompt_text.contains("plantilla/index.html"),
+        "Supervisor prompt must list plantilla/index.html in repo files"
+    );
+    assert!(
+        claude_prompt_text.contains("package.json"),
+        "Supervisor prompt must list package.json in repo files"
+    );
+    assert!(
+        claude_prompt_text.contains(&format!("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---")),
+        "Supervisor prompt must include delimited context file block"
+    );
+    assert!(
+        claude_prompt_text.contains(template_content),
+        "Supervisor prompt must contain template content"
+    );
+    assert!(
+        claude_prompt_text.contains("--- END READ-ONLY FILE: plantilla/index.html ---"),
+        "Supervisor prompt must include end delimiter"
+    );
+
+    // Verify Codex (implementer) prompt contained the context block
+    let codex_prompt_text = fs::read_to_string(&codex_log).expect("read codex prompt log");
+    assert!(
+        codex_prompt_text.contains(&format!("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---")),
+        "Codex implementer prompt must include delimited context file block"
+    );
+    assert!(
+        codex_prompt_text.contains(template_content),
+        "Codex implementer prompt must contain template content"
+    );
+    assert!(
+        codex_prompt_text.contains("--- END READ-ONLY FILE: plantilla/index.html ---"),
+        "Codex implementer prompt must include end delimiter"
+    );
+}
+
+#[test]
+fn test_e2e_mission_rejects_missing_context_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    fs::create_dir_all(&scripts_dir).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let project = projects.create("missing-context-proj").unwrap();
+
+    let runner = build_runner(&scripts_dir, &evidence_dir, None, BTreeMap::new());
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E Missing Context File",
+        "mode": "mission",
+        "objective": "Attempt to use a context file that does not exist in base commit.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "context_files": ["plantilla/nonexistent.html"],
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_err(), "Run must be refused for missing context file");
+    let refusal = run_res.unwrap_err();
+    assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
+}
+
+#[test]
+fn test_e2e_mission_rejects_symlink_context_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    fs::create_dir_all(&scripts_dir).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let mut project = projects.create("symlink-context-proj").unwrap();
+
+    // Create a symlink in the repository
+    let target = project.repo_path.join("package.json");
+    let link = project.repo_path.join("docs");
+    fs::create_dir_all(&link).unwrap();
+    let link_path = link.join("package.json");
+    std::os::unix::fs::symlink(&target, &link_path).unwrap();
+
+    let repo_id = repository_identity(&project.repo_path).unwrap();
+    let git = create_safe_git(repo_id).unwrap();
+    git.run(&["add", "--", "."]).unwrap();
+    let mut git_cfg = BTreeMap::new();
+    git_cfg.insert("user.name".to_string(), "Tester".to_string());
+    git_cfg.insert("user.email".to_string(), "tester@localhost".to_string());
+    git.run_with_options(
+        &["commit", "-m", "add symlink"],
+        &GitRunOptions {
+            config: git_cfg,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    project.head = git.run(&["rev-parse", "HEAD"]).unwrap().trim().to_string();
+
+    let runner = build_runner(&scripts_dir, &evidence_dir, None, BTreeMap::new());
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E Symlink Context File",
+        "mode": "mission",
+        "objective": "Attempt to use a symlink in context_files.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "context_files": ["docs/package.json"],
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_err(), "Run must be refused for symlink context file");
+    let refusal = run_res.unwrap_err();
+    assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
+}
+
+#[test]
+fn test_e2e_mission_rejects_context_files_over_size_limit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data_dir = root.join("data");
+    let evidence_dir = root.join("evidence");
+    let scripts_dir = root.join("scripts");
+    fs::create_dir_all(&scripts_dir).unwrap();
+
+    let projects = LiveProjects::new(&data_dir).unwrap();
+    let mut project = projects.create("huge-context-proj").unwrap();
+
+    // Create a 25 KB file (> 24 KB = 24,576 bytes)
+    let template_dir = project.repo_path.join("plantilla");
+    fs::create_dir_all(&template_dir).unwrap();
+    let big_content = "A".repeat(25_000);
+    fs::write(template_dir.join("big.html"), big_content).unwrap();
+
+    let repo_id = repository_identity(&project.repo_path).unwrap();
+    let git = create_safe_git(repo_id).unwrap();
+    git.run(&["add", "--", "."]).unwrap();
+    let mut git_cfg = BTreeMap::new();
+    git_cfg.insert("user.name".to_string(), "Tester".to_string());
+    git_cfg.insert("user.email".to_string(), "tester@localhost".to_string());
+    git.run_with_options(
+        &["commit", "-m", "add huge file"],
+        &GitRunOptions {
+            config: git_cfg,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    project.head = git.run(&["rev-parse", "HEAD"]).unwrap().trim().to_string();
+
+    let runner = build_runner(&scripts_dir, &evidence_dir, None, BTreeMap::new());
+
+    let manifest = json!({
+        "schema": "orchestor.e2e-manifest/v1",
+        "name": "E2E Huge Context File",
+        "mode": "mission",
+        "objective": "Attempt to use context files exceeding 24 KB limit.",
+        "project": {
+            "id": project.id,
+            "repo": project.repo_path.to_string_lossy().to_string(),
+            "base_commit": project.head,
+            "test_command": "npm test (node --test)"
+        },
+        "context_files": ["plantilla/big.html"],
+        "implementers": ["codex"],
+        "assignments": [
+            {
+                "id": "task-sum",
+                "agent": "codex",
+                "write_scope": ["src/sum.js", "tests/sum.test.js"]
+            }
+        ],
+        "authorized_files": ["src/sum.js", "tests/sum.test.js"],
+        "budget": {
+            "max_provider_invocations": 7,
+            "max_repairs": 2,
+            "timeout_per_invocation_ms": 120000
+        }
+    });
+
+    let run_res = runner.start(
+        &projects,
+        StartRunInput {
+            mode: Some("mission".to_string()),
+            project_id: Some(project.id.clone()),
+            manifest: Some(manifest),
+            ..Default::default()
+        },
+    );
+
+    assert!(run_res.is_err(), "Run must be refused for > 24 KB context files");
+    let refusal = run_res.unwrap_err();
+    assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
 }
