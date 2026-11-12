@@ -2838,22 +2838,7 @@ impl LiveRunner {
         let spec = spec.ok_or_else(|| RunnerRefusal::new("MISSION_TEMPLATE_INVALID", None))?;
         let template = self.load_template_at_base(&repo_path, &base_sha, &spec)?;
         let prompt = template_prompt(&template);
-        let properties: Map<String, Value> = template
-            .fields
-            .iter()
-            .map(|(name, field)| {
-                (
-                    name.clone(),
-                    json!({ "type": "string", "maxLength": field.max }),
-                )
-            })
-            .collect();
-        let schema = json!({
-            "type": "object",
-            "properties": properties,
-            "required": template.fields.keys().collect::<Vec<_>>(),
-            "additionalProperties": false
-        });
+        let schema = template_response_schema(&template);
         let (receipt, provider_result, response) = if supervisor_backend == "antigravity" {
             self.gravity_read_only(
                 run_id,
@@ -4331,6 +4316,45 @@ impl LiveRunner {
     }
 }
 
+/// JSON Schema for the supervisor reply: strings for scalar fields, arrays of
+/// string-only objects for list fields (`{{#lista}}` blocks).
+fn template_response_schema(template: &Template) -> Value {
+    let properties: Map<String, Value> = template
+        .fields
+        .iter()
+        .map(|(name, field)| {
+            let schema = match &field.item {
+                Some(item) => {
+                    let props: Map<String, Value> = item
+                        .iter()
+                        .map(|(key, f)| {
+                            (key.clone(), json!({ "type": "string", "maxLength": f.max }))
+                        })
+                        .collect();
+                    json!({
+                        "type": "array",
+                        "maxItems": field.max_items,
+                        "items": {
+                            "type": "object",
+                            "properties": props,
+                            "required": item.keys().collect::<Vec<_>>(),
+                            "additionalProperties": false
+                        }
+                    })
+                }
+                None => json!({ "type": "string", "maxLength": field.max }),
+            };
+            (name.clone(), schema)
+        })
+        .collect();
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": template.fields.keys().collect::<Vec<_>>(),
+        "additionalProperties": false
+    })
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -5160,6 +5184,26 @@ exec /usr/bin/sandbox-exec "$@"
         assert!(
             evidence.candidates[0].diff.contains("&lt;x&gt;")
                 || evidence.candidates[0].diff.contains("<x>")
+        );
+    }
+
+    #[test]
+    fn template_schema_uses_arrays_for_list_fields() {
+        let template = load_template_zip(&stored_zip(&[
+            ("index.html", b"<ul>{{#items}}<li>{{nombre}}</li>{{/items}}</ul>{{x}}"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"campos":{"x":{"max":7},"items":{"tipo":"lista","max_items":3,"item":{"nombre":{"max":9}}}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let schema = template_response_schema(&template);
+        assert_eq!(schema["properties"]["x"]["type"], "string");
+        assert_eq!(schema["properties"]["items"]["type"], "array");
+        assert_eq!(schema["properties"]["items"]["maxItems"], 3);
+        assert_eq!(
+            schema["properties"]["items"]["items"]["properties"]["nombre"]["maxLength"],
+            9
         );
     }
 }
