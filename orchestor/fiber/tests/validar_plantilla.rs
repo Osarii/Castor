@@ -256,6 +256,35 @@ fn test_rechazo_limite_archivos() {
 }
 
 #[test]
+fn test_modo_repo_acepta_limites_y_marcadores_del_motor() {
+    let mut entradas: Vec<(String, Vec<u8>)> = vec![
+        (
+            "plantilla.json".to_string(),
+            br#"{"nombre":"Repo","version":1,"modo":"repo","campos_en":["src/config.json","src/messages/es.json"],"campos":{"texto":{"max":80}}}"#.to_vec(),
+        ),
+        (
+            "LICENSE-ATRIBUCION.md".to_string(),
+            b"MIT (c) 2026 Autor https://github.com/weir".to_vec(),
+        ),
+        ("src/config.json".to_string(), b"{\"texto\":\"{{texto}}\"}".to_vec()),
+        (
+            "src/messages/es.json".to_string(),
+            b"{count, plural, one {# a} other {# b{{@cierra}}".to_vec(),
+        ),
+    ];
+    for i in 0..61 {
+        entradas.push((format!("assets/{i}.bin"), b"dato".to_vec()));
+    }
+    assert_eq!(entradas.len(), 65);
+    let refs: Vec<(&str, &[u8])> = entradas
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.as_slice()))
+        .collect();
+    let res = validar_bytes_zip(&crear_zip(&refs), "repo.zip");
+    assert!(res.es_valido(), "Errores inesperados: {:?}", res.errores);
+}
+
+#[test]
 fn test_rechazo_limite_tamano_descomprimido() {
     // Crear un archivo descomprimido de 1.1 MB (supera el límite de 1,048,576 bytes)
     let grande = vec![b'a'; 1_100_000];

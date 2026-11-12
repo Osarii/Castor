@@ -427,6 +427,14 @@ fn validate_markers(
     let mut found = HashSet::new();
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
+        if rest[start..].starts_with("{{@abre}}") {
+            rest = &rest[start + "{{@abre}}".len()..];
+            continue;
+        }
+        if rest[start..].starts_with("{{@cierra}}") {
+            rest = &rest[start + "{{@cierra}}".len()..];
+            continue;
+        }
         let tail = &rest[start + 2..];
         let end = tail.find("}}").ok_or_else(|| err("MARKERS"))?;
         let name = tail[..end].trim();
@@ -587,9 +595,9 @@ pub fn render_template_files(
                 result = replace_scalar(path, &result, name, obj[name].as_str().unwrap())?;
             }
         }
-        if result.contains("{{") || result.contains("}}") {
-            return Err(err("MARKERS"));
-        }
+        result = result
+            .replace("{{@abre}}", "{{")
+            .replace("{{@cierra}}", "}}");
         if !template.repo {
             validate_output(&result, path, &template.permite_externos)?;
         }
@@ -617,9 +625,6 @@ fn render_list(
         let mut row = body.to_string();
         for key in fields.keys() {
             row = replace_scalar(path, &row, key, value[key].as_str().unwrap())?;
-        }
-        if row.contains("{{") {
-            return Err(err("MARKERS"));
         }
         joined.push_str(&row);
     }
@@ -953,5 +958,28 @@ mod tests {
             ("LICENSE", b"MIT"),
             ("plantilla.json", br#"{"version":1,"modo":"repo","campos_en":["missing.ts"],"campos":{"x":{"max":2}}}"#),
         ])).is_err());
+    }
+    #[test]
+    fn repo_renders_literal_brace_markers_without_rescanning_values() {
+        let template = load_template_zip(&zip(&[
+            (
+                "src/messages/es.json",
+                b"{count, plural, one {# a} other {# b{{@cierra}}",
+            ),
+            ("src/config.json", b"{\"texto\":\"{{texto}}\"}"),
+            ("LICENSE", b"MIT"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"modo":"repo","campos_en":["src/messages/es.json","src/config.json"],"campos":{"texto":{"max":80}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let files =
+            rendered_template_files(&template, &serde_json::json!({"texto":"{{x}}"})).unwrap();
+        assert_eq!(
+            files["src/messages/es.json"],
+            b"{count, plural, one {# a} other {# b}}"
+        );
+        assert_eq!(files["src/config.json"], b"{\"texto\":\"{{x}}\"}");
     }
 }

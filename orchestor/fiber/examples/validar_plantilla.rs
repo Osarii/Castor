@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 pub const LIMITE_MAX_BYTES_ZIP: usize = 1024 * 1024; // 1 MB
 pub const LIMITE_MAX_ARCHIVOS: usize = 64;
 pub const LIMITE_MAX_BYTES_DESCOMPRIMIDOS: usize = 1024 * 1024; // 1 MB
+pub const LIMITE_REPO_MAX_BYTES: usize = 16 * 1024 * 1024;
+pub const LIMITE_REPO_MAX_ARCHIVOS: usize = 800;
 pub const LIMITE_MAX_LONGITUD_CAMPO: usize = 80; // 80 caracteres
 pub const LIMITE_MAX_ITEMS_LISTA: usize = 20; // 20 items
 pub const LIMITE_MAX_LONGITUD_NOMBRE: usize = 32;
@@ -149,11 +151,11 @@ pub fn validar_bytes_zip(bytes: &[u8], etiqueta_ruta: &str) -> ResultadoValidaci
         ..Default::default()
     };
 
-    if bytes.len() > LIMITE_MAX_BYTES_ZIP {
+    if bytes.len() > LIMITE_REPO_MAX_BYTES {
         res.errores.push(format!(
             "Límite de tamaño excedido: el archivo ZIP pesa {} bytes (máximo permitido: {} bytes)",
             bytes.len(),
-            LIMITE_MAX_BYTES_ZIP
+            LIMITE_REPO_MAX_BYTES
         ));
     }
 
@@ -174,17 +176,43 @@ pub fn validar_bytes_zip(bytes: &[u8], etiqueta_ruta: &str) -> ResultadoValidaci
     res.total_archivos = archivos.len();
     res.bytes_descomprimidos = archivos.values().map(|v| v.len()).sum();
 
-    if res.total_archivos > LIMITE_MAX_ARCHIVOS {
+    let repo = archivos
+        .get("plantilla.json")
+        .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+        .is_some_and(|manifest| manifest.get("modo").and_then(Value::as_str) == Some("repo"));
+    let (limite_zip, limite_archivos, limite_descomprimidos) = if repo {
+        (
+            LIMITE_REPO_MAX_BYTES,
+            LIMITE_REPO_MAX_ARCHIVOS,
+            LIMITE_REPO_MAX_BYTES,
+        )
+    } else {
+        (
+            LIMITE_MAX_BYTES_ZIP,
+            LIMITE_MAX_ARCHIVOS,
+            LIMITE_MAX_BYTES_DESCOMPRIMIDOS,
+        )
+    };
+
+    if bytes.len() > limite_zip {
         res.errores.push(format!(
-            "Límite de cantidad de archivos excedido: el paquete contiene {} entradas (máximo: {})",
-            res.total_archivos, LIMITE_MAX_ARCHIVOS
+            "Límite de tamaño excedido: el archivo ZIP pesa {} bytes (máximo permitido: {} bytes)",
+            bytes.len(),
+            limite_zip
         ));
     }
 
-    if res.bytes_descomprimidos > LIMITE_MAX_BYTES_DESCOMPRIMIDOS {
+    if res.total_archivos > limite_archivos {
+        res.errores.push(format!(
+            "Límite de cantidad de archivos excedido: el paquete contiene {} entradas (máximo: {})",
+            res.total_archivos, limite_archivos
+        ));
+    }
+
+    if res.bytes_descomprimidos > limite_descomprimidos {
         res.errores.push(format!(
             "Límite de tamaño descomprimido excedido: total de {} bytes (máximo: {} bytes)",
-            res.bytes_descomprimidos, LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+            res.bytes_descomprimidos, limite_descomprimidos
         ));
     }
 
@@ -312,6 +340,13 @@ fn desempaquetar_zip(
             return Err(errs);
         }
     };
+    if entries > LIMITE_REPO_MAX_ARCHIVOS {
+        errs.push(format!(
+            "Límite de cantidad de archivos excedido: el paquete contiene {} entradas (máximo: {})",
+            entries, LIMITE_REPO_MAX_ARCHIVOS
+        ));
+        return Err(errs);
+    }
     let cd_size = match u32_le(bytes, eocd + 12) {
         Ok(v) => v,
         Err(e) => {
@@ -353,16 +388,16 @@ fn desempaquetar_zip(
         let expected_crc = u32_le(bytes, pos + 16).map_err(|e| vec![e])? as u32;
         let compressed_size = u32_le(bytes, pos + 20).map_err(|e| vec![e])?;
         let uncompressed_size = u32_le(bytes, pos + 24).map_err(|e| vec![e])?;
-        if uncompressed_size > LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+        if uncompressed_size > LIMITE_REPO_MAX_BYTES
             || total_uncompressed
                 .checked_add(uncompressed_size)
-                .filter(|&v| v <= LIMITE_MAX_BYTES_DESCOMPRIMIDOS)
+                .filter(|&v| v <= LIMITE_REPO_MAX_BYTES)
                 .is_none()
         {
             errs.push(format!(
                 "Límite de tamaño descomprimido excedido: total de {} bytes supera el límite de {} bytes",
                 total_uncompressed.saturating_add(uncompressed_size),
-                LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+                LIMITE_REPO_MAX_BYTES
             ));
             return Err(errs);
         }
@@ -497,7 +532,7 @@ fn desempaquetar_zip(
             data_slice.to_vec()
         } else if method == 8 {
             let max_permitido =
-                (LIMITE_MAX_BYTES_DESCOMPRIMIDOS + 1).saturating_sub(total_uncompressed) as u64;
+                (LIMITE_REPO_MAX_BYTES + 1).saturating_sub(total_uncompressed) as u64;
             let mut out = Vec::new();
             if let Err(e) = DeflateDecoder::new(data_slice)
                 .take(max_permitido)
@@ -1045,6 +1080,14 @@ fn validar_marcadores_y_correspondencia(
         let mut rest = texto;
 
         while let Some(start) = rest.find("{{") {
+            if rest[start..].starts_with("{{@abre}}") {
+                rest = &rest[start + "{{@abre}}".len()..];
+                continue;
+            }
+            if rest[start..].starts_with("{{@cierra}}") {
+                rest = &rest[start + "{{@cierra}}".len()..];
+                continue;
+            }
             // Verificar si había un '}}' huérfano antes de este '{{'
             if rest[..start].contains("}}") {
                 res.errores.push(format!(
