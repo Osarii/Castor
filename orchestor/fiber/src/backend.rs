@@ -357,6 +357,12 @@ pub trait FiberBackend: Send + Sync {
         manifiesto_json: &str,
     ) -> Result<ResultadoValidacionManifiesto, BackendError>;
     fn crear_mision(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError>;
+    /// Crea un repo desechable de ejemplo (app de tickets y citas) y devuelve un manifiesto S0 listo.
+    fn crear_proyecto_tickets(&self) -> Result<String, BackendError> {
+        Err(BackendError::EstadoInterno(
+            "Este backend no puede crear proyectos de ejemplo.".into(),
+        ))
+    }
     fn cancelar_mision(&self, mision_id: &str) -> Result<DetalleMision, BackendError>;
     fn configurar_puente_castor(&self, activo: bool) -> Result<EstadoServicios, BackendError>;
     fn obtener_configuracion(&self) -> Result<ConfiguracionUsuario, BackendError> {

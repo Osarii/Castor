@@ -37,14 +37,26 @@ impl AppState {
     }
 }
 
+/// Ejecuta trabajo bloqueante (red con reqwest::blocking, disco, locks) fuera de los hilos async de tokio.
+async fn bloqueante<T, F>(backend: &Arc<dyn FiberBackend>, f: F) -> Result<T, BackendError>
+where
+    T: Send + 'static,
+    F: FnOnce(Arc<dyn FiberBackend>) -> Result<T, BackendError> + Send + 'static,
+{
+    let backend = Arc::clone(backend);
+    tauri::async_runtime::spawn_blocking(move || f(backend))
+        .await
+        .map_err(|e| BackendError::EstadoInterno(format!("tarea interrumpida: {e}")))?
+}
+
 #[tauri::command]
 async fn estado_servicios(state: State<'_, AppState>) -> Result<EstadoServicios, BackendError> {
-    state.backend.estado_servicios()
+    bloqueante(&state.backend, |b| b.estado_servicios()).await
 }
 
 #[tauri::command]
 async fn listar_proyectos(state: State<'_, AppState>) -> Result<Vec<ResumenProyecto>, BackendError> {
-    state.backend.listar_proyectos()
+    bloqueante(&state.backend, |b| b.listar_proyectos()).await
 }
 
 #[tauri::command]
@@ -52,12 +64,12 @@ async fn listar_misiones(
     proyecto: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ResumenMision>, BackendError> {
-    state.backend.listar_misiones(proyecto.as_deref())
+    bloqueante(&state.backend, move |b| b.listar_misiones(proyecto.as_deref())).await
 }
 
 #[tauri::command]
 async fn detalle_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
-    state.backend.detalle_mision(&id)
+    bloqueante(&state.backend, move |b| b.detalle_mision(&id)).await
 }
 
 #[tauri::command]
@@ -65,7 +77,7 @@ async fn validar_manifiesto(
     manifiesto: String,
     state: State<'_, AppState>,
 ) -> Result<ResultadoValidacionManifiesto, BackendError> {
-    state.backend.validar_manifiesto(&manifiesto)
+    bloqueante(&state.backend, move |b| b.validar_manifiesto(&manifiesto)).await
 }
 
 #[tauri::command]
@@ -73,12 +85,17 @@ async fn crear_mision(
     manifiesto: String,
     state: State<'_, AppState>,
 ) -> Result<DetalleMision, BackendError> {
-    state.backend.crear_mision(&manifiesto)
+    bloqueante(&state.backend, move |b| b.crear_mision(&manifiesto)).await
+}
+
+#[tauri::command]
+async fn crear_proyecto_tickets(state: State<'_, AppState>) -> Result<String, BackendError> {
+    bloqueante(&state.backend, |b| b.crear_proyecto_tickets()).await
 }
 
 #[tauri::command]
 async fn cancelar_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
-    state.backend.cancelar_mision(&id)
+    bloqueante(&state.backend, move |b| b.cancelar_mision(&id)).await
 }
 
 #[tauri::command]
@@ -86,12 +103,12 @@ async fn configurar_puente_castor(
     activo: bool,
     state: State<'_, AppState>,
 ) -> Result<EstadoServicios, BackendError> {
-    state.backend.configurar_puente_castor(activo)
+    bloqueante(&state.backend, move |b| b.configurar_puente_castor(activo)).await
 }
 
 #[tauri::command]
 async fn obtener_configuracion(state: State<'_, AppState>) -> Result<ConfiguracionUsuario, BackendError> {
-    state.backend.obtener_configuracion()
+    bloqueante(&state.backend, |b| b.obtener_configuracion()).await
 }
 
 #[tauri::command]
@@ -99,7 +116,7 @@ async fn guardar_configuracion_ollama(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
-    state.backend.guardar_configuracion_ollama(&url)
+    bloqueante(&state.backend, move |b| b.guardar_configuracion_ollama(&url)).await
 }
 
 #[tauri::command]
@@ -107,7 +124,7 @@ async fn probar_conexion_ollama(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ResultadoPruebaConexion, BackendError> {
-    state.backend.probar_conexion_ollama(&url)
+    bloqueante(&state.backend, move |b| b.probar_conexion_ollama(&url)).await
 }
 
 #[tauri::command]
@@ -115,7 +132,7 @@ async fn guardar_configuracion_castor(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
-    state.backend.guardar_configuracion_castor(&url)
+    bloqueante(&state.backend, move |b| b.guardar_configuracion_castor(&url)).await
 }
 
 #[tauri::command]
@@ -127,7 +144,7 @@ async fn probar_conexion_castor(
     let token = token
         .or_else(|| fiber::config::resolver_castor_token(None).0)
         .unwrap_or_default();
-    state.backend.probar_token_castor(&url, &token)
+    bloqueante(&state.backend, move |b| b.probar_token_castor(&url, &token)).await
 }
 
 #[tauri::command]
@@ -135,7 +152,7 @@ async fn guardar_token_castor(
     token: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
-    state.backend.guardar_token_castor(&token)
+    bloqueante(&state.backend, move |b| b.guardar_token_castor(&token)).await
 }
 
 pub fn run() {
@@ -159,6 +176,7 @@ pub fn run() {
             detalle_mision,
             validar_manifiesto,
             crear_mision,
+            crear_proyecto_tickets,
             cancelar_mision,
             configurar_puente_castor,
             obtener_configuracion,

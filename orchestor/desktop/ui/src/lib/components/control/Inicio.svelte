@@ -3,7 +3,7 @@
         {#if model.cargandoEstado}
           <div class="state-box" role="status">
             <strong>Consultando el estado del motor y GET /health de Castor…</strong>
-            <span>Timeout corto en 127.0.0.1:8080 sin arrancar ni detener procesos externos.</span>
+            <span>Timeout corto hacia la URL de Castor configurada, sin arrancar ni detener procesos externos.</span>
           </div>
         {:else if model.errorEstado}
           <div class="state-box error" role="alert">

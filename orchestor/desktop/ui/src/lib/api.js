@@ -78,6 +78,10 @@ export function crearMision(manifiesto) {
   return llamarComando('crear_mision', { manifiesto });
 }
 
+export function crearProyectoTickets() {
+  return llamarComando('crear_proyecto_tickets');
+}
+
 export function cancelarMision(id) {
   return llamarComando('cancelar_mision', { id });
 }

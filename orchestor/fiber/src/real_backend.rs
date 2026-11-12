@@ -2110,6 +2110,48 @@ impl FiberBackend for RealFiberBackend {
         }
     }
 
+    fn crear_proyecto_tickets(&self) -> Result<String, BackendError> {
+        let proyecto = {
+            let guard = self
+                .live_projects
+                .lock()
+                .map_err(|_| BackendError::EstadoInterno("Candado envenenado".into()))?;
+            let lp = guard
+                .as_ref()
+                .ok_or_else(|| BackendError::EstadoInterno("LiveProjects no disponible.".into()))?;
+            lp.create_tickets_project("tickets-ejemplo").map_err(|e| {
+                BackendError::EstadoInterno(format!("No se pudo crear el proyecto: {e}"))
+            })?
+        };
+        let repo = proyecto.repo_path.to_string_lossy().to_string();
+        let manifiesto = serde_json::json!({
+            "schema": "orchestor.e2e-manifest/v1",
+            "name": "Tickets y citas (ejemplo)",
+            "mode": "mission",
+            "objective": "Mejorar la app de tickets y citas: validar que la prioridad de un ticket sea baja, normal o alta (lanzar error si no), agregar cancelarCita(cita) en src/citas.js que no permita cancelar una cita ya cancelada, y cubrir todo con pruebas en tests/tickets.test.js sin romper las existentes.",
+            "implementers": ["codex"],
+            "project": {
+                "id": proyecto.id,
+                "repo": repo,
+                "base_commit": proyecto.head,
+                "test_command": "npm test (node --test)"
+            },
+            "assignments": [{
+                "id": "task-a",
+                "agent": "codex",
+                "write_scope": ["src/tickets.js", "src/citas.js", "tests/tickets.test.js"]
+            }],
+            "authorized_files": ["src/tickets.js", "src/citas.js", "tests/tickets.test.js"],
+            "budget": {
+                "max_provider_invocations": 6,
+                "max_repairs": 2,
+                "timeout_per_invocation_ms": 180000
+            }
+        });
+        serde_json::to_string_pretty(&manifiesto)
+            .map_err(|e| BackendError::EstadoInterno(e.to_string()))
+    }
+
     fn crear_mision(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
         if self.is_real_executor() {
             self.crear_mision_real(manifiesto_json)

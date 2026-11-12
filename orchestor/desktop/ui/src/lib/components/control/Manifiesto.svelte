@@ -28,6 +28,9 @@
                   onchange={model.cargarArchivoManifiesto}
                 />
               </label>
+              <button type="button" class="btn" onclick={model.crearProyectoEjemplo}>
+                Crear proyecto de ejemplo (tickets)
+              </button>
               <button
                 type="button"
                 class="btn"
