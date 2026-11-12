@@ -4528,10 +4528,8 @@ exit 0
     }
 
     fn commit_template(project: &ProjectEntry) -> String {
-        let path = project.repo_path.join("docs/plantilla/demo.zip");
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(
-            &path,
+        commit_template_zip(
+            project,
             stored_zip(&[
                 ("index.html", b"<html><body><p>{{titulo}}</p></body></html>"),
                 (
@@ -4541,7 +4539,12 @@ exit 0
                 ("LICENSE-ATRIBUCION.md", b"MIT attribution"),
             ]),
         )
-        .unwrap();
+    }
+
+    fn commit_template_zip(project: &ProjectEntry, zip: Vec<u8>) -> String {
+        let path = project.repo_path.join("docs/plantilla/demo.zip");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, zip).unwrap();
         let git = create_safe_git(repository_identity(&project.repo_path).unwrap()).unwrap();
         git.run(&["add", "docs/plantilla/demo.zip"]).unwrap();
         let mut config = BTreeMap::new();
@@ -5067,5 +5070,96 @@ exec /usr/bin/sandbox-exec "$@"
             vec!["src/output.html", "src/LICENSE-ATRIBUCION.md"]
         );
         assert!(evidence.candidates[0].diff.contains("&lt;x&gt;"));
+    }
+
+    #[test]
+    fn template_repo_mode_mission_renders_many_files_with_fake_providers() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let provider_sandbox = tmp.path().join("provider_sandbox.sh");
+        write_executable(
+            &provider_sandbox,
+            r#"#!/bin/sh
+case "$*" in
+    *fake_claude.sh*)
+        shift 2
+        exec "$@"
+        ;;
+esac
+exec /usr/bin/sandbox-exec "$@"
+"#,
+        );
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            BTreeMap::new(),
+            ProviderTimeoutConfig::default(),
+            Some(provider_sandbox),
+        );
+        let names: Vec<String> = (0..300).map(|i| format!("src/c{i}.tsx")).collect();
+        let bodies: Vec<String> = (0..300)
+            .map(|i| format!("export const C{i} = () => <div style={{{{ a: {i} }}}} />;\n"))
+            .collect();
+        let mut entries: Vec<(&str, &[u8])> = vec![
+            ("src/app.ts", b"export const t = \"{{titulo}}\";\n"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"nombre":"repo","modo":"repo","campos_en":["src/app.ts"],"campos":{"titulo":{"max":5}}}"#,
+            ),
+            ("LICENSE-ATRIBUCION.md", b"MIT attribution"),
+            (".gitignore", b"node_modules\n"),
+        ];
+        for (n, b) in names.iter().zip(&bodies) {
+            entries.push((n.as_str(), b.as_bytes()));
+        }
+        let base = commit_template_zip(&project, stored_zip(&entries));
+        let manifest = json!({
+            "schema": "orchestor.e2e-manifest/v1",
+            "name": "Template repo mode test",
+            "mode": "mission",
+            "objective": "Render a repo template into the candidate.",
+            "project": {
+                "id": project.id,
+                "repo": project.repo_path.to_string_lossy().to_string(),
+                "base_commit": base,
+                "test_command": "npm test (node --test)"
+            },
+            "implementers": ["codex"],
+            "assignments": [{
+                "id": "task-template",
+                "agent": "codex",
+                "write_scope": ["src/app.ts"]
+            }],
+            "authorized_files": ["src/app.ts"],
+            "template": { "path": "plantilla/demo.zip", "output": "src/app.ts" },
+            "budget": {
+                "max_provider_invocations": 3,
+                "max_repairs": 0,
+                "timeout_per_invocation_ms": 60000
+            }
+        });
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("mission".to_string()),
+                    project_id: Some(project.id),
+                    manifest: Some(manifest),
+                    ..Default::default()
+                },
+            )
+            .expect("repo template mission should complete");
+        assert_eq!(
+            evidence.status, "VERIFIED",
+            "{:?} {:?}",
+            evidence.summary, evidence.tests
+        );
+        assert!(
+            evidence.candidates[0].files.len() >= 302,
+            "{:?}",
+            evidence.candidates[0].files.len()
+        );
+        assert!(
+            evidence.candidates[0].diff.contains("&lt;x&gt;")
+                || evidence.candidates[0].diff.contains("<x>")
+        );
     }
 }
