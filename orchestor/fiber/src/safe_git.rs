@@ -10,9 +10,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
+#[cfg(windows)]
+use crate::platform::path_is_executable;
 use crate::platform::{
     exit_signal, metadata_ctime_ns, metadata_file_id, metadata_links, metadata_mode,
-    metadata_mtime_ns, metadata_size, metadata_volume_id, path_is_executable, KILL_SIGNAL,
+    metadata_mtime_ns, metadata_size, metadata_volume_id, KILL_SIGNAL,
 };
 
 #[cfg(unix)]
@@ -1001,6 +1003,7 @@ impl SafeGit {
         check_binary(&self.binary)?;
 
         let argv = self.build_argv(args, &options.config);
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut env: BTreeMap<String, String> = GIT_ENV
             .iter()
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))

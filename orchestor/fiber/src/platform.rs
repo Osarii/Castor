@@ -149,6 +149,7 @@ pub fn path_is_executable(path: &Path) -> bool {
         return false;
     }
     #[cfg(unix)]
+    #[allow(clippy::needless_return)]
     {
         return metadata_mode(&meta) & 0o111 != 0;
     }
