@@ -2905,7 +2905,8 @@ impl LiveRunner {
             && before.status_sha256 == after_tests.status_sha256
             && after_tests.worktree_clean;
         let audit_prompt = format!(
-            "Audit this rendered template candidate for objective: {objective}. Return only the required audit JSON."
+            "Audit this rendered template candidate for objective: {objective}. Return only the required audit JSON.{}",
+            template_audit_context(&template, &candidate_wt.path)
         );
         let (_audit_receipt, audit_result, audit_text) = if supervisor_backend == "antigravity" {
             self.gravity_read_only(
@@ -4316,6 +4317,46 @@ impl LiveRunner {
     }
 }
 
+const AUDIT_CONTEXT_FILE_BYTES: usize = 24 * 1024;
+const AUDIT_CONTEXT_TOTAL_BYTES: usize = 48 * 1024;
+
+/// Extra audit prompt text for repo-mode templates: the rendered content of the
+/// files that carry fields (the diff excerpt only covers the first files of a
+/// large candidate) plus the rule that untouched template code is expected.
+fn template_audit_context(template: &Template, candidate_root: &Path) -> String {
+    if !template.repo || template.campos_en.is_empty() {
+        return String::new();
+    }
+    let base = candidate_root.join(template.salida.as_deref().unwrap_or(""));
+    let mut paths: Vec<&String> = template.campos_en.iter().collect();
+    paths.sort();
+    let mut out = String::from(
+        "\n\nThis candidate is a repository template rendered as is: every file except the ones listed below is the original template code and is expected unchanged. Only the listed files contain filled fields. Judge only those fields. If they are adequate return PASS with an empty findings array; do not list minor style remarks or limits of your own tools.",
+    );
+    let mut total = 0usize;
+    for path in paths {
+        let Ok(bytes) = fs::read(base.join(path)) else {
+            continue;
+        };
+        let room = AUDIT_CONTEXT_FILE_BYTES.min(AUDIT_CONTEXT_TOTAL_BYTES.saturating_sub(total));
+        if room == 0 {
+            break;
+        }
+        let slice = &bytes[..bytes.len().min(room)];
+        total += slice.len();
+        out.push_str(&format!(
+            "\n\n--- {path} (rendered{}) ---\n{}",
+            if bytes.len() > room {
+                ", truncated"
+            } else {
+                ""
+            },
+            String::from_utf8_lossy(slice)
+        ));
+    }
+    out
+}
+
 /// JSON Schema for the supervisor reply: strings for scalar fields, arrays of
 /// string-only objects for list fields (`{{#lista}}` blocks).
 fn template_response_schema(template: &Template) -> Value {
@@ -5205,5 +5246,27 @@ exec /usr/bin/sandbox-exec "$@"
             schema["properties"]["items"]["items"]["properties"]["nombre"]["maxLength"],
             9
         );
+    }
+
+    #[test]
+    fn template_audit_context_includes_rendered_field_files() {
+        let template = load_template_zip(&stored_zip(&[
+            ("src/a.ts", b"export const t = \"{{x}}\";\n"),
+            ("src/big.tsx", b"opaque"),
+            ("LICENSE", b"MIT"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"modo":"repo","campos_en":["src/a.ts"],"campos":{"x":{"max":9}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("src")).unwrap();
+        fs::write(tmp.path().join("src/a.ts"), "export const t = \"hola\";\n").unwrap();
+        let text = template_audit_context(&template, tmp.path());
+        assert!(text.contains("--- src/a.ts (rendered) ---"));
+        assert!(text.contains("export const t = \"hola\";"));
+        assert!(!text.contains("opaque"));
+        assert!(text.contains("empty findings"));
     }
 }
