@@ -13,3 +13,9 @@ Tres plantillas MIT empaquetadas sin cambiar el código original; solo los archi
 - Los zips (hasta 12 MB) NO están en el repo; se regeneran con `construir.py` (copia local en `~/Documents/ORCHESTOR_PLANTILLAS_ZIP`).
 - Para un Run: copiar el zip a `docs/plantilla/` del repo del proyecto y commitearlo; en el objetivo del manifiesto decir que el resto del código es plantilla intacta (el auditor juzga por el objetivo).
 - Fiber nunca ejecuta ni compila este código. Windows sin probar.
+
+## Consejos para Runs con la puerta `npm test (node --test)`
+- `node --test` descubre los `*.test.*` de la plantilla y fallan fuera de su proyecto (p. ej. ecommerce: `Cannot find module './next.config.js'`). **Usa como `salida` un directorio oculto** (`construir.py ... src/.panel`): Node 22 no entra en directorios que empiezan por punto, así que solo corren las pruebas del proyecto.
+- El manifiesto rechaza segmentos con punto en `write_scope`/`template.output`; en modo repo `output` se ignora, así que pon una ruta ficticia válida (p. ej. `src/salida-plantilla.txt`) en `write_scope`, `authorized_files` y `template.output`.
+- El `package.json` del proyecto base debe conservar `"test": "node --test"`; cambiarlo cuelga `lanzar_mision` sin error (pendiente de arreglar en Fiber).
+- El objetivo del manifiesto debe decir qué es plantilla intacta y qué campos se rellenan; el supervisor y el auditor lo leen.
