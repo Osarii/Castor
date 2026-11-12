@@ -2837,7 +2837,7 @@ impl LiveRunner {
             });
         let spec = spec.ok_or_else(|| RunnerRefusal::new("MISSION_TEMPLATE_INVALID", None))?;
         let template = self.load_template_at_base(&repo_path, &base_sha, &spec)?;
-        let prompt = template_prompt(&template);
+        let prompt = template_supervisor_prompt(&objective, &template);
         let schema = template_response_schema(&template);
         let (receipt, provider_result, response) = if supervisor_backend == "antigravity" {
             self.gravity_read_only(
@@ -4317,6 +4317,15 @@ impl LiveRunner {
     }
 }
 
+/// The supervisor must see the mission objective (language, product, tone);
+/// the template contract alone gives it nothing to base the texts on.
+fn template_supervisor_prompt(objective: &str, template: &Template) -> String {
+    format!(
+        "Mission objective (write every text for it, in the language it asks for): {objective}\n\n{}",
+        template_prompt(template)
+    )
+}
+
 const AUDIT_CONTEXT_FILE_BYTES: usize = 24 * 1024;
 const AUDIT_CONTEXT_TOTAL_BYTES: usize = 48 * 1024;
 
@@ -5268,5 +5277,20 @@ exec /usr/bin/sandbox-exec "$@"
         assert!(text.contains("export const t = \"hola\";"));
         assert!(!text.contains("opaque"));
         assert!(text.contains("empty findings"));
+    }
+
+    #[test]
+    fn template_supervisor_prompt_includes_objective_and_fields() {
+        let template = load_template_zip(&stored_zip(&[
+            ("index.html", b"<p>{{x}}</p>"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"campos":{"x":{"max":7,"descripcion":"d"}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let prompt = template_supervisor_prompt("Tienda de cafe en espanol", &template);
+        assert!(prompt.contains("Tienda de cafe en espanol"));
+        assert!(prompt.contains("Template fields"));
     }
 }
