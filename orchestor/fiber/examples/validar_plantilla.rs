@@ -270,7 +270,7 @@ pub fn validar_bytes_zip(bytes: &[u8], etiqueta_ruta: &str) -> ResultadoValidaci
             .map(|(n, v)| (n.clone(), v.clone()))
             .collect()
     };
-    validar_seguridad_archivos(&analizados, &mut res);
+    validar_seguridad_archivos(&analizados, !campos_en.is_empty(), &mut res);
 
     // 5. Validar marcadores y correspondencia
     validar_marcadores_y_correspondencia(
@@ -572,10 +572,10 @@ fn desempaquetar_zip(
         }
 
         total_uncompressed += contenido.len();
-        if total_uncompressed > LIMITE_MAX_BYTES_DESCOMPRIMIDOS {
+        if total_uncompressed > LIMITE_REPO_MAX_BYTES {
             res.errores.push(format!(
                 "Límite de tamaño descomprimido excedido acumulado (> {} bytes)",
-                LIMITE_MAX_BYTES_DESCOMPRIMIDOS
+                LIMITE_REPO_MAX_BYTES
             ));
         }
 
@@ -933,7 +933,11 @@ fn validar_manifiesto(
     }
 }
 
-fn validar_seguridad_archivos(archivos: &BTreeMap<String, Vec<u8>>, res: &mut ResultadoValidacion) {
+fn validar_seguridad_archivos(
+    archivos: &BTreeMap<String, Vec<u8>>,
+    modo_repo: bool,
+    res: &mut ResultadoValidacion,
+) {
     let permite_externos = res.permite_externos.clone();
     let re_url = Regex::new(r#"https?://[a-zA-Z0-9_\-\.:/]+"#).unwrap();
 
@@ -949,7 +953,8 @@ fn validar_seguridad_archivos(archivos: &BTreeMap<String, Vec<u8>>, res: &mut Re
             || nombre_archivo.ends_with(".cjs")
             || nombre_archivo.ends_with(".ts");
 
-        if es_js && texto.contains("{{") {
+        // En modo repo los marcadores en código solo existen en archivos de `campos_en` (escape por contexto en Fiber).
+        if es_js && !modo_repo && texto.contains("{{") {
             res.errores.push(format!(
                 "Seguridad: se detectó marcador '{{{{' dentro del archivo de código ejecutable '{}'. Los marcadores están estrictamente prohibidos dentro de JavaScript; utilice un archivo config.json o atributos HTML en su lugar",
                 nombre_archivo
