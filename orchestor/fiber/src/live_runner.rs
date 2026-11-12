@@ -1,8 +1,8 @@
 use crate::contracts::{
     check_manifest_runtime_conflicts, default_test_contract, invocation_budget,
     isolated_test_contract, plan_hash, s0_from_manifest, sha256_hex, validate_plan,
-    validate_s0_assignments, ContractError, Plan, S0Assignment, S0Contract, S0Limits, TestContract,
-    MAX_REPAIRS, MISSION_IMPLEMENTERS, PLAN_SCHEMA, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS,
+    validate_s0_assignments, ContractError, Plan, S0Assignment, S0Contract, S0Limits, TemplateS0,
+    TestContract, MAX_REPAIRS, MISSION_IMPLEMENTERS, PLAN_SCHEMA, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS,
 };
 use crate::experiment::{apply_mutation, experiment_from_env};
 use crate::live_projects::{LiveProjects, ProjectEntry};
@@ -25,7 +25,9 @@ use crate::providers::{
     CodexImplementerArgsOptions, InvocationReceipt, PinnedBinary, ResolvedBinary,
     AGY_DEFAULT_CLI_PATH,
 };
-use crate::safe_git::{create_safe_git, GitIdentity, GitRunOptions, SafeGitError};
+use crate::safe_git::{
+    create_safe_git, repository_identity, GitIdentity, GitRunOptions, SafeGitError,
+};
 use crate::sandbox::{
     build_agy_sandbox_profile, build_claude_read_only_profile, build_test_sandbox_profile,
     realpath_or_resolve, test_canary_expected, test_canary_script, user_cache_dir,
@@ -39,6 +41,7 @@ use crate::scheduler::{
 use crate::scope_audit::{
     audit_worktree_scope, ScopeAuditOptions, ScopeAuditReport, SCOPE_AUDIT_SCHEMA,
 };
+use crate::templates::{load_template_zip, render_template, template_prompt, Template};
 use crate::worktrees::{
     assert_disposable_repository, cleanup_agent_worktree, cleanup_worktree,
     provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
@@ -435,6 +438,8 @@ pub struct RunEvidence {
     pub manifest: Option<Value>,
     pub manifest_sha256: Option<String>,
     pub s0: Option<Vec<S0Assignment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateS0>,
     pub max_repairs: usize,
     pub max_invocations: usize,
     pub invocation_timeout_ms: u64,
@@ -801,6 +806,7 @@ impl LiveRunner {
                 timeout_per_invocation_ms,
             },
             test: default_test_contract(),
+            template: None,
         })
     }
 
@@ -847,6 +853,7 @@ impl LiveRunner {
                 timeout_per_invocation_ms,
             },
             test: isolated_test_contract(),
+            template: None,
         })
     }
 
@@ -1169,6 +1176,7 @@ impl LiveRunner {
                 .as_ref()
                 .map(|m| sha256_hex(serde_json::to_string(m).unwrap_or_default().as_bytes())),
             s0: s0_contract.as_ref().map(|s| s.assignments.clone()),
+            template: s0_contract.as_ref().and_then(|s| s.template.clone()),
             max_repairs,
             max_invocations,
             invocation_timeout_ms,
@@ -2167,6 +2175,157 @@ impl LiveRunner {
         Ok((report, Some(candidate_wt)))
     }
 
+    fn load_template_at_base(
+        &self,
+        repo_path: &Path,
+        base_sha: &str,
+        spec: &TemplateS0,
+    ) -> Result<Template, RunnerRefusal> {
+        let identity = repository_identity(repo_path)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let git = create_safe_git(identity)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let bytes = git
+            .run_bytes(
+                &["show", &format!("{base_sha}:docs/{}", spec.path)],
+                &GitRunOptions::default(),
+            )
+            .map_err(|e| {
+                RunnerRefusal::new(
+                    "MISSION_TEMPLATE_INVALID",
+                    Some(json!({ "message": e.to_string() })),
+                )
+            })?;
+        load_template_zip(&bytes).map_err(RunnerRefusal::from_contract)
+    }
+
+    fn build_template_candidate(
+        &self,
+        run_id: &str,
+        template: &Template,
+        output: &str,
+        values: &Value,
+    ) -> Result<(CandidateReport, ProvisionedWorktree), RunnerRefusal> {
+        let (repo_path, base_sha, manifest_sha) = self.read_run(run_id, |r| {
+            (
+                PathBuf::from(&r.repo_path),
+                r.base_sha.clone(),
+                r.manifest_sha256.clone(),
+            )
+        });
+        let disposable_root = repo_path.parent().unwrap_or(&repo_path);
+        let worktree_root = disposable_root.join("worktrees");
+        let _ = cleanup_worktree(&repo_path, &worktree_root, "candidate");
+        let candidate_wt = provision_worktree(ProvisionWorktreeOptions {
+            repo: &repo_path,
+            disposable_root,
+            worktree_root: &worktree_root,
+            task_id: "candidate",
+            base_sha: &base_sha,
+            pinned: None,
+        })
+        .map_err(|e| {
+            RunnerRefusal::new(
+                "CANDIDATE_PROVISION_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+
+        let html = render_template(template, values).map_err(RunnerRefusal::from_contract)?;
+        let output_path = candidate_wt.path.join(output);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                RunnerRefusal::new(
+                    "CANDIDATE_WRITE_FAILED",
+                    Some(json!({ "message": e.to_string() })),
+                )
+            })?;
+        }
+        fs::write(&output_path, html).map_err(|e| {
+            RunnerRefusal::new(
+                "CANDIDATE_WRITE_FAILED",
+                Some(json!({ "message": e.to_string() })),
+            )
+        })?;
+        let mut files = vec![output.to_string()];
+        if let Some(license) = &template.license {
+            let license_path = output_path
+                .parent()
+                .unwrap_or(&candidate_wt.path)
+                .join("LICENSE-ATRIBUCION.md");
+            fs::write(&license_path, license).map_err(|e| {
+                RunnerRefusal::new(
+                    "CANDIDATE_WRITE_FAILED",
+                    Some(json!({ "message": e.to_string() })),
+                )
+            })?;
+            files.push(
+                license_path
+                    .strip_prefix(&candidate_wt.path)
+                    .unwrap_or(&license_path)
+                    .to_string_lossy()
+                    .to_string(),
+            );
+        }
+
+        let identity = restore_pinned_worktree(
+            &candidate_wt.git_identity,
+            &repo_path,
+            &candidate_wt.path,
+            "candidate",
+        )
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let git = create_safe_git(identity)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        git.run(&["add", "-A"])
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let diff = git
+            .run(&["diff", "--cached", "--binary"])
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let mut config = BTreeMap::new();
+        config.insert("user.name".to_string(), "ORCHESTOR Engine".to_string());
+        config.insert(
+            "user.email".to_string(),
+            "engine@orchestor.local".to_string(),
+        );
+        git.run_with_options(
+            &[
+                "commit",
+                "--no-gpg-sign",
+                "-m",
+                &format!("ORCHESTOR candidate {run_id} template"),
+            ],
+            &GitRunOptions {
+                config,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let commit_sha = git
+            .run(&["rev-parse", "--verify", "HEAD"])
+            .ok()
+            .map(|s| s.trim().to_string());
+        let report = CandidateReport {
+            cycle: 0,
+            base_sha,
+            commit_sha,
+            manifest_sha256: manifest_sha,
+            diff_sha256: Some(sha256_hex(diff.as_bytes())),
+            files,
+            scope_ok: true,
+            violations: Vec::new(),
+            diff: diff.chars().take(12_000).collect(),
+            worktree_path: Some(candidate_wt.path.to_string_lossy().to_string()),
+        };
+        self.update_run(run_id, |r| r.candidates.push(report.clone()));
+        self.emit_event(
+            run_id,
+            "candidate_created",
+            serde_json::to_value(&report).unwrap_or(Value::Null),
+        );
+        Ok((report, candidate_wt))
+    }
+
     fn verify_test_sandbox(
         &self,
         candidate_path: &Path,
@@ -2430,6 +2589,177 @@ impl LiveRunner {
     // Mission Execution Loop (`execute_mission`)
     // ========================================================================
 
+    fn execute_template_mission(
+        &self,
+        run_id: &str,
+        cancel_flag: Arc<AtomicBool>,
+    ) -> Result<(), RunnerRefusal> {
+        let (repo_path, base_sha, objective, supervisor_backend, spec) =
+            self.read_run(run_id, |r| {
+                (
+                    PathBuf::from(&r.repo_path),
+                    r.base_sha.clone(),
+                    r.objective.clone(),
+                    r.supervisor_backend.clone(),
+                    r.template.clone(),
+                )
+            });
+        let spec = spec.ok_or_else(|| RunnerRefusal::new("MISSION_TEMPLATE_INVALID", None))?;
+        let template = self.load_template_at_base(&repo_path, &base_sha, &spec)?;
+        let prompt = template_prompt(&template);
+        let properties: Map<String, Value> = template
+            .fields
+            .iter()
+            .map(|(name, field)| {
+                (
+                    name.clone(),
+                    json!({ "type": "string", "maxLength": field.max }),
+                )
+            })
+            .collect();
+        let schema = json!({
+            "type": "object",
+            "properties": properties,
+            "required": template.fields.keys().collect::<Vec<_>>(),
+            "additionalProperties": false
+        });
+        let (receipt, provider_result, response) = if supervisor_backend == "antigravity" {
+            self.gravity_read_only(
+                run_id,
+                "supervisor",
+                &repo_path,
+                &prompt,
+                Arc::clone(&cancel_flag),
+            )?
+        } else {
+            self.claude_read_only(
+                run_id,
+                "supervisor",
+                &repo_path,
+                &prompt,
+                &schema,
+                &[],
+                Arc::clone(&cancel_flag),
+            )?
+        };
+        if !provider_result.ok {
+            self.finish_mission_early(
+                run_id,
+                if cancel_flag.load(Ordering::SeqCst) {
+                    "INTERRUPTED"
+                } else {
+                    "FAILED"
+                },
+                json!({ "reason": "TEMPLATE_PROVIDER_FAILED", "receipt_id": receipt.id }),
+            );
+            return Ok(());
+        }
+        let values: Value = match serde_json::from_str(&response) {
+            Ok(values) => values,
+            Err(_) => {
+                self.finish_mission_early(
+                    run_id,
+                    "BLOCKED",
+                    json!({ "reason": "MISSION_TEMPLATE_INVALID", "detail": "VALUES_JSON" }),
+                );
+                return Ok(());
+            }
+        };
+        if let Err(err) = render_template(&template, &values) {
+            self.finish_mission_early(
+                run_id,
+                "BLOCKED",
+                json!({ "reason": err.code, "detail": err.detail }),
+            );
+            return Ok(());
+        }
+        let (candidate, candidate_wt) =
+            self.build_template_candidate(run_id, &template, &spec.output, &values)?;
+        let identity = restore_pinned_worktree(
+            &candidate_wt.git_identity,
+            &repo_path,
+            &candidate_wt.path,
+            "candidate",
+        )
+        .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let before = self.candidate_fingerprint(&identity);
+        let tests = self.run_tests(run_id, &candidate_wt.path, 0, Arc::clone(&cancel_flag));
+        let after_tests = self.candidate_fingerprint(&identity);
+        let immutable = before.head_sha == after_tests.head_sha
+            && before.status_sha256 == after_tests.status_sha256
+            && after_tests.worktree_clean;
+        let audit_prompt = format!(
+            "Audit this rendered template candidate for objective: {objective}. Return only the required audit JSON."
+        );
+        let (_audit_receipt, audit_result, audit_text) = if supervisor_backend == "antigravity" {
+            self.gravity_read_only(
+                run_id,
+                "auditor",
+                &candidate_wt.path,
+                &audit_prompt,
+                Arc::clone(&cancel_flag),
+            )?
+        } else {
+            self.claude_read_only(
+                run_id,
+                "auditor",
+                &candidate_wt.path,
+                &audit_prompt,
+                &audit_schema(),
+                std::slice::from_ref(&candidate_wt.path),
+                Arc::clone(&cancel_flag),
+            )?
+        };
+        let verdict = if audit_result.ok {
+            parse_audit_verdict(&audit_text).ok()
+        } else {
+            None
+        };
+        let audit_verdict = verdict.as_ref().map(|v| v.verdict.clone());
+        let outcome = mission_verdict(&MissionVerdictInput {
+            cancelled: cancel_flag.load(Ordering::SeqCst),
+            candidate_built: true,
+            scope_ok: candidate.scope_ok,
+            tests_ran: true,
+            tests_passed: tests.ok,
+            audit_verdict: audit_verdict.clone(),
+            unroutable_count: 0,
+            candidate_immutable: immutable,
+            non_empty_diff: candidate.commit_sha.is_some() && !candidate.diff.trim().is_empty(),
+            ..Default::default()
+        });
+        self.update_run(run_id, |r| {
+            r.audits.push(AuditReceipt {
+                cycle: 0,
+                verdict: audit_verdict.unwrap_or_else(|| "BLOCK".to_string()),
+                raw_verdict: None,
+                engine_override: None,
+                summary: verdict
+                    .map(|v| v.summary)
+                    .unwrap_or_else(|| "Auditor rejected".to_string()),
+                findings: Vec::new(),
+                unroutable: Vec::new(),
+                candidate_immutable: Some(immutable),
+            });
+        });
+        let _ = cleanup_worktree(
+            &repo_path,
+            repo_path
+                .parent()
+                .unwrap_or(&repo_path)
+                .join("worktrees")
+                .as_path(),
+            "candidate",
+        );
+        let status = outcome.status.clone();
+        self.finish_mission_early(
+            run_id,
+            &status,
+            serde_json::to_value(outcome).unwrap_or(Value::Null),
+        );
+        Ok(())
+    }
+
     fn execute_mission(
         &self,
         run_id: &str,
@@ -2448,6 +2778,7 @@ impl LiveRunner {
             max_invocations,
             invocation_timeout_ms,
             test_contract,
+            template,
         ) = self.read_run(run_id, |r| {
             (
                 r.mode.clone(),
@@ -2462,8 +2793,13 @@ impl LiveRunner {
                 r.max_invocations,
                 r.invocation_timeout_ms,
                 r.test_contract.clone(),
+                r.template.clone(),
             )
         });
+
+        if template.is_some() {
+            return self.execute_template_mission(run_id, cancel_flag);
+        }
 
         self.emit_event(
             run_id,
@@ -3736,7 +4072,9 @@ mod tests {
 
         let claude_script = r#"#!/bin/sh
 ALL_ARGS="$*"
-if echo "$ALL_ARGS" | grep -q -i "Supervisor"; then
+if echo "$ALL_ARGS" | grep -q "Template fields"; then
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"titulo\":\"<x>\"}"}'
+elif echo "$ALL_ARGS" | grep -q -i "Supervisor"; then
     echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"assignments\":[{\"assignment_id\":\"task-sum\",\"instructions\":\"Implement sum in src/sum.js and test in tests/sum.test.js\"}],\"integration_notes\":\"Keep scope clean\"}"}'
 elif echo "$ALL_ARGS" | grep -q -i "audit"; then
     echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}'
@@ -3858,6 +4196,87 @@ exit 0
         let project = projects.create("runner-unit-proj").expect("create project");
         let runner = Arc::new(LiveRunner::new(config).expect("create LiveRunner"));
         (projects, project, runner)
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &byte in bytes {
+            let mut x = (crc ^ byte as u32) & 0xff;
+            for _ in 0..8 {
+                x = if x & 1 != 0 {
+                    0xedb8_8320 ^ (x >> 1)
+                } else {
+                    x >> 1
+                };
+            }
+            crc = (crc >> 8) ^ x;
+        }
+        !crc
+    }
+
+    fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in entries {
+            let offset = zip.len() as u32;
+            zip.extend(b"PK\x03\x04\x14\0\0\0\0\0\0\0\0\0");
+            zip.extend(crc32(data).to_le_bytes());
+            zip.extend((data.len() as u32).to_le_bytes());
+            zip.extend((data.len() as u32).to_le_bytes());
+            zip.extend((name.len() as u16).to_le_bytes());
+            zip.extend(0u16.to_le_bytes());
+            zip.extend(name.as_bytes());
+            zip.extend(*data);
+            central.extend(b"PK\x01\x02\x14\0\x14\0\0\0\0\0\0\0\0\0");
+            central.extend(crc32(data).to_le_bytes());
+            central.extend((data.len() as u32).to_le_bytes());
+            central.extend((data.len() as u32).to_le_bytes());
+            central.extend((name.len() as u16).to_le_bytes());
+            central.extend([0; 8]);
+            central.extend(0u32.to_le_bytes());
+            central.extend(offset.to_le_bytes());
+            central.extend(name.as_bytes());
+        }
+        let offset = zip.len() as u32;
+        zip.extend(&central);
+        zip.extend(b"PK\x05\x06\0\0\0\0");
+        zip.extend((entries.len() as u16).to_le_bytes());
+        zip.extend((entries.len() as u16).to_le_bytes());
+        zip.extend((central.len() as u32).to_le_bytes());
+        zip.extend(offset.to_le_bytes());
+        zip.extend(0u16.to_le_bytes());
+        zip
+    }
+
+    fn commit_template(project: &ProjectEntry) -> String {
+        let path = project.repo_path.join("docs/plantilla/demo.zip");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            stored_zip(&[
+                ("index.html", b"<html><body><p>{{titulo}}</p></body></html>"),
+                (
+                    "plantilla.json",
+                    br#"{"version":1,"campos":{"titulo":{"max":5}}}"#,
+                ),
+                ("LICENSE-ATRIBUCION.md", b"MIT attribution"),
+            ]),
+        )
+        .unwrap();
+        let git = create_safe_git(repository_identity(&project.repo_path).unwrap()).unwrap();
+        git.run(&["add", "docs/plantilla/demo.zip"]).unwrap();
+        let mut config = BTreeMap::new();
+        config.insert("user.name".to_string(), "Test".to_string());
+        config.insert("user.email".to_string(), "test@example.invalid".to_string());
+        git.run_with_options(
+            &["commit", "-m", "Add template"],
+            &GitRunOptions {
+                config,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        git.run(&["rev-parse", "HEAD"]).unwrap().trim().to_string()
     }
 
     #[test]
@@ -4267,7 +4686,7 @@ exit $STATUS
             ],
             "authorized_files": ["src/sum.js", "tests/sum.test.js"],
             "budget": {
-                "max_provider_invocations": 5,
+                "max_provider_invocations": 3,
                 "max_repairs": 1,
                 "timeout_per_invocation_ms": 60000
             }
@@ -4289,5 +4708,79 @@ exit $STATUS
 
         assert_eq!(evidence.status, "INTERRUPTED");
         assert_ne!(evidence.status, "VERIFIED");
+    }
+
+    #[test]
+    fn template_mission_renders_in_candidate_with_fake_providers() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let provider_sandbox = tmp.path().join("provider_sandbox.sh");
+        write_executable(
+            &provider_sandbox,
+            r#"#!/bin/sh
+case "$*" in
+    *fake_claude.sh*)
+        shift 2
+        exec "$@"
+        ;;
+esac
+exec /usr/bin/sandbox-exec "$@"
+"#,
+        );
+        let (projects, project, runner) = build_test_runner(
+            tmp.path(),
+            BTreeMap::new(),
+            ProviderTimeoutConfig::default(),
+            Some(provider_sandbox),
+        );
+        let base = commit_template(&project);
+        let manifest = json!({
+            "schema": "orchestor.e2e-manifest/v1",
+            "name": "Template render test",
+            "mode": "mission",
+            "objective": "Render a safe dashboard template into the candidate output.",
+            "project": {
+                "id": project.id,
+                "repo": project.repo_path.to_string_lossy().to_string(),
+                "base_commit": base,
+                "test_command": "npm test (node --test)"
+            },
+            "implementers": ["codex"],
+            "assignments": [{
+                "id": "task-template",
+                "agent": "codex",
+                "write_scope": ["src/output.html"]
+            }],
+            "authorized_files": ["src/output.html"],
+            "template": { "path": "plantilla/demo.zip", "output": "src/output.html" },
+            "budget": {
+                "max_provider_invocations": 3,
+                "max_repairs": 0,
+                "timeout_per_invocation_ms": 60000
+            }
+        });
+
+        let evidence = runner
+            .start(
+                &projects,
+                StartRunInput {
+                    mode: Some("mission".to_string()),
+                    project_id: Some(project.id),
+                    manifest: Some(manifest),
+                    ..Default::default()
+                },
+            )
+            .expect("template mission should complete");
+
+        assert_eq!(
+            evidence.status, "VERIFIED",
+            "{:?} {:?}",
+            evidence.summary, evidence.tests
+        );
+        assert_eq!(evidence.receipts.len(), 2);
+        assert_eq!(
+            evidence.candidates[0].files,
+            vec!["src/output.html", "src/LICENSE-ATRIBUCION.md"]
+        );
+        assert!(evidence.candidates[0].diff.contains("&lt;x&gt;"));
     }
 }

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{marca}}</title>
+<style>
+:root{--b:#465fff;--b50:#ecf3ff;--g50:#f9fafb;--g100:#f2f4f7;--g200:#e4e7ec;--g500:#667085;--g700:#344054;--g900:#101828;--ok:#12b76a;--ko:#f04438;--wa:#f79009}
+*{box-sizing:border-box;margin:0}
+body{font-family:Outfit,Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--g50);color:var(--g900);line-height:1.5}
+.app{display:flex;min-height:100vh}
+.lado{width:260px;background:#fff;border-right:1px solid var(--g200);padding:24px 16px;display:flex;flex-direction:column;gap:6px}
+.marca{font-size:22px;font-weight:700;color:var(--b);padding:0 12px 20px}
+.enlace{display:block;padding:10px 12px;border-radius:8px;color:var(--g700);text-decoration:none;font-size:14px;font-weight:500}
+.enlace:hover{background:var(--g100)}
+.activo{background:var(--b50);color:var(--b)}
+.cuerpo{flex:1;min-width:0}
+.barra{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border-bottom:1px solid var(--g200);padding:16px 28px}
+.buscar{flex:1;max-width:380px;padding:10px 14px;border:1px solid var(--g200);border-radius:10px;background:var(--g50);font:inherit;font-size:14px}
+.usuario{font-size:14px;font-weight:600;color:var(--g700)}
+.pagina{padding:28px;display:flex;flex-direction:column;gap:24px}
+h1{font-size:26px;font-weight:700}
+.sub{color:var(--g500);font-size:14px;margin-top:4px}
+.cabeza{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.boton{background:var(--b);color:#fff;border:0;border-radius:10px;padding:11px 20px;font:inherit;font-size:14px;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);cursor:pointer}
+.boton:hover{background:#3641f5}
+.rejilla{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.tarjeta{background:#fff;border:1px solid var(--g200);border-radius:16px;padding:22px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.etq{font-size:13px;color:var(--g500)}
+.num{font-size:32px;font-weight:700;margin:6px 0}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#ecfdf3;color:var(--ok)}
+.lista h2{font-size:17px;font-weight:600;margin-bottom:12px}
+.fila{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--g100)}
+.fila h3{font-size:15px;font-weight:600}
+.fila p{font-size:13px;color:var(--g500)}
+.estado{font-size:12px;font-weight:600;padding:3px 12px;border-radius:999px;background:var(--b50);color:var(--b);white-space:nowrap}
+.pie{padding:20px 28px;color:var(--g500);font-size:13px;border-top:1px solid var(--g200);background:#fff}
+@media (max-width:860px){.app{flex-direction:column}
+.lado{width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--g200)}
+.marca{padding:0 12px}
+.rejilla{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="lado" aria-label="Menú principal">
+<div class="marca">{{marca}}</div>
+<a class="enlace activo" href="#">{{menu1}}</a>
+<a class="enlace" href="#">{{menu2}}</a>
+<a class="enlace" href="#">{{menu3}}</a>
+</nav>
+<div class="cuerpo">
+<header class="barra">
+<input class="buscar" type="text" name="buscar" placeholder="{{buscador}}">
+<span class="usuario">{{usuario}}</span>
+</header>
+<main class="pagina">
+<section class="cabeza">
+<div><h1>{{titulo}}</h1><p class="sub">{{subtitulo}}</p></div>
+<button class="boton" type="button">{{boton}}</button>
+</section>
+<section class="rejilla">
+<article class="tarjeta"><p class="etq">{{stat1_etiqueta}}</p><p class="num">{{stat1_valor}}</p><span class="chip">{{stat1_detalle}}</span></article>
+<article class="tarjeta"><p class="etq">{{stat2_etiqueta}}</p><p class="num">{{stat2_valor}}</p><span class="chip">{{stat2_detalle}}</span></article>
+<article class="tarjeta"><p class="etq">{{stat3_etiqueta}}</p><p class="num">{{stat3_valor}}</p><span class="chip">{{stat3_detalle}}</span></article>
+</section>
+<section class="tarjeta lista">
+<h2>{{lista_titulo}}</h2>
+<div class="fila"><div><h3>{{item1_titulo}}</h3><p>{{item1_detalle}}</p></div><span class="estado">{{item1_estado}}</span></div>
+<div class="fila"><div><h3>{{item2_titulo}}</h3><p>{{item2_detalle}}</p></div><span class="estado">{{item2_estado}}</span></div>
+<div class="fila"><div><h3>{{item3_titulo}}</h3><p>{{item3_detalle}}</p></div><span class="estado">{{item3_estado}}</span></div>
+<div class="fila"><div><h3>{{item4_titulo}}</h3><p>{{item4_detalle}}</p></div><span class="estado">{{item4_estado}}</span></div>
+</section>
+</main>
+<footer class="pie">{{pie}}</footer>
+</div>
+</div>
+</body>
+</html>
