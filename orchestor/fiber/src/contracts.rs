@@ -23,6 +23,15 @@ pub const E2E_MANIFEST_SCHEMA: &str = "orchestor.e2e-manifest/v1";
 pub const MISSION_SCHEMA: &str = "orchestor.mission/v1";
 pub const MISSION_IMPLEMENTERS: &[&str] = &["codex", "antigravity"];
 pub const MISSION_ROOTS: &[&str] = &["src/", "tests/", "workflows/", "docs/"];
+pub const CONTEXT_FILE_ROOTS: &[&str] = &[
+    "src/",
+    "tests/",
+    "workflows/",
+    "docs/",
+    "plantilla/",
+];
+pub const MAX_CONTEXT_FILES: usize = 8;
+pub const MAX_CONTEXT_TOTAL_BYTES: usize = 24 * 1024;
 pub const MAX_REPAIRS: usize = 2;
 pub const TIMEOUT_MIN_MS: u64 = 60_000;
 pub const TIMEOUT_MAX_MS: u64 = 3_600_000;
@@ -124,6 +133,8 @@ pub struct S0Contract {
     pub objective: String,
     pub limits: S0Limits,
     pub test: TestContract,
+    #[serde(default)]
+    pub context_files: Vec<String>,
 }
 
 pub fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
@@ -578,6 +589,27 @@ pub fn valid_mission_path(path: &str) -> bool {
         .all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with('.'))
 }
 
+pub fn valid_context_path(path: &str) -> bool {
+    let char_len = path.chars().count();
+    if char_len == 0 || char_len > 200 {
+        return false;
+    }
+    if !CONTEXT_FILE_ROOTS.iter().any(|root| path.starts_with(root)) || path.ends_with('/') {
+        return false;
+    }
+    if path.chars().any(|c| {
+        (c as u32) <= 0x1f
+            || matches!(
+                c,
+                '*' | '?' | '[' | ']' | '{' | '}' | '\\' | '"' | '\'' | '`' | '$'
+            )
+    }) {
+        return false;
+    }
+    path.split('/')
+        .all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with('.'))
+}
+
 pub fn normalize_objective(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -816,6 +848,81 @@ pub fn validate_s0_assignments(
         ));
     }
 
+    Ok(result)
+}
+
+pub fn validate_context_files(val: Option<&Value>) -> Result<Vec<String>, ContractError> {
+    let Some(val) = val else {
+        return Ok(Vec::new());
+    };
+    if val.is_null() {
+        return Ok(Vec::new());
+    }
+    let Some(arr) = val.as_array() else {
+        return Err(ContractError::mission(
+            "MISSION_CONTEXT_FILES_INVALID",
+            Some("NOT_AN_ARRAY"),
+            Some(json!({
+                "reason": "NOT_AN_ARRAY",
+                "path": "context_files",
+                "value": val
+            })),
+        ));
+    };
+    if arr.len() > MAX_CONTEXT_FILES {
+        return Err(ContractError::mission(
+            "MISSION_CONTEXT_FILES_INVALID",
+            Some("COUNT"),
+            Some(json!({
+                "reason": "COUNT",
+                "path": "context_files",
+                "count": arr.len(),
+                "max": MAX_CONTEXT_FILES
+            })),
+        ));
+    }
+
+    let mut seen = HashSet::new();
+    let mut result = Vec::with_capacity(arr.len());
+
+    for (idx, item) in arr.iter().enumerate() {
+        let Some(path_str) = item.as_str() else {
+            return Err(ContractError::mission(
+                "MISSION_CONTEXT_FILES_INVALID",
+                Some("INVALID_PATH"),
+                Some(json!({
+                    "reason": "INVALID_PATH",
+                    "path": format!("context_files[{idx}]"),
+                    "value": item
+                })),
+            ));
+        };
+        if !valid_context_path(path_str) {
+            return Err(ContractError::mission(
+                "MISSION_CONTEXT_FILES_INVALID",
+                Some("INVALID_PATH"),
+                Some(json!({
+                    "reason": "INVALID_PATH",
+                    "path": format!("context_files[{idx}]"),
+                    "value": path_str
+                })),
+            ));
+        }
+        if !seen.insert(path_str.to_string()) {
+            return Err(ContractError::mission(
+                "MISSION_CONTEXT_FILES_INVALID",
+                Some("DUPLICATE"),
+                Some(json!({
+                    "reason": "DUPLICATE",
+                    "path": format!("context_files[{idx}]"),
+                    "value": path_str
+                })),
+            ));
+        }
+        result.push(path_str.to_string());
+    }
+
+    result.sort();
     Ok(result)
 }
 
@@ -1058,6 +1165,7 @@ pub fn s0_from_manifest(
     }
 
     let test = parse_manifest_test_command(project.get("test_command"))?;
+    let context_files = validate_context_files(obj.get("context_files"))?;
 
     Ok(S0Contract {
         assignments: s0,
@@ -1071,6 +1179,7 @@ pub fn s0_from_manifest(
             timeout_per_invocation_ms,
         },
         test,
+        context_files,
     })
 }
 
@@ -1556,5 +1665,120 @@ mod tests {
             Some(900_000)
         )
         .is_ok());
+    }
+
+    #[test]
+    fn context_path_validation_and_allowed_roots() {
+        assert!(valid_context_path("src/app.js"));
+        assert!(valid_context_path("tests/app.test.js"));
+        assert!(valid_context_path("workflows/build.json"));
+        assert!(valid_context_path("docs/spec.md"));
+        assert!(valid_context_path("plantilla/index.html"));
+        assert!(valid_context_path("plantilla/sub/assets/style.css"));
+
+        // Disallowed roots
+        assert!(!valid_context_path("package.json"));
+        assert!(!valid_context_path("node_modules/dep/index.js"));
+        assert!(!valid_context_path("target/debug/app"));
+        assert!(!valid_context_path("config/default.json"));
+        assert!(!valid_context_path("/plantilla/index.html"));
+
+        // Disallowed formats: trailing slash, wildcards, relative traversal, hidden
+        assert!(!valid_context_path("plantilla/"));
+        assert!(!valid_context_path("plantilla/*.html"));
+        assert!(!valid_context_path("plantilla/test?.js"));
+        assert!(!valid_context_path("plantilla/[abc].txt"));
+        assert!(!valid_context_path("plantilla/{a,b}.txt"));
+        assert!(!valid_context_path("plantilla/../secret.txt"));
+        assert!(!valid_context_path("src/./index.js"));
+        assert!(!valid_context_path("docs/.hidden.md"));
+        assert!(!valid_context_path(""));
+    }
+
+    #[test]
+    fn validate_context_files_handles_optional_bounds_and_duplicates() {
+        // Optional: None and Null
+        assert_eq!(validate_context_files(None).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            validate_context_files(Some(&Value::Null)).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            validate_context_files(Some(&json!([]))).unwrap(),
+            Vec::<String>::new()
+        );
+
+        // Valid array sorted
+        let valid = json!(["plantilla/b.html", "plantilla/a.html", "docs/notes.md"]);
+        assert_eq!(
+            validate_context_files(Some(&valid)).unwrap(),
+            vec!["docs/notes.md", "plantilla/a.html", "plantilla/b.html"]
+        );
+
+        // Not an array
+        let err_type = validate_context_files(Some(&json!("plantilla/index.html"))).unwrap_err();
+        assert_eq!(err_type.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err_type.reason.as_deref(), Some("NOT_AN_ARRAY"));
+
+        // Max 8 files
+        let nine_files = json!([
+            "plantilla/1.html",
+            "plantilla/2.html",
+            "plantilla/3.html",
+            "plantilla/4.html",
+            "plantilla/5.html",
+            "plantilla/6.html",
+            "plantilla/7.html",
+            "plantilla/8.html",
+            "plantilla/9.html"
+        ]);
+        let err_count = validate_context_files(Some(&nine_files)).unwrap_err();
+        assert_eq!(err_count.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err_count.reason.as_deref(), Some("COUNT"));
+
+        // Non-string element
+        let non_str = json!(["plantilla/1.html", 42]);
+        let err_elem = validate_context_files(Some(&non_str)).unwrap_err();
+        assert_eq!(err_elem.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err_elem.reason.as_deref(), Some("INVALID_PATH"));
+
+        // Disallowed path
+        let bad_path = json!(["plantilla/../package.json"]);
+        let err_path = validate_context_files(Some(&bad_path)).unwrap_err();
+        assert_eq!(err_path.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err_path.reason.as_deref(), Some("INVALID_PATH"));
+
+        // Duplicates
+        let dups = json!(["plantilla/index.html", "plantilla/index.html"]);
+        let err_dup = validate_context_files(Some(&dups)).unwrap_err();
+        assert_eq!(err_dup.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err_dup.reason.as_deref(), Some("DUPLICATE"));
+    }
+
+    #[test]
+    fn s0_from_manifest_parses_and_validates_context_files() {
+        let raw_006 = std::fs::read_to_string(evidence_dir().join("E2E_MANIFEST_006.json"))
+            .expect("read E2E_MANIFEST_006.json");
+        let manifest_006: Value = serde_json::from_str(&raw_006).expect("parse manifest 006");
+
+        // Without context_files -> defaults to empty vec
+        let s0 = s0_from_manifest(&manifest_006, &["codex", "antigravity"]).unwrap();
+        assert_eq!(s0.context_files, Vec::<String>::new());
+
+        // With valid context_files
+        let mut m_valid = manifest_006.clone();
+        m_valid["context_files"] = json!(["plantilla/index.html", "docs/architecture.md"]);
+        let s0_valid = s0_from_manifest(&m_valid, &["codex", "antigravity"]).unwrap();
+        assert_eq!(
+            s0_valid.context_files,
+            vec!["docs/architecture.md", "plantilla/index.html"]
+        );
+
+        // With invalid context_files
+        let mut m_invalid = manifest_006.clone();
+        m_invalid["context_files"] = json!(["package.json"]);
+        let err = s0_from_manifest(&m_invalid, &["codex", "antigravity"]).unwrap_err();
+        assert_eq!(err.code, "MISSION_CONTEXT_FILES_INVALID");
+        assert_eq!(err.reason.as_deref(), Some("INVALID_PATH"));
     }
 }

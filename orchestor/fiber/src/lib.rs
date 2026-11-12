@@ -49,9 +49,10 @@ pub use contracts::{
     approval_hash, canonical_json, check_manifest_runtime_conflicts, default_test_contract,
     invocation_budget, is_git_sha, isolated_test_contract, normalize_objective, overlaps,
     parse_manifest_test_command, plan_hash, plan_hash_value, receipt_hash, s0_from_manifest,
-    safe_path, sha256_hex, valid_mission_path, validate_manifest, validate_plan,
-    validate_plan_struct, validate_s0_assignments, ContractError, Plan, PlanTask, ProviderBudget,
-    ProviderSpec, S0Assignment, S0Contract, S0Limits, TestContract, E2E_MANIFEST_SCHEMA,
+    safe_path, sha256_hex, valid_context_path, valid_mission_path, validate_context_files,
+    validate_manifest, validate_plan, validate_plan_struct, validate_s0_assignments, ContractError,
+    Plan, PlanTask, ProviderBudget, ProviderSpec, S0Assignment, S0Contract, S0Limits, TestContract,
+    CONTEXT_FILE_ROOTS, E2E_MANIFEST_SCHEMA, MAX_CONTEXT_FILES, MAX_CONTEXT_TOTAL_BYTES,
     MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_ROOTS, MISSION_SCHEMA, PLAN_SCHEMA, PROTECTED_PATHS,
     STATE_SCHEMA,
 };

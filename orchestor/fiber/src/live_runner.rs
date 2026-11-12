@@ -474,6 +474,7 @@ pub struct StartRunInput {
     pub implementers: Option<Vec<String>>,
     pub max_repairs: Option<usize>,
     pub timeout_ms: Option<u64>,
+    pub context_files: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -784,6 +785,14 @@ impl LiveRunner {
         let max_provider_invocations = invocation_budget(implementers.len(), max_repairs)
             .map_err(RunnerRefusal::from_contract)?;
 
+        let context_files = if let Some(cf) = &input.context_files {
+            let val = serde_json::to_value(cf).unwrap_or(Value::Null);
+            crate::contracts::validate_context_files(Some(&val))
+                .map_err(RunnerRefusal::from_contract)?
+        } else {
+            Vec::new()
+        };
+
         Ok(S0Contract {
             assignments,
             project_id: input.project_id.clone().unwrap_or_default(),
@@ -801,6 +810,7 @@ impl LiveRunner {
                 timeout_per_invocation_ms,
             },
             test: default_test_contract(),
+            context_files,
         })
     }
 
@@ -830,6 +840,14 @@ impl LiveRunner {
         let max_provider_invocations =
             invocation_budget(1, max_repairs).map_err(RunnerRefusal::from_contract)?;
 
+        let context_files = if let Some(cf) = &input.context_files {
+            let val = serde_json::to_value(cf).unwrap_or(Value::Null);
+            crate::contracts::validate_context_files(Some(&val))
+                .map_err(RunnerRefusal::from_contract)?
+        } else {
+            Vec::new()
+        };
+
         Ok(S0Contract {
             assignments,
             project_id: input.project_id.clone().unwrap_or_default(),
@@ -847,6 +865,7 @@ impl LiveRunner {
                 timeout_per_invocation_ms,
             },
             test: isolated_test_contract(),
+            context_files,
         })
     }
 
