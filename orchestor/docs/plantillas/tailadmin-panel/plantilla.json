@@ -1,0 +1,134 @@
+{
+ "nombre": "TailAdmin panel (sin JS)",
+ "version": 1,
+ "campos": {
+  "marca": {
+   "descripcion": "nombre de la app (corto)",
+   "max": 80
+  },
+  "menu1": {
+   "descripcion": "menu1",
+   "max": 80
+  },
+  "menu2": {
+   "descripcion": "menu2",
+   "max": 80
+  },
+  "menu3": {
+   "descripcion": "menu3",
+   "max": 80
+  },
+  "buscador": {
+   "descripcion": "placeholder del buscador",
+   "max": 80
+  },
+  "usuario": {
+   "descripcion": "nombre del usuario",
+   "max": 80
+  },
+  "titulo": {
+   "descripcion": "título de la página",
+   "max": 80
+  },
+  "subtitulo": {
+   "descripcion": "una frase bajo el título",
+   "max": 80
+  },
+  "boton": {
+   "descripcion": "texto del botón principal",
+   "max": 80
+  },
+  "stat1_etiqueta": {
+   "descripcion": "stat1 etiqueta",
+   "max": 80
+  },
+  "stat1_valor": {
+   "descripcion": "stat1 valor",
+   "max": 80
+  },
+  "stat1_detalle": {
+   "descripcion": "stat1 detalle",
+   "max": 80
+  },
+  "stat2_etiqueta": {
+   "descripcion": "stat2 etiqueta",
+   "max": 80
+  },
+  "stat2_valor": {
+   "descripcion": "stat2 valor",
+   "max": 80
+  },
+  "stat2_detalle": {
+   "descripcion": "stat2 detalle",
+   "max": 80
+  },
+  "stat3_etiqueta": {
+   "descripcion": "stat3 etiqueta",
+   "max": 80
+  },
+  "stat3_valor": {
+   "descripcion": "stat3 valor",
+   "max": 80
+  },
+  "stat3_detalle": {
+   "descripcion": "stat3 detalle",
+   "max": 80
+  },
+  "lista_titulo": {
+   "descripcion": "título de la lista principal",
+   "max": 80
+  },
+  "item1_titulo": {
+   "descripcion": "item1 titulo",
+   "max": 80
+  },
+  "item1_detalle": {
+   "descripcion": "item1 detalle",
+   "max": 160
+  },
+  "item1_estado": {
+   "descripcion": "item1 estado",
+   "max": 80
+  },
+  "item2_titulo": {
+   "descripcion": "item2 titulo",
+   "max": 80
+  },
+  "item2_detalle": {
+   "descripcion": "item2 detalle",
+   "max": 160
+  },
+  "item2_estado": {
+   "descripcion": "item2 estado",
+   "max": 80
+  },
+  "item3_titulo": {
+   "descripcion": "item3 titulo",
+   "max": 80
+  },
+  "item3_detalle": {
+   "descripcion": "item3 detalle",
+   "max": 160
+  },
+  "item3_estado": {
+   "descripcion": "item3 estado",
+   "max": 80
+  },
+  "item4_titulo": {
+   "descripcion": "item4 titulo",
+   "max": 80
+  },
+  "item4_detalle": {
+   "descripcion": "item4 detalle",
+   "max": 160
+  },
+  "item4_estado": {
+   "descripcion": "item4 estado",
+   "max": 80
+  },
+  "pie": {
+   "descripcion": "texto del pie",
+   "max": 80
+  }
+ }
+}

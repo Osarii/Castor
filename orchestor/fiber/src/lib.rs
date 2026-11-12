@@ -17,6 +17,7 @@ pub mod sandbox;
 pub mod scheduler;
 pub mod scope_audit;
 pub mod server;
+pub mod templates;
 pub mod trusted_runner;
 pub mod worktrees;
 
@@ -52,9 +53,10 @@ pub use contracts::{
     safe_path, sha256_hex, valid_context_path, valid_mission_path, validate_context_file_paths,
     validate_context_files, validate_manifest, validate_plan, validate_plan_struct,
     validate_s0_assignments, ContractError, Plan, PlanTask, ProviderBudget, ProviderSpec,
-    S0Assignment, S0Contract, S0Limits, TestContract, CONTEXT_FILE_ROOTS, E2E_MANIFEST_SCHEMA,
-    MAX_CONTEXT_FILES, MAX_CONTEXT_TOTAL_BYTES, MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_ROOTS,
-    MISSION_SCHEMA, PLAN_SCHEMA, PROTECTED_PATHS, STATE_SCHEMA,
+    S0Assignment, S0Contract, S0Limits, TemplateS0, TestContract, CONTEXT_FILE_ROOTS,
+    E2E_MANIFEST_SCHEMA, MAX_CONTEXT_FILES, MAX_CONTEXT_TOTAL_BYTES, MAX_REPAIRS,
+    MISSION_IMPLEMENTERS, MISSION_ROOTS, MISSION_SCHEMA, PLAN_SCHEMA, PROTECTED_PATHS,
+    STATE_SCHEMA,
 };
 pub use dag::{next_ready, next_ready_value, validate_dag, validate_dag_value};
 pub use execution_coordinator::{
@@ -124,6 +126,10 @@ pub use scope_audit::{
     assert_scope_clean, audit_worktree_scope, scope_allows, ScopeAuditError, ScopeAuditLimits,
     ScopeAuditOptions, ScopeAuditReport, ScopeChange, ScopeViolation, SCOPE_AUDIT_SCHEMA,
     VIOLATION_CODES,
+};
+pub use templates::{
+    load_template_zip, render_template, template_prompt, validate_html, Template, TemplateField,
+    TEMPLATE_MAX_BYTES,
 };
 pub use trusted_runner::{
     TrustedDispatchRequest, TrustedDispatchResult, TrustedRunnerDispatcher, TrustedRunnerOptions,

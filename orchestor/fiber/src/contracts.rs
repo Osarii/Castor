@@ -119,6 +119,12 @@ pub struct S0Limits {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemplateS0 {
+    pub path: String,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct S0Contract {
     pub assignments: Vec<S0Assignment>,
     pub project_id: String,
@@ -129,6 +135,7 @@ pub struct S0Contract {
     pub test: TestContract,
     #[serde(default)]
     pub context_files: Vec<String>,
+    pub template: Option<TemplateS0>,
 }
 
 pub fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
@@ -1170,6 +1177,39 @@ pub fn s0_from_manifest(
 
     let test = parse_manifest_test_command(project.get("test_command"))?;
     let context_files = validate_context_files(obj.get("context_files"))?;
+    let template = match obj.get("template") {
+        None => None,
+        Some(value) => {
+            let t = require_exact_keys_mission(
+                "MISSION_MANIFEST_INVALID",
+                value,
+                &["path", "output"],
+                "template",
+            )?;
+            let path = t
+                .get("path")
+                .and_then(Value::as_str)
+                .filter(|p| p.starts_with("plantilla/") && valid_mission_path(&format!("docs/{p}")))
+                .ok_or_else(|| {
+                    ContractError::mission("MISSION_MANIFEST_INVALID", Some("TEMPLATE_PATH"), None)
+                })?;
+            let output = t
+                .get("output")
+                .and_then(Value::as_str)
+                .filter(|p| valid_mission_path(p))
+                .ok_or_else(|| {
+                    ContractError::mission(
+                        "MISSION_MANIFEST_INVALID",
+                        Some("TEMPLATE_OUTPUT"),
+                        None,
+                    )
+                })?;
+            Some(TemplateS0 {
+                path: path.to_string(),
+                output: output.to_string(),
+            })
+        }
+    };
 
     Ok(S0Contract {
         assignments: s0,
@@ -1184,6 +1224,7 @@ pub fn s0_from_manifest(
         },
         test,
         context_files,
+        template,
     })
 }
 
