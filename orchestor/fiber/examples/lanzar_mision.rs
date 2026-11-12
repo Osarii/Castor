@@ -8,6 +8,13 @@ fn main() {
     let path = std::env::args().nth(1).expect("ruta del manifiesto");
     let json = std::fs::read_to_string(path).unwrap();
     let b = RealFiberBackend::new();
+    // WEIR_PUENTE_CASTOR=1 enciende el puente Fiber -> Castor (Run C: reparación con guía de Castor).
+    if std::env::var("WEIR_PUENTE_CASTOR").as_deref() == Ok("1") {
+        match b.configurar_puente_castor(true) {
+            Ok(_) => println!("puente_castor=activo"),
+            Err(e) => println!("puente_castor ERROR {e:?}"),
+        }
+    }
     println!("real={}", b.is_real_executor());
     let d = match b.crear_mision(&json) {
         Ok(d) => d,
@@ -33,6 +40,10 @@ fn main() {
             println!(
                 "FIN estado={} veredicto={} verificado={}",
                 d.resumen.estado, d.resumen.veredicto, d.veredicto.verificado
+            );
+            println!(
+                "castor habilitado={} consultado={} consultas={:?}",
+                d.castor.habilitado, d.castor.consultado, d.castor.consultas
             );
             break;
         }
