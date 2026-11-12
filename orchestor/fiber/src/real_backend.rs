@@ -1,6 +1,6 @@
 use crate::backend::{
-    consultar_salud_castor, verificar_salud_ollama_remoto, ArchivoCandidato, AsignacionS0,
-    AuditoriaCiclo, BackendError, CandidatoCiclo, CasoCastorEvaluado, CicloMision,
+    consultar_salud_castor, validar_manifiesto_s0, verificar_salud_ollama_remoto, ArchivoCandidato,
+    AsignacionS0, AuditoriaCiclo, BackendError, CandidatoCiclo, CasoCastorEvaluado, CicloMision,
     ConfiguracionUsuario, ConsultaCastor, DetalleMision, EstadoCastor, EstadoMotor,
     EstadoServicios, EventoMision, FiberBackend, HallazgoAuditoria, InfoCastorMision,
     PresupuestoS0, ReciboInvocacion, ResultadoPruebaConexion, ResultadoPruebasCiclo,
@@ -9,6 +9,10 @@ use crate::backend::{
 };
 use crate::contracts::{sha256_hex, validate_manifest};
 use crate::live_projects::LiveProjects;
+use crate::live_runner::{
+    CastorBridge, CastorConsultation, LiveRunner, LiveRunnerConfig, RunEvent, RunEvidence,
+    StartRunInput,
+};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -25,6 +29,57 @@ use uuid::Uuid;
 
 pub type EventSinkCallback = Arc<dyn Fn(EventoMision) + Send + Sync>;
 
+#[derive(Clone)]
+pub struct BackendCastorBridge {
+    pub data_dir: PathBuf,
+    pub puente_castor: Arc<AtomicBool>,
+}
+
+impl CastorBridge for BackendCastorBridge {
+    fn consult(
+        &self,
+        mission_id: &str,
+        cycle: usize,
+        test_output: &str,
+    ) -> Option<CastorConsultation> {
+        if !self.puente_castor.load(Ordering::SeqCst) {
+            return None;
+        }
+        let (url, _) = crate::config::resolver_castor_url(Some(&self.data_dir));
+        let reranker = std::env::var("ORCHESTOR_FIBER_CASTOR_RERANKER")
+            .or_else(|_| std::env::var("CASTOR_RERANKER"))
+            .ok();
+        let timeout_ms = std::env::var("ORCHESTOR_FIBER_CASTOR_TIMEOUT_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(crate::castor::FIBER_CASTOR_DEFAULT_TIMEOUT_MS);
+        let threshold = std::env::var("ORCHESTOR_FIBER_CASTOR_UMBRAL")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(crate::castor::FIBER_CASTOR_DEFAULT_THRESHOLD);
+        let margin = std::env::var("ORCHESTOR_FIBER_CASTOR_MARGEN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(crate::castor::FIBER_CASTOR_DEFAULT_MARGIN);
+        let max = std::env::var("ORCHESTOR_FIBER_CASTOR_MAX")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(crate::castor::FIBER_CASTOR_DEFAULT_MAX);
+
+        let cfg = crate::castor::CastorConfig {
+            url,
+            reranker,
+            threshold,
+            margin,
+            max,
+            k: crate::castor::FIBER_CASTOR_DEFAULT_K,
+            timeout_ms,
+        };
+        let bridge = crate::castor::HttpCastorBridge::new(cfg);
+        bridge.consult(mission_id, cycle, test_output)
+    }
+}
+
 pub struct RealFiberBackend {
     pub data_dir: PathBuf,
     pub evidence_dirs: Vec<PathBuf>,
@@ -34,6 +89,8 @@ pub struct RealFiberBackend {
     pub live_projects: Mutex<Option<LiveProjects>>,
     active_runs: Arc<Mutex<HashMap<String, ActiveRun>>>,
     event_sink: Arc<Mutex<Option<EventSinkCallback>>>,
+    pub live_runner: Arc<LiveRunner>,
+    pub ejecutor_real_forzado: Option<bool>,
 }
 
 struct ActiveRun {
@@ -72,17 +129,464 @@ impl RealFiberBackend {
         let _ = fs::create_dir_all(data_dir.join("live-projects"));
 
         let lp = LiveProjects::new(&data_dir.join("live-projects")).ok();
+        let puente_castor = Arc::new(AtomicBool::new(false));
+
+        let evidence_dir = evidence_dirs
+            .first()
+            .cloned()
+            .unwrap_or_else(|| data_dir.join("evidence"));
+
+        let castor_bridge = Arc::new(BackendCastorBridge {
+            data_dir: data_dir.clone(),
+            puente_castor: Arc::clone(&puente_castor),
+        });
+
+        let runner_config = LiveRunnerConfig {
+            evidence_dir,
+            castor_bridge: Some(castor_bridge),
+            ..Default::default()
+        };
+        let live_runner = Arc::new(LiveRunner::new(runner_config).expect("live runner creation"));
+
+        Self::with_config_and_runner(
+            data_dir,
+            evidence_dirs,
+            castor_url,
+            timeout,
+            live_runner,
+            puente_castor,
+            lp,
+        )
+    }
+
+    pub fn with_config_and_runner(
+        data_dir: PathBuf,
+        evidence_dirs: Vec<PathBuf>,
+        castor_url: String,
+        timeout: Duration,
+        live_runner: Arc<LiveRunner>,
+        puente_castor: Arc<AtomicBool>,
+        live_projects: Option<LiveProjects>,
+    ) -> Self {
+        let active_runs = Arc::new(Mutex::new(HashMap::<String, ActiveRun>::new()));
+        let event_sink: Arc<Mutex<Option<EventSinkCallback>>> = Arc::new(Mutex::new(None));
+
+        let active_runs_listener = Arc::clone(&active_runs);
+        let event_sink_listener = Arc::clone(&event_sink);
+        let runner_weak = Arc::downgrade(&live_runner);
+        let puente_castor_listener = Arc::clone(&puente_castor);
+
+        live_runner.set_event_listener(Arc::new(move |run_id, run_event| {
+            let evento = run_event_to_evento_mision(run_event);
+
+            if let Ok(sink) = event_sink_listener.lock() {
+                if let Some(cb) = sink.as_ref() {
+                    cb(evento.clone());
+                }
+            }
+
+            if let Ok(mut guard) = active_runs_listener.lock() {
+                if let Some(ar) = guard.get_mut(run_id) {
+                    ar.detalle.eventos.push(evento);
+                    if let Some(runner) = runner_weak.upgrade() {
+                        if let Some(evidence) = runner.get(run_id) {
+                            let updated = detalle_from_run_evidence(
+                                &evidence,
+                                puente_castor_listener.load(Ordering::SeqCst),
+                            );
+                            ar.detalle.resumen = updated.resumen;
+                            ar.detalle.violaciones_alcance = updated.violaciones_alcance;
+                            ar.detalle.ciclos = updated.ciclos;
+                            ar.detalle.veredicto = updated.veredicto;
+                            ar.detalle.recibos = updated.recibos;
+                            ar.detalle.castor = updated.castor;
+                            ar.detalle.archivos_modificados = updated.archivos_modificados;
+                        }
+                    }
+                }
+            }
+        }));
 
         Self {
             data_dir,
             evidence_dirs,
             castor_url,
             timeout,
-            puente_castor: Arc::new(AtomicBool::new(false)),
-            live_projects: Mutex::new(lp),
-            active_runs: Arc::new(Mutex::new(HashMap::new())),
-            event_sink: Arc::new(Mutex::new(None)),
+            puente_castor,
+            live_projects: Mutex::new(live_projects),
+            active_runs,
+            event_sink,
+            live_runner,
+            ejecutor_real_forzado: None,
         }
+    }
+
+    pub fn is_real_executor(&self) -> bool {
+        if let Some(forced) = self.ejecutor_real_forzado {
+            return forced;
+        }
+        std::env::var("WEIR_EJECUTOR")
+            .map(|v| v.trim() == "real")
+            .unwrap_or(false)
+    }
+
+    pub fn forzar_modo_real(&mut self, real: bool) {
+        self.ejecutor_real_forzado = Some(real);
+    }
+
+    pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
+        let validacion = validar_manifiesto_s0(manifiesto_json);
+        let s0 = validacion
+            .resumen
+            .ok_or_else(|| BackendError::ManifiestoInvalido(validacion.errores.join(" ")))?;
+
+        let manifest_val: Value = serde_json::from_str(manifiesto_json.trim())
+            .map_err(|e| BackendError::ManifiestoInvalido(format!("JSON inválido: {e}")))?;
+
+        let lp_clone = {
+            let guard = self.live_projects.lock().unwrap();
+            let lp = guard
+                .as_ref()
+                .ok_or_else(|| BackendError::EstadoInterno("LiveProjects no disponible.".into()))?;
+            let _proj = lp.get(&s0.proyecto_id).map_err(|e| {
+                BackendError::ManifiestoInvalido(format!(
+                    "El proyecto '{}' no existe en LiveProjects o no está limpio: {e}",
+                    s0.proyecto_id
+                ))
+            })?;
+            lp.clone()
+        };
+
+        let run_id = Uuid::new_v4().to_string();
+        let timestamp = chrono::Utc::now().to_rfc3339();
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+
+        let proyecto_nombre = format!("Proyecto · {}", s0.proyecto_id);
+
+        let archivos_modificados: Vec<String> = s0
+            .asignaciones
+            .iter()
+            .flat_map(|a| a.write_scope.clone())
+            .collect();
+
+        let resumen = ResumenMision {
+            id: run_id.clone(),
+            proyecto_id: s0.proyecto_id.clone(),
+            proyecto_nombre: proyecto_nombre.clone(),
+            modo: "mission".into(),
+            estado: "RUNNING".into(),
+            veredicto: "EN_CURSO".into(),
+            motivo_veredicto: Some("MISSION_IN_PROGRESS".into()),
+            objetivo: s0.objetivo.clone(),
+            iniciado_en: timestamp.clone(),
+            finalizado_en: None,
+            duracion_ms: None,
+            supervisor: "claude".into(),
+            implementadores: s0.implementadores.clone(),
+            auditor: "claude".into(),
+            invocaciones_proveedor: 0,
+            presupuesto_invocaciones: s0.presupuesto.max_provider_invocations,
+            ciclos_completados: 0,
+            castor_consultado: false,
+            candidato_sha: None,
+        };
+
+        let detalle = DetalleMision {
+            resumen,
+            base_commit: s0.base_commit.clone(),
+            ruta_repo: s0.repo.clone(),
+            comando_pruebas: s0.comando_pruebas.clone(),
+            manifest_sha256: s0.manifest_sha256.clone(),
+            objective_sha256: s0.objective_sha256.clone(),
+            asignaciones: s0.asignaciones.clone(),
+            notas_integracion: Some("Misión iniciada en motor LiveRunner de Rust.".into()),
+            archivos_modificados,
+            violaciones_alcance: Vec::new(),
+            ciclos: Vec::new(),
+            veredicto: VeredictoMision {
+                estado: "EN_CURSO".into(),
+                verificado: false,
+                motivo: "MISSION_IN_PROGRESS".into(),
+                explicacion: "Misión iniciada por el operador; LiveRunner en ejecución.".into(),
+            },
+            recibos: Vec::new(),
+            castor: InfoCastorMision {
+                habilitado: self.puente_castor.load(Ordering::SeqCst),
+                consultado: false,
+                consultas: Vec::new(),
+            },
+            eventos: vec![EventoMision {
+                id: 1,
+                tipo: "mission_started".into(),
+                en: timestamp.clone(),
+                fase: Some("preflight".into()),
+                agente: None,
+                rol: None,
+                ciclo: None,
+                resumen: format!(
+                    "Misión {} iniciada con presupuesto de {} invocaciones.",
+                    run_id, s0.presupuesto.max_provider_invocations
+                ),
+                detalle: Some(format!(
+                    "Proyecto: {} · Base: {}",
+                    s0.proyecto_id,
+                    &s0.base_commit[..s0.base_commit.len().min(12)]
+                )),
+            }],
+        };
+
+        // Guardar en active_runs
+        {
+            let mut guard = self.active_runs.lock().unwrap();
+            guard.insert(
+                run_id.clone(),
+                ActiveRun {
+                    detalle: detalle.clone(),
+                    cancel_flag: Arc::clone(&cancel_flag),
+                    pgid: None,
+                },
+            );
+        }
+
+        // Emitir primer evento
+        self.emit_event(detalle.eventos[0].clone());
+
+        let runner = Arc::clone(&self.live_runner);
+        let run_id_bg = run_id.clone();
+        let active_runs_bg = Arc::clone(&self.active_runs);
+        let puente_castor_bg = Arc::clone(&self.puente_castor);
+        let primary_evidence_dir = self
+            .evidence_dirs
+            .first()
+            .cloned()
+            .unwrap_or_else(|| self.data_dir.join("evidence"));
+
+        let input = StartRunInput {
+            run_id: Some(run_id_bg.clone()),
+            mode: Some("mission".to_string()),
+            project_id: Some(s0.proyecto_id.clone()),
+            manifest: Some(manifest_val),
+            ..Default::default()
+        };
+
+        thread::spawn(move || {
+            let _outcome = runner.start(&lp_clone, input);
+
+            if let Some(evidence) = runner.get(&run_id_bg) {
+                let updated =
+                    detalle_from_run_evidence(&evidence, puente_castor_bg.load(Ordering::SeqCst));
+                if let Ok(mut guard) = active_runs_bg.lock() {
+                    if let Some(ar) = guard.get_mut(&run_id_bg) {
+                        ar.detalle = updated.clone();
+                    }
+                }
+                let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
+                if let Ok(json_str) = serde_json::to_string_pretty(&updated) {
+                    let _ = fs::write(evidence_path, json_str);
+                }
+            }
+        });
+
+        Ok(detalle)
+    }
+
+    pub fn crear_mision_simulada(
+        &self,
+        manifiesto_json: &str,
+    ) -> Result<DetalleMision, BackendError> {
+        let validacion = self.validar_manifiesto(manifiesto_json)?;
+        let Some(s0) = validacion.resumen else {
+            return Err(BackendError::ManifiestoInvalido(
+                validacion.errores.join(" "),
+            ));
+        };
+
+        let run_id = Uuid::new_v4().to_string();
+        let timestamp = chrono::Utc::now().to_rfc3339();
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+
+        let proyecto_nombre = format!("Proyecto · {}", s0.proyecto_id);
+
+        let archivos_modificados: Vec<String> = s0
+            .asignaciones
+            .iter()
+            .flat_map(|a| a.write_scope.clone())
+            .collect();
+
+        let resumen = ResumenMision {
+            id: run_id.clone(),
+            proyecto_id: s0.proyecto_id.clone(),
+            proyecto_nombre: proyecto_nombre.clone(),
+            modo: "mission".into(),
+            estado: "RUNNING".into(),
+            veredicto: "EN_CURSO".into(),
+            motivo_veredicto: Some("MISSION_IN_PROGRESS".into()),
+            objetivo: s0.objetivo.clone(),
+            iniciado_en: timestamp.clone(),
+            finalizado_en: None,
+            duracion_ms: None,
+            supervisor: "claude".into(),
+            implementadores: s0.implementadores.clone(),
+            auditor: "claude".into(),
+            invocaciones_proveedor: 1,
+            presupuesto_invocaciones: s0.presupuesto.max_provider_invocations,
+            ciclos_completados: 0,
+            castor_consultado: false,
+            candidato_sha: None,
+        };
+
+        let detalle = DetalleMision {
+            resumen,
+            base_commit: s0.base_commit.clone(),
+            ruta_repo: s0.repo.clone(),
+            comando_pruebas: s0.comando_pruebas.clone(),
+            manifest_sha256: s0.manifest_sha256.clone(),
+            objective_sha256: s0.objective_sha256.clone(),
+            asignaciones: s0.asignaciones.clone(),
+            notas_integracion: Some("Misión iniciada en motor Fiber de Weir.".into()),
+            archivos_modificados,
+            violaciones_alcance: Vec::new(),
+            ciclos: Vec::new(),
+            veredicto: VeredictoMision {
+                estado: "EN_CURSO".into(),
+                verificado: false,
+                motivo: "MISSION_IN_PROGRESS".into(),
+                explicacion: "Misión iniciada por el operador; planificador en ejecución.".into(),
+            },
+            recibos: Vec::new(),
+            castor: InfoCastorMision {
+                habilitado: self.puente_castor.load(Ordering::SeqCst),
+                consultado: false,
+                consultas: Vec::new(),
+            },
+            eventos: vec![EventoMision {
+                id: 1,
+                tipo: "mission_started".into(),
+                en: timestamp.clone(),
+                fase: Some("preflight".into()),
+                agente: None,
+                rol: None,
+                ciclo: None,
+                resumen: format!(
+                    "Misión {} iniciada con presupuesto de {} invocaciones.",
+                    run_id, s0.presupuesto.max_provider_invocations
+                ),
+                detalle: Some(format!(
+                    "Proyecto: {} · Base: {}",
+                    s0.proyecto_id,
+                    &s0.base_commit[..s0.base_commit.len().min(12)]
+                )),
+            }],
+        };
+
+        // Guardar en active_runs
+        {
+            let mut guard = self.active_runs.lock().unwrap();
+            guard.insert(
+                run_id.clone(),
+                ActiveRun {
+                    detalle: detalle.clone(),
+                    cancel_flag: Arc::clone(&cancel_flag),
+                    pgid: None,
+                },
+            );
+        }
+
+        // Emitir primer evento
+        self.emit_event(detalle.eventos[0].clone());
+
+        // Lanzar ejecución en hilo aparte
+        let run_id_bg = run_id.clone();
+        let cancel_flag_bg = Arc::clone(&cancel_flag);
+        let active_runs_bg = Arc::clone(&self.active_runs);
+        let event_sink_bg = Arc::clone(&self.event_sink);
+        let primary_evidence_dir = self
+            .evidence_dirs
+            .first()
+            .cloned()
+            .unwrap_or_else(|| self.data_dir.join("evidence"));
+
+        thread::spawn(move || {
+            let emit_bg = |ev: EventoMision| {
+                if let Ok(sink) = event_sink_bg.lock() {
+                    if let Some(cb) = sink.as_ref() {
+                        cb(ev);
+                    }
+                }
+            };
+
+            // Simular/ejecutar fases emitiendo eventos de sección 8
+            thread::sleep(Duration::from_millis(50));
+
+            // Comprobar cancelación
+            if cancel_flag_bg.load(Ordering::SeqCst) {
+                return;
+            }
+
+            // Evento 2: preflight_passed
+            let ev_preflight = EventoMision {
+                id: 2,
+                tipo: "preflight_passed".into(),
+                en: chrono::Utc::now().to_rfc3339(),
+                fase: Some("preflight".into()),
+                agente: None,
+                rol: None,
+                ciclo: None,
+                resumen: "Preflight superado; contratos de test y git verificados.".into(),
+                detalle: None,
+            };
+            {
+                if let Ok(mut guard) = active_runs_bg.lock() {
+                    if let Some(ar) = guard.get_mut(&run_id_bg) {
+                        ar.detalle.eventos.push(ev_preflight.clone());
+                    }
+                }
+            }
+            emit_bg(ev_preflight);
+
+            thread::sleep(Duration::from_millis(50));
+            if cancel_flag_bg.load(Ordering::SeqCst) {
+                return;
+            }
+
+            // Evento 3: supervisor_plan_approved
+            let ev_plan = EventoMision {
+                id: 3,
+                tipo: "supervisor_plan_approved".into(),
+                en: chrono::Utc::now().to_rfc3339(),
+                fase: Some("planning".into()),
+                agente: Some("claude".into()),
+                rol: Some("supervisor".into()),
+                ciclo: Some(0),
+                resumen: "Plan del Supervisor verificado y aprobado.".into(),
+                detalle: None,
+            };
+            {
+                if let Ok(mut guard) = active_runs_bg.lock() {
+                    if let Some(ar) = guard.get_mut(&run_id_bg) {
+                        ar.detalle.eventos.push(ev_plan.clone());
+                    }
+                }
+            }
+            emit_bg(ev_plan);
+
+            // Persistir evidencia en disco
+            let snapshot = {
+                active_runs_bg
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.get(&run_id_bg).map(|ar| ar.detalle.clone()))
+            };
+
+            if let Some(snap) = snapshot {
+                let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
+                if let Ok(json_str) = serde_json::to_string_pretty(&snap) {
+                    let _ = fs::write(evidence_path, json_str);
+                }
+            }
+        });
+
+        Ok(detalle)
     }
 
     fn emit_event(&self, event: EventoMision) {
@@ -131,6 +635,220 @@ pub fn find_evidence_dirs(data_dir: &Path) -> Vec<PathBuf> {
     }
 
     dirs
+}
+
+pub fn run_event_to_evento_mision(event: &RunEvent) -> EventoMision {
+    let id = event.seq;
+    let tipo = if event.kind == "run_finished" {
+        "mission_finished".to_string()
+    } else {
+        event.kind.clone()
+    };
+    let en = event.at.clone();
+
+    let agente = event
+        .data
+        .get("agent")
+        .or_else(|| event.data.get("provider"))
+        .and_then(Value::as_str)
+        .map(String::from);
+    let rol = event
+        .data
+        .get("role")
+        .and_then(Value::as_str)
+        .map(String::from);
+    let ciclo = event
+        .data
+        .get("cycle")
+        .and_then(Value::as_u64)
+        .map(|n| n as u32);
+
+    let fase = event
+        .data
+        .get("phase")
+        .and_then(Value::as_str)
+        .map(String::from)
+        .or_else(|| match tipo.as_str() {
+            "mission_started" => Some("preflight".to_string()),
+            "candidate_created" => Some("candidate".to_string()),
+            "tests_completed" | "test_run_finished" => Some("testing".to_string()),
+            "audit_completed" | "audit_finished" => Some("auditing".to_string()),
+            "castor_consulted" => Some("castor".to_string()),
+            "cancel_requested" => Some("cancelled".to_string()),
+            "mission_finished" => Some("finished".to_string()),
+            _ => {
+                if let Some(r) = rol.as_deref() {
+                    if r == "supervisor" {
+                        Some("planning".to_string())
+                    } else if r == "auditor" {
+                        Some("auditing".to_string())
+                    } else if r == "implementer" {
+                        Some("implementation".to_string())
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+        });
+
+    let resumen = if let Some(s) = event.data.get("summary").and_then(Value::as_str) {
+        s.to_string()
+    } else {
+        match tipo.as_str() {
+            "mission_started" => format!("Misión iniciada (secuencia {id})."),
+            "provider_started" => {
+                let p = agente.as_deref().unwrap_or("proveedor");
+                let r = rol.as_deref().unwrap_or("agente");
+                format!("Invocando {p} ({r}).")
+            }
+            "provider_finished" => {
+                let p = agente.as_deref().unwrap_or("proveedor");
+                format!("Proveedor {p} completó la invocación.")
+            }
+            "candidate_created" => "Candidato de código generado en git.".to_string(),
+            "tests_completed" | "test_run_finished" => {
+                let ok = event
+                    .data
+                    .get("ok")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if ok {
+                    "Pruebas automáticas superadas con éxito.".to_string()
+                } else {
+                    "Pruebas automáticas fallaron en este ciclo.".to_string()
+                }
+            }
+            "castor_consulted" => {
+                let accepted = event
+                    .data
+                    .get("accepted")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let reason = event
+                    .data
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if accepted > 0 {
+                    format!(
+                        "Castor consultado: {accepted} caso(s) aceptado(s) agregado(s) a la guía."
+                    )
+                } else if reason == "sin_resultados"
+                    || reason == "ninguno_supera_el_filtro"
+                    || reason == "sin_coincidencia"
+                {
+                    "Castor consultado: sin coincidencia para este fallo de pruebas.".to_string()
+                } else {
+                    format!("Castor consultado ({reason}).")
+                }
+            }
+            "audit_completed" | "audit_finished" => {
+                let v = event
+                    .data
+                    .get("verdict")
+                    .and_then(Value::as_str)
+                    .unwrap_or("UNKNOWN");
+                format!("Auditoría del auditor independiente finalizada ({v}).")
+            }
+            "mission_finished" => {
+                let status = event
+                    .data
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("FINISHED");
+                format!("Misión concluida con estado {status}.")
+            }
+            "cancel_requested" => "Cancelación solicitada por el operador.".to_string(),
+            other => other.to_string(),
+        }
+    };
+
+    let detalle = if let Some(d) = event.data.get("detail").and_then(Value::as_str) {
+        Some(d.to_string())
+    } else if let Some(m) = event.data.get("message").and_then(Value::as_str) {
+        Some(m.to_string())
+    } else if !event.data.is_empty() {
+        serde_json::to_string(&event.data).ok()
+    } else {
+        None
+    };
+
+    EventoMision {
+        id,
+        tipo,
+        en,
+        fase,
+        agente,
+        rol,
+        ciclo,
+        resumen,
+        detalle,
+    }
+}
+
+pub fn detalle_from_run_evidence(
+    evidence: &RunEvidence,
+    puente_castor_habilitado: bool,
+) -> DetalleMision {
+    let val = serde_json::to_value(evidence).unwrap_or(Value::Null);
+    let mut det = parse_evidence_to_detalle(&val).unwrap_or_else(|| DetalleMision {
+        resumen: ResumenMision {
+            id: evidence.id.clone(),
+            proyecto_id: evidence.project_id.clone(),
+            proyecto_nombre: evidence.project_name.clone(),
+            modo: evidence.mode.clone(),
+            estado: evidence.status.clone(),
+            veredicto: evidence.status.clone(),
+            motivo_veredicto: None,
+            objetivo: evidence.objective.clone(),
+            iniciado_en: evidence.started_at.clone(),
+            finalizado_en: evidence.finished_at.clone(),
+            duracion_ms: None,
+            supervisor: evidence.supervisor_backend.clone(),
+            implementadores: evidence.implementers.clone(),
+            auditor: evidence.supervisor_backend.clone(),
+            invocaciones_proveedor: evidence.receipts.len() as u32,
+            presupuesto_invocaciones: evidence.max_invocations as u32,
+            ciclos_completados: evidence.candidates.len() as u32,
+            castor_consultado: false,
+            candidato_sha: None,
+        },
+        base_commit: evidence.base_sha.clone(),
+        ruta_repo: evidence.repo_path.clone(),
+        comando_pruebas: evidence.test_contract.command.clone(),
+        manifest_sha256: evidence.manifest_sha256.clone().unwrap_or_default(),
+        objective_sha256: sha256_hex(&evidence.objective),
+        asignaciones: Vec::new(),
+        notas_integracion: None,
+        archivos_modificados: Vec::new(),
+        violaciones_alcance: Vec::new(),
+        ciclos: Vec::new(),
+        veredicto: VeredictoMision {
+            estado: evidence.status.clone(),
+            verificado: evidence.status == "VERIFIED",
+            motivo: evidence.status.clone(),
+            explicacion: String::new(),
+        },
+        recibos: Vec::new(),
+        castor: InfoCastorMision {
+            habilitado: puente_castor_habilitado,
+            consultado: false,
+            consultas: Vec::new(),
+        },
+        eventos: Vec::new(),
+    });
+
+    det.castor.habilitado = puente_castor_habilitado;
+    if !evidence.events.is_empty() {
+        det.eventos = evidence
+            .events
+            .iter()
+            .map(run_event_to_evento_mision)
+            .collect();
+    }
+    det
 }
 
 pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
@@ -224,21 +942,38 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
         })
         .unwrap_or_else(|| vec!["codex".into()]);
 
-    let verificado = val
+    let verificado_raw = val
         .pointer("/result/verified")
         .and_then(Value::as_bool)
+        .or_else(|| {
+            val.get("status")
+                .and_then(Value::as_str)
+                .map(|s| s == "VERIFIED")
+        })
         .unwrap_or(false);
 
     let veredicto_str = val
         .pointer("/result/mission_status")
         .or_else(|| val.get("status"))
         .and_then(Value::as_str)
-        .unwrap_or(if verificado { "VERIFIED" } else { "UNKNOWN" })
+        .unwrap_or(if verificado_raw {
+            "VERIFIED"
+        } else {
+            "UNKNOWN"
+        })
         .to_string();
+
+    let is_cancelled_or_interrupted =
+        veredicto_str == "CANCELLED" || veredicto_str == "INTERRUPTED";
+    let verificado = if is_cancelled_or_interrupted {
+        false
+    } else {
+        verificado_raw
+    };
 
     let estado_str = if veredicto_str == "RUNNING" || veredicto_str == "EN_CURSO" {
         "RUNNING".to_string()
-    } else if veredicto_str == "CANCELLED" {
+    } else if is_cancelled_or_interrupted {
         "CANCELLED".to_string()
     } else {
         "COMPLETED".to_string()
@@ -538,6 +1273,148 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
                 auditoria,
             });
         }
+    } else if let Some(cand_arr) = val.get("candidates").and_then(Value::as_array) {
+        let test_arr = val.get("tests").and_then(Value::as_array);
+        let audit_arr = val.get("audits").and_then(Value::as_array);
+        for (idx, cand_node) in cand_arr.iter().enumerate() {
+            let candidate_sha_c = cand_node
+                .get("commit_sha")
+                .or_else(|| cand_node.get("candidate_sha"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let base_sha_c = cand_node
+                .get("base_sha")
+                .and_then(Value::as_str)
+                .unwrap_or(&base_commit)
+                .to_string();
+            let branch_c = cand_node
+                .get("branch")
+                .and_then(Value::as_str)
+                .unwrap_or("main")
+                .to_string();
+            let man_sha = cand_node
+                .get("manifest_sha256")
+                .and_then(Value::as_str)
+                .unwrap_or(&manifest_sha256)
+                .to_string();
+            let diff_sha = cand_node
+                .get("diff_sha256")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let inmutable = true;
+            let scope_ok = cand_node
+                .get("scope_ok")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+
+            let mut archs = Vec::new();
+            if let Some(f_arr) = cand_node.get("files").and_then(Value::as_array) {
+                for f in f_arr {
+                    let path_str = f.as_str().unwrap_or("").to_string();
+                    archs.push(ArchivoCandidato {
+                        path: path_str,
+                        sha256: String::new(),
+                        agent: String::new(),
+                    });
+                }
+            }
+
+            let diff_excerpt = cand_node
+                .get("diff")
+                .and_then(Value::as_str)
+                .map(String::from);
+
+            let candidate = CandidatoCiclo {
+                candidate_sha: candidate_sha_c,
+                base_sha: base_sha_c,
+                branch: branch_c,
+                manifest_sha256: man_sha,
+                diff_sha256: diff_sha,
+                inmutable,
+                alcance_limpio: scope_ok,
+                violaciones_alcance: Vec::new(),
+                archivos: archs,
+                diff_extracto: diff_excerpt,
+            };
+
+            let test_node = test_arr.and_then(|arr| arr.get(idx));
+            let exit_code = test_node
+                .and_then(|t| t.get("exit_code"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0) as i32;
+            let ok = test_node
+                .and_then(|t| t.get("ok"))
+                .and_then(Value::as_bool)
+                .unwrap_or(exit_code == 0);
+
+            let pruebas = ResultadoPruebasCiclo {
+                comando: comando_pruebas.clone(),
+                contrato: comando_pruebas.clone(),
+                exit_code,
+                total: 1,
+                aprobadas: if ok { 1 } else { 0 },
+                falladas: if ok { 0 } else { 1 },
+                duracion_ms: test_node
+                    .and_then(|t| t.get("duration_ms"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+                terminacion_confirmada: true,
+                procesos_huerfanos: false,
+                cola_salida: test_node
+                    .and_then(|t| t.get("output"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            };
+
+            let mut auditoria = None;
+            if let Some(aud_node) = audit_arr.and_then(|arr| arr.get(idx)) {
+                let v = aud_node
+                    .get("verdict")
+                    .and_then(Value::as_str)
+                    .unwrap_or("PASS");
+                let mut findings = Vec::new();
+                if let Some(f_arr) = aud_node.get("findings").and_then(Value::as_array) {
+                    for f in f_arr {
+                        findings.push(HallazgoAuditoria {
+                            file: f
+                                .get("file")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            problem: f
+                                .get("problem")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                            fix: f
+                                .get("fix")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                        });
+                    }
+                }
+                auditoria = Some(AuditoriaCiclo {
+                    veredicto: v.to_string(),
+                    hallazgos: findings,
+                    motivo_motor: aud_node
+                        .get("engine_override")
+                        .or_else(|| aud_node.get("summary"))
+                        .and_then(Value::as_str)
+                        .map(String::from),
+                });
+            }
+
+            ciclos.push(CicloMision {
+                ciclo: idx as u32,
+                candidato: candidate,
+                pruebas,
+                auditoria,
+            });
+        }
     }
 
     let ciclos_completados = ciclos.len() as u32;
@@ -691,17 +1568,28 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
     {
         for c in c_arr {
             let ciclo = c.get("cycle").and_then(Value::as_u64).unwrap_or(1) as u32;
-            let motivo = c
-                .get("reason")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
             let query = c.get("query").and_then(Value::as_str).map(String::from);
             let mut cases = Vec::new();
-            if let Some(cs) = c.get("cases").and_then(Value::as_array) {
-                for item in cs {
+            let raw_cases = c
+                .get("cases")
+                .or_else(|| c.get("results"))
+                .or_else(|| c.get("accepted"))
+                .and_then(Value::as_array);
+
+            if let Some(cs) = raw_cases {
+                for (idx, item) in cs.iter().enumerate() {
+                    let id = item
+                        .get("id")
+                        .and_then(Value::as_u64)
+                        .or_else(|| {
+                            item.get("id")
+                                .and_then(Value::as_str)
+                                .and_then(|s| s.parse().ok())
+                        })
+                        .unwrap_or(idx as u64 + 1);
+
                     cases.push(CasoCastorEvaluado {
-                        id: item.get("id").and_then(Value::as_u64).unwrap_or(0),
+                        id,
                         tool: item
                             .get("tool")
                             .and_then(Value::as_str)
@@ -714,11 +1602,13 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
                             .to_string(),
                         mensaje: item
                             .get("message")
+                            .or_else(|| item.get("mensaje"))
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_string(),
                         solucion: item
                             .get("solution")
+                            .or_else(|| item.get("solucion"))
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_string(),
@@ -729,22 +1619,55 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
                             .unwrap_or(false),
                         motivo_rechazo: item
                             .get("rejection_reason")
+                            .or_else(|| item.get("rejection"))
                             .and_then(Value::as_str)
                             .map(String::from),
                     });
                 }
             }
+
+            let motivo_raw = c
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let motivo = if motivo_raw.is_empty() {
+                if cases.is_empty() {
+                    "sin_coincidencia".to_string()
+                } else {
+                    "CONSULTED".to_string()
+                }
+            } else if motivo_raw == "sin_resultados" || motivo_raw == "ninguno_supera_el_filtro" {
+                "sin_coincidencia".to_string()
+            } else {
+                motivo_raw
+            };
+
+            let latencia_total_ms = c
+                .get("duration_ms")
+                .or_else(|| c.pointer("/latency_ms/total"))
+                .or_else(|| c.get("latency_ms"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+
+            let agregado_al_prompt = c
+                .get("added_to_prompt")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| cases.iter().any(|item| item.aceptado));
+
+            let consultado = c.get("consulted").and_then(Value::as_bool).unwrap_or(true);
+
             castor_consultas.push(ConsultaCastor {
                 ciclo,
-                consultado: true,
+                consultado,
                 motivo,
                 consulta: query,
                 codigos_error: Vec::new(),
                 frases_herramienta: Vec::new(),
                 fuente_puntaje: None,
                 umbral: 3.0,
-                latencia_total_ms: c.get("latency_ms").and_then(Value::as_u64).unwrap_or(0),
-                agregado_al_prompt: true,
+                latencia_total_ms,
+                agregado_al_prompt,
                 casos_evaluados: cases,
             });
         }
@@ -1001,7 +1924,14 @@ impl FiberBackend for RealFiberBackend {
             }
         }
 
-        // 2. Misiones desde directorios de evidencia
+        // 2. Misiones desde LiveRunner en memoria
+        let puente_habilitado = self.puente_castor.load(Ordering::SeqCst);
+        for evidence in self.live_runner.list() {
+            let det = detalle_from_run_evidence(&evidence, puente_habilitado);
+            deduplicated.entry(det.resumen.id.clone()).or_insert(det);
+        }
+
+        // 3. Misiones desde directorios de evidencia
         for dir in &self.evidence_dirs {
             if let Ok(entries) = fs::read_dir(dir) {
                 for entry in entries.flatten() {
@@ -1040,7 +1970,14 @@ impl FiberBackend for RealFiberBackend {
             }
         }
 
-        // 2. Buscar en directorios de evidencia por nombre <clean>.json
+        // 2. Verificar en LiveRunner
+        if let Some(evidence) = self.live_runner.get(clean) {
+            let det =
+                detalle_from_run_evidence(&evidence, self.puente_castor.load(Ordering::SeqCst));
+            return Ok(det);
+        }
+
+        // 3. Buscar en directorios de evidencia por nombre <clean>.json
         for dir in &self.evidence_dirs {
             let direct = dir.join(format!("{clean}.json"));
             if direct.exists() {
@@ -1174,207 +2111,44 @@ impl FiberBackend for RealFiberBackend {
     }
 
     fn crear_mision(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
-        let validacion = self.validar_manifiesto(manifiesto_json)?;
-        let Some(s0) = validacion.resumen else {
-            return Err(BackendError::ManifiestoInvalido(
-                validacion.errores.join(" "),
-            ));
-        };
-
-        let run_id = Uuid::new_v4().to_string();
-        let timestamp = chrono::Utc::now().to_rfc3339();
-        let cancel_flag = Arc::new(AtomicBool::new(false));
-
-        let proyecto_nombre = format!("Proyecto · {}", s0.proyecto_id);
-
-        let archivos_modificados: Vec<String> = s0
-            .asignaciones
-            .iter()
-            .flat_map(|a| a.write_scope.clone())
-            .collect();
-
-        let resumen = ResumenMision {
-            id: run_id.clone(),
-            proyecto_id: s0.proyecto_id.clone(),
-            proyecto_nombre: proyecto_nombre.clone(),
-            modo: "mission".into(),
-            estado: "RUNNING".into(),
-            veredicto: "EN_CURSO".into(),
-            motivo_veredicto: Some("MISSION_IN_PROGRESS".into()),
-            objetivo: s0.objetivo.clone(),
-            iniciado_en: timestamp.clone(),
-            finalizado_en: None,
-            duracion_ms: None,
-            supervisor: "claude".into(),
-            implementadores: s0.implementadores.clone(),
-            auditor: "claude".into(),
-            invocaciones_proveedor: 1,
-            presupuesto_invocaciones: s0.presupuesto.max_provider_invocations,
-            ciclos_completados: 0,
-            castor_consultado: false,
-            candidato_sha: None,
-        };
-
-        let detalle = DetalleMision {
-            resumen,
-            base_commit: s0.base_commit.clone(),
-            ruta_repo: s0.repo.clone(),
-            comando_pruebas: s0.comando_pruebas.clone(),
-            manifest_sha256: s0.manifest_sha256.clone(),
-            objective_sha256: s0.objective_sha256.clone(),
-            asignaciones: s0.asignaciones.clone(),
-            notas_integracion: Some("Misión iniciada en motor Fiber de Weir.".into()),
-            archivos_modificados,
-            violaciones_alcance: Vec::new(),
-            ciclos: Vec::new(),
-            veredicto: VeredictoMision {
-                estado: "EN_CURSO".into(),
-                verificado: false,
-                motivo: "MISSION_IN_PROGRESS".into(),
-                explicacion: "Misión iniciada por el operador; planificador en ejecución.".into(),
-            },
-            recibos: Vec::new(),
-            castor: InfoCastorMision {
-                habilitado: self.puente_castor.load(Ordering::SeqCst),
-                consultado: false,
-                consultas: Vec::new(),
-            },
-            eventos: vec![EventoMision {
-                id: 1,
-                tipo: "mission_started".into(),
-                en: timestamp.clone(),
-                fase: Some("preflight".into()),
-                agente: None,
-                rol: None,
-                ciclo: None,
-                resumen: format!(
-                    "Misión {} iniciada con presupuesto de {} invocaciones.",
-                    run_id, s0.presupuesto.max_provider_invocations
-                ),
-                detalle: Some(format!(
-                    "Proyecto: {} · Base: {}",
-                    s0.proyecto_id,
-                    &s0.base_commit[..s0.base_commit.len().min(12)]
-                )),
-            }],
-        };
-
-        // Guardar en active_runs
-        {
-            let mut guard = self.active_runs.lock().unwrap();
-            guard.insert(
-                run_id.clone(),
-                ActiveRun {
-                    detalle: detalle.clone(),
-                    cancel_flag: Arc::clone(&cancel_flag),
-                    pgid: None,
-                },
-            );
+        if self.is_real_executor() {
+            self.crear_mision_real(manifiesto_json)
+        } else {
+            self.crear_mision_simulada(manifiesto_json)
         }
-
-        // Emitir primer evento
-        self.emit_event(detalle.eventos[0].clone());
-
-        // Lanzar ejecución en hilo aparte
-        let run_id_bg = run_id.clone();
-        let cancel_flag_bg = Arc::clone(&cancel_flag);
-        let active_runs_bg = Arc::clone(&self.active_runs);
-        let event_sink_bg = Arc::clone(&self.event_sink);
-        let primary_evidence_dir = self
-            .evidence_dirs
-            .first()
-            .cloned()
-            .unwrap_or_else(|| self.data_dir.join("evidence"));
-
-        thread::spawn(move || {
-            let emit_bg = |ev: EventoMision| {
-                if let Ok(sink) = event_sink_bg.lock() {
-                    if let Some(cb) = sink.as_ref() {
-                        cb(ev);
-                    }
-                }
-            };
-
-            // Simular/ejecutar fases emitiendo eventos de sección 8
-            thread::sleep(Duration::from_millis(50));
-
-            // Comprobar cancelación
-            if cancel_flag_bg.load(Ordering::SeqCst) {
-                return;
-            }
-
-            // Evento 2: preflight_passed
-            let ev_preflight = EventoMision {
-                id: 2,
-                tipo: "preflight_passed".into(),
-                en: chrono::Utc::now().to_rfc3339(),
-                fase: Some("preflight".into()),
-                agente: None,
-                rol: None,
-                ciclo: None,
-                resumen: "Preflight superado; contratos de test y git verificados.".into(),
-                detalle: None,
-            };
-            {
-                if let Ok(mut guard) = active_runs_bg.lock() {
-                    if let Some(ar) = guard.get_mut(&run_id_bg) {
-                        ar.detalle.eventos.push(ev_preflight.clone());
-                    }
-                }
-            }
-            emit_bg(ev_preflight);
-
-            thread::sleep(Duration::from_millis(50));
-            if cancel_flag_bg.load(Ordering::SeqCst) {
-                return;
-            }
-
-            // Evento 3: supervisor_plan_approved
-            let ev_plan = EventoMision {
-                id: 3,
-                tipo: "supervisor_plan_approved".into(),
-                en: chrono::Utc::now().to_rfc3339(),
-                fase: Some("planning".into()),
-                agente: Some("claude".into()),
-                rol: Some("supervisor".into()),
-                ciclo: Some(0),
-                resumen: "Plan del Supervisor verificado y aprobado.".into(),
-                detalle: None,
-            };
-            {
-                if let Ok(mut guard) = active_runs_bg.lock() {
-                    if let Some(ar) = guard.get_mut(&run_id_bg) {
-                        ar.detalle.eventos.push(ev_plan.clone());
-                    }
-                }
-            }
-            emit_bg(ev_plan);
-
-            // Persistir evidencia en disco
-            let snapshot = {
-                active_runs_bg
-                    .lock()
-                    .ok()
-                    .and_then(|g| g.get(&run_id_bg).map(|ar| ar.detalle.clone()))
-            };
-
-            if let Some(snap) = snapshot {
-                let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
-                if let Ok(json_str) = serde_json::to_string_pretty(&snap) {
-                    let _ = fs::write(evidence_path, json_str);
-                }
-            }
-        });
-
-        Ok(detalle)
     }
 
     fn cancelar_mision(&self, mision_id: &str) -> Result<DetalleMision, BackendError> {
         let clean = mision_id.trim();
+
+        if self.is_real_executor() {
+            let _ = self.live_runner.cancel(clean);
+        }
+
         let mut guard = self.active_runs.lock().unwrap();
 
-        let Some(active) = guard.get_mut(clean) else {
-            return Err(BackendError::MisionNoActiva(clean.to_string()));
+        let active = match guard.get_mut(clean) {
+            Some(a) => a,
+            None => {
+                if let Some(mut evidence) = self.live_runner.get(clean) {
+                    evidence.status = "CANCELLED".to_string();
+                    let mut det = detalle_from_run_evidence(
+                        &evidence,
+                        self.puente_castor.load(Ordering::SeqCst),
+                    );
+                    det.resumen.estado = "CANCELLED".into();
+                    det.resumen.veredicto = "CANCELLED".into();
+                    det.resumen.motivo_veredicto = Some("OPERATOR_CANCELLED".into());
+                    det.veredicto = VeredictoMision {
+                        estado: "CANCELLED".into(),
+                        verificado: false,
+                        motivo: "OPERATOR_CANCELLED".into(),
+                        explicacion: "Corrida cancelada por el operador. Una corrida cancelada o interrumpida nunca queda VERIFIED.".into(),
+                    };
+                    return Ok(det);
+                }
+                return Err(BackendError::MisionNoActiva(clean.to_string()));
+            }
         };
 
         if active.detalle.resumen.estado != "RUNNING" {

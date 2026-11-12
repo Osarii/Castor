@@ -464,6 +464,7 @@ pub struct RunEvidence {
 
 #[derive(Debug, Clone, Default)]
 pub struct StartRunInput {
+    pub run_id: Option<String>,
     pub mode: Option<String>,
     pub project_id: Option<String>,
     pub provider: Option<String>,
@@ -495,6 +496,8 @@ pub struct DryRunPlan {
 // LiveRunner Implementation
 // ============================================================================
 
+pub type RunEventListener = Arc<dyn Fn(&str, &RunEvent) + Send + Sync>;
+
 pub struct LiveRunner {
     config: LiveRunnerConfig,
     pinned_agy: Mutex<Option<PinnedBinary>>,
@@ -502,6 +505,7 @@ pub struct LiveRunner {
     active_run_id: Mutex<Option<String>>,
     active_cancel: Mutex<Option<Arc<AtomicBool>>>,
     run_counter: Mutex<u64>,
+    event_listener: Mutex<Option<RunEventListener>>,
 }
 
 impl LiveRunner {
@@ -526,7 +530,22 @@ impl LiveRunner {
             active_run_id: Mutex::new(None),
             active_cancel: Mutex::new(None),
             run_counter: Mutex::new(0),
+            event_listener: Mutex::new(None),
         })
+    }
+
+    pub fn set_event_listener(&self, listener: RunEventListener) {
+        *self
+            .event_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(listener);
+    }
+
+    pub fn active_run_id(&self) -> Option<String> {
+        self.active_run_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn config(&self) -> &LiveRunnerConfig {
@@ -1107,7 +1126,10 @@ impl LiveRunner {
             ));
         }
 
-        let run_id = {
+        let run_id = if let Some(custom_id) = input.run_id.clone().filter(|s| !s.trim().is_empty())
+        {
+            custom_id
+        } else {
             let mut c = self.run_counter.lock().unwrap_or_else(|e| e.into_inner());
             *c += 1;
             format!("run-{:x}-{:x}", now_epoch_ms(), *c)
@@ -1302,18 +1324,30 @@ impl LiveRunner {
     }
 
     pub fn emit_event(&self, run_id: &str, kind: &str, data: Value) {
-        let mut guard = self.runs.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(run) = guard.get_mut(run_id) else {
-            return;
+        let (event, listener) = {
+            let mut guard = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(run) = guard.get_mut(run_id) else {
+                return;
+            };
+            let seq = (run.events.len() + 1) as u64;
+            let map = data.as_object().cloned().unwrap_or_default();
+            let event = RunEvent {
+                seq,
+                at: now_iso8601(),
+                kind: kind.to_string(),
+                data: map,
+            };
+            run.events.push(event.clone());
+            let listener = self
+                .event_listener
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            (event, listener)
         };
-        let seq = (run.events.len() + 1) as u64;
-        let map = data.as_object().cloned().unwrap_or_default();
-        run.events.push(RunEvent {
-            seq,
-            at: now_iso8601(),
-            kind: kind.to_string(),
-            data: map,
-        });
+        if let Some(cb) = listener {
+            cb(run_id, &event);
+        }
     }
 
     fn timeout_for(&self, run_id: &str, role: &str) -> u64 {
