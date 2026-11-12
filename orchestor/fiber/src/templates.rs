@@ -5,13 +5,17 @@ use std::io::Read;
 
 use crate::contracts::ContractError;
 
-pub const TEMPLATE_MAX_BYTES: usize = 256 * 1024;
-const ALLOWED_FILES: &[&str] = &["index.html", "plantilla.json"];
+pub const TEMPLATE_MAX_BYTES: usize = 16 * 1024 * 1024;
+const TEMPLATE_MAX_FILES: usize = 800;
+const TEMPLATE_MAX_COMPRESSION_RATIO: usize = 1_000;
+const RESPONSE_MAX_BYTES: usize = 6 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateField {
     pub description: String,
     pub max: usize,
+    pub item: Option<BTreeMap<String, TemplateField>>,
+    pub max_items: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +23,9 @@ pub struct Template {
     pub html: String,
     pub fields: BTreeMap<String, TemplateField>,
     pub license: Option<Vec<u8>>,
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub salida: Option<String>,
+    pub permite_externos: HashSet<String>,
 }
 
 fn err(reason: &str) -> ContractError {
@@ -60,10 +67,36 @@ fn safe_name(name: &str) -> bool {
     !name.is_empty()
         && !name.contains(['\\', '\0'])
         && !name.starts_with('/')
-        && !name.contains("..")
-        && !name.contains('/')
+        && !name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
         && !name.contains(':')
-        && (ALLOWED_FILES.contains(&name) || name.starts_with("LICENSE"))
+        && (name == "plantilla.json"
+            || matches!(
+                name.rsplit('.').next(),
+                Some(
+                    "html"
+                        | "css"
+                        | "js"
+                        | "json"
+                        | "svg"
+                        | "md"
+                        | "png"
+                        | "jpg"
+                        | "jpeg"
+                        | "woff2"
+                        | "ico"
+                )
+            )
+            || name.starts_with("LICENSE"))
+}
+
+fn ignored_name(name: &str) -> bool {
+    name.split('/').any(|part| part == "node_modules")
+        || matches!(
+            name.rsplit('/').next(),
+            Some("package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "bun.lockb")
+        )
 }
 
 /// Reads a deliberately small ZIP without extracting it to disk.
@@ -78,7 +111,10 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
     let entries = u16_at(zip, eocd + 10)?;
     let cd_size = u32_at(zip, eocd + 12)?;
     let cd = u32_at(zip, eocd + 16)?;
-    if entries == 0 || entries > 3 || cd.checked_add(cd_size).filter(|&end| end <= eocd).is_none() {
+    if entries == 0
+        || entries > TEMPLATE_MAX_FILES
+        || cd.checked_add(cd_size).filter(|&end| end <= eocd).is_none()
+    {
         return Err(err("ZIP"));
     }
     let mut pos = cd;
@@ -108,9 +144,19 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         }
         let name = std::str::from_utf8(&zip[pos + 46..pos + 46 + name_len])
             .map_err(|_| err("ZIP_NAME"))?;
+        if expanded > TEMPLATE_MAX_BYTES
+            || (method == 8
+                && (compressed == 0
+                    || expanded > compressed.saturating_mul(TEMPLATE_MAX_COMPRESSION_RATIO)))
+        {
+            return Err(err("ZIP_UNSAFE"));
+        }
+        if ignored_name(name) {
+            pos = end;
+            continue;
+        }
         if !safe_name(name)
             || files.contains_key(name)
-            || expanded > TEMPLATE_MAX_BYTES
             || total
                 .checked_add(expanded)
                 .filter(|&v| v <= TEMPLATE_MAX_BYTES)
@@ -137,7 +183,7 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         } else {
             let mut out = Vec::new();
             DeflateDecoder::new(data)
-                .take((TEMPLATE_MAX_BYTES + 1) as u64)
+                .take((expanded + 1) as u64)
                 .read_to_end(&mut out)
                 .map_err(|_| err("ZIP"))?;
             out
@@ -149,28 +195,70 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         files.insert(name.to_string(), raw);
         pos = end;
     }
-    let html = String::from_utf8(
-        files
-            .remove("index.html")
-            .ok_or_else(|| err("ZIP_REQUIRED"))?,
-    )
-    .map_err(|_| err("UTF8"))?;
-    let manifest: Value = serde_json::from_slice(
-        &files
-            .remove("plantilla.json")
-            .ok_or_else(|| err("ZIP_REQUIRED"))?,
-    )
-    .map_err(|_| err("MANIFEST"))?;
+    let manifest_bytes = files
+        .remove("plantilla.json")
+        .ok_or_else(|| err("ZIP_REQUIRED"))?;
+    let manifest: Value = serde_json::from_slice(&manifest_bytes).map_err(|_| err("MANIFEST"))?;
     let fields = parse_fields(&manifest)?;
-    let markers = markers(&html)?;
-    if markers.len() != fields.len() || markers.iter().any(|field| !fields.contains_key(field)) {
+    let salida = manifest
+        .get("salida")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    if let Some(salida) = &salida {
+        if !safe_output_dir(salida) {
+            return Err(err("MANIFEST"));
+        }
+    }
+    let permite_externos = manifest
+        .get("permite_externos")
+        .map_or(Ok(HashSet::new()), |v| {
+            v.as_array()
+                .ok_or_else(|| err("MANIFEST"))
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .map(|v| {
+                            v.as_str()
+                                .map(str::to_string)
+                                .ok_or_else(|| err("MANIFEST"))
+                        })
+                        .collect()
+                })
+        })?;
+    let html = files
+        .get("index.html")
+        .map(|raw| String::from_utf8(raw.clone()).map_err(|_| err("UTF8")))
+        .transpose()?
+        .unwrap_or_default();
+    if salida.is_none() && html.is_empty() {
+        return Err(err("ZIP_REQUIRED"));
+    }
+    let mut all_text = String::new();
+    for (name, raw) in &files {
+        if is_text(name) {
+            let text = std::str::from_utf8(raw).map_err(|_| err("UTF8"))?;
+            validate_markers(text, name, &fields)?;
+            validate_output(text, name, &permite_externos)?;
+            all_text.push_str(text);
+        }
+    }
+    if fields
+        .iter()
+        .any(|(field, spec)| spec.item.is_none() && !all_text.contains(&format!("{{{{{field}}}}}")))
+    {
         return Err(err("MARKERS"));
     }
-    validate_html(&html.replace("{{", "xx"))?;
+    let license = files
+        .iter()
+        .find(|(name, _)| name.starts_with("LICENSE"))
+        .map(|(_, data)| data.clone());
     Ok(Template {
         html,
         fields,
-        license: files.into_values().next(),
+        license,
+        files,
+        salida,
+        permite_externos,
     })
 }
 
@@ -189,14 +277,69 @@ fn parse_fields(manifest: &Value) -> Result<BTreeMap<String, TemplateField>, Con
     let mut fields = BTreeMap::new();
     for (name, value) in values {
         let v = value.as_object().ok_or_else(|| err("MANIFEST"))?;
+        if !valid_field(name) {
+            return Err(err("MANIFEST"));
+        }
+        if v.get("tipo").and_then(Value::as_str) == Some("lista") {
+            let max_items = v
+                .get("max_items")
+                .and_then(Value::as_u64)
+                .filter(|n| (1..=20).contains(n))
+                .ok_or_else(|| err("MANIFEST"))? as usize;
+            let item = v
+                .get("item")
+                .and_then(Value::as_object)
+                .ok_or_else(|| err("MANIFEST"))?;
+            if item.is_empty() || item.len() > 40 {
+                return Err(err("MANIFEST"));
+            }
+            let mut sub = BTreeMap::new();
+            for (sub_name, sub_value) in item {
+                if !valid_field(sub_name) {
+                    return Err(err("MANIFEST"));
+                }
+                let entry = sub_value.as_object().ok_or_else(|| err("MANIFEST"))?;
+                let max = entry
+                    .get("max")
+                    .and_then(Value::as_u64)
+                    .filter(|n| (1..=2000).contains(n))
+                    .map(|n| n.min(80) as usize)
+                    .unwrap_or(80);
+                sub.insert(
+                    sub_name.clone(),
+                    TemplateField {
+                        description: entry
+                            .get("descripcion")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
+                        max,
+                        item: None,
+                        max_items: 0,
+                    },
+                );
+            }
+            fields.insert(
+                name.clone(),
+                TemplateField {
+                    description: v
+                        .get("descripcion")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    max: 0,
+                    item: Some(sub),
+                    max_items,
+                },
+            );
+            continue;
+        }
         let max = v
             .get("max")
             .and_then(Value::as_u64)
             .filter(|v| (1..=2000).contains(v))
-            .ok_or_else(|| err("MANIFEST"))? as usize;
-        if !valid_field(name) {
-            return Err(err("MANIFEST"));
-        }
+            .map(|v| v.min(80) as usize)
+            .ok_or_else(|| err("MANIFEST"))?;
         fields.insert(
             name.clone(),
             TemplateField {
@@ -206,6 +349,8 @@ fn parse_fields(manifest: &Value) -> Result<BTreeMap<String, TemplateField>, Con
                     .unwrap_or("")
                     .to_string(),
                 max,
+                item: None,
+                max_items: 0,
             },
         );
     }
@@ -217,23 +362,82 @@ fn valid_field(name: &str) -> bool {
         && name.len() <= 32
         && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_')
 }
-fn markers(html: &str) -> Result<HashSet<String>, ContractError> {
+fn is_text(name: &str) -> bool {
+    matches!(
+        name.rsplit('.').next(),
+        Some("html" | "css" | "js" | "json" | "svg" | "md")
+    )
+}
+fn safe_output_dir(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains(['\\', ':'])
+        && !path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+}
+fn validate_markers(
+    text: &str,
+    name: &str,
+    fields: &BTreeMap<String, TemplateField>,
+) -> Result<(), ContractError> {
     let mut found = HashSet::new();
-    let mut rest = html;
+    let mut rest = text;
     while let Some(start) = rest.find("{{") {
         let tail = &rest[start + 2..];
         let end = tail.find("}}").ok_or_else(|| err("MARKERS"))?;
         let name = tail[..end].trim();
-        if !valid_field(name) {
+        let list = name.strip_prefix('#').or_else(|| name.strip_prefix('/'));
+        let known = fields.contains_key(name)
+            || fields.values().any(|field| {
+                field
+                    .item
+                    .as_ref()
+                    .is_some_and(|item| item.contains_key(name))
+            });
+        if list.map_or(!valid_field(name) || !known, |n| {
+            !valid_field(n) || fields.get(n).and_then(|f| f.item.as_ref()).is_none()
+        }) {
             return Err(err("MARKERS"));
         }
-        found.insert(name.to_string());
+        if !name.starts_with(['#', '/']) && fields.contains_key(name) {
+            found.insert(name.to_string());
+        }
         rest = &tail[end + 2..];
     }
     if rest.contains("}}") {
         return Err(err("MARKERS"));
     }
-    Ok(found)
+    if name.ends_with(".css") && !found.is_empty() {
+        return Err(err("MARKERS_CONTEXT"));
+    }
+    Ok(())
+}
+
+fn validate_output(
+    text: &str,
+    name: &str,
+    permitted: &HashSet<String>,
+) -> Result<(), ContractError> {
+    let lower = text.to_ascii_lowercase();
+    for needle in [
+        "src=\"http",
+        "src='http",
+        "href=\"http",
+        "href='http",
+        "url(http",
+    ] {
+        if lower.contains(needle) && !permitted.iter().any(|value| text.contains(value)) {
+            return Err(err("EXTERNALS"));
+        }
+    }
+    if lower.contains("{{") || lower.contains("}}") {
+        return Ok(());
+    }
+    if name.ends_with(".html") {
+        validate_html(text)?;
+    }
+    Ok(())
 }
 
 pub fn template_prompt(template: &Template) -> String {
@@ -243,38 +447,161 @@ pub fn template_prompt(template: &Template) -> String {
         .map(|(name, field)| {
             (
                 name.clone(),
-                serde_json::json!({"descripcion": field.description, "max": field.max}),
+                if let Some(item) = &field.item { serde_json::json!({"tipo":"lista", "max_items":field.max_items, "item": item.iter().map(|(n, f)| (n.clone(), serde_json::json!({"descripcion":f.description,"max":f.max}))).collect::<Map<_, _>>()}) } else { serde_json::json!({"descripcion": field.description, "max": field.max}) },
             )
         })
         .collect();
-    format!("Template fields (the only content contract): {}\nReply with one JSON object containing exactly these keys, all strings; no prose or Markdown.", Value::Object(fields))
+    format!("Template fields (the only content contract): {}\nReply with one JSON object containing exactly these keys; strings or declared lists only; no prose or Markdown.", Value::Object(fields))
 }
 pub fn render_template(template: &Template, values: &Value) -> Result<String, ContractError> {
+    render_template_files(template, values)?
+        .remove("index.html")
+        .ok_or_else(|| err("ZIP_REQUIRED"))
+}
+pub fn rendered_template_files(
+    template: &Template,
+    values: &Value,
+) -> Result<BTreeMap<String, Vec<u8>>, ContractError> {
+    let rendered = render_template_files(template, values)?;
+    let mut files = template.files.clone();
+    for (path, text) in rendered {
+        files.insert(path, text.into_bytes());
+    }
+    Ok(files
+        .into_iter()
+        .filter(|(path, _)| path != "plantilla.json" && !path.starts_with("LICENSE"))
+        .collect())
+}
+pub fn render_template_files(
+    template: &Template,
+    values: &Value,
+) -> Result<BTreeMap<String, String>, ContractError> {
+    if serde_json::to_vec(values).map_or(true, |v| v.len() > RESPONSE_MAX_BYTES) {
+        return Err(err("VALUES_SIZE"));
+    }
     let obj = values.as_object().ok_or_else(|| err("VALUES"))?;
     if obj.len() != template.fields.len() || obj.keys().any(|k| !template.fields.contains_key(k)) {
         return Err(err("VALUES_KEYS"));
     }
     for (name, spec) in &template.fields {
-        let text = obj
-            .get(name)
-            .and_then(Value::as_str)
-            .ok_or_else(|| err("VALUES_TYPE"))?;
-        if text.chars().count() > spec.max || text.chars().any(|c| c.is_control()) {
-            return Err(err("VALUES_TEXT"));
+        if let Some(item) = &spec.item {
+            let values = obj
+                .get(name)
+                .and_then(Value::as_array)
+                .ok_or_else(|| err("VALUES_TYPE"))?;
+            if values.len() > spec.max_items {
+                return Err(err("VALUES_LIST"));
+            }
+            for value in values {
+                let map = value.as_object().ok_or_else(|| err("VALUES_LIST"))?;
+                if map.len() != item.len() || map.keys().any(|k| !item.contains_key(k)) {
+                    return Err(err("VALUES_KEYS"));
+                }
+                for (key, f) in item {
+                    let text = map
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| err("VALUES_TYPE"))?;
+                    if text.chars().count() > f.max || text.chars().any(char::is_control) {
+                        return Err(err("VALUES_TEXT"));
+                    }
+                }
+            }
+        } else {
+            let text = obj
+                .get(name)
+                .and_then(Value::as_str)
+                .ok_or_else(|| err("VALUES_TYPE"))?;
+            if text.chars().count() > spec.max || text.chars().any(char::is_control) {
+                return Err(err("VALUES_TEXT"));
+            }
         }
     }
-    let mut result = template.html.clone();
-    for name in template.fields.keys() {
-        result = result.replace(
-            &format!("{{{{{name}}}}}"),
-            &escape_html(obj[name].as_str().unwrap()),
-        );
+    let mut rendered = BTreeMap::new();
+    for (path, raw) in &template.files {
+        if !is_text(path) {
+            continue;
+        }
+        let mut result = String::from_utf8(raw.clone()).map_err(|_| err("UTF8"))?;
+        for (name, field) in &template.fields {
+            if let Some(item) = &field.item {
+                if result.contains(&format!("{{{{#{name}}}}}")) {
+                    result = render_list(
+                        &result,
+                        name,
+                        item,
+                        obj.get(name).and_then(Value::as_array).unwrap(),
+                        path,
+                    )?;
+                }
+            } else if result.contains(&format!("{{{{{name}}}}}")) {
+                result = result.replace(
+                    &format!("{{{{{name}}}}}"),
+                    &escape_for(path, &result, name, obj[name].as_str().unwrap())?,
+                );
+            }
+        }
+        if result.contains("{{") || result.contains("}}") {
+            return Err(err("MARKERS"));
+        }
+        validate_output(&result, path, &template.permite_externos)?;
+        rendered.insert(path.clone(), result);
     }
-    if result.contains("{{") || result.contains("}}") {
-        return Err(err("MARKERS"));
+    Ok(rendered)
+}
+fn render_list(
+    source: &str,
+    name: &str,
+    fields: &BTreeMap<String, TemplateField>,
+    values: &[Value],
+    path: &str,
+) -> Result<String, ContractError> {
+    let open = format!("{{{{#{name}}}}}");
+    let close = format!("{{{{/{}}}}}", name);
+    let start = source.find(&open).ok_or_else(|| err("MARKERS"))?;
+    let end = source[start + open.len()..]
+        .find(&close)
+        .map(|p| start + open.len() + p)
+        .ok_or_else(|| err("MARKERS"))?;
+    let body = &source[start + open.len()..end];
+    let mut joined = String::new();
+    for value in values {
+        let mut row = body.to_string();
+        for key in fields.keys() {
+            row = row.replace(
+                &format!("{{{{{key}}}}}"),
+                &escape_for(path, body, key, value[key].as_str().unwrap())?,
+            );
+        }
+        if row.contains("{{") {
+            return Err(err("MARKERS"));
+        }
+        joined.push_str(&row);
     }
-    validate_html(&result)?;
-    Ok(result)
+    Ok(format!(
+        "{}{}{}",
+        &source[..start],
+        joined,
+        &source[end + close.len()..]
+    ))
+}
+fn escape_for(path: &str, source: &str, name: &str, text: &str) -> Result<String, ContractError> {
+    if path.ends_with(".html") || path.ends_with(".svg") {
+        return Ok(escape_html(text));
+    }
+    if path.ends_with(".json") || path.ends_with(".js") {
+        let marker = format!("{{{{{}}}}}", name);
+        let at = source.find(&marker).ok_or_else(|| err("MARKERS"))?;
+        let before = &source[..at];
+        let after = &source[at + marker.len()..];
+        if !before.ends_with('"') || !after.starts_with('"') {
+            return Err(err("MARKERS_CONTEXT"));
+        }
+        return Ok(serde_json::to_string(text).unwrap()
+            [1..serde_json::to_string(text).unwrap().len() - 1]
+            .replace("</script", "<\\/script"));
+    }
+    Err(err("MARKERS_CONTEXT"))
 }
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -324,8 +651,8 @@ pub fn validate_html(html: &str) -> Result<(), ContractError> {
         }
         if ![
             "a", "article", "button", "div", "footer", "form", "h1", "h2", "h3", "header", "input",
-            "label", "main", "nav", "p", "section", "span", "textarea", "html", "head", "body",
-            "meta", "title", "style",
+            "ul", "ol", "li", "img", "br", "label", "main", "nav", "p", "section", "span",
+            "textarea", "html", "head", "body", "meta", "title", "style",
         ]
         .contains(&name)
         {
@@ -428,5 +755,92 @@ mod tests {
             ("plantilla.json", b"{}")
         ]))
         .is_err());
+    }
+    #[test]
+    fn accepts_800_template_files() {
+        let mut names = Vec::new();
+        let mut entries = vec![
+            ("index.html", b"<p>{{titulo}}</p>".as_slice()),
+            (
+                "plantilla.json",
+                br#"{"version":1,"campos":{"titulo":{"max":80}}}"#.as_slice(),
+            ),
+        ];
+        for n in 0..798 {
+            names.push(format!("assets/{n}.css"));
+        }
+        for name in &names {
+            entries.push((name, b""));
+        }
+        assert_eq!(entries.len(), TEMPLATE_MAX_FILES);
+        assert!(load_template_zip(&zip(&entries)).is_ok());
+    }
+    #[test]
+    fn preserves_binary_files_and_omits_locks() {
+        let image = [0, 0xff, 0x89, b'P', b'N', b'G'];
+        let template = load_template_zip(&zip(&[
+            ("index.html", b"<p>{{titulo}}</p>"),
+            ("assets/logo.png", &image),
+            ("node_modules/pkg/index.js", b"ignored"),
+            ("package-lock.json", b"ignored"),
+            ("pnpm-lock.yaml", b"ignored"),
+            ("yarn.lock", b"ignored"),
+            ("bun.lockb", b"ignored"),
+            (
+                "plantilla.json",
+                br#"{"version":1,"campos":{"titulo":{"max":80}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let files =
+            rendered_template_files(&template, &serde_json::json!({"titulo":"ok"})).unwrap();
+        assert_eq!(files["assets/logo.png"], image);
+        assert!(!files.keys().any(|name| ignored_name(name)));
+    }
+    #[test]
+    fn renders_multi_file_lists_and_json() {
+        let template = load_template_zip(&zip(&[
+            ("site/index.html", b"<ul>{{#items}}<li>{{nombre}}</li>{{/items}}</ul>"),
+            ("site/config.json", b"{\"title\":\"{{titulo}}\"}"),
+            ("site/logo.svg", b"<svg/>"),
+            ("plantilla.json", br#"{"version":1,"salida":"src/app","campos":{"titulo":{"max":80},"items":{"tipo":"lista","max_items":2,"item":{"nombre":{"max":80}}}}}"#),
+        ])).unwrap();
+        let files = rendered_template_files(
+            &template,
+            &serde_json::json!({"titulo":"</script> \"", "items":[{"nombre":"<uno>"}]}),
+        )
+        .unwrap();
+        assert_eq!(template.salida.as_deref(), Some("src/app"));
+        assert!(String::from_utf8_lossy(&files["site/index.html"]).contains("&lt;uno&gt;"));
+        assert!(String::from_utf8_lossy(&files["site/config.json"]).contains("<\\/script>"));
+    }
+    #[test]
+    fn rejects_list_keys_and_remote_resources() {
+        let template = load_template_zip(&zip(&[
+            ("index.html", b"{{#items}}<p>{{nombre}}</p>{{/items}}"),
+            ("plantilla.json", br#"{"version":1,"campos":{"items":{"tipo":"lista","max_items":1,"item":{"nombre":{"max":80}}}}}"#),
+        ])).unwrap();
+        assert!(render_template(
+            &template,
+            &serde_json::json!({"items":[{"nombre":"a","extra":"b"}]})
+        )
+        .is_err());
+        assert!(load_template_zip(&zip(&[
+            (
+                "index.html",
+                b"<script src=\"https://bad\"></script><p>{{x}}</p>"
+            ),
+            (
+                "plantilla.json",
+                br#"{"version":1,"campos":{"x":{"max":80}}}"#
+            )
+        ]))
+        .is_err());
+    }
+    #[test]
+    fn accepts_current_tailadmin_template() {
+        assert!(
+            load_template_zip(include_bytes!("../../docs/plantillas/tailadmin-panel.zip")).is_ok()
+        );
     }
 }

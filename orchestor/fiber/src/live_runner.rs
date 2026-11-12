@@ -42,7 +42,9 @@ use crate::scheduler::{
 use crate::scope_audit::{
     audit_worktree_scope, ScopeAuditOptions, ScopeAuditReport, SCOPE_AUDIT_SCHEMA,
 };
-use crate::templates::{load_template_zip, render_template, template_prompt, Template};
+use crate::templates::{
+    load_template_zip, render_template, rendered_template_files, template_prompt, Template,
+};
 use crate::worktrees::{
     assert_disposable_repository, cleanup_agent_worktree, cleanup_worktree,
     provision_agent_worktree, provision_worktree, restore_pinned_worktree, DisposableRepoOptions,
@@ -2422,28 +2424,63 @@ impl LiveRunner {
             )
         })?;
 
-        let html = render_template(template, values).map_err(RunnerRefusal::from_contract)?;
         let output_path = candidate_wt.path.join(output);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
+        let mut files = Vec::new();
+        if let Some(salida) = &template.salida {
+            for (path, content) in
+                rendered_template_files(template, values).map_err(RunnerRefusal::from_contract)?
+            {
+                let destination = candidate_wt.path.join(salida).join(&path);
+                if let Some(parent) = destination.parent() {
+                    fs::create_dir_all(parent).map_err(|e| {
+                        RunnerRefusal::new(
+                            "CANDIDATE_WRITE_FAILED",
+                            Some(json!({ "message": e.to_string() })),
+                        )
+                    })?;
+                }
+                fs::write(&destination, content).map_err(|e| {
+                    RunnerRefusal::new(
+                        "CANDIDATE_WRITE_FAILED",
+                        Some(json!({ "message": e.to_string() })),
+                    )
+                })?;
+                files.push(
+                    destination
+                        .strip_prefix(&candidate_wt.path)
+                        .unwrap_or(&destination)
+                        .to_string_lossy()
+                        .to_string(),
+                );
+            }
+        } else {
+            let html = render_template(template, values).map_err(RunnerRefusal::from_contract)?;
+            if let Some(parent) = output_path.parent() {
+                fs::create_dir_all(parent).map_err(|e| {
+                    RunnerRefusal::new(
+                        "CANDIDATE_WRITE_FAILED",
+                        Some(json!({ "message": e.to_string() })),
+                    )
+                })?;
+            }
+            fs::write(&output_path, html).map_err(|e| {
                 RunnerRefusal::new(
                     "CANDIDATE_WRITE_FAILED",
                     Some(json!({ "message": e.to_string() })),
                 )
             })?;
+            files.push(output.to_string());
         }
-        fs::write(&output_path, html).map_err(|e| {
-            RunnerRefusal::new(
-                "CANDIDATE_WRITE_FAILED",
-                Some(json!({ "message": e.to_string() })),
-            )
-        })?;
-        let mut files = vec![output.to_string()];
         if let Some(license) = &template.license {
-            let license_path = output_path
-                .parent()
-                .unwrap_or(&candidate_wt.path)
-                .join("LICENSE-ATRIBUCION.md");
+            let license_path = if let Some(salida) = &template.salida {
+                candidate_wt.path.join(salida)
+            } else {
+                output_path
+                    .parent()
+                    .unwrap_or(&candidate_wt.path)
+                    .to_path_buf()
+            }
+            .join("LICENSE-ATRIBUCION.md");
             fs::write(&license_path, license).map_err(|e| {
                 RunnerRefusal::new(
                     "CANDIDATE_WRITE_FAILED",
@@ -4972,6 +5009,12 @@ exec /usr/bin/sandbox-exec "$@"
             Some(provider_sandbox),
         );
         let base = commit_template(&project);
+        let legacy_template = load_template_zip(
+            &fs::read(project.repo_path.join("docs/plantilla/demo.zip")).unwrap(),
+        )
+        .expect("legacy template should load");
+        render_template(&legacy_template, &json!({ "titulo": "x" }))
+            .expect("legacy template should render");
         let manifest = json!({
             "schema": "orchestor.e2e-manifest/v1",
             "name": "Template render test",
