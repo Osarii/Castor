@@ -25,6 +25,14 @@ type config struct {
 	K                                   int
 	Disabled                            bool
 	Timeout                             time.Duration
+	Umbral                              *float64
+}
+
+func envOr(clave, defecto string) string {
+	if v, ok := os.LookupEnv(clave); ok {
+		return v
+	}
+	return defecto
 }
 
 func configuration(args []string) (config, error) {
@@ -41,13 +49,19 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.KeepAlive, "ollama-keep-alive", ollama.KeepAliveEnv(), "Permanencia en VRAM: duración de Go o -1")
 	flags.BoolVar(&c.Disabled, "sin-semantica", false, "Desactiva el canal semántico")
 	flags.DurationVar(&c.Timeout, "timeout", 5*time.Second, "Timeout total")
+	umbral := flags.String("umbral-reranker", envOr("CASTOR_UMBRAL_RERANKER", search.UmbralPorOmision), "Puntaje mínimo del reranker para el primer resultado; off lo desactiva")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return c, fmt.Errorf("flags inválidos")
 	}
+	u, err := search.ParseUmbral(*umbral)
+	if err != nil {
+		return c, err
+	}
+	c.Umbral = u
 	return c, nil
 }
 func (c config) opcionesBusqueda() search.Opciones {
-	return search.Opciones{Timeout: c.Timeout, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second}
+	return search.Opciones{Timeout: c.Timeout, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second, UmbralReranker: c.Umbral}
 }
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))

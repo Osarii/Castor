@@ -19,22 +19,26 @@ type Consulta struct {
 	K     int
 }
 type Resultado struct {
-	Casos    []Caso                 `json:"casos"`
-	Canales  map[string]EstadoCanal `json:"canales"`
-	Duracion time.Duration          `json:"duracion"`
+	Casos []Caso `json:"casos"`
+	// Verdadero cuando el mejor puntaje del reranker queda bajo el umbral: la interfaz debe decir «no encontramos».
+	SinCoincidencia bool                   `json:"sin_coincidencia"`
+	Canales         map[string]EstadoCanal `json:"canales"`
+	Duracion        time.Duration          `json:"duracion"`
 }
 type Caso struct {
-	ID          int64          `json:"id"`
-	Fingerprint string         `json:"fingerprint"`
-	Tool        string         `json:"tool"`
-	ErrorClass  string         `json:"error_class"`
-	ErrorCode   string         `json:"error_code"`
-	Mensaje     string         `json:"mensaje"`
-	Ejemplo     string         `json:"ejemplo"`
-	Score       float64        `json:"score"`
-	Rangos      map[string]int `json:"rangos"`
-	Soluciones  []Solucion     `json:"soluciones"`
-	Fuentes     []Fuente       `json:"fuentes"`
+	ID          int64   `json:"id"`
+	Fingerprint string  `json:"fingerprint"`
+	Tool        string  `json:"tool"`
+	ErrorClass  string  `json:"error_class"`
+	ErrorCode   string  `json:"error_code"`
+	Mensaje     string  `json:"mensaje"`
+	Ejemplo     string  `json:"ejemplo"`
+	Score       float64 `json:"score"`
+	// Puntaje crudo del reranker; nil si el caso no pasó por él.
+	PuntajeReranker *float64       `json:"puntaje_reranker,omitempty"`
+	Rangos          map[string]int `json:"rangos"`
+	Soluciones      []Solucion     `json:"soluciones"`
+	Fuentes         []Fuente       `json:"fuentes"`
 }
 type Solucion struct {
 	RID               int64  `json:"rid"`
@@ -77,11 +81,13 @@ type Opciones struct {
 	StopWords        bool
 	LexicoAndPrimero bool
 	// nil conserva la búsqueda en soluciones; false permite medir sin ella.
-	LexicoSoluciones   *bool
-	Reranker           Reranker
-	RerankTopN         int
-	RerankMaxRunas     int
-	RerankTimeout      time.Duration
+	LexicoSoluciones *bool
+	Reranker         Reranker
+	RerankTopN       int
+	RerankMaxRunas   int
+	RerankTimeout    time.Duration
+	// nil desactiva el umbral. Calibrado en 2026-11-11 con 30 consultas con respuesta y 24 sin ella.
+	UmbralReranker     *float64
 	Pesos              map[string]float64
 	RRFK               float64
 	Timeout            time.Duration

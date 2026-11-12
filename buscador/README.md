@@ -135,6 +135,7 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 | servidor | — | `CASTOR_VISION_NUM_CTX` | `3072`; entero positivo, se envía como `options.num_ctx` |
 | embeddings, buscar, servidor, benchmark | `-ollama-keep-alive` | `CASTOR_OLLAMA_KEEP_ALIVE` | `30m`; duración de Go o `-1` |
 | benchmark, desde fuentes | `-db` | — | `castor-busqueda.db`, sólo lectura |
+| buscar, servidor | `-umbral-reranker` | `CASTOR_UMBRAL_RERANKER` | `-2.5`; si el mejor puntaje del reranker queda debajo, la respuesta trae `sin_coincidencia: true` (los casos se devuelven igual); `off` lo desactiva. Calibrado el 2026-11-11 con 30 consultas con respuesta (30/30 conservadas) y 24 sin respuesta (21/24 rechazadas) |
 | benchmark | `-consultas` | — | `benchmark/consultas-v1.yaml`; puede usarse v2 |
 | benchmark | `-ollama` | — | `http://127.0.0.1:11434` |
 | benchmark | `-reranker` | — | `http://127.0.0.1:11435/v1/rerank` |
