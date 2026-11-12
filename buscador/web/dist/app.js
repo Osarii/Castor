@@ -20,6 +20,7 @@ import {
   buildCaseCard,
   renderDiagnosticsBar,
   buildVagueNotice,
+  buildSinCoincidenciaNotice,
   buildToolFilterBar,
 } from './dom.js';
 
@@ -728,6 +729,9 @@ export function initApp(config = {}) {
 
       if (vagueNoticeSlot) {
         vagueNoticeSlot.textContent = '';
+        if (data && data.sin_coincidencia === true) {
+          vagueNoticeSlot.appendChild(buildSinCoincidenciaNotice(doc));
+        }
         if (avisoMotivo && !isVagueNoticeDismissed) {
           let message = 'Tu búsqueda es muy general. Para mejores resultados, contanos qué herramienta usabas y pegá el mensaje de error exacto si lo tenés.';
           let motivos = [];

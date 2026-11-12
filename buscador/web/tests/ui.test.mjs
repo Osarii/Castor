@@ -38,6 +38,7 @@ import {
   buildSolutionItem,
   renderDiagnosticsBar,
   buildVagueNotice,
+  buildSinCoincidenciaNotice,
   buildToolFilterBar,
 } from '../dist/dom.js';
 
@@ -2502,4 +2503,13 @@ test('B8-pulido: detectarHerramienta unifica límite de palabra con normalizaci�
   assert.equal(detectarHerramienta('java'), 'Java');
   assert.equal(detectarHerramienta('error de java en el backend'), 'Java');
   assert.equal(detectarHerramienta('error de java script en el frontend'), 'JavaScript');
+});
+
+test('buildSinCoincidenciaNotice crea un aviso de estado con el texto de «no encontramos»', () => {
+  const doc = createFakeDocument();
+  const aviso = buildSinCoincidenciaNotice(doc);
+  assert.equal(aviso.tagName.toLowerCase(), 'aside');
+  assert.equal(aviso.getAttribute('role'), 'status');
+  const texto = JSON.stringify(aviso, (k, v) => (k === 'parent' || k === 'parentNode' || k === 'ownerDocument' ? undefined : v));
+  assert.match(texto, /No encontramos un caso/);
 });

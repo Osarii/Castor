@@ -575,6 +575,34 @@ export function renderDiagnosticsBar(doc, elements, resultado) {
 }
 
 /**
+ * Aviso para cuando el reranker no encuentra una coincidencia confiable
+ * (`sin_coincidencia` del contrato). Los casos se muestran igual, como sugerencias.
+ * @param {Document} doc
+ * @returns {HTMLElement}
+ */
+export function buildSinCoincidenciaNotice(doc) {
+  const aside = createEl(doc, 'aside', 'vague-notice-card sin-coincidencia-notice');
+  aside.setAttribute('role', 'status');
+  aside.setAttribute('aria-live', 'polite');
+  const wrap = createEl(doc, 'div', 'vague-notice-content');
+  const header = createEl(doc, 'div', 'vague-notice-header');
+  const icon = createEl(doc, 'span', 'vague-notice-icon', '🔍');
+  icon.setAttribute('aria-hidden', 'true');
+  header.appendChild(icon);
+  header.appendChild(
+    createEl(
+      doc,
+      'p',
+      'vague-notice-message',
+      'No encontramos un caso que coincida con tu error. Los resultados de abajo son los más parecidos, pero probablemente no sean tu caso.'
+    )
+  );
+  wrap.appendChild(header);
+  aside.appendChild(wrap);
+  return aside;
+}
+
+/**
  * Construye el aviso amable cuando una consulta es muy general (vaga).
  * Incluye el mensaje explicativo, lista de motivos, enlace a la sección de ayuda
  * y botón descartable «Entendido».

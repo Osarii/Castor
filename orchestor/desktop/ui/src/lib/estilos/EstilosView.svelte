@@ -17,6 +17,7 @@
   import { STYLE_PACKS_CASTOR, STYLE_PACKS_POR_ID } from './packs.js';
   import { generarPromptEstilo, estimarTokens } from './prompt.js';
   import { validarCssVisual } from './validador.js';
+  import PlantillasPanel from './PlantillasPanel.svelte';
       import {
     obtenerBiblioteca,
     estaEnBiblioteca,
@@ -33,7 +34,7 @@
   let biblioteca = $state([]);
   let packActivo = $state('castor-minimal');
 
-  let pestana = $state('instrucciones'); // 'instrucciones' | 'validador' | 'tokens'
+  let pestana = $state('instrucciones'); // 'instrucciones' | 'validador' | 'tokens' | 'plantillas'
   let cssParaValidar = $state('');
   let notificacion = $state(null);
   let timeoutNotificacion = null;
@@ -445,6 +446,15 @@
       >
         <span>Tokens y reglas verificables</span>
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={pestana === 'plantillas'}
+        class:elegida={pestana === 'plantillas'}
+        onclick={() => (pestana = 'plantillas')}
+      >
+        <span>Plantillas zip</span>
+      </button>
     </div>
 
     <!-- Pestaña 1: Prompt e Instrucciones -->
@@ -487,6 +497,11 @@
 
         <pre class="bloque-codigo-prompt" role="region" aria-label="Texto de la directiva visual"><code>{promptGenerado}</code></pre>
       </div>
+    {/if}
+
+    <!-- Pestaña 4: Plantillas zip -->
+    {#if pestana === 'plantillas'}
+      <PlantillasPanel bloqueEstilo={promptGenerado} />
     {/if}
 
     <!-- Pestaña 2: Validador Visual Mínimo -->
@@ -1380,243 +1395,6 @@
     color: #f59e0b;
     flex-shrink: 0;
     margin-top: 2px;
-  }
-
-  /* Pestaña Compilador .sp */
-  .panel-compilador {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .compilador-explicacion {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-
-  .compilador-acciones-rapidas {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .btn-primario-accion {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--accent);
-    color: var(--accent-contrast, #ffffff);
-    border: none;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 7px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: opacity 150ms;
-  }
-
-  .btn-primario-accion:hover {
-    opacity: 0.9;
-  }
-
-  .compilador-grid-area {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    align-items: stretch;
-  }
-
-  @media (max-width: 1024px) {
-    .compilador-grid-area {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .compilador-editor-col,
-  .compilador-salida-col {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .editor-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .editor-label {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-main);
-  }
-
-  .editor-meta {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .caja-error-compilador {
-    display: flex;
-    gap: 12px;
-    padding: 16px;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 8px;
-    color: #ef4444;
-  }
-
-  .caja-error-compilador .error-icono {
-    flex-shrink: 0;
-    margin-top: 2px;
-  }
-
-  .caja-error-compilador h4 {
-    margin: 0 0 4px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .caja-error-compilador .error-mensaje {
-    margin: 0 0 8px;
-    font-size: 13px;
-    font-family: 'JetBrains Mono', monospace;
-    white-space: pre-wrap;
-    line-height: 1.4;
-  }
-
-  .caja-error-compilador .error-ayuda {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .salida-compilada-wrapper {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    height: 100%;
-  }
-
-  .salida-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .badges-resultado {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .badge-veredicto {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 4px 8px;
-    border-radius: 6px;
-  }
-
-  .badge-veredicto.cumple {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.3);
-  }
-
-  .badge-veredicto.falla {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-  }
-
-  .badge-ahorro {
-    font-size: 11.5px;
-    color: var(--text-muted);
-    background: var(--bg-surface);
-    border: 1px solid var(--border-color);
-    padding: 4px 8px;
-    border-radius: 6px;
-  }
-
-  .subpestanas-salida {
-    display: inline-flex;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 2px;
-    gap: 2px;
-  }
-
-  .subpestanas-salida button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 8px;
-    font-size: 11.5px;
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    border-radius: 4px;
-    cursor: pointer;
-  }
-
-  .subpestanas-salida button.elegida {
-    background: var(--bg-code, #14151a);
-    color: var(--text-main);
-    font-weight: 500;
-  }
-
-  .infracciones-compilador {
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    border-radius: 6px;
-    padding: 8px 12px;
-    font-size: 12px;
-    color: #f59e0b;
-  }
-
-  .infracciones-compilador ul {
-    margin: 0;
-    padding-left: 16px;
-  }
-
-  .contenido-salida-pestana {
-    flex: 1;
-    min-height: 380px;
-  }
-
-  .iframe-preview-compilador {
-    width: 100%;
-    height: 100%;
-    min-height: 400px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: #ffffff;
-  }
-
-  .bloque-codigo-salida {
-    background: var(--bg-code, #0b0c0e);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 14px;
-    color: var(--text-main);
-    font-family: 'JetBrains Mono', SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    overflow: auto;
-    max-height: 420px;
-    margin: 0;
-    white-space: pre-wrap;
   }
 
   .sr-only {
