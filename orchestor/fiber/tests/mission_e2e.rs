@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use fiber::safe_git::{create_safe_git, repository_identity, GitRunOptions};
 use fiber::{
     resolve_executable, sha256_hex, CastorBridge, CastorConsultation, LiveProjects, LiveRunner,
     LiveRunnerConfig, StartRunInput,
 };
-use fiber::safe_git::{create_safe_git, repository_identity, GitRunOptions};
 use serde_json::{json, Value};
 
 struct TestCastorBridge {
@@ -1094,7 +1094,9 @@ fn test_e2e_mission_with_context_files_and_repo_file_listing() {
     assert_eq!(evidence.status, "VERIFIED");
 
     // Check evidence.context_files
-    let ctx_map = evidence.context_files.expect("evidence.context_files must be present");
+    let ctx_map = evidence
+        .context_files
+        .expect("evidence.context_files must be present");
     assert_eq!(
         ctx_map.get("plantilla/index.html"),
         Some(&expected_sha256),
@@ -1126,7 +1128,9 @@ fn test_e2e_mission_with_context_files_and_repo_file_listing() {
         "Supervisor prompt must list package.json in repo files"
     );
     assert!(
-        claude_prompt_text.contains(&format!("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---")),
+        claude_prompt_text.contains(&format!(
+            "--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---"
+        )),
         "Supervisor prompt must include delimited context file block"
     );
     assert!(
@@ -1141,7 +1145,9 @@ fn test_e2e_mission_with_context_files_and_repo_file_listing() {
     // Verify Codex (implementer) prompt contained the context block
     let codex_prompt_text = fs::read_to_string(&codex_log).expect("read codex prompt log");
     assert!(
-        codex_prompt_text.contains(&format!("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---")),
+        codex_prompt_text.contains(&format!(
+            "--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: {expected_sha256}) ---"
+        )),
         "Codex implementer prompt must include delimited context file block"
     );
     assert!(
@@ -1206,7 +1212,10 @@ fn test_e2e_mission_rejects_missing_context_file() {
         },
     );
 
-    assert!(run_res.is_err(), "Run must be refused for missing context file");
+    assert!(
+        run_res.is_err(),
+        "Run must be refused for missing context file"
+    );
     let refusal = run_res.unwrap_err();
     assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
 }
@@ -1287,7 +1296,10 @@ fn test_e2e_mission_rejects_symlink_context_file() {
         },
     );
 
-    assert!(run_res.is_err(), "Run must be refused for symlink context file");
+    assert!(
+        run_res.is_err(),
+        "Run must be refused for symlink context file"
+    );
     let refusal = run_res.unwrap_err();
     assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
 }
@@ -1367,7 +1379,10 @@ fn test_e2e_mission_rejects_context_files_over_size_limit() {
         },
     );
 
-    assert!(run_res.is_err(), "Run must be refused for > 24 KB context files");
+    assert!(
+        run_res.is_err(),
+        "Run must be refused for > 24 KB context files"
+    );
     let refusal = run_res.unwrap_err();
     assert_eq!(refusal.code, "MISSION_CONTEXT_FILES_INVALID");
 }
