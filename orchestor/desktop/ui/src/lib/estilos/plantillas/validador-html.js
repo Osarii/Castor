@@ -1,29 +1,11 @@
-export const IDS_ESTANDAR = ['nav', 'hero', 'button.primary', 'button.ghost', 'card.proyecto', 'grid', 'section', 'badge', 'form', 'footer'];
-
-export function fusionarComponentes(pack, bibliotecas) {
-  const componentes = {};
-  const aliasMap = {};
-  for (const nombre of pack.incluye) {
-    const base = bibliotecas[nombre];
-    if (!base) throw new Error(`Incluir inexistente: "${nombre}".`);
-    Object.assign(componentes, base.componentes);
-    Object.assign(aliasMap, base.aliasMap);
-  }
-  for (const [id, comp] of Object.entries(pack.componentes)) {
-    const previo = componentes[id];
-    if (previo && previo.alias !== comp.alias) throw new Error(`Línea ${comp.linea}: ${id} usa alias ${comp.alias}; el heredado usa ${previo.alias}.`);
-    if (aliasMap[comp.alias] && aliasMap[comp.alias] !== id) throw new Error(`Línea ${comp.linea}: Alias ${comp.alias} ya pertenece a ${aliasMap[comp.alias]}.`);
-    componentes[id] = comp;
-    aliasMap[comp.alias] = id;
-  }
-  return { componentes, aliasMap };
-}
+// Candado de seguridad para HTML/CSS generado por agentes o rellenado en plantillas.
+// Lista blanca de etiquetas y atributos, URLs con esquema permitido y CSS sin @import, url() ni expresiones.
+// Se extrajo de sp/pack.js al retirar el formato .sp (ver docs/estilos-sp-descartado.md).
 
 export const ETIQUETAS = new Set('a article button div footer form h1 h2 h3 header input label main nav p section span textarea'.split(' '));
 export const ATRIBUTOS = new Set('class href aria-label type name placeholder rows'.split(' '));
 export const ETIQUETAS_LIBRE = new Set([...ETIQUETAS, 'html', 'head', 'body', 'meta', 'title', 'style']);
 export const ATRIBUTOS_LIBRE = new Set([...ATRIBUTOS, 'lang', 'charset', 'content', 'id', 'for']);
-const CSS_VARS = new Set(['--ancho-maximo']);
 
 const ESQUEMAS_URL = new Set(['http', 'https', 'mailto', 'tel']);
 // El navegador decodifica entidades y descarta tabuladores, saltos y controles dentro del esquema,
@@ -110,28 +92,6 @@ export function validarCss(css, error, exigirPrefijoSp = true) {
     inicio = token.index + 1;
   }
   if (pila.length) error('bloque CSS sin cierre');
-}
-
-export function validarPack(pack, bibliotecas = {}) {
-  const fusion = fusionarComponentes(pack, bibliotecas);
-  const advertencias = IDS_ESTANDAR.filter(id => !fusion.componentes[id]).map(id => `Falta componente estándar: ${id}.`);
-  const tokens = new Set(Object.keys(pack.tokens).map(k => `--${k.replaceAll('.', '-').replaceAll('_', '-')}`));
-  for (const [id, comp] of Object.entries(fusion.componentes)) {
-    const origen = pack.componentes[id] === comp ? `packs/${pack.id}.sp` : 'componentes.sp';
-    const htmls = [comp.html, ...Object.values(comp.variantes).map(v => v.html || '')];
-    const csss = [comp.css, ...Object.values(comp.variantes).map(v => v.css || '')];
-    const error = mensaje => { throw new Error(`${origen}:${comp.linea || '?'}: ${mensaje} en ${id}.`); };
-    for (const html of htmls) {
-      validarHtml(html, error);
-      if (/\braw\s*\{/.test(html)) throw new Error(`${origen}: raw prohibido en ${id}.`);
-    }
-    for (const css of csss) {
-      validarCss(css, error);
-      for (const v of css.matchAll(/var\((--[\w-]+)/g)) if (!tokens.has(v[1]) && !CSS_VARS.has(v[1])) advertencias.push(`${origen}: ${id} usa token no definido ${v[1]}.`);
-      for (const color of css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) if (!Object.values(pack.tokens).some(v => v.toLowerCase().includes(color[0].toLowerCase()))) advertencias.push(`${origen}: ${id} usa color literal ${color[0]}.`);
-    }
-  }
-  return { ...fusion, advertencias };
 }
 
 export function validarHtmlLibre(documentoHtml) {

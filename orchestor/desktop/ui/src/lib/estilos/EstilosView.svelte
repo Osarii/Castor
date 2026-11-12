@@ -17,9 +17,7 @@
   import { STYLE_PACKS_CASTOR, STYLE_PACKS_POR_ID } from './packs.js';
   import { generarPromptEstilo, estimarTokens } from './prompt.js';
   import { validarCssVisual } from './validador.js';
-  import { compilarPagina, resolverPack, COMPONENTES_BASE_AST } from './sp/compilar.js';
-  import { validarPack } from './sp/pack.js';
-  import {
+      import {
     obtenerBiblioteca,
     estaEnBiblioteca,
     agregarABiblioteca,
@@ -35,20 +33,11 @@
   let biblioteca = $state([]);
   let packActivo = $state('castor-minimal');
 
-  let pestana = $state('compilador'); // 'compilador' | 'instrucciones' | 'validador' | 'tokens'
+  let pestana = $state('instrucciones'); // 'instrucciones' | 'validador' | 'tokens'
   let cssParaValidar = $state('');
   let notificacion = $state(null);
   let timeoutNotificacion = null;
   let copiado = $state(false);
-
-  // Estados del compilador determinista .sp
-  let specParaCompilar = $state(
-    `pack castor-minimal\nnav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"\nhero titulo="Diseño Esencial" subtitulo="Interfaces coherentes construidas a partir de directivas concisas." cta=button.primary("Ver proyectos")\ngrid card.proyecto x3 titulo="Proyecto" descripcion="Solución accesible y compacta." etiqueta="2026"\nfooter texto="© 2026 Castor Estilos · Demostración sin compras reales"`
-  );
-  let permitirRaw = $state(false);
-  let resultadoCompilacion = $state(null);
-  let errorCompilacion = $state(null);
-  let subPestanaCompilador = $state('vista'); // 'vista' | 'html' | 'css'
 
   // Inicialización segura en cliente
   onMount(() => {
@@ -57,7 +46,6 @@
     packSeleccionadoId = packActivo;
     const pack = STYLE_PACKS_POR_ID[packSeleccionadoId] || STYLE_PACKS_CASTOR[0];
     cssParaValidar = pack.ejemplo;
-    cargarEjemploValido();
   });
 
   function avisar(mensaje, tipo = 'info') {
@@ -85,7 +73,6 @@
 
   // Prompt generado e indicadores de tokens
   let promptGenerado = $derived(generarPromptEstilo(packSeleccionado));
-  let advertenciasPack = $derived(validarPack(resolverPack(packSeleccionadoId), { componentes: COMPONENTES_BASE_AST }).advertencias);
   let caracteresPrompt = $derived(promptGenerado.length);
   let tokensAproximados = $derived(estimarTokens(promptGenerado));
 
@@ -98,63 +85,6 @@
     if (pack) {
       cssParaValidar = pack.ejemplo;
     }
-    if (specParaCompilar.startsWith('pack ')) {
-      specParaCompilar = specParaCompilar.replace(/^pack\s+[a-zA-Z0-9_-]+/, `pack ${id}`);
-    }
-    ejecutarCompilacion();
-  }
-
-  function ejecutarCompilacion() {
-    errorCompilacion = null;
-    try {
-      const res = compilarPagina(specParaCompilar, {
-        packPredeterminado: packSeleccionadoId,
-        permitirRaw,
-      });
-      const val = validarCssVisual(res.css, packSeleccionado);
-      resultadoCompilacion = {
-        ...res,
-        validacion: val,
-        caracteresSpec: specParaCompilar.length,
-        caracteresDoc: res.documentoCompleto.length,
-      };
-    } catch (err) {
-      errorCompilacion = err.message;
-      resultadoCompilacion = null;
-    }
-  }
-
-  function cargarEjemploValido() {
-    specParaCompilar = `pack ${packSeleccionadoId}
-nav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"
-hero titulo="Diseño y Construcción" subtitulo="Creamos productos digitales coherentes y medidos." cta=button.primary("Ver proyectos", href="#proyectos")
-grid card.proyecto x3 titulo="Proyecto" descripcion="Solución de interfaz sobria y accesible." etiqueta="2026"
-form etiqueta_nombre="Nombre" placeholder_nombre="Ana García" etiqueta_mensaje="Mensaje" placeholder_mensaje="Describe tu proyecto..." boton="Contactar"
-footer texto="© 2026 Castor Estilos · Demostración sin compras reales"`;
-    ejecutarCompilacion();
-    avisar('Especificación conforme cargada.', 'info');
-  }
-
-  function cargarEjemploErrorId() {
-    specParaCompilar = `pack ${packSeleccionadoId}
-nav enlaces="Inicio,Contacto"
-heroo titulo="Componente con error tipográfico" subtitulo="heroo en lugar de hero"
-footer texto="Fin"`;
-    ejecutarCompilacion();
-    avisar('Ejemplo con error de id cargado.', 'alerta');
-  }
-
-  function cargarEjemploCssInvalido() {
-    specParaCompilar = `pack ${packSeleccionadoId}
-nav enlaces="Inicio,Contacto"
-raw {
-  <div style="padding: 24px; color: red; background: hsl(0, 100%, 50%); font: 14px Comic Sans;">
-    Texto con color nombrado "red", fondo "hsl()" y fuente "Comic Sans" en abreviatura font.
-  </div>
-}
-footer texto="© 2026"`;
-    ejecutarCompilacion();
-    avisar('Ejemplo con CSS fuera de norma cargado.', 'alerta');
   }
 
   function adquirirPack(pack) {
@@ -488,15 +418,6 @@ footer texto="© 2026"`;
       <button
         type="button"
         role="tab"
-        aria-selected={pestana === 'compilador'}
-        class:elegida={pestana === 'compilador'}
-        onclick={() => (pestana = 'compilador')}
-      >
-        <span>Compilador de páginas .sp</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
         aria-selected={pestana === 'instrucciones'}
         class:elegida={pestana === 'instrucciones'}
         onclick={() => (pestana = 'instrucciones')}
@@ -525,166 +446,6 @@ footer texto="© 2026"`;
         <span>Tokens y reglas verificables</span>
       </button>
     </div>
-
-    <!-- Pestaña 0: Compilador determinista .sp -->
-    {#if pestana === 'compilador'}
-      <div class="panel-compilador">
-        <div class="compilador-explicacion">
-          <div>
-            <h3>Compilador determinista de páginas .sp</h3>
-            <p>
-              El agente no escribe HTML/CSS prolijo: redacta solo una especificación concisa con identificadores
-              legibles. El compilador determinista de Castor ensambla el HTML y CSS verificable según el pack <strong>{packSeleccionado.nombre}</strong>.
-            </p>
-          </div>
-
-          <div class="compilador-acciones-rapidas">
-            <label><input type="checkbox" bind:checked={permitirRaw} onchange={ejecutarCompilacion} /> Permitir raw</label>
-            <button
-              type="button"
-              class="btn-secundario"
-              onclick={cargarEjemploValido}
-              title="Cargar especificación .sp completa y conforme"
-            >
-              Cargar ejemplo válido
-            </button>
-            <button
-              type="button"
-              class="btn-secundario btn-infraccion"
-              onclick={cargarEjemploErrorId}
-              title="Probar rechazo de id de componente desconocido con sugerencia"
-            >
-              Probar error de ID
-            </button>
-            <button
-              type="button"
-              class="btn-secundario btn-infraccion"
-              onclick={cargarEjemploCssInvalido}
-              title="Probar código con infracciones cromáticas y tipográficas"
-            >
-              Probar CSS fuera de norma
-            </button>
-            <button
-              type="button"
-              class="btn-primario-accion"
-              onclick={ejecutarCompilacion}
-            >
-              <Play size={14}/>
-              <span>Compilar</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="compilador-grid-area">
-          <div class="compilador-editor-col">
-            <div class="editor-header">
-              <label for="spec-textarea" class="editor-label">Especificación .sp de la página:</label>
-              <span class="editor-meta">{specParaCompilar.length} caracteres</span>
-            </div>
-            <textarea
-              id="spec-textarea"
-              bind:value={specParaCompilar}
-              placeholder="Escribe la especificación de página .sp..."
-              rows="12"
-              class="textarea-codigo"
-              spellcheck="false"
-            ></textarea>
-          </div>
-
-          <div class="compilador-salida-col">
-            {#if errorCompilacion}
-              <div class="caja-error-compilador" role="alert">
-                <div class="error-icono">
-                  <AlertCircle size={22}/>
-                </div>
-                <div class="error-texto">
-                  <h4>Error de compilación rechazado</h4>
-                  <p class="error-mensaje">{errorCompilacion}</p>
-                  <p class="error-ayuda">
-                    Los identificadores de componente, variantes y huecos obligatorios son validados estrictamente
-                    para asegurar determinismo.
-                  </p>
-                </div>
-              </div>
-            {:else if resultadoCompilacion}
-              <div class="salida-compilada-wrapper">
-                <div class="salida-header">
-                  <div class="badges-resultado">
-                    {#if resultadoCompilacion.validacion.cumple}
-                      <span class="badge-veredicto cumple" title="El CSS generado respeta todos los tokens del pack">
-                        <CheckCircle2 size={14}/>
-                        <span>Cumple tokens ({resultadoCompilacion.validacion.estadisticas.colores} colores)</span>
-                      </span>
-                    {:else}
-                      <span class="badge-veredicto falla" title="Se detectaron infracciones de tokens en el CSS">
-                        <AlertCircle size={14}/>
-                        <span>No cumple ({resultadoCompilacion.validacion.incumplimientos.length} {resultadoCompilacion.validacion.incumplimientos.length === 1 ? 'infracción' : 'infracciones'})</span>
-                      </span>
-                    {/if}
-
-                    <span class="badge-ahorro">
-                      {resultadoCompilacion.caracteresSpec} car. .sp → {resultadoCompilacion.caracteresDoc} car. generados
-                      ({Math.max(0, Math.round((1 - resultadoCompilacion.caracteresSpec / resultadoCompilacion.caracteresDoc) * 100))}% menos caracteres)
-                    </span>
-                  </div>
-
-                  <div class="subpestanas-salida" role="tablist">
-                    <button
-                      type="button"
-                      class:elegida={subPestanaCompilador === 'vista'}
-                      onclick={() => (subPestanaCompilador = 'vista')}
-                    >
-                      <Eye size={13}/>
-                      <span>Vista previa viva</span>
-                    </button>
-                    <button
-                      type="button"
-                      class:elegida={subPestanaCompilador === 'html'}
-                      onclick={() => (subPestanaCompilador = 'html')}
-                    >
-                      <Code size={13}/>
-                      <span>HTML ({resultadoCompilacion.html.length} c)</span>
-                    </button>
-                    <button
-                      type="button"
-                      class:elegida={subPestanaCompilador === 'css'}
-                      onclick={() => (subPestanaCompilador = 'css')}
-                    >
-                      <span>CSS y Tokens</span>
-                    </button>
-                  </div>
-                </div>
-
-                {#if !resultadoCompilacion.validacion.cumple}
-                  <div class="infracciones-compilador">
-                    <ul>
-                      {#each resultadoCompilacion.validacion.incumplimientos as inc}
-                        <li>{inc}</li>
-                      {/each}
-                    </ul>
-                  </div>
-                {/if}
-
-                <div class="contenido-salida-pestana">
-                  {#if subPestanaCompilador === 'vista'}
-                    <iframe
-                      class="iframe-preview-compilador"
-                      sandbox="allow-same-origin"
-                      srcdoc={resultadoCompilacion.documentoCompleto}
-                      title="Vista previa viva de la página compilada con {packSeleccionado.nombre}"
-                    ></iframe>
-                  {:else if subPestanaCompilador === 'html'}
-                    <pre class="bloque-codigo-salida"><code>{resultadoCompilacion.html}</code></pre>
-                  {:else if subPestanaCompilador === 'css'}
-                    <pre class="bloque-codigo-salida"><code>{resultadoCompilacion.tokensCss}{resultadoCompilacion.css}</code></pre>
-                  {/if}
-                </div>
-              </div>
-            {/if}
-          </div>
-        </div>
-      </div>
-    {/if}
 
     <!-- Pestaña 1: Prompt e Instrucciones -->
     {#if pestana === 'instrucciones'}
@@ -724,7 +485,6 @@ footer texto="© 2026"`;
           </div>
         </div>
 
-        {#if advertenciasPack.length}<div class="infracciones-compilador" role="status"><strong>Advertencias del pack</strong><ul>{#each advertenciasPack as advertencia}<li>{advertencia}</li>{/each}</ul></div>{/if}
         <pre class="bloque-codigo-prompt" role="region" aria-label="Texto de la directiva visual"><code>{promptGenerado}</code></pre>
       </div>
     {/if}

@@ -1,5 +1,3 @@
-import { COMPONENTES_BASE_AST, resolverPack } from './sp/compilar.js';
-import { fusionarComponentes } from './sp/pack.js';
 /**
  * @fileoverview Generador puro del bloque de instrucciones visuales (prompt)
  * derivado de un Style Pack para agentes de frontend en Castor.
@@ -43,11 +41,6 @@ export function generarPromptEstilo(pack) {
     .map((e) => `- ${e}`)
     .join('\n');
 
-  const sp = resolverPack(pack.id);
-  const componentes = fusionarComponentes(sp, { componentes: COMPONENTES_BASE_AST }).componentes;
-  const componentesIds = Object.values(componentes).map(c => `${c.id}#${c.alias}(${c.huecos.map(h => `${h}:${c.props?.[h] || (h === 'href' ? 'url' : 'texto')}`).join(',')})${Object.keys(c.variantes).length ? ` variantes:${Object.keys(c.variantes).join('|')}` : ''}`).join('; ');
-  const ejemploSpec = `pack ${pack.id} | nav enlaces="A,B" | hero titulo="Demo" | footer`;
-
   const bloque = [
     `[DIRECCIÓN VISUAL OBLIGATORIA: ${pack.nombre.toUpperCase()}]`,
     `Autor: ${pack.autor} | Licencia: ${pack.licencia}`,
@@ -55,8 +48,6 @@ export function generarPromptEstilo(pack) {
     `- Colores: ${colores}`,
     `- Tipografías: ${fuentes}`,
     `- Espaciado: ${espaciado} | Radios: ${radios} | Ancho máx: ${anchoMax}`,
-    `COMPONENTES: ${componentesIds}`,
-    `EJEMPLO .sp: ${ejemploSpec}`,
     `REGLAS VERIFICABLES:`,
     lineasReglas,
     `QUÉ EVITAR:`,

@@ -48,97 +48,11 @@ Para mantener el alcance acotado y evitar dependencias innecesarias, los siguien
 
 ---
 
-## 4. Formato compacto `.sp` y compilador determinista
+## 4. Formato `.sp` (retirado) y plantillas zip
 
-### 4.1. Gramática y sintaxis del formato `.sp`
+El formato compacto `.sp` y su compilador se probaron y se **retiraron del proyecto** el 11 de noviembre de 2026: no ahorró tokens y complicó el flujo. El análisis y las cifras están en [estilos-sp-descartado.md](estilos-sp-descartado.md). Los tres packs siguen existiendo como datos planos en `src/lib/estilos/packs.js`.
 
-El formato `.sp` (Style Pack compacto) es una gramática línea a línea de texto plano, sin dependencias externas ni anidación compleja. Está diseñado para que los agentes de IA no tengan que escribir HTML/CSS detallado desde cero, sino únicamente una especificación de bloques e identificadores legibles.
-
-```
-sp 1
-version 1.0.0
-pack castor-minimal "Castor Minimal"
-autor "Taller Castor"
-licencia personal
-precio 0
-descripcion "Sistema austero y ligero..."
-incluir componentes
-
-token color.fondo #ffffff
-token color.texto #111111
-token color.acento #2255ff
-token fuente.base "Inter, sans-serif"
-token espacio.1 4px
-token espacio.2 8px
-token radio.m 8px
-token ancho.max 960px
-
-comp button.primary 103
-  prop href url
-  prop texto texto
-  html <a class="sp-btn sp-btn-primary" href="{href}">{texto}</a>
-  css .sp-btn-primary{background:var(--color-primario);color:var(--color-fondo);padding:var(--espacio-2) var(--espacio-4);border-radius:var(--radio-m)}
-  variante grande css .sp-btn-primary{padding:var(--espacio-4) var(--espacio-6)}
-
-pagina
-  hero titulo="Hola" subtitulo="Presentación"
-
-regla Todo contenedor principal debe respetar un max-width de 1040px y centrarse con margin auto.
-evitar Evitar sombras difusas pronunciadas o multicolores (usar solo bordes de 1px con #e5e7eb).
-```
-
-#### Reglas de sintaxis
-1. **Instrucciones clave-valor por línea**: una directiva por línea (`clave valor`).
-2. **Tokens formales**: prefijo `token <nombre> <valor>`. Los nombres de token se transforman automáticamente a variables CSS (`--color-fondo`, `--radio-m`, etc.).
-3. **Componentes**: encabezado `comp <id legible> <alias numérico>` seguido de líneas indentadas (`html <plantilla>`, `css <estilos>`, `variante <nombre> css <estilos>`).
-4. **Huecos en plantillas**: sintaxis `{nombreHueco}`. Huecos sin cerrar (`{nombre`) lanzan error con número de línea.
-5. **Reglas y restricciones**: directivas `regla <texto>` y `evitar <texto>`.
-6. **Comentarios**: líneas que inician con `#` (tras espacios en blanco). Los caracteres `#` dentro de valores (como colores `#ffffff`) se preservan intactos.
-
-### 4.2. Compilador determinista de páginas
-
-El compilador (`src/lib/estilos/sp/compilar.js`) recibe una especificación corta de página:
-
-```
-pack castor-minimal
-nav enlaces="Inicio,Proyectos,Contacto" marca="Castor Estudio"
-hero titulo="Diseño y Construcción" subtitulo="Creamos productos coherentes." cta=button.primary("Ver proyectos", href="#proyectos")
-grid card.proyecto x3 titulo="Proyecto" descripcion="Interfaz accesible." etiqueta="2026"
-form etiqueta_nombre="Nombre" placeholder_nombre="Ana García" etiqueta_mensaje="Mensaje" placeholder_mensaje="Tu mensaje..." boton="Contactar"
-footer texto="© 2026 Castor Estilos · Demostración sin compras reales"
-raw {
-  <p>HTML libre cuando hace falta</p>
-}
-```
-
-- **Determinismo estricto**: misma especificación de entrada produce exactamente la misma salida byte a byte (verificado con pruebas unitarias).
-- **Escapado automático**: todos los valores inyectados en huecos se escapan (`<`, `>`, `&`, comillas) salvo dentro de bloques `raw { ... }`.
-- **Validación rigurosa con sugerencias**: rechaza identificadores desconocidos indicando el número de línea y sugerencias por distancia de Levenshtein.
-- **CLI**: ejecutable mediante `bun run sp:compilar <archivo.sp> --pack <id> --out <dir>`.
-
-### 4.3. Medición honesta de eficiencia
-
-Medición reproducible con `bun run sp:medir`. La página de referencia ocupa 872 caracteres (~218 tokens), frente a 2.945 caracteres (~736 tokens) de HTML/CSS manual.
-
-| Pack | Archivo .sp | Pack + base compartida | Firma y reglas por llamada | Tokens aprox./llamada (estimación previa: caracteres/4) |
-|---|---:|---:|---:|---:|
-| castor-minimal | 2.134 | 11.097 | 1.917 | ~479 |
-| castor-aurea | 10.691 | 19.654 | 1.748 | ~437 |
-| castor-monolito | 1.883 | 10.846 | 1.734 | ~434 |
-
-El catálogo de firmas propio de cada pack se paga en **cada llamada** del agente. El HTML/CSS de las plantillas solo lo lee el compilador. La estimación divide caracteres entre cuatro; no mide tokens reales ni costo facturado.
-
-La [prueba real de Castor Minimal](../../informes/sp-prueba.md) registró 11 de 18 corridas antes de alcanzar el límite de 1,5 millones de tokens de entrada. Esta tabla usa eventos JSONL de `codex exec` y muestra medias por corrida; C solo tiene tres corridas y no se midió Producto.
-
-| Condición | Corridas | Entrada real | Entrada en caché | Salida real | Intentos medios | Cumplimiento |
-|---|---:|---:|---:|---:|---:|---:|
-| A `.sp` | 4 | 192.423 | 170.016 | 1.961 | 2,0 | 3/4 |
-| B guía en prosa | 4 | 110.412 | 100.096 | 2.081 | 1,0 | 4/4 |
-| C JSON completo | 3 | 107.002 | 93.483 | 1.653 | 1,0 | 3/3 |
-
-En esta muestra, `.sp` redujo la salida frente a la guía B solo en Portafolio, pero costó más en el flujo completo y usó `raw` en tres de cuatro corridas A. No hay punto de equilibrio observado con conversaciones efímeras. La medición anterior de caracteres/4 queda como estimación previa, no como ahorro demostrado.
-
-`sp 1` versiona el formato; `version` versiona el pack. `incluir componentes` hereda la base, mientras un `comp` local con el mismo id y alias la sustituye. Un pack también puede contener todos los componentes sin `incluir`, como Áurea. `alias-de <id viejo>` conserva un id legible antiguo. `pagina` contiene una especificación por defecto en líneas indentadas. Cada `comp` declara `prop <nombre> <texto|url|numero|hueco|enum(a|b)>`, más `html`, `css` y variantes. `raw` exige activación explícita y está prohibido en packs.
+La ruta que lo reemplaza son las **plantillas zip con marcadores `{{campo}}`** (`src/lib/estilos/plantillas/`): el agente solo devuelve un JSON pequeño y el documento final pasa por `validarHtmlLibre`.
 
 El siguiente hito natural consiste en evaluar empíricamente el ahorro generado por un Style Pack frente a la generación libre de frontend:
 
