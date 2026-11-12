@@ -169,6 +169,17 @@ pub fn extract_json_object_with_shape(text: &str) -> Result<ExtractedJson, Contr
     let body = text.replace("\r\n", "\n").replace('\r', "\n");
     let body = body.trim();
 
+    // Un objeto JSON completo y válido cuyo texto contiene ``` dentro de sus strings
+    // (p. ej. instrucciones con bloques de código) es una respuesta cruda, no un bloque con fences.
+    if body.starts_with('{') {
+        if let Some(whole) = parse_object(body) {
+            return Ok(ExtractedJson {
+                value: whole,
+                shape: "json".to_string(),
+            });
+        }
+    }
+
     let fences = find_json_fences(body);
     if fences.len() > 1 {
         return Err(invalid_json(
@@ -1300,6 +1311,17 @@ mod tests {
         .unwrap_err();
         assert_eq!(fenced_trailing.code, "MISSION_JSON_INVALID");
         assert_eq!(fenced_trailing.reason.as_deref(), Some("TRAILING_TEXT"));
+    }
+
+    #[test]
+    fn extract_json_object_accepts_raw_json_with_fences_inside_strings() {
+        let raw = "{\"assignments\":[{\"assignment_id\":\"a\",\"instructions\":\"usa\\n```js\\nconst x = 1;\\n```\\nfin\"}],\"integration_notes\":\"ok\"}";
+        let ok = extract_json_object_with_shape(raw).unwrap();
+        assert_eq!(ok.shape, "json");
+        assert!(ok.value["assignments"][0]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("```js"));
     }
 
     #[test]
