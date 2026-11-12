@@ -4,3 +4,16 @@ members = [
     "desktop/src-tauri",
 ]
 resolver = "2"
+
+# Las compilaciones de desarrollo calculaban el SHA-256 de los ejecutables de los proveedores
+# (claude ~287 MB, agy ~243 MB) sin optimizar: el preflight tardaba minutos. Solo estos crates se optimizan.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.digest]
+opt-level = 3
+[profile.dev.package.block-buffer]
+opt-level = 3
+[profile.dev.package.generic-array]
+opt-level = 3
+[profile.dev.package.crypto-common]
+opt-level = 3

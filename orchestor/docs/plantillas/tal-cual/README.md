@@ -17,5 +17,5 @@ Tres plantillas MIT empaquetadas sin cambiar el código original; solo los archi
 ## Consejos para Runs con la puerta `npm test (node --test)`
 - `node --test` descubre los `*.test.*` de la plantilla y fallan fuera de su proyecto (p. ej. ecommerce: `Cannot find module './next.config.js'`). **Usa como `salida` un directorio oculto** (`construir.py ... src/.panel`): Node 22 no entra en directorios que empiezan por punto, así que solo corren las pruebas del proyecto.
 - El manifiesto rechaza segmentos con punto en `write_scope`/`template.output`; en modo repo `output` se ignora, así que pon una ruta ficticia válida (p. ej. `src/salida-plantilla.txt`) en `write_scope`, `authorized_files` y `template.output`.
-- El `package.json` del proyecto base debe conservar `"test": "node --test"`; cambiarlo cuelga `lanzar_mision` sin error (pendiente de arreglar en Fiber).
+- Las compilaciones de desarrollo hacen el preflight lento si no se optimiza `sha2` (el SHA-256 de `claude` y `agy`, ~530 MB, tardaba minutos y parecía un cuelgue); `Cargo.toml` ya optimiza esos crates en `dev` (preflight de ~9 s).
 - El objetivo del manifiesto debe decir qué es plantilla intacta y qué campos se rellenan; el supervisor y el auditor lo leen.
