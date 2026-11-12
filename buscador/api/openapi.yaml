@@ -63,6 +63,9 @@ components:
             - lexico
             - semantico
           type: object
+        puntaje_reranker:
+          description: Puntaje crudo del reranker; ausente si el caso no pasó por él.
+          type: number
         score:
           minimum: 0
           type: number
@@ -276,11 +279,15 @@ components:
         duracion_ms:
           minimum: 0
           type: number
+        sin_coincidencia:
+          description: Verdadero si el mejor puntaje del reranker queda bajo el umbral (-umbral-reranker); la interfaz debe decir «no encontramos». Los casos se devuelven igual.
+          type: boolean
       required:
         - casos
         - canales
         - duracion
         - duracion_ms
+        - sin_coincidencia
       type: object
     Salud:
       additionalProperties: false
@@ -1233,6 +1240,7 @@ paths:
                     tool: node
                 duracion: 4e+06
                 duracion_ms: 4
+                sin_coincidencia: false
               schema:
                 $ref: '#/components/schemas/Resultado'
           description: Resultados híbridos; un timeout conserva resultados parciales y señala los canales pendientes.

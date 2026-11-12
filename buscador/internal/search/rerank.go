@@ -96,6 +96,11 @@ func (m *Motor) rerank(ctx context.Context, text string, result *Resultado) {
 	for i := range ranked {
 		result.Casos[i] = ranked[i].doc
 		result.Casos[i].Rangos["reranker"] = i + 1
+		puntaje := ranked[i].score
+		result.Casos[i].PuntajeReranker = &puntaje
+	}
+	if m.opt.UmbralReranker != nil && ranked[0].score < *m.opt.UmbralReranker {
+		result.SinCoincidencia = true
 	}
 	state.Usado = true
 	state.Resultados = n

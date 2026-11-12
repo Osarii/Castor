@@ -38,6 +38,7 @@ type config struct {
 	Modelo, Reranker        string
 	SinSemantica            bool
 	MaxConcurrentes         int
+	Umbral                  *float64
 }
 
 func configuration(args []string) (config, error) {
@@ -64,6 +65,7 @@ func configuration(args []string) (config, error) {
 	flags.BoolVar(&c.Version, "version", false, "Muestra la versión")
 	flags.BoolVar(&c.SinSemantica, "sin-semantica", false, "Desactiva búsqueda semántica")
 	flags.IntVar(&c.MaxConcurrentes, "max-concurrentes", 16, "Búsquedas simultáneas")
+	umbral := flags.String("umbral-reranker", envOr("CASTOR_UMBRAL_RERANKER", search.UmbralPorOmision), "Puntaje mínimo del reranker para el primer resultado; off lo desactiva")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return c, fmt.Errorf("flags inválidos")
 	}
@@ -86,10 +88,15 @@ func configuration(args []string) (config, error) {
 	if c.MaxConcurrentes < 1 {
 		return c, fmt.Errorf("max-concurrentes debe ser mayor que cero")
 	}
+	u, err := search.ParseUmbral(*umbral)
+	if err != nil {
+		return c, err
+	}
+	c.Umbral = u
 	return c, nil
 }
 func (c config) opcionesBusqueda() search.Opciones {
-	return search.Opciones{Timeout: 5 * time.Second, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second}
+	return search.Opciones{Timeout: 5 * time.Second, Modelo: c.Modelo, StopWords: true, LexicoAndPrimero: true, RerankTopN: 30, RerankMaxRunas: 700, RerankTimeout: 3 * time.Second, UmbralReranker: c.Umbral}
 }
 func httpServer(address string, handler http.Handler, visionTimeout time.Duration) *http.Server {
 	writeTimeout := max(45*time.Second, visionTimeout+15*time.Second)
@@ -248,4 +255,11 @@ func main() {
 		logger.Error("servidor detenido por un error", "error", err.Error())
 		os.Exit(1)
 	}
+}
+
+func envOr(clave, defecto string) string {
+	if v, ok := os.LookupEnv(clave); ok {
+		return v
+	}
+	return defecto
 }
