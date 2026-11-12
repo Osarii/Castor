@@ -23,13 +23,7 @@ pub const E2E_MANIFEST_SCHEMA: &str = "orchestor.e2e-manifest/v1";
 pub const MISSION_SCHEMA: &str = "orchestor.mission/v1";
 pub const MISSION_IMPLEMENTERS: &[&str] = &["codex", "antigravity"];
 pub const MISSION_ROOTS: &[&str] = &["src/", "tests/", "workflows/", "docs/"];
-pub const CONTEXT_FILE_ROOTS: &[&str] = &[
-    "src/",
-    "tests/",
-    "workflows/",
-    "docs/",
-    "plantilla/",
-];
+pub const CONTEXT_FILE_ROOTS: &[&str] = &["src/", "tests/", "workflows/", "docs/", "plantilla/"];
 pub const MAX_CONTEXT_FILES: usize = 8;
 pub const MAX_CONTEXT_TOTAL_BYTES: usize = 24 * 1024;
 pub const MAX_REPAIRS: usize = 2;
@@ -851,6 +845,53 @@ pub fn validate_s0_assignments(
     Ok(result)
 }
 
+pub fn validate_context_file_paths(paths: &[String]) -> Result<Vec<String>, ContractError> {
+    if paths.len() > MAX_CONTEXT_FILES {
+        return Err(ContractError::mission(
+            "MISSION_CONTEXT_FILES_INVALID",
+            Some("COUNT"),
+            Some(json!({
+                "reason": "COUNT",
+                "path": "context_files",
+                "count": paths.len(),
+                "max": MAX_CONTEXT_FILES
+            })),
+        ));
+    }
+
+    let mut seen = HashSet::new();
+    let mut result = Vec::with_capacity(paths.len());
+
+    for (idx, path_str) in paths.iter().enumerate() {
+        if !valid_context_path(path_str) {
+            return Err(ContractError::mission(
+                "MISSION_CONTEXT_FILES_INVALID",
+                Some("INVALID_PATH"),
+                Some(json!({
+                    "reason": "INVALID_PATH",
+                    "path": format!("context_files[{idx}]"),
+                    "value": path_str
+                })),
+            ));
+        }
+        if !seen.insert(path_str.clone()) {
+            return Err(ContractError::mission(
+                "MISSION_CONTEXT_FILES_INVALID",
+                Some("DUPLICATE"),
+                Some(json!({
+                    "reason": "DUPLICATE",
+                    "path": format!("context_files[{idx}]"),
+                    "value": path_str
+                })),
+            ));
+        }
+        result.push(path_str.clone());
+    }
+
+    result.sort();
+    Ok(result)
+}
+
 pub fn validate_context_files(val: Option<&Value>) -> Result<Vec<String>, ContractError> {
     let Some(val) = val else {
         return Ok(Vec::new());
@@ -869,22 +910,8 @@ pub fn validate_context_files(val: Option<&Value>) -> Result<Vec<String>, Contra
             })),
         ));
     };
-    if arr.len() > MAX_CONTEXT_FILES {
-        return Err(ContractError::mission(
-            "MISSION_CONTEXT_FILES_INVALID",
-            Some("COUNT"),
-            Some(json!({
-                "reason": "COUNT",
-                "path": "context_files",
-                "count": arr.len(),
-                "max": MAX_CONTEXT_FILES
-            })),
-        ));
-    }
 
-    let mut seen = HashSet::new();
-    let mut result = Vec::with_capacity(arr.len());
-
+    let mut paths = Vec::with_capacity(arr.len());
     for (idx, item) in arr.iter().enumerate() {
         let Some(path_str) = item.as_str() else {
             return Err(ContractError::mission(
@@ -897,33 +924,10 @@ pub fn validate_context_files(val: Option<&Value>) -> Result<Vec<String>, Contra
                 })),
             ));
         };
-        if !valid_context_path(path_str) {
-            return Err(ContractError::mission(
-                "MISSION_CONTEXT_FILES_INVALID",
-                Some("INVALID_PATH"),
-                Some(json!({
-                    "reason": "INVALID_PATH",
-                    "path": format!("context_files[{idx}]"),
-                    "value": path_str
-                })),
-            ));
-        }
-        if !seen.insert(path_str.to_string()) {
-            return Err(ContractError::mission(
-                "MISSION_CONTEXT_FILES_INVALID",
-                Some("DUPLICATE"),
-                Some(json!({
-                    "reason": "DUPLICATE",
-                    "path": format!("context_files[{idx}]"),
-                    "value": path_str
-                })),
-            ));
-        }
-        result.push(path_str.to_string());
+        paths.push(path_str.to_string());
     }
 
-    result.sort();
-    Ok(result)
+    validate_context_file_paths(&paths)
 }
 
 fn plan_accepts_objective(objective: Option<&Value>) -> bool {

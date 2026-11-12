@@ -1010,6 +1010,8 @@ pub struct InvocationReceipt {
     pub agy_steps_count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agy_malformed_lines: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_files: Option<BTreeMap<String, String>>,
 }
 
 // ============================================================================

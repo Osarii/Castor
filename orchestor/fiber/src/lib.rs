@@ -49,12 +49,12 @@ pub use contracts::{
     approval_hash, canonical_json, check_manifest_runtime_conflicts, default_test_contract,
     invocation_budget, is_git_sha, isolated_test_contract, normalize_objective, overlaps,
     parse_manifest_test_command, plan_hash, plan_hash_value, receipt_hash, s0_from_manifest,
-    safe_path, sha256_hex, valid_context_path, valid_mission_path, validate_context_files,
-    validate_manifest, validate_plan, validate_plan_struct, validate_s0_assignments, ContractError,
-    Plan, PlanTask, ProviderBudget, ProviderSpec, S0Assignment, S0Contract, S0Limits, TestContract,
-    CONTEXT_FILE_ROOTS, E2E_MANIFEST_SCHEMA, MAX_CONTEXT_FILES, MAX_CONTEXT_TOTAL_BYTES,
-    MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_ROOTS, MISSION_SCHEMA, PLAN_SCHEMA, PROTECTED_PATHS,
-    STATE_SCHEMA,
+    safe_path, sha256_hex, valid_context_path, valid_mission_path, validate_context_file_paths,
+    validate_context_files, validate_manifest, validate_plan, validate_plan_struct,
+    validate_s0_assignments, ContractError, Plan, PlanTask, ProviderBudget, ProviderSpec,
+    S0Assignment, S0Contract, S0Limits, TestContract, CONTEXT_FILE_ROOTS, E2E_MANIFEST_SCHEMA,
+    MAX_CONTEXT_FILES, MAX_CONTEXT_TOTAL_BYTES, MAX_REPAIRS, MISSION_IMPLEMENTERS, MISSION_ROOTS,
+    MISSION_SCHEMA, PLAN_SCHEMA, PROTECTED_PATHS, STATE_SCHEMA,
 };
 pub use dag::{next_ready, next_ready_value, validate_dag, validate_dag_value};
 pub use execution_coordinator::{
@@ -75,11 +75,12 @@ pub use live_runner::{
 };
 pub use mission::{
     acceptance_instruction, audit_schema, auditor_prompt, extract_json_object,
-    extract_json_object_with_shape, implementer_prompt, isolatable_test_contract, manifest_sha256,
-    mission_verdict, parse_audit_verdict, parse_supervisor_plan, repair_prompt, route_repairs,
-    single_test_contract, supervisor_example, supervisor_prompt, supervisor_schema, AuditFinding,
-    AuditTestSummary, AuditVerdict, MissionVerdictInput, MissionVerdictOutcome,
-    ParsedSupervisorPlan, ProviderModelMap, RepairRouting, SupervisorRawPlan, SupervisorTask,
+    extract_json_object_with_shape, format_context_files_block, implementer_prompt,
+    isolatable_test_contract, manifest_sha256, mission_verdict, parse_audit_verdict,
+    parse_supervisor_plan, repair_prompt, route_repairs, single_test_contract, supervisor_example,
+    supervisor_prompt, supervisor_schema, AuditFinding, AuditTestSummary, AuditVerdict,
+    ContextFileContent, MissionVerdictInput, MissionVerdictOutcome, ParsedSupervisorPlan,
+    ProviderModelMap, RepairRouting, SupervisorPromptOptions, SupervisorRawPlan, SupervisorTask,
     AUDIT_VERDICTS,
 };
 pub use processes::{

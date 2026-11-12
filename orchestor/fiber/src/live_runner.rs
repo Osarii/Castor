@@ -1,16 +1,17 @@
 use crate::contracts::{
     check_manifest_runtime_conflicts, default_test_contract, invocation_budget,
-    isolated_test_contract, plan_hash, s0_from_manifest, sha256_hex, validate_plan,
-    validate_s0_assignments, ContractError, Plan, S0Assignment, S0Contract, S0Limits, TestContract,
-    MAX_REPAIRS, MISSION_IMPLEMENTERS, PLAN_SCHEMA, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS,
+    isolated_test_contract, plan_hash, s0_from_manifest, sha256_hex, validate_context_file_paths,
+    validate_plan, validate_s0_assignments, ContractError, Plan, S0Assignment, S0Contract,
+    S0Limits, TestContract, MAX_CONTEXT_TOTAL_BYTES, MAX_REPAIRS, MISSION_IMPLEMENTERS,
+    PLAN_SCHEMA, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS,
 };
 use crate::experiment::{apply_mutation, experiment_from_env};
 use crate::live_projects::{LiveProjects, ProjectEntry};
 use crate::mission::{
-    audit_schema, auditor_prompt, implementer_prompt, isolatable_test_contract, mission_verdict,
-    parse_audit_verdict, parse_supervisor_plan, repair_prompt, route_repairs, single_test_contract,
-    supervisor_prompt, supervisor_schema, AuditFinding, AuditVerdict, MissionVerdictInput,
-    TestReportSummary,
+    audit_schema, auditor_prompt, format_context_files_block, implementer_prompt,
+    isolatable_test_contract, mission_verdict, parse_audit_verdict, parse_supervisor_plan,
+    repair_prompt, route_repairs, single_test_contract, supervisor_prompt, supervisor_schema,
+    AuditFinding, AuditVerdict, ContextFileContent, MissionVerdictInput, TestReportSummary,
 };
 use crate::processes::{
     agy_child_env, base_env, now_epoch_ms, now_iso8601, spawn_group, test_sandbox_env,
@@ -25,7 +26,9 @@ use crate::providers::{
     CodexImplementerArgsOptions, InvocationReceipt, PinnedBinary, ResolvedBinary,
     AGY_DEFAULT_CLI_PATH,
 };
-use crate::safe_git::{create_safe_git, GitIdentity, GitRunOptions, SafeGitError};
+use crate::safe_git::{
+    create_safe_git, repository_identity, GitIdentity, GitRunOptions, SafeGit, SafeGitError,
+};
 use crate::sandbox::{
     build_agy_sandbox_profile, build_claude_read_only_profile, build_test_sandbox_profile,
     realpath_or_resolve, test_canary_expected, test_canary_script, user_cache_dir,
@@ -460,6 +463,10 @@ pub struct RunEvidence {
     pub evidence_file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fiber_castor: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_files: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_file_paths: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -491,6 +498,8 @@ pub struct DryRunPlan {
     pub test_contract: TestContract,
     pub limits: S0Limits,
     pub planned_invocations: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub context_files: Vec<String>,
 }
 
 // ============================================================================
@@ -966,12 +975,12 @@ impl LiveRunner {
             "mode": "read-only (sandbox-exec + --permission-mode plan)"
         }));
 
-        Ok(DryRunPlan {
+        let dry_run_plan = DryRunPlan {
             ok: true,
             mode: "mission".to_string(),
             project_id: s0.project_id,
             repo_path: repo_check.repo_root.to_string_lossy().to_string(),
-            base_commit: repo_check.head_sha,
+            base_commit: repo_check.head_sha.clone(),
             manifest_sha256: Some(sha256_hex(
                 serde_json::to_string(manifest)
                     .unwrap_or_default()
@@ -983,7 +992,135 @@ impl LiveRunner {
             test_contract: s0.test,
             limits: s0.limits,
             planned_invocations,
-        })
+            context_files: s0.context_files.clone(),
+        };
+
+        if !s0.context_files.is_empty() {
+            let repo_identity = repository_identity(&repo_check.repo_root).map_err(|e| {
+                RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+            })?;
+            let git = create_safe_git(repo_identity).map_err(|e| {
+                RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+            })?;
+            self.load_context_files(&git, &repo_check.head_sha, &s0.context_files)?;
+        }
+
+        Ok(dry_run_plan)
+    }
+
+    /// Read read-only reference context files from git base_commit (without touching dirty disk).
+    /// Enforces: path syntax, max 8 files, max 24 KB total, no symlinks, regular blob files, UTF-8.
+    pub fn load_context_files(
+        &self,
+        git: &SafeGit,
+        base_sha: &str,
+        paths: &[String],
+    ) -> Result<Vec<ContextFileContent>, RunnerRefusal> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        validate_context_file_paths(paths).map_err(RunnerRefusal::from_contract)?;
+
+        let mut results = Vec::new();
+        let mut total_bytes: usize = 0;
+
+        for path in paths {
+            let ls_output = git.run(&["ls-tree", base_sha, path]).map_err(|e| {
+                RunnerRefusal::new(
+                    &e.code,
+                    Some(json!({ "message": e.to_string(), "path": path })),
+                )
+            })?;
+
+            let trimmed = ls_output.trim();
+            if trimmed.is_empty() {
+                return Err(RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "reason": format!("context file '{path}' not found in base commit {base_sha}")
+                    })),
+                ));
+            }
+
+            let line = trimmed.lines().next().unwrap_or("");
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "reason": format!("malformed git ls-tree output for '{path}'")
+                    })),
+                ));
+            }
+
+            let mode = parts[0];
+            let obj_type = parts[1];
+            let obj_sha = parts[2];
+
+            if mode == "120000" {
+                return Err(RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "reason": format!("symbolic links are forbidden in context_files: '{path}'")
+                    })),
+                ));
+            }
+
+            if mode == "040000" || obj_type != "blob" {
+                return Err(RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "reason": format!("directories and non-blob objects are forbidden in context_files: '{path}'")
+                    })),
+                ));
+            }
+
+            let bytes = git
+                .run_bytes(&["cat-file", "blob", obj_sha], &GitRunOptions::default())
+                .map_err(|e| {
+                    RunnerRefusal::new(
+                        &e.code,
+                        Some(json!({ "message": e.to_string(), "path": path })),
+                    )
+                })?;
+
+            total_bytes += bytes.len();
+            if total_bytes > MAX_CONTEXT_TOTAL_BYTES {
+                return Err(RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "bytes": total_bytes,
+                        "max_bytes": MAX_CONTEXT_TOTAL_BYTES,
+                        "reason": format!("total size of context_files ({total_bytes} bytes) exceeds limit of {MAX_CONTEXT_TOTAL_BYTES} bytes")
+                    })),
+                ));
+            }
+
+            let content = String::from_utf8(bytes).map_err(|_| {
+                RunnerRefusal::new(
+                    "MISSION_CONTEXT_FILES_INVALID",
+                    Some(json!({
+                        "path": path,
+                        "reason": format!("context file '{path}' is not valid UTF-8 text")
+                    })),
+                )
+            })?;
+
+            let sha256 = sha256_hex(content.as_bytes());
+            results.push(ContextFileContent {
+                path: path.clone(),
+                sha256,
+                content,
+            });
+        }
+
+        Ok(results)
     }
 
     /// Start and execute a run synchronously (`mission`, `gravity_codex`, or `single` mode),
@@ -1173,6 +1310,40 @@ impl LiveRunner {
             .or(single_contract)
             .unwrap_or_else(default_test_contract);
 
+        let context_file_paths: Vec<String> = s0_contract
+            .as_ref()
+            .map(|s| s.context_files.clone())
+            .or_else(|| input.context_files.clone())
+            .unwrap_or_default();
+
+        if s0_contract.is_none() && !context_file_paths.is_empty() {
+            validate_context_file_paths(&context_file_paths)
+                .map_err(RunnerRefusal::from_contract)?;
+        }
+
+        let repo_identity = repository_identity(&repo_check.repo_root)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+        let git = create_safe_git(repo_identity)
+            .map_err(|e| RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() }))))?;
+
+        let context_contents =
+            self.load_context_files(&git, &repo_check.head_sha, &context_file_paths)?;
+        let context_sha_map: Option<BTreeMap<String, String>> = if context_contents.is_empty() {
+            None
+        } else {
+            Some(
+                context_contents
+                    .iter()
+                    .map(|c| (c.path.clone(), c.sha256.clone()))
+                    .collect(),
+            )
+        };
+        let context_paths_opt = if context_file_paths.is_empty() {
+            None
+        } else {
+            Some(context_file_paths)
+        };
+
         let run = RunEvidence {
             id: run_id.clone(),
             mode: mode.clone(),
@@ -1216,6 +1387,8 @@ impl LiveRunner {
             scheduler_state: None,
             evidence_file: None,
             fiber_castor: None,
+            context_files: context_sha_map,
+            context_file_paths: context_paths_opt,
         };
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -1583,6 +1756,7 @@ impl LiveRunner {
             agy_status: agy_summary.as_ref().and_then(|s| s.status.clone()),
             agy_steps_count: agy_summary.as_ref().map(|s| s.steps_count),
             agy_malformed_lines: agy_summary.as_ref().map(|s| s.malformed_count),
+            context_files: self.read_run(run_id, |r| r.context_files.clone()),
         };
 
         self.update_run(run_id, |r| {
@@ -2507,13 +2681,40 @@ impl LiveRunner {
         let mut candidate_wt: Option<ProvisionedWorktree> = None;
 
         let res = (|| -> Result<(), RunnerRefusal> {
+            let repo_identity = repository_identity(&repo_path).map_err(|e| {
+                RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+            })?;
+            let git = create_safe_git(repo_identity).map_err(|e| {
+                RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+            })?;
+
+            let raw_files = git
+                .run(&["ls-tree", "-r", "--name-only", &base_sha])
+                .map_err(|e| {
+                    RunnerRefusal::new(&e.code, Some(json!({ "message": e.to_string() })))
+                })?;
+            let mut repo_files: Vec<String> = raw_files
+                .lines()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .collect();
+            repo_files.sort();
+            repo_files.truncate(200);
+
+            let context_paths = self
+                .read_run(run_id, |r| r.context_file_paths.clone())
+                .unwrap_or_default();
+            let context_contents = self.load_context_files(&git, &base_sha, &context_paths)?;
+
             // 1. Supervisor read-only plan
             let sup_prompt = supervisor_prompt(&crate::mission::SupervisorPromptOptions {
                 objective: &objective,
                 assignments: &s0_list,
-                files: &[],
+                files: &repo_files,
                 acceptance: &test_contract.command,
                 provider: &supervisor_backend,
+                context_files: &context_contents,
             })
             .map_err(RunnerRefusal::from_contract)?;
             let sup_schema = supervisor_schema(&s0_list).map_err(RunnerRefusal::from_contract)?;
@@ -2646,6 +2847,7 @@ impl LiveRunner {
                     task,
                     &wt.path.to_string_lossy(),
                     &test_contract.command,
+                    &context_contents,
                 )
                 .map_err(RunnerRefusal::from_contract)?;
                 let res = self.run_implementer(
@@ -3149,6 +3351,7 @@ impl LiveRunner {
                         Some(&test_report_summary),
                         &test_contract.command,
                         castor_guide.as_deref().unwrap_or(""),
+                        &context_contents,
                     )
                     .map_err(RunnerRefusal::from_contract)?;
 
@@ -3454,15 +3657,34 @@ impl LiveRunner {
                 })
                 .map_err(|e| DispatchError::new(e.to_string()))?;
 
-                let prompt = [
+                let context_paths = self
+                    .runner
+                    .read_run(self.run_id, |r| r.context_file_paths.clone())
+                    .unwrap_or_default();
+                let context_contents = if !context_paths.is_empty() {
+                    let repo_identity = repository_identity(self.repo_path)
+                        .map_err(|e| DispatchError::new(e.to_string()))?;
+                    let git = create_safe_git(repo_identity)
+                        .map_err(|e| DispatchError::new(e.to_string()))?;
+                    self.runner
+                        .load_context_files(&git, self.base_sha, &context_paths)
+                        .map_err(|e| DispatchError::new(e.to_string()))?
+                } else {
+                    Vec::new()
+                };
+                let context_block = format_context_files_block(&context_contents);
+                let mut prompt_lines = vec![
                     format!("Objective: {}", self.objective),
                     "You are running inside an isolated git worktree.".to_string(),
                     "Allowed write scope: src/** and tests/** only.".to_string(),
                     "Do not modify package.json, README.md, .gitignore, or .orchestor-disposable."
                         .to_string(),
                     "Keep changes minimal and make sure tests pass.".to_string(),
-                ]
-                .join("\n");
+                ];
+                if let Some(block) = context_block {
+                    prompt_lines.push(block);
+                }
+                let prompt = prompt_lines.join("\n");
 
                 let (_receipt, proc_res) = self
                     .runner

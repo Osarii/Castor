@@ -478,6 +478,27 @@ pub fn acceptance_instruction(acceptance: &str) -> Result<String, ContractError>
     ))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextFileContent {
+    pub path: String,
+    pub sha256: String,
+    pub content: String,
+}
+
+pub fn format_context_files_block(files: &[ContextFileContent]) -> Option<String> {
+    if files.is_empty() {
+        return None;
+    }
+    let mut parts = vec!["Read-only reference material from repository base commit:".to_string()];
+    for f in files {
+        parts.push(format!(
+            "--- BEGIN READ-ONLY FILE: {} (sha256: {}) ---\n{}\n--- END READ-ONLY FILE: {} ---",
+            f.path, f.sha256, f.content, f.path
+        ));
+    }
+    Some(parts.join("\n\n"))
+}
+
 #[derive(Debug, Clone)]
 pub struct SupervisorPromptOptions<'a> {
     pub objective: &'a str,
@@ -485,6 +506,7 @@ pub struct SupervisorPromptOptions<'a> {
     pub files: &'a [String],
     pub acceptance: &'a str,
     pub provider: &'a str,
+    pub context_files: &'a [ContextFileContent],
 }
 
 pub fn supervisor_prompt(opts: &SupervisorPromptOptions<'_>) -> Result<String, ContractError> {
@@ -531,6 +553,10 @@ pub fn supervisor_prompt(opts: &SupervisorPromptOptions<'_>) -> Result<String, C
             "For each assignment, keep instructions to 2–4 concise sentences. Keep integration_notes empty."
                 .to_string(),
         );
+    }
+
+    if let Some(block) = format_context_files_block(opts.context_files) {
+        lines.push(block);
     }
 
     lines.extend([
@@ -752,9 +778,10 @@ pub fn implementer_prompt(
     assignment: &PlannedAssignment,
     worktree: &str,
     acceptance: &str,
+    context_files: &[ContextFileContent],
 ) -> Result<String, ContractError> {
     let accepted = acceptance_instruction(acceptance)?;
-    Ok([
+    let mut lines = vec![
         format!(
             "You are the {} implementer of an ORCHESTOR mission, working in the isolated Git worktree {}.",
             assignment.agent, worktree
@@ -769,9 +796,12 @@ pub fn implementer_prompt(
             assignment.write_scope.join(", ")
         ),
         "Rely only on the interfaces named in your instructions.".to_string(),
-        accepted,
-    ]
-    .join("\n"))
+    ];
+    if let Some(block) = format_context_files_block(context_files) {
+        lines.push(block);
+    }
+    lines.push(accepted);
+    Ok(lines.join("\n"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -811,6 +841,7 @@ pub fn repair_prompt(
     test_report: Option<&TestReportSummary>,
     acceptance: &str,
     castor_guide: &str,
+    context_files: &[ContextFileContent],
 ) -> Result<String, ContractError> {
     let accepted = acceptance_instruction(acceptance)?;
     let exit_str = test_report
@@ -857,6 +888,9 @@ pub fn repair_prompt(
     }
     if !castor_guide.is_empty() {
         lines.push(castor_guide.to_string());
+    }
+    if let Some(block) = format_context_files_block(context_files) {
+        lines.push(block);
     }
     lines.push(accepted);
     Ok(lines.join("\n"))
@@ -1999,6 +2033,7 @@ mod tests {
             files: &files,
             acceptance: "npm test (node --test)",
             provider: "Claude",
+            context_files: &[],
         })
         .unwrap();
         assert!(claude_sup.contains("You are Claude Supervisor for ORCHESTOR."));
@@ -2010,6 +2045,7 @@ mod tests {
             files: &files,
             acceptance: "npm test (node --test)",
             provider: "Gravity Orquesta",
+            context_files: &[],
         })
         .unwrap();
         assert!(gravity_sup.contains("2–4 concise sentences"));
@@ -2029,6 +2065,7 @@ mod tests {
             &parsed_example.assignments[0],
             "/tmp/wt-codex",
             "npm test (node --test)",
+            &[],
         )
         .unwrap();
         assert!(impl_prompt.contains("You may create or modify ONLY these files: src/a.js."));
@@ -2056,6 +2093,7 @@ mod tests {
             }),
             "npm test (node --test)",
             "Referencia de errores similares (Castor): revisar coerciones.",
+            &[],
         )
         .unwrap();
         assert!(rep_prompt.contains("exit 1, 1/2 passed"));
@@ -3158,9 +3196,111 @@ mod tests {
             None,
             "npm test (node --test)",
             "",
+            &[],
         )
         .unwrap();
         assert!(prompt.contains("exit n/a, n/a/n/a passed"));
         assert!(!prompt.contains("Test output tail:"));
+    }
+
+    #[test]
+    fn context_files_block_formatting_and_prompt_injection() {
+        let files = vec![
+            ContextFileContent {
+                path: "plantilla/index.html".to_string(),
+                sha256: "abc123def456".to_string(),
+                content: "<!DOCTYPE html><html><body>Template</body></html>".to_string(),
+            },
+            ContextFileContent {
+                path: "docs/spec.md".to_string(),
+                sha256: "789xyz000111".to_string(),
+                content: "# Specification\nMust follow guidelines.".to_string(),
+            },
+        ];
+
+        let block = format_context_files_block(&files).unwrap();
+        assert!(block.contains("Read-only reference material from repository base commit:"));
+        assert!(block
+            .contains("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: abc123def456) ---"));
+        assert!(block.contains("<!DOCTYPE html><html><body>Template</body></html>"));
+        assert!(block.contains("--- END READ-ONLY FILE: plantilla/index.html ---"));
+        assert!(block.contains("--- BEGIN READ-ONLY FILE: docs/spec.md (sha256: 789xyz000111) ---"));
+        assert!(block.contains("# Specification\nMust follow guidelines."));
+        assert!(block.contains("--- END READ-ONLY FILE: docs/spec.md ---"));
+
+        // When empty, block is None
+        assert!(format_context_files_block(&[]).is_none());
+
+        let s0 = sample_s0();
+        let repo_files = vec![
+            "README.md".to_string(),
+            "package.json".to_string(),
+            "plantilla/index.html".to_string(),
+        ];
+
+        // Supervisor prompt with context files
+        let sup_prompt = supervisor_prompt(&SupervisorPromptOptions {
+            objective: "Copy template and build app.",
+            assignments: &s0,
+            files: &repo_files,
+            acceptance: "npm test (node --test)",
+            provider: "Claude",
+            context_files: &files,
+        })
+        .unwrap();
+
+        assert!(sup_prompt.contains(
+            "Existing repository files: [\"README.md\",\"package.json\",\"plantilla/index.html\"]."
+        ));
+        assert!(!sup_prompt.contains("Existing repository files: []."));
+        assert!(sup_prompt
+            .contains("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: abc123def456) ---"));
+        assert!(sup_prompt
+            .contains("--- BEGIN READ-ONLY FILE: docs/spec.md (sha256: 789xyz000111) ---"));
+
+        // Implementer prompt with context files
+        let parsed_plan = parse_supervisor_plan(
+            &serde_json::to_string(&supervisor_example(&s0)).unwrap(),
+            &s0,
+        )
+        .unwrap();
+        let impl_prompt = implementer_prompt(
+            "Copy template and build app.",
+            &parsed_plan.assignments[0],
+            "/tmp/wt-codex",
+            "npm test (node --test)",
+            &files,
+        )
+        .unwrap();
+
+        assert!(impl_prompt
+            .contains("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: abc123def456) ---"));
+        assert!(impl_prompt
+            .contains("--- BEGIN READ-ONLY FILE: docs/spec.md (sha256: 789xyz000111) ---"));
+
+        // Implementer prompt without context files
+        let impl_clean = implementer_prompt(
+            "Copy template and build app.",
+            &parsed_plan.assignments[0],
+            "/tmp/wt-codex",
+            "npm test (node --test)",
+            &[],
+        )
+        .unwrap();
+        assert!(!impl_clean.contains("BEGIN READ-ONLY FILE"));
+
+        // Repair prompt with context files
+        let rep_prompt = repair_prompt(
+            "Copy template and build app.",
+            &parsed_plan.assignments[0],
+            &[],
+            None,
+            "npm test (node --test)",
+            "",
+            &files,
+        )
+        .unwrap();
+        assert!(rep_prompt
+            .contains("--- BEGIN READ-ONLY FILE: plantilla/index.html (sha256: abc123def456) ---"));
     }
 }
