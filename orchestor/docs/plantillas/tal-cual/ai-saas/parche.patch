@@ -1,0 +1,190 @@
+--- a/constants/index.ts
++++ b/constants/index.ts
+@@ -107,12 +107,12 @@
+ } = images;
+ 
+ export const navigation = [
+-  { id: "0", title: "Features", url: "#features" },
+-  { id: "2", title: "How to use", url: "#how-to-use" },
+-  { id: "1", title: "Pricing", url: "#pricing" },
+-  { id: "3", title: "Roadmap", url: "#roadmap" },
+-  { id: "4", title: "New account", url: "#signup", onlyMobile: true },
+-  { id: "5", title: "Sign in", url: "#login", onlyMobile: true },
++  { id: "0", title: "{{nav_tit1}}", url: "#features" },
++  { id: "2", title: "{{nav_tit2}}", url: "#how-to-use" },
++  { id: "1", title: "{{nav_tit3}}", url: "#pricing" },
++  { id: "3", title: "{{nav_tit4}}", url: "#roadmap" },
++  { id: "4", title: "{{nav_tit5}}", url: "#signup", onlyMobile: true },
++  { id: "5", title: "{{nav_tit6}}", url: "#login", onlyMobile: true },
+ ];
+ 
+ export const heroIcons = [homeSmile, file02, searchMd, plusSquare];
+@@ -122,9 +122,9 @@
+ export const companyLogos = [yourlogo, yourlogo, yourlogo, yourlogo, yourlogo];
+ 
+ export const starForgeServices = [
+-  "Photo generating",
+-  "Photo enhance",
+-  "Seamless Integration",
++  "{{serv_txt1}}",
++  "{{serv_txt2}}",
++  "{{serv_txt3}}",
+ ];
+ 
+ export const starForgeServicesIcons = [
+@@ -138,7 +138,7 @@
+ export const roadmap = [
+   {
+     id: "0",
+-    title: "Voice recognition",
++    title: "{{road_tit1}}",
+     text: "Enable the chatbot to understand and respond to voice commands, making it easier for users to interact with the app hands-free.",
+     date: "May 2023",
+     status: "done",
+@@ -147,7 +147,7 @@
+   },
+   {
+     id: "1",
+-    title: "Gamification",
++    title: "{{road_tit2}}",
+     text: "Add game-like elements, such as badges or leaderboards, to incentivize users to engage with the chatbot more frequently.",
+     date: "May 2023",
+     status: "progress",
+@@ -155,7 +155,7 @@
+   },
+   {
+     id: "2",
+-    title: "Chatbot customization",
++    title: "{{road_tit3}}",
+     text: "Allow users to customize the chatbot's appearance and behavior, making it more engaging and fun to interact with.",
+     date: "May 2023",
+     status: "done",
+@@ -163,7 +163,7 @@
+   },
+   {
+     id: "3",
+-    title: "Integration with APIs",
++    title: "{{road_tit4}}",
+     text: "Allow the chatbot to access external data sources, such as weather APIs or news APIs, to provide more relevant recommendations.",
+     date: "May 2023",
+     status: "progress",
+@@ -175,9 +175,9 @@
+   "With smart automation and top-notch security, it's the perfect solution for teams looking to work smarter.";
+ 
+ export const collabContent = [
+-  { id: "0", title: "Seamless Integration", text: collabText },
+-  { id: "1", title: "Smart Automation" },
+-  { id: "2", title: "Top-notch Security" },
++  { id: "0", title: "{{collab_tit1}}", text: collabText },
++  { id: "1", title: "{{collab_tit2}}" },
++  { id: "2", title: "{{collab_tit3}}" },
+ ];
+ 
+ export const collabApps = [
+@@ -194,35 +194,35 @@
+ export const pricing = [
+   {
+     id: "0",
+-    title: "Basic",
+-    description: "AI chatbot, personalized recommendations",
+-    price: "2.49",
++    title: "{{price_tit1}}",
++    description: "{{price_desc1}}",
++    price: "{{price_precio1}}",
+     features: [
+-      "An AI chatbot that can understand your queries",
+-      "Personalized recommendations based on your preferences",
+-      "Ability to explore the app and its features without any cost",
++      "{{price_txt1}}",
++      "{{price_txt2}}",
++      "{{price_txt3}}",
+     ],
+   },
+   {
+     id: "1",
+-    title: "Premium",
+-    description: "Advanced AI chatbot, priority support, analytics dashboard",
+-    price: "9.99",
++    title: "{{price_tit2}}",
++    description: "{{price_desc2}}",
++    price: "{{price_precio2}}",
+     features: [
+-      "An advanced AI chatbot that can understand complex queries",
+-      "An analytics dashboard to track your conversations",
+-      "Priority support to solve issues quickly",
++      "{{price_txt4}}",
++      "{{price_txt5}}",
++      "{{price_txt6}}",
+     ],
+   },
+   {
+     id: "2",
+-    title: "Enterprise",
+-    description: "Custom AI chatbot, advanced analytics, dedicated account",
++    title: "{{price_tit3}}",
++    description: "{{price_desc3}}",
+     price: null,
+     features: [
+-      "An AI chatbot that can understand your queries",
+-      "Personalized recommendations based on your preferences",
+-      "Ability to explore the app and its features without any cost",
++      "{{price_txt7}}",
++      "{{price_txt8}}",
++      "{{price_txt9}}",
+     ],
+   },
+ ];
+@@ -230,7 +230,7 @@
+ export const benefits = [
+   {
+     id: "0",
+-    title: "Ask anything",
++    title: "{{ben_tit1}}",
+     text: "Lets users quickly find answers to their questions without having to search through multiple sources.",
+     backgroundUrl: "assets/benefits/card-1.svg",
+     iconUrl: benefitIcon1,
+@@ -238,7 +238,7 @@
+   },
+   {
+     id: "1",
+-    title: "Improve everyday",
++    title: "{{ben_tit2}}",
+     text: "The app uses natural language processing to understand user queries and provide accurate and relevant responses.",
+     backgroundUrl: "assets/benefits/card-2.svg",
+     iconUrl: benefitIcon2,
+@@ -247,7 +247,7 @@
+   },
+   {
+     id: "2",
+-    title: "Connect everywhere",
++    title: "{{ben_tit3}}",
+     text: "Connect with the AI chatbot from anywhere, on any device, making it more accessible and convenient.",
+     backgroundUrl: "assets/benefits/card-3.svg",
+     iconUrl: benefitIcon3,
+@@ -255,7 +255,7 @@
+   },
+   {
+     id: "3",
+-    title: "Fast responding",
++    title: "{{ben_tit4}}",
+     text: "Lets users quickly find answers to their questions without having to search through multiple sources.",
+     backgroundUrl: "assets/benefits/card-4.svg",
+     iconUrl: benefitIcon4,
+@@ -264,7 +264,7 @@
+   },
+   {
+     id: "4",
+-    title: "Ask anything",
++    title: "{{ben_tit5}}",
+     text: "Lets users quickly find answers to their questions without having to search through multiple sources.",
+     backgroundUrl: "assets/benefits/card-5.svg",
+     iconUrl: benefitIcon1,
+@@ -272,7 +272,7 @@
+   },
+   {
+     id: "5",
+-    title: "Improve everyday",
++    title: "{{ben_tit6}}",
+     text: "The app uses natural language processing to understand user queries and provide accurate and relevant responses.",
+     backgroundUrl: "assets/benefits/card-6.svg",
+     iconUrl: benefitIcon2,

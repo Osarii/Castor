@@ -1,0 +1,47 @@
+--- a/src/constants/merchant.ts
++++ b/src/constants/merchant.ts
+@@ -4,8 +4,8 @@
+  * than inventing one.
+  */
+ export const merchantPlaceholders = {
+-  fitNote: "[FIT NOTE — e.g. relaxed, take your usual size]",
+-  deliveryEstimate: "[ESTIMATE FROM CARRIER]",
+-  returnPolicy: "[RETURN POLICY]",
+-  shipping: "[CALCULATED AT CHECKOUT]",
++  fitNote: "{{merchant_fit}}",
++  deliveryEstimate: "{{merchant_entrega}}",
++  returnPolicy: "{{merchant_devol}}",
++  shipping: "{{merchant_envio}}",
+ };
+--- a/src/constants/navigation.ts
++++ b/src/constants/navigation.ts
+@@ -8,14 +8,14 @@
+ 
+ /** Store sections in navigation order. "New arrivals" is the whole catalogue. */
+ export const shopSections: ShopSection[] = [
+-  { key: "new-in", label: "New arrivals", href: "/new-in" },
+-  { key: "t-shirts", label: "T-shirts", href: "/t-shirts" },
+-  { key: "pants", label: "Pants", href: "/pants" },
+-  { key: "sweatshirts", label: "Sweatshirts", href: "/sweatshirts" },
++  { key: "new-in", label: "{{nav_label1}}", href: "/new-in" },
++  { key: "t-shirts", label: "{{nav_label2}}", href: "/t-shirts" },
++  { key: "pants", label: "{{nav_label3}}", href: "/pants" },
++  { key: "sweatshirts", label: "{{nav_label4}}", href: "/sweatshirts" },
+ ];
+ 
+ export const helpLinks = [
+-  { label: "Size guide", href: "/help/size-guide" },
+-  { label: "Delivery", href: "/help/delivery" },
+-  { label: "Returns", href: "/help/returns" },
++  { label: "{{nav_label5}}", href: "/help/size-guide" },
++  { label: "{{nav_label6}}", href: "/help/delivery" },
++  { label: "{{nav_label7}}", href: "/help/returns" },
+ ];
+--- /dev/null
++++ b/seed/productos.json
+@@ -0,0 +1,5 @@
++{
++  "productos": [
++{{#productos}}    { "nombre": "{{nombre}}", "descripcion": "{{descripcion}}", "precio": "{{precio}}", "categoria": "{{categoria}}" },
++{{/productos}}  ]
++}

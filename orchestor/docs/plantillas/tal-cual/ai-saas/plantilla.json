@@ -1,0 +1,167 @@
+{
+ "version": 1,
+ "nombre": "ai-saas-landing",
+ "modo": "repo",
+ "campos_en": [
+  "constants/index.ts"
+ ],
+ "campos": {
+  "nav_tit1": {
+   "descripcion": "elemento del menú: title (ej.: Features)",
+   "max": 80
+  },
+  "nav_tit2": {
+   "descripcion": "elemento del menú: title (ej.: How to use)",
+   "max": 80
+  },
+  "nav_tit3": {
+   "descripcion": "elemento del menú: title (ej.: Pricing)",
+   "max": 80
+  },
+  "nav_tit4": {
+   "descripcion": "elemento del menú: title (ej.: Roadmap)",
+   "max": 80
+  },
+  "nav_tit5": {
+   "descripcion": "elemento del menú: title (ej.: New account)",
+   "max": 80
+  },
+  "nav_tit6": {
+   "descripcion": "elemento del menú: title (ej.: Sign in)",
+   "max": 80
+  },
+  "serv_txt1": {
+   "descripcion": "servicio destacado: item (ej.: Photo generating)",
+   "max": 80
+  },
+  "serv_txt2": {
+   "descripcion": "servicio destacado: item (ej.: Photo enhance)",
+   "max": 80
+  },
+  "serv_txt3": {
+   "descripcion": "servicio destacado: item (ej.: Seamless Integration)",
+   "max": 80
+  },
+  "road_tit1": {
+   "descripcion": "hito de la hoja de ruta: title (ej.: Voice recognition)",
+   "max": 80
+  },
+  "road_tit2": {
+   "descripcion": "hito de la hoja de ruta: title (ej.: Gamification)",
+   "max": 80
+  },
+  "road_tit3": {
+   "descripcion": "hito de la hoja de ruta: title (ej.: Chatbot customization)",
+   "max": 80
+  },
+  "road_tit4": {
+   "descripcion": "hito de la hoja de ruta: title (ej.: Integration with APIs)",
+   "max": 80
+  },
+  "collab_tit1": {
+   "descripcion": "bloque de integraciones: title (ej.: Seamless Integration)",
+   "max": 80
+  },
+  "collab_tit2": {
+   "descripcion": "bloque de integraciones: title (ej.: Smart Automation)",
+   "max": 80
+  },
+  "collab_tit3": {
+   "descripcion": "bloque de integraciones: title (ej.: Top-notch Security)",
+   "max": 80
+  },
+  "price_tit1": {
+   "descripcion": "plan de precios: title (ej.: Basic)",
+   "max": 80
+  },
+  "price_desc1": {
+   "descripcion": "plan de precios: description (ej.: AI chatbot, personalized recommendations)",
+   "max": 80
+  },
+  "price_precio1": {
+   "descripcion": "plan de precios: price (ej.: 2.49)",
+   "max": 80
+  },
+  "price_txt1": {
+   "descripcion": "plan de precios: item (ej.: An AI chatbot that can understand your queries)",
+   "max": 80
+  },
+  "price_txt2": {
+   "descripcion": "plan de precios: item (ej.: Personalized recommendations based on your preferences)",
+   "max": 80
+  },
+  "price_txt3": {
+   "descripcion": "plan de precios: item (ej.: Ability to explore the app and its features without any cost)",
+   "max": 80
+  },
+  "price_tit2": {
+   "descripcion": "plan de precios: title (ej.: Premium)",
+   "max": 80
+  },
+  "price_desc2": {
+   "descripcion": "plan de precios: description (ej.: Advanced AI chatbot, priority support, analytics dashboard)",
+   "max": 80
+  },
+  "price_precio2": {
+   "descripcion": "plan de precios: price (ej.: 9.99)",
+   "max": 80
+  },
+  "price_txt4": {
+   "descripcion": "plan de precios: item (ej.: An advanced AI chatbot that can understand complex queries)",
+   "max": 80
+  },
+  "price_txt5": {
+   "descripcion": "plan de precios: item (ej.: An analytics dashboard to track your conversations)",
+   "max": 80
+  },
+  "price_txt6": {
+   "descripcion": "plan de precios: item (ej.: Priority support to solve issues quickly)",
+   "max": 80
+  },
+  "price_tit3": {
+   "descripcion": "plan de precios: title (ej.: Enterprise)",
+   "max": 80
+  },
+  "price_desc3": {
+   "descripcion": "plan de precios: description (ej.: Custom AI chatbot, advanced analytics, dedicated account)",
+   "max": 80
+  },
+  "price_txt7": {
+   "descripcion": "plan de precios: item (ej.: An AI chatbot that can understand your queries)",
+   "max": 80
+  },
+  "price_txt8": {
+   "descripcion": "plan de precios: item (ej.: Personalized recommendations based on your preferences)",
+   "max": 80
+  },
+  "price_txt9": {
+   "descripcion": "plan de precios: item (ej.: Ability to explore the app and its features without any cost)",
+   "max": 80
+  },
+  "ben_tit1": {
+   "descripcion": "beneficio: title (ej.: Ask anything)",
+   "max": 80
+  },
+  "ben_tit2": {
+   "descripcion": "beneficio: title (ej.: Improve everyday)",
+   "max": 80
+  },
+  "ben_tit3": {
+   "descripcion": "beneficio: title (ej.: Connect everywhere)",
+   "max": 80
+  },
+  "ben_tit4": {
+   "descripcion": "beneficio: title (ej.: Fast responding)",
+   "max": 80
+  },
+  "ben_tit5": {
+   "descripcion": "beneficio: title (ej.: Ask anything)",
+   "max": 80
+  },
+  "ben_tit6": {
+   "descripcion": "beneficio: title (ej.: Improve everyday)",
+   "max": 80
+  }
+ },
+ "salida": "src/panel"
+}

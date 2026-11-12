@@ -1,0 +1,127 @@
+{
+ "version": 1,
+ "nombre": "panel-tailadmin",
+ "modo": "repo",
+ "campos_en": [
+  "src/messages/es.json"
+ ],
+ "campos": {
+  "cm_home": {
+   "descripcion": "Texto de la interfaz «common.home» (ej.: Inicio)",
+   "max": 80
+  },
+  "cm_edit": {
+   "descripcion": "Texto de la interfaz «common.edit» (ej.: Editar)",
+   "max": 80
+  },
+  "cm_close": {
+   "descripcion": "Texto de la interfaz «common.close» (ej.: Cerrar)",
+   "max": 80
+  },
+  "cm_save_changes": {
+   "descripcion": "Texto de la interfaz «common.saveChanges» (ej.: Guardar cambios)",
+   "max": 80
+  },
+  "cm_view_more": {
+   "descripcion": "Texto de la interfaz «common.viewMore» (ej.: Ver más)",
+   "max": 80
+  },
+  "cm_delete": {
+   "descripcion": "Texto de la interfaz «common.delete» (ej.: Eliminar)",
+   "max": 80
+  },
+  "cm_filter": {
+   "descripcion": "Texto de la interfaz «common.filter» (ej.: Filtrar)",
+   "max": 80
+  },
+  "cm_see_all": {
+   "descripcion": "Texto de la interfaz «common.seeAll» (ej.: Ver todo)",
+   "max": 80
+  },
+  "cm_confirm": {
+   "descripcion": "Texto de la interfaz «common.confirm» (ej.: Confirmar)",
+   "max": 80
+  },
+  "cm_cancel": {
+   "descripcion": "Texto de la interfaz «common.cancel» (ej.: Cancelar)",
+   "max": 80
+  },
+  "sbg_menu": {
+   "descripcion": "Texto de la interfaz «sidebar.groups.menu» (ej.: Menú)",
+   "max": 80
+  },
+  "sbg_support": {
+   "descripcion": "Texto de la interfaz «sidebar.groups.support» (ej.: Soporte)",
+   "max": 80
+  },
+  "sbg_others": {
+   "descripcion": "Texto de la interfaz «sidebar.groups.others» (ej.: Otros)",
+   "max": 80
+  },
+  "hd_search_placeholder": {
+   "descripcion": "Texto de la interfaz «header.searchPlaceholder» (ej.: Buscar o escribir un comando...)",
+   "max": 80
+  },
+  "hd_toggle_sidebar": {
+   "descripcion": "Texto de la interfaz «header.toggleSidebar» (ej.: Alternar barra lateral)",
+   "max": 80
+  },
+  "hd_title": {
+   "descripcion": "Texto de la interfaz «header.notifications.title» (ej.: Notificaciones)",
+   "max": 80
+  },
+  "hd_requests_permission": {
+   "descripcion": "Texto de la interfaz «header.notifications.requestsPermission» (ej.: solicita permiso para cambiar)",
+   "max": 80
+  },
+  "hd_project": {
+   "descripcion": "Texto de la interfaz «header.notifications.project» (ej.: Proyecto)",
+   "max": 80
+  },
+  "hd_min_ago": {
+   "descripcion": "Texto de la interfaz «header.notifications.minAgo» (ej.: hace {count} min)",
+   "max": 80
+  },
+  "hd_hr_ago": {
+   "descripcion": "Texto de la interfaz «header.notifications.hrAgo» (ej.: hace {count} h)",
+   "max": 80
+  },
+  "hd_view_all": {
+   "descripcion": "Texto de la interfaz «header.notifications.viewAll» (ej.: Ver todas las notificaciones)",
+   "max": 80
+  },
+  "ud_edit_profile": {
+   "descripcion": "Texto de la interfaz «userDropdown.editProfile» (ej.: Editar perfil)",
+   "max": 80
+  },
+  "ud_account_settings": {
+   "descripcion": "Texto de la interfaz «userDropdown.accountSettings» (ej.: Configuración de la cuenta)",
+   "max": 80
+  },
+  "ud_support": {
+   "descripcion": "Texto de la interfaz «userDropdown.support» (ej.: Soporte)",
+   "max": 80
+  },
+  "ud_language": {
+   "descripcion": "Texto de la interfaz «userDropdown.language» (ej.: Idioma)",
+   "max": 80
+  },
+  "ud_sign_out": {
+   "descripcion": "Texto de la interfaz «userDropdown.signOut» (ej.: Cerrar sesión)",
+   "max": 80
+  },
+  "nf_error": {
+   "descripcion": "Texto de la interfaz «notFound.error» (ej.: ERROR)",
+   "max": 80
+  },
+  "nf_message": {
+   "descripcion": "Texto de la interfaz «notFound.message» (ej.: ¡Parece que no podemos encontrar la página que buscas!)",
+   "max": 80
+  },
+  "nf_back_home": {
+   "descripcion": "Texto de la interfaz «notFound.backHome» (ej.: Volver a la página de inicio)",
+   "max": 80
+  }
+ },
+ "salida": "src/panel"
+}

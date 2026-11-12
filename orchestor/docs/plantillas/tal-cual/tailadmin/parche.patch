@@ -1,0 +1,105 @@
+--- a/src/messages/es.json
++++ b/src/messages/es.json
+@@ -1,21 +1,21 @@
+ {
+   "common": {
+-    "home": "Inicio",
+-    "edit": "Editar",
+-    "close": "Cerrar",
+-    "saveChanges": "Guardar cambios",
+-    "viewMore": "Ver más",
+-    "delete": "Eliminar",
+-    "filter": "Filtrar",
+-    "seeAll": "Ver todo",
+-    "confirm": "Confirmar",
+-    "cancel": "Cancelar"
++    "home": "{{cm_home}}",
++    "edit": "{{cm_edit}}",
++    "close": "{{cm_close}}",
++    "saveChanges": "{{cm_save_changes}}",
++    "viewMore": "{{cm_view_more}}",
++    "delete": "{{cm_delete}}",
++    "filter": "{{cm_filter}}",
++    "seeAll": "{{cm_see_all}}",
++    "confirm": "{{cm_confirm}}",
++    "cancel": "{{cm_cancel}}"
+   },
+   "sidebar": {
+     "groups": {
+-      "menu": "Menú",
+-      "support": "Soporte",
+-      "others": "Otros"
++      "menu": "{{sbg_menu}}",
++      "support": "{{sbg_support}}",
++      "others": "{{sbg_others}}"
+     },
+     "badges": {
+       "new": "nuevo",
+@@ -138,23 +138,23 @@
+     }
+   },
+   "header": {
+-    "searchPlaceholder": "Buscar o escribir un comando...",
+-    "toggleSidebar": "Alternar barra lateral",
++    "searchPlaceholder": "{{hd_search_placeholder}}",
++    "toggleSidebar": "{{hd_toggle_sidebar}}",
+     "notifications": {
+-      "title": "Notificaciones",
+-      "requestsPermission": "solicita permiso para cambiar",
+-      "project": "Proyecto",
+-      "minAgo": "hace {count} min",
+-      "hrAgo": "hace {count} h",
+-      "viewAll": "Ver todas las notificaciones"
++      "title": "{{hd_title}}",
++      "requestsPermission": "{{hd_requests_permission}}",
++      "project": "{{hd_project}}",
++      "minAgo": "{{hd_min_ago}}",
++      "hrAgo": "{{hd_hr_ago}}",
++      "viewAll": "{{hd_view_all}}"
+     }
+   },
+   "userDropdown": {
+-    "editProfile": "Editar perfil",
+-    "accountSettings": "Configuración de la cuenta",
+-    "support": "Soporte",
+-    "language": "Idioma",
+-    "signOut": "Cerrar sesión"
++    "editProfile": "{{ud_edit_profile}}",
++    "accountSettings": "{{ud_account_settings}}",
++    "support": "{{ud_support}}",
++    "language": "{{ud_language}}",
++    "signOut": "{{ud_sign_out}}"
+   },
+   "ecommerce": {
+     "title": "Panel de comercio electrónico",
+@@ -205,7 +205,7 @@
+       "category": "Categoría",
+       "price": "Precio",
+       "status": "Estado",
+-      "variants": "{count, plural, one {# variante} other {# variantes}}",
++      "variants": "{count, plural, one {# variante} other {# variantes{{@cierra}}",
+       "categories": {
+         "laptop": "Portátil",
+         "watch": "Reloj",
+@@ -292,9 +292,9 @@
+     }
+   },
+   "notFound": {
+-    "error": "ERROR",
+-    "message": "¡Parece que no podemos encontrar la página que buscas!",
+-    "backHome": "Volver a la página de inicio"
++    "error": "{{nf_error}}",
++    "message": "{{nf_message}}",
++    "backHome": "{{nf_back_home}}"
+   },
+   "marketing": {
+     "metrics": {
+@@ -681,7 +681,7 @@
+       "title": "Uso de tokens de API",
+       "totalApiTokenUsed": "Total de tokens de API usados",
+       "tokenUsed": "Tokens usados",
+-      "configuredKey": "{count, plural, one {# clave de API configurada} other {# claves de API configuradas}}",
++      "configuredKey": "{count, plural, one {# clave de API configurada} other {# claves de API configuradas{{@cierra}}",
+       "viewAllUsageDetails": "Ver todos los detalles de uso"
+     },
+     "userAnalytics": {

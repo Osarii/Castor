@@ -1,0 +1,79 @@
+{
+ "version": 1,
+ "nombre": "tienda-ecommerce",
+ "modo": "repo",
+ "campos_en": [
+  "seed/productos.json",
+  "src/constants/merchant.ts",
+  "src/constants/navigation.ts"
+ ],
+ "campos": {
+  "merchant_fit": {
+   "descripcion": "Texto de la tienda: fitNote (ej.: [FIT NOTE — e.g. relaxed, take your usual size])",
+   "max": 80
+  },
+  "merchant_entrega": {
+   "descripcion": "Texto de la tienda: deliveryEstimate (ej.: [ESTIMATE FROM CARRIER])",
+   "max": 80
+  },
+  "merchant_devol": {
+   "descripcion": "Texto de la tienda: returnPolicy (ej.: [RETURN POLICY])",
+   "max": 80
+  },
+  "merchant_envio": {
+   "descripcion": "Texto de la tienda: shipping (ej.: [CALCULATED AT CHECKOUT])",
+   "max": 80
+  },
+  "nav_label1": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: New arrivals)",
+   "max": 80
+  },
+  "nav_label2": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: T-shirts)",
+   "max": 80
+  },
+  "nav_label3": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: Pants)",
+   "max": 80
+  },
+  "nav_label4": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: Sweatshirts)",
+   "max": 80
+  },
+  "nav_label5": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: Size guide)",
+   "max": 80
+  },
+  "nav_label6": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: Delivery)",
+   "max": 80
+  },
+  "nav_label7": {
+   "descripcion": "Etiqueta del menú de la tienda (ej.: Returns)",
+   "max": 80
+  },
+  "productos": {
+   "tipo": "lista",
+   "max_items": 8,
+   "item": {
+    "nombre": {
+     "descripcion": "Nombre del producto",
+     "max": 60
+    },
+    "descripcion": {
+     "descripcion": "Descripción corta",
+     "max": 80
+    },
+    "precio": {
+     "descripcion": "Precio con decimales, ej. 29.90",
+     "max": 10
+    },
+    "categoria": {
+     "descripcion": "t-shirts, pants o sweatshirts",
+     "max": 12
+    }
+   }
+  }
+ },
+ "salida": "src/panel"
+}

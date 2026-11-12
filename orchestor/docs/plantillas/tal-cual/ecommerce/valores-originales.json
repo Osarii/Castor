@@ -1,0 +1,51 @@
+{
+ "merchant_fit": "[FIT NOTE — e.g. relaxed, take your usual size]",
+ "merchant_entrega": "[ESTIMATE FROM CARRIER]",
+ "merchant_devol": "[RETURN POLICY]",
+ "merchant_envio": "[CALCULATED AT CHECKOUT]",
+ "nav_label1": "New arrivals",
+ "nav_label2": "T-shirts",
+ "nav_label3": "Pants",
+ "nav_label4": "Sweatshirts",
+ "nav_label5": "Size guide",
+ "nav_label6": "Delivery",
+ "nav_label7": "Returns",
+ "productos": [
+  {
+   "nombre": "Camiseta básica",
+   "descripcion": "Algodón suave, corte recto",
+   "precio": "24.90",
+   "categoria": "t-shirts"
+  },
+  {
+   "nombre": "Camiseta estampada",
+   "descripcion": "Estampado frontal en tinta al agua",
+   "precio": "29.90",
+   "categoria": "t-shirts"
+  },
+  {
+   "nombre": "Pantalón chino",
+   "descripcion": "Tela ligera y cintura elástica",
+   "precio": "49.90",
+   "categoria": "pants"
+  },
+  {
+   "nombre": "Pantalón cargo",
+   "descripcion": "Bolsillos laterales amplios",
+   "precio": "54.90",
+   "categoria": "pants"
+  },
+  {
+   "nombre": "Sudadera con capucha",
+   "descripcion": "Interior afelpado",
+   "precio": "59.90",
+   "categoria": "sweatshirts"
+  },
+  {
+   "nombre": "Sudadera cuello redondo",
+   "descripcion": "Punto grueso, ajuste cómodo",
+   "precio": "52.90",
+   "categoria": "sweatshirts"
+  }
+ ]
+}
