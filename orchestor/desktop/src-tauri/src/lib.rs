@@ -38,17 +38,17 @@ impl AppState {
 }
 
 #[tauri::command]
-fn estado_servicios(state: State<'_, AppState>) -> Result<EstadoServicios, BackendError> {
+async fn estado_servicios(state: State<'_, AppState>) -> Result<EstadoServicios, BackendError> {
     state.backend.estado_servicios()
 }
 
 #[tauri::command]
-fn listar_proyectos(state: State<'_, AppState>) -> Result<Vec<ResumenProyecto>, BackendError> {
+async fn listar_proyectos(state: State<'_, AppState>) -> Result<Vec<ResumenProyecto>, BackendError> {
     state.backend.listar_proyectos()
 }
 
 #[tauri::command]
-fn listar_misiones(
+async fn listar_misiones(
     proyecto: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ResumenMision>, BackendError> {
@@ -56,12 +56,12 @@ fn listar_misiones(
 }
 
 #[tauri::command]
-fn detalle_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
+async fn detalle_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
     state.backend.detalle_mision(&id)
 }
 
 #[tauri::command]
-fn validar_manifiesto(
+async fn validar_manifiesto(
     manifiesto: String,
     state: State<'_, AppState>,
 ) -> Result<ResultadoValidacionManifiesto, BackendError> {
@@ -69,7 +69,7 @@ fn validar_manifiesto(
 }
 
 #[tauri::command]
-fn crear_mision(
+async fn crear_mision(
     manifiesto: String,
     state: State<'_, AppState>,
 ) -> Result<DetalleMision, BackendError> {
@@ -77,12 +77,12 @@ fn crear_mision(
 }
 
 #[tauri::command]
-fn cancelar_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
+async fn cancelar_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
     state.backend.cancelar_mision(&id)
 }
 
 #[tauri::command]
-fn configurar_puente_castor(
+async fn configurar_puente_castor(
     activo: bool,
     state: State<'_, AppState>,
 ) -> Result<EstadoServicios, BackendError> {
@@ -90,12 +90,12 @@ fn configurar_puente_castor(
 }
 
 #[tauri::command]
-fn obtener_configuracion(state: State<'_, AppState>) -> Result<ConfiguracionUsuario, BackendError> {
+async fn obtener_configuracion(state: State<'_, AppState>) -> Result<ConfiguracionUsuario, BackendError> {
     state.backend.obtener_configuracion()
 }
 
 #[tauri::command]
-fn guardar_configuracion_ollama(
+async fn guardar_configuracion_ollama(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
@@ -103,7 +103,7 @@ fn guardar_configuracion_ollama(
 }
 
 #[tauri::command]
-fn probar_conexion_ollama(
+async fn probar_conexion_ollama(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ResultadoPruebaConexion, BackendError> {
@@ -111,7 +111,7 @@ fn probar_conexion_ollama(
 }
 
 #[tauri::command]
-fn guardar_configuracion_castor(
+async fn guardar_configuracion_castor(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
@@ -119,7 +119,7 @@ fn guardar_configuracion_castor(
 }
 
 #[tauri::command]
-fn probar_conexion_castor(
+async fn probar_conexion_castor(
     url: String,
     token: Option<String>,
     state: State<'_, AppState>,
@@ -131,7 +131,7 @@ fn probar_conexion_castor(
 }
 
 #[tauri::command]
-fn guardar_token_castor(
+async fn guardar_token_castor(
     token: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
