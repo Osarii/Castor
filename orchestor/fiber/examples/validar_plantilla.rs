@@ -221,11 +221,32 @@ pub fn validar_bytes_zip(bytes: &[u8], etiqueta_ruta: &str) -> ResultadoValidaci
     }
 
     // 4. Validar seguridad en código y recursos externos
-    validar_seguridad_archivos(&archivos, &mut res);
+    let campos_en = archivos
+        .get("plantilla.json")
+        .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+        .and_then(|m| {
+            (m.get("modo").and_then(Value::as_str) == Some("repo"))
+                .then(|| m.get("campos_en").and_then(Value::as_array).cloned())
+                .flatten()
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect::<HashSet<_>>();
+    let analizados = if campos_en.is_empty() {
+        archivos.clone()
+    } else {
+        archivos
+            .iter()
+            .filter(|(n, _)| campos_en.contains(*n) || n.starts_with("LICENSE"))
+            .map(|(n, v)| (n.clone(), v.clone()))
+            .collect()
+    };
+    validar_seguridad_archivos(&analizados, &mut res);
 
     // 5. Validar marcadores y correspondencia
     validar_marcadores_y_correspondencia(
-        &archivos,
+        &analizados,
         &campos_simples_permitidos,
         &listas_permitidas,
         &mut res,
@@ -697,9 +718,36 @@ fn validar_manifiesto(
         ),
     }
 
+    let repo = obj.get("modo").and_then(Value::as_str) == Some("repo");
+    if obj.get("modo").is_some() && !repo {
+        res.errores
+            .push("La propiedad 'modo' solo admite 'repo'".to_string());
+    }
+    if repo {
+        match obj.get("campos_en").and_then(Value::as_array) {
+            Some(paths) if !paths.is_empty() => {
+                for path in paths {
+                    match path.as_str() {
+                        Some(path) if archivos.contains_key(path) => {}
+                        Some(path) => res.errores.push(format!(
+                            "'campos_en' apunta a archivo inexistente o inseguro: '{}'",
+                            path
+                        )),
+                        None => res
+                            .errores
+                            .push("Las entradas de 'campos_en' deben ser cadenas".to_string()),
+                    }
+                }
+            }
+            _ => res
+                .errores
+                .push("En modo repo 'campos_en' es obligatorio y no puede estar vacío".to_string()),
+        }
+    }
     // Salida
     let salida = match obj.get("salida").and_then(Value::as_str) {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ if repo => String::new(),
         _ => "index.html".to_string(),
     };
     res.salida = salida.clone();
@@ -709,7 +757,7 @@ fn validar_manifiesto(
             "La propiedad 'salida' ('{}') contiene una ruta insegura",
             salida
         ));
-    } else if !archivos.contains_key(&salida) {
+    } else if !repo && !archivos.contains_key(&salida) {
         res.errores.push(format!(
             "El archivo de salida principal '{}' declarado en plantilla.json no existe dentro del paquete ZIP",
             salida

@@ -2426,7 +2426,8 @@ impl LiveRunner {
 
         let output_path = candidate_wt.path.join(output);
         let mut files = Vec::new();
-        if let Some(salida) = &template.salida {
+        if template.repo || template.salida.is_some() {
+            let salida = template.salida.as_deref().unwrap_or("");
             for (path, content) in
                 rendered_template_files(template, values).map_err(RunnerRefusal::from_contract)?
             {
@@ -2472,8 +2473,10 @@ impl LiveRunner {
             files.push(output.to_string());
         }
         if let Some(license) = &template.license {
-            let license_path = if let Some(salida) = &template.salida {
-                candidate_wt.path.join(salida)
+            let license_path = if template.repo || template.salida.is_some() {
+                candidate_wt
+                    .path
+                    .join(template.salida.as_deref().unwrap_or(""))
             } else {
                 output_path
                     .parent()

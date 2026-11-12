@@ -128,8 +128,8 @@ pub use scope_audit::{
     VIOLATION_CODES,
 };
 pub use templates::{
-    load_template_zip, render_template, template_prompt, validate_html, Template, TemplateField,
-    TEMPLATE_MAX_BYTES,
+    load_template_zip, render_template, rendered_template_files, template_prompt, validate_html,
+    Template, TemplateField, TEMPLATE_MAX_BYTES,
 };
 pub use trusted_runner::{
     TrustedDispatchRequest, TrustedDispatchResult, TrustedRunnerDispatcher, TrustedRunnerOptions,

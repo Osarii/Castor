@@ -68,6 +68,12 @@ Para garantizar la estabilidad del motor y prevenir ataques de denegación de se
 
 El archivo `plantilla.json` define el contrato estricto de datos.
 
+### Modo repo
+
+Una plantilla puede declarar `"modo": "repo"` y `"campos_en": ["src/config.ts"]`. En este modo el ZIP representa un repositorio completo: Fiber solo interpreta como UTF-8, valida marcadores y renderiza los archivos enumerados en `campos_en`. El resto se trata como opaco y se copia byte a byte, incluidos dotfiles, extensiones no reconocidas y archivos no UTF-8. `index.html` y `salida` no son obligatorios; sin `salida`, los archivos se escriben en la raíz del candidato.
+
+Las rutas continúan sujetas a las protecciones contra zip-slip, enlaces simbólicos y límites del paquete. Fiber nunca ejecuta ni compila el código de la plantilla; el usuario instala o compila ese código fuera de Weir.
+
 ### 4.1. Ejemplo de Manifiesto Completo
 
 ```json

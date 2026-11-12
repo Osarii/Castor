@@ -26,6 +26,8 @@ pub struct Template {
     pub files: BTreeMap<String, Vec<u8>>,
     pub salida: Option<String>,
     pub permite_externos: HashSet<String>,
+    pub repo: bool,
+    pub campos_en: HashSet<String>,
 }
 
 fn err(reason: &str) -> ContractError {
@@ -71,24 +73,27 @@ fn safe_name(name: &str) -> bool {
             .split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
         && !name.contains(':')
-        && (name == "plantilla.json"
-            || matches!(
-                name.rsplit('.').next(),
-                Some(
-                    "html"
-                        | "css"
-                        | "js"
-                        | "json"
-                        | "svg"
-                        | "md"
-                        | "png"
-                        | "jpg"
-                        | "jpeg"
-                        | "woff2"
-                        | "ico"
-                )
+}
+
+fn legacy_name(name: &str) -> bool {
+    name == "plantilla.json"
+        || name.starts_with("LICENSE")
+        || matches!(
+            name.rsplit('.').next(),
+            Some(
+                "html"
+                    | "css"
+                    | "js"
+                    | "json"
+                    | "svg"
+                    | "md"
+                    | "png"
+                    | "jpg"
+                    | "jpeg"
+                    | "woff2"
+                    | "ico"
             )
-            || name.starts_with("LICENSE"))
+        )
 }
 
 fn ignored_name(name: &str) -> bool {
@@ -200,6 +205,34 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         .ok_or_else(|| err("ZIP_REQUIRED"))?;
     let manifest: Value = serde_json::from_slice(&manifest_bytes).map_err(|_| err("MANIFEST"))?;
     let fields = parse_fields(&manifest)?;
+    let repo = manifest
+        .get("modo")
+        .map_or(Ok(false), |v| match v.as_str() {
+            Some("repo") => Ok(true),
+            Some(_) => Err(err("MANIFEST")),
+            None => Err(err("MANIFEST")),
+        })?;
+    let campos_en: HashSet<String> = if repo {
+        manifest
+            .get("campos_en")
+            .and_then(Value::as_array)
+            .ok_or_else(|| err("MANIFEST"))?
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .filter(|p| safe_name(p))
+                    .map(str::to_string)
+                    .ok_or_else(|| err("MANIFEST"))
+            })
+            .collect::<Result<_, _>>()?
+    } else {
+        HashSet::new()
+    };
+    if !repo && files.keys().any(|name| !legacy_name(name))
+        || repo && campos_en.iter().any(|name| !files.contains_key(name))
+    {
+        return Err(err("MANIFEST"));
+    }
     let salida = manifest
         .get("salida")
         .and_then(Value::as_str)
@@ -230,15 +263,17 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         .map(|raw| String::from_utf8(raw.clone()).map_err(|_| err("UTF8")))
         .transpose()?
         .unwrap_or_default();
-    if salida.is_none() && html.is_empty() {
+    if !repo && salida.is_none() && html.is_empty() {
         return Err(err("ZIP_REQUIRED"));
     }
     let mut all_text = String::new();
     for (name, raw) in &files {
-        if is_text(name) {
+        if (!repo && is_text(name)) || (repo && campos_en.contains(name)) {
             let text = std::str::from_utf8(raw).map_err(|_| err("UTF8"))?;
             validate_markers(text, name, &fields)?;
-            validate_output(text, name, &permite_externos)?;
+            if !repo {
+                validate_output(text, name, &permite_externos)?;
+            }
             all_text.push_str(text);
         }
     }
@@ -259,6 +294,8 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         files,
         salida,
         permite_externos,
+        repo,
+        campos_en,
     })
 }
 
@@ -368,6 +405,12 @@ fn is_text(name: &str) -> bool {
         Some("html" | "css" | "js" | "json" | "svg" | "md")
     )
 }
+fn is_code_string_file(name: &str) -> bool {
+    matches!(
+        name.rsplit('.').next(),
+        Some("ts" | "tsx" | "js" | "mjs" | "cjs" | "jsx" | "json" | "jsonc")
+    )
+}
 fn safe_output_dir(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
@@ -454,7 +497,11 @@ pub fn template_prompt(template: &Template) -> String {
     format!("Template fields (the only content contract): {}\nReply with one JSON object containing exactly these keys; strings or declared lists only; no prose or Markdown.", Value::Object(fields))
 }
 pub fn render_template(template: &Template, values: &Value) -> Result<String, ContractError> {
-    render_template_files(template, values)?
+    let mut files = render_template_files(template, values)?;
+    if template.repo {
+        return Ok(String::new());
+    }
+    files
         .remove("index.html")
         .ok_or_else(|| err("ZIP_REQUIRED"))
 }
@@ -519,7 +566,9 @@ pub fn render_template_files(
     }
     let mut rendered = BTreeMap::new();
     for (path, raw) in &template.files {
-        if !is_text(path) {
+        if (!template.repo && !is_text(path))
+            || (template.repo && !template.campos_en.contains(path))
+        {
             continue;
         }
         let mut result = String::from_utf8(raw.clone()).map_err(|_| err("UTF8"))?;
@@ -535,16 +584,15 @@ pub fn render_template_files(
                     )?;
                 }
             } else if result.contains(&format!("{{{{{name}}}}}")) {
-                result = result.replace(
-                    &format!("{{{{{name}}}}}"),
-                    &escape_for(path, &result, name, obj[name].as_str().unwrap())?,
-                );
+                result = replace_scalar(path, &result, name, obj[name].as_str().unwrap())?;
             }
         }
         if result.contains("{{") || result.contains("}}") {
             return Err(err("MARKERS"));
         }
-        validate_output(&result, path, &template.permite_externos)?;
+        if !template.repo {
+            validate_output(&result, path, &template.permite_externos)?;
+        }
         rendered.insert(path.clone(), result);
     }
     Ok(rendered)
@@ -568,10 +616,7 @@ fn render_list(
     for value in values {
         let mut row = body.to_string();
         for key in fields.keys() {
-            row = row.replace(
-                &format!("{{{{{key}}}}}"),
-                &escape_for(path, body, key, value[key].as_str().unwrap())?,
-            );
+            row = replace_scalar(path, &row, key, value[key].as_str().unwrap())?;
         }
         if row.contains("{{") {
             return Err(err("MARKERS"));
@@ -585,23 +630,61 @@ fn render_list(
         &source[end + close.len()..]
     ))
 }
-fn escape_for(path: &str, source: &str, name: &str, text: &str) -> Result<String, ContractError> {
-    if path.ends_with(".html") || path.ends_with(".svg") {
-        return Ok(escape_html(text));
+fn escape_code_string(
+    quote: Option<u8>,
+    after: Option<u8>,
+    text: &str,
+) -> Result<String, ContractError> {
+    if quote != after || !matches!(quote, Some(b'\"' | b'\'' | b'`')) {
+        return Err(err("MARKERS_CONTEXT"));
     }
-    if path.ends_with(".json") || path.ends_with(".js") {
-        let marker = format!("{{{{{}}}}}", name);
-        let at = source.find(&marker).ok_or_else(|| err("MARKERS"))?;
-        let before = &source[..at];
-        let after = &source[at + marker.len()..];
-        if !before.ends_with('"') || !after.starts_with('"') {
-            return Err(err("MARKERS_CONTEXT"));
+    Ok(match quote.unwrap() {
+        b'\"' => {
+            let json = serde_json::to_string(text).unwrap();
+            json[1..json.len() - 1].replace("</script", "<\\/script")
         }
-        return Ok(serde_json::to_string(text).unwrap()
-            [1..serde_json::to_string(text).unwrap().len() - 1]
-            .replace("</script", "<\\/script"));
+        b'\'' => text
+            .replace('\\', "\\\\")
+            .replace('\'', "\\'")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
+            .replace("</script", "<\\/script"),
+        b'`' => text
+            .replace('\\', "\\\\")
+            .replace('`', "\\`")
+            .replace("${", "\\${"),
+        _ => unreachable!(),
+    })
+}
+fn replace_scalar(
+    path: &str,
+    source: &str,
+    name: &str,
+    text: &str,
+) -> Result<String, ContractError> {
+    let marker = format!("{{{{{name}}}}}");
+    let mut out = String::new();
+    let mut rest = source;
+    while let Some(at) = rest.find(&marker) {
+        out.push_str(&rest[..at]);
+        let escaped = if is_code_string_file(path) {
+            escape_code_string(
+                out.as_bytes().last().copied(),
+                rest.get(at + marker.len()..)
+                    .and_then(|tail| tail.as_bytes().first())
+                    .copied(),
+                text,
+            )?
+        } else if path.ends_with(".html") || path.ends_with(".svg") {
+            escape_html(text)
+        } else {
+            return Err(err("MARKERS_CONTEXT"));
+        };
+        out.push_str(&escaped);
+        rest = &rest[at + marker.len()..];
     }
-    Err(err("MARKERS_CONTEXT"))
+    out.push_str(rest);
+    Ok(out)
 }
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -842,5 +925,33 @@ mod tests {
         assert!(
             load_template_zip(include_bytes!("../../docs/plantillas/tailadmin-panel.zip")).is_ok()
         );
+    }
+    #[test]
+    fn repo_keeps_opaque_bytes_and_escapes_each_code_marker() {
+        let opaque = b"export const view = <div style={{a:1}}>{{not_a_marker}}</div>;";
+        let binary_ts = [0xff, b'{', b'{'];
+        let template = load_template_zip(&zip(&[
+            ("src/view.tsx", opaque),
+            ("src/raw.ts", &binary_ts),
+            (".gitignore", b".next\n"),
+            ("src/config.ts", b"const a = '{{titulo}}'; const b = `{{titulo}}`;"),
+            ("LICENSE", b"MIT"),
+            ("plantilla.json", br#"{"version":1,"modo":"repo","campos_en":["src/config.ts"],"campos":{"titulo":{"max":80}}}"#),
+        ])).unwrap();
+        let files =
+            rendered_template_files(&template, &serde_json::json!({"titulo":"a'\\${x}"})).unwrap();
+        assert_eq!(files["src/view.tsx"], opaque);
+        assert_eq!(files["src/raw.ts"], binary_ts);
+        assert_eq!(files[".gitignore"], b".next\n");
+        let config = String::from_utf8(files["src/config.ts"].clone()).unwrap();
+        assert!(config.contains("a\\'\\\\"));
+        assert!(config.contains("\\${x}"));
+    }
+    #[test]
+    fn repo_rejects_missing_campos_en_file() {
+        assert!(load_template_zip(&zip(&[
+            ("LICENSE", b"MIT"),
+            ("plantilla.json", br#"{"version":1,"modo":"repo","campos_en":["missing.ts"],"campos":{"x":{"max":2}}}"#),
+        ])).is_err());
     }
 }
