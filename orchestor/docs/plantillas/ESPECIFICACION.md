@@ -78,6 +78,8 @@ Las rutas continúan sujetas a las protecciones contra zip-slip, enlaces simból
 
 En un archivo declarado en `campos_en`, `{{@abre}}` representa `{{` literal y `{{@cierra}}` representa `}}` literal. Son marcadores reservados, no se declaran en `campos` ni cuentan como campos usados. Se sustituyen al final del renderizado; las llaves que produzcan, o las que ya vengan dentro de un valor de campo, no se vuelven a interpretar como marcadores.
 
+Dentro de un bloque de lista, `{{@sep}}` divide el cuerpo: el texto posterior se emite solo entre elementos, nunca tras el último (útil para comas en arrays JSON). Ejemplo: `{{#items}}"{{nombre}}"{{@sep}},\n{{/items}}`.
+
 ### 4.1. Ejemplo de Manifiesto Completo
 
 ```json

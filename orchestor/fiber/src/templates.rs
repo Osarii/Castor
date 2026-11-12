@@ -435,6 +435,10 @@ fn validate_markers(
             rest = &rest[start + "{{@cierra}}".len()..];
             continue;
         }
+        if rest[start..].starts_with("{{@sep}}") {
+            rest = &rest[start + "{{@sep}}".len()..];
+            continue;
+        }
         let tail = &rest[start + 2..];
         let end = tail.find("}}").ok_or_else(|| err("MARKERS"))?;
         let name = tail[..end].trim();
@@ -620,13 +624,18 @@ fn render_list(
         .map(|p| start + open.len() + p)
         .ok_or_else(|| err("MARKERS"))?;
     let body = &source[start + open.len()..end];
+    // `{{@sep}}` splits the body: the text after it is emitted only between items.
+    let (item_body, separator) = body.split_once("{{@sep}}").unwrap_or((body, ""));
     let mut joined = String::new();
-    for value in values {
-        let mut row = body.to_string();
+    for (index, value) in values.iter().enumerate() {
+        let mut row = item_body.to_string();
         for key in fields.keys() {
             row = replace_scalar(path, &row, key, value[key].as_str().unwrap())?;
         }
         joined.push_str(&row);
+        if index + 1 < values.len() {
+            joined.push_str(separator);
+        }
     }
     Ok(format!(
         "{}{}{}",
@@ -981,5 +990,29 @@ mod tests {
             b"{count, plural, one {# a} other {# b}}"
         );
         assert_eq!(files["src/config.json"], b"{\"texto\":\"{{x}}\"}");
+    }
+
+    #[test]
+    fn list_separator_is_emitted_only_between_items() {
+        let template = load_template_zip(&zip(&[
+            ("LICENSE", b"MIT"),
+            (
+                "seed.json",
+                b"[\n{{#items}}  \"{{nombre}}\"{{@sep}},\n{{/items}}\n]",
+            ),
+            (
+                "plantilla.json",
+                br#"{"version":1,"modo":"repo","campos_en":["seed.json"],"campos":{"items":{"tipo":"lista","max_items":3,"item":{"nombre":{"max":9}}}}}"#,
+            ),
+        ]))
+        .unwrap();
+        let out = rendered_template_files(
+            &template,
+            &serde_json::json!({"items":[{"nombre":"a"},{"nombre":"b"},{"nombre":"c"}]}),
+        )
+        .unwrap();
+        let text = String::from_utf8(out["seed.json"].clone()).unwrap();
+        assert_eq!(text, "[\n  \"a\",\n  \"b\",\n  \"c\"\n]");
+        assert!(serde_json::from_str::<serde_json::Value>(&text).is_ok());
     }
 }

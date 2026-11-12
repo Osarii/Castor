@@ -171,7 +171,7 @@ def ecommerce(repo, campos):
         ("Sudadera cuello redondo", "Punto grueso, ajuste cómodo", "52.90", "sweatshirts"),
     ]
     campos.valores["productos"] = [dict(zip(["nombre", "descripcion", "precio", "categoria"], d)) for d in demo]
-    nuevo = '{\n  "productos": [\n{{#productos}}    { "nombre": "{{nombre}}", "descripcion": "{{descripcion}}", "precio": "{{precio}}", "categoria": "{{categoria}}" },\n{{/productos}}  ]\n}\n'
+    nuevo = '{\n  "productos": [\n{{#productos}}    { "nombre": "{{nombre}}", "descripcion": "{{descripcion}}", "precio": "{{precio}}", "categoria": "{{categoria}}" }{{@sep}},\n{{/productos}}\n  ]\n}\n'
     return cambios, originales, "seed/productos.json", nuevo
 
 

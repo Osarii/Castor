@@ -1089,6 +1089,10 @@ fn validar_marcadores_y_correspondencia(
                 rest = &rest[start + "{{@abre}}".len()..];
                 continue;
             }
+            if rest[start..].starts_with("{{@sep}}") {
+                rest = &rest[start + "{{@sep}}".len()..];
+                continue;
+            }
             if rest[start..].starts_with("{{@cierra}}") {
                 rest = &rest[start + "{{@cierra}}".len()..];
                 continue;
