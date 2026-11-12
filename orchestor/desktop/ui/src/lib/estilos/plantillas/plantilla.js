@@ -6,7 +6,7 @@
 // extrae a disco: se lee en memoria, por eso zip-slip se rechaza por nombre y no por ruta.
 
 import { escaparHtml } from './escape.js';
-import { validarHtmlLibre } from './pack.js';
+import { validarHtmlLibre } from './validador-html.js';
 
 export const LIMITES = Object.freeze({
   bytesZip: 512 * 1024,

@@ -12,7 +12,6 @@
  */
 
 import { normalizarHex } from './schema.js';
-import { PACKS_SP_MAP } from './sp/compilar.js';
 
 // Palabras clave de color válidas que no representan violaciones de paleta
 export const PALABRAS_CLAVE_COLOR = new Set([
@@ -283,7 +282,7 @@ export function validarCssVisual(cssOTexto, pack) {
   }
 
   const { colores, fuentes, radios, ancho_maximo } = pack.tokens;
-  const tokensSp = PACKS_SP_MAP[pack.id]?.tokens || {};
+  const tokensSp = pack.variables_css || {};
   const variables = Object.fromEntries(Object.entries(tokensSp)
     .filter(([clave]) => !clave.endsWith('.permitidos') && !clave.endsWith('.permitidas'))
     .map(([clave, valor]) => [`--${clave.replace(/[._]/g, '-')}`, valor]));
