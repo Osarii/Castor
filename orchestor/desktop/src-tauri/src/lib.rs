@@ -55,7 +55,9 @@ async fn estado_servicios(state: State<'_, AppState>) -> Result<EstadoServicios,
 }
 
 #[tauri::command]
-async fn listar_proyectos(state: State<'_, AppState>) -> Result<Vec<ResumenProyecto>, BackendError> {
+async fn listar_proyectos(
+    state: State<'_, AppState>,
+) -> Result<Vec<ResumenProyecto>, BackendError> {
     bloqueante(&state.backend, |b| b.listar_proyectos()).await
 }
 
@@ -64,12 +66,25 @@ async fn listar_misiones(
     proyecto: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ResumenMision>, BackendError> {
-    bloqueante(&state.backend, move |b| b.listar_misiones(proyecto.as_deref())).await
+    bloqueante(&state.backend, move |b| {
+        b.listar_misiones(proyecto.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
-async fn detalle_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
+async fn detalle_mision(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<DetalleMision, BackendError> {
     bloqueante(&state.backend, move |b| b.detalle_mision(&id)).await
+}
+
+#[tauri::command]
+fn uso() -> Result<Vec<fiber::uso::FilaUso>, String> {
+    let backend = fiber::RealFiberBackend::default();
+    let dirs: Vec<_> = backend.evidence_dirs.iter().map(|p| p.as_path()).collect();
+    fiber::uso::resumir_directorios(&dirs).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -94,7 +109,10 @@ async fn crear_proyecto_tickets(state: State<'_, AppState>) -> Result<String, Ba
 }
 
 #[tauri::command]
-async fn cancelar_mision(id: String, state: State<'_, AppState>) -> Result<DetalleMision, BackendError> {
+async fn cancelar_mision(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<DetalleMision, BackendError> {
     bloqueante(&state.backend, move |b| b.cancelar_mision(&id)).await
 }
 
@@ -107,7 +125,9 @@ async fn configurar_puente_castor(
 }
 
 #[tauri::command]
-async fn obtener_configuracion(state: State<'_, AppState>) -> Result<ConfiguracionUsuario, BackendError> {
+async fn obtener_configuracion(
+    state: State<'_, AppState>,
+) -> Result<ConfiguracionUsuario, BackendError> {
     bloqueante(&state.backend, |b| b.obtener_configuracion()).await
 }
 
@@ -116,7 +136,10 @@ async fn guardar_configuracion_ollama(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
-    bloqueante(&state.backend, move |b| b.guardar_configuracion_ollama(&url)).await
+    bloqueante(&state.backend, move |b| {
+        b.guardar_configuracion_ollama(&url)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -132,7 +155,10 @@ async fn guardar_configuracion_castor(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<ConfiguracionUsuario, BackendError> {
-    bloqueante(&state.backend, move |b| b.guardar_configuracion_castor(&url)).await
+    bloqueante(&state.backend, move |b| {
+        b.guardar_configuracion_castor(&url)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -174,6 +200,7 @@ pub fn run() {
             listar_proyectos,
             listar_misiones,
             detalle_mision,
+            uso,
             validar_manifiesto,
             crear_mision,
             crear_proyecto_tickets,

@@ -175,8 +175,56 @@ impl RealFiberBackend {
         let event_sink_listener = Arc::clone(&event_sink);
         let runner_weak = Arc::downgrade(&live_runner);
         let puente_castor_listener = Arc::clone(&puente_castor);
+        let avisos = Arc::new(Mutex::new(crate::avisos::ControlAvisos::default()));
 
         live_runner.set_event_listener(Arc::new(move |run_id, run_event| {
+            if run_event.kind == "run_finished" {
+                let status = run_event
+                    .data
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if matches!(status, "FAILED" | "BLOCKED" | "ESCALATED") {
+                    if let Ok(mut control) = avisos.lock() {
+                        let _ = control.observar(
+                            crate::avisos::Aviso {
+                                mision: run_id.into(),
+                                compuerta: "resultado".into(),
+                                estado: status.into(),
+                                decision: "Revisar el error y decidir cómo continuar".into(),
+                            },
+                            &crate::avisos::AvisadorLocal,
+                        );
+                    }
+                }
+            }
+            if run_event.kind == "scheduler_state" {
+                if let Some(tasks) = run_event.data.get("tasks").and_then(Value::as_object) {
+                    for (task, state) in tasks {
+                        let status = state.get("status").and_then(Value::as_str).unwrap_or("");
+                        let decision = match status {
+                            "AWAITING_APPROVAL" => Some("Aprobar o rechazar la tarea"),
+                            "BLOCKED" | "BLOCKED_RECOVERY" | "ESCALATED" => {
+                                Some("Revisar el error y decidir cómo continuar")
+                            }
+                            _ => None,
+                        };
+                        if let Some(decision) = decision {
+                            if let Ok(mut control) = avisos.lock() {
+                                let _ = control.observar(
+                                    crate::avisos::Aviso {
+                                        mision: run_id.into(),
+                                        compuerta: task.clone(),
+                                        estado: status.into(),
+                                        decision: decision.into(),
+                                    },
+                                    &crate::avisos::AvisadorLocal,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             let evento = run_event_to_evento_mision(run_event);
 
             if let Ok(sink) = event_sink_listener.lock() {

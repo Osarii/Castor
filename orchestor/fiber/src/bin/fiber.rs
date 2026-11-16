@@ -15,6 +15,7 @@ fn print_usage() {
     eprintln!("  fiber correr <manifiesto> --repo <ruta> --seco");
     eprintln!("  fiber mutaciones-check [--castor] [--json] <carpeta>");
     eprintln!("  fiber castor-consultar <mision> <salida-prueba.txt>");
+    eprintln!("  fiber uso <directorio-evidencia> [otro-directorio...]");
 }
 
 fn main() {
@@ -25,6 +26,32 @@ fn main() {
     }
 
     match args[1].as_str() {
+        "uso" => {
+            if args.len() < 3 {
+                print_usage();
+                exit(1);
+            }
+            let dirs: Vec<_> = args[2..].iter().map(Path::new).collect();
+            let rows = fiber::uso::resumir_directorios(&dirs).unwrap_or_else(|e| {
+                eprintln!("Error al leer evidencia: {e}");
+                exit(1)
+            });
+            println!("PERIODO | MISION | PROVEEDOR | ROL | ENTRADA | SALIDA | COSTO USD | LIMITE | REINICIO");
+            for r in rows {
+                println!(
+                    "{} | {} | {} | {} | {} | {} | {} | {} | {}",
+                    r.periodo,
+                    r.mision,
+                    r.proveedor,
+                    r.rol,
+                    r.entrada.map_or("sin dato".into(), |v| v.to_string()),
+                    r.salida.map_or("sin dato".into(), |v| v.to_string()),
+                    r.costo_usd.map_or("sin dato".into(), |v| format!("{v:.4}")),
+                    r.limite.map_or("sin dato".into(), |v| v.to_string()),
+                    r.reinicio.unwrap_or_else(|| "sin dato".into())
+                );
+            }
+        }
         "castor-consultar" => {
             if args.len() != 4 {
                 print_usage();

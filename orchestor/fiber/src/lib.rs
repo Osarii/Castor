@@ -1,3 +1,4 @@
+pub mod avisos;
 pub mod backend;
 pub mod castor;
 pub mod config;
@@ -19,6 +20,7 @@ pub mod scope_audit;
 pub mod server;
 pub mod templates;
 pub mod trusted_runner;
+pub mod uso;
 pub mod worktrees;
 
 pub use backend::{
