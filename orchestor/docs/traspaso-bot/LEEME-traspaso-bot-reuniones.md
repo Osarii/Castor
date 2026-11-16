@@ -2,6 +2,26 @@
 
 Fecha: 2026-11-16. Quien lo recibe trabaja en Windows. Plazo del curso: entrega el 2026-12-16.
 
+## 0. Qué hay en esta rama (`castor-meet-bot`)
+
+La rama sale de `main` (motor de Weir ya integrado, incluidos `fiber uso` y los avisos en compuertas) y **solo añade documentación** en `orchestor/docs/traspaso-bot/`. No hay código del bot todavía: lo construyes tú.
+
+| Archivo | Para qué sirve |
+|---|---|
+| `LEEME-traspaso-bot-reuniones.md` | Este documento: contexto, decisiones y tareas. |
+| `material/prompt_requisitos.md` | Prompt v4 del extractor. Punto de partida; no lo cambies sin repetir las pruebas. |
+| `material/verificar_citas.py` | Comprueba que cada cita existe literal en la transcripción. Uso: `python verificar_citas.py transcripcion.txt extraccion.json` |
+| `material/correr_extractor_realista_v4.sh` | Ejemplo de corrida (zsh de Mac). Hay que portarlo a Windows. |
+| `material/informe.md` | Resultados y mediciones de las pruebas sintéticas. |
+| `material/mejoras-futuras.md` | Ideas para después (base de conocimiento con embeddings). No construir aún. |
+
+**Cómo empezar:**
+1. `git fetch origin castor-meet-bot && git switch castor-meet-bot`, y lee este documento completo.
+2. Lee `material/informe.md` para saber qué se probó y qué no.
+3. Crea tu código en una carpeta nueva dentro de esta rama (por ejemplo `bot-reuniones/`), sin tocar `fiber/` ni `desktop/` hasta que el documento de requisitos funcione.
+4. Haz commits pequeños en esta rama. Quien la integre a `main` es Osariii.
+5. Para ver cómo encaja con el motor, mira `orchestor/docs/fases-diseno.md` si existe en tu copia; si no, pregúntale a Osariii.
+
 ## 1. Qué es Weir y dónde encaja el bot
 
 Weir/Castor es una herramienta para el FDE (consultor que va a empresas). Flujo completo:
