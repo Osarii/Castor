@@ -180,7 +180,7 @@
           "oneOf": [
             {
               "type": "string",
-              "pattern": "^\\d{2,3}:[0-5]\\d$"
+              "pattern": "^(\\d{1,2}:)?[0-5]?\\d:[0-5]\\d$"
             },
             {
               "type": "null"
