@@ -262,7 +262,7 @@ func TestMotorSemanticoSimilitudTop1(t *testing.T) {
 		t.Fatalf("esperaba ninguna / sin caso parecido, got %+v", resLejano.Confianza)
 	}
 
-	// 3. Consulta con embedder nil -> SimilitudTop1 es nil
+	// 3. Consulta con embedder nil -> SimilitudTop1 es nil y HayCaso es false
 	motorSinEmb := Nuevo(reader(t, path), nil, Opciones{Modelo: "bge-m3"})
 	resSinEmb, err := motorSinEmb.Buscar(context.Background(), Consulta{Texto: "E0001", K: 5})
 	if err != nil {
@@ -270,5 +270,118 @@ func TestMotorSemanticoSimilitudTop1(t *testing.T) {
 	}
 	if resSinEmb.SimilitudTop1 != nil {
 		t.Fatalf("SimilitudTop1 debe ser nil sin embedder, got %v", *resSinEmb.SimilitudTop1)
+	}
+	if resSinEmb.HayCaso {
+		t.Fatal("HayCaso debe ser false cuando no hay embeddings")
+	}
+	for _, c := range resSinEmb.Casos {
+		if c.Similitud != nil {
+			t.Fatalf("Caso.Similitud debe ser nil sin embedder, got %v", *c.Similitud)
+		}
+	}
+}
+
+type fakeReranker struct {
+	scores []float64
+}
+
+func (f fakeReranker) Rerank(_ context.Context, _ string, docs []string) ([]float64, error) {
+	out := make([]float64, len(docs))
+	for i := range docs {
+		if i < len(f.scores) {
+			out[i] = f.scores[i]
+		} else {
+			out[i] = 5.0 - float64(i)
+		}
+	}
+	return out, nil
+}
+
+func TestHayCasoUmbralConYSinReranker(t *testing.T) {
+	path := testfixture.Crear(t, 10)
+	d, err := localdb.Abrir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Caso 1 tiene vector [1, 0, 0, ...], resto [0, 1, 0, ...]
+	for id := 1; id <= 10; id++ {
+		v := make([]float32, 1024)
+		if id == 1 {
+			v[0] = 1.0
+		} else {
+			v[1] = 1.0
+		}
+		blob, _ := vec.SerializeFloat32(v)
+		if _, err := d.Exec("INSERT INTO casos_vec_bge_m3(rowid,embedding) VALUES(?,?)", id, blob); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Exec("INSERT INTO embeddings_meta VALUES(?,'bge-m3','fixture',1024,'2026-11-04T00:00:00Z')", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Close()
+
+	// Vector unitario con coseno exacto cosTarget respecto a [1, 0, 0, ...]
+	// y ortogonal a [0, 1, 0, ...] (usando componente en índice 2):
+	// v = [cosTarget, 0, sqrt(1 - cosTarget^2), 0, ...]
+	vectorConCoseno := func(cosTarget float64) []float32 {
+		v := make([]float32, 1024)
+		v[0] = float32(cosTarget)
+		v[2] = float32(math.Sqrt(1.0 - cosTarget*cosTarget))
+		return v
+	}
+
+	escenarios := []struct {
+		nombre   string
+		coseno   float64
+		wantCaso bool
+	}{
+		{"justo por debajo de 0.62 (0.619)", 0.619, false},
+		{"justo en el umbral (0.62001 por precisión float32)", 0.62001, true},
+		{"por encima de 0.62 (0.78)", 0.78, true},
+	}
+
+	for _, conReranker := range []bool{false, true} {
+		modo := "sin_reranker"
+		if conReranker {
+			modo = "con_reranker"
+		}
+		for _, tc := range escenarios {
+			t.Run(modo+"/"+tc.nombre, func(t *testing.T) {
+				emb := embedderFunc(func(context.Context, string) ([]float32, error) {
+					return vectorConCoseno(tc.coseno), nil
+				})
+				opt := Opciones{Modelo: "bge-m3"}
+				if conReranker {
+					opt.Reranker = fakeReranker{scores: []float64{6.0, 2.0}}
+				}
+				motor := Nuevo(reader(t, path), emb, opt)
+				res, err := motor.Buscar(context.Background(), Consulta{Texto: "consulta", K: 5})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.HayCaso != tc.wantCaso {
+					t.Fatalf("HayCaso = %v, want %v (SimilitudTop1=%v, conReranker=%v)", res.HayCaso, tc.wantCaso, *res.SimilitudTop1, conReranker)
+				}
+				if len(res.Casos) == 0 || res.Casos[0].Similitud == nil {
+					t.Fatalf("se esperaba similitud por caso no nula: %+v", res.Casos)
+				}
+			})
+		}
+	}
+
+	// Prueba unitaria exacta de calcularHayCaso en 0.619999, 0.62 y 0.620001
+	bajo := 0.619999
+	exacto := 0.62
+	alto := 0.620001
+	if calcularHayCaso(&bajo) {
+		t.Fatal("0.619999 debe dar hay_caso=false")
+	}
+	if !calcularHayCaso(&exacto) {
+		t.Fatal("0.62 exacto debe dar hay_caso=true")
+	}
+	if !calcularHayCaso(&alto) {
+		t.Fatal("0.620001 debe dar hay_caso=true")
 	}
 }

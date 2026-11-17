@@ -157,9 +157,11 @@ func readSemanticCases(ctx context.Context, conn *sql.Conn, query string, limit 
 			return nil, nil, err
 		}
 		if !seen[c.ID] {
+			cos := distanciaACoseno(distance)
+			c.Similitud = &cos
 			if top1Cosine == nil {
-				cos := distanciaACoseno(distance)
-				top1Cosine = &cos
+				top1Val := cos
+				top1Cosine = &top1Val
 			}
 			result = append(result, c)
 			seen[c.ID] = true

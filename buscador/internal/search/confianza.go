@@ -36,6 +36,14 @@ func confidenceThreshold(name string, fallback float64) float64 {
 	return v
 }
 
+func calcularHayCaso(similitudTop1 *float64) bool {
+	if similitudTop1 == nil {
+		return false
+	}
+	minSim := confidenceThreshold("CASTOR_SIMILITUD_MIN", 0.62)
+	return *similitudTop1 >= minSim
+}
+
 func calcularConfianza(result Resultado) Confianza {
 	if len(result.Casos) == 0 {
 		return Confianza{Nivel: "ninguna", Motivo: "sin resultados"}

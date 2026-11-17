@@ -26,6 +26,7 @@ type Resultado struct {
 	Orden         string                 `json:"orden"`
 	Confianza     Confianza              `json:"confianza"`
 	SimilitudTop1 *float64               `json:"similitud_top1"`
+	HayCaso       bool                   `json:"hay_caso"`
 
 	// puntajesReranker guarda los puntajes que el reranker asignó a los
 	// primeros casos (en el orden final de rerank), para que el ajuste por
@@ -41,6 +42,7 @@ type Caso struct {
 	Mensaje         string         `json:"mensaje"`
 	Ejemplo         string         `json:"ejemplo"`
 	Score           float64        `json:"score"`
+	Similitud       *float64       `json:"similitud"`
 	PuntajeReranker *float64       `json:"puntaje_reranker"`
 	Rangos          map[string]int `json:"rangos"`
 	Soluciones      []Solucion     `json:"soluciones"`
@@ -316,6 +318,7 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 		result.Orden = "votos"
 	}
 	result.Confianza = calcularConfianza(result)
+	result.HayCaso = calcularHayCaso(result.SimilitudTop1)
 	return result, nil
 }
 
@@ -334,6 +337,10 @@ func (m *Motor) fusionar(outputs [3]salidaCanal, k int) []Caso {
 				copy.Soluciones, copy.Fuentes = []Solucion{}, []Fuente{}
 				doc = &copy
 				docs[candidate.ID] = doc
+			}
+			if candidate.Similitud != nil {
+				sim := *candidate.Similitud
+				doc.Similitud = &sim
 			}
 			if doc.Rangos[nombres[i]] != 0 {
 				continue
