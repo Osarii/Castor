@@ -100,41 +100,6 @@ func Abrir(ruta string, logger *slog.Logger) (*Almacen, error) {
 	return a, nil
 }
 
-func migrar(db *sql.DB) error {
-	schema := `
-	CREATE TABLE IF NOT EXISTS usuarios (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		nombre TEXT NOT NULL UNIQUE,
-		rol TEXT NOT NULL CHECK(rol IN ('admin', 'probador')),
-		token_hash TEXT NOT NULL UNIQUE,
-		activo INTEGER NOT NULL DEFAULT 1 CHECK(activo IN (0, 1)),
-		creado TEXT NOT NULL,
-		ultimo_uso TEXT
-	);
-	CREATE INDEX IF NOT EXISTS idx_usuarios_token_hash ON usuarios(token_hash);
-	CREATE INDEX IF NOT EXISTS idx_usuarios_nombre ON usuarios(nombre);
-
-	CREATE TABLE IF NOT EXISTS registros (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		usuario_id INTEGER REFERENCES usuarios(id),
-		momento TEXT NOT NULL,
-		endpoint TEXT NOT NULL,
-		metodo TEXT NOT NULL,
-		estado INTEGER NOT NULL,
-		latencia_ms REAL NOT NULL,
-		bytes INTEGER NOT NULL DEFAULT 0,
-		resumen TEXT NOT NULL DEFAULT '',
-		prueba TEXT NOT NULL DEFAULT ''
-	);
-	CREATE INDEX IF NOT EXISTS idx_registros_momento ON registros(momento);
-	CREATE INDEX IF NOT EXISTS idx_registros_usuario_id ON registros(usuario_id);
-	CREATE INDEX IF NOT EXISTS idx_registros_prueba ON registros(prueba);
-	PRAGMA user_version = 1;
-	`
-	_, err := db.Exec(schema)
-	return err
-}
-
 func (a *Almacen) worker(ctx context.Context) {
 	defer a.wg.Done()
 	for reg := range a.asyncCh {
