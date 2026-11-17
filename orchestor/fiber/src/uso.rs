@@ -32,10 +32,18 @@ pub fn resumir_directorios(dirs: &[&Path]) -> Result<Vec<FilaUso>, std::io::Erro
             let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
                 continue;
             };
-            let Some(mision) = value.get("id").and_then(|v| v.as_str()) else {
+            let Some(mision) = value
+                .get("id")
+                .or_else(|| value.get("run_id"))
+                .and_then(|v| v.as_str())
+            else {
                 continue;
             };
-            let Some(receipts) = value.get("receipts").and_then(|v| v.as_array()) else {
+            let Some(receipts) = value
+                .get("receipts")
+                .or_else(|| value.get("cli_receipts"))
+                .and_then(|v| v.as_array())
+            else {
                 continue;
             };
             for receipt in receipts {
@@ -115,6 +123,17 @@ fn sumar_u64(total: &mut Option<u64>, value: Option<u64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lee_el_formato_real_de_evidencia() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("r.json"), r#"{"run_id":"r1","cli_receipts":[{"provider":"claude","role":"supervisor","started_at":"2026-10-27T02:23:49.994Z","usage":{"input_tokens":7,"output_tokens":3}}]}"#).unwrap();
+        let rows = resumir_directorios(&[dir.path()]).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(rows
+            .iter()
+            .all(|r| r.entrada == Some(7) && r.salida == Some(3)));
+    }
+
     #[test]
     fn suma_solo_datos_informados() {
         let dir = tempfile::tempdir().unwrap();
