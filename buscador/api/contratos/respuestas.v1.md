@@ -6,9 +6,11 @@ Este documento define las estructuras JSON que el servidor de Castor devolverá 
 
 ---
 
-## 1. `Sesion` resumida
+## 1. Sesiones (`Sesion` resumida, `GET /sesiones` y `GET /sesiones/{id}`)
 
-Se devuelve al registrar una sesión (`POST /sesiones`), al listar sesiones (`GET /sesiones`) o al actualizar su estado (`POST /sesiones/{id}/aceptar`, `POST /sesiones/{id}/descartar`).
+### 1.1 `Sesion` resumida
+
+Se devuelve al registrar una sesión (`POST /sesiones`), como elemento del listado (`GET /sesiones`) o al actualizar su estado (`POST /sesiones/{id}/aceptar`, `POST /sesiones/{id}/descartar`).
 
 ```json
 {
@@ -19,12 +21,21 @@ Se devuelve al registrar una sesión (`POST /sesiones`), al listar sesiones (`GE
   },
   "creada": "2026-11-17T08:27:00Z",
   "estado": "pendiente",
-  "requisitos": 1,
+  "hallazgos": 7,
+  "por_tipo": {
+    "requisito": 1,
+    "proceso": 1,
+    "dolor": 1,
+    "supuesto": 1,
+    "contradiccion": 1,
+    "pregunta_pendiente": 1,
+    "fuera_de_alcance": 1
+  },
   "contradicciones": 1
 }
 ```
 
-### Campos de `Sesion`
+#### Campos de `Sesion` resumida
 
 | Campo | Tipo JSON | Requerido | Descripción |
 | --- | --- | --- | --- |
@@ -32,8 +43,93 @@ Se devuelve al registrar una sesión (`POST /sesiones`), al listar sesiones (`GE
 | `cliente` | `object` (`{nombre, rubro?}`) | Sí | Datos del cliente entrevistado. |
 | `creada` | `string` (ISO 8601) | Sí | Fecha y hora de creación de la sesión. |
 | `estado` | `"pendiente" \| "aceptada" \| "descartada"` | Sí | Estado de revisión de la sesión en Castor. |
-| `requisitos` | `integer` (`>= 0`) | Sí | Número de ítems con `tipo == "requisito"` en `requisitos.items` (o total de hallazgos de requisitos). |
+| `hallazgos` | `integer` (`>= 0`) | Sí | Total de `items` en `requisitos.items`. |
+| `por_tipo` | `object` (`{tipo: integer}`) | Sí | Objeto `{tipo: número}` con el conteo de cada uno de los 7 tipos (`requisito`, `proceso`, `dolor`, `supuesto`, `contradiccion`, `pregunta_pendiente`, `fuera_de_alcance`). |
 | `contradicciones` | `integer` (`>= 0`) | Sí | Número de ítems con `tipo == "contradiccion"` en `requisitos.items`. |
+
+### 1.2 Listado de sesiones (`GET /sesiones`)
+
+- **Formato de listado:** `GET /sesiones` → `{"sesiones": [...]}`
+
+```json
+{
+  "sesiones": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "cliente": {
+        "nombre": "Panadería La Espiga",
+        "rubro": "Panadería y pastelería"
+      },
+      "creada": "2026-11-17T08:27:00Z",
+      "estado": "pendiente",
+      "hallazgos": 7,
+      "por_tipo": {
+        "requisito": 1,
+        "proceso": 1,
+        "dolor": 1,
+        "supuesto": 1,
+        "contradiccion": 1,
+        "pregunta_pendiente": 1,
+        "fuera_de_alcance": 1
+      },
+      "contradicciones": 1
+    }
+  ]
+}
+```
+
+### 1.3 Detalle de sesión (`GET /sesiones/{id}`)
+
+`GET /sesiones/{id}` devuelve `{"sesion": <documento castor.sesion/v1 tal cual>, "estado": "pendiente|aceptada|descartada", "recibida": ISO 8601, "proyecto_id": string|null}`.
+
+> **Por qué `estado` va fuera de `sesion`:** el esquema `castor.sesion/v1` es cerrado (`additionalProperties: false`). Por ello, el documento `sesion` se devuelve exactamente tal cual fue enviado por el bot, y los metadatos del servidor (`estado`, `recibida`, `proyecto_id`) se sitúan en el objeto envolvente de primer nivel.
+
+```json
+{
+  "sesion": {
+    "formato": "castor.sesion/v1",
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "creada": "2026-11-17T08:27:00Z",
+    "cliente": {
+      "nombre": "Panadería La Espiga",
+      "rubro": "Panadería y pastelería"
+    },
+    "dispositivo": {
+      "id": "pc",
+      "nombre": "PC Windows",
+      "sistema": "windows"
+    },
+    "transcripcion": {
+      "turnos": [
+        {
+          "quien": "sin_pista",
+          "t": null,
+          "texto": "Necesitamos que cada pedido quede registrado con el nombre del cliente y la fecha de entrega."
+        }
+      ],
+      "descartados_eco": 0
+    },
+    "requisitos": {
+      "formato": "weir.requirements/v1",
+      "items": []
+    },
+    "origen": {
+      "bot_version": "0.1.0",
+      "modo": "demo"
+    }
+  },
+  "estado": "pendiente",
+  "recibida": "2026-11-17T08:27:05Z",
+  "proyecto_id": null
+}
+```
+
+| Campo | Tipo JSON | Requerido | Descripción |
+| --- | --- | --- | --- |
+| `sesion` | `object` (`castor.sesion/v1`) | Sí | Documento `castor.sesion/v1` tal cual fue recibido, sin modificaciones ni campos añadidos. |
+| `estado` | `"pendiente" \| "aceptada" \| "descartada"` | Sí | Estado de revisión de la sesión (fuera del documento porque el esquema es cerrado). |
+| `recibida` | `string` (ISO 8601) | Sí | Fecha y hora en que el servidor recibió la sesión. |
+| `proyecto_id` | `string \| null` | Sí | Identificador del `Proyecto` generado al aceptar la sesión, o `null` si aún no se ha aceptado. |
 
 ---
 
@@ -41,63 +137,69 @@ Se devuelve al registrar una sesión (`POST /sesiones`), al listar sesiones (`GE
 
 Cuando una sesión pasa a estado `"aceptada"` (o se consulta en `GET /proyectos`), el servidor expone el `Proyecto` vinculado a la sesión origen mediante `sesion_id`.
 
+- **Formato de listado:** `GET /proyectos` → `{"proyectos": [...]}`
+
 ```json
 {
-  "id": "proy-panaderia",
-  "sesion_id": "550e8400-e29b-41d4-a716-446655440000",
-  "nombre": "Panadería La Espiga",
-  "iniciales": "PE",
-  "color": "#7CB342",
-  "estado": "nuevo",
-  "estado_texto": "Requisitos listos",
-  "subtitulo": "Requisitos listos",
-  "dispositivo": "pc",
-  "creado": "2026-11-17T08:30:00Z",
-  "resumen": {
-    "texto": "Implementar 1 requisito: Registrar el cliente y la fecha de entrega de cada pedido",
-    "pasos": 2,
-    "filas": [
-      { "dt": "Etapa", "dd": "2 de 4 · requisitos" },
-      { "dt": "Ojo", "dd": "1 contradicción", "alerta": true }
-    ]
-  },
-  "etapas": [
+  "proyectos": [
     {
-      "id": "e1",
-      "tipo": "ENTREVISTA",
-      "estado": "ok",
-      "titulo": "Entrevista con Panadería La Espiga",
-      "meta": "17 nov · demo",
+      "id": "proy-panaderia",
+      "sesion_id": "550e8400-e29b-41d4-a716-446655440000",
+      "nombre": "Panadería La Espiga",
+      "iniciales": "PE",
+      "color": "#7CB342",
+      "estado": "nuevo",
+      "estado_texto": "Requisitos listos",
+      "subtitulo": "Requisitos listos",
+      "dispositivo": "pc",
+      "creado": "2026-11-17T08:30:00Z",
       "resumen": {
-        "texto": "Sesión importada desde el bot de reuniones.",
+        "texto": "Implementar 1 requisito: Registrar el cliente y la fecha de entrega de cada pedido",
+        "pasos": 2,
         "filas": [
-          { "dt": "Resultado", "dd": "1 requisito" },
+          { "dt": "Etapa", "dd": "2 de 4 · requisitos" },
           { "dt": "Ojo", "dd": "1 contradicción", "alerta": true }
         ]
-      }
-    },
-    {
-      "id": "e2",
-      "tipo": "REQUISITOS",
-      "estado": "curso",
-      "mono": "1",
-      "titulo": "Lo que necesita Panadería La Espiga",
-      "meta": "1 contradicción abierta",
-      "arista": "ok",
-      "resumen": {
-        "texto": "Registrar el cliente y la fecha de entrega de cada pedido.",
-        "filas": [
-          { "dt": "Por aclarar", "dd": "¿Qué clientes o tipos de pedido quedan exentos del adelanto?", "alerta": true }
-        ]
-      }
-    }
-  ],
-  "tareas": [
-    {
-      "id": "t1",
-      "texto": "Transcripción de la entrevista",
-      "estado": "hecha",
-      "cuando": "ahora"
+      },
+      "etapas": [
+        {
+          "id": "e1",
+          "tipo": "ENTREVISTA",
+          "estado": "ok",
+          "titulo": "Entrevista con Panadería La Espiga",
+          "meta": "17 nov · demo",
+          "resumen": {
+            "texto": "Sesión importada desde el bot de reuniones.",
+            "filas": [
+              { "dt": "Resultado", "dd": "1 requisito" },
+              { "dt": "Ojo", "dd": "1 contradicción", "alerta": true }
+            ]
+          }
+        },
+        {
+          "id": "e2",
+          "tipo": "REQUISITOS",
+          "estado": "curso",
+          "mono": "1",
+          "titulo": "Lo que necesita Panadería La Espiga",
+          "meta": "1 contradicción abierta",
+          "arista": "ok",
+          "resumen": {
+            "texto": "Registrar el cliente y la fecha de entrega de cada pedido.",
+            "filas": [
+              { "dt": "Por aclarar", "dd": "¿Qué clientes o tipos de pedido quedan exentos del adelanto?", "alerta": true }
+            ]
+          }
+        }
+      ],
+      "tareas": [
+        {
+          "id": "t1",
+          "texto": "Transcripción de la entrevista",
+          "estado": "hecha",
+          "cuando": "ahora"
+        }
+      ]
     }
   ]
 }
@@ -127,13 +229,19 @@ Cuando una sesión pasa a estado `"aceptada"` (o se consulta en `GET /proyectos`
 
 Representa un equipo vinculado a la cuenta del FDE (`GET /dispositivos`, `POST /dispositivos/latido`).
 
+- **Formato de listado:** `GET /dispositivos` → `{"dispositivos": [...]}`
+
 ```json
 {
-  "id": "pc",
-  "nombre": "PC Windows",
-  "sistema": "windows",
-  "ultimo_latido": "2026-11-17T08:29:45Z",
-  "en_linea": true
+  "dispositivos": [
+    {
+      "id": "pc",
+      "nombre": "PC Windows",
+      "sistema": "windows",
+      "ultimo_latido": "2026-11-17T08:29:45Z",
+      "en_linea": true
+    }
+  ]
 }
 ```
 
@@ -247,9 +355,9 @@ Todas las respuestas de error (`4xx` y `5xx`) devuelven `Content-Type: applicati
 | Tipo en la app (`tipos.ts`) | Campo en la app | Origen en el contrato HTTP / JSON (`castor.sesion/v1` y respuestas v1) | Regla de transformación |
 | --- | --- | --- | --- |
 | `Turno` | `quien: 'fde' \| 'emp'` | `transcripcion.turnos[].quien` (`"fde" \| "emp" \| "sin_pista"`) | `"fde"` → `'fde'`, `"emp"` → `'emp'`. **`"sin_pista"` se muestra como `'emp'` hasta que la app tenga una vista propia para transcripciones de una sola pista.** |
-| `Turno` | `t: string` | `transcripcion.turnos[].t` (`"mm:ss" \| null`) | Si es `null` (una sola pista sin marcas SRT), se entrega `""` (o índice formateado) a la vista. |
-| `Turno` | `texto: string` | `transcripcion.turnos[].texto` | Copia directa del texto del turno. |
-| `Turno` | `choque?: boolean` | `requisitos.items[]` con `tipo == "contradiccion"` | `true` si `texto` contiene `cita` o `cita2` de alguna contradicción de la sesión. |
+| `Turno` | `t: string` | `sesion.transcripcion.turnos[].t` (`"mm:ss" \| "h:mm:ss" \| null`, patrón `^(\d{1,2}:)?[0-5]?\d:[0-5]\d$`) | Admite minutos (`mm:ss`) y horas (`h:mm:ss`, p. ej. `"01:02:10"`). Si es `null` (una sola pista sin marcas SRT), se entrega `""` (o índice formateado) a la vista. |
+| `Turno` | `texto: string` | `sesion.transcripcion.turnos[].texto` | Copia directa del texto del turno. |
+| `Turno` | `choque?: boolean` | `sesion.requisitos.items[]` con `tipo == "contradiccion"` (en `GET /sesiones/{id}`) | **Lo calcula la app (fase 4)** comparando el texto del turno (`turno.texto`) con `cita` y `cita2` de los ítems `contradiccion`, que ya vienen en `GET /sesiones/{id}`. |
 | `Dispositivo` | `id: string` | `Dispositivo.id` | Copia directa. |
 | `Dispositivo` | `nombre: string` | `Dispositivo.nombre` | Copia directa. |
 | `Dispositivo` | `sistema: 'mac' \| 'windows'` | `Dispositivo.sistema` (`"windows" \| "mac"`) | Copia directa (`"windows"` o `"mac"`). |
