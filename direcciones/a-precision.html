@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="es" data-dir="a" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Castor · Dirección A — Precisión</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F3E8;--bg-2:#EFEBDE;--surf:#FCFBF6;--surf-2:#EDE9DC;--hover:rgba(11,61,46,.05);
+  --line:rgba(11,61,46,.09);--line-2:rgba(11,61,46,.15);
+  --tx:#13261D;--tx-2:#475A50;--tx-3:#5F6F66;
+  --ac:#1E6B43;--ac-tx:#1E6B43;--ac-bg:rgba(30,107,67,.10);--ac-fill:#1E6B43;--ac-on:#F6F3E8;
+  --warn:#94600F;--warn-bg:rgba(148,96,15,.10);--bad:#A8433A;--ok:#3E8A2F;
+  --dot:rgba(11,61,46,.14);--sombra:0 1px 2px rgba(11,61,46,.06),0 8px 24px -12px rgba(11,61,46,.18);
+  --logo-bg:#FCFBF6;--logo-hoja:#7CB342;
+  --e-out:cubic-bezier(.22,.8,.2,1);--e-drawer:cubic-bezier(.32,.72,0,1);
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#0E1110;--bg-2:#111513;--surf:#161A18;--surf-2:#1D2220;--hover:rgba(232,240,234,.04);
+  --line:rgba(232,240,234,.07);--line-2:rgba(232,240,234,.12);
+  --tx:#E7EBE8;--tx-2:#A6B0AA;--tx-3:#7E8983;
+  --ac:#7CB342;--ac-tx:#9CCB66;--ac-bg:rgba(124,179,66,.12);--ac-fill:#7CB342;--ac-on:#0B1A10;
+  --warn:#D9A55B;--warn-bg:rgba(217,165,91,.12);--bad:#E0837B;--ok:#7CB342;
+  --dot:rgba(232,240,234,.08);--sombra:0 1px 2px rgba(0,0,0,.3),0 12px 32px -14px rgba(0,0,0,.6);
+  --logo-bg:#161A18;--logo-hoja:#7CB342;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 Geist,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;font-feature-settings:"ss01","cv11"}
+::selection{background:var(--ac-bg);color:var(--tx)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:6px}
+.ic{width:16px;height:16px;flex:none}
+.mono{font-family:"Geist Mono",ui-monospace,monospace;font-size:11.5px;font-variant-numeric:tabular-nums}
+kbd{font:500 11px "Geist Mono",monospace;color:var(--tx-3);border:1px solid var(--line-2);border-radius:5px;padding:1px 5px;background:var(--surf)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.tema-anim *,.tema-anim{transition:background-color .35s,color .35s,border-color .35s!important}
+
+.app{display:grid;grid-template-columns:244px minmax(0,1fr);height:100vh}
+
+/* ---------- Barras laterales ---------- */
+.sb-wrap{position:relative;overflow:hidden;background:var(--bg-2);border-right:1px solid var(--line)}
+.sb{position:absolute;inset:0;display:flex;flex-direction:column;padding:12px 10px 10px;background:var(--bg-2)}
+.sb-proyectos{transition:transform .46s var(--e-drawer),opacity .46s var(--e-drawer)}
+.devsec .sb-proyectos{transform:translateX(-14%);opacity:0}
+.sb-fde{transform:translateX(-101%);transition:transform .46s var(--e-drawer),box-shadow .46s;box-shadow:none}
+.devsec .sb-fde{transform:none;box-shadow:1px 0 0 var(--line)}
+.marca{display:flex;align-items:center;gap:9px;padding:4px 6px 14px}
+.marca [data-logo]{width:24px;height:24px;color:var(--ac-tx)}
+.marca [data-logo] svg{width:100%;height:100%;display:block}
+.marca b{font-weight:600;letter-spacing:-.01em}
+.marca small{display:block;color:var(--tx-3);font-size:11.5px;margin-top:-1px}
+.buscar-sb{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:7px;color:var(--tx-3);border:1px solid var(--line);background:var(--surf);margin:0 0 16px;width:100%;text-align:left;transition:border-color .15s}
+.buscar-sb:hover{border-color:var(--line-2)}.buscar-sb span{flex:1}
+.sec{display:flex;align-items:center;justify-content:space-between;color:var(--tx-3);font-size:12px;padding:0 8px 6px}
+.sec button{width:20px;height:20px;display:grid;place-items:center;border-radius:5px;color:var(--tx-3)}
+.sec button:hover{background:var(--hover);color:var(--tx)}
+.nav{position:relative;display:flex;flex-direction:column;gap:1px}
+.nav-ind{position:absolute;left:0;right:0;top:0;border-radius:7px;background:var(--surf-2);transition:transform .34s var(--e-out),height .34s var(--e-out),opacity .2s;pointer-events:none;opacity:0}
+.nav-item{position:relative;display:flex;align-items:center;gap:9px;height:30px;padding:0 8px;border-radius:7px;color:var(--tx-2);text-align:left;width:100%;transition:color .15s,background-color .15s}
+.nav-item:hover{background:var(--hover);color:var(--tx)}
+.nav-item.is-on{color:var(--tx);background:transparent}
+.nav-item.is-on .ic{color:var(--ac-tx)}
+.nav-item .ic{color:var(--tx-3);transition:color .2s}
+.nav-item .cnt{margin-left:auto;color:var(--tx-3)}
+.nav-item .badge{margin-left:auto;font:500 11px "Geist Mono";color:var(--ac-on);background:var(--ac-fill);border-radius:9px;padding:0 6px;line-height:17px}
+.st{width:8px;height:8px;border-radius:50%;flex:none;margin:0 4px;box-shadow:0 0 0 2px var(--bg-2)}
+.st-curso{background:var(--warn)}.st-ok{background:var(--ok)}.st-borr{background:transparent;border:1.5px solid var(--tx-3)}.st-ent{background:#7FA6C9}
+.sb-pie{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.devsec-btn{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--line-2);background:var(--surf);text-align:left;transition:border-color .2s,transform .2s var(--e-out)}
+.devsec-btn:hover{border-color:var(--ac)}
+.devsec-btn:active{transform:scale(.985)}
+.devsec-btn .ic{color:var(--ac-tx)}
+.devsec-btn b{font:600 12px "Geist Mono";letter-spacing:.06em;display:block}
+.devsec-btn small{color:var(--tx-3);font-size:11.5px}
+.devsec-btn .sig{margin-left:auto;color:var(--tx-3);transition:transform .2s var(--e-out)}
+.devsec-btn:hover .sig{transform:translateX(2px);color:var(--tx)}
+.yo{display:flex;align-items:center;gap:9px;padding:6px 8px;color:var(--tx-2);font-size:12.5px}
+.av{width:22px;height:22px;border-radius:50%;background:var(--ac-bg);color:var(--ac-tx);display:grid;place-items:center;font:600 10.5px Geist}
+.volver{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:7px;color:var(--tx-2);margin-bottom:10px;width:100%}
+.volver:hover{background:var(--hover);color:var(--tx)}
+.fde-cab{padding:2px 8px 16px;display:flex;align-items:center;gap:10px}
+.fde-cab .ic{color:var(--ac-tx);width:18px;height:18px}
+.fde-cab b{font:600 12.5px "Geist Mono";letter-spacing:.08em}
+.fde-cab small{display:block;color:var(--tx-3);font-size:11.5px}
+.privado{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:9px;background:var(--surf);border:1px solid var(--line);color:var(--tx-2);font-size:12px}
+.privado .ic{color:var(--ac-tx);margin-top:1px}
+/* entrada escalonada de opciones al abrir DEVSEC */
+.sb-fde .nav-item{opacity:0;transform:translateX(-8px);transition:opacity .3s,transform .4s var(--e-out),color .15s,background-color .15s}
+.devsec .sb-fde .nav-item{opacity:1;transform:none}
+.devsec .sb-fde .nav-item:nth-of-type(1){transition-delay:.08s}.devsec .sb-fde .nav-item:nth-of-type(2){transition-delay:.12s}.devsec .sb-fde .nav-item:nth-of-type(3){transition-delay:.16s}.devsec .sb-fde .nav-item:nth-of-type(4){transition-delay:.2s}
+
+/* ---------- Zona principal ---------- */
+.main{display:flex;flex-direction:column;min-width:0}
+.top{height:44px;display:flex;align-items:center;gap:12px;padding:0 14px 0 18px;border-bottom:1px solid var(--line);flex:none}
+.miga{color:var(--tx-3);display:flex;gap:6px;align-items:center}
+.miga b{color:var(--tx);font-weight:500}
+.top .esp{flex:1}
+.btn-ic{width:30px;height:30px;display:grid;place-items:center;border-radius:7px;color:var(--tx-2);transition:background-color .15s,color .15s}
+.btn-ic:hover{background:var(--hover);color:var(--tx)}
+.tema-ic{position:relative;width:16px;height:16px}
+.tema-ic .ic{position:absolute;inset:0;transition:transform .5s var(--e-out),opacity .3s}
+:root[data-theme=dark] .tema-ic .i-luna,:root[data-theme=light] .tema-ic .i-sol{transform:rotate(-90deg) scale(.5);opacity:0}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--surf);color:var(--tx);font-weight:500;font-size:12.5px;transition:border-color .15s,background-color .15s,transform .15s}
+.btn:hover{border-color:var(--tx-3)}
+.btn:active{transform:scale(.98)}
+.btn-pri{background:var(--ac-fill);border-color:transparent;color:var(--ac-on)}
+.btn-pri:hover{filter:brightness(1.07);border-color:transparent}
+.btn .ic{width:14px;height:14px}
+
+.screens{position:relative;flex:1;min-height:0}
+.screen{position:absolute;inset:0;overflow:auto;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .18s,transform .28s var(--e-out),visibility 0s .28s}
+.screen.is-on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.pag{max-width:1160px;margin:0 auto;padding:28px 32px 48px}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:0}
+.sub{color:var(--tx-3);margin:4px 0 0}
+h2{font-size:13px;font-weight:600;margin:0;letter-spacing:-.005em}
+.sec-cab{display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.sec-cab .lnk{color:var(--tx-3);font-size:12px;display:flex;align-items:center;gap:4px}
+.sec-cab .lnk:hover{color:var(--tx)}
+
+/* ---------- Lienzo ---------- */
+.lienzo{position:absolute;inset:0;overflow:hidden;cursor:default;background-color:var(--bg);background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 0);background-size:var(--gs,24px) var(--gs,24px);background-position:var(--gx,0) var(--gy,0);touch-action:none}
+.lienzo.paneando{cursor:grabbing}
+.lienzo-mundo{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.lienzo-aristas{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.lienzo-aristas path{fill:none;stroke:var(--line-2);stroke-width:1.5;transition:opacity .4s,stroke .3s}
+.lienzo-aristas path.vivo{stroke:var(--ac);stroke-dasharray:4 5;animation:flujo 1.2s linear infinite}
+.lienzo-aristas path.is-dim{opacity:.25}
+@keyframes flujo{to{stroke-dashoffset:-18}}
+.marco{position:absolute;border:1px dashed var(--line-2);border-radius:14px;transition:opacity .4s;pointer-events:none}
+.marco span{position:absolute;left:14px;top:12px;font-weight:600;font-size:12.5px;display:flex;gap:8px;align-items:center}
+.marco span em{font-style:normal;font-weight:400;color:var(--tx-3)}
+.marco.is-dim{opacity:.35}
+.nodo{position:absolute;width:232px;background:var(--surf);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px 12px;box-shadow:var(--sombra);cursor:grab;user-select:none;transition:opacity .4s,box-shadow .2s,border-color .2s}
+.moviendo-nodo .nodo.is-sel{cursor:grabbing;box-shadow:var(--sombra),0 18px 40px -18px rgba(0,0,0,.35)}
+.nodo.is-sel{border-color:var(--ac)}
+.nodo.is-dim{opacity:.38}
+.n-top{display:flex;align-items:center;gap:6px;color:var(--tx-3);font-size:11.5px;margin-bottom:6px}
+.n-top .st{margin:0;box-shadow:none;width:7px;height:7px}
+.n-top .mono{margin-left:auto}
+.n-tit{font-weight:500;line-height:1.35}
+.n-meta{color:var(--tx-3);font-size:12px;margin-top:4px}
+.n-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--surf-2);color:var(--tx-2)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.port{position:absolute;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--surf);border:1.5px solid var(--tx-3)}
+.port.in{left:-4px}.port.out{right:-4px}
+.n-acc{display:flex;gap:6px;margin-top:10px}
+.nodo.lanzando{border-color:var(--ac);animation:pulso 1s var(--e-out) infinite}
+@keyframes pulso{50%{box-shadow:var(--sombra),0 0 0 5px var(--ac-bg)}}
+.nodo.lanzado .st{background:var(--ok)}
+.barra-lienzo{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;background:var(--surf);border:1px solid var(--line-2);border-radius:10px;box-shadow:var(--sombra)}
+.barra-lienzo .sep{width:1px;height:18px;background:var(--line-2);margin:0 4px}
+.barra-lienzo .btn-ic.is-on{background:var(--surf-2);color:var(--tx)}
+.zoom-val{width:44px;text-align:center;color:var(--tx-2)}
+.lienzo-ayuda{position:absolute;right:14px;bottom:18px;color:var(--tx-3);font-size:11.5px;display:flex;gap:10px}
+
+/* ---------- Panel ---------- */
+.panel-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:36px;margin-top:24px}
+.col{display:flex;flex-direction:column;gap:32px}
+.fila{display:grid;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);border-radius:0;transition:background-color .15s}
+.fila:hover{background:var(--hover)}
+.f-reu{grid-template-columns:64px minmax(0,1fr) auto}
+.f-reu .hora{color:var(--tx-2)}
+.f-reu b{font-weight:500}.f-reu small{display:block;color:var(--tx-3);font-size:12px}
+.f-reu .ya{color:var(--ac-tx);font-size:12px;display:flex;align-items:center;gap:8px}
+.contra{padding:12px 4px;border-bottom:1px solid var(--line)}
+.contra-cab{display:flex;align-items:center;gap:8px;color:var(--warn);font-size:12px;margin-bottom:8px}
+.contra-cab b{color:var(--tx);font-weight:500;font-size:13px}
+.contra-cab .ic{width:14px;height:14px}
+.citas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cita{background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--tx-2);font-size:12.5px}
+.cita .mono{display:block;color:var(--tx-3);margin-bottom:2px}
+.contra-acc{display:flex;gap:6px;margin-top:8px}
+.f-proy{grid-template-columns:minmax(0,1fr) 88px 70px}
+.fase{display:flex;gap:3px}
+.fase i{flex:1;height:4px;border-radius:2px;background:var(--surf-2)}
+.fase i.on{background:var(--ac)}
+.fase i.now{background:var(--warn)}
+.f-proy .t{color:var(--tx-3);text-align:right}
+.f-cas{grid-template-columns:minmax(0,1fr) auto}
+.f-cas small{color:var(--tx-3);display:block;font-size:12px}
+.sim{color:var(--ac-tx)}.sim.no{color:var(--tx-3)}
+
+/* ---------- Reuniones ---------- */
+.dia{margin-top:24px}
+.dia h2{color:var(--tx-3);font-weight:500;font-size:12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.f-reu2{grid-template-columns:110px minmax(0,1fr) 150px 120px auto}
+.f-reu2 small{color:var(--tx-3)}
+.tag{font-size:11.5px;color:var(--tx-2);display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- Transcripciones ---------- */
+.tr-wrap{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
+.tr-lista{border-right:1px solid var(--line);overflow:auto;padding:12px 8px}
+.tr-it{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:8px;transition:background-color .15s}
+.tr-it:hover{background:var(--hover)}.tr-it.is-sel{background:var(--surf-2)}
+.tr-it b{font-weight:500;display:block}.tr-it small{color:var(--tx-3)}
+.tr-det{overflow:auto;padding:22px 32px 40px}
+.pistas{margin:18px 0 6px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surf)}
+.pista{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:10px;height:30px}
+.pista span{color:var(--tx-2);font-size:12px;display:flex;align-items:center;gap:6px}
+.pista span i{width:8px;height:8px;border-radius:2px}
+.ondas{height:22px;display:flex;align-items:center;gap:2px}
+.ondas b{flex:1;border-radius:1px;min-height:1px}
+.p-fde i,.p-fde .ondas b{background:var(--ac)}
+.p-emp i,.p-emp .ondas b{background:#7FA6C9}
+.cursor-t{position:relative;height:1px}
+.seg{display:flex;gap:6px;margin:14px 0 8px}
+.seg button{height:26px;padding:0 10px;border-radius:7px;color:var(--tx-2);border:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--surf-2);color:var(--tx);border-color:var(--line-2)}
+.lin{display:grid;grid-template-columns:52px 96px minmax(0,1fr);gap:10px;padding:7px 4px;border-radius:6px;transition:opacity .25s}
+.lin .mono{color:var(--tx-3);padding-top:1px}
+.lin .q{font-size:12px;font-weight:500}
+.lin.fde .q{color:var(--ac-tx)}.lin.emp .q{color:#7FA6C9}
+.lin p{margin:0;max-width:68ch}
+.lin.flag{background:var(--warn-bg)}
+.lin.flag p:after{content:" · contradicción";color:var(--warn);font-size:12px}
+[data-ver=fde] .lin.emp,[data-ver=emp] .lin.fde{opacity:.22}
+
+/* ---------- Castor ---------- */
+.castor-q{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:10px;background:var(--surf);margin-top:20px;transition:border-color .2s,box-shadow .2s}
+.castor-q:focus-within{border-color:var(--ac);box-shadow:0 0 0 4px var(--ac-bg)}
+.castor-q input{flex:1;border:0;background:none;outline:0;font-size:14px}
+.castor-q input::placeholder{color:var(--tx-3)}
+.prueba{display:flex;gap:6px;align-items:center;margin:10px 0 24px;color:var(--tx-3);font-size:12px}
+.prueba button{padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--tx-2)}
+.prueba button:hover{border-color:var(--line-2);color:var(--tx)}
+.f-caso{grid-template-columns:minmax(0,1fr) 160px 64px}
+.f-caso b{font-weight:500}.f-caso small{display:block;color:var(--tx-3);font-size:12px}
+.barra-sim{height:4px;border-radius:2px;background:var(--surf-2);overflow:hidden}
+.barra-sim i{display:block;height:100%;background:var(--ac);border-radius:2px}
+.castor-vacio{margin-top:8px;padding:40px 0 24px;display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:start;max-width:620px;animation:entra .4s var(--e-out)}
+.castor-vacio .circ{width:44px;height:44px;border-radius:50%;border:1px dashed var(--line-2);display:grid;place-items:center;color:var(--tx-3)}
+.castor-vacio h2{font-size:16px}
+.castor-vacio p{color:var(--tx-2);margin:6px 0 14px;max-width:60ch}
+.castor-vacio q{color:var(--tx)}
+@keyframes entra{from{opacity:0;transform:translateY(6px)}}
+
+/* ---------- Paleta ⌘K ---------- */
+.paleta{position:fixed;inset:0;background:rgba(8,12,10,.35);display:grid;place-items:start center;padding-top:14vh;opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s;z-index:50}
+.paleta.is-on{opacity:1;visibility:visible;transition-delay:0s}
+.paleta-caja{width:560px;max-width:92vw;background:var(--surf);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 24px 64px -20px rgba(0,0,0,.5);overflow:hidden;transform:scale(.97) translateY(-4px);transition:transform .22s var(--e-out)}
+.paleta.is-on .paleta-caja{transform:none}
+.paleta input{width:100%;height:48px;border:0;border-bottom:1px solid var(--line);background:none;padding:0 16px;font-size:14px;outline:0}
+.paleta ul{list-style:none;margin:0;padding:6px}
+.paleta li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:7px;cursor:pointer;color:var(--tx-2)}
+.paleta li:hover{background:var(--surf-2);color:var(--tx)}
+.paleta li .ic{color:var(--tx-3)}
+.paleta li kbd{margin-left:auto}
+@media (max-width:1300px){.lienzo-ayuda{display:none}}
+
+/* ---------- Tarjetas de proyecto (lienzo) ---------- */
+.proy-card{width:256px;padding:12px 14px 13px}
+.pc-fila{display:flex;align-items:center;gap:8px}
+.pc-ini{display:none}
+.pc-nombre{flex:1;font-weight:600;font-size:14px;letter-spacing:-.01em}
+.pc-flecha{width:14px;height:14px;color:var(--tx-3)}
+.proy-card:hover .pc-flecha{color:var(--tx)}
+.proy-card.abierto{border-color:var(--ac)}
+.proy-card.abierto .pc-flecha{color:var(--ac-tx)}
+.pc-estado{display:inline-flex;align-items:center;gap:7px;margin-top:6px;font-size:12px;color:var(--tx-2)}
+.pc-estado i{width:7px;height:7px;border-radius:50%}
+.e-curso i{background:var(--warn)}.e-ok i{background:var(--ok)}.e-borr i{box-shadow:inset 0 0 0 1.5px var(--tx-3)}.e-ent i{background:#7FA6C9}
+.pc-resumen{background:var(--surf);border:1px solid var(--line-2);border-radius:10px;padding:12px 14px;box-shadow:0 16px 40px -16px rgba(0,0,0,.45);font-size:12.5px;color:var(--tx-2)}
+.pc-resumen p{margin:0 0 10px;color:var(--tx);line-height:1.45}
+.pc-pasos{display:flex;gap:3px;margin-bottom:10px}.pc-pasos i{flex:1;height:3px;border-radius:2px;background:var(--surf-2)}.pc-pasos i.on{background:var(--ac)}
+.pc-resumen dt{color:var(--tx-3)}.pc-alerta{color:var(--warn)}
+.pc-pista{display:block;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--tx-3);font-size:11.5px}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sb-wrap">
+    <!-- Barra 1: Proyectos -->
+    <aside class="sb sb-proyectos" aria-label="Proyectos">
+      <div class="marca"><span data-logo></span><div><b>Castor</b><small>Espacio del FDE</small></div></div>
+      <button class="buscar-sb" data-abrir-paleta><svg class="ic"><use href="#i-buscar"/></svg><span>Buscar o saltar a…</span><kbd>⌘K</kbd></button>
+      <div class="sec"><span>Proyectos</span><button aria-label="Nuevo proyecto"><svg class="ic" style="width:14px;height:14px"><use href="#i-mas"/></svg></button></div>
+      <nav class="nav" data-nav>
+        <span class="nav-ind" aria-hidden="true"></span>
+        <button class="nav-item" data-go="lienzo" data-proj="ferreteria"><span class="st st-curso"></span>Ferretería El Roble<span class="cnt mono">4</span></button>
+        <button class="nav-item" data-go="lienzo" data-proj="panaderia"><span class="st st-ok"></span>Panadería La Espiga<span class="cnt mono">3</span></button>
+        <button class="nav-item" data-go="lienzo" data-proj="clinica"><span class="st st-borr"></span>Clínica Dental Sonrisa<span class="cnt mono">2</span></button>
+        <button class="nav-item" data-go="lienzo" data-proj="taller"><span class="st st-ent"></span>Taller Herrera<span class="cnt mono">1</span></button>
+      </nav>
+      <div class="sb-pie">
+        <button class="devsec-btn" data-devsec aria-expanded="false"><svg class="ic"><use href="#i-escudo"/></svg><span><b>DEVSEC</b><small>Herramientas del FDE</small></span><svg class="ic sig"><use href="#i-sig"/></svg></button>
+        <div class="yo"><span class="av">FD</span>Tu cuenta · FDE</div>
+      </div>
+    </aside>
+    <!-- Barra 2: FDE (se desliza por encima) -->
+    <aside class="sb sb-fde" aria-label="DEVSEC">
+      <button class="volver" data-cerrar-devsec><svg class="ic"><use href="#i-atras"/></svg>Proyectos</button>
+      <div class="fde-cab"><svg class="ic"><use href="#i-escudo"/></svg><div><b>DEVSEC</b><small>Tu trabajo como FDE</small></div></div>
+      <nav class="nav" data-nav>
+        <span class="nav-ind" aria-hidden="true"></span>
+        <button class="nav-item" data-go="panel"><svg class="ic"><use href="#i-panel"/></svg>Panel</button>
+        <button class="nav-item" data-go="reuniones"><svg class="ic"><use href="#i-cal"/></svg>Reuniones<span class="badge">3</span></button>
+        <button class="nav-item" data-go="transcripciones"><svg class="ic"><use href="#i-onda"/></svg>Transcripciones</button>
+        <button class="nav-item" data-go="castor"><svg class="ic"><use href="#i-libro"/></svg>Castor</button>
+      </nav>
+      <div class="sb-pie">
+        <div class="privado"><svg class="ic"><use href="#i-candado"/></svg><span>Tu biblioteca de Castor es privada: solo tú ves estos casos.</span></div>
+        <div class="yo"><span class="av">FD</span>Tu cuenta · FDE</div>
+      </div>
+    </aside>
+  </div>
+
+  <main class="main">
+    <header class="top">
+      <div class="miga"><span>Castor</span><span>/</span><b data-miga>Lienzo</b></div>
+      <span class="esp"></span>
+      <button class="btn-ic" data-abrir-paleta aria-label="Buscar"><svg class="ic"><use href="#i-buscar"/></svg></button>
+      <button class="btn-ic" data-tema aria-label="Cambiar tema"><span class="tema-ic"><svg class="ic i-sol"><use href="#i-sol"/></svg><svg class="ic i-luna"><use href="#i-luna"/></svg></span></button>
+    </header>
+
+    <div class="screens">
+      <!-- ===== Lienzo ===== -->
+      <section class="screen is-on" data-screen="lienzo" data-titulo="Lienzo">
+        <div class="lienzo">
+          <div class="lienzo-mundo">
+            <div class="nodo proy-card" data-id="pc-ferreteria" data-proj="ferreteria" style="left:0px;top:0px" aria-label="Ferretería El Roble: Solución en curso">
+              <div class="pc-fila"><span class="pc-ini" style="background:#E0AA5C">FR</span><span class="pc-nombre">Ferretería El Roble</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-curso"><i></i>Solución en curso</span>
+              <div class="pc-resumen"><p>Inventario compartido y pedidos al proveedor para dos sucursales.</p><span class="pc-pasos"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><dl><div><dt>Etapa</dt><dd>3 de 4 · solución</dd></div><div><dt>Próximo</dt><dd>Reunión hoy, 10:30</dd></div><div><dt>Ojo</dt><dd class="pc-alerta">2 contradicciones abiertas</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-panaderia" data-proj="panaderia" style="left:56px;top:180px" aria-label="Panadería La Espiga: En producción">
+              <div class="pc-fila"><span class="pc-ini" style="background:#7CB342">PE</span><span class="pc-nombre">Panadería La Espiga</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-ok"><i></i>En producción</span>
+              <div class="pc-resumen"><p>Bot de pedidos por WhatsApp. 128 pedidos esta semana.</p><span class="pc-pasos"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><dl><div><dt>Etapa</dt><dd>4 de 4 · lanzado</dd></div><div><dt>Próximo</dt><dd>Seguimiento hoy, 17:00</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-clinica" data-proj="clinica" style="left:18px;top:360px" aria-label="Clínica Dental Sonrisa: Borrador">
+              <div class="pc-fila"><span class="pc-ini" style="background:#8FA89A">CS</span><span class="pc-nombre">Clínica Dental Sonrisa</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-borr"><i></i>Borrador</span>
+              <div class="pc-resumen"><p>Agenda y recordatorios de citas sin duplicados.</p><span class="pc-pasos"><i class="on"></i><i></i><i></i><i></i></span><dl><div><dt>Etapa</dt><dd>1 de 4 · entrevista</dd></div><div><dt>Próximo</dt><dd>Entrevista hoy, 15:30</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-taller" data-proj="taller" style="left:70px;top:540px" aria-label="Taller Herrera: Por entrevistar">
+              <div class="pc-fila"><span class="pc-ini" style="background:#86ADCF">TH</span><span class="pc-nombre">Taller Herrera</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-ent"><i></i>Por entrevistar</span>
+              <div class="pc-resumen"><p>Cotizaciones con precios siempre actualizados.</p><span class="pc-pasos"><i></i><i></i><i></i><i></i></span><dl><div><dt>Etapa</dt><dd>Sin empezar</dd></div><div><dt>Próximo</dt><dd>Entrevista el jueves, 10:00</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <svg class="lienzo-aristas">
+              <path data-de="f1" data-a="f2" data-proj="ferreteria"/><path data-de="f2" data-a="f3" data-proj="ferreteria"/><path class="vivo" data-de="f3" data-a="f4" data-proj="ferreteria"/>
+              <path data-de="p1" data-a="p2" data-proj="panaderia"/><path data-de="p2" data-a="p3" data-proj="panaderia"/>
+              <path data-de="c1" data-a="c2" data-proj="clinica"/>
+            </svg>
+            <div class="nodo etapa" data-id="f1" data-proj="ferreteria" style="left:0;top:20px"><div class="n-top"><span class="st st-ok"></span>Entrevista<span class="mono">FER-01</span></div><div class="n-tit">Sesión inicial con don Luis</div><div class="n-meta">16 nov · 42 min · 2 pistas</div><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="f2" data-proj="ferreteria" style="left:300px;top:0"><div class="n-top"><span class="st st-ok"></span>Requisitos<span class="mono">FER-02</span></div><div class="n-tit">19 ítems extraídos de la llamada</div><div class="n-chips"><span class="chip warn">2 contradicciones</span><span class="chip">S0 listo</span></div><span class="port in"></span><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="f3" data-proj="ferreteria" style="left:600px;top:24px"><div class="n-top"><span class="st st-curso"></span>Solución<span class="mono">FER-03</span></div><div class="n-tit">Inventario compartido + pedidos a proveedor</div><div class="n-meta">Basada en caso de Castor · 0,78</div><span class="port in"></span><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="f4" data-proj="ferreteria" style="left:900px;top:6px"><div class="n-top"><span class="st st-borr"></span>Lanzamiento<span class="mono">FER-04</span></div><div class="n-tit">Piloto en la sucursal de Heredia</div><div class="n-meta">Listo para lanzar</div><div class="n-acc"><button class="btn btn-pri" data-lanzar><svg class="ic"><use href="#i-play"/></svg>Lanzar</button><button class="btn">Revisar</button></div><span class="port in"></span></div>
+
+            <div class="nodo etapa" data-id="p1" data-proj="panaderia" style="left:80px;top:330px"><div class="n-top"><span class="st st-ok"></span>Entrevista<span class="mono">PAN-01</span></div><div class="n-tit">Doña Marta y el turno de la mañana</div><div class="n-meta">2 nov · 35 min</div><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="p2" data-proj="panaderia" style="left:380px;top:350px"><div class="n-top"><span class="st st-ok"></span>Solución<span class="mono">PAN-02</span></div><div class="n-tit">Bot de pedidos por WhatsApp</div><div class="n-chips"><span class="chip">3/3 contradicciones resueltas</span></div><span class="port in"></span><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="p3" data-proj="panaderia" style="left:680px;top:330px"><div class="n-top"><span class="st st-ok"></span>En producción<span class="mono">PAN-03</span></div><div class="n-tit">128 pedidos esta semana</div><div class="n-meta">Desde el 9 nov</div><span class="port in"></span></div>
+
+            <div class="nodo etapa" data-id="c1" data-proj="clinica" style="left:1320px;top:30px"><div class="n-top"><span class="st st-ent"></span>Entrevista<span class="mono">CLI-01</span></div><div class="n-tit">Recepción y doctora Vargas</div><div class="n-meta">Hoy · 15:30</div><span class="port out"></span></div>
+            <div class="nodo etapa" data-id="c2" data-proj="clinica" style="left:1620px;top:30px"><div class="n-top"><span class="st st-borr"></span>Borrador<span class="mono">CLI-02</span></div><div class="n-tit">Recordatorios sin duplicados</div><div class="n-meta">Sin requisitos todavía</div><span class="port in"></span></div>
+
+            <div class="nodo etapa" data-id="t1" data-proj="taller" style="left:1320px;top:330px"><div class="n-top"><span class="st st-ent"></span>Entrevista<span class="mono">TAL-01</span></div><div class="n-tit">Cotizaciones con precios viejos</div><div class="n-meta">Jueves · 10:00</div></div>
+          </div>
+          <div class="barra-lienzo no-arrastre">
+            <button class="btn-ic is-on" aria-label="Seleccionar"><svg class="ic"><use href="#i-cursor"/></svg></button>
+            <button class="btn-ic" aria-label="Mover"><svg class="ic"><use href="#i-mano"/></svg></button>
+            <button class="btn-ic" aria-label="Nuevo nodo"><svg class="ic"><use href="#i-nodo"/></svg></button>
+            <span class="sep"></span>
+            <button class="btn-ic" data-zoom="menos" aria-label="Alejar"><svg class="ic"><use href="#i-menos"/></svg></button>
+            <span class="zoom-val mono">100 %</span>
+            <button class="btn-ic" data-zoom="mas" aria-label="Acercar"><svg class="ic"><use href="#i-mas"/></svg></button>
+            <button class="btn-ic" data-zoom="todo" aria-label="Ver todos los proyectos"><svg class="ic"><use href="#i-ajustar"/></svg></button>
+          </div>
+          <div class="lienzo-ayuda"><span>Pasa el ratón por un proyecto para ver su resumen</span><span>Clic para abrirlo</span></div>
+        </div>
+      </section>
+
+      <!-- ===== Panel ===== -->
+      <section class="screen" data-screen="panel" data-titulo="Panel">
+        <div class="pag">
+          <h1>Martes 17 de noviembre</h1>
+          <p class="sub">3 reuniones hoy · 2 contradicciones por revisar · 1 proyecto listo para lanzar</p>
+          <div class="panel-grid">
+            <div class="col">
+              <section>
+                <div class="sec-cab"><h2>Agenda de hoy</h2><button class="lnk" data-ir="reuniones">Todas <svg class="ic" style="width:12px;height:12px"><use href="#i-sig"/></svg></button></div>
+                <div class="fila f-reu"><span class="hora mono">10:30</span><div><b>Ferretería El Roble</b><small>Revisión de requisitos · don Luis, Ana</small></div><span class="ya">En 25 min <button class="btn btn-pri"><svg class="ic"><use href="#i-video"/></svg>Unirse</button></span></div>
+                <div class="fila f-reu"><span class="hora mono">15:30</span><div><b>Clínica Dental Sonrisa</b><small>Primera entrevista · Dra. Vargas</small></div><button class="btn">Preparar</button></div>
+                <div class="fila f-reu"><span class="hora mono">17:00</span><div><b>Panadería La Espiga</b><small>Seguimiento del piloto · doña Marta</small></div><button class="btn">Preparar</button></div>
+              </section>
+              <section>
+                <div class="sec-cab"><h2>Contradicciones por revisar</h2><button class="lnk" data-ir="transcripciones">Abrir transcripción <svg class="ic" style="width:12px;height:12px"><use href="#i-sig"/></svg></button></div>
+                <div class="contra">
+                  <div class="contra-cab"><svg class="ic"><use href="#i-alerta"/></svg><b>¿Cuándo se actualiza el Excel?</b> · Ferretería El Roble</div>
+                  <div class="citas"><div class="cita"><span class="mono">03:12 · Empresario</span>«Todo está en un Excel que actualiza don Luis cada viernes.»</div><div class="cita"><span class="mono">14:40 · Empresario</span>«El Excel lo actualizamos los miércoles, así ya sabemos qué pedir.»</div></div>
+                  <div class="contra-acc"><button class="btn">Vale la primera</button><button class="btn">Vale la segunda</button><button class="btn">Preguntar en la reunión</button></div>
+                </div>
+              </section>
+            </div>
+            <div class="col">
+              <section>
+                <div class="sec-cab"><h2>Proyectos</h2><span class="lnk">Fase</span></div>
+                <button class="fila f-proy" style="width:100%;text-align:left" data-ir="lienzo" data-proj="ferreteria"><span>Ferretería El Roble</span><span class="fase"><i class="on"></i><i class="on"></i><i class="now"></i><i></i></span><span class="t mono">hace 2 h</span></button>
+                <button class="fila f-proy" style="width:100%;text-align:left" data-ir="lienzo" data-proj="panaderia"><span>Panadería La Espiga</span><span class="fase"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="t mono">ayer</span></button>
+                <button class="fila f-proy" style="width:100%;text-align:left" data-ir="lienzo" data-proj="clinica"><span>Clínica Dental Sonrisa</span><span class="fase"><i class="now"></i><i></i><i></i><i></i></span><span class="t mono">3 d</span></button>
+                <button class="fila f-proy" style="width:100%;text-align:left" data-ir="lienzo" data-proj="taller"><span>Taller Herrera</span><span class="fase"><i></i><i></i><i></i><i></i></span><span class="t mono">nuevo</span></button>
+              </section>
+              <section>
+                <div class="sec-cab"><h2>Castor · búsquedas recientes</h2><button class="lnk" data-ir="castor">Biblioteca <svg class="ic" style="width:12px;height:12px"><use href="#i-sig"/></svg></button></div>
+                <div class="fila f-cas"><div>inventario en Excel por sucursal<small>Caso parecido: Ferretería en Heredia</small></div><span class="sim mono">0,78</span></div>
+                <div class="fila f-cas"><div>pedidos por WhatsApp sin pago<small>Caso parecido: Panadería en Cartago</small></div><span class="sim mono">0,71</span></div>
+                <div class="fila f-cas"><div>facturación electrónica con Hacienda<small>No encontramos un caso parecido</small></div><span class="sim no mono">0,48</span></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Reuniones ===== -->
+      <section class="screen" data-screen="reuniones" data-titulo="Reuniones">
+        <div class="pag">
+          <div style="display:flex;justify-content:space-between;align-items:end"><div><h1>Reuniones</h1><p class="sub">El bot graba cada llamada en dos pistas: FDE y Empresario.</p></div><button class="btn btn-pri"><svg class="ic"><use href="#i-mas"/></svg>Agendar</button></div>
+          <div class="dia"><h2>Hoy · martes 17</h2>
+            <div class="fila f-reu2"><span class="mono">10:30 – 11:15</span><b style="font-weight:500">Ferretería El Roble</b><span class="tag">Revisión de requisitos</span><small>don Luis, Ana</small><button class="btn btn-pri"><svg class="ic"><use href="#i-video"/></svg>Unirse</button></div>
+            <div class="fila f-reu2"><span class="mono">15:30 – 16:15</span><b style="font-weight:500">Clínica Dental Sonrisa</b><span class="tag">Primera entrevista</span><small>Dra. Vargas</small><button class="btn">Preparar</button></div>
+            <div class="fila f-reu2"><span class="mono">17:00 – 17:20</span><b style="font-weight:500">Panadería La Espiga</b><span class="tag">Seguimiento</span><small>doña Marta</small><button class="btn">Preparar</button></div>
+          </div>
+          <div class="dia"><h2>Jueves 19</h2>
+            <div class="fila f-reu2"><span class="mono">10:00 – 10:45</span><b style="font-weight:500">Taller Herrera</b><span class="tag">Primera entrevista</span><small>Esteban Herrera</small><button class="btn">Preparar</button></div>
+          </div>
+          <div class="dia"><h2>Anteriores</h2>
+            <div class="fila f-reu2"><span class="mono">Dom 16 · 42 min</span><b style="font-weight:500">Ferretería El Roble</b><span class="tag">Sesión inicial</span><small>Transcrita · 2 pistas</small><button class="btn" data-ir="transcripciones">Ver transcripción</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Transcripciones ===== -->
+      <section class="screen" data-screen="transcripciones" data-titulo="Transcripciones">
+        <div class="tr-wrap">
+          <div class="tr-lista">
+            <button class="tr-it is-sel"><b>Ferretería El Roble</b><small>16 nov · 42 min · 2 contradicciones</small></button>
+            <button class="tr-it"><b>Panadería La Espiga</b><small>2 nov · 35 min · resuelta</small></button>
+            <button class="tr-it"><b>Panadería La Espiga</b><small>28 oct · 18 min</small></button>
+          </div>
+          <div class="tr-det" data-pistas data-ver="todo">
+            <h1>Sesión inicial con don Luis</h1>
+            <p class="sub">Ferretería El Roble · domingo 16 de noviembre · 42 min</p>
+            <div class="pistas">
+              <div class="pista p-fde"><span><i></i>FDE</span><div class="ondas" data-ondas="fde"></div></div>
+              <div class="pista p-emp"><span><i></i>Empresario</span><div class="ondas" data-ondas="emp"></div></div>
+            </div>
+            <div class="seg"><button data-pista="todo" aria-pressed="true">Ambas pistas</button><button data-pista="fde" aria-pressed="false">Solo FDE</button><button data-pista="emp" aria-pressed="false">Solo Empresario</button></div>
+            <div class="lin fde"><span class="mono">03:05</span><span class="q">FDE</span><p>¿Cómo llevan hoy el inventario de tornillería?</p></div>
+            <div class="lin emp flag"><span class="mono">03:12</span><span class="q">Empresario</span><p>Todo está en un Excel que actualiza don Luis cada viernes.</p></div>
+            <div class="lin fde"><span class="mono">05:02</span><span class="q">FDE</span><p>¿Y los pedidos a proveedores, cuándo se hacen?</p></div>
+            <div class="lin emp"><span class="mono">05:10</span><span class="q">Empresario</span><p>Los martes, después de revisar el Excel. Si falta algo urgente, Ana llama directo.</p></div>
+            <div class="lin fde"><span class="mono">09:48</span><span class="q">FDE</span><p>¿Cuántas personas tocan ese archivo durante la semana?</p></div>
+            <div class="lin emp"><span class="mono">09:55</span><span class="q">Empresario</span><p>Tres. A veces se pisan los cambios y nadie sabe cuál es el bueno.</p></div>
+            <div class="lin emp flag"><span class="mono">14:40</span><span class="q">Empresario</span><p>El Excel lo actualizamos los miércoles, así ya sabemos qué pedir.</p></div>
+            <div class="lin fde"><span class="mono">14:52</span><span class="q">FDE</span><p>Perfecto. Lo anoto para confirmarlo en la próxima reunión.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Castor ===== -->
+      <section class="screen" data-screen="castor" data-titulo="Castor">
+        <div class="pag" style="max-width:880px">
+          <h1>Castor</h1>
+          <p class="sub">Tu biblioteca privada de casos resueltos. Describe el problema del cliente con sus palabras.</p>
+          <label class="castor-q"><svg class="ic" style="color:var(--tx-3)"><use href="#i-buscar"/></svg><input data-castor-q placeholder="p. ej. el inventario vive en un Excel que nadie actualiza" aria-label="Buscar en Castor"><kbd>↵</kbd></label>
+          <div class="prueba">Prueba: <button data-castor-demo="inventario en excel">inventario en excel</button><button data-castor-demo="facturación electrónica con Hacienda">facturación electrónica con Hacienda</button></div>
+          <div class="sec-cab"><h2 data-castor-n>Recientes</h2><span class="lnk">Similitud</span></div>
+          <div class="castor-res">
+            <div class="fila f-caso" data-k="inventario excel stock ferreteria sucursal proveedor"><div><b>Inventario en Excel desincronizado entre sucursales</b><small>Ferretería · Heredia · resuelto en 3 semanas</small></div><span class="barra-sim"><i style="width:78%"></i></span><span class="sim mono">0,78</span></div>
+            <div class="fila f-caso" data-k="pedidos whatsapp pago confirmacion panaderia"><div><b>Pedidos por WhatsApp sin confirmación de pago</b><small>Panadería · Cartago · resuelto en 2 semanas</small></div><span class="barra-sim"><i style="width:71%"></i></span><span class="sim mono">0,71</span></div>
+            <div class="fila f-caso" data-k="citas recordatorio agenda duplicados clinica"><div><b>Recordatorios de citas que llegan duplicados</b><small>Consultorio · San José · resuelto en 1 semana</small></div><span class="barra-sim"><i style="width:66%"></i></span><span class="sim mono">0,66</span></div>
+            <div class="fila f-caso" data-k="cotizaciones precios taller lista repuestos"><div><b>Cotizaciones a mano con precios viejos</b><small>Taller · Alajuela · resuelto en 4 semanas</small></div><span class="barra-sim"><i style="width:63%"></i></span><span class="sim mono">0,63</span></div>
+          </div>
+          <div class="castor-vacio" hidden>
+            <span class="circ"><svg class="ic"><use href="#i-buscar"/></svg></span>
+            <div><h2>No encontramos un caso parecido</h2>
+              <p>Ningún caso de tu biblioteca se parece lo suficiente a <q data-castor-eco></q> (similitud menor a 0,62). Cuando lo resuelvas, guárdalo: el próximo FDE que lo busque sí lo encontrará.</p>
+              <button class="btn btn-pri"><svg class="ic"><use href="#i-mas"/></svg>Crear caso nuevo</button></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="paleta" data-paleta>
+  <div class="paleta-caja">
+    <input placeholder="Saltar a un proyecto, sección o acción…" aria-label="Comando">
+    <ul>
+      <li data-cmd="lienzo:ferreteria"><svg class="ic"><use href="#i-carpeta"/></svg>Ferretería El Roble</li>
+      <li data-cmd="lienzo:panaderia"><svg class="ic"><use href="#i-carpeta"/></svg>Panadería La Espiga</li>
+      <li data-cmd="panel"><svg class="ic"><use href="#i-panel"/></svg>Panel del FDE</li>
+      <li data-cmd="reuniones"><svg class="ic"><use href="#i-cal"/></svg>Reuniones</li>
+      <li data-cmd="transcripciones"><svg class="ic"><use href="#i-onda"/></svg>Transcripciones</li>
+      <li data-cmd="castor"><svg class="ic"><use href="#i-libro"/></svg>Buscar en Castor</li>
+      <li data-cmd="tema"><svg class="ic"><use href="#i-luna"/></svg>Cambiar tema</li>
+    </ul>
+  </div>
+</div>
+<script>
+// ondas de ejemplo (deterministas)
+document.querySelectorAll('[data-ondas]').forEach(el=>{let s=el.dataset.ondas==='fde'?7:13;for(let i=0;i<120;i++){s=(s*9301+49297)%233280;const v=s/233280;const hablando=el.dataset.ondas==='fde'?(i%30<11):(i%30>=11);const h=hablando?20+v*80:4+v*8;const b=document.createElement('b');b.style.height=h+'%';el.appendChild(b);}});
+</script>
+<script src="comun.js"></script>
+</body>
+</html>

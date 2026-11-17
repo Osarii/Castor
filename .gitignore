@@ -1,0 +1,7 @@
+# Dependencias y compilados (se regeneran con bun install / bun run build / tauri build)
+prototipo/node_modules/
+prototipo/dist/
+prototipo/src-tauri/target/
+prototipo/src-tauri/gen/
+.DS_Store
+*.log

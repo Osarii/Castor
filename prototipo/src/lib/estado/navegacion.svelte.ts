@@ -1,0 +1,53 @@
+// Navegación: qué pantalla se ve, si DEVSEC está abierto y qué proyecto está desplegado.
+// Vive mientras la ventana está abierta: nada se recarga al cambiar de sección.
+
+export type Pantalla = 'lienzo' | 'panel' | 'reuniones' | 'transcripciones' | 'castor';
+
+export const nav = $state({
+  pantalla: 'lienzo' as Pantalla,
+  devsec: false,
+  abierto: null as string | null,
+});
+
+export function ir(pantalla: Pantalla, proyecto?: string) {
+  pedidoPantalla++; // anula un cambio diferido pendiente
+  nav.pantalla = pantalla;
+  if (pantalla === 'lienzo' && proyecto) nav.abierto = proyecto;
+}
+
+let pedidoPantalla = 0;
+/** Cambia de pantalla DOS cuadros después: así el deslizamiento de la barra
+ *  arranca en el acto y el trabajo de la pantalla nueva no lo retrasa. */
+function cambiarLuego(destino: Pantalla) {
+  const mio = ++pedidoPantalla;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (mio === pedidoPantalla) nav.pantalla = destino;
+  }));
+}
+
+export function abrirDevsec(abrir: boolean) {
+  nav.devsec = abrir;
+  if (abrir && nav.pantalla === 'lienzo') cambiarLuego('panel');
+  if (!abrir && nav.pantalla !== 'lienzo') cambiarLuego('lienzo');
+}
+
+export function alternarProyecto(id: string) {
+  nav.abierto = nav.abierto === id ? null : id;
+}
+
+export function cerrarProyecto() {
+  nav.abierto = null;
+}
+
+export function abrirEnLienzo(id: string) {
+  pedidoPantalla++;
+  nav.devsec = false;
+  nav.pantalla = 'lienzo';
+  nav.abierto = id;
+}
+
+/** Escape: primero pliega el proyecto; si no hay, sale de DEVSEC. */
+export function retroceder() {
+  if (nav.pantalla === 'lienzo' && nav.abierto) nav.abierto = null;
+  else if (nav.devsec) abrirDevsec(false);
+}

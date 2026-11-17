@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="es" data-dir="c" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Castor · Dirección C — Taller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ECE8DA;--isla:#FAF8F0;--bloque:#FFFEF9;--bloque-2:#F1EDE1;--hover:rgba(11,61,46,.06);
+  --line:rgba(11,61,46,.10);--line-2:rgba(11,61,46,.18);
+  --tx:#0F2219;--tx-2:#46584E;--tx-3:#5E6E65;
+  --verde:#0B3D2E;--medio:#1E6B43;--lima:#7CB342;--salvia:#8FA89A;
+  --ac:#1E6B43;--ac-fill:#7CB342;--ac-on:#0B2414;
+  --ambar:#B9791E;--azul:#4F7FA6;
+  --dot:rgba(11,61,46,.16);
+  --sombra:0 1px 0 rgba(255,255,255,.6) inset,0 2px 4px rgba(30,40,20,.06),0 14px 30px -16px rgba(30,40,20,.32);
+  --logo-bg:#FAF8F0;--logo-hoja:#7CB342;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+  --e-out:cubic-bezier(.22,.8,.2,1);--e-res:cubic-bezier(.34,1.3,.5,1);--e-drawer:cubic-bezier(.32,.72,0,1);
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#0C0F0E;--isla:#141816;--bloque:#171C19;--bloque-2:#1F2521;--hover:rgba(230,238,232,.05);
+  --line:rgba(230,238,232,.07);--line-2:rgba(230,238,232,.13);
+  --tx:#EAEFEA;--tx-2:#A9B4AD;--tx-3:#808C85;
+  --ac:#9CCB66;--ac-fill:#7CB342;--ac-on:#0B1A10;
+  --ambar:#E0AA5C;--azul:#86ADCF;
+  --dot:rgba(230,238,232,.075);
+  --sombra:0 1px 0 rgba(255,255,255,.04) inset,0 2px 4px rgba(0,0,0,.3),0 16px 32px -14px rgba(0,0,0,.65);
+  --logo-bg:#141816;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:13.5px/1.45 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;font-optical-sizing:auto;-webkit-font-smoothing:antialiased;overflow:hidden}
+::selection{background:#7CB34250}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--lima);outline-offset:2px;border-radius:8px}
+.ic{width:17px;height:17px;flex:none}
+.mono{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.tema-anim *,.tema-anim{transition:background-color .35s,color .35s,border-color .35s!important}
+
+/* ---------- Islas flotantes ---------- */
+.sb-wrap{position:fixed;left:10px;top:10px;bottom:10px;width:252px;z-index:10;border-radius:18px;overflow:hidden;background:var(--isla);box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.sb{position:absolute;inset:0;display:flex;flex-direction:column;padding:14px 10px 10px;background:var(--isla)}
+.sb-proyectos{transition:transform .5s var(--e-drawer)}
+.devsec .sb-proyectos{transform:translateX(-30%)}
+
+.sb-fde{transform:translateX(100%);transition:transform .5s var(--e-drawer)}
+.sb-fde::before{content:"";position:absolute;top:0;bottom:0;left:-18px;width:18px;background:linear-gradient(to left,rgba(0,0,0,.14),transparent);opacity:0;transition:opacity .5s;pointer-events:none}
+.devsec .sb-fde{transform:none}
+.devsec .sb-fde::before{opacity:1}
+.marca{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
+.marca [data-logo]{width:30px;height:30px;color:var(--ac)}
+.marca [data-logo] svg{width:100%;height:100%;display:block}
+.marca b{font-weight:700;font-size:18px;letter-spacing:-.02em}
+.sec{display:flex;justify-content:space-between;align-items:center;padding:0 8px 8px;font:500 11px var(--mono);letter-spacing:.06em;color:var(--tx-3)}
+.sec button{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;color:var(--tx-3)}
+.sec button:hover{background:var(--hover);color:var(--tx)}
+.nav{position:relative;display:flex;flex-direction:column;gap:2px}
+.nav-ind{position:absolute;left:0;right:0;top:0;border-radius:11px;background:var(--bloque-2);transition:transform .42s var(--e-res),opacity .2s;pointer-events:none;opacity:0;will-change:transform}
+.nav-ind:before{content:"";position:absolute;left:-10px;top:50%;width:4px;height:16px;margin-top:-8px;border-radius:0 3px 3px 0;background:var(--lima)}
+.nav-item{position:relative;display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border-radius:11px;color:var(--tx-2);text-align:left;width:100%;transition:color .2s,background-color .2s}
+.nav-item:hover{color:var(--tx);background:var(--hover)}
+.nav-item.is-on{color:var(--tx);background:transparent}
+.nav-item .ic{color:var(--tx-3)}.nav-item.is-on .ic{color:var(--ac)}
+.mini{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font:700 12px "Bricolage Grotesque";color:#0B2414;flex:none}
+.nav-item .t{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.nav-item .t small{color:var(--tx-3);font-size:12px}
+.nav-item .n{margin-left:auto;font:500 11px var(--mono);color:var(--tx-3)}
+.sb-pie{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.devsec-btn{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:13px;background:var(--lima);color:#0B2414;text-align:left;transition:transform .3s var(--e-res),box-shadow .3s}
+.devsec-btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px -10px #7CB342}
+.devsec-btn:active{transform:scale(.97)}
+.devsec-btn b{display:block;font:600 13px var(--mono);letter-spacing:.08em}
+.devsec-btn small{display:block;font-size:12px;opacity:.75}
+.devsec-btn .sig{margin-left:auto;transition:transform .3s var(--e-out)}
+.devsec-btn:hover .sig{transform:translateX(3px)}
+.volver{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;color:var(--tx-2);margin-bottom:10px;align-self:flex-start}
+.volver:hover{background:var(--hover);color:var(--tx)}
+.fde-cab{padding:4px 8px 18px}
+.fde-cab b{font:700 30px/1 "Bricolage Grotesque";letter-spacing:-.03em;display:flex;align-items:center;gap:8px}
+.fde-cab b .ic{width:22px;height:22px;color:var(--lima)}
+.fde-cab small{color:var(--tx-3);display:block;margin-top:6px}
+.sb-fde .nav-item{opacity:0;transform:translateX(18px);transition:opacity .35s,transform .5s var(--e-res),color .2s,background-color .2s}
+.devsec .sb-fde .nav-item{opacity:1;transform:none}
+.devsec .sb-fde .nav-item:nth-of-type(1){transition-delay:.1s}.devsec .sb-fde .nav-item:nth-of-type(2){transition-delay:.15s}.devsec .sb-fde .nav-item:nth-of-type(3){transition-delay:.2s}.devsec .sb-fde .nav-item:nth-of-type(4){transition-delay:.25s}
+.priv{display:flex;gap:8px;padding:10px;border-radius:12px;background:var(--bloque-2);color:var(--tx-2);font-size:12.5px}
+.priv .ic{color:var(--lima)}
+.yo{display:flex;align-items:center;gap:8px;padding:4px 6px;color:var(--tx-2);font-size:12.5px}
+.av{width:24px;height:24px;border-radius:8px;background:var(--bloque-2);display:grid;place-items:center;font:600 10px var(--mono)}
+.isla-top{position:fixed;top:10px;right:10px;z-index:9;display:flex;align-items:center;gap:2px;padding:4px;border-radius:13px;background:var(--isla);box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.isla-top .miga{padding:0 10px 0 8px;font-weight:600}
+.btn-ic{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;color:var(--tx-2);transition:background-color .2s,color .2s}
+.btn-ic:hover{background:var(--hover);color:var(--tx)}
+.btn-ic.is-on{background:var(--bloque-2);color:var(--tx)}
+.tema-ic{position:relative;width:17px;height:17px}
+.tema-ic .ic{position:absolute;inset:0;transition:transform .55s var(--e-res),opacity .3s}
+:root[data-theme=dark] .tema-ic .i-luna,:root[data-theme=light] .tema-ic .i-sol{transform:rotate(-120deg) scale(.3);opacity:0}
+.btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:10px;background:var(--bloque-2);font-weight:600;font-size:13px;transition:transform .25s var(--e-res),background-color .2s}
+.btn:hover{background:var(--line-2)}
+.btn:active{transform:scale(.96)}
+.btn-pri{background:var(--lima);color:#0B2414}
+.btn-pri:hover{background:#8CC152}
+.btn .ic{width:15px;height:15px}
+
+/* ---------- Pantallas ---------- */
+.screen{position:fixed;inset:0;overflow:auto;opacity:0;visibility:hidden;transition:opacity .22s var(--e-out),visibility 0s .22s;contain:strict}
+.screen.is-on{opacity:1;visibility:visible;transition-delay:0s}
+.tablero{padding:72px 28px 40px 290px;max-width:1500px}
+h1{font-weight:700;font-size:44px;line-height:1;letter-spacing:-.035em;margin:0}
+h1 span{color:var(--tx-3);font-weight:500}
+.sub{color:var(--tx-2);margin:10px 0 0;font-size:15px}
+h2{font-weight:600;font-size:15px;margin:0;letter-spacing:-.01em}
+
+/* ---------- Lienzo ---------- */
+.lienzo{position:absolute;inset:0;overflow:hidden;background-color:var(--bg);background-image:radial-gradient(circle at 1px 1px,var(--dot) 1.2px,transparent 0);background-size:var(--gs,24px) var(--gs,24px);background-position:var(--gx,0) var(--gy,0);touch-action:none}
+.lienzo.paneando{cursor:grabbing}
+.lienzo-mundo{position:absolute;left:0;top:0;transform-origin:0 0}
+.lienzo-aristas{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.lienzo-aristas path{fill:none;stroke:var(--line-2);stroke-width:2.5;transition:opacity .4s}
+.lienzo-aristas path.ok{stroke:var(--salvia)}
+.lienzo-aristas path.vivo{stroke:var(--lima);stroke-dasharray:8 8;animation:flujo .9s linear infinite}
+.lienzo-aristas path.is-dim{opacity:.2}
+@keyframes flujo{to{stroke-dashoffset:-16}}
+.marco{position:absolute;pointer-events:none;transition:opacity .4s}
+.marco span{position:absolute;left:0;top:0;font-weight:700;font-size:30px;letter-spacing:-.03em;white-space:nowrap}
+.marco span em{font-style:normal;font-weight:500;color:var(--tx-3);font-size:16px;margin-left:10px;letter-spacing:0}
+.marco.is-dim{opacity:.25}
+.nodo{position:absolute;width:260px;background:var(--bloque);border-radius:16px;box-shadow:var(--sombra),0 0 0 1px var(--line);cursor:grab;user-select:none;overflow:visible;transition:opacity .4s,box-shadow .25s,transform .3s var(--e-res)}
+.nodo.is-sel{box-shadow:var(--sombra),0 0 0 2px var(--lima)}
+.moviendo-nodo .nodo.is-sel{transform:scale(1.02) rotate(-.4deg)}
+.nodo.is-dim{opacity:.32}
+.n-cab{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font:500 11px var(--mono);letter-spacing:.04em;color:var(--tx-3)}
+.n-cab i{width:8px;height:8px;border-radius:50%}
+.n-cab .mono{margin-left:auto}
+.n-vista{margin:10px 12px 0;height:74px;border-radius:10px;background:var(--bloque-2);overflow:hidden;position:relative}
+.n-body{padding:10px 12px 12px}
+.n-tit{font-weight:600;font-size:15px;line-height:1.25;letter-spacing:-.01em}
+.n-meta{color:var(--tx-3);font-size:12.5px;margin-top:3px}
+.port{position:absolute;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--bg);border:2.5px solid var(--salvia)}
+.port.in{left:-6px}.port.out{right:-6px}
+.nodo.lanzado .port{border-color:var(--lima)}
+/* mini vistas dentro de los nodos */
+.v-ondas{display:flex;align-items:center;gap:2px;height:100%;padding:0 10px}
+.v-ondas b{flex:1;border-radius:2px}
+.v-lista{padding:9px 10px;display:grid;gap:6px}
+.v-lista span{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--tx-2)}
+.v-lista span i{width:10px;height:10px;border-radius:3px;background:var(--salvia);opacity:.6}
+.v-lista span.w i{background:var(--ambar);opacity:1}
+.v-esq{position:absolute;inset:0}
+.v-big{display:grid;place-items:center;height:100%;font:700 34px/1 "Bricolage Grotesque";letter-spacing:-.03em}
+.v-big small{font:500 11px var(--mono);color:var(--tx-3);letter-spacing:.04em}
+.nodo.lanzando .n-vista:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(124,179,66,.35),transparent);animation:barrido 1s linear infinite}
+@keyframes barrido{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.c-ok{background:var(--lima)}.c-curso{background:var(--ambar)}.c-borr{background:transparent;box-shadow:inset 0 0 0 1.5px var(--tx-3)}.c-ent{background:var(--azul)}
+.herr{position:absolute;left:50%;bottom:14px;transform:translateX(calc(-50% + 131px));display:flex;gap:2px;padding:5px;border-radius:15px;background:var(--isla);box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.herr .sep{width:1px;background:var(--line-2);margin:6px 4px}
+.herr .zoom-val{width:48px;display:grid;place-items:center;color:var(--tx-2)}
+.minimapa{position:absolute;right:14px;bottom:14px;width:176px;height:112px;border-radius:13px;background:var(--isla);box-shadow:var(--sombra),0 0 0 1px var(--line);padding:10px}
+.minimapa i{position:absolute;border-radius:3px;background:var(--salvia);opacity:.55}
+.minimapa i.on{background:var(--lima);opacity:1}
+.minimapa b{position:absolute;border:1.5px solid var(--tx-2);border-radius:5px;left:16px;top:18px;width:86px;height:46px}
+
+/* ---------- Panel (tablero de bloques) ---------- */
+.rejilla{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;margin-top:28px}
+.blq{background:var(--bloque);border-radius:18px;padding:18px 20px;box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.blq-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.blq-cab .mono{color:var(--tx-3)}
+.b-prox{grid-column:span 7;display:grid;grid-template-columns:auto 1fr;gap:24px;background:var(--verde);color:#EAF2E4;box-shadow:var(--sombra)}
+:root[data-theme=dark] .b-prox{background:#15301F}
+.b-prox .reloj{font:700 76px/0.9 "Bricolage Grotesque";letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.b-prox .reloj small{display:block;font:500 12px var(--mono);letter-spacing:.06em;color:#B9D79A;margin-top:12px}
+.b-prox h2{font-size:22px;color:#fff}
+.b-prox p{margin:4px 0 14px;color:#C7D8C9}
+.b-prox ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px}
+.b-prox li{display:flex;gap:8px;color:#DCE8D8}
+.b-prox li:before{content:"";width:6px;height:6px;border-radius:2px;background:var(--lima);margin-top:7px;flex:none}
+.b-prox .btn{background:rgba(255,255,255,.1);color:#fff}
+.b-prox .btn-pri{background:var(--lima);color:#0B2414}
+.b-dia{grid-column:span 5}
+.linea{position:relative;display:grid;gap:4px}
+.linea .r{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:12px;transition:background-color .2s}
+.linea .r:hover{background:var(--hover)}
+.linea .r b{font-weight:600;display:block}.linea .r span{color:var(--tx-3);font-size:12.5px}
+.linea .r.ahora{background:var(--bloque-2)}
+.b-tr{grid-column:span 7}
+.dos{display:grid;gap:8px;margin-bottom:14px}
+.dos .p{display:grid;grid-template-columns:90px 1fr;gap:10px;align-items:center}
+.dos .p span{font:500 11px var(--mono);color:var(--tx-3);letter-spacing:.04em}
+.ondas{height:26px;display:flex;align-items:center;gap:2px}
+.ondas b{flex:1;border-radius:2px;min-height:2px}
+.p-fde .ondas b,.v-fde b{background:var(--lima)}
+.p-emp .ondas b,.v-emp b{background:var(--azul)}
+.choque{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.choque .q{background:var(--bloque-2);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--tx-2)}
+.choque .q .mono{display:block;color:var(--ambar);margin-bottom:4px}
+.choque .vs{font:700 13px var(--mono);color:var(--ambar)}
+.b-castor{grid-column:span 5;display:flex;flex-direction:column}
+.b-castor .bus{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;background:var(--bloque-2);color:var(--tx-3)}
+.b-castor .r{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px solid var(--line)}
+.b-castor .r:last-child{border:0}
+.b-castor .r .mono{color:var(--ac)}.b-castor .r .no{color:var(--tx-3)}
+.b-proy{grid-column:span 12}
+.carriles{display:grid;gap:8px}
+.carril{display:grid;grid-template-columns:200px repeat(4,1fr);gap:6px;align-items:center;padding:4px 0}
+.carril>button{text-align:left;font-weight:600}
+.carril>button small{display:block;color:var(--tx-3);font-weight:400;font-size:12px}
+.fase-c{height:30px;border-radius:9px;background:var(--bloque-2);display:flex;align-items:center;padding:0 10px;font-size:12px;color:var(--tx-3)}
+.fase-c.ok{background:rgba(124,179,66,.18);color:var(--ac)}
+.fase-c.now{background:rgba(224,170,92,.18);color:var(--ambar);font-weight:600}
+.carril-cab{display:grid;grid-template-columns:200px repeat(4,1fr);gap:6px;font:500 11px var(--mono);color:var(--tx-3);letter-spacing:.04em;padding-bottom:4px}
+
+/* Reuniones */
+.reus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:28px}
+.reu{background:var(--bloque);border-radius:18px;padding:18px;box-shadow:var(--sombra),0 0 0 1px var(--line);display:flex;flex-direction:column;gap:6px}
+.reu .h{font:700 34px/1 "Bricolage Grotesque";letter-spacing:-.04em}
+.reu .d{font:500 11px var(--mono);color:var(--tx-3);letter-spacing:.04em}
+.reu b{font-weight:600;font-size:15px;margin-top:8px}
+.reu span{color:var(--tx-3)}
+.reu .btn{margin-top:12px;align-self:flex-start}
+.reu.ahora{background:var(--verde);color:#EAF2E4}
+:root[data-theme=dark] .reu.ahora{background:#15301F}
+.reu.ahora span,.reu.ahora .d{color:#B9D79A}
+
+/* Transcripciones */
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;margin-top:28px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--bloque-2);margin-bottom:14px}
+.seg button{padding:5px 12px;border-radius:9px;color:var(--tx-2);font-size:12.5px;transition:background-color .2s}
+.seg button[aria-pressed=true]{background:var(--bloque);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.chat{display:flex;flex-direction:column;gap:10px}
+.msj{max-width:72%;padding:10px 14px;border-radius:16px;transition:opacity .3s}
+.msj .mono{display:block;color:var(--tx-3);margin-bottom:3px}
+.msj.fde{align-self:flex-end;background:rgba(124,179,66,.16);border-bottom-right-radius:5px}
+.msj.emp{align-self:flex-start;background:var(--bloque-2);border-bottom-left-radius:5px}
+.msj.flag{box-shadow:0 0 0 1.5px var(--ambar)}
+[data-ver=fde] .msj.emp,[data-ver=emp] .msj.fde{opacity:.2}
+.lado{display:flex;flex-direction:column;gap:12px}
+
+/* Castor */
+.c-hero{margin-top:28px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px}
+.c-bus{display:flex;align-items:center;gap:12px;height:64px;padding:0 20px;border-radius:18px;background:var(--bloque);box-shadow:var(--sombra),0 0 0 1px var(--line);transition:box-shadow .25s}
+.c-bus:focus-within{box-shadow:var(--sombra),0 0 0 2px var(--lima)}
+.c-bus input{flex:1;border:0;background:none;outline:0;font-size:20px;font-weight:500;letter-spacing:-.01em}
+.c-bus input::placeholder{color:var(--tx-3)}
+.c-stat{border-radius:18px;background:var(--verde);color:#EAF2E4;padding:12px 18px;display:flex;align-items:center;gap:14px}
+:root[data-theme=dark] .c-stat{background:#15301F}
+.c-stat b{font:700 34px/1 "Bricolage Grotesque";letter-spacing:-.04em}
+.c-stat span{font-size:12.5px;color:#C7D8C9;line-height:1.3}
+.prueba{display:flex;gap:6px;align-items:center;margin:12px 0 20px;color:var(--tx-3);font-size:12.5px}
+.prueba button{padding:4px 10px;border-radius:9px;background:var(--bloque-2);color:var(--tx-2)}
+.prueba button:hover{color:var(--tx)}
+.castor-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.caso{background:var(--bloque);border-radius:18px;padding:18px;box-shadow:var(--sombra),0 0 0 1px var(--line);display:flex;flex-direction:column;gap:6px}
+.caso .sim{font:700 40px/1 "Bricolage Grotesque";letter-spacing:-.04em;color:var(--ac)}
+.caso .bar{height:6px;border-radius:3px;background:var(--bloque-2);overflow:hidden;margin:4px 0 8px}
+.caso .bar i{display:block;height:100%;background:var(--lima)}
+.caso b{font-weight:600;font-size:15px;line-height:1.3}
+.caso span{color:var(--tx-3);font-size:12.5px}
+.castor-vacio{border-radius:22px;border:1.5px dashed var(--line-2);padding:36px;display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;animation:entra .5s var(--e-res)}
+.castor-vacio .ring{width:92px;height:92px;border-radius:50%;border:1.5px dashed var(--tx-3);display:grid;place-items:center;color:var(--tx-3)}
+.castor-vacio .ring .ic{width:30px;height:30px}
+.castor-vacio h2{font-size:28px;font-weight:700;letter-spacing:-.03em}
+.castor-vacio p{color:var(--tx-2);margin:8px 0 16px;max-width:58ch;font-size:14.5px}
+.castor-vacio q{color:var(--tx)}
+@keyframes entra{from{opacity:0;transform:scale(.98)}}
+
+/* ---------- Tarjetas de proyecto (lienzo) ---------- */
+.proy-card{width:300px;padding:14px}
+.pc-fila{display:flex;align-items:center;gap:12px}
+.pc-ini{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font:700 14px "Bricolage Grotesque";color:#0B2414;flex:none}
+.pc-nombre{flex:1;font-weight:700;font-size:18px;line-height:1.15;letter-spacing:-.025em}
+.pc-flecha{width:18px;height:18px;color:var(--tx-3)}
+.proy-card.abierto .pc-flecha{color:var(--lima)}
+.pc-estado{display:inline-flex;align-items:center;gap:7px;margin:10px 0 0 52px;font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--tx-2)}
+.pc-estado i{width:8px;height:8px;border-radius:50%}
+.e-curso i{background:var(--ambar)}.e-ok i{background:var(--lima)}.e-borr i{box-shadow:inset 0 0 0 1.5px var(--tx-3)}.e-ent i{background:var(--azul)}
+.pc-resumen{width:320px;background:var(--isla);border-radius:16px;padding:16px;box-shadow:var(--sombra),0 0 0 1px var(--line);font-size:13px;color:var(--tx-2)}
+.pc-resumen p{margin:0 0 12px;color:var(--tx);font-size:14px;font-weight:500}
+.pc-pasos{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:12px}.pc-pasos i{height:6px;border-radius:3px;background:var(--bloque-2)}.pc-pasos i.on{background:var(--lima)}
+.pc-resumen dt{font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--tx-3);padding-top:1px}.pc-alerta{color:var(--ambar)}
+.pc-pista{display:inline-block;margin-top:12px;padding:4px 10px;border-radius:8px;background:var(--bloque-2);color:var(--tx);font-size:12px;font-weight:600}
+
+/* ---------- Transcripción recibida → proyecto ---------- */
+.b-nuevo{grid-column:span 12;box-shadow:var(--sombra),0 0 0 1.5px var(--lima);transition:box-shadow .5s}
+.b-nuevo.creado{box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.tr-nuevo{margin-top:28px}.tr-nuevo + .tr{margin-top:12px}
+.bn-cab{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.bn-cab h2{font-size:17px;letter-spacing:-.02em}
+.bn-cab .mono{color:var(--tx-3)}
+.bn-ico{width:38px;height:38px;border-radius:11px;background:var(--lima);color:#0B2414;display:grid;place-items:center;flex:none}
+.bn-tag{margin-left:auto;padding:5px 9px;border-radius:8px;background:rgba(124,179,66,.16);color:var(--ac)}
+.bn-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;align-items:end}
+.bn-datos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.bn-datos>div{position:relative;background:var(--bloque-2);border-radius:13px;padding:11px 13px}
+.bn-datos dt{font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--tx-3)}
+.bn-datos dd{margin:5px 0 0;font-weight:600;font-size:14px}
+.bn-datos dd small{display:block;font-weight:400;color:var(--tx-2);font-size:12.5px;margin-top:4px;line-height:1.4}
+.bn-datos dd.al{color:var(--ambar)}
+.bn-datos .ok{position:absolute;right:10px;top:10px;width:16px;height:16px;color:var(--lima);opacity:0;transform:scale(.3) rotate(-30deg);transition:opacity .2s,transform .45s var(--e-res)}
+.bn-datos .hecho .ok{opacity:1;transform:none}
+.bn-datos .hecho{animation:paso .5s var(--e-out)}
+@keyframes paso{30%{background:rgba(124,179,66,.18)}}
+.bn-acc{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.bn-nota{font-size:12.5px;color:var(--tx-3);line-height:1.4}
+.creando [data-crear-proyecto]{opacity:.7;pointer-events:none}
+.bn-hecho{display:none;flex-direction:column;gap:6px;align-items:flex-start}
+.bn-hecho b{display:flex;gap:6px;align-items:center;color:var(--ac);font-size:15px}
+.bn-hecho span{color:var(--tx-2);font-size:13px}
+.bn-hecho .btn{margin-top:4px}
+.creado .bn-hecho{display:flex;animation:entra .5s var(--e-res)}
+.creado [data-crear-proyecto],.creado .bn-nota{display:none}
+.nav-item .n.nuevo{color:#0B2414;background:var(--lima);border-radius:6px;padding:1px 6px;font-size:10px;letter-spacing:.05em}
+.nav-item.entra{animation:nav-entra .8s var(--e-res)}
+@keyframes nav-entra{from{opacity:0;transform:translateX(-16px)}40%{background:rgba(124,179,66,.2)}}
+.e-nuevo i{background:var(--lima);box-shadow:0 0 0 3px rgba(124,179,66,.25)}
+.carril.entra{animation:entra .6s var(--e-res)}
+.blq,.reu,.caso{contain:layout style}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="sb-wrap">
+  <aside class="sb sb-proyectos" aria-label="Proyectos">
+    <div class="marca"><span data-logo></span><b>Castor</b></div>
+    <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><svg class="ic" style="width:15px;height:15px"><use href="#i-mas"/></svg></button></div>
+    <nav class="nav" data-nav>
+      <span class="nav-ind" aria-hidden="true"></span>
+      <button class="nav-item" data-go="lienzo" data-proj="ferreteria"><span class="mini" style="background:#E0AA5C">FR</span><span class="t">Ferretería El Roble<small>Solución en curso</small></span><span class="n">4</span></button>
+      <button class="nav-item" data-go="lienzo" data-proj="panaderia"><span class="mini" style="background:#7CB342">PE</span><span class="t">Panadería La Espiga<small>En producción</small></span><span class="n">3</span></button>
+      <button class="nav-item" data-go="lienzo" data-proj="clinica"><span class="mini" style="background:#8FA89A">CS</span><span class="t">Clínica Dental Sonrisa<small>Borrador</small></span><span class="n">2</span></button>
+      <button class="nav-item" data-go="lienzo" data-proj="taller"><span class="mini" style="background:#86ADCF">TH</span><span class="t">Taller Herrera<small>Entrevista el jueves</small></span><span class="n">1</span></button>
+    </nav>
+    <div class="sb-pie">
+      <button class="devsec-btn" data-devsec aria-expanded="false"><svg class="ic"><use href="#i-escudo"/></svg><span><b>DEVSEC</b><small>Panel, reuniones y Castor</small></span><svg class="ic sig"><use href="#i-sig"/></svg></button>
+      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+    </div>
+  </aside>
+  <aside class="sb sb-fde" aria-label="DEVSEC">
+    <button class="volver" data-cerrar-devsec><svg class="ic"><use href="#i-atras"/></svg>Proyectos</button>
+    <div class="fde-cab"><b><svg class="ic"><use href="#i-escudo"/></svg>DEVSEC</b><small>Tu trabajo como FDE</small></div>
+    <nav class="nav" data-nav>
+      <span class="nav-ind" aria-hidden="true"></span>
+      <button class="nav-item" data-go="panel"><svg class="ic"><use href="#i-panel"/></svg>Panel</button>
+      <button class="nav-item" data-go="reuniones"><svg class="ic"><use href="#i-cal"/></svg>Reuniones<span class="n">3 hoy</span></button>
+      <button class="nav-item" data-go="transcripciones"><svg class="ic"><use href="#i-onda"/></svg>Transcripciones</button>
+      <button class="nav-item" data-go="castor"><svg class="ic"><use href="#i-libro"/></svg>Castor</button>
+    </nav>
+    <div class="sb-pie">
+      <div class="priv"><svg class="ic"><use href="#i-candado"/></svg>Biblioteca privada: solo tú ves tus casos.</div>
+      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+    </div>
+  </aside>
+</div>
+
+<div class="isla-top">
+  <span class="miga" data-miga>Lienzo</span>
+  <button class="btn-ic" aria-label="Buscar"><svg class="ic"><use href="#i-buscar"/></svg></button>
+  <button class="btn-ic" data-tema aria-label="Cambiar tema"><span class="tema-ic"><svg class="ic i-sol"><use href="#i-sol"/></svg><svg class="ic i-luna"><use href="#i-luna"/></svg></span></button>
+</div>
+
+<!-- Lienzo -->
+<section class="screen is-on" data-screen="lienzo" data-titulo="Lienzo">
+  <div class="lienzo" data-izq="272">
+    <div class="lienzo-mundo">
+            <div class="nodo proy-card" data-id="pc-ferreteria" data-proj="ferreteria" style="left:0px;top:0px" aria-label="Ferretería El Roble: Solución en curso">
+              <div class="pc-fila"><span class="pc-ini" style="background:#E0AA5C">FR</span><span class="pc-nombre">Ferretería El Roble</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-curso"><i></i>Solución en curso</span>
+              <div class="pc-resumen"><p>Inventario compartido y pedidos al proveedor para dos sucursales.</p><span class="pc-pasos"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><dl><div><dt>Etapa</dt><dd>3 de 4 · solución</dd></div><div><dt>Próximo</dt><dd>Reunión hoy, 10:30</dd></div><div><dt>Ojo</dt><dd class="pc-alerta">2 contradicciones abiertas</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-panaderia" data-proj="panaderia" style="left:56px;top:180px" aria-label="Panadería La Espiga: En producción">
+              <div class="pc-fila"><span class="pc-ini" style="background:#7CB342">PE</span><span class="pc-nombre">Panadería La Espiga</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-ok"><i></i>En producción</span>
+              <div class="pc-resumen"><p>Bot de pedidos por WhatsApp. 128 pedidos esta semana.</p><span class="pc-pasos"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><dl><div><dt>Etapa</dt><dd>4 de 4 · lanzado</dd></div><div><dt>Próximo</dt><dd>Seguimiento hoy, 17:00</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-clinica" data-proj="clinica" style="left:18px;top:360px" aria-label="Clínica Dental Sonrisa: Borrador">
+              <div class="pc-fila"><span class="pc-ini" style="background:#8FA89A">CS</span><span class="pc-nombre">Clínica Dental Sonrisa</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-borr"><i></i>Borrador</span>
+              <div class="pc-resumen"><p>Agenda y recordatorios de citas sin duplicados.</p><span class="pc-pasos"><i class="on"></i><i></i><i></i><i></i></span><dl><div><dt>Etapa</dt><dd>1 de 4 · entrevista</dd></div><div><dt>Próximo</dt><dd>Entrevista hoy, 15:30</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+            <div class="nodo proy-card" data-id="pc-taller" data-proj="taller" style="left:70px;top:540px" aria-label="Taller Herrera: Por entrevistar">
+              <div class="pc-fila"><span class="pc-ini" style="background:#86ADCF">TH</span><span class="pc-nombre">Taller Herrera</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+              <span class="pc-estado e-ent"><i></i>Por entrevistar</span>
+              <div class="pc-resumen"><p>Cotizaciones con precios siempre actualizados.</p><span class="pc-pasos"><i></i><i></i><i></i><i></i></span><dl><div><dt>Etapa</dt><dd>Sin empezar</dd></div><div><dt>Próximo</dt><dd>Entrevista el jueves, 10:00</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+              <span class="port out"></span>
+            </div>
+      <svg class="lienzo-aristas">
+        <path class="ok" data-de="f1" data-a="f2" data-proj="ferreteria"/><path class="ok" data-de="f2" data-a="f3" data-proj="ferreteria"/><path class="vivo" data-de="f3" data-a="f4" data-proj="ferreteria"/>
+        <path class="ok" data-de="p1" data-a="p2" data-proj="panaderia"/><path class="ok" data-de="p2" data-a="p3" data-proj="panaderia"/>
+        <path data-de="c1" data-a="c2" data-proj="clinica"/>
+      </svg>
+      <div class="nodo etapa" data-id="f1" data-proj="ferreteria" style="left:0;top:20px"><div class="pc-resumen n-resumen"><p>Primera llamada con don Luis y Ana sobre el inventario.</p><dl><div><dt>Duración</dt><dd>42 min · dos pistas</dd></div><div><dt>Resultado</dt><dd>19 requisitos</dd></div><div><dt>Ojo</dt><dd class=pc-alerta>2 contradicciones</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>ENTREVISTA<span class="mono">42:10</span></div><div class="n-vista"><div class="v-ondas v-fde" data-mini="1"></div></div><div class="n-body"><div class="n-tit">Sesión inicial con don Luis</div><div class="n-meta">16 nov · dos pistas</div></div><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="f2" data-proj="ferreteria" style="left:320px;top:0"><div class="pc-resumen n-resumen"><p>Lo central: una sola hoja de inventario y pedidos los martes.</p><dl><div><dt>Claros</dt><dd>17 de 19</dd></div><div><dt>Por aclarar</dt><dd class=pc-alerta>¿Viernes o miércoles?</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>REQUISITOS<span class="mono">19</span></div><div class="n-vista"><div class="v-lista"><span><i></i>Inventario en una sola hoja</span><span class="w"><i></i>¿Viernes o miércoles?</span><span><i></i>Pedidos los martes</span></div></div><div class="n-body"><div class="n-tit">Lo que necesita la ferretería</div><div class="n-meta">2 contradicciones abiertas</div></div><span class="port in"></span><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="f3" data-proj="ferreteria" style="left:640px;top:30px"><div class="pc-resumen n-resumen"><p>Hoja compartida con un responsable por día y pedido automático al proveedor.</p><dl><div><dt>Basada en</dt><dd>Inventario en Excel desincronizado (0,78)</dd></div><div><dt>Avance</dt><dd>60 %</dd></div></dl></div><div class="n-cab"><i class="c-curso"></i>SOLUCIÓN<span class="mono">0,78</span></div><div class="n-vista"><svg class="v-esq" viewBox="0 0 236 74" preserveAspectRatio="none"><rect x="14" y="20" width="56" height="34" rx="6" fill="none" stroke="currentColor" opacity=".35"/><rect x="90" y="12" width="56" height="50" rx="6" fill="none" stroke="#7CB342"/><rect x="166" y="20" width="56" height="34" rx="6" fill="none" stroke="currentColor" opacity=".35"/><path d="M70 37h20M146 37h20" stroke="currentColor" opacity=".35"/></svg></div><div class="n-body"><div class="n-tit">Inventario compartido + pedidos</div><div class="n-meta">A partir de un caso de Castor</div></div><span class="port in"></span><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="f4" data-proj="ferreteria" style="left:960px;top:10px"><div class="pc-resumen n-resumen"><p>Piloto de dos semanas en la sucursal de Heredia.</p><dl><div><dt>Estado</dt><dd>Listo, falta tu visto bueno</dd></div><div><dt>Riesgo</dt><dd class=pc-alerta>Contradicción sin resolver</dd></div></dl></div><div class="n-cab"><i class="c-borr"></i>LANZAMIENTO<span class="mono">FER-04</span></div><div class="n-vista"><div class="v-big">Heredia<small>SUCURSAL PILOTO</small></div></div><div class="n-body"><div class="n-tit">Piloto listo para lanzar</div><div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-pri" data-lanzar><svg class="ic"><use href="#i-play"/></svg>Lanzar</button><button class="btn">Revisar</button></div></div><span class="port in"></span></div>
+
+      <div class="nodo etapa" data-id="p1" data-proj="panaderia" style="left:0;top:420px"><div class="pc-resumen n-resumen"><p>Doña Marta explicó cómo toman hoy los pedidos por WhatsApp.</p><dl><div><dt>Duración</dt><dd>35 min</dd></div><div><dt>Resultado</dt><dd>11 requisitos, 3 contradicciones</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>ENTREVISTA<span class="mono">35:02</span></div><div class="n-vista"><div class="v-ondas v-emp" data-mini="2"></div></div><div class="n-body"><div class="n-tit">Doña Marta y el turno de la mañana</div></div><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="p2" data-proj="panaderia" style="left:320px;top:440px"><div class="pc-resumen n-resumen"><p>Un bot confirma cada pedido y pide el comprobante antes de hornear.</p><dl><div><dt>Contradicciones</dt><dd>3 de 3 resueltas</dd></div><div><dt>Construido en</dt><dd>6 días</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>SOLUCIÓN<span class="mono">3/3</span></div><div class="n-body"><div class="n-tit">Bot de pedidos por WhatsApp</div><div class="n-meta">Contradicciones resueltas</div></div><span class="port in"></span><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="p3" data-proj="panaderia" style="left:640px;top:420px"><div class="pc-resumen n-resumen"><p>Funciona sin errores desde el 9 de noviembre.</p><dl><div><dt>Esta semana</dt><dd>128 pedidos</dd></div><div><dt>Incidencias</dt><dd>Ninguna</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>EN PRODUCCIÓN</div><div class="n-vista"><div class="v-big">128<small>PEDIDOS ESTA SEMANA</small></div></div><div class="n-body"><div class="n-tit">Funcionando desde el 9 nov</div></div><span class="port in"></span></div>
+
+      <div class="nodo etapa" data-id="c1" data-proj="clinica" style="left:1400px;top:20px"><div class="pc-resumen n-resumen"><p>Primera entrevista con recepción y la doctora Vargas.</p><dl><div><dt>Cuándo</dt><dd>Hoy, 15:30</dd></div><div><dt>Preparado</dt><dd>3 preguntas sugeridas por Castor</dd></div></dl></div><div class="n-cab"><i class="c-ent"></i>ENTREVISTA<span class="mono">HOY 15:30</span></div><div class="n-body"><div class="n-tit">Recepción y doctora Vargas</div></div><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="c2" data-proj="clinica" style="left:1720px;top:20px"><div class="pc-resumen n-resumen"><p>Idea inicial: un solo calendario que envíe un solo aviso.</p><dl><div><dt>Caso parecido</dt><dd>Recordatorios duplicados (0,66)</dd></div><div><dt>Estado</dt><dd>Espera la entrevista</dd></div></dl></div><div class="n-cab"><i class="c-borr"></i>BORRADOR</div><div class="n-body"><div class="n-tit">Recordatorios sin duplicados</div></div><span class="port in"></span></div>
+      <div class="nodo etapa" data-id="t1" data-proj="taller" style="left:1400px;top:420px"><div class="pc-resumen n-resumen"><p>Cotizaciones hechas a mano con precios viejos.</p><dl><div><dt>Cuándo</dt><dd>Jueves, 10:00</dd></div><div><dt>Con</dt><dd>Esteban Herrera</dd></div></dl></div><div class="n-cab"><i class="c-ent"></i>ENTREVISTA<span class="mono">JUE 10:00</span></div><div class="n-body"><div class="n-tit">Cotizaciones con precios viejos</div></div></div>
+    </div>
+    <div class="herr no-arrastre">
+      <button class="btn-ic is-on" aria-label="Seleccionar"><svg class="ic"><use href="#i-cursor"/></svg></button>
+      <button class="btn-ic" aria-label="Mover"><svg class="ic"><use href="#i-mano"/></svg></button>
+      <button class="btn-ic" aria-label="Nuevo nodo"><svg class="ic"><use href="#i-nodo"/></svg></button>
+      <span class="sep"></span>
+      <button class="btn-ic" data-zoom="menos" aria-label="Alejar"><svg class="ic"><use href="#i-menos"/></svg></button>
+      <span class="zoom-val mono">100 %</span>
+      <button class="btn-ic" data-zoom="mas" aria-label="Acercar"><svg class="ic"><use href="#i-mas"/></svg></button>
+      <button class="btn-ic" data-zoom="todo" aria-label="Ver todos"><svg class="ic"><use href="#i-ajustar"/></svg></button>
+    </div>
+    <div class="minimapa no-arrastre" aria-hidden="true"><i class="on" style="left:60px;top:14px;width:52px;height:14px"></i><i style="left:66px;top:36px;width:52px;height:14px"></i><i style="left:62px;top:58px;width:52px;height:14px"></i><i style="left:68px;top:80px;width:52px;height:14px"></i><b style="left:40px;top:8px;width:96px;height:94px"></b></div>
+  </div>
+</section>
+
+<!-- Panel -->
+<section class="screen" data-screen="panel" data-titulo="Panel">
+  <div class="tablero">
+    <h1>Martes 17 <span>de noviembre</span></h1>
+    <p class="sub">Una transcripción nueva lista para convertirse en proyecto, 3 reuniones y un piloto listo para lanzar.</p>
+    <div class="rejilla">
+      <div class="blq b-nuevo" data-propuesta>
+        <div class="bn-cab">
+          <span class="bn-ico"><svg class="ic"><use href="#i-onda"/></svg></span>
+          <div><h2>Llegó la transcripción de Farmacia San Rafael</h2><span class="mono">HOY 08:30 · 38 MIN · DOS PISTAS</span></div>
+          <span class="bn-tag mono">CASTOR YA LO PREPARÓ</span>
+        </div>
+        <div class="bn-cuerpo">
+          <dl class="bn-datos">
+            <div data-paso="nombre"><svg class="ic ok"><use href="#i-check"/></svg><dt>Proyecto</dt><dd>Farmacia San Rafael<small>Control de vencimientos y reposición de medicamentos</small></dd></div>
+            <div data-paso="requisitos"><svg class="ic ok"><use href="#i-check"/></svg><dt>Requisitos</dt><dd>14 extraídos<small>Aviso 30 días antes del vencimiento · reposición según ventas · desde la caja actual</small></dd></div>
+            <div data-paso="contradicciones"><svg class="ic ok"><use href="#i-check"/></svg><dt>Por aclarar</dt><dd class="al">1 contradicción<small>¿Revisan el inventario cada lunes o cada quince días?</small></dd></div>
+            <div data-paso="caso"><svg class="ic ok"><use href="#i-check"/></svg><dt>Castor</dt><dd>Caso parecido · 0,64<small>Inventario en Excel desincronizado entre sucursales</small></dd></div>
+          </dl>
+          <div class="bn-acc">
+            <button class="btn btn-pri" data-crear-proyecto><svg class="ic"><use href="#i-mas"/></svg><span>Crear proyecto</span></button>
+            <span class="bn-nota">Se crea con la entrevista y los requisitos ya conectados en el lienzo. No tienes que llenar nada.</span>
+            <div class="bn-hecho"><b><svg class="ic"><use href="#i-check"/></svg>Proyecto creado</b><span>Ya está en tu lienzo y en la barra de proyectos.</span><button class="btn btn-pri" data-abrir-nuevo>Abrir en el lienzo<svg class="ic"><use href="#i-sig"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="blq b-prox">
+        <div class="reloj">25<small>MINUTOS · 10:30</small></div>
+        <div><h2>Ferretería El Roble</h2><p>Revisión de requisitos con don Luis y Ana</p>
+          <ul><li>Aclarar: ¿el Excel se actualiza el viernes o el miércoles?</li><li>¿Quién decide qué se pide al proveedor?</li></ul>
+          <div style="display:flex;gap:8px"><button class="btn btn-pri"><svg class="ic"><use href="#i-video"/></svg>Unirse</button><button class="btn" data-ir="transcripciones">Repasar la última llamada</button></div></div>
+      </div>
+      <div class="blq b-dia">
+        <div class="blq-cab"><h2>Hoy</h2><button class="mono" data-ir="reuniones">VER TODO</button></div>
+        <div class="linea">
+          <div class="r ahora"><span class="mono">10:30</span><div><b>Ferretería El Roble</b><span>Requisitos</span></div><span class="mono" style="color:var(--ac)">PRONTO</span></div>
+          <div class="r"><span class="mono">15:30</span><div><b>Clínica Dental Sonrisa</b><span>Primera entrevista</span></div><button class="btn">Preparar</button></div>
+          <div class="r"><span class="mono">17:00</span><div><b>Panadería La Espiga</b><span>Seguimiento</span></div><button class="btn">Preparar</button></div>
+        </div>
+      </div>
+      <div class="blq b-tr">
+        <div class="blq-cab"><h2>Última llamada · Ferretería El Roble</h2><span class="mono">16 NOV · 42 MIN</span></div>
+        <div class="dos"><div class="p p-fde"><span>FDE</span><div class="ondas" data-ondas="fde"></div></div><div class="p p-emp"><span>EMPRESARIO</span><div class="ondas" data-ondas="emp"></div></div></div>
+        <div class="choque"><div class="q"><span class="mono">03:12</span>«…un Excel que actualiza don Luis cada viernes.»</div><span class="vs">≠</span><div class="q"><span class="mono">14:40</span>«El Excel lo actualizamos los miércoles…»</div></div>
+      </div>
+      <div class="blq b-castor">
+        <div class="blq-cab"><h2>Castor</h2><span class="mono">PRIVADO</span></div>
+        <button class="bus" data-ir="castor"><svg class="ic"><use href="#i-buscar"/></svg>Describe el problema del cliente…</button>
+        <div style="margin-top:8px">
+          <div class="r"><span>inventario en Excel por sucursal</span><span class="mono">0,78</span></div>
+          <div class="r"><span>pedidos por WhatsApp sin pago</span><span class="mono">0,71</span></div>
+          <div class="r"><span>facturación electrónica con Hacienda</span><span class="mono no">SIN CASO</span></div>
+        </div>
+      </div>
+      <div class="blq b-proy">
+        <div class="blq-cab"><h2>Proyectos</h2><button class="mono" data-cerrar-devsec>ABRIR EL LIENZO</button></div>
+        <div class="carril-cab"><span></span><span>ENTREVISTA</span><span>REQUISITOS</span><span>SOLUCIÓN</span><span>LANZAMIENTO</span></div>
+        <div class="carriles">
+          <div class="carril"><button data-ir="lienzo" data-proj="ferreteria">Ferretería El Roble<small>hace 2 h</small></button><span class="fase-c ok">Hecha</span><span class="fase-c ok">19 ítems</span><span class="fase-c now">En curso</span><span class="fase-c">Listo</span></div>
+          <div class="carril"><button data-ir="lienzo" data-proj="panaderia">Panadería La Espiga<small>ayer</small></button><span class="fase-c ok">Hecha</span><span class="fase-c ok">Hechos</span><span class="fase-c ok">Hecha</span><span class="fase-c ok">En producción</span></div>
+          <div class="carril"><button data-ir="lienzo" data-proj="clinica">Clínica Dental Sonrisa<small>hace 3 días</small></button><span class="fase-c now">Hoy 15:30</span><span class="fase-c">—</span><span class="fase-c">—</span><span class="fase-c">—</span></div>
+          <div class="carril"><button data-ir="lienzo" data-proj="taller">Taller Herrera<small>nuevo</small></button><span class="fase-c">Jueves</span><span class="fase-c">—</span><span class="fase-c">—</span><span class="fase-c">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Reuniones -->
+<section class="screen" data-screen="reuniones" data-titulo="Reuniones">
+  <div class="tablero">
+    <h1>Reuniones <span>esta semana</span></h1>
+    <p class="sub">El bot graba cada llamada en dos pistas: la tuya y la del empresario.</p>
+    <div class="reus">
+      <div class="reu ahora"><span class="d">HOY · EN 25 MIN</span><span class="h">10:30</span><b>Ferretería El Roble</b><span>Revisión de requisitos · don Luis, Ana</span><button class="btn btn-pri"><svg class="ic"><use href="#i-video"/></svg>Unirse</button></div>
+      <div class="reu"><span class="d">HOY</span><span class="h">15:30</span><b>Clínica Dental Sonrisa</b><span>Primera entrevista · Dra. Vargas</span><button class="btn">Preparar</button></div>
+      <div class="reu"><span class="d">HOY</span><span class="h">17:00</span><b>Panadería La Espiga</b><span>Seguimiento del piloto · doña Marta</span><button class="btn">Preparar</button></div>
+      <div class="reu"><span class="d">JUEVES 19</span><span class="h">10:00</span><b>Taller Herrera</b><span>Primera entrevista · Esteban Herrera</span><button class="btn">Preparar</button></div>
+      <div class="reu"><span class="d">DOMINGO 16 · 42 MIN</span><span class="h">Hecha</span><b>Ferretería El Roble</b><span>Sesión inicial, transcrita</span><button class="btn" data-ir="transcripciones">Ver transcripción</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- Transcripciones -->
+<section class="screen" data-screen="transcripciones" data-titulo="Transcripciones">
+  <div class="tablero">
+    <h1>Sesión inicial <span>· Ferretería El Roble</span></h1>
+    <p class="sub">Domingo 16 de noviembre · 42 minutos · 2 contradicciones</p>
+    <div class="tr-nuevo"><div class="blq b-nuevo" data-propuesta>
+        <div class="bn-cab">
+          <span class="bn-ico"><svg class="ic"><use href="#i-onda"/></svg></span>
+          <div><h2>Llegó la transcripción de Farmacia San Rafael</h2><span class="mono">HOY 08:30 · 38 MIN · DOS PISTAS</span></div>
+          <span class="bn-tag mono">CASTOR YA LO PREPARÓ</span>
+        </div>
+        <div class="bn-cuerpo">
+          <dl class="bn-datos">
+            <div data-paso="nombre"><svg class="ic ok"><use href="#i-check"/></svg><dt>Proyecto</dt><dd>Farmacia San Rafael<small>Control de vencimientos y reposición de medicamentos</small></dd></div>
+            <div data-paso="requisitos"><svg class="ic ok"><use href="#i-check"/></svg><dt>Requisitos</dt><dd>14 extraídos<small>Aviso 30 días antes del vencimiento · reposición según ventas · desde la caja actual</small></dd></div>
+            <div data-paso="contradicciones"><svg class="ic ok"><use href="#i-check"/></svg><dt>Por aclarar</dt><dd class="al">1 contradicción<small>¿Revisan el inventario cada lunes o cada quince días?</small></dd></div>
+            <div data-paso="caso"><svg class="ic ok"><use href="#i-check"/></svg><dt>Castor</dt><dd>Caso parecido · 0,64<small>Inventario en Excel desincronizado entre sucursales</small></dd></div>
+          </dl>
+          <div class="bn-acc">
+            <button class="btn btn-pri" data-crear-proyecto><svg class="ic"><use href="#i-mas"/></svg><span>Crear proyecto</span></button>
+            <span class="bn-nota">Se crea con la entrevista y los requisitos ya conectados en el lienzo. No tienes que llenar nada.</span>
+            <div class="bn-hecho"><b><svg class="ic"><use href="#i-check"/></svg>Proyecto creado</b><span>Ya está en tu lienzo y en la barra de proyectos.</span><button class="btn btn-pri" data-abrir-nuevo>Abrir en el lienzo<svg class="ic"><use href="#i-sig"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tr" data-pistas data-ver="todo">
+      <div class="blq">
+        <div class="seg"><button data-pista="todo" aria-pressed="true">Ambas</button><button data-pista="fde" aria-pressed="false">FDE</button><button data-pista="emp" aria-pressed="false">Empresario</button></div>
+        <div class="chat">
+          <div class="msj fde"><span class="mono">FDE · 03:05</span>¿Cómo llevan hoy el inventario de tornillería?</div>
+          <div class="msj emp flag"><span class="mono">EMPRESARIO · 03:12</span>Todo está en un Excel que actualiza don Luis cada viernes.</div>
+          <div class="msj fde"><span class="mono">FDE · 05:02</span>¿Y los pedidos a proveedores, cuándo se hacen?</div>
+          <div class="msj emp"><span class="mono">EMPRESARIO · 05:10</span>Los martes, después de revisar el Excel. Si falta algo urgente, Ana llama directo.</div>
+          <div class="msj emp"><span class="mono">EMPRESARIO · 09:55</span>Somos tres los que tocamos ese archivo. A veces se pisan los cambios.</div>
+          <div class="msj emp flag"><span class="mono">EMPRESARIO · 14:40</span>El Excel lo actualizamos los miércoles, así ya sabemos qué pedir.</div>
+          <div class="msj fde"><span class="mono">FDE · 14:52</span>Perfecto. Lo anoto para confirmarlo en la próxima reunión.</div>
+        </div>
+      </div>
+      <div class="lado">
+        <div class="blq"><div class="blq-cab"><h2>Pistas</h2></div><div class="dos" style="margin:0"><div class="p p-fde"><span>FDE</span><div class="ondas" data-ondas="fde"></div></div><div class="p p-emp"><span>EMPRESARIO</span><div class="ondas" data-ondas="emp"></div></div></div></div>
+        <div class="blq"><div class="blq-cab"><h2>Contradicción</h2><span class="mono" style="color:var(--ambar)">ABIERTA</span></div><p style="margin:0 0 12px;color:var(--tx-2)">¿El Excel se actualiza el viernes (03:12) o el miércoles (14:40)?</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn">Vale viernes</button><button class="btn">Vale miércoles</button><button class="btn btn-pri">Preguntar hoy</button></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Castor -->
+<section class="screen" data-screen="castor" data-titulo="Castor">
+  <div class="tablero">
+    <h1>Castor <span>· biblioteca privada</span></h1>
+    <div class="c-hero">
+      <label class="c-bus"><svg class="ic" style="width:22px;height:22px;color:var(--tx-3)"><use href="#i-buscar"/></svg><input data-castor-q placeholder="¿Qué problema tiene el cliente?" aria-label="Buscar en Castor"></label>
+      <div class="c-stat"><b>312</b><span>casos resueltos, solo visibles para ti</span></div>
+    </div>
+    <div class="prueba">Prueba: <button data-castor-demo="inventario en excel">inventario en excel</button><button data-castor-demo="facturación electrónica con Hacienda">facturación electrónica con Hacienda</button><span style="margin-left:auto" class="mono" data-castor-n>Recientes</span></div>
+    <div class="castor-res">
+      <div class="caso" data-k="inventario excel stock ferreteria sucursal proveedor"><span class="sim">0,78</span><span class="bar"><i style="width:78%"></i></span><b>Inventario en Excel desincronizado entre sucursales</b><span>Ferretería · Heredia · 3 semanas</span></div>
+      <div class="caso" data-k="pedidos whatsapp pago confirmacion panaderia"><span class="sim">0,71</span><span class="bar"><i style="width:71%"></i></span><b>Pedidos por WhatsApp sin confirmación de pago</b><span>Panadería · Cartago · 2 semanas</span></div>
+      <div class="caso" data-k="citas recordatorio agenda duplicados clinica"><span class="sim">0,66</span><span class="bar"><i style="width:66%"></i></span><b>Recordatorios de citas que llegan duplicados</b><span>Consultorio · San José · 1 semana</span></div>
+    </div>
+    <div class="castor-vacio" hidden>
+      <span class="ring"><svg class="ic"><use href="#i-buscar"/></svg></span>
+      <div><h2>No encontramos un caso parecido</h2><p>Ningún caso de tu biblioteca supera la similitud mínima (0,62) para <q data-castor-eco></q>. Es terreno nuevo: cuando lo resuelvas, guárdalo y Castor lo tendrá para la próxima.</p><button class="btn btn-pri"><svg class="ic"><use href="#i-mas"/></svg>Crear caso nuevo</button></div>
+    </div>
+  </div>
+</section>
+<script>
+function ondas(el,n,seed,patron){let s=seed;for(let i=0;i<n;i++){s=(s*9301+49297)%233280;const v=s/233280;const on=patron(i);const b=document.createElement('b');b.style.height=(on?25+v*75:6+v*8)+'%';el.appendChild(b);}}
+document.querySelectorAll('[data-ondas]').forEach(el=>ondas(el,110,el.dataset.ondas==='fde'?7:13,i=>el.dataset.ondas==='fde'?i%28<10:i%28>=10));
+document.querySelectorAll('[data-mini]').forEach(el=>ondas(el,48,+el.dataset.mini*5,i=>(i%12)<8));
+</script>
+<script src="comun.js"></script>
+<script>
+// Crear el proyecto a partir de la transcripción recibida (datos de ejemplo).
+(() => {
+  const esperar = ms => new Promise(r => setTimeout(r, ms));
+  const html = t => { const d = document.createElement('div'); d.innerHTML = t.trim(); return d.firstElementChild; };
+  let estado = 'listo';
+  async function crear() {
+    if (estado !== 'listo') return;
+    estado = 'creando';
+    const bloques = [...document.querySelectorAll('[data-propuesta]')];
+    bloques.forEach(b => { b.classList.add('creando'); b.querySelector('[data-crear-proyecto] span').textContent = 'Creando…'; });
+    for (const paso of ['nombre', 'requisitos', 'contradicciones', 'caso']) {
+      await esperar(280);
+      bloques.forEach(b => b.querySelector(`[data-paso="${paso}"]`).classList.add('hecho'));
+    }
+    await esperar(250);
+
+    // 1) Barra de proyectos: entra arriba y las demás bajan suavemente (FLIP).
+    const nav = document.querySelector('.sb-proyectos [data-nav]');
+    const viejos = [...nav.querySelectorAll('.nav-item')];
+    const antes = viejos.map(b => b.offsetTop);
+    const btn = html(`<button class="nav-item entra" data-go="lienzo" data-proj="farmacia"><span class="mini" style="background:#C7DB9C">FS</span><span class="t">Farmacia San Rafael<small>Requisitos listos</small></span><span class="n nuevo">NUEVO</span></button>`);
+    nav.insertBefore(btn, viejos[0]);
+    viejos.forEach((b, i) => {
+      const d = antes[i] - b.offsetTop;
+      b.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.22,.8,.2,1)' });
+    });
+    castor.enlazarNav(btn);
+    castor.moverNavs();
+
+    // 2) Lienzo: tarjeta del proyecto + entrevista y requisitos ya conectados.
+    const mundo = document.querySelector('.lienzo-mundo');
+    mundo.insertAdjacentHTML('beforeend', `
+      <div class="nodo proy-card entra" data-id="pc-farmacia" data-proj="farmacia" style="left:34px;top:720px" aria-label="Farmacia San Rafael: Requisitos listos">
+        <div class="pc-fila"><span class="pc-ini" style="background:#C7DB9C">FS</span><span class="pc-nombre">Farmacia San Rafael</span><svg class="ic pc-flecha"><use href="#i-sig"/></svg></div>
+        <span class="pc-estado e-nuevo"><i></i>Requisitos listos</span>
+        <div class="pc-resumen"><p>Control de vencimientos y reposición de medicamentos.</p><span class="pc-pasos"><i class="on"></i><i class="on"></i><i></i><i></i></span><dl><div><dt>Etapa</dt><dd>2 de 4 · requisitos</dd></div><div><dt>Creado</dt><dd>Desde la transcripción de hoy</dd></div><div><dt>Ojo</dt><dd class="pc-alerta">1 contradicción</dd></div></dl><span class="pc-pista">Haz clic para ver su flujo</span></div>
+        <span class="port out"></span>
+      </div>
+      <div class="nodo etapa" data-id="fa1" data-proj="farmacia"><div class="pc-resumen n-resumen"><p>Entrevista con la regente de la farmacia sobre vencimientos.</p><dl><div><dt>Duración</dt><dd>38 min · dos pistas</dd></div><div><dt>Resultado</dt><dd>14 requisitos</dd></div></dl></div><div class="n-cab"><i class="c-ok"></i>ENTREVISTA<span class="mono">38:04</span></div><div class="n-vista"><div class="v-ondas v-fde" data-mini-nuevo></div></div><div class="n-body"><div class="n-tit">Entrevista con la regente</div><div class="n-meta">Hoy 08:30 · transcrita sola</div></div><span class="port out"></span></div>
+      <div class="nodo etapa" data-id="fa2" data-proj="farmacia"><div class="pc-resumen n-resumen"><p>Lo central: avisar antes de que algo venza y reponer según lo que se vende.</p><dl><div><dt>Claros</dt><dd>13 de 14</dd></div><div><dt>Por aclarar</dt><dd class="pc-alerta">¿Cada lunes o cada quince días?</dd></div></dl></div><div class="n-cab"><i class="c-curso"></i>REQUISITOS<span class="mono">14</span></div><div class="n-vista"><div class="v-lista"><span><i></i>Aviso 30 días antes</span><span class="w"><i></i>¿Lunes o quincenal?</span><span><i></i>Reposición según ventas</span></div></div><div class="n-body"><div class="n-tit">Lo que necesita la farmacia</div><div class="n-meta">1 contradicción abierta</div></div><span class="port in"></span></div>`);
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    Object.assign(p.dataset, { de: 'fa1', a: 'fa2', proj: 'farmacia' });
+    p.classList.add('ok');
+    document.querySelector('.lienzo-aristas').appendChild(p);
+    ondas(document.querySelector('[data-mini-nuevo]'), 48, 21, i => (i % 12) < 8);
+    castor.prepararTarjeta(document.querySelector('.proy-card[data-proj="farmacia"]'));
+
+    // 3) Carril en «Proyectos» del panel.
+    document.querySelector('.carriles')?.insertAdjacentHTML('afterbegin', '<div class="carril entra"><span style="font-weight:600">Farmacia San Rafael<small style="display:block;color:var(--tx-3);font-weight:400;font-size:12px">recién creado</small></span><span class="fase-c ok">Hecha</span><span class="fase-c now">14 ítems</span><span class="fase-c">—</span><span class="fase-c">—</span></div>');
+
+    bloques.forEach(b => b.classList.replace('creando', 'creado'));
+    estado = 'creado';
+  }
+  document.querySelectorAll('[data-crear-proyecto]').forEach(b => b.addEventListener('click', crear));
+  document.querySelectorAll('[data-abrir-nuevo]').forEach(b => b.addEventListener('click', () => castor.abrirEnLienzo('farmacia')));
+})();
+</script>
+</body>
+</html>

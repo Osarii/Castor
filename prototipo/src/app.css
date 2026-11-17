@@ -1,0 +1,151 @@
+/* ============================================================
+   Castor · dirección C «Taller» — tokens y base global
+   ============================================================ */
+:root {
+  /* Marca */
+  --verde: #0b3d2e;
+  --medio: #1e6b43;
+  --lima: #7cb342;
+  --lima-2: #8cc152;
+  --crema: #f6f3e8;
+  --salvia: #8fa89a;
+
+  /* Claro (crema) */
+  --bg: #ece8da;
+  --isla: #faf8f0;
+  --bloque: #fffef9;
+  --bloque-2: #f1ede1;
+  --hover: rgba(11, 61, 46, 0.06);
+  --line: rgba(11, 61, 46, 0.1);
+  --line-2: rgba(11, 61, 46, 0.18);
+  --tx: #0f2219;
+  --tx-2: #46584e;
+  --tx-3: #5e6e65;
+  --ac: #1e6b43;
+  --ac-on: #0b2414;
+  --ambar: #b9791e;
+  --ambar-bg: rgba(185, 121, 30, 0.14);
+  --azul: #4f7fa6;
+  --dot: rgba(11, 61, 46, 0.16);
+  --sombra: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 4px rgba(30, 40, 20, 0.06), 0 14px 30px -16px rgba(30, 40, 20, 0.32);
+  /* Sombra fina para bloques del tablero: barata de dibujar (la grande es solo para lo que flota) */
+  --sombra-blq: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1px 2px rgba(30, 40, 20, 0.08);
+  --destacado: #0b3d2e;
+  --destacado-tx: #eaf2e4;
+  --destacado-2: #b9d79a;
+  --logo-bg: #faf8f0;
+
+  /* Tipografía */
+  --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Espaciado (base 4) */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 40px;
+  --r-sm: 9px; --r-md: 13px; --r-lg: 18px;
+
+  /* Movimiento */
+  --e-out: cubic-bezier(0.22, 0.8, 0.2, 1);
+  /* Salida exponencial (sin rebote: la auditoría marcó el rebote como anticuado) */
+  --e-res: cubic-bezier(0.16, 1, 0.3, 1);
+  --e-cajon: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-rapido: 0.18s;
+  --t-medio: 0.32s;
+  --t-cajon: 0.5s;
+
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0c0f0e;
+  --isla: #141816;
+  --bloque: #171c19;
+  --bloque-2: #1f2521;
+  --hover: rgba(230, 238, 232, 0.05);
+  --line: rgba(230, 238, 232, 0.07);
+  --line-2: rgba(230, 238, 232, 0.13);
+  --tx: #eaefea;
+  --tx-2: #a9b4ad;
+  --tx-3: #808c85;
+  --ac: #9ccb66;
+  --ambar: #e0aa5c;
+  --ambar-bg: rgba(224, 170, 92, 0.14);
+  --azul: #86adcf;
+  --dot: rgba(230, 238, 232, 0.075);
+  --sombra: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 32px -14px rgba(0, 0, 0, 0.65);
+  --sombra-blq: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.35);
+  --destacado: #15301f;
+  --logo-bg: #141816;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font: 13.5px/1.45 var(--sans);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+::selection { background: rgba(124, 179, 66, 0.32); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+:focus-visible { outline: 2px solid var(--lima); outline-offset: 2px; border-radius: 8px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+[hidden] { display: none !important; }
+
+/* Mientras cambia el tema o carga la página no se anima nada (evita tirones) */
+.sin-trans *, .sin-trans *::before, .sin-trans *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+.ic { width: 17px; height: 17px; flex: none; }
+.mono { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px;
+  border-radius: 10px; background: var(--bloque-2); font-weight: 600; font-size: 13px;
+  transition: transform 0.25s var(--e-res), background-color 0.2s;
+}
+.btn:hover { background: var(--line-2); }
+.btn:active { transform: scale(0.96); }
+.btn:disabled { opacity: 0.7; pointer-events: none; }
+.btn-pri { background: var(--lima); color: var(--ac-on); }
+.btn-pri:hover { background: var(--lima-2); }
+.btn .ic { width: 15px; height: 15px; }
+.btn-ic {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: var(--tx-2);
+  transition: background-color 0.2s, color 0.2s;
+}
+.btn-ic:hover { background: var(--hover); color: var(--tx); }
+
+/* Islas flotantes (barras, barra superior, herramientas del lienzo) */
+.isla { background: var(--isla); box-shadow: var(--sombra), 0 0 0 1px var(--line); }
+
+/* Bloques del tablero */
+/* Ocupa todo el ancho disponible a la derecha de la barra flotante (antes quedaba
+   un hueco grande a la derecha en pantallas anchas). Solo en pantallas enormes
+   se limita y se centra para que las líneas no se estiren de más. */
+.tablero {
+  --margen: clamp(20px, 2.4vw, 48px);
+  --sobra: max(0px, calc((100vw - 272px - 2 * var(--margen) - 1760px) / 2));
+  padding: 72px calc(var(--margen) + var(--sobra)) 48px calc(272px + var(--margen) + var(--sobra));
+}
+.tablero h1 { font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -0.035em; margin: 0; }
+.tablero h1 span { color: var(--tx-3); font-weight: 500; }
+.sub { color: var(--tx-2); margin: 10px 0 0; font-size: 15px; }
+h2 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: -0.01em; }
+.blq { background: var(--bloque); border-radius: var(--r-lg); padding: 18px 20px; box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); contain: layout style; }
+.blq-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.blq-cab .mono { color: var(--tx-3); }
+
+@keyframes entra { from { opacity: 0; transform: scale(0.98); } }
+
+/* Movimiento reducido: nada se desplaza ni escala, pero los cambios de estado
+   siguen viéndose con fundidos cortos (antes se apagaba todo de golpe). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.15s !important; transition-delay: 0s !important;
+  }
+}

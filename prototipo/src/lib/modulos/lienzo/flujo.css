@@ -1,0 +1,39 @@
+/* Aspecto del lienzo (Svelte Flow) con los tokens de Castor. */
+.flujo { position: absolute; inset: 0; }
+.flujo .svelte-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--dot);
+  --xy-edge-stroke: var(--line-2);
+  --xy-edge-stroke-width: 2.5;
+  --xy-minimap-background-color: var(--isla);
+  --xy-minimap-mask-background-color: rgba(0, 0, 0, 0.12);
+  --xy-minimap-node-background-color: var(--salvia);
+  --xy-minimap-mask-stroke-color: var(--tx-2);
+  --xy-minimap-mask-stroke-width: 1.5;
+  --xy-node-boxshadow-selected: none;
+}
+
+/* Los nodos los dibuja cada componente: la envoltura de Svelte Flow va transparente */
+.flujo .svelte-flow__node { background: none; border: 0; padding: 0; border-radius: 0; box-shadow: none; width: auto; color: var(--tx); }
+.flujo .svelte-flow__node:hover { z-index: 1000 !important; }
+.flujo .svelte-flow__node.atenuado { opacity: 0.32; transition: opacity 0.4s; }
+.flujo .svelte-flow__node.entra .proy-card { animation: tarjeta-entra 0.7s var(--e-res); }
+@keyframes tarjeta-entra { from { opacity: 0; transform: scale(0.85); } }
+.flujo .svelte-flow__handle.puerto { width: 12px; height: 12px; border: 2.5px solid var(--salvia); background: var(--bg); min-width: 0; min-height: 0; }
+
+/* Aristas: entran después de sus nodos, en orden */
+.flujo .arista path { animation: arista-entra 0.4s both; }
+.flujo .arista.d0 path { animation-delay: 0.18s; }
+.flujo .arista.d1 path { animation-delay: 0.26s; }
+.flujo .arista.d2 path { animation-delay: 0.34s; }
+.flujo .arista.d3 path { animation-delay: 0.42s; }
+.flujo .arista.saliendo path { animation: arista-sale 0.15s forwards; }
+.flujo .arista.ok path { stroke: var(--salvia); }
+.flujo .arista.vivo path { stroke: var(--lima); stroke-dasharray: 8 8; animation: arista-entra 0.4s 0.42s both, flujo 0.9s linear infinite; }
+@keyframes arista-entra { from { opacity: 0; } }
+@keyframes arista-sale { to { opacity: 0; } }
+@keyframes flujo { to { stroke-dashoffset: -16; } }
+
+.flujo .svelte-flow__minimap { border-radius: 13px; overflow: hidden; box-shadow: var(--sombra), 0 0 0 1px var(--line); margin: 14px 14px 34px; }
+.flujo .svelte-flow__attribution { background: none; color: var(--tx-3); font: 500 11px var(--mono); }
+.flujo .svelte-flow__attribution a { color: inherit; }
