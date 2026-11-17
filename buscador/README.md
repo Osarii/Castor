@@ -96,6 +96,26 @@ En ese caso `/health` no incluye `vision` y la interfaz oculta esa función.
 
 ## Flags y variables de entorno
 
+`/search` incluye `puntaje_reranker` por caso (`null` si no se usó), `orden`
+(`reranker`, `rrf` o `votos`), `confianza` (`nivel`, `motivo`, `margen`) y
+`similitud_top1` (coseno del mejor caso del canal semántico, `null` si no se ejecutó
+o no devolvió candidatos). La confianza usa los logits del reranker bge-reranker-v2-m3
+cuando está activo: alta desde 4.22 y con margen mínimo 1.0; media sobre 1.56 y margen
+mínimo 0.1; en otro caso, baja. Sin reranker (modo degradado), la confianza se evalúa
+a partir de `similitud_top1` con el umbral `CASTOR_SIMILITUD_MIN` (0.62 por defecto):
+por debajo se informa nivel `ninguna` con motivo `sin caso parecido`; alcanzando el umbral,
+nivel `baja` con motivo `sin puntaje de reranker calibrado`. Sin resultados, ninguna.
+Son umbrales iniciales de la medición del 2026-11-09, no una garantía:
+la biblioteca tuvo mínimo 1.04 y mediana 4.22, mientras que consultas fuera de
+biblioteca tuvieron máximo 1.56 y mediana -2.65. `CASTOR_CONFIANZA_ALTA`,
+`CASTOR_CONFIANZA_MEDIA`, `CASTOR_CONFIANZA_MARGEN_ALTA`,
+`CASTOR_CONFIANZA_MARGEN_MEDIA` y `CASTOR_SIMILITUD_MIN` permiten configurarlos.
+
+La normalización de consulta está apagada por defecto. `CASTOR_NORMALIZAR_CONSULTA=1`
+quita rutas de archivos, URL `file://` y ubicaciones `:línea:columna` antes de
+buscar (incluidos embeddings y reranker). Debe mantenerse apagada hasta comparar
+el acierto del benchmark con la biblioteca y el conjunto de consultas de producción.
+
 El flag gana a la variable de entorno. Una variable `CASTOR_VISION_MODELO` definida
 como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vacío está apagado.
 `--version` funciona en los seis comandos y termina antes de abrir bases o servicios.

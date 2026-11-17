@@ -127,6 +127,50 @@ func readCases(ctx context.Context, conn *sql.Conn, query string, limit int, arg
 	return result, rows.Err()
 }
 
+func distanciaACoseno(d float64) float64 {
+	if d <= 0 {
+		return 1.0
+	}
+	sim := 1.0 - (d*d)/2.0
+	if sim > 1.0 {
+		return 1.0
+	}
+	if sim < -1.0 {
+		return -1.0
+	}
+	return sim
+}
+
+func readSemanticCases(ctx context.Context, conn *sql.Conn, query string, limit int, args ...any) ([]Caso, *float64, error) {
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	result := []Caso{}
+	seen := map[int64]bool{}
+	var top1Cosine *float64
+	for rows.Next() {
+		var c Caso
+		var distance float64
+		if err := rows.Scan(&c.ID, &c.Fingerprint, &c.Tool, &c.ErrorClass, &c.ErrorCode, &c.Mensaje, &c.Ejemplo, &distance); err != nil {
+			return nil, nil, err
+		}
+		if !seen[c.ID] {
+			if top1Cosine == nil {
+				cos := distanciaACoseno(distance)
+				top1Cosine = &cos
+			}
+			result = append(result, c)
+			seen[c.ID] = true
+		}
+		if len(result) >= limit {
+			break
+		}
+	}
+	return result, top1Cosine, rows.Err()
+}
+
 func (m *Motor) exacto(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
 	tokens := codes(text)
 	if len(tokens) == 0 {
@@ -376,8 +420,8 @@ func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (sal
 	if err != nil {
 		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
 	}
-	cases, err := readCases(ctx, conn, "SELECT "+caseFields+` FROM
+	cases, top1Cosine, err := readSemanticCases(ctx, conn, "SELECT "+caseFields+`,nearest.distance FROM
 		(SELECT rowid,distance FROM `+perfil.Tabla+` WHERE embedding MATCH ? AND k=?) AS nearest
 		JOIN casos c ON c.id=nearest.rowid ORDER BY nearest.distance,c.id`, m.opt.CandidatosPorCanal, blob, m.opt.CandidatosPorCanal)
-	return salidaCanal{casos: cases, estado: state}, err
+	return salidaCanal{casos: cases, estado: state, similitudTop1: top1Cosine}, err
 }

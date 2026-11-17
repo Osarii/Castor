@@ -176,6 +176,9 @@ func TestSearchResponsesAndValidation(t *testing.T) {
 				if len(result.Casos) != 1 || result.Casos[0].ID != 6 || result.Casos[0].Soluciones == nil || result.Casos[0].Fuentes == nil {
 					t.Fatalf("arrays or result wrong: %s", w.Body.String())
 				}
+				if result.Orden != "rrf" || result.Casos[0].PuntajeReranker != nil || result.Confianza.Nivel != "baja" {
+					t.Fatalf("missing fallback confidence metadata: %+v", result)
+				}
 			}
 		})
 	}
@@ -556,6 +559,9 @@ func TestRerankerResponseContract(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &found); err != nil || !found.Canales["reranker"].Usado {
 		t.Fatal(found, err)
 	}
+	if found.Orden != "reranker" || found.Confianza.Nivel != "baja" || found.Confianza.Margen == nil || found.Casos[0].PuntajeReranker == nil || *found.Casos[0].PuntajeReranker != -98 {
+		t.Fatalf("reranker metadata missing or wrong: %+v", found)
+	}
 	for i, c := range found.Casos {
 		rank := 0
 		if i < 3 {
@@ -563,6 +569,9 @@ func TestRerankerResponseContract(t *testing.T) {
 		}
 		if c.Rangos["reranker"] != rank {
 			t.Fatal(c)
+		}
+		if (i < 3) != (c.PuntajeReranker != nil) {
+			t.Fatalf("unexpected reranker score on case %d: %+v", i, c)
 		}
 	}
 	var record struct {

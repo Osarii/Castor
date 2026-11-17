@@ -43,6 +43,11 @@ components:
           type: integer
         mensaje:
           type: string
+        puntaje_reranker:
+          description: Puntaje del reranker para este caso; null si no se ejecutó correctamente.
+          oneOf:
+            - type: number
+            - type: "null"
         rangos:
           additionalProperties: false
           properties:
@@ -81,6 +86,7 @@ components:
         - mensaje
         - ejemplo
         - score
+        - puntaje_reranker
         - rangos
         - soluciones
         - fuentes
@@ -279,11 +285,37 @@ components:
         duracion_ms:
           minimum: 0
           type: number
+        orden:
+          description: Criterio que determinó el orden final.
+          enum: [reranker, rrf, votos]
+          type: string
+        confianza:
+          additionalProperties: false
+          properties:
+            nivel:
+              enum: [alta, media, baja, ninguna]
+              type: string
+            motivo:
+              type: string
+            margen:
+              oneOf:
+                - type: number
+                - type: "null"
+          required: [nivel, motivo, margen]
+          type: object
+        similitud_top1:
+          description: Similitud coseno (entre -1 y 1) del mejor caso recuperado por el canal semántico; null si el canal no aportó resultados.
+          oneOf:
+            - type: number
+            - type: "null"
       required:
         - casos
         - canales
         - duracion
+        - orden
+        - confianza
         - duracion_ms
+        - similitud_top1
       type: object
     Salud:
       additionalProperties: false
@@ -1232,10 +1264,17 @@ paths:
                       lexico: 0
                       semantico: 0
                     score: 0.16393442622950818
+                    puntaje_reranker: null
                     soluciones: []
                     tool: node
                 duracion: 4e+06
                 duracion_ms: 4
+                orden: rrf
+                confianza:
+                  nivel: baja
+                  motivo: sin puntaje de reranker calibrado
+                  margen: null
+                similitud_top1: null
               schema:
                 $ref: '#/components/schemas/Resultado'
           description: Resultados híbridos; un timeout conserva resultados parciales y señala los canales pendientes.

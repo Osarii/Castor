@@ -99,6 +99,8 @@ func (m *Motor) rerank(ctx context.Context, text string, result *Resultado) {
 		result.Casos[i] = ranked[i].doc
 		result.Casos[i].Rangos["reranker"] = i + 1
 		result.puntajesReranker[i] = ranked[i].score
+		score := ranked[i].score
+		result.Casos[i].PuntajeReranker = &score
 	}
 	state.Usado = true
 	state.Resultados = n

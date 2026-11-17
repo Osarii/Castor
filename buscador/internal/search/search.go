@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -19,9 +20,12 @@ type Consulta struct {
 	K     int
 }
 type Resultado struct {
-	Casos    []Caso                 `json:"casos"`
-	Canales  map[string]EstadoCanal `json:"canales"`
-	Duracion time.Duration          `json:"duracion"`
+	Casos         []Caso                 `json:"casos"`
+	Canales       map[string]EstadoCanal `json:"canales"`
+	Duracion      time.Duration          `json:"duracion"`
+	Orden         string                 `json:"orden"`
+	Confianza     Confianza              `json:"confianza"`
+	SimilitudTop1 *float64               `json:"similitud_top1"`
 
 	// puntajesReranker guarda los puntajes que el reranker asignó a los
 	// primeros casos (en el orden final de rerank), para que el ajuste por
@@ -29,17 +33,18 @@ type Resultado struct {
 	puntajesReranker []float64
 }
 type Caso struct {
-	ID          int64          `json:"id"`
-	Fingerprint string         `json:"fingerprint"`
-	Tool        string         `json:"tool"`
-	ErrorClass  string         `json:"error_class"`
-	ErrorCode   string         `json:"error_code"`
-	Mensaje     string         `json:"mensaje"`
-	Ejemplo     string         `json:"ejemplo"`
-	Score       float64        `json:"score"`
-	Rangos      map[string]int `json:"rangos"`
-	Soluciones  []Solucion     `json:"soluciones"`
-	Fuentes     []Fuente       `json:"fuentes"`
+	ID              int64          `json:"id"`
+	Fingerprint     string         `json:"fingerprint"`
+	Tool            string         `json:"tool"`
+	ErrorClass      string         `json:"error_class"`
+	ErrorCode       string         `json:"error_code"`
+	Mensaje         string         `json:"mensaje"`
+	Ejemplo         string         `json:"ejemplo"`
+	Score           float64        `json:"score"`
+	PuntajeReranker *float64       `json:"puntaje_reranker"`
+	Rangos          map[string]int `json:"rangos"`
+	Soluciones      []Solucion     `json:"soluciones"`
+	Fuentes         []Fuente       `json:"fuentes"`
 }
 type Solucion struct {
 	RID               int64  `json:"rid"`
@@ -105,9 +110,10 @@ type Opciones struct {
 	VotosAlfa    float64
 }
 type salidaCanal struct {
-	casos   []Caso
-	estado  EstadoCanal
-	dbError bool
+	casos         []Caso
+	estado        EstadoCanal
+	dbError       bool
+	similitudTop1 *float64
 }
 type canal func(context.Context, *sql.Conn, string) (salidaCanal, error)
 type Motor struct {
@@ -174,6 +180,13 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	if strings.TrimSpace(c.Texto) == "" || utf8.RuneCountInString(c.Texto) > 2000 {
 		return result, ErrConsultaInvalida
 	}
+	if os.Getenv("CASTOR_NORMALIZAR_CONSULTA") == "1" || strings.EqualFold(os.Getenv("CASTOR_NORMALIZAR_CONSULTA"), "true") {
+		// Si la normalización dejara la consulta vacía (p. ej. solo una ruta
+		// o una URL file://), se conserva el texto original.
+		if normalizado := normalizarTextoBusqueda(c.Texto); normalizado != "" {
+			c.Texto = normalizado
+		}
+	}
 	if c.K == 0 {
 		c.K = 5
 	}
@@ -237,6 +250,9 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	failures := 0
 	for i, out := range outputs {
 		result.Canales[nombres[i]] = out.estado
+		if nombres[i] == "semantico" {
+			result.SimilitudTop1 = out.similitudTop1
+		}
 		if out.dbError {
 			failures++
 		}
@@ -275,12 +291,31 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	// orden y los votos no cambiarían nada); si no corrió (apagado, falla o
 	// timeout), ajusta el puntaje RRF. Si la base de votos no está
 	// disponible, queda el orden del canal ganador intacto.
+	ordenPorVotos := false
 	if m.opt.VotosActivar && m.opt.Votos != nil {
+		antes := make([]int64, len(result.Casos))
+		for i := range result.Casos {
+			antes[i] = result.Casos[i].ID
+		}
 		m.ajustarPorVotos(ctx, &result)
+		for i := range result.Casos {
+			if result.Casos[i].ID != antes[i] {
+				ordenPorVotos = true
+				break
+			}
+		}
 	}
 	if len(result.Casos) > c.K {
 		result.Casos = result.Casos[:c.K]
 	}
+	result.Orden = "rrf"
+	if result.Canales["reranker"].Usado {
+		result.Orden = "reranker"
+	}
+	if ordenPorVotos {
+		result.Orden = "votos"
+	}
+	result.Confianza = calcularConfianza(result)
 	return result, nil
 }
 

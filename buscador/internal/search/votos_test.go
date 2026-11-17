@@ -121,6 +121,17 @@ func TestVotosApagadoMismoOrden(t *testing.T) {
 	}
 }
 
+func TestOrdenFinalVotosSoloSiCambia(t *testing.T) {
+	conVotos := armarCanales(t, Opciones{Votos: votosFalsos{fingerprintN(5): {Positivos: 50}}, VotosActivar: true, VotosAlfa: 0.2}, consecutivos(5), nil)
+	if got := buscarCanales(t, conVotos, 5).Orden; got != "votos" {
+		t.Fatalf("orden=%q, quería votos cuando cambió el ranking", got)
+	}
+	sinEfecto := armarCanales(t, Opciones{Votos: votosFalsos{}, VotosActivar: true, VotosAlfa: 0.2}, consecutivos(5), nil)
+	if got := buscarCanales(t, sinEfecto, 5).Orden; got != "rrf" {
+		t.Fatalf("orden=%q, quería rrf sin cambios por votos", got)
+	}
+}
+
 // Dos casos con el mismo puntaje RRF: el que tiene más votos positivos queda
 // primero, y con menos de 3 votos el empate queda como lo deja RRF.
 func TestVotosEmpate(t *testing.T) {
