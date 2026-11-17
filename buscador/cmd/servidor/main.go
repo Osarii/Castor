@@ -19,6 +19,7 @@ import (
 
 	"orchestor/buscador"
 	"orchestor/buscador/internal/api"
+	"orchestor/buscador/internal/castorapi"
 	"orchestor/buscador/internal/cuentas"
 	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/feedback"
@@ -253,6 +254,14 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		modoCompat := false
 		if isLoop && c.Auth == "off" && userCount == 0 {
 			modoCompat = true
+		}
+
+		handler, err = castorapi.Nuevo(castorapi.Opciones{
+			Cuentas:  cuentasStore,
+			Fallback: handler,
+		})
+		if err != nil {
+			return fmt.Errorf("inicializar rutas de castor: %w", err)
 		}
 
 		handler = cuentas.Middleware(cuentasStore, cuentas.ConfigMiddleware{

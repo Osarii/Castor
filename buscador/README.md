@@ -96,10 +96,10 @@ En ese caso `/health` no incluye `vision` y la interfaz oculta esa función.
 
 ## Flags y variables de entorno
 
-`/search` incluye `puntaje_reranker` por caso (`null` si no se usó), `orden`
-(`reranker`, `rrf` o `votos`), `confianza` (`nivel`, `motivo`, `margen`) y
+`/search` incluye `similitud` por caso (coseno del canal semántico, `null` si provino sólo de exacto o léxico), `puntaje_reranker` por caso (`null` si no se usó), `orden`
+(`reranker`, `rrf` o `votos`), `confianza` (`nivel`, `motivo`, `margen`),
 `similitud_top1` (coseno del mejor caso del canal semántico, `null` si no se ejecutó
-o no devolvió candidatos). La confianza usa los logits del reranker bge-reranker-v2-m3
+o no devolvió candidatos) y `hay_caso` (`true` cuando `similitud_top1 >= CASTOR_SIMILITUD_MIN`, por defecto `0.62`, haya o no reranker; `false` si es menor o no hay embeddings). La confianza usa los logits del reranker bge-reranker-v2-m3
 cuando está activo: alta desde 4.22 y con margen mínimo 1.0; media sobre 1.56 y margen
 mínimo 0.1; en otro caso, baja. Sin reranker (modo degradado), la confianza se evalúa
 a partir de `similitud_top1` con el umbral `CASTOR_SIMILITUD_MIN` (0.62 por defecto):
@@ -178,10 +178,19 @@ Contrato completo: [api/openapi.yaml](api/openapi.yaml).
 | Ruta | Uso |
 |---|---|
 | `GET /` | Interfaz web embebida al compilar |
-| `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s |
+| `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s; incluye `similitud` por caso y `hay_caso` |
 | `POST /imagen/texto` | Un solo campo multipart `imagen`; PNG/JPEG/WebP por bytes, hasta 5 MiB y 4096×4096; timeout de 75 s por defecto |
 | `POST /feedback` | JSON `{solucion_id, fingerprint, funciono}`; voto anónimo con cookie, hasta 16 KiB |
 | `GET /health` | Estado de la base, versión, Ollama, reranker y visión opcionales; siempre `feedback.disponible` |
+| `POST /sesiones` | Registra una sesión `castor.sesion/v1` (Bearer obligatorio); 201 si es nueva, 200 si ya existía (idempotente), 400 si no es válida |
+| `GET /sesiones` | Lista las sesiones de la cuenta (`?estado=pendiente` para la bandeja de entrada); devuelve `{"sesiones": [...]}` |
+| `GET /sesiones/{id}` | Detalle de la sesión: `{sesion, estado, recibida, proyecto_id}` |
+| `POST /sesiones/{id}/aceptar` | Crea el proyecto vinculado y marca la sesión como `aceptada` |
+| `POST /sesiones/{id}/descartar` | Marca la sesión como `descartada` |
+| `GET /proyectos` | Lista los proyectos de la cuenta; devuelve `{"proyectos": [...]}` |
+| `GET /proyectos/{id}` | Obtiene el proyecto por identificador (`sesion_id`, `nombre`, `cliente`, `dispositivo_id`, `creado`, `etapas`, `tareas`) |
+| `POST /dispositivos/latido` | Registra el equipo `{id, nombre, sistema}` o actualiza su `ultimo_latido` |
+| `GET /dispositivos` | Lista los dispositivos de la cuenta con `en_linea: true` si el último latido tiene menos de 120 s |
 
 ```sh
 curl -sS -H 'Content-Type: application/json' -d '{"texto":"La base de datos no conecta","k":5}' http://127.0.0.1:8080/search

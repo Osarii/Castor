@@ -71,6 +71,13 @@ components:
         score:
           minimum: 0
           type: number
+        similitud:
+          description: Similitud coseno (entre -1 y 1) asignada por el canal semántico a este caso; null si provino solo de exacto o léxico.
+          oneOf:
+            - type: number
+              minimum: -1
+              maximum: 1
+            - type: "null"
         soluciones:
           items:
             $ref: '#/components/schemas/Solucion'
@@ -86,6 +93,7 @@ components:
         - mensaje
         - ejemplo
         - score
+        - similitud
         - puntaje_reranker
         - rangos
         - soluciones
@@ -308,6 +316,9 @@ components:
           oneOf:
             - type: number
             - type: "null"
+        hay_caso:
+          description: true cuando similitud_top1 es no nulo y mayor o igual a CASTOR_SIMILITUD_MIN (0.62 por defecto).
+          type: boolean
       required:
         - casos
         - canales
@@ -316,6 +327,7 @@ components:
         - confianza
         - duracion_ms
         - similitud_top1
+        - hay_caso
       type: object
     Salud:
       additionalProperties: false
@@ -438,6 +450,170 @@ components:
         - modelo
         - disponible
       type: object
+    ClienteSesion:
+      type: object
+      additionalProperties: false
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+        rubro:
+          type: string
+          minLength: 1
+    PorTipoHallazgo:
+      type: object
+      additionalProperties: false
+      required:
+        - requisito
+        - proceso
+        - dolor
+        - supuesto
+        - contradiccion
+        - pregunta_pendiente
+        - fuera_de_alcance
+      properties:
+        requisito: {type: integer, minimum: 0}
+        proceso: {type: integer, minimum: 0}
+        dolor: {type: integer, minimum: 0}
+        supuesto: {type: integer, minimum: 0}
+        contradiccion: {type: integer, minimum: 0}
+        pregunta_pendiente: {type: integer, minimum: 0}
+        fuera_de_alcance: {type: integer, minimum: 0}
+    SesionResumen:
+      type: object
+      additionalProperties: false
+      required: [id, cliente, creada, estado, hallazgos, por_tipo, contradicciones]
+      properties:
+        id:
+          type: string
+        cliente:
+          $ref: '#/components/schemas/ClienteSesion'
+        creada:
+          type: string
+        estado:
+          type: string
+          enum: [pendiente, aceptada, descartada]
+        hallazgos:
+          type: integer
+          minimum: 0
+        por_tipo:
+          $ref: '#/components/schemas/PorTipoHallazgo'
+        contradicciones:
+          type: integer
+          minimum: 0
+    ListadoSesiones:
+      type: object
+      additionalProperties: false
+      required: [sesiones]
+      properties:
+        sesiones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SesionResumen'
+    DetalleSesion:
+      type: object
+      additionalProperties: false
+      required: [sesion, estado, recibida, proyecto_id]
+      properties:
+        sesion:
+          type: object
+        estado:
+          type: string
+          enum: [pendiente, aceptada, descartada]
+        recibida:
+          type: string
+        proyecto_id:
+          oneOf:
+            - type: string
+            - type: "null"
+    Proyecto:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - sesion_id
+        - nombre
+        - cliente
+        - dispositivo_id
+        - dispositivo
+        - iniciales
+        - color
+        - estado
+        - estado_texto
+        - subtitulo
+        - creado
+        - resumen
+        - etapas
+        - tareas
+      properties:
+        id: {type: string}
+        sesion_id: {type: string}
+        nombre: {type: string}
+        cliente:
+          $ref: '#/components/schemas/ClienteSesion'
+        dispositivo_id: {type: string}
+        dispositivo: {type: string}
+        iniciales: {type: string}
+        color: {type: string}
+        estado:
+          type: string
+          enum: [curso, ok, borr, ent, nuevo]
+        estado_texto: {type: string}
+        subtitulo: {type: string}
+        creado: {type: string}
+        resumen:
+          type: object
+        etapas:
+          type: array
+          items: {type: object}
+        tareas:
+          type: array
+          items: {type: object}
+    ListadoProyectos:
+      type: object
+      additionalProperties: false
+      required: [proyectos]
+      properties:
+        proyectos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Proyecto'
+    EntradaLatido:
+      type: object
+      additionalProperties: false
+      required: [id, nombre, sistema]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        nombre:
+          type: string
+          minLength: 1
+        sistema:
+          type: string
+          enum: [windows, mac]
+    Dispositivo:
+      type: object
+      additionalProperties: false
+      required: [id, nombre, sistema, ultimo_latido, en_linea]
+      properties:
+        id: {type: string}
+        nombre: {type: string}
+        sistema:
+          type: string
+          enum: [windows, mac]
+        ultimo_latido: {type: string}
+        en_linea: {type: boolean}
+    ListadoDispositivos:
+      type: object
+      additionalProperties: false
+      required: [dispositivos]
+      properties:
+        dispositivos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dispositivo'
 info:
   description: Contrato para Gravity y el futuro MCP. Búsquedas JSON con límite de 16 KiB y timeout de 5 s; capturas multipart hasta 5 MiB y timeout de visión de 75 s por defecto (CASTOR_VISION_TIMEOUT); CASTOR_VISION_NUM_CTX controla options.num_ctx (3072). Sólo loopback; CORS local exacto. Logs sin consultas, imágenes ni texto extraído.
   title: Castor Buscador API
@@ -1264,6 +1440,7 @@ paths:
                       lexico: 0
                       semantico: 0
                     score: 0.16393442622950818
+                    similitud: null
                     puntaje_reranker: null
                     soluciones: []
                     tool: node
@@ -1275,6 +1452,7 @@ paths:
                   motivo: sin puntaje de reranker calibrado
                   margen: null
                 similitud_top1: null
+                hay_caso: false
               schema:
                 $ref: '#/components/schemas/Resultado'
           description: Resultados híbridos; un timeout conserva resultados parciales y señala los canales pendientes.
@@ -1512,5 +1690,229 @@ paths:
               schema:
                 type: string
       summary: Búsqueda híbrida
+  /sesiones:
+    get:
+      operationId: listarSesiones
+      summary: Lista las sesiones de entrevista de la cuenta autenticada.
+      responses:
+        "200":
+          description: Listado de sesiones de la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListadoSesiones'
+        "400":
+          description: Filtro de estado inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: registrarSesion
+      summary: Registra una sesión castor.sesion/v1 validada contra el contrato.
+      responses:
+        "201":
+          description: Sesión nueva registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResumen'
+        "200":
+          description: Sesión ya existente (reenvío idempotente).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResumen'
+        "400":
+          description: Documento inválido según castor.sesion/v1.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "409":
+          description: El id ya existe con contenido distinto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sesiones/{id}:
+    get:
+      operationId: obtenerSesion
+      summary: Devuelve la sesión completa y sus metadatos de revisión.
+      responses:
+        "200":
+          description: Detalle de la sesión.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleSesion'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Sesión inexistente o perteneciente a otra cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sesiones/{id}/aceptar:
+    post:
+      operationId: aceptarSesion
+      summary: Crea el proyecto asociado y marca la sesión como aceptada.
+      responses:
+        "200":
+          description: Sesión aceptada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResumen'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Sesión inexistente o perteneciente a otra cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "409":
+          description: La sesión ya fue descartada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sesiones/{id}/descartar:
+    post:
+      operationId: descartarSesion
+      summary: Marca la sesión como descartada.
+      responses:
+        "200":
+          description: Sesión descartada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SesionResumen'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Sesión inexistente o perteneciente a otra cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "409":
+          description: La sesión ya fue aceptada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /proyectos:
+    get:
+      operationId: listarProyectos
+      summary: Lista los proyectos de la cuenta autenticada.
+      responses:
+        "200":
+          description: Listado de proyectos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListadoProyectos'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /proyectos/{id}:
+    get:
+      operationId: obtenerProyecto
+      summary: Obtiene el detalle de un proyecto de la cuenta autenticada.
+      responses:
+        "200":
+          description: Proyecto encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proyecto'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Proyecto inexistente o perteneciente a otra cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /dispositivos:
+    get:
+      operationId: listarDispositivos
+      summary: Lista los dispositivos de la cuenta autenticada y su estado en línea (< 120 s).
+      responses:
+        "200":
+          description: Listado de dispositivos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListadoDispositivos'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /dispositivos/latido:
+    post:
+      operationId: registrarLatidoDispositivo
+      summary: Registra un dispositivo o actualiza su último latido.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntradaLatido'
+      responses:
+        "200":
+          description: Dispositivo actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispositivo'
+        "400":
+          description: Entrada inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: Falta token Bearer o es inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 servers:
   - url: http://127.0.0.1:8080
