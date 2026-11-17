@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://castor.local/schemas/sesion-entrevista.v1.schema.json",
+  "title": "Sesión de entrevista de Castor (castor.sesion/v1)",
+  "description": "Contrato de entrada para registrar una sesión de entrevista desde el bot de reuniones. La cuenta del FDE no viaja en este JSON: se identifica mediante el token Bearer de la petición HTTP.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formato",
+    "id",
+    "creada",
+    "cliente",
+    "dispositivo",
+    "transcripcion",
+    "requisitos",
+    "origen"
+  ],
+  "properties": {
+    "formato": {
+      "description": "Identificador constante de la versión del contrato de sesión.",
+      "type": "string",
+      "const": "castor.sesion/v1"
+    },
+    "id": {
+      "description": "UUID generado por el bot para garantizar idempotencia al reenviar la misma sesión.",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "creada": {
+      "description": "Fecha y hora de creación de la sesión en formato ISO 8601 (UTC o con desplazamiento horario).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "cliente": {
+      "description": "Datos del cliente o empresa entrevistada.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nombre"
+      ],
+      "properties": {
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rubro": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "dispositivo": {
+      "description": "Equipo desde el cual el bot capturó o envió la sesión.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nombre",
+        "sistema"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "sistema": {
+          "type": "string",
+          "enum": [
+            "windows",
+            "mac"
+          ]
+        }
+      }
+    },
+    "transcripcion": {
+      "description": "Turnos de conversación y conteo de segmentos descartados por eco acústico.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "turnos",
+        "descartados_eco"
+      ],
+      "properties": {
+        "turnos": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/turno"
+          }
+        },
+        "descartados_eco": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "requisitos": {
+      "description": "Documento weir.requirements/v1 íntegro generado por el bot de reuniones.",
+      "$ref": "#/$defs/requisitos_weir"
+    },
+    "borrador_s0": {
+      "description": "Resumen opcional del objetivo S0 (máximo 1200 caracteres) y preguntas abiertas.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resumen",
+        "preguntas"
+      ],
+      "properties": {
+        "resumen": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "pattern": "\\S"
+        },
+        "preguntas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "origen": {
+      "description": "Metadatos del bot que originó la sesión.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bot_version",
+        "modo"
+      ],
+      "properties": {
+        "bot_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "modo": {
+          "type": "string",
+          "enum": [
+            "pistas",
+            "una_pista",
+            "demo"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "turno": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quien",
+        "t",
+        "texto"
+      ],
+      "properties": {
+        "quien": {
+          "type": "string",
+          "enum": [
+            "fde",
+            "emp",
+            "sin_pista"
+          ]
+        },
+        "t": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{2,3}:[0-5]\\d$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "texto": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "requisitos_weir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formato",
+        "items"
+      ],
+      "properties": {
+        "formato": {
+          "type": "string",
+          "const": "weir.requirements/v1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item_requisito"
+          }
+        },
+        "revisiones_fallidas": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "item_requisito": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tipo",
+        "texto",
+        "cita",
+        "estado",
+        "confirmado",
+        "pregunta"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "enum": [
+            "requisito",
+            "proceso",
+            "dolor",
+            "supuesto",
+            "contradiccion",
+            "pregunta_pendiente",
+            "fuera_de_alcance"
+          ]
+        },
+        "texto": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "cita": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "cita2": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "estado": {
+          "type": "string",
+          "enum": [
+            "dicho",
+            "supuesto"
+          ]
+        },
+        "confirmado": {
+          "type": "boolean"
+        },
+        "pregunta": {
+          "type": "string"
+        },
+        "criterio_aceptacion": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "medible_por_motor": {
+          "type": "string",
+          "enum": [
+            "si",
+            "no"
+          ]
+        },
+        "resolucion": {
+          "type": "string",
+          "enum": [
+            "sin_resolver",
+            "cita",
+            "cita2",
+            "ambas"
+          ]
+        },
+        "resolucion_nota": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "veredicto",
+            "razon"
+          ],
+          "properties": {
+            "veredicto": {
+              "type": "string",
+              "enum": [
+                "respalda",
+                "dudoso",
+                "no respalda"
+              ]
+            },
+            "razon": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "requisito"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "criterio_aceptacion",
+              "medible_por_motor"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "contradiccion"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "cita2"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "supuesto"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "estado": {
+                "const": "supuesto"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "estado": {
+                "const": "dicho"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
