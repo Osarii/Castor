@@ -4,12 +4,20 @@
     type Node, type Edge, type Viewport,
   } from '@xyflow/svelte';
   import { untrack } from 'svelte';
-  import { nav, tema, proyectos, alternarProyecto, cerrarProyecto, buscarProyecto, moverProyecto } from '$lib/estado';
-  import type { Proyecto } from '$lib/tipos';
-  import { construir, limites, posEtapa, MARGEN, proyectoDeTarjeta } from './geometria';
+  import {
+    nav, tema, proyectos, propuesta, alternarProyecto, cerrarProyecto,
+    buscarProyecto, moverProyecto, crearDesdePropuesta, abrirEnLienzo,
+  } from '$lib/estado';
+  import type { Proyecto, Etapa } from '$lib/tipos';
+  import {
+    construir, limites, posEtapa, MARGEN, proyectoDeTarjeta,
+    ANCHO_PROYECTO, ANCHO_ETAPA,
+  } from './geometria';
   import Herramientas from './Herramientas.svelte';
   import NodoProyecto from './NodoProyecto.svelte';
   import NodoEtapa from './NodoEtapa.svelte';
+  import MenuContexto from './MenuContexto.svelte';
+  import { construirOpcionesMenu, type ContextoBlanco } from './menu';
   import './flujo.css';
 
   // Fuera de cualquier reactividad: Svelte Flow pide que nodeTypes no cambie.
@@ -21,7 +29,147 @@
   let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
   let ancho = $state(0), alto = $state(0);
   const pintados = new Set<string>(); // para animar solo los proyectos recién creados
-  const { setViewport, zoomIn, zoomOut } = useSvelteFlow();
+  const { setViewport, zoomIn, zoomOut, setCenter } = useSvelteFlow();
+
+  // Estado del menú contextual del lienzo
+  let menu = $state<{
+    abierto: boolean;
+    x: number;
+    y: number;
+    blanco: ContextoBlanco;
+  }>({
+    abierto: false,
+    x: 0,
+    y: 0,
+    blanco: { tipo: 'fondo' },
+  });
+
+  function cerrarMenu() {
+    menu.abierto = false;
+  }
+
+  async function alCrearProyecto() {
+    cerrarMenu();
+    if (propuesta.fase !== 'lista' || !propuesta.datos) return;
+    await crearDesdePropuesta();
+    if (propuesta.datos?.proyecto?.id) {
+      abrirEnLienzo(propuesta.datos.proyecto.id);
+    }
+  }
+
+  function alAjustarVista() {
+    cerrarMenu();
+    encuadrar(nav.abierto, true);
+  }
+
+  function alCentrar() {
+    cerrarMenu();
+    if (nav.abierto) {
+      const p = buscarProyecto(nav.abierto);
+      if (p) {
+        setCenter(p.x + ANCHO_PROYECTO / 2, p.y, { zoom: 1, duration: 400 });
+        return;
+      }
+    }
+    if (proyectos.lista.length) {
+      const b = limites(proyectos.lista, null);
+      setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: 1, duration: 400 });
+    } else {
+      setCenter(0, 0, { zoom: 1, duration: 400 });
+    }
+  }
+
+  function alAlternarProyecto(id: string) {
+    cerrarMenu();
+    alternarProyecto(id);
+  }
+
+  async function alVerEntrevista(p: Proyecto) {
+    cerrarMenu();
+    const idx = p.etapas.findIndex((e) => e.tipo === 'ENTREVISTA');
+    if (idx === -1) return;
+    if (nav.abierto !== p.id) {
+      nav.abierto = p.id;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const pos = posEtapa(p, idx);
+    setCenter(pos.x + ANCHO_ETAPA / 2, pos.y, { zoom: 1.05, duration: 500 });
+  }
+
+  async function alVerRequisitos(p: Proyecto) {
+    cerrarMenu();
+    const idx = p.etapas.findIndex((e) => e.tipo === 'REQUISITOS');
+    if (idx === -1) return;
+    if (nav.abierto !== p.id) {
+      nav.abierto = p.id;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const pos = posEtapa(p, idx);
+    setCenter(pos.x + ANCHO_ETAPA / 2, pos.y, { zoom: 1.05, duration: 500 });
+  }
+
+  function alCentrarEtapa(e: Etapa) {
+    cerrarMenu();
+    const n = nodes.find((nodo) => nodo.id === e.id);
+    if (n) {
+      setCenter(n.position.x + ANCHO_ETAPA / 2, n.position.y, { zoom: 1.05, duration: 400 });
+    }
+  }
+
+  const opcionesMenu = $derived(
+    menu.abierto
+      ? construirOpcionesMenu({
+          blanco: menu.blanco,
+          propuesta,
+          proyectoAbiertoId: nav.abierto,
+          acciones: {
+            crearProyecto: alCrearProyecto,
+            ajustarVista: alAjustarVista,
+            centrar: alCentrar,
+            alternarProyecto: alAlternarProyecto,
+            verEntrevista: alVerEntrevista,
+            verRequisitos: alVerRequisitos,
+            centrarEtapa: alCentrarEtapa,
+          },
+        })
+      : []
+  );
+
+  function alContextoFondo({ event }: { event: MouseEvent }) {
+    event.preventDefault();
+    event.stopPropagation();
+    menu = {
+      abierto: true,
+      x: event.clientX,
+      y: event.clientY,
+      blanco: { tipo: 'fondo' },
+    };
+  }
+
+  function alContextoNodo({ node, event }: { node: Node; event: MouseEvent }) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (node.type === 'proyecto') {
+      const p = buscarProyecto(proyectoDeTarjeta(node.id));
+      if (p) {
+        menu = {
+          abierto: true,
+          x: event.clientX,
+          y: event.clientY,
+          blanco: { tipo: 'proyecto', proyecto: p },
+        };
+      }
+    } else if (node.type === 'etapa') {
+      const e = node.data.e as Etapa;
+      const p = proyectos.lista.find((pr) => pr.etapas.some((et) => et.id === e.id));
+      menu = {
+        abierto: true,
+        x: event.clientX,
+        y: event.clientY,
+        blanco: { tipo: 'etapa', etapa: e, proyecto: p },
+      };
+    }
+  }
 
   function encuadrar(abierto: string | null, animar = true) {
     if (!ancho || !alto || !proyectos.lista.length) return;
@@ -83,7 +231,17 @@
   }
 </script>
 
-<div class="flujo" class:hay-abierto={nav.abierto} bind:clientWidth={ancho} bind:clientHeight={alto}>
+<div
+  class="flujo"
+  class:hay-abierto={nav.abierto}
+  bind:clientWidth={ancho}
+  bind:clientHeight={alto}
+  role="region"
+  aria-label="Lienzo interactivo de proyectos"
+  oncontextmenu={(e) => {
+    e.preventDefault();
+  }}
+>
   <SvelteFlow
     bind:nodes bind:edges bind:viewport
     {nodeTypes}
@@ -94,10 +252,21 @@
     panOnScroll zoomOnDoubleClick={false}
     onlyRenderVisibleElements
     attributionPosition="bottom-right"
-    onnodeclick={({ node }) => { if (node.type === 'proyecto') alternarProyecto(proyectoDeTarjeta(node.id)); }}
-    onpaneclick={cerrarProyecto}
-    onnodedrag={alArrastrar}
+    onnodeclick={({ node }) => {
+      cerrarMenu();
+      if (node.type === 'proyecto') alternarProyecto(proyectoDeTarjeta(node.id));
+    }}
+    onpaneclick={() => {
+      cerrarMenu();
+      cerrarProyecto();
+    }}
+    onnodedrag={(e) => {
+      cerrarMenu();
+      alArrastrar(e);
+    }}
     onnodedragstop={alSoltar}
+    onpanecontextmenu={alContextoFondo}
+    onnodecontextmenu={alContextoNodo}
   >
     <Background variant={BackgroundVariant.Dots} gap={24} size={1.6} />
     <MiniMap width={176} height={112} pannable zoomable nodeBorderRadius={6} />
@@ -105,8 +274,18 @@
 
   <Herramientas
     zoom={Math.round(viewport.zoom * 100)}
-    onalejar={() => zoomOut({ duration: 200 })}
-    onacercar={() => zoomIn({ duration: 200 })}
-    onencuadrar={() => encuadrar(nav.abierto)}
+    onalejar={() => { cerrarMenu(); zoomOut({ duration: 200 }); }}
+    onacercar={() => { cerrarMenu(); zoomIn({ duration: 200 }); }}
+    onencuadrar={() => { cerrarMenu(); encuadrar(nav.abierto); }}
   />
+
+  {#if menu.abierto}
+    <MenuContexto
+      x={menu.x}
+      y={menu.y}
+      blanco={menu.blanco}
+      opciones={opcionesMenu}
+      oncerrar={cerrarMenu}
+    />
+  {/if}
 </div>
