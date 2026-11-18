@@ -34,6 +34,12 @@
           <button class="btn btn-pri" disabled={propuesta.fase === 'creando'} onclick={crearDesdePropuesta}>
             <Icono nombre="mas" />{propuesta.fase === 'creando' ? 'Creando…' : 'Crear proyecto'}
           </button>
+          {#if propuesta.error}
+            <div class="err-msg" role="alert">
+              <Icono nombre="alerta" />
+              <span>{propuesta.error}</span>
+            </div>
+          {/if}
           <span class="nota">Se crea con la entrevista y los requisitos ya conectados en el lienzo. No tienes que llenar nada.</span>
         {/if}
       </div>
@@ -64,6 +70,8 @@
   .hecho { animation: paso 0.5s var(--e-out); }
   @keyframes paso { 30% { background: rgba(124, 179, 66, 0.18); } }
   .acc { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .err-msg { display: flex; align-items: center; gap: 6px; color: #d9776f; font-size: 13px; }
+  .err-msg :global(.ic) { width: 14px; height: 14px; flex: none; }
   .nota { font-size: 12.5px; color: var(--tx-3); line-height: 1.4; }
   .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra 0.5s var(--e-res); }
   .hecho-msg b { display: flex; gap: 6px; align-items: center; color: var(--ac); font-size: 15px; }

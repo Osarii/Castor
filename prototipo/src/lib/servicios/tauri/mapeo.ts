@@ -27,7 +27,7 @@ export function mapearCasos(respuesta: { hay_caso?: boolean; casos: { fingerprin
 }
 
 export function mapearReuniones(respuesta: { sesiones: Sesion[] }): Reunion[] {
-  return respuesta.sesiones.map((s) => ({ cuando: fecha(s.creada), hora: hora(s.creada), cliente: s.cliente.nombre, detalle: `${s.hallazgos} hallazgos · ${s.estado}` }));
+  return respuesta.sesiones.map((s) => ({ id: s.id, cuando: fecha(s.creada), hora: hora(s.creada), cliente: s.cliente.nombre, detalle: `${s.hallazgos} hallazgos · ${s.estado}` }));
 }
 
 export function mapearPropuesta(detalle: Detalle | null): Propuesta | null {
@@ -48,7 +48,7 @@ export function mapearPropuesta(detalle: Detalle | null): Propuesta | null {
     proyecto: {
       id: s.id, nombre, iniciales: nombre.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase(), color: '#7CB342',
       estado: 'nuevo', estadoTexto: 'Requisitos listos', subtitulo: 'Requisitos listos', x: 0, y: 0, nuevo: true,
-      dispositivo: s.dispositivo.id, tareas: [],
+      dispositivo: s.dispositivo.id, dispositivo_id: s.dispositivo.id, sesion_id: s.id, tareas: [],
       resumen: { texto: requisito?.texto ?? nombre, pasos: 2, filas: [{ dt: 'Requisitos', dd: `${items.length}` }, { dt: 'Por aclarar', dd: `${contradicciones.length}`, alerta: contradicciones.length > 0 }] },
       etapas: [
         { id: `${s.id}-entrevista`, tipo: 'ENTREVISTA', estado: 'ok', titulo: `Entrevista con ${nombre}`, resumen: { texto: 'Sesión importada desde el bot de reuniones.', filas: [] } },

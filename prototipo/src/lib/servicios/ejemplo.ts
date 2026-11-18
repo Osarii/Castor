@@ -19,6 +19,15 @@ export const serviciosEjemplo: Servicios = {
   async listarReuniones() { return copia(reuniones); },
   async obtenerTranscripcion() { return copia(transcripcion); },
   async recientesCastor() { return copia(casos); },
+  async aceptarSesion(id: string) {
+    const p = propuestaFarmacia.proyecto;
+    if (p && (p.id === id || id === 'farmacia' || p.sesion_id === id)) {
+      if (!proyectosIniciales.some((x) => x.id === p.id)) {
+        proyectosIniciales.unshift(structuredClone(p));
+      }
+    }
+    return { id, estado: 'aceptada' };
+  },
   async buscarCasos(consulta) {
     // Simula la búsqueda semántica: coincidencia por palabras + umbral
     const palabras = normalizar(consulta).split(/\s+/).filter((w) => w.length > 3 && !VACIAS.has(w));

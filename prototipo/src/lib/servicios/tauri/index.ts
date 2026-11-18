@@ -10,4 +10,5 @@ export const serviciosTauri: Servicios = {
   async obtenerTranscripcion(id) { return mapearTurnos(await invoke('obtener_transcripcion', { id })); },
   async buscarCasos(consulta) { return mapearCasos(await invoke('buscar_casos', { consulta })); },
   async recientesCastor() { return mapearCasos(await invoke('recientes_castor')); },
+  async aceptarSesion(id) { return invoke('aceptar_sesion', { id }); },
 };

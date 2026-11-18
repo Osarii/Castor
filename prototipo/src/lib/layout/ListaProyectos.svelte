@@ -2,26 +2,13 @@
   // Barra de Proyectos agrupada por dispositivo de la cuenta (Esta Mac, PC Windows…).
   // Cada proyecto muestra debajo sus tareas en vivo.
   import { nav, proyectos, dispositivos, ir, alternarPlegado } from '$lib/estado';
-  import type { Dispositivo, EstadoTarea, Proyecto } from '$lib/tipos';
+  import type { EstadoTarea } from '$lib/tipos';
   import type { NombreIcono } from '$lib/iconos';
   import Icono from '$lib/ui/Icono.svelte';
   import Nav from '$lib/ui/Nav.svelte';
+  import { agruparPorDispositivo } from './agrupar';
 
-  type Fila =
-    | { id: string; tipo: 'disp'; d: Dispositivo; cuenta: number; plegado: boolean }
-    | { id: string; tipo: 'proy'; p: Proyecto };
-
-  const filas = $derived.by(() => {
-    const out: Fila[] = [];
-    for (const d of dispositivos.lista) {
-      const suyos = proyectos.lista.filter((p) => p.dispositivo === d.id);
-      const plegado = dispositivos.plegados.includes(d.id);
-      out.push({ id: 'disp-' + d.id, tipo: 'disp', d, cuenta: suyos.length, plegado });
-      if (!plegado) for (const p of suyos) out.push({ id: p.id, tipo: 'proy', p });
-    }
-    return out;
-  });
-
+  const filas = $derived(agruparPorDispositivo(dispositivos.lista, proyectos.lista, dispositivos.plegados));
   const activo = $derived(nav.pantalla === 'lienzo' ? nav.abierto : null);
   const iconoTarea: Record<EstadoTarea, NombreIcono> = { corriendo: 'girando', hecha: 'hecho', pendiente: 'reloj', error: 'alerta' };
 </script>

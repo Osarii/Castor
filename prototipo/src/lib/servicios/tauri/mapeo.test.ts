@@ -18,6 +18,8 @@ describe('respuestas del contrato', () => {
     const propuesta = mapearPropuesta(detalle);
     expect(propuesta?.proyecto.nombre).toBe('Panadería La Espiga');
     expect(propuesta?.proyecto.dispositivo).toBe('pc');
+    expect(propuesta?.proyecto.dispositivo_id).toBe('pc');
+    expect(propuesta?.proyecto.sesion_id).toBe(sesion.id);
   });
 
   test('usa similitud y respeta hay_caso', () => {
@@ -28,6 +30,8 @@ describe('respuestas del contrato', () => {
   test('adapta dispositivos, proyectos y sesiones', () => {
     expect(mapearDispositivos(listados as Parameters<typeof mapearDispositivos>[0]).at(0)?.enLinea).toBe(true);
     expect(mapearProyectos({ proyectos: listados.proyectos as Parameters<typeof mapearProyectos>[0]['proyectos'] }).at(0)?.estadoTexto).toBe('Requisitos listos');
-    expect(mapearReuniones({ sesiones: [{ id: sesion.id, creada: sesion.creada, cliente: sesion.cliente, estado: 'pendiente', hallazgos: 7, contradicciones: 1 }] }).at(0)?.cliente).toBe('Panadería La Espiga');
+    const r = mapearReuniones({ sesiones: [{ id: sesion.id, creada: sesion.creada, cliente: sesion.cliente, estado: 'pendiente', hallazgos: 7, contradicciones: 1 }] }).at(0);
+    expect(r?.id).toBe(sesion.id);
+    expect(r?.cliente).toBe('Panadería La Espiga');
   });
 });

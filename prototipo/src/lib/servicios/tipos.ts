@@ -15,6 +15,8 @@ export interface Servicios {
   /** Biblioteca PRIVADA del FDE. Devuelve solo casos por encima del umbral. */
   buscarCasos(consulta: string): Promise<Caso[]>;
   recientesCastor(): Promise<Caso[]>;
+  /** Acepta una sesión pendiente y crea su proyecto en el servidor. */
+  aceptarSesion(id: string): Promise<unknown>;
 }
 
 /** Similitud mínima para decir «hay un caso parecido» (calibración del 2026-11-16). */

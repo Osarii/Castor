@@ -12,6 +12,7 @@ export const propuesta = $state({
   datos: null as Propuesta | null,
   fase: 'lista' as 'lista' | 'creando' | 'creada',
   pasosHechos: [] as string[],
+  error: null as string | null,
 });
 
 export function buscarProyecto(id: string) {
@@ -24,10 +25,12 @@ export function moverProyecto(id: string, x: number, y: number) {
 }
 
 export async function cargarProyectos() {
-  cargarDispositivos();
+  await cargarDispositivos();
   const [lista, prop] = await Promise.all([servicios.listarProyectos(), servicios.propuestaPendiente()]);
   proyectos.lista = lista;
-  propuesta.datos = prop;
+  if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
+    propuesta.datos = prop;
+  }
   proyectos.cargado = true;
 }
 
@@ -38,11 +41,25 @@ export async function crearDesdePropuesta() {
   const p = propuesta.datos;
   if (!p || propuesta.fase !== 'lista') return;
   propuesta.fase = 'creando';
+  propuesta.error = null;
   for (const d of p.datos) {
     await esperar(280);
     propuesta.pasosHechos.push(d.paso);
   }
   await esperar(250);
-  proyectos.lista.unshift(structuredClone($state.snapshot(p.proyecto)) as Proyecto);
-  propuesta.fase = 'creada';
+
+  try {
+    const sesionId = p.proyecto.sesion_id ?? (p.proyecto.id.startsWith('proy-') ? p.proyecto.id.slice(5) : p.proyecto.id);
+    await servicios.aceptarSesion(sesionId);
+    await cargarProyectos();
+    await cargarDispositivos();
+    const creado = proyectos.lista.find((pr) => pr.sesion_id === sesionId || pr.id === 'proy-' + sesionId || pr.id === p.proyecto.id);
+    if (creado) {
+      p.proyecto = creado;
+    }
+    propuesta.fase = 'creada';
+  } catch (err) {
+    propuesta.error = err instanceof Error ? err.message : String(err);
+    propuesta.fase = 'lista';
+  }
 }

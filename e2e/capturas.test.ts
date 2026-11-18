@@ -10,7 +10,7 @@ import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyectos, mape
 test('las capturas de sesiones producen reuniones, turnos y propuestas visibles', () => {
   const reuniones = mapearReuniones(pendientes);
   expect(reuniones).toHaveLength(2);
-  expect(reuniones.every((r) => r.cliente && r.cuando && r.hora && r.detalle)).toBe(true);
+  expect(reuniones.every((r) => r.id && r.cliente && r.cuando && r.hora && r.detalle)).toBe(true);
 
   for (const detalle of [demo, ferreteria]) {
     const turnos = mapearTurnos(detalle);
@@ -29,6 +29,8 @@ test('el proyecto aceptado y el dispositivo en línea llegan a las pantallas', (
   const vista = mapearProyectos(proyectos as Parameters<typeof mapearProyectos>[0]);
   expect(vista).toHaveLength(1);
   expect(vista[0].nombre).toBe('ferreteria');
+  expect(vista[0].dispositivo_id).toBe(proyectos.proyectos[0].dispositivo_id);
+  expect(vista[0].sesion_id).toBe(proyectos.proyectos[0].sesion_id);
   expect(vista[0].estadoTexto).toBeTruthy();
   expect(vista[0].etapas.length).toBeGreaterThan(0);
   expect(Number.isFinite(vista[0].x) && Number.isFinite(vista[0].y)).toBe(true);

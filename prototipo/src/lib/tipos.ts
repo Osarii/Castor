@@ -38,6 +38,8 @@ export type Proyecto = {
   nuevo?: boolean;
   /** Dispositivo de la cuenta donde corre el trabajo del proyecto. */
   dispositivo: string;
+  dispositivo_id?: string;
+  sesion_id?: string;
   /** Tareas recientes o en marcha (se ven bajo el proyecto en la barra). */
   tareas: Tarea[];
 };
@@ -56,7 +58,7 @@ export type Dispositivo = {
   actual?: boolean;
 };
 
-export type Reunion = { cuando: string; hora: string; cliente: string; detalle: string; ahora?: boolean };
+export type Reunion = { id?: string; cuando: string; hora: string; cliente: string; detalle: string; ahora?: boolean };
 export type Turno = { quien: 'fde' | 'emp'; t: string; texto: string; choque?: boolean };
 export type Caso = { k: string; sim: number; titulo: string; meta: string };
 export type DatoPropuesta = { paso: string; dt: string; dd: string; nota: string; alerta?: boolean };
