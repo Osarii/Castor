@@ -59,7 +59,7 @@ export type Dispositivo = {
 };
 
 export type Reunion = { id?: string; cuando: string; hora: string; cliente: string; detalle: string; ahora?: boolean };
-export type Turno = { quien: 'fde' | 'emp'; t: string; texto: string; choque?: boolean };
+export type Turno = { quien: 'fde' | 'emp' | 'sin'; t: string; texto: string; choque?: boolean };
 export type Caso = { k: string; sim: number; titulo: string; meta: string };
 export type DatoPropuesta = { paso: string; dt: string; dd: string; nota: string; alerta?: boolean };
 export type Propuesta = { transcripcion: string; cuando: string; datos: DatoPropuesta[]; proyecto: Proyecto };

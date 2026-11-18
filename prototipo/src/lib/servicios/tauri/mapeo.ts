@@ -18,7 +18,7 @@ export function mapearProyectos(respuesta: { proyectos: (Omit<Proyecto, 'estadoT
 
 export function mapearTurnos(detalle: Detalle): Turno[] {
   const citas = new Set(detalle.sesion.requisitos.items.filter((i) => i.tipo === 'contradiccion').flatMap((i) => [i.cita, i.cita2].filter((c): c is string => !!c)));
-  return detalle.sesion.transcripcion.turnos.map((t) => ({ quien: t.quien === 'fde' ? 'fde' : 'emp', t: t.t ?? '', texto: t.texto, ...(citas.has(t.texto) ? { choque: true } : {}) }));
+  return detalle.sesion.transcripcion.turnos.map((t) => ({ quien: t.quien === 'fde' ? 'fde' : t.quien === 'sin_pista' ? 'sin' : 'emp', t: t.t ?? '', texto: t.texto, ...(citas.has(t.texto) ? { choque: true } : {}) }));
 }
 
 export function mapearCasos(respuesta: { hay_caso?: boolean; casos: { fingerprint: string; mensaje: string; tool: string; error_class: string; similitud: number | null }[] }): Caso[] {

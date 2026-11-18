@@ -16,7 +16,7 @@
   <div class="chat">
     {#each turnos as t (t.t)}
       <div class="msj {t.quien}" class:flag={t.choque} class:apagado={ver !== 'todo' && ver !== t.quien}>
-        <span class="mono">{t.quien === 'fde' ? 'FDE' : 'EMPRESARIO'} · {t.t}</span>{t.texto}
+        <span class="mono">{t.quien === 'fde' ? 'FDE' : t.quien === 'emp' ? 'EMPRESARIO' : 'SIN PISTA'} · {t.t}</span>{t.texto}
       </div>
     {/each}
   </div>
@@ -31,6 +31,7 @@
   .msj .mono { display: block; color: var(--tx-3); margin-bottom: 3px; }
   .msj.fde { align-self: flex-end; background: rgba(124, 179, 66, 0.16); border-bottom-right-radius: 5px; }
   .msj.emp { align-self: flex-start; background: var(--bloque-2); border-bottom-left-radius: 5px; }
+  .msj.sin { align-self: flex-start; background: var(--bloque-2); border-bottom-left-radius: 5px; }
   .msj.flag { box-shadow: 0 0 0 1.5px var(--ambar); }
   .msj.apagado { opacity: 0.2; }
 </style>

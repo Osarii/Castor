@@ -7,9 +7,9 @@ import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyectos, mape
 const detalle = { sesion, estado: 'pendiente', recibida: sesion.creada, proyecto_id: null };
 
 describe('respuestas del contrato', () => {
-  test('muestra sin_pista como emp y marca ambas citas contradictorias', () => {
+  test('conserva sin_pista como «sin» (no se atribuye al empresario) y marca ambas citas contradictorias', () => {
     const turnos = mapearTurnos(detalle);
-    expect(turnos[0].quien).toBe('emp');
+    expect(turnos[0].quien).toBe('sin');
     expect(turnos[0].t).toBe('');
     expect(turnos.filter((t) => t.choque)).toHaveLength(2);
   });
