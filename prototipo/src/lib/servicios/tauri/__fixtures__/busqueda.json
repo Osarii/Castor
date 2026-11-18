@@ -1,0 +1,12 @@
+{
+  "hay_caso": true,
+  "casos": [
+    {
+      "fingerprint": "fp-inventario-excel",
+      "mensaje": "Inventario en Excel desincronizado entre sucursales",
+      "tool": "castor",
+      "error_class": "sincronizacion",
+      "similitud": 0.78
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+use reqwest::Method;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::AppHandle;
+
+use super::{cliente::{self, ErrorServicio}, token};
+
+fn ruta_sesion(id: &str, sufijo: &str) -> Result<String, ErrorServicio> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err(ErrorServicio { tipo: "servidor", mensaje: "ID de sesión inválido".into() });
+    }
+    Ok(format!("/sesiones/{id}{sufijo}"))
+}
+
+#[tauri::command]
+pub async fn listar_dispositivos(app: AppHandle) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::GET, "/dispositivos", None, true).await
+}
+
+#[tauri::command]
+pub async fn listar_proyectos(app: AppHandle) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::GET, "/proyectos", None, true).await
+}
+
+#[tauri::command]
+pub async fn propuesta_pendiente(app: AppHandle) -> Result<Value, ErrorServicio> {
+    let listado = cliente::pedir(&app, Method::GET, "/sesiones", None, true).await?;
+    let id = listado["sesiones"].as_array().and_then(|sesiones| sesiones.iter()
+        .filter(|s| s["estado"] == "pendiente")
+        .max_by_key(|s| s["creada"].as_str().unwrap_or("")))
+        .and_then(|s| s["id"].as_str());
+    match id {
+        Some(id) => cliente::pedir(&app, Method::GET, &ruta_sesion(id, "")?, None, true).await,
+        None => Ok(Value::Null),
+    }
+}
+
+#[tauri::command]
+pub async fn listar_reuniones(app: AppHandle) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::GET, "/sesiones", None, true).await
+}
+
+#[tauri::command]
+pub async fn obtener_transcripcion(app: AppHandle, id: String) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::GET, &ruta_sesion(&id, "")?, None, true).await
+}
+
+#[tauri::command]
+pub async fn buscar_casos(app: AppHandle, consulta: String) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::POST, "/search", Some(json!({ "texto": consulta, "k": 10 })), true).await
+}
+
+#[tauri::command]
+pub async fn recientes_castor() -> Result<Value, ErrorServicio> {
+    // shortcut: el contrato HTTP no publica recientes; devolver vacío hasta que exista una ruta.
+    Ok(json!({ "casos": [] }))
+}
+
+#[tauri::command]
+pub fn guardar_token(token: String) -> Result<(), String> { super::token::guardar(&token) }
+
+#[tauri::command]
+pub fn borrar_token() -> Result<(), String> { token::borrar() }
+
+#[derive(Serialize)]
+pub struct Conexion { conectado: bool, hay_token: bool }
+
+#[tauri::command]
+pub async fn estado_conexion(app: AppHandle) -> Result<Conexion, ErrorServicio> {
+    let hay_token = token::leer().map_err(|e| ErrorServicio { tipo: "servidor", mensaje: e })?.is_some();
+    let conectado = cliente::pedir(&app, Method::GET, "/health", None, false).await.is_ok();
+    Ok(Conexion { conectado, hay_token })
+}
+
+#[tauri::command]
+pub async fn aceptar_sesion(app: AppHandle, id: String) -> Result<Value, ErrorServicio> {
+    cliente::pedir(&app, Method::POST, &ruta_sesion(&id, "/aceptar")?, None, true).await
+}
+
+pub fn iniciar_latido(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let sistema = if cfg!(target_os = "windows") { "windows" } else { "mac" };
+        let nombre = std::env::var(if cfg!(target_os = "windows") { "COMPUTERNAME" } else { "HOSTNAME" })
+            .unwrap_or_else(|_| "Equipo Castor".into());
+        let id = format!("{sistema}-{}", nombre.to_lowercase());
+        loop {
+            if token::leer().ok().flatten().is_some() {
+                let _ = cliente::pedir(&app, Method::POST, "/dispositivos/latido",
+                    Some(json!({ "id": id, "nombre": nombre, "sistema": sistema })), true).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
+}

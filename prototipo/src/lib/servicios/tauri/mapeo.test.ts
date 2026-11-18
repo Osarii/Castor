@@ -1,0 +1,33 @@
+import { describe, expect, test } from 'bun:test';
+import sesion from './__fixtures__/sesion.json';
+import busqueda from './__fixtures__/busqueda.json';
+import listados from './__fixtures__/listados.json';
+import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyectos, mapearReuniones, mapearTurnos } from './mapeo';
+
+const detalle = { sesion, estado: 'pendiente', recibida: sesion.creada, proyecto_id: null };
+
+describe('respuestas del contrato', () => {
+  test('muestra sin_pista como emp y marca ambas citas contradictorias', () => {
+    const turnos = mapearTurnos(detalle);
+    expect(turnos[0].quien).toBe('emp');
+    expect(turnos[0].t).toBe('');
+    expect(turnos.filter((t) => t.choque)).toHaveLength(2);
+  });
+
+  test('construye la propuesta de la sesión', () => {
+    const propuesta = mapearPropuesta(detalle);
+    expect(propuesta?.proyecto.nombre).toBe('Panadería La Espiga');
+    expect(propuesta?.proyecto.dispositivo).toBe('pc');
+  });
+
+  test('usa similitud y respeta hay_caso', () => {
+    expect(mapearCasos(busqueda)[0].sim).toBe(0.78);
+    expect(mapearCasos({ ...busqueda, hay_caso: false })).toEqual([]);
+  });
+
+  test('adapta dispositivos, proyectos y sesiones', () => {
+    expect(mapearDispositivos(listados as Parameters<typeof mapearDispositivos>[0]).at(0)?.enLinea).toBe(true);
+    expect(mapearProyectos({ proyectos: listados.proyectos as Parameters<typeof mapearProyectos>[0]['proyectos'] }).at(0)?.estadoTexto).toBe('Requisitos listos');
+    expect(mapearReuniones({ sesiones: [{ id: sesion.id, creada: sesion.creada, cliente: sesion.cliente, estado: 'pendiente', hallazgos: 7, contradicciones: 1 }] }).at(0)?.cliente).toBe('Panadería La Espiga');
+  });
+});
