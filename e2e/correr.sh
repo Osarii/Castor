@@ -2,8 +2,8 @@
 set -euo pipefail
 
 raiz=$(cd "$(dirname "$0")/.." && pwd)
-buscador=/Users/osariii/Documents/castor-fases/f2-api/buscador
-bot=/Users/osariii/Documents/ORCHESTOR_COLA/f3-bot
+buscador=${BUSCADOR:-$HOME/Documents/castor-fases/f2-api/buscador}
+bot=${BOT:-$HOME/Documents/ORCHESTOR_COLA/f3-bot}
 temporal=$(mktemp -d)
 servidor_pid=
 limpiar() {
@@ -105,6 +105,10 @@ import json, sys
 assert json.load(open(sys.argv[1]))['sesiones'] == []
 print('OK: cuenta B sin sesiones')
 PY
+
+codigo=$(curl --silent --show-error --output "$temporal/cuenta-b-ferreteria.txt" --write-out '%{http_code}' --request GET --header "Authorization: Bearer $token_b" "$url/sesiones/$id_ferreteria")
+[[ "$codigo" == 404 ]] || { echo "FALLA: GET /sesiones/$id_ferreteria con cuenta B devolvió $codigo (se esperaba 404)" >&2; cat "$temporal/cuenta-b-ferreteria.txt" >&2; exit 1; }
+echo 'OK: GET /sesiones/<id_ferreteria> con cuenta B da 404'
 peticion POST "$token_a" "/sesiones/$id_ferreteria/aceptar" "$temporal/aceptada.json"
 peticion GET "$token_a" /proyectos "$temporal/proyectos.json"
 python3 - "$temporal/proyectos.json" "$id_ferreteria" <<'PY'
