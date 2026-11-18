@@ -19,6 +19,8 @@ import (
 
 	"orchestor/buscador"
 	"orchestor/buscador/internal/api"
+	"orchestor/buscador/internal/castorapi"
+	"orchestor/buscador/internal/cuentas"
 	localdb "orchestor/buscador/internal/db"
 	"orchestor/buscador/internal/feedback"
 	"orchestor/buscador/internal/ollama"
@@ -39,6 +41,16 @@ type config struct {
 	SinSemantica            bool
 	MaxConcurrentes         int
 	Umbral                  *float64
+	CuentasDB               string
+	Auth                    string
+}
+
+func esLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func configuration(args []string) (config, error) {
@@ -56,6 +68,8 @@ func configuration(args []string) (config, error) {
 	flags.StringVar(&c.Listen, "escuchar", env("CASTOR_ESCUCHAR", "127.0.0.1:8080"), "Dirección local")
 	flags.StringVar(&c.Modelo, "modelo", "bge-m3", "Perfil de embeddings")
 	flags.StringVar(&c.Reranker, "reranker", os.Getenv("CASTOR_RERANKER"), "URL del reranker; vacío lo desactiva")
+	flags.StringVar(&c.CuentasDB, "cuentas-db", env("CASTOR_CUENTAS_DB", "castor-cuentas.db"), "Base local SQLite de cuentas y registros")
+	flags.StringVar(&c.Auth, "auth", env("CASTOR_AUTH", "on"), "Modo de autenticación: on u off")
 	visionModel := vision.DefaultModel
 	if value, ok := os.LookupEnv("CASTOR_VISION_MODELO"); ok {
 		visionModel = value
@@ -82,8 +96,16 @@ func configuration(args []string) (config, error) {
 	}
 	host, port, err := net.SplitHostPort(c.Listen)
 	n, portErr := strconv.Atoi(port)
-	if err != nil || portErr != nil || n < 0 || n > 65535 || (host != "localhost" && host != "127.0.0.1" && host != "::1") {
-		return c, fmt.Errorf("escuchar debe usar localhost, 127.0.0.1 o [::1] y un puerto válido")
+	if err != nil || portErr != nil || n < 0 || n > 65535 {
+		return c, fmt.Errorf("escuchar debe tener un host y un puerto válido")
+	}
+	ip := net.ParseIP(host)
+	if host != "localhost" && ip == nil {
+		return c, fmt.Errorf("escuchar debe usar localhost o una IP válida y un puerto válido")
+	}
+	isLoop := esLoopback(host)
+	if !isLoop && c.Auth == "off" {
+		return c, fmt.Errorf("CASTOR_AUTH=off no está permitido fuera de loopback (%s)", c.Listen)
 	}
 	if c.MaxConcurrentes < 1 {
 		return c, fmt.Errorf("max-concurrentes debe ser mayor que cero")
@@ -160,6 +182,24 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if !c.SinSemantica {
 		emb = client
 	}
+	// El ajuste por votos (B11) queda apagado salvo CASTOR_VOTOS_RANKING=1.
+	// La base de votos se abre antes de crear el motor: si falla, el ajuste
+	// ni arranca y en /health lo dice el bloque feedback.
+	votosActivar, votosAlfa := search.VotosRankingEntorno(logger)
+	var votosStore *feedback.Almacen
+	if c.VotosDB != "" {
+		votosStore, err = feedback.Abrir(c.VotosDB)
+		if err != nil {
+			logger.Warn("No se pudo abrir la base de votos; feedback deshabilitado")
+			votosStore = nil
+		} else {
+			defer votosStore.Close()
+		}
+	}
+	if votosActivar && votosStore == nil {
+		logger.Warn("El ajuste de ranking por votos queda desactivado porque la base de votos no está disponible")
+		votosActivar = false
+	}
 	options := c.opcionesBusqueda()
 	healthOptions := api.OpcionesSalud{Version: version, Modelo: c.Modelo, RerankerURL: c.Reranker}
 	if ranker != nil {
@@ -171,37 +211,79 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		healthOptions.VisionModelo = c.VisionModelo
 		healthOptions.PingVision = visionClient.Ping
 	}
+	handlerOptions := api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger}
+	if visionClient != nil {
+		handlerOptions.Vision = visionClient
+	}
+	if votosStore != nil {
+		handlerOptions.Votos = votosStore
+		handlerOptions.BaseBusqueda = db
+	}
+	if votosActivar {
+		options.Votos = votosStore
+		options.VotosActivar = true
+		options.VotosAlfa = votosAlfa
+		handlerOptions.RankingVotos = true
+	}
+	static, err := fs.Sub(buscador.Archivos, "web/dist")
+	if err != nil {
+		return err
+	}
+	handlerOptions.Estaticos = static
 	motor := search.Nuevo(db, emb, options)
 	salud := api.NuevaSalud(db, c.Ollama, func(ctx context.Context) (bool, bool) {
 		err := client.Ping(ctx)
 		return err == nil || errors.Is(err, ollama.ErrModeloNoDescargado), err == nil
 	}, healthOptions)
-	static, err := fs.Sub(buscador.Archivos, "web/dist")
-	if err != nil {
-		return err
-	}
-	handlerOptions := api.Opciones{MaxConcurrentes: c.MaxConcurrentes, Logger: logger, Estaticos: static}
-	if visionClient != nil {
-		handlerOptions.Vision = visionClient
-	}
-	if c.VotosDB != "" {
-		votos, err := feedback.Abrir(c.VotosDB)
-		if err != nil {
-			logger.Warn("No se pudo abrir la base de votos; feedback deshabilitado")
-		} else {
-			defer votos.Close()
-			handlerOptions.Votos = votos
-			handlerOptions.BaseBusqueda = db
-		}
-	}
 	handler := api.Nuevo(motor, salud, handlerOptions)
+	host, _, _ := net.SplitHostPort(c.Listen)
+	isLoop := esLoopback(host)
+	if c.CuentasDB != "" {
+		cuentasStore, err := cuentas.Abrir(c.CuentasDB, logger)
+		if err != nil {
+			return fmt.Errorf("abrir base de cuentas: %w", err)
+		}
+		defer cuentasStore.Close()
+
+		userCount, err := cuentasStore.ContarUsuarios(ctx)
+		if err != nil {
+			return fmt.Errorf("contar usuarios: %w", err)
+		}
+		activeCount, err := cuentasStore.ContarUsuariosActivos(ctx)
+		if err != nil {
+			return fmt.Errorf("contar usuarios activos: %w", err)
+		}
+
+		if !isLoop && activeCount == 0 {
+			return fmt.Errorf("se requiere al menos una cuenta de usuario activa para escuchar fuera de loopback (%s); cree una con 'castor-cuentas crear <nombre>'", c.Listen)
+		}
+
+		modoCompat := false
+		if isLoop && c.Auth == "off" && userCount == 0 {
+			modoCompat = true
+		}
+
+		handler, err = castorapi.Nuevo(castorapi.Opciones{
+			Cuentas:  cuentasStore,
+			Fallback: handler,
+		})
+		if err != nil {
+			return fmt.Errorf("inicializar rutas de castor: %w", err)
+		}
+
+		handler = cuentas.Middleware(cuentasStore, cuentas.ConfigMiddleware{
+			ModoCompatibilidad: modoCompat,
+			ExcluirRutas:       []string{"/health"},
+			Logger:             logger,
+		})(handler)
+	}
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
 	logger.Info("configuración efectiva", "db", c.DB, "ollama", c.Ollama, "escuchar", listener.Addr().String(),
-		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes)
+		"modelo", c.Modelo, "reranker", c.Reranker, "vision_modelo", c.VisionModelo, "ollama_keep_alive", c.KeepAlive, "version", version, "stopwords", true, "lexico_and_primero", true, "sin_semantica", c.SinSemantica, "max_concurrentes", c.MaxConcurrentes, "votos_ranking", handlerOptions.RankingVotos)
 	background, cancel := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	tasks.Add(2)
@@ -209,6 +291,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		defer tasks.Done()
 		state := salud(background)
 		state.Feedback.Disponible = handlerOptions.Votos.Disponible(background)
+		state.Feedback.Ranking = handlerOptions.RankingVotos && state.Feedback.Disponible
 		logger.Info("salud inicial", "salud", state)
 	}()
 	go func() { defer tasks.Done(); warmup(background, emb, ranker, logger) }()

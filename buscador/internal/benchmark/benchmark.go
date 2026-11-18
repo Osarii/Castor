@@ -89,6 +89,7 @@ type Opciones struct {
 	K, Repeticiones  int
 	Configs          []Config
 	IncluirRevisar   bool
+	SoloLexico       bool
 }
 
 func LeerConsultas(path string) ([]Consulta, error) {
@@ -141,33 +142,37 @@ func Run(ctx context.Context, db *sql.DB, queries []Consulta, opt Opciones) (Rep
 		if keepAlive == "" {
 			keepAlive = ollama.DefaultKeepAlive
 		}
-		client, err := ollama.New(opt.Ollama, config.Opciones.Modelo, 3*time.Second, keepAlive)
-		if err != nil {
-			return out, err
-		}
-		ping, cancel := context.WithTimeout(ctx, 2*time.Second)
-		err = client.Ping(ping)
-		cancel()
-		if err != nil {
-			result.Motivo = "Ollama no disponible o modelo no descargado: " + err.Error()
-			out.Configuraciones = append(out.Configuraciones, result)
-			continue
-		}
-		perfil, ok := modelos.Obtener(config.Opciones.Modelo)
-		if !ok {
-			return out, fmt.Errorf("perfil desconocido")
-		}
-		var vectors int
-		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM "+perfil.Tabla).Scan(&vectors); err != nil {
-			return out, err
-		}
-		if vectors == 0 {
-			result.Motivo = "sin vectores para " + perfil.Nombre
-			out.Configuraciones = append(out.Configuraciones, result)
-			continue
+		var client search.Embedder
+		if !opt.SoloLexico {
+			ollamaClient, err := ollama.New(opt.Ollama, config.Opciones.Modelo, 3*time.Second, keepAlive)
+			if err != nil {
+				return out, err
+			}
+			ping, cancel := context.WithTimeout(ctx, 2*time.Second)
+			err = ollamaClient.Ping(ping)
+			cancel()
+			if err != nil {
+				result.Motivo = "Ollama no disponible o modelo no descargado: " + err.Error()
+				out.Configuraciones = append(out.Configuraciones, result)
+				continue
+			}
+			client = ollamaClient
+			perfil, ok := modelos.Obtener(config.Opciones.Modelo)
+			if !ok {
+				return out, fmt.Errorf("perfil desconocido")
+			}
+			var vectors int
+			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM "+perfil.Tabla).Scan(&vectors); err != nil {
+				return out, err
+			}
+			if vectors == 0 {
+				result.Motivo = "sin vectores para " + perfil.Nombre
+				out.Configuraciones = append(out.Configuraciones, result)
+				continue
+			}
 		}
 		options := config.Opciones
-		if config.Rerank {
+		if config.Rerank && !opt.SoloLexico {
 			ranker, err := rerank.New(opt.Reranker, rerank.DefaultTimeout)
 			if err != nil {
 				return out, err
@@ -194,11 +199,11 @@ func Run(ctx context.Context, db *sql.DB, queries []Consulta, opt Opciones) (Rep
 					return out, err
 				}
 				state := found.Canales["semantico"]
-				if !state.Usado {
+				if !opt.SoloLexico && !state.Usado {
 					result.Motivo = "semántica no disponible: " + state.Motivo
 					break
 				}
-				if config.Rerank && !found.Canales["reranker"].Usado {
+				if config.Rerank && !opt.SoloLexico && !found.Canales["reranker"].Usado {
 					result.Motivo = "reranker no disponible: " + found.Canales["reranker"].Motivo
 					break
 				}

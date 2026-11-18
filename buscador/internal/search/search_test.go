@@ -64,6 +64,13 @@ func find(cases []Caso, id int64) *Caso {
 	}
 	return nil
 }
+func ids(cases []Caso) []int64 {
+	result := make([]int64, len(cases))
+	for i, c := range cases {
+		result[i] = c.ID
+	}
+	return result
+}
 
 func TestExactAndLexical(t *testing.T) {
 	path := testfixture.Crear(t, 30)
@@ -155,6 +162,87 @@ func TestQuerySanitizationAndK(t *testing.T) {
 	}
 	if len(codes(strings.Join(tokens, " "))) != 20 {
 		t.Fatal("exact token limit failed")
+	}
+}
+
+func TestLexicalQueryNormalization(t *testing.T) {
+	for _, tc := range []struct{ name, input, unwanted string }{
+		{"unix path", `Cannot find module '/app/src/x.js'`, `/app`},
+		{"windows path", `Cannot find module 'C:\Users\me\src\x.js'`, `C:\`},
+		{"line and column", `failed at 3:14`, `3:14`},
+		{"hex address", `segfault at 0x7ffeabcd`, `0x7ffeabcd`},
+		{"UUID", `request 550e8400-e29b-41d4-a716-446655440000 failed`, `550e8400`},
+		{"port", `connect localhost:5432 failed`, `5432`},
+		{"quoted database name", `constraint 'usuarios_pkey' failed`, `usuarios_pkey`},
+		{"quoted path", `module "./servicio" missing`, `./servicio`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizarConsulta(tc.input); strings.Contains(got, tc.unwanted) {
+				t.Fatalf("normalizarConsulta(%q) = %q, still contains %q", tc.input, got, tc.unwanted)
+			}
+		})
+	}
+	if got := normalizarConsulta(`database "connection failed"`); !strings.Contains(got, "database") || !strings.Contains(got, "connection") {
+		t.Fatalf("ordinary quoted words were removed: %q", got)
+	}
+	path := testfixture.Crear(t, 30)
+	result, err := Nuevo(reader(t, path), nil, Opciones{LexicoNormalizar: true}).Buscar(context.Background(), Consulta{Texto: `/app/src/x.js:3:14 'usuarios_pkey' 0x7ffeabcd 550e8400-e29b-41d4-a716-446655440000 :5432`})
+	if err != nil || result.Canales["lexico"].Usado || result.Canales["lexico"].Motivo != "sin palabras en la consulta" {
+		t.Fatalf("empty normalized query should skip lexical search: %+v normalized=%q err=%v", result.Canales["lexico"], normalizarConsulta(`/app/src/x.js:3:14 'usuarios_pkey' 0x7ffeabcd 550e8400-e29b-41d4-a716-446655440000 :5432`), err)
+	}
+}
+
+func TestLexicalPrefixSynonymAndBM25Options(t *testing.T) {
+	path := testfixture.Crear(t, 30)
+	update(t, path,
+		"UPDATE casos SET message_normalized='unrelated',example_sanitized='',error_class='',tool='',embedding_text=''",
+		"UPDATE casos SET message_normalized='connection permission not found' WHERE id=3",
+		"UPDATE soluciones SET summary_sanitized=''",
+	)
+	db := reader(t, path)
+	prefixed, err := Nuevo(db, nil, Opciones{LexicoPrefijos: true}).Buscar(context.Background(), Consulta{Texto: "connecti"})
+	if err != nil || find(prefixed.Casos, 3) == nil {
+		t.Fatalf("long prefix did not match connection: %+v %v", prefixed.Casos, err)
+	}
+	synonyms["permiso"] = []string{"permission"}
+	synonym, err := Nuevo(db, nil, Opciones{LexicoSinonimos: true}).Buscar(context.Background(), Consulta{Texto: "permiso"})
+	if err != nil || find(synonym.Casos, 3) == nil {
+		t.Fatalf("synonym did not match permission: %+v %v", synonym.Casos, err)
+	}
+	phrase, err := Nuevo(db, nil, Opciones{StopWords: true, LexicoAndPrimero: true, LexicoSinonimos: true}).Buscar(context.Background(), Consulta{Texto: "no encuentra"})
+	if err != nil || find(phrase.Casos, 3) == nil {
+		t.Fatalf("phrase synonym did not match not found: %+v %v", phrase.Casos, err)
+	}
+	update(t, path,
+		"UPDATE casos SET message_normalized='unrelated',example_sanitized='',embedding_text='',error_class='',tool=''",
+		"UPDATE casos SET example_sanitized='alpha alpha alpha alpha alpha' WHERE id=1",
+		"UPDATE casos SET message_normalized='alpha' WHERE id=2",
+	)
+	plain, err := Nuevo(reader(t, path), nil, Opciones{}).Buscar(context.Background(), Consulta{Texto: "alpha", K: 5})
+	if err != nil || plain.Casos[0].ID != 1 {
+		t.Fatalf("fixture must rank the repeated example first: ids=%v err=%v", ids(plain.Casos), err)
+	}
+	weighted, err := Nuevo(reader(t, path), nil, Opciones{LexicoPesos: true}).Buscar(context.Background(), Consulta{Texto: "alpha", K: 5})
+	if err != nil || weighted.Casos[0].ID != 2 {
+		t.Fatalf("BM25 message weight did not beat example weight: %+v %v", weighted.Casos, err)
+	}
+}
+
+func TestSynonymsReachTheExecutedORPass(t *testing.T) {
+	path := testfixture.Crear(t, 30)
+	update(t, path,
+		"UPDATE casos SET message_normalized='unrelated',example_sanitized='',error_class='',tool='',embedding_text=''",
+		"UPDATE casos SET message_normalized='connection' WHERE id=3",
+		"UPDATE soluciones SET summary_sanitized=''",
+	)
+	query := Consulta{Texto: "no conecta la base", K: 10}
+	without, err := Nuevo(reader(t, path), nil, Opciones{StopWords: true, LexicoAndPrimero: true}).Buscar(context.Background(), query)
+	if err != nil || find(without.Casos, 3) != nil {
+		t.Fatalf("English-only connection must not match without synonyms: ids=%v err=%v", ids(without.Casos), err)
+	}
+	with, err := Nuevo(reader(t, path), nil, Opciones{StopWords: true, LexicoAndPrimero: true, LexicoSinonimos: true}).Buscar(context.Background(), query)
+	if err != nil || find(with.Casos, 3) == nil {
+		t.Fatalf("synonym was not included in executed OR FTS pass: ids=%v err=%v", ids(with.Casos), err)
 	}
 }
 

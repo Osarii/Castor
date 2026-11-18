@@ -130,7 +130,7 @@ func TestFeedbackVotesCookiePrivacyAndDuplicate(t *testing.T) {
 		t.Fatal("search base is writable")
 	}
 	w = request(h, "GET", "/health", "", "")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"feedback":{"disponible":true}`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"feedback":{"disponible":true,"ranking":false}`) {
 		t.Fatal(w.Body.String())
 	}
 	loadContract(t).validate(t, "Salud", w.Body.Bytes())
@@ -138,7 +138,7 @@ func TestFeedbackVotesCookiePrivacyAndDuplicate(t *testing.T) {
 	w = voteRequest(h, voteBody(2, true), nil, "198.51.100.79:1234", "")
 	assertStatus(t, w, 503)
 	w = request(h, "GET", "/health", "", "")
-	if !strings.Contains(w.Body.String(), `"feedback":{"disponible":false}`) {
+	if !strings.Contains(w.Body.String(), `"feedback":{"disponible":false,"ranking":false}`) {
 		t.Fatal(w.Body.String())
 	}
 }
@@ -166,7 +166,7 @@ func TestFeedbackValidationOriginsAndDisabled(t *testing.T) {
 	disabled, _ := testHandler(t, nil, Opciones{})
 	assertStatus(t, voteRequest(disabled, voteBody(1, true), nil, "", ""), 503)
 	health := request(disabled, "GET", "/health", "", "")
-	if !strings.Contains(health.Body.String(), `"feedback":{"disponible":false}`) {
+	if !strings.Contains(health.Body.String(), `"feedback":{"disponible":false,"ranking":false}`) {
 		t.Fatal(health.Body.String())
 	}
 }
@@ -350,4 +350,34 @@ func TestMain(m *testing.M) {
 		os.Unsetenv(name)
 	}
 	os.Exit(m.Run())
+}
+
+// /health: ranking es "ajuste activo" Y base de votos disponible. Mutación
+// «quitar && Disponible»: con el ajuste activo pero la base de votos caída,
+// ranking debe reportar false.
+func TestHealthRankingRequiereBaseDisponible(t *testing.T) {
+	// Base cerrada: Disponible es false y por tanto ranking también.
+	cerrada, err := feedback.Abrir(filepath.Join(t.TempDir(), "votos.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cerrada.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := testHandler(t, nil, Opciones{Votos: cerrada, RankingVotos: true})
+	w := request(h, "GET", "/health", "", "")
+	if !strings.Contains(w.Body.String(), `"feedback":{"disponible":false,"ranking":false}`) {
+		t.Fatalf("con la base caída ranking debe ser false: %s", w.Body.String())
+	}
+	// Base operativa con el ajuste activo: ranking true.
+	abierta, err := feedback.Abrir(filepath.Join(t.TempDir(), "votos.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer abierta.Close()
+	h, _ = testHandler(t, nil, Opciones{Votos: abierta, RankingVotos: true})
+	w = request(h, "GET", "/health", "", "")
+	if !strings.Contains(w.Body.String(), `"feedback":{"disponible":true,"ranking":true}`) {
+		t.Fatalf("con base y ajuste activos ranking debe ser true: %s", w.Body.String())
+	}
 }

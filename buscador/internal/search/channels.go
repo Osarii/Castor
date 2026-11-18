@@ -3,6 +3,8 @@ package search
 import (
 	"context"
 	"database/sql"
+	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,6 +21,46 @@ import (
 const caseFields = "c.id,c.fingerprint,COALESCE(c.tool,''),COALESCE(c.error_class,''),COALESCE(c.error_code,''),COALESCE(c.message_normalized,''),COALESCE(c.example_sanitized,'')"
 
 var codeToken = regexp.MustCompile(`[A-Za-z0-9_.-]+`)
+var unixPath = regexp.MustCompile(`(/[A-Za-z0-9._~+-]+){2,}`)
+var windowsPath = regexp.MustCompile(`(?i)[A-Z]:\\([^\\\s]+\\)*[^\\\s]+`)
+var lineColumn = regexp.MustCompile(`:\d+(?::\d+)?\b`)
+var standaloneLineColumn = regexp.MustCompile(`\b\d+:\d+\b`)
+var hexAddress = regexp.MustCompile(`(?i)\b0x[0-9a-f]+\b`)
+var uuid = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+var quotedSingle = regexp.MustCompile(`'([^']+)'`)
+var quotedDouble = regexp.MustCompile(`"([^"]+)"`)
+var port = regexp.MustCompile(`:\d{2,5}\b`)
+
+//go:embed sinonimos.json
+var synonymFile embed.FS
+
+var synonyms = func() map[string][]string {
+	var out map[string][]string
+	data, err := synonymFile.ReadFile("sinonimos.json")
+	if err != nil || json.Unmarshal(data, &out) != nil {
+		panic("invalid embedded sinonimos.json")
+	}
+	return out
+}()
+
+func normalizarConsulta(text string) string {
+	text = windowsPath.ReplaceAllString(text, " ")
+	text = unixPath.ReplaceAllString(text, " ")
+	text = hexAddress.ReplaceAllString(text, " ")
+	text = uuid.ReplaceAllString(text, " ")
+	text = standaloneLineColumn.ReplaceAllString(text, " ")
+	text = lineColumn.ReplaceAllString(text, " ")
+	text = port.ReplaceAllString(text, " ")
+	stripIdentifier := func(value string) string {
+		inner := value[1 : len(value)-1]
+		if strings.ContainsAny(inner, "_./\\") {
+			return " "
+		}
+		return value
+	}
+	text = quotedSingle.ReplaceAllStringFunc(text, stripIdentifier)
+	return quotedDouble.ReplaceAllStringFunc(text, stripIdentifier)
+}
 
 func codes(text string) []string {
 	tokens := []string{}
@@ -85,6 +127,52 @@ func readCases(ctx context.Context, conn *sql.Conn, query string, limit int, arg
 	return result, rows.Err()
 }
 
+func distanciaACoseno(d float64) float64 {
+	if d <= 0 {
+		return 1.0
+	}
+	sim := 1.0 - (d*d)/2.0
+	if sim > 1.0 {
+		return 1.0
+	}
+	if sim < -1.0 {
+		return -1.0
+	}
+	return sim
+}
+
+func readSemanticCases(ctx context.Context, conn *sql.Conn, query string, limit int, args ...any) ([]Caso, *float64, error) {
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	result := []Caso{}
+	seen := map[int64]bool{}
+	var top1Cosine *float64
+	for rows.Next() {
+		var c Caso
+		var distance float64
+		if err := rows.Scan(&c.ID, &c.Fingerprint, &c.Tool, &c.ErrorClass, &c.ErrorCode, &c.Mensaje, &c.Ejemplo, &distance); err != nil {
+			return nil, nil, err
+		}
+		if !seen[c.ID] {
+			cos := distanciaACoseno(distance)
+			c.Similitud = &cos
+			if top1Cosine == nil {
+				top1Val := cos
+				top1Cosine = &top1Val
+			}
+			result = append(result, c)
+			seen[c.ID] = true
+		}
+		if len(result) >= limit {
+			break
+		}
+	}
+	return result, top1Cosine, rows.Err()
+}
+
 func (m *Motor) exacto(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
 	tokens := codes(text)
 	if len(tokens) == 0 {
@@ -103,6 +191,10 @@ func (m *Motor) exacto(ctx context.Context, conn *sql.Conn, text string) (salida
 }
 
 func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salidaCanal, error) {
+	if m.opt.LexicoNormalizar {
+		text = normalizarConsulta(text)
+	}
+	queryText := text
 	if m.opt.StopWords {
 		text = sinStopWords(text)
 	}
@@ -110,9 +202,21 @@ func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salida
 	if match == "" {
 		return salidaCanal{estado: EstadoCanal{Motivo: "sin palabras en la consulta"}}, nil
 	}
-	passes := []string{match}
+	passes := []string{}
+	var expandedAnd, expandedOr string
+	if m.opt.LexicoPrefijos || m.opt.LexicoSinonimos {
+		expandedAnd, expandedOr = matchConExpansion(queryText, m.opt.LexicoPrefijos, m.opt.LexicoSinonimos, m.opt.StopWords)
+		if m.opt.LexicoExpansionAnd && expandedAnd != "" {
+			passes = append(passes, expandedAnd)
+		}
+	}
 	if m.opt.LexicoAndPrimero {
-		passes = []string{strings.ReplaceAll(match, " OR ", " AND "), match}
+		passes = append(passes, strings.ReplaceAll(match, " OR ", " AND "))
+	}
+	if expandedOr != "" {
+		passes = append(passes, expandedOr)
+	} else {
+		passes = append(passes, match)
 	}
 	cases := []Caso{}
 	seen := map[int64]bool{}
@@ -136,8 +240,92 @@ func (m *Motor) lexico(ctx context.Context, conn *sql.Conn, text string) (salida
 	}
 	return salidaCanal{casos: cases, estado: EstadoCanal{Usado: true}}, nil
 }
+func matchConExpansion(text string, prefixes, withSynonyms, skipStopWords bool) (string, string) {
+	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	phrases := [][]string{}
+	if withSynonyms {
+		for phrase := range synonyms {
+			if strings.ContainsRune(phrase, ' ') {
+				phrases = append(phrases, strings.Fields(phrase))
+			}
+		}
+		sort.Slice(phrases, func(i, j int) bool { return len(phrases[i]) > len(phrases[j]) })
+	}
+	groups := []string{}
+	termsForOr := []string{}
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		if withSynonyms {
+			matched := false
+			for _, phrase := range phrases {
+				if i+len(phrase) > len(words) {
+					continue
+				}
+				ok := true
+				for j, part := range phrase {
+					if !strings.EqualFold(words[i+j], part) {
+						ok = false
+						break
+					}
+				}
+				if !ok {
+					continue
+				}
+				terms := []string{}
+				for _, original := range words[i : i+len(phrase)] {
+					if !skipStopWords || !palabrasVacias[strings.ToLower(original)] {
+						terms = append(terms, `"`+original+`"`)
+					}
+				}
+				for _, synonym := range synonyms[strings.Join(phrase, " ")] {
+					for _, alias := range strings.Fields(synonym) {
+						terms = append(terms, `"`+alias+`"`)
+					}
+				}
+				if len(terms) > 0 {
+					groups = append(groups, "("+strings.Join(terms, " OR ")+")")
+					termsForOr = append(termsForOr, terms...)
+				}
+				i += len(phrase) - 1
+				matched = true
+				break
+			}
+			if matched {
+				continue
+			}
+		}
+		if utf8.RuneCountInString(word) < 2 {
+			continue
+		}
+		if skipStopWords && palabrasVacias[strings.ToLower(word)] {
+			continue
+		}
+		terms := []string{`"` + word + `"`}
+		if prefixes && utf8.RuneCountInString(word) >= 6 {
+			terms = append(terms, `"`+word+`"*`)
+		}
+		if withSynonyms {
+			for _, synonym := range synonyms[strings.ToLower(word)] {
+				for _, alias := range strings.Fields(synonym) {
+					terms = append(terms, `"`+alias+`"`)
+				}
+			}
+		}
+		groups = append(groups, "("+strings.Join(terms, " OR ")+")")
+		termsForOr = append(termsForOr, terms...)
+		if len(groups) == 32 {
+			break
+		}
+	}
+	return strings.Join(groups, " AND "), strings.Join(termsForOr, " OR ")
+}
+
 func (m *Motor) lexicalPass(ctx context.Context, conn *sql.Conn, match string) ([]Caso, error) {
-	cases, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM casos_fts JOIN casos c ON c.id=casos_fts.rowid WHERE casos_fts MATCH ? ORDER BY bm25(casos_fts),c.id LIMIT ?", m.opt.CandidatosPorCanal, match, m.opt.CandidatosPorCanal)
+	order := "bm25(casos_fts)"
+	if m.opt.LexicoPesos {
+		order = "bm25(casos_fts,5,0.2,2,0.2,1)"
+	}
+	cases, err := readCases(ctx, conn, "SELECT "+caseFields+" FROM casos_fts JOIN casos c ON c.id=casos_fts.rowid WHERE casos_fts MATCH ? ORDER BY "+order+",c.id LIMIT ?", m.opt.CandidatosPorCanal, match, m.opt.CandidatosPorCanal)
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +422,8 @@ func (m *Motor) semantico(ctx context.Context, conn *sql.Conn, text string) (sal
 	if err != nil {
 		return salidaCanal{estado: EstadoCanal{Motivo: "vector de consulta inválido"}}, nil
 	}
-	cases, err := readCases(ctx, conn, "SELECT "+caseFields+` FROM
+	cases, top1Cosine, err := readSemanticCases(ctx, conn, "SELECT "+caseFields+`,nearest.distance FROM
 		(SELECT rowid,distance FROM `+perfil.Tabla+` WHERE embedding MATCH ? AND k=?) AS nearest
 		JOIN casos c ON c.id=nearest.rowid ORDER BY nearest.distance,c.id`, m.opt.CandidatosPorCanal, blob, m.opt.CandidatosPorCanal)
-	return salidaCanal{casos: cases, estado: state}, err
+	return salidaCanal{casos: cases, estado: state, similitudTop1: top1Cosine}, err
 }

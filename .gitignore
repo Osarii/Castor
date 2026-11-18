@@ -3,3 +3,12 @@
 
 .serena/
 orchestor/logs/
+
+# SQLite bases de datos y registros locales
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+castor-cuentas.db*
+registros-*.csv
+registros-*.json

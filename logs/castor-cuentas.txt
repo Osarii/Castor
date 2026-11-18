@@ -1,0 +1,84 @@
+=== INICIO DE VERIFICACIÓN DE CASTOR CUENTAS ===
+Fecha: Wed Nov 11 02:18:25 UTC 2026
+Go version: go version go1.27.3 darwin/amd64
+
+=== 1. VERIFICACIÓN DE FORMATO (gofmt) ===
+gofmt limpio: OK
+
+=== 2. ANÁLISIS ESTÁTICO (go vet) ===
+CGO_ENABLED=1 go vet -tags sqlite_fts5 ./...
+
+=== 3. PRUEBAS UNITARIAS Y DE INTEGRACIÓN (go test) ===
+=== RUN   TestCryptoTokens
+--- PASS: TestCryptoTokens (0.00s)
+=== RUN   TestMigracionIdempotente
+--- PASS: TestMigracionIdempotente (0.01s)
+=== RUN   TestGestionUsuarios
+--- PASS: TestGestionUsuarios (0.01s)
+=== RUN   TestMiddlewareAutenticacion
+--- PASS: TestMiddlewareAutenticacion (0.02s)
+=== RUN   TestResumenYFiltros
+--- PASS: TestResumenYFiltros (0.01s)
+PASS
+ok  	orchestor/buscador/internal/cuentas	(cached)
+=== RUN   TestCLIFlujoCompleto
+--- PASS: TestCLIFlujoCompleto (0.06s)
+=== RUN   TestCLIErroresYAyuda
+--- PASS: TestCLIErroresYAyuda (0.00s)
+PASS
+ok  	orchestor/buscador/cmd/castor-cuentas	1.444s
+
+=== 4. SUITE COMPLETA DE PRUEBAS DEL REPOSITORIO ===
+CGO_ENABLED=1 go test -race -tags sqlite_fts5 ./...
+?   	orchestor/buscador	[no test files]
+?   	orchestor/buscador/cmd/benchmark	[no test files]
+ok  	orchestor/buscador/cmd/buscar	(cached)
+ok  	orchestor/buscador/cmd/castor-cuentas	(cached)
+?   	orchestor/buscador/cmd/embeddings	[no test files]
+?   	orchestor/buscador/cmd/enriquecer	[no test files]
+?   	orchestor/buscador/cmd/exportar	[no test files]
+ok  	orchestor/buscador/cmd/servidor	(cached)
+ok  	orchestor/buscador/cmd/votos	(cached)
+ok  	orchestor/buscador/internal/api	(cached)
+ok  	orchestor/buscador/internal/benchmark	(cached)
+ok  	orchestor/buscador/internal/cuentas	(cached)
+ok  	orchestor/buscador/internal/db	(cached)
+ok  	orchestor/buscador/internal/embeddings	(cached)
+ok  	orchestor/buscador/internal/enrich	(cached)
+ok  	orchestor/buscador/internal/exporter	(cached)
+ok  	orchestor/buscador/internal/feedback	(cached)
+?   	orchestor/buscador/internal/modelos	[no test files]
+ok  	orchestor/buscador/internal/ollama	(cached)
+ok  	orchestor/buscador/internal/rerank	(cached)
+ok  	orchestor/buscador/internal/search	(cached)
+?   	orchestor/buscador/internal/testfixture	[no test files]
+ok  	orchestor/buscador/internal/vision	(cached)
+
+=== 5. COMPILACIÓN DE TODOS LOS EJECUTABLES ===
+mkdir -p bin
+
+=== 6. PRUEBA DE CLI CASTOR-CUENTAS ===
+84168ec-dirty
+Uso: castor-cuentas [--db <ruta>] <subcomando> [opciones]
+
+Subcomandos disponibles:
+  crear <nombre> [--rol admin|probador]   Crea un nuevo usuario e imprime su token una sola vez.
+  listar                                  Lista todos los usuarios registrados (sin secretos).
+  revocar <nombre>                        Desactiva la cuenta de un usuario.
+  rotar <nombre>                          Genera un nuevo token para el usuario e invalida el anterior.
+  registros [opciones]                    Muestra el historial de pruebas registradas.
+    Opciones:
+      --usuario <nombre>                  Filtra por nombre de usuario.
+      --desde <fecha|duracion>            Filtra registros desde una fecha (RFC3339, YYYY-MM-DD o 24h, 7d).
+      --formato tabla|json|csv            Formato de salida (por defecto: tabla).
+      --limite <N>                        Límite de registros a mostrar (por defecto: 500).
+  resumen [opciones]                      Muestra un resumen de pruebas por persona, fallos y latencia.
+    Opciones:
+      --usuario <nombre>                  Filtra por nombre de usuario.
+      --desde <fecha|duracion>            Filtra registros desde una fecha.
+      --formato tabla|json|csv            Formato de salida (por defecto: tabla).
+
+Variables de entorno:
+  CASTOR_CUENTAS_DB                       Ruta a la base de cuentas (por defecto: castor-cuentas.db)
+
+=== FIN DE REGISTRO DE VERIFICACIÓN ===

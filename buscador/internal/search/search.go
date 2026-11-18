@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -24,18 +25,29 @@ type Resultado struct {
 	SinCoincidencia bool                   `json:"sin_coincidencia"`
 	Canales         map[string]EstadoCanal `json:"canales"`
 	Duracion        time.Duration          `json:"duracion"`
+	Orden           string                 `json:"orden"`
+	Confianza       Confianza              `json:"confianza"`
+	SimilitudTop1   *float64               `json:"similitud_top1"`
+	// HayCaso: la similitud coseno del mejor caso semántico alcanza CASTOR_SIMILITUD_MIN (criterio de f2).
+	// SinCoincidencia (umbral del reranker) se conserva aparte: son dos señales distintas.
+	HayCaso bool `json:"hay_caso"`
+
+	// puntajesReranker guarda los puntajes que el reranker asignó a los
+	// primeros casos (en el orden final de rerank), para que el ajuste por
+	// votos pueda aplicarse sobre ellos. No se serializa.
+	puntajesReranker []float64
 }
 type Caso struct {
-	ID          int64   `json:"id"`
-	Fingerprint string  `json:"fingerprint"`
-	Tool        string  `json:"tool"`
-	ErrorClass  string  `json:"error_class"`
-	ErrorCode   string  `json:"error_code"`
-	Mensaje     string  `json:"mensaje"`
-	Ejemplo     string  `json:"ejemplo"`
-	Score       float64 `json:"score"`
-	// Puntaje crudo del reranker; nil si el caso no pasó por él.
-	PuntajeReranker *float64       `json:"puntaje_reranker,omitempty"`
+	ID              int64          `json:"id"`
+	Fingerprint     string         `json:"fingerprint"`
+	Tool            string         `json:"tool"`
+	ErrorClass      string         `json:"error_class"`
+	ErrorCode       string         `json:"error_code"`
+	Mensaje         string         `json:"mensaje"`
+	Ejemplo         string         `json:"ejemplo"`
+	Score           float64        `json:"score"`
+	Similitud       *float64       `json:"similitud"`
+	PuntajeReranker *float64       `json:"puntaje_reranker"`
 	Rangos          map[string]int `json:"rangos"`
 	Soluciones      []Solucion     `json:"soluciones"`
 	Fuentes         []Fuente       `json:"fuentes"`
@@ -78,8 +90,13 @@ type Reranker interface {
 	Rerank(context.Context, string, []string) ([]float64, error)
 }
 type Opciones struct {
-	StopWords        bool
-	LexicoAndPrimero bool
+	StopWords          bool
+	LexicoAndPrimero   bool
+	LexicoNormalizar   bool
+	LexicoPrefijos     bool
+	LexicoPesos        bool
+	LexicoSinonimos    bool
+	LexicoExpansionAnd bool
 	// nil conserva la búsqueda en soluciones; false permite medir sin ella.
 	LexicoSoluciones *bool
 	Reranker         Reranker
@@ -93,11 +110,18 @@ type Opciones struct {
 	Timeout            time.Duration
 	CandidatosPorCanal int
 	Modelo             string
+	// Ajuste por votos (B11). Votos es el proveedor (nil: sin ajuste);
+	// VotosActivar lo prende (debe salir apagado por defecto) y VotosAlfa
+	// acota cuánto pueden mover los votos un puntaje RRF.
+	Votos        VotosRanking
+	VotosActivar bool
+	VotosAlfa    float64
 }
 type salidaCanal struct {
-	casos   []Caso
-	estado  EstadoCanal
-	dbError bool
+	casos         []Caso
+	estado        EstadoCanal
+	dbError       bool
+	similitudTop1 *float64
 }
 type canal func(context.Context, *sql.Conn, string) (salidaCanal, error)
 type Motor struct {
@@ -139,6 +163,12 @@ func Nuevo(db *sql.DB, emb Embedder, opt Opciones) *Motor {
 		value := *opt.LexicoSoluciones
 		opt.LexicoSoluciones = &value
 	}
+	if math.IsNaN(opt.VotosAlfa) || math.IsInf(opt.VotosAlfa, 0) || opt.VotosAlfa < 0 || opt.VotosAlfa > AlfaMaximo {
+		opt.VotosAlfa = AlfaPorDefecto
+	}
+	if !opt.VotosActivar {
+		opt.Votos = nil
+	}
 	m := &Motor{db: db, emb: emb, opt: opt, pesos: [3]float64{10, 2, 1}}
 	for i, name := range nombres {
 		if weight, ok := opt.Pesos[name]; ok && weight >= 0 && !math.IsNaN(weight) && !math.IsInf(weight, 0) {
@@ -157,6 +187,13 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	result.Canales = make(map[string]EstadoCanal, 3)
 	if strings.TrimSpace(c.Texto) == "" || utf8.RuneCountInString(c.Texto) > 2000 {
 		return result, ErrConsultaInvalida
+	}
+	if os.Getenv("CASTOR_NORMALIZAR_CONSULTA") == "1" || strings.EqualFold(os.Getenv("CASTOR_NORMALIZAR_CONSULTA"), "true") {
+		// Si la normalización dejara la consulta vacía (p. ej. solo una ruta
+		// o una URL file://), se conserva el texto original.
+		if normalizado := normalizarTextoBusqueda(c.Texto); normalizado != "" {
+			c.Texto = normalizado
+		}
 	}
 	if c.K == 0 {
 		c.K = 5
@@ -221,6 +258,9 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	failures := 0
 	for i, out := range outputs {
 		result.Canales[nombres[i]] = out.estado
+		if nombres[i] == "semantico" {
+			result.SimilitudTop1 = out.similitudTop1
+		}
 		if out.dbError {
 			failures++
 		}
@@ -253,9 +293,38 @@ func (m *Motor) Buscar(parent context.Context, c Consulta) (result Resultado, er
 	if m.opt.Reranker != nil {
 		m.rerank(ctx, c.Texto, &result)
 	}
+	// El ajuste por votos va después del reranker y se aplica UNA sola vez
+	// por búsqueda: si el reranker corrió, ajusta el puntaje del reranker
+	// (si se ajustara solo el RRF previo, el reranker reimpondría su propio
+	// orden y los votos no cambiarían nada); si no corrió (apagado, falla o
+	// timeout), ajusta el puntaje RRF. Si la base de votos no está
+	// disponible, queda el orden del canal ganador intacto.
+	ordenPorVotos := false
+	if m.opt.VotosActivar && m.opt.Votos != nil {
+		antes := make([]int64, len(result.Casos))
+		for i := range result.Casos {
+			antes[i] = result.Casos[i].ID
+		}
+		m.ajustarPorVotos(ctx, &result)
+		for i := range result.Casos {
+			if result.Casos[i].ID != antes[i] {
+				ordenPorVotos = true
+				break
+			}
+		}
+	}
 	if len(result.Casos) > c.K {
 		result.Casos = result.Casos[:c.K]
 	}
+	result.Orden = "rrf"
+	if result.Canales["reranker"].Usado {
+		result.Orden = "reranker"
+	}
+	if ordenPorVotos {
+		result.Orden = "votos"
+	}
+	result.Confianza = calcularConfianza(result)
+	result.HayCaso = calcularHayCaso(result.SimilitudTop1)
 	return result, nil
 }
 
@@ -274,6 +343,10 @@ func (m *Motor) fusionar(outputs [3]salidaCanal, k int) []Caso {
 				copy.Soluciones, copy.Fuentes = []Solucion{}, []Fuente{}
 				doc = &copy
 				docs[candidate.ID] = doc
+			}
+			if candidate.Similitud != nil {
+				sim := *candidate.Similitud
+				doc.Similitud = &sim
 			}
 			if doc.Rangos[nombres[i]] != 0 {
 				continue

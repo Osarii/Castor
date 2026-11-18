@@ -46,6 +46,23 @@ func TestKnownMetricsAndAlternatives(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestSoloLexicoRunsWithoutEmbeddingService(t *testing.T) {
+	path, queries := fixture(t)
+	db, err := localdb.AbrirLectura(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	configs, err := Configuraciones("stop_and")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run(context.Background(), db, queries, Opciones{K: 5, Repeticiones: 1, Configs: configs, SoloLexico: true})
+	if err != nil || report.Configuraciones[0].Estado != "ok" || report.Configuraciones[0].Metricas == nil {
+		t.Fatalf("offline lexical benchmark failed: %+v %v", report.Configuraciones, err)
+	}
+}
 func TestConfigurations(t *testing.T) {
 	configs, err := Configuraciones("todas")
 	if err != nil || len(configs) != 10 {
@@ -57,10 +74,58 @@ func TestConfigurations(t *testing.T) {
 	if configs[3].Opciones.LexicoSoluciones == nil || *configs[3].Opciones.LexicoSoluciones || configs[4].Opciones.Pesos["semantico"] != 1 || configs[5].Opciones.Pesos["semantico"] != 2 || configs[7].Opciones.Modelo != "bge-m3" || !configs[9].Rerank {
 		t.Fatal("wrong presets")
 	}
+	lexical, err := Configuraciones("lex_norm,lex_pesos,lex_prefijos,lex_sinonimos,lex_v2")
+	if err != nil || len(lexical) != 5 || !lexical[4].Opciones.LexicoNormalizar || !lexical[4].Opciones.LexicoPesos || !lexical[4].Opciones.LexicoPrefijos || !lexical[4].Opciones.LexicoSinonimos {
+		t.Fatal("wrong lexical experiment presets", lexical, err)
+	}
 	for _, s := range []string{"", "unknown", "base,base"} {
 		if _, err := Configuraciones(s); err == nil {
 			t.Fatal(s)
 		}
+	}
+}
+
+func TestPastedQueriesAreDeterministicAndMutated(t *testing.T) {
+	path := testfixture.Crear(t, 70)
+	db, err := localdb.Abrir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 70; i++ {
+		if _, err := db.Exec("UPDATE casos SET example_sanitized=?, embedding_text=? WHERE id=?", fmt.Sprintf("panic at /app/src/file%d.go:12:4 'user_%d' 0xabc123", i, i), fmt.Sprintf("panic at /app/src/file%d.go:12:4 'user_%d' 0xabc123", i, i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	db, err = localdb.AbrirLectura(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := ConsultasPegadas(db, 42, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ConsultasPegadas(db, 42, 60)
+	if err != nil || len(a) != 60 || fmt.Sprint(a) != fmt.Sprint(b) {
+		t.Fatalf("generator is not reproducible: %d %v", len(a), err)
+	}
+	for _, q := range a {
+		if q.Texto == "" || strings.Contains(q.Texto, "'user_") || strings.Contains(q.Texto, ":12:4") || strings.Contains(q.Texto, "0xabc123") || !strings.Contains(q.Texto, "b10_user_") {
+			t.Fatalf("example was not changed: %q", q.Texto)
+		}
+	}
+	var buf bytes.Buffer
+	if err := EscribirConsultas(&buf, a); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "pegadas.yaml")
+	if err := os.WriteFile(file, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LeerConsultas(file)
+	if err != nil || len(got) != 60 {
+		t.Fatalf("generated YAML doesn't load: %d %v", len(got), err)
 	}
 }
 func fakeOllama(t *testing.T) (*httptest.Server, *atomic.Int32, *[]string, *sync.Mutex) {

@@ -96,13 +96,33 @@ En ese caso `/health` no incluye `vision` y la interfaz oculta esa función.
 
 ## Flags y variables de entorno
 
+`/search` incluye `similitud` por caso (coseno del canal semántico, `null` si provino sólo de exacto o léxico), `puntaje_reranker` por caso (`null` si no se usó), `orden`
+(`reranker`, `rrf` o `votos`), `confianza` (`nivel`, `motivo`, `margen`),
+`similitud_top1` (coseno del mejor caso del canal semántico, `null` si no se ejecutó
+o no devolvió candidatos) y `hay_caso` (`true` cuando `similitud_top1 >= CASTOR_SIMILITUD_MIN`, por defecto `0.62`, haya o no reranker; `false` si es menor o no hay embeddings). La confianza usa los logits del reranker bge-reranker-v2-m3
+cuando está activo: alta desde 4.22 y con margen mínimo 1.0; media sobre 1.56 y margen
+mínimo 0.1; en otro caso, baja. Sin reranker (modo degradado), la confianza se evalúa
+a partir de `similitud_top1` con el umbral `CASTOR_SIMILITUD_MIN` (0.62 por defecto):
+por debajo se informa nivel `ninguna` con motivo `sin caso parecido`; alcanzando el umbral,
+nivel `baja` con motivo `sin puntaje de reranker calibrado`. Sin resultados, ninguna.
+Son umbrales iniciales de la medición del 2026-11-09, no una garantía:
+la biblioteca tuvo mínimo 1.04 y mediana 4.22, mientras que consultas fuera de
+biblioteca tuvieron máximo 1.56 y mediana -2.65. `CASTOR_CONFIANZA_ALTA`,
+`CASTOR_CONFIANZA_MEDIA`, `CASTOR_CONFIANZA_MARGEN_ALTA`,
+`CASTOR_CONFIANZA_MARGEN_MEDIA` y `CASTOR_SIMILITUD_MIN` permiten configurarlos.
+
+La normalización de consulta está apagada por defecto. `CASTOR_NORMALIZAR_CONSULTA=1`
+quita rutas de archivos, URL `file://` y ubicaciones `:línea:columna` antes de
+buscar (incluidos embeddings y reranker). Debe mantenerse apagada hasta comparar
+el acierto del benchmark con la biblioteca y el conjunto de consultas de producción.
+
 El flag gana a la variable de entorno. Una variable `CASTOR_VISION_MODELO` definida
 como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vacío está apagado.
 `--version` funciona en los seis comandos y termina antes de abrir bases o servicios.
 
 | Comando | Flag | Variable de entorno | Predeterminado / función |
 |---|---|---|---|
-| exportar, enriquecer, embeddings, buscar, servidor | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
+| exportar, enriquecer, embeddings, buscar, servidor, castor-cuentas | `--version` | — | Versión inyectada al compilar; `dev` con `go run` |
 | exportar | `-salida` | — | `castor-busqueda.db` |
 | exportar | `-forzar` | — | false; reemplaza el destino existente |
 | exportar | `-mcp-config` | — | `~/.gemini/config/mcp_config.json` |
@@ -124,7 +144,9 @@ como vacía apaga la visión; `-vision-modelo ''` hace lo mismo. El reranker vac
 | buscar | `-timeout` | — | `5s`, límite total de búsqueda |
 | servidor | `-db` | `CASTOR_DB` | `castor-busqueda.db` |
 | servidor | `-ollama` | `CASTOR_OLLAMA` | `http://127.0.0.1:11434` |
-| servidor | `-escuchar` | `CASTOR_ESCUCHAR` | `127.0.0.1:8080`; sólo localhost, 127.0.0.1 o ::1 |
+| servidor | `-escuchar` | `CASTOR_ESCUCHAR` | `127.0.0.1:8080`; localhost, IP local o IP de Tailscale |
+| servidor, castor-cuentas | `-cuentas-db` | `CASTOR_CUENTAS_DB` | `castor-cuentas.db`; base SQLite de usuarios y registros |
+| servidor | `-auth` | `CASTOR_AUTH` | `on`; si es `off` en loopback sin usuarios activa modo compatibilidad |
 | servidor | `-modelo` | — | `bge-m3` |
 | servidor | `-reranker` | `CASTOR_RERANKER` | Vacío; URL del endpoint `/v1/rerank` |
 | servidor, votos | — | `CASTOR_VOTOS_DB` | Sin valor deshabilita votos; ruta a una SQLite aparte, por ejemplo `votos.db` |
@@ -157,10 +179,19 @@ Contrato completo: [api/openapi.yaml](api/openapi.yaml).
 | Ruta | Uso |
 |---|---|
 | `GET /` | Interfaz web embebida al compilar |
-| `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s |
+| `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s; incluye `similitud` por caso y `hay_caso` |
 | `POST /imagen/texto` | Un solo campo multipart `imagen`; PNG/JPEG/WebP por bytes, hasta 5 MiB y 4096×4096; timeout de 75 s por defecto |
 | `POST /feedback` | JSON `{solucion_id, fingerprint, funciono}`; voto anónimo con cookie, hasta 16 KiB |
 | `GET /health` | Estado de la base, versión, Ollama, reranker y visión opcionales; siempre `feedback.disponible` |
+| `POST /sesiones` | Registra una sesión `castor.sesion/v1` (Bearer obligatorio); 201 si es nueva, 200 si ya existía (idempotente), 400 si no es válida |
+| `GET /sesiones` | Lista las sesiones de la cuenta (`?estado=pendiente` para la bandeja de entrada); devuelve `{"sesiones": [...]}` |
+| `GET /sesiones/{id}` | Detalle de la sesión: `{sesion, estado, recibida, proyecto_id}` |
+| `POST /sesiones/{id}/aceptar` | Crea el proyecto vinculado y marca la sesión como `aceptada` |
+| `POST /sesiones/{id}/descartar` | Marca la sesión como `descartada` |
+| `GET /proyectos` | Lista los proyectos de la cuenta; devuelve `{"proyectos": [...]}` |
+| `GET /proyectos/{id}` | Obtiene el proyecto por identificador (`sesion_id`, `nombre`, `cliente`, `dispositivo_id`, `creado`, `etapas`, `tareas`) |
+| `POST /dispositivos/latido` | Registra el equipo `{id, nombre, sistema}` o actualiza su `ultimo_latido` |
+| `GET /dispositivos` | Lista los dispositivos de la cuenta con `en_linea: true` si el último latido tiene menos de 120 s |
 
 ```sh
 curl -sS -H 'Content-Type: application/json' -d '{"texto":"La base de datos no conecta","k":5}' http://127.0.0.1:8080/search
@@ -229,6 +260,12 @@ Errores: 400 (JSON/campos/tipos), 403 (Origin ajeno), 404 (solución o fingerpri
 503 (apagado, base inaccesible o semáforo lleno). El exportador abre sólo para
 lectura, no sobrescribe una salida existente y emite únicamente `solucion_id`,
 `fingerprint`, `funciono` y `creado_utc`, sin el identificador del votante.
+
+## Cuentas de usuario y registro de pruebas
+
+Para registrar pruebas por colaborador o amigo y autenticar peticiones en red (por ejemplo sobre Tailscale), Castor incluye gestión de cuentas en SQLite (`castor-cuentas.db`), tokens aleatorios de 256 bits (guardados exclusivamente como hash SHA-256) y registro automático en búfer asíncrono.
+
+Para detalles de CLI, configuración en Tailscale y contrato cliente, consulte [LEEME.md](LEEME.md).
 
 ## Calidad medida
 

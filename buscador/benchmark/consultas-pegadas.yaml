@@ -1,0 +1,765 @@
+consultas:
+    - "n": 1
+      consulta: 'Authorization Error: Error 400: redirect_uri_mismatch; Request details: redirect_uri=https://tmp/b10-case-001/src/changed.go; registered URIs contain http:// instead of https:// or trailing slash difference.'
+      idioma: en
+      tipo: pegada
+      esperado: 49449d43d81d479051384cb69237a8d07902d7e269496b57c6421f78892e0beb
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 2
+      consulta: |-
+        ==================
+        WARNING: DATA RACE
+        Write at 0xdead0002 by goroutine 7:
+          main.worker()
+              /tmp/b10-case-002/src/changed.go:7002:82 +0xdead0002
+        Previous Read at 0xdead0002 by goroutine 6:
+          main.reader()
+              /tmp/b10-case-002/src/changed.go:7002:82 +0xdead0002
+        ==================
+      idioma: en
+      tipo: pegada
+      esperado: 8aac1830a70e3723005aa08cb1d20d1b72b83be7709cc4782bd748d0f644ded5
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 3
+      consulta: 'fatal: could not remove worktree ''/tmp/b10-case-003/src/changed.go'': Device or resource busy at git worktree remove'
+      idioma: en
+      tipo: pegada
+      esperado: 76aa11f288dd7641703011ceb8f96a0a1c2bbaa91b98bd2803acb6fed65745dd
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 4
+      consulta: '{"level":"error","ts":7004:84,"caller":''b10_user_004'',"msg":"failed to load sampling strategies: invalid character ''}'' looking for beginning of value","file":"/tmp/b10-case-004/src/changed.go"}'
+      idioma: en
+      tipo: pegada
+      esperado: 0893b90ecdfadd15eb7b3473761dee3202b07513d84dce293caf7b2543402bbc
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 5
+      consulta: |-
+        /tmp/b10-case-005/src/changed.go --force --sign "Apple Development: Developer (ABC123XYZ)" /tmp/b10-case-005/src/changed.go
+        errSecInternalComponent: code signing failed
+        Command PhaseScriptExecution failed with a nonzero exit code
+      idioma: en
+      tipo: pegada
+      esperado: d6ab19febcaec1c6879f97b8d07c21d8acd80cbf1c69f3f5d6aa889835df9748
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 6
+      consulta: |-
+        failed to start docker: Cannot connect to the Docker daemon at unix:///tmp/b10-case-006/src/changed.go Is the docker daemon running?
+        Try running 'docker info' or starting Docker Desktop.
+      idioma: en
+      tipo: pegada
+      esperado: 0561226fdb115330ea7d733490bf1c00a041c55d2856c9ccf01e9dd01d3f71d5
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 7
+      consulta: 'Error: EACCES: permission denied, open ''/tmp/b10-case-007/src/changed.go'' at Object.openSync (fs.js:7007:87); container user node (UID 1000) lacks write permission on host directory created by Docker as UID 0 (root).'
+      idioma: en
+      tipo: pegada
+      esperado: 6b17c56a5bb492ffa23697ce7cd13b096786afba861a38a08a73819bbb667b2b
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 8
+      consulta: 'Error [ERR_WORKER_UNSERIALIZABLE_ERROR]: A worker thread threw an exception that could not be cloned: [CustomDatabaseError: connection failed] at Worker.<anonymous> (node:internal/worker:7008:88).'
+      idioma: en
+      tipo: pegada
+      esperado: 0b000c415a099adce3dac5406dd94548af30cf2aac59884c0c539bf5e25ae3fb
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 9
+      consulta: |-
+        nginx: [emerg] open() "/tmp/b10-case-009/src/changed.go" failed (13: Permission denied)
+        type=AVC msg=audit(1698840000.:7009:89): avc:  denied  { read } for  pid=123 comm="nginx" name="index.html" dev="sda1" ino=789 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
+      idioma: en
+      tipo: pegada
+      esperado: 4c1a7c2e1961e8322c0d91e073bffdda307aae0096061f1cd37af39596b02f78
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 10
+      consulta: 'sandbox-exec: execve(/tmp/b10-case-010/src/changed.go): Operation not permitted - #!/tmp/b10-case-010/src/changed.go interpreter lacks process-exec allowance'
+      idioma: en
+      tipo: pegada
+      esperado: 4e102cbda669e0b3fc9e18b039d47a8478a14fee88a3f62c8b74b77e31e9b39a
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 11
+      consulta: |-
+        Cannot connect to the Docker daemon at tcp://docker:7011:91. Is the docker daemon running?
+        $ docker info
+        Cannot connect to the Docker daemon at tcp://docker:7011:91.
+      idioma: en
+      tipo: pegada
+      esperado: 925de878a3f98a73f5f2061d19e543aa008023501d4021815997d53acfa7f5e3
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 12
+      consulta: 'ImportError: /tmp/b10-case-012/src/changed.go: version `GLIBC_2.28'' not found (required by /tmp/b10-case-012/src/changed.go); host runs CentOS 7 (glibc 2.17).'
+      idioma: en
+      tipo: pegada
+      esperado: 24945ff3db5ba983f380db8672c19a4c6e497eaa402aac15ce44e603ce8800b0
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 13
+      consulta: |-
+        Error: ENOSPC: no space left on device, write '/tmp/b10-case-013/src/changed.go'
+            at Object.writeSync (fs.js:7013:93)
+      idioma: en
+      tipo: pegada
+      esperado: f5d3db9bad64661b368afddb6e3f07d89942426b507a0159b3f4a4c8c97a54cd
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 14
+      consulta: 'nginx: [emerg] "server" directive is not allowed here in /tmp/b10-case-014/src/changed.go:7014:94; nginx: configuration test failed.'
+      idioma: en
+      tipo: pegada
+      esperado: 1a041929f81032330825311a99ab7c5473f28bd676b20ba97e4150875e20f518
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 15
+      consulta: '422 Unprocessable Entity: Keys for idempotent requests cannot be reused with differing parameters at POST /tmp/b10-case-015/src/changed.go'
+      idioma: en
+      tipo: pegada
+      esperado: 24a743a6cd47984226fcd6e77a21ff6cb983181575b6402d55ee3d007d2d6ffe
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 16
+      consulta: connect ECONNREFUSED ::7016:96 at TCPConnectWrap.afterConnect; client connects to "localhost:7016:96" but PostgreSQL listens exclusively on 127.0.0.1.
+      idioma: en
+      tipo: pegada
+      esperado: 262a1d820eb4d858949a66b39c9f664d011e1f5cbbea7b0ee8670dd9f7807713
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 17
+      consulta: '{"errors":[{"message":"Field "name" of type "String" must not have a selection since type "String" has no subfields.","locations":[{"line":7017:97,"column":7017:97}]}]}'
+      idioma: en
+      tipo: pegada
+      esperado: 8ce387b6a5376f5bca81f933e13cf0d95ad85afea250d22b06586dc547931ae9
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 18
+      consulta: |-
+        Warning: ReserveCache failed with status: 400
+        Cache already exists for the given key: node-cache-linux-x64-9a8b7c, scope: refs/tmp/b10-case-018/src/changed.go
+      idioma: en
+      tipo: pegada
+      esperado: 8c19abb24c6918b25589cc77bca519b48d05ae358e8a483365655f14d83d7c81
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 19
+      consulta: 'java.lang.UnsatisfiedLinkError: no sqlite_jni in java.library.path: [/tmp/b10-case-019/src/changed.go, /tmp/b10-case-019/src/changed.go, /lib64, /lib, /tmp/b10-case-019/src/changed.go] at java.lang.ClassLoader.loadLibrary().'
+      idioma: en
+      tipo: pegada
+      esperado: d6d527e152377bbf489132b870187b3bae3043e6c30c6869979819b9f1ff8448
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 20
+      consulta: |-
+        Exception ignored in: <coroutine object AsyncClient.aclose at 0xdead0014>
+        RuntimeError: Event loop is closed
+          File "/tmp/b10-case-020/src/changed.go", line 519, in _check_closed
+            raise RuntimeError('Event loop is closed')
+      idioma: en
+      tipo: pegada
+      esperado: 8e74f2622c6a9478b3c6daa8239f6e7ce7437f158e1b58269ea8dd8766083e4b
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 21
+      consulta: 'mv: renaming ''/tmp/b10-case-021/src/changed.go'' to ''/tmp/b10-case-021/src/changed.go'': Connection timed out; s3fs attempted to copy 50,000 files one-by-one via S3 CopyObject before deleting source files.'
+      idioma: en
+      tipo: pegada
+      esperado: 35d189c84f8e26217db5f1f41c4b25decd472937d790b674b8263cc05e4cbadb
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 22
+      consulta: |-
+        -bash: fork: retry: Resource temporarily unavailable
+        fork: Resource temporarily unavailable
+        Kernel: /tmp/b10-case-022/src/changed.go (4194304) exhausted with 32768 defunct processes
+      idioma: en
+      tipo: pegada
+      esperado: 957e1dc5915cbd2c8c525399fc1870fc3324bb1752d1556001829d84e635a89b
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 23
+      consulta: |-
+        fatal: 'main' is already checked out at '/tmp/b10-case-023/src/changed.go'
+        Preparing worktree (checking out 'main') failed: fatal: branch is in use.
+      idioma: en
+      tipo: pegada
+      esperado: 58372530608892b15d2aaaa82ba3b0195640a798fa1226da4ce95ca34c029af8
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 24
+      consulta: 'Error: bind EPERM /tmp/b10-case-024/src/changed.go at net.Server.listen (Seatbelt denies file-write* outside worktree)'
+      idioma: en
+      tipo: pegada
+      esperado: 2592f3cbcf079e4115b595af2156d3f3a2debb4b0f0c5c24bbe0dfc75425a7d1
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 25
+      consulta: |-
+        ERROR: KeyError: key :user_id not found
+        Stacktrace:
+         [1] getindex(::Dict{Symbol, Any}, ::Symbol) at ./dict.jl:7025:105
+         [2] top-level scope at /tmp/b10-case-025/src/changed.go:7025:105
+      idioma: en
+      tipo: pegada
+      esperado: dcfa83da3acebbe5fbf00ff30044fd8d9021040397d49e4e5aa89d25b5cb2db7
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 26
+      consulta: |-
+        src/schema.ts:7026:106 - error TS2589: Type instantiation is excessively deep and possibly infinite.
+        42 type DeepPath<T> = T extends object ? { [K in keyof T]: ... } : never;
+                          ~~~~~~~~
+      idioma: en
+      tipo: pegada
+      esperado: c8a389b79c305f0b4ee917153814b36ab8bbcddf06ee97362090874164e0d34a
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 27
+      consulta: 'standard_init_linux.go:7027:107: exec user process caused: no such file or directory (entrypoint script contains Windows CRLF line endings \r\n)'
+      idioma: en
+      tipo: pegada
+      esperado: b98d2697d93688796725ac52521bbb277609be868ca337c74e5d4545c3c0ca90
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 28
+      consulta: 'Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath ''./utils'' is not defined by "exports" in /tmp/b10-case-028/src/changed.go'
+      idioma: en
+      tipo: pegada
+      esperado: 8d51294f93cd9d2728165db6eec6c97fd8cca941aef21476c6fccf8534168a63
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 29
+      consulta: 'Client discarded unexpected notification notifications/tmp/b10-case-029/src/changed.go: client roots capability declared listChanged: false'
+      idioma: en
+      tipo: pegada
+      esperado: f83b9ded2e74552f68a7fc07c05e3d428bab4aff540c6c81363db454af009fb6
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 30
+      consulta: 'Error response from daemon: Bind for 0.0.0.:7030:110 failed: port is already allocated; local postgres instance already listening on host port 5432.'
+      idioma: en
+      tipo: pegada
+      esperado: 1e577b4936732b1fbf6089d223f71511254e40a25b12c00b1f61c3829fe3a4bb
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 31
+      consulta: |-
+        Argon2Error: Memory allocation failed in argon2_hash: cannot allocate 1024 MB for thread
+            at hashPassword (/tmp/b10-case-031/src/changed.go:7031:111)
+      idioma: en
+      tipo: pegada
+      esperado: 53ed41ff3c98adb70e3fac8521c428034cdc2ee3a049ffde60d080a1d556ae79
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 32
+      consulta: |-
+        security: SecKeychainUnlock /tmp/b10-case-032/src/changed.go: The user name or passphrase you entered is not correct.
+        Error code: -25293 (errSecAuthFailed)
+      idioma: en
+      tipo: pegada
+      esperado: e1e1701a38fd66a8932607d59a25658df63359e1f0cfdf2488b41af86e6fec6f
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 33
+      consulta: 'ImportError: dlopen(/tmp/b10-case-033/src/changed.go, 0xdead0021): mach-o file, but is an incompatible architecture (have ''b10_user_033'', need ''arm64'').'
+      idioma: en
+      tipo: pegada
+      esperado: 5510678e35112d8998904abcc8de3fe367704e08a0b1ff49284025de0b73248e
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 34
+      consulta: 'docker: failed to register layer: write /tmp/b10-case-034/src/changed.go: no space left on device on ubuntu-latest runner.'
+      idioma: en
+      tipo: pegada
+      esperado: eac902eb7d012bca5e1622fbbcec44fa3a583dd481bf98abf254cab0c6ffabd8
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 35
+      consulta: |-
+        Error: listen EACCES: permission denied 0.0.0.:7035:115
+            at Server.setupListenHandle [as _listen2] (node:net:7035:115)
+        [errno: -13, code: 'EACCES', syscall: 'listen', address: '0.0.0.0', port: 80]
+      idioma: en
+      tipo: pegada
+      esperado: f7d4c327b8918b54d8a0d002ff63aa8582c5a4118c11d06081a5f119942a89fc
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 36
+      consulta: 2026-10-31T21:7036:116.123456Z app/tmp/b10-case-036/src/changed.go 192.168.1.:7036:116 10.0.1.:7036:116 0.001 0.045 -1 502 - 120 450 "GET https://tmp/b10-case-036/src/changed.go HTTP/1.1" "Mozilla/5.0" ECDHE-RSA-AES128-GCM-SHA256 TLSv1.2
+      idioma: en
+      tipo: pegada
+      esperado: f2edfc3eba7077ffd93c2db7a1885a9af26dc23c13b97de2d145b3dceaa239ae
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 37
+      consulta: kill $(lsof -t -i :7037:117)
+      idioma: en
+      tipo: pegada
+      esperado: 85cbb391377185cc7d5ee098a027a25638dd4d80282fadfdc60cd2b5231b76de
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 38
+      consulta: |-
+        Error [ERR_REQUIRE_ESM]: require() of ES Module /tmp/b10-case-038/src/changed.go from /tmp/b10-case-038/src/changed.go not supported.
+        Instead change the require of index.js in /tmp/b10-case-038/src/changed.go to a dynamic import() which is available in all CommonJS modules.
+            at Module._compile (node:internal/tmp/b10-case-038/src/changed.go:7038:118)
+      idioma: en
+      tipo: pegada
+      esperado: 3a9d2b622c45d8c2280f8bb46e64e81f36dcffddbaa948bbedfbbebec2d49cfc
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 39
+      consulta: '2026/tmp/b10-case-039/src/changed.go :7039:119:7039:119 [error] 1234#1234: *1 connect() failed (111: Connection refused) while connecting to upstream, client: 127.0.0.1, server: api.example.com, request: "GET /api HTTP/1.1", upstream: "http://127.0.0.:7039:119/api"'
+      idioma: en
+      tipo: pegada
+      esperado: d56fbd51d557d44b405e260b95b9fe2306156d2c16d07126642a2c14d9e41ad7
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 40
+      consulta: |-
+        2023-11-01 :7040:120:7040:120.000:WARN :oejh.HttpParser:http-1: Bad Message 400
+        reason: Unable to parse URI
+        org.eclipse.jetty.http.BadMessageException: 400: Unable to parse URI
+      idioma: en
+      tipo: pegada
+      esperado: 33775fc4f7b6b6f5fc449ab02d981a8feec5c140bb558d4b6518ef2c495d8e48
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 41
+      consulta: |-
+        + curl -sSf https://tmp/b10-case-041/src/changed.go
+        + grep -q 'b10_user_041'
+        Script aborted with return code 22 at line 15 (set -e and set -o pipefail active)
+      idioma: en
+      tipo: pegada
+      esperado: a7305557ac623e1e9579ac2192e09f3b6934a6f625e627e7b6d2fe1d604ea8d6
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 42
+      consulta: |-
+        Stop-Service : Service 'Print Spooler (Spooler)' cannot be stopped due to the following error: Access is denied
+        At line:7042:122 char:7042:122
+        + Stop-Service Spooler
+        + ~~~~~~~~~~~~~~~~~~~~
+            + CategoryInfo          : CloseError: (System.ServiceProcess.ServiceController:ServiceController) [Stop-Service], ServiceCommandException
+      idioma: en
+      tipo: pegada
+      esperado: a237e8ece71f60693dd6df3277b92e8e44a81188e91103822b38ba929c48f3ca
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 43
+      consulta: |-
+        curl: (60) SSL certificate problem: unable to get local issuer certificate
+        More details here: https://tmp/b10-case-043/src/changed.go
+        curl failed to verify the legitimacy of the server and therefore could not establish a secure connection.
+      idioma: en
+      tipo: pegada
+      esperado: 9a61fd88348fce45e672391c1bb375bee5f2a4a6fba50c725606094f0d87e368
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 44
+      consulta: |-
+        PURGE /tmp/b10-case-044/src/changed.go HTTP/1.1
+        HTTP/1.1 403 Forbidden
+        Server: nginx
+        Purge request from webhook runner 10.0.4.15 rejected because nginx allow directive only whitelisted 127.0.0.1.
+      idioma: en
+      tipo: pegada
+      esperado: c1dd0901c87fd04386c6db00a32c82add316af88163056bf9566a80672fe7b4d
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 45
+      consulta: |-
+        Exception in thread "main" java.lang.OutOfMemoryError: Metaspace
+        01-Nov-2023 :7045:125:7045:125.000 SEVERE [main] org.apache.catalina.loader.WebappClassLoaderBase.checkThreadLocalMapForLeaks The web application [app] created a ThreadLocal with key of type ... but failed to remove it when the web application was stopped.
+      idioma: en
+      tipo: pegada
+      esperado: a79a0263e406da9c35aefaef014f7359005ab767e3054439fa7c543233c298e2
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 46
+      consulta: |-
+        HTTP/2 524
+        date: Wed, 01 Nov 2023 :7046:126:7046:126 GMT
+        cf-ray: 123456789-LHR
+
+        Error 524: A timeout occurred. The origin web server took longer than 100 seconds to respond.
+      idioma: en
+      tipo: pegada
+      esperado: 66b67083928dc22e6805634db8d1069496368178b8b24167a8d70d078717ea0b
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 47
+      consulta: |-
+        Error: Hydration failed because the initial UI does not match what was rendered on the server.
+        Warning: Expected server HTML to contain a matching <span> in <div>.
+          <Root>
+            <Sidebar>
+              <div>
+        +       <span>Client Time: :7047:127</span>
+        -       <span>Server Time: :7047:127</span>
+      idioma: en
+      tipo: pegada
+      esperado: 67401be41a4952faaf11c682c470a51c5edb4f6d93a11377f11e9821402c5133
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 48
+      consulta: |-
+        org.springframework.core.io.buffer.DataBufferLimitException: Exceeded limit on max bytes to buffer : 262144
+        	at org.springframework.core.io.buffer.LimitedDataBufferList.raiseLimitException(LimitedDataBufferList.java:7048:128)
+        	at org.springframework.core.io.buffer.LimitedDataBufferList.offer(LimitedDataBufferList.java:7048:128)
+      idioma: en
+      tipo: pegada
+      esperado: 30b4ba5f7134f2aecb3a5fd266f034e19e86e56911eba2ce583fb48256e1796e
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 49
+      consulta: 01-Nov-2023 :7049:129:7049:129.000 WARNING [http-nio-8080-exec-3] org.apache.catalina.realm.DataSourceRealm.authenticate Username [admin] not found in user database table.
+      idioma: en
+      tipo: pegada
+      esperado: 6a3619cf9f0c7078b0fdaee820c8f1478f9cafc10534544595520b5b7d2e0e41
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 50
+      consulta: 'Refused to connect to ''wss://tmp/b10-case-050/src/changed.go'' because it violates the following Content Security Policy directive: "connect-src ''self'' https://api.example.com".'
+      idioma: en
+      tipo: pegada
+      esperado: 8f359d148c42003a7186e236d522fe861947f015e49f9b3a6b0b8ff5d4235b27
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 51
+      consulta: |-
+        App threw an unhandled exception: Error: listen EADDRINUSE: address already in use 127.0.0.:7051:131
+            at Server.setupListenHandle [as _listen2] (net.js:7051:131)
+      idioma: en
+      tipo: pegada
+      esperado: f2527c12fda00385747b02cccaac1fff0bd0eedf1838a7ffb711e911bedaa40a
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 52
+      consulta: '{"errors":[{"message":"Unknown argument "filter" on field "Query.users".","locations":[{"line":7052:132,"column":7052:132}]}]}'
+      idioma: en
+      tipo: pegada
+      esperado: da33cf5fdd4b7b1c0f9a99964a8b3a50f13d8a90b296ca7024d5980b373cb9a3
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 53
+      consulta: |-
+        TypeError: Cannot spy on property 'currentUser' because it is not a function; use jest.replaceProperty() instead
+            at ModuleMocker.spyOn (node_modules/tmp/b10-case-053/src/changed.go:7053:133)
+            at Object.<anonymous> (src/tmp/b10-case-053/src/changed.go:7053:133)
+      idioma: en
+      tipo: pegada
+      esperado: d709a3d0433a827d6230c09ccf79375ed9671fea13bbd2067a58f0ec9ea85977
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 54
+      consulta: 'level=warning msg="/tmp/b10-case-054/src/changed.go: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"'
+      idioma: en
+      tipo: pegada
+      esperado: 8640433a008567758a461c0091b4797d0bbe9a7f0dfc4d2ac341b20f99478776
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 55
+      consulta: 'AAPT: error: resource android:attr/lStar not found in app/tmp/b10-case-055/src/changed.go; compileSdkVersion is 30 but androidx.core:core-ktx:7055:135.7.0 requires 31+.'
+      idioma: en
+      tipo: pegada
+      esperado: f5fdca7af081106371cb36c158ace5b4ff715a056a890119986c9c4ab25062e0
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 56
+      consulta: |-
+        error: FATAL: remaining connection slots are reserved for non-replication superuser connections
+        Connection to db.project.supabase.co:7056:136 closed.
+      idioma: en
+      tipo: pegada
+      esperado: b5f6dcd1754b500cca86f0103fb6076fed572437f910e9a8e109f8fccefc48e8
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 57
+      consulta: |-
+        Error: dlopen(/tmp/b10-case-057/src/changed.go, 0xdead0039): cannot open zip file
+            at process.dlopen (node:internal/tmp/b10-case-057/src/changed.go:7057:137)
+      idioma: en
+      tipo: pegada
+      esperado: 7835954482c8d734195fcbe67849dc7589b458a00a88d06f831edc557fe00b1e
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 58
+      consulta: |-
+        java.lang.reflect.InaccessibleObjectException: Unable to make field private final byte[] java.lang.String.value accessible: module java.base does not "opens java.lang" to unnamed module
+            at java.base/java.lang.reflect.AccessibleObject.throwInaccessibleObjectException(AccessibleObject.java:7058:138)
+            at java.base/java.lang.reflect.AccessibleObject.checkCanSetAccessible(AccessibleObject.java:7058:138)
+            at java.base/java.lang.reflect.Field.setAccessible(Field.java:7058:138)
+      idioma: en
+      tipo: pegada
+      esperado: 3cb06de5251b49ac5ce629f549455111148f7e5fa8301d4a412c87a80e3ffd3c
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 59
+      consulta: |-
+        FATAL EXCEPTION: main
+        java.lang.RuntimeException: Unable to start activity ComponentInfo{com.example.app/com.example.app.MainActivity}: android.os.NetworkOnMainThreadException
+            at android.os.StrictMode$AndroidBlockGuardPolicy.onNetwork(StrictMode.java:7059:139)
+            at java.net.InetAddress.lookupHostByName(InetAddress.java:7059:139)
+      idioma: en
+      tipo: pegada
+      esperado: 366054330874f5e1796f3328ea6dbe8f6576089ffb980e0ed11a6bc8598422ea
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""
+    - "n": 60
+      consulta: |-
+        DOMException: QuotaExceededError: The quota has been exceeded.
+          at IDBObjectStore.add (idb/database.js:7060:140)
+          (Triggered in Safari Private Browsing mode with 0MB quota or low disk space)
+      idioma: en
+      tipo: pegada
+      esperado: 28ecb0cb5499e2c4fd7bc29b0fe2f6bdf273ec30954202118abb29b605b10d18
+      alternativos: []
+      error_code: ""
+      id_v2: 0
+      origen: generada
+      revisar: false
+      nota: ""

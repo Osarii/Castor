@@ -414,3 +414,26 @@ func TestRerankRetrySharesDeadline(t *testing.T) {
 		t.Fatal(r, err, calls)
 	}
 }
+
+func TestSearchNormalizationAndConfidence(t *testing.T) {
+	db := reader(t, testfixture.Crear(t, 30))
+	t.Setenv("CASTOR_NORMALIZAR_CONSULTA", "1")
+	var gotQuery string
+	ranker := rankerFunc(func(_ context.Context, query string, docs []string) ([]float64, error) {
+		gotQuery = query
+		return []float64{5, 2, 1}, nil
+	})
+	result, err := Nuevo(db, nil, Opciones{Reranker: ranker, RerankTopN: 3}).Buscar(context.Background(), Consulta{Texto: "general file:///repo/src/schema.js:12:5", K: 3})
+	if err != nil || gotQuery != "general" || result.Casos[0].PuntajeReranker == nil || *result.Casos[0].PuntajeReranker != 5 || result.Orden != "reranker" || result.Confianza.Nivel != "alta" || result.Confianza.Margen == nil || *result.Confianza.Margen != 3 {
+		t.Fatalf("normalization/reranker/confidence mismatch: query=%q result=%+v err=%v", gotQuery, result, err)
+	}
+	if got := normalizarTextoBusqueda("Error in ./src/schema.js:12:5 and /repo/a.ts"); strings.Contains(got, "schema.js") || strings.Contains(got, "/repo") || strings.Contains(got, "12:5") {
+		t.Fatalf("paths and source locations remain: %q", got)
+	}
+	if got := normalizarTextoBusqueda("fetch https://example.com:8080/api"); !strings.Contains(got, "https://example.com:8080/api") {
+		t.Fatalf("non-file URL changed: %q", got)
+	}
+	if got := calcularConfianza(Resultado{}); got.Nivel != "ninguna" {
+		t.Fatalf("empty result confidence: %+v", got)
+	}
+}

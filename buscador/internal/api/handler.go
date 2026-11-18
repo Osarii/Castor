@@ -40,6 +40,9 @@ type Opciones struct {
 	MaxConcurrentes int
 	Logger          *slog.Logger
 	Estaticos       fs.FS
+	// RankingVotos refleja que el ajuste de ranking por votos quedó activo
+	// en el motor; se reporta en /health dentro del bloque feedback.
+	RankingVotos bool
 }
 type handler struct {
 	votos        *feedback.Almacen
@@ -54,6 +57,7 @@ type handler struct {
 	sequence     atomic.Uint64
 	vision       LectorImagen
 	visionSlots  chan struct{}
+	rankingVotos bool
 }
 type responseWriter struct {
 	http.ResponseWriter
@@ -89,7 +93,7 @@ func Nuevo(motor *search.Motor, salud SaludFunc, opt Opciones) http.Handler {
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	}
-	h := &handler{votos: opt.Votos, baseBusqueda: opt.BaseBusqueda, motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos, vision: opt.Vision, visionSlots: make(chan struct{}, 2)}
+	h := &handler{votos: opt.Votos, baseBusqueda: opt.BaseBusqueda, motor: motor, salud: salud, log: opt.Logger, slots: make(chan struct{}, opt.MaxConcurrentes), static: opt.Estaticos, vision: opt.Vision, visionSlots: make(chan struct{}, 2), rankingVotos: opt.RankingVotos}
 	if opt.Estaticos != nil {
 		h.files = http.FileServer(http.FS(opt.Estaticos))
 	}
@@ -195,6 +199,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 			state = h.salud(r.Context())
 		}
 		state.Feedback.Disponible = h.votos.Disponible(r.Context())
+		state.Feedback.Ranking = h.rankingVotos && state.Feedback.Disponible
 		status := 200
 		if state.Estado == "error" {
 			status = 503
