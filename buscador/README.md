@@ -218,6 +218,17 @@ La escritura HTTP permite el mayor de 45 s o el timeout de visión más 15 s
 (90 s por defecto) para cubrir la carga y lectura de una captura;
 ReadHeaderTimeout es 5 s, ReadTimeout 10 s e IdleTimeout 60 s.
 
+### `sin_coincidencia` y `hay_caso`: cuándo usar cada señal
+
+Ambas conviven en la respuesta de `/search`; son señales distintas y no se reemplazan entre sí (decisión conservadora, sin cambiar contratos):
+
+| Señal | Origen | Qué responde | Quién la usa |
+|---|---|---|---|
+| `sin_coincidencia` | Mejor puntaje del reranker `< -umbral-reranker` (`-2.5`). Solo existe con reranker activo | «¿El reranker cree que ningún resultado responde la pregunta?» Es un juicio de relevancia sobre el texto | La web (`web/`): muestra el aviso de «sin coincidencia» |
+| `hay_caso` | `similitud_top1 >= CASTOR_SIMILITUD_MIN` (`0.62`), coseno del canal semántico. Con o sin reranker | «¿Hay al menos un caso suficientemente parecido por significado?» | La app Castor: decide si propone un caso similar |
+
+Regla práctica: con reranker disponible, `sin_coincidencia` es la más fiable para decir «no hay respuesta»; `hay_caso` es la única que funciona sin reranker, pero puede dar `false` si no hay embeddings aunque el canal léxico haya encontrado algo. Pendiente de producto (a confirmar por el usuario): si la web debe migrar a `hay_caso` o mantener ambas.
+
 ## Votos «¿Te sirvió?»
 
 El feedback está deshabilitado sin `CASTOR_VOTOS_DB`. Para activarlo:
