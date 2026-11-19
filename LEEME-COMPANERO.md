@@ -3,7 +3,7 @@
 Rama `entrega-companero`: trae todo junto (servidor, app y maquetas). Léela en este orden:
 
 1. Este archivo.
-2. `companero/ESTADO.md`: qué está hecho, qué falta y las reglas del proyecto.
+2. `companero/CONTEXTO-AGENTE.md` (resumen para agentes de IA) y `companero/ESTADO.md`: qué está hecho, qué falta y las reglas del proyecto.
 3. `companero/GUIA-detallada.md`: requisitos para Mac y Windows y arranque paso a paso. Ojo: su sección de «bundles de git» ya no aplica, porque aquí todo viene en esta rama y `castor-app/` hace de carpeta de la app.
 
 ## Mapa
