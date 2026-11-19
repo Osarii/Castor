@@ -24,7 +24,14 @@ El PDF propone LangGraph, LiteLLM, Qdrant, PostgreSQL, Temporal, Daytona y Langf
 
 **Lo que parece faltar (verifícalo leyendo el código):** persistencia durable del estado del *objetivo* entre reinicios (diario de eventos + puntos de control + reanudación idempotente), reprogramación automática de la siguiente ejecución, reintentos limitados sin duplicar efectos externos, y el concepto de objetivo de larga duración (días o semanas) por encima de una misión.
 
-## 3. Primera entrega recomendada: «Fase 1, persistencia de objetivos»
+## 3. Alcance decidido y cadencia: todas las fases, un sprint por día
+**El usuario decidió:** construye las 7 fases del PDF, hasta donde llegues, sin esperar aprobación entre fases. Trabaja como un **scrum automático con un sprint por día**: la fase 1 se cierra hoy y la fase 2 arranca sola mañana, y así sucesivamente.
+- **Sprint diario = unidad de trabajo.** Cada día tiene una meta, un criterio de terminado (pruebas que pasan y evidencias guardadas), un presupuesto de invocaciones y un **cierre con reporte** (qué se verificó, qué quedó pendiente, costo del día). Lo no terminado pasa al siguiente sprint y puede replanificarse.
+- **Lo automático es el arranque:** un planificador lanza el siguiente sprint a una hora dada; el cierre del día es el punto de control. Antes de construir esto, lee `orchestor/desktop/ui/src/lib/components/control/Ciclos.svelte` y `orchestor/fiber/src/scheduler.rs`: puede que ya haya algo parecido que se pueda extender.
+- **El presupuesto diario entra desde la fase 1,** no en la 6 (el PDF lo pone tarde): un sprint no debe poder gastar más de su tope, y al llegar al límite se detiene y deja el estado guardado.
+- **Hasta donde llegues:** en cada sprint escribe en `companero/PLAN-AUTONOMIA.md` qué fase estás haciendo, qué verificaste y qué no. Si algo no se puede probar de verdad, no lo declares terminado.
+
+### Fase 1 (empieza por aquí): persistencia de objetivos
 Meta del PDF: reiniciar sin perder progreso. Plan de archivos, de menor a mayor riesgo:
 
 **Crear (código nuevo, cada archivo ≤ 950 líneas):**
@@ -51,5 +58,6 @@ Meta del PDF: reiniciar sin perder progreso. Plan de archivos, de menor a mayor 
 
 ## 5. Antes de escribir código
 1. Lee `orchestor/docs/arquitectura.md`, `orchestor/docs/roadmap/Fiber - motor de orquestacion.md`, `orchestor/fiber/README.md` y los archivos de la sección 2.
-2. Escribe un plan de una página (qué módulos, qué formato de diario, cómo se prueba la reanudación) y **muéstraselo a tu usuario antes de implementar**.
-3. Pregunta cuál pila del PDF quiere adoptar (Temporal, PostgreSQL, Qdrant, LangGraph) y cuál prefiere resolver con lo local que ya hay.
+2. Escribe un plan de una página en `companero/PLAN-AUTONOMIA.md` (módulos, formato del diario, cómo se prueba la reanudación) y **empieza sin esperar aprobación**: el usuario ya autorizó construir todas las fases.
+3. Para la pila del PDF (Temporal, PostgreSQL, Qdrant, LangGraph): usa primero lo local que ya existe; añade una pieza nueva solo si lo local no alcanza, y anótalo en el plan. No uses APIs de pago ni servicios externos.
+4. **Sigue pidiendo aprobación** para lo irreversible o externo: borrar datos reales, desplegar, push o merge a `main`, y superar un presupuesto.
