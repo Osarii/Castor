@@ -59,7 +59,7 @@ function crearDobleFde() {
         fde_id: userId,
         titulo: titulo ? `${cliente} · ${titulo}` : `Trabajo para ${cliente}`,
         resumen: '',
-        estado: 'aceptado',
+        estado: 'revision',
         reparaciones: 0,
         creado: new Date().toISOString(),
         actualizado: new Date().toISOString(),

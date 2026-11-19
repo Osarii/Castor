@@ -157,3 +157,32 @@ create trigger avisar_trabajo_pausado
 -- Debe fallar: FDE, UPDATE trabajos SET empresario_id = auth.uid() WHERE id = '<uuid>'.
 -- Debe fallar: empresario, UPDATE trabajos SET resumen = 'Cambio' WHERE id = '<uuid>'; con estado distinto de recibido.
 -- Debe ejecutarse desde servidor: reanudar pausado a en_marcha y establecer reparaciones = 0 en la misma operación.
+
+-- Altas desde un cliente: el contador empieza en 0 y el estado inicial es 'recibido'
+-- (empresario) o 'revision' (FDE que crea y atiende el trabajo). 'aceptado' y 'pausado' no nacen así.
+create or replace function public.guardar_trabajo_nuevo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  if new.reparaciones <> 0 then
+    raise exception 'Un trabajo nuevo empieza con 0 reparaciones.';
+  end if;
+  if public.mi_rol() = 'fde' and new.fde_id = auth.uid() and new.estado in ('recibido', 'revision') then
+    return new;
+  end if;
+  if new.estado = 'recibido' and new.fde_id is null then
+    return new;
+  end if;
+  raise exception 'Estado inicial no permitido para un trabajo nuevo.';
+end $$;
+
+drop trigger if exists guardar_trabajo_nuevo on public.trabajos;
+create trigger guardar_trabajo_nuevo
+  before insert on public.trabajos
+  for each row execute function public.guardar_trabajo_nuevo();

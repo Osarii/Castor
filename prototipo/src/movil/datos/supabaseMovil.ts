@@ -187,7 +187,7 @@ export const servicioSupabaseMovil: ServicioMovil = {
         fde_id: userId,
         titulo: nombreFinal,
         resumen: `Creado por el consultor para ${clienteNombre.trim()}.`,
-        estado: 'aceptado',
+        estado: 'revision',
       })
       .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
       .single();
