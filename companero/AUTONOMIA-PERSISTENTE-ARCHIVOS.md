@@ -26,9 +26,12 @@ El PDF propone LangGraph, LiteLLM, Qdrant, PostgreSQL, Temporal, Daytona y Langf
 
 ## 3. Alcance decidido y cadencia: todas las fases, un sprint por día
 **El usuario decidió:** construye las 7 fases del PDF, hasta donde llegues, sin esperar aprobación entre fases. Trabaja como un **scrum automático con un sprint por día**: la fase 1 se cierra hoy y la fase 2 arranca sola mañana, y así sucesivamente.
-- **Sprint diario = unidad de trabajo.** Cada día tiene una meta, un criterio de terminado (pruebas que pasan y evidencias guardadas), un presupuesto de invocaciones y un **cierre con reporte** (qué se verificó, qué quedó pendiente, costo del día). Lo no terminado pasa al siguiente sprint y puede replanificarse.
+- **Sprint diario = unidad de trabajo.** Cada día tiene una meta, un criterio de terminado (pruebas que pasan y evidencias guardadas) y un **cierre con reporte** (qué se verificó, qué quedó pendiente y el consumo del día, solo informativo). Lo no terminado pasa al siguiente sprint y puede replanificarse.
 - **Lo automático es el arranque:** un planificador lanza el siguiente sprint a una hora dada; el cierre del día es el punto de control. Antes de construir esto, lee `orchestor/desktop/ui/src/lib/components/control/Ciclos.svelte` y `orchestor/fiber/src/scheduler.rs`: puede que ya haya algo parecido que se pueda extender.
-- **El presupuesto diario entra desde la fase 1,** no en la 6 (el PDF lo pone tarde): un sprint no debe poder gastar más de su tope, y al llegar al límite se detiene y deja el estado guardado.
+- **Sin límite de tokens ni de presupuesto** (decisión del usuario): no impongas topes de consumo ni detengas un sprint por gastar. Registra el consumo en el reporte diario solo como información (el PDF lo muestra en Mission Control).
+- **El control se hace por reparaciones, no por tokens:** si un mismo agente acumula **3 reparaciones** en una tarea, el motor debe **avisar a la persona** y dejar esa tarea en estado «esperando decisión humana» (las tareas independientes siguen). Supuesto por defecto, ajustable: la tarea no se reintenta hasta que la persona responda. Parte de `orchestor/fiber/src/avisos.rs` y de `orchestor/docs/avisos-compuertas.md`, que ya existen: extiéndelos, no crees otro sistema. El conteo debe sobrevivir a un reinicio (va en el diario de la fase 1).
+- **Cómo se entrega el aviso:** tú solo emites el evento (`aviso_humano`: agente, tarea, motivo, evidencias, decisiones posibles) y guardas la respuesta cuando llegue. **El correo, la notificación en la app y la app móvil/web (login de empresarios y FDEs, control de dispositivos y decisiones desde el celular) las construye el usuario por separado: no las implementes.** No añadas servicios de correo ni notificaciones de pago.
+- **Se mantienen** los reintentos limitados contra bucles infinitos (el PDF los pide) y los controles de seguridad ya existentes de Fiber (`SCOPE_VIOLATION`, `max_repairs`, auditor): no son límites de gasto y no se quitan.
 - **Hasta donde llegues:** en cada sprint escribe en `companero/PLAN-AUTONOMIA.md` qué fase estás haciendo, qué verificaste y qué no. Si algo no se puede probar de verdad, no lo declares terminado.
 
 ### Fase 1 (empieza por aquí): persistencia de objetivos
@@ -52,7 +55,7 @@ Meta del PDF: reiniciar sin perder progreso. Plan de archivos, de menor a mayor 
 ## 4. Reglas para esta tarea
 - Rama propia (por ejemplo `autonomia-fase1`) creada desde `entrega-companero`. **Sin push ni merge a `main`.**
 - Commits en español. Ningún archivo nuevo supera **950 líneas**; no hagas crecer los que ya la superan.
-- Cualquier acción irreversible o externa en el diseño (borrar datos reales, desplegar, superar presupuesto) debe pedir aprobación: modélalo como política explícita, no como un `if` suelto.
+- Cualquier acción irreversible o externa en el diseño (borrar datos reales, desplegar, publicar) debe pedir aprobación: modélalo como política explícita, no como un `if` suelto.
 - Pruebas (de `README.md`): `cd orchestor && cargo test --workspace`; `node --test tests/*.test.mjs` y `node --test server/*.test.mjs` (motor legado; usar `node --test`, no `bun test`); `cd desktop/ui && bun test && bun run build`. Aquí sí hace falta Node 22 (solo para el motor legado; la app `castor-app/` no lo usa).
 - No inventes capacidades: el propio PDF dice que no certifica que las integraciones estén desarrolladas. Verifica en ejecución real y declara lo que no pudiste verificar.
 
@@ -60,4 +63,4 @@ Meta del PDF: reiniciar sin perder progreso. Plan de archivos, de menor a mayor 
 1. Lee `orchestor/docs/arquitectura.md`, `orchestor/docs/roadmap/Fiber - motor de orquestacion.md`, `orchestor/fiber/README.md` y los archivos de la sección 2.
 2. Escribe un plan de una página en `companero/PLAN-AUTONOMIA.md` (módulos, formato del diario, cómo se prueba la reanudación) y **empieza sin esperar aprobación**: el usuario ya autorizó construir todas las fases.
 3. Para la pila del PDF (Temporal, PostgreSQL, Qdrant, LangGraph): usa primero lo local que ya existe; añade una pieza nueva solo si lo local no alcanza, y anótalo en el plan. No uses APIs de pago ni servicios externos.
-4. **Sigue pidiendo aprobación** para lo irreversible o externo: borrar datos reales, desplegar, push o merge a `main`, y superar un presupuesto.
+4. **Sigue pidiendo aprobación** para lo irreversible o externo: borrar datos reales, desplegar, push o merge a `main`, y cualquier gasto fuera del consumo normal de los modelos (por ejemplo, servicios de pago nuevos).
