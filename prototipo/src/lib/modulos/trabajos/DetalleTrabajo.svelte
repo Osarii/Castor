@@ -39,8 +39,8 @@
 
     <div class="meta-top">
       <span class="mono">{trabajo.empresario.nombre} · {trabajo.sector}</span>
-      <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde}>
-        {trabajo.estado === 'en_curso' ? 'En curso' : trabajo.esperandoFde ? 'Esperando tu decisión' : 'Disponible'}
+      <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde || trabajo.estado === 'pausado'}>
+        {trabajo.estado === 'pausado' ? 'Pausado' : trabajo.estado === 'en_curso' ? 'En curso' : trabajo.esperandoFde ? 'Esperando tu decisión' : 'Disponible'}
       </span>
     </div>
 

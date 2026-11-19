@@ -20,6 +20,7 @@
   const ESTADOS: readonly { id: FiltroEstadoTrabajo; etiqueta: string }[] = [
     { id: 'todos', etiqueta: 'Todos' },
     { id: 'esperando', etiqueta: 'Esperando' },
+    { id: 'pausado', etiqueta: 'Pausados' },
     { id: 'en_curso', etiqueta: 'En curso' },
     { id: 'abierto', etiqueta: 'Abiertos' },
   ];
@@ -53,7 +54,7 @@
   });
 
   function clasePunto(t: Trabajo): string {
-    if (t.esperandoFde) return 'esperando';
+    if (t.esperandoFde || t.estado === 'pausado') return 'esperando';
     if (t.estado === 'en_curso') return 'activo';
     return 'abierto';
   }

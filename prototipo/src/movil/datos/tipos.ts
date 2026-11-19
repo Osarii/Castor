@@ -8,6 +8,7 @@ export type EstadoTrabajoDb =
   | 'propuesta'
   | 'aceptado'
   | 'en_marcha'
+  | 'pausado'
   | 'terminado';
 
 export type PerfilDb = {

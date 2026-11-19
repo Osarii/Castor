@@ -207,7 +207,7 @@ export const servicioSupabaseMovil: ServicioMovil = {
       .from('trabajos')
       .update({
         fde_id: fdeId,
-        estado: 'aceptado',
+        estado: 'revision',
         actualizado: new Date().toISOString(),
       })
       .eq('id', trabajoId)
@@ -216,8 +216,8 @@ export const servicioSupabaseMovil: ServicioMovil = {
     if (error || !data) throw traducirError(error, 'No se pudo aceptar el trabajo.');
     await db.from('eventos_trabajo').insert({
       trabajo_id: trabajoId,
-      tipo: 'aceptado',
-      texto: 'El consultor FDE aceptó este trabajo.',
+      tipo: 'tomado_por_fde',
+      texto: 'El consultor FDE tomó este trabajo y empezó la revisión.',
     });
     return data as TrabajoDb;
   },

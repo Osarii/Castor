@@ -104,11 +104,11 @@
       <Icono nombre="atras" />Volver a trabajos
     </button>
 
-    <span class="mono">Estado: {trabajo.estado} · {trabajo.reparaciones}/3 reparaciones</span>
+    <span class="mono">Estado: {trabajo.estado === 'pausado' ? 'Pausado' : trabajo.estado} · {trabajo.reparaciones}/3 reparaciones</span>
     <h1 class="movil-h1">{trabajo.titulo}</h1>
     <p class="movil-sub">{trabajo.resumen}</p>
 
-    {#if trabajo.estado !== 'aceptado' && trabajo.estado !== 'en_marcha' && trabajo.estado !== 'terminado'}
+    {#if !trabajo.fde_id}
       <button
         type="button"
         class="movil-cta"

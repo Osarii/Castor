@@ -16,6 +16,7 @@
     { id: 'propuesta', etiqueta: 'Propuesta' },
     { id: 'aceptado', etiqueta: 'Aceptados' },
     { id: 'en_marcha', etiqueta: 'En marcha' },
+    { id: 'pausado', etiqueta: 'Pausados' },
   ];
 
   const lista = $derived(trabajosFiltradosFde());
@@ -23,7 +24,7 @@
   const activos = $derived(lista.filter((t) => !fde.fijados.includes(t.id)));
 
   function clasePunto(t: TrabajoDb): string {
-    if (t.reparaciones >= 3 || t.estado === 'recibido') return 'esperando';
+    if (t.estado === 'pausado' || t.estado === 'recibido') return 'esperando';
     if (t.estado === 'aceptado' || t.estado === 'en_marcha') return 'activo';
     return 'abierto';
   }

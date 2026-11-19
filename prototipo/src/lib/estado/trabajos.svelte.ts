@@ -12,7 +12,7 @@ export type VistaTrabajos =
   | 'perfil';
 
 export type ModoAgrupacion = 'estado' | 'sector' | 'ninguno';
-export type FiltroEstadoTrabajo = 'todos' | 'esperando' | 'en_curso' | 'abierto' | 'cerrado';
+export type FiltroEstadoTrabajo = 'todos' | 'esperando' | 'en_curso' | 'pausado' | 'abierto' | 'cerrado';
 
 export const trabajos = $state({
   lista: [] as Trabajo[],
@@ -75,7 +75,7 @@ export function trabajosFiltrados(): Trabajo[] {
       trabajos.filtroEstado === 'todos'
         ? true
         : trabajos.filtroEstado === 'esperando'
-          ? Boolean(t.esperandoFde)
+          ? Boolean(t.esperandoFde || t.estado === 'pausado')
           : t.estado === trabajos.filtroEstado;
     const okTexto =
       !q ||
@@ -108,7 +108,7 @@ export function resumenTrabajos() {
   for (const t of trabajos.lista) {
     if (t.estado === 'cerrado') terminados++;
     else activos++;
-    if (t.esperandoFde) esperando++;
+    if (t.esperandoFde || t.estado === 'pausado') esperando++;
   }
   return { activos, esperando, terminados };
 }

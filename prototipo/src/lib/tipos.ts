@@ -68,7 +68,7 @@ export type Propuesta = { transcripcion: string; cuando: string; datos: DatoProp
 // Castor Trabajos (mercado de consultoría)
 // ============================================================
 export type SectorTrabajo = 'Comercio' | 'Salud' | 'Logística' | 'Servicios';
-export type EstadoTrabajo = 'abierto' | 'en_curso' | 'cerrado';
+export type EstadoTrabajo = 'abierto' | 'en_curso' | 'pausado' | 'cerrado';
 export type EstadoHito = 'pendiente' | 'en_revision' | 'aprobado';
 
 export type Hito = {

@@ -17,6 +17,7 @@
     { id: 'propuesta', etiqueta: 'Propuesta' },
     { id: 'aceptado', etiqueta: 'Aceptado' },
     { id: 'en_marcha', etiqueta: 'En marcha' },
+    { id: 'pausado', etiqueta: 'Pausado' },
   ];
 
   const activo = $derived(trabajoActivoEmpresario());

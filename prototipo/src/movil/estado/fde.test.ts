@@ -70,8 +70,8 @@ function crearDobleFde() {
     async aceptarTrabajoFde(trabajoId, fdeId) {
       const t = trabajos.find((x) => x.id === trabajoId)!;
       t.fde_id = fdeId;
-      t.estado = 'aceptado';
-      eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo: 'aceptado', texto: 'Aceptado', creado: new Date().toISOString() });
+      t.estado = 'revision';
+      eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo: 'tomado_por_fde', texto: 'Tomado', creado: new Date().toISOString() });
       return { ...t };
     },
     async aceptarPropuestaEmpresario() { throw new Error('no usado'); },
@@ -126,7 +126,7 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
 
     const aceptado = await aceptarTrabajoFdeActual('t-abierto', 'fde-1');
     expect(aceptado?.fde_id).toBe('fde-1');
-    expect(aceptado?.estado).toBe('aceptado');
+    expect(aceptado?.estado).toBe('revision');
 
     const creado = await crearTrabajoDesdeHojaFde('fde-1', 'Clínica Norte', 'Citas');
     expect(creado?.titulo).toBe('Clínica Norte · Citas');
