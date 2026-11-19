@@ -1,0 +1,104 @@
+<script lang="ts">
+  import {
+    atenderAviso,
+    avisos,
+    cerrarBannerAviso,
+    dispositivos,
+    abrirTrabajo,
+    irVistaTrabajos,
+  } from '$lib/estado';
+  import Icono from '$lib/ui/Icono.svelte';
+
+  const banner = $derived(avisos.bannerActivo);
+  let procesando = $state(false);
+
+  async function elegir(accionId: string) {
+    if (!banner || procesando) return;
+    if (!dispositivos.escritorioConectado) return;
+    procesando = true;
+    const res = await atenderAviso(banner.id, accionId);
+    procesando = false;
+    if (res && accionId === 'ver') {
+      abrirTrabajo(res.trabajoId);
+    }
+  }
+</script>
+
+{#if banner}
+  <aside class="banner" role="alert" aria-live="polite">
+    <div class="banner-top">
+      <span class="etq"><Icono nombre="campana" />Nuevo aviso</span>
+      <button type="button" class="cerrar" aria-label="Cerrar aviso" onclick={cerrarBannerAviso}>
+        <Icono nombre="cerrar" />
+      </button>
+    </div>
+    <p class="titulo">{banner.titulo}</p>
+    <p class="sub-b">{banner.cliente} · {banner.cuando}</p>
+    <div class="acc">
+      {#each banner.acciones.slice(0, 2) as ac (ac.id)}
+        <button
+          type="button"
+          class={ac.primaria ? 'b-pri' : 'b-sec'}
+          disabled={procesando || !dispositivos.escritorioConectado}
+          onclick={() => elegir(ac.id)}
+        >
+          {ac.etiqueta}
+        </button>
+      {/each}
+      <button type="button" class="b-ver" onclick={() => { cerrarBannerAviso(); irVistaTrabajos('avisos'); }}>
+        Ver bandeja
+      </button>
+    </div>
+  </aside>
+{/if}
+
+<style>
+  .banner {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--destacado);
+    color: var(--destacado-tx);
+    box-shadow: var(--sombra);
+    display: grid;
+    gap: 6px;
+    animation: entra 0.2s var(--e-out);
+  }
+  .banner-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .etq {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 11.5px var(--mono);
+    color: var(--destacado-2);
+  }
+  .etq :global(.ic) { width: 14px; height: 14px; }
+  .cerrar {
+    width: 44px;
+    height: 44px;
+    margin: -10px -10px -10px 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: var(--destacado-tx);
+  }
+  .cerrar:hover { background: rgba(255, 255, 255, 0.1); }
+  .titulo { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
+  .sub-b { margin: 0; font-size: 12.5px; opacity: 0.85; }
+  .acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .b-pri, .b-sec, .b-ver {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .b-pri { background: var(--lima); color: var(--ac-on); }
+  .b-sec { background: rgba(255, 255, 255, 0.14); color: var(--destacado-tx); }
+  .b-ver { color: var(--destacado-2); text-decoration: underline; text-underline-offset: 3px; }
+  .b-pri:disabled, .b-sec:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>

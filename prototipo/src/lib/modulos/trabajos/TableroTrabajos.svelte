@@ -1,126 +1,350 @@
 <script lang="ts">
   import {
+    abrirHojaNuevo,
     abrirTrabajo,
+    alternarFijado,
     alternarSector,
     buscarTrabajos,
+    cambiarAgrupacion,
+    cambiarFiltroEstado,
+    dispositivos,
     trabajos,
     trabajosFiltrados,
+    type FiltroEstadoTrabajo,
+    type ModoAgrupacion,
   } from '$lib/estado';
   import type { SectorTrabajo, Trabajo } from '$lib/tipos';
+  import Icono from '$lib/ui/Icono.svelte';
 
-  const SECTORES: readonly SectorTrabajo[] = ['Comercio', 'Salud', 'Logística'];
+  const SECTORES: readonly SectorTrabajo[] = ['Comercio', 'Salud', 'Logística', 'Servicios'];
+  const ESTADOS: readonly { id: FiltroEstadoTrabajo; etiqueta: string }[] = [
+    { id: 'todos', etiqueta: 'Todos' },
+    { id: 'esperando', etiqueta: 'Esperando' },
+    { id: 'en_curso', etiqueta: 'En curso' },
+    { id: 'abierto', etiqueta: 'Abiertos' },
+  ];
+  const AGRUPACIONES: readonly { id: ModoAgrupacion; etiqueta: string }[] = [
+    { id: 'estado', etiqueta: 'Fijados y activos' },
+    { id: 'sector', etiqueta: 'Por sector' },
+    { id: 'ninguno', etiqueta: 'Sin agrupar' },
+  ];
+
   const lista = $derived(trabajosFiltrados());
 
-  function formatoPrecio(t: Trabajo) {
-    return `$${t.presupuestoMin.toLocaleString('en-US')} – $${t.presupuestoMax.toLocaleString('en-US')}`;
+  const grupos = $derived.by(() => {
+    if (trabajos.agruparPor === 'ninguno') {
+      return [{ titulo: 'Todos los trabajos', items: lista }];
+    }
+    if (trabajos.agruparPor === 'sector') {
+      const mapa = new Map<string, Trabajo[]>();
+      for (const t of lista) {
+        const arr = mapa.get(t.sector) ?? [];
+        arr.push(t);
+        mapa.set(t.sector, arr);
+      }
+      return Array.from(mapa.entries()).map(([titulo, items]) => ({ titulo, items }));
+    }
+    const fijados = lista.filter((t) => t.fijado);
+    const activos = lista.filter((t) => !t.fijado);
+    const res: { titulo: string; items: Trabajo[] }[] = [];
+    if (fijados.length > 0) res.push({ titulo: 'Fijados', items: fijados });
+    if (activos.length > 0) res.push({ titulo: 'Activos', items: activos });
+    return res;
+  });
+
+  function clasePunto(t: Trabajo): string {
+    if (t.esperandoFde) return 'esperando';
+    if (t.estado === 'en_curso') return 'activo';
+    return 'abierto';
+  }
+
+  function contadorDerecha(t: Trabajo): string {
+    const hechos = t.hitos.filter((h) => h.estado === 'aprobado').length;
+    return `${hechos}/${t.hitos.length}`;
   }
 </script>
 
 <div class="trab-hoja">
-  <span class="mono">Consultor FDE</span>
-  <h2 class="trab-h2">Trabajos para ti</h2>
+  <div class="cab-lista">
+    <div>
+      <span class="mono">Sincronizado con el escritorio</span>
+      <h2 class="trab-h2">Trabajos</h2>
+    </div>
+    <button
+      type="button"
+      class="btn-nuevo"
+      disabled={!dispositivos.escritorioConectado}
+      onclick={abrirHojaNuevo}
+    >
+      <Icono nombre="mas" />Nuevo
+    </button>
+  </div>
 
-  <label for="trab-buscar" class="sr-only">Buscar trabajo por tema o sector</label>
-  <input
-    id="trab-buscar"
-    class="buscar"
-    type="search"
-    placeholder="Buscar por tema o sector…"
-    value={trabajos.busqueda}
-    oninput={(e) => buscarTrabajos((e.currentTarget as HTMLInputElement).value)}
-  />
+  <div class="controles">
+    <div class="buscar-wrap">
+      <Icono nombre="buscar" />
+      <label for="trab-buscar" class="sr-only">Buscar trabajo por cliente, tema o sector</label>
+      <input
+        id="trab-buscar"
+        class="buscar"
+        type="search"
+        placeholder="Buscar por cliente, tema o sector…"
+        value={trabajos.busqueda}
+        oninput={(e) => buscarTrabajos((e.currentTarget as HTMLInputElement).value)}
+      />
+    </div>
 
-  <div class="sectores" role="group" aria-label="Filtrar por sector">
-    {#each SECTORES as sector (sector)}
-      <button
-        type="button"
-        class="sector"
-        aria-pressed={trabajos.sectorActivo === sector}
-        onclick={() => alternarSector(sector)}
-      >
-        {sector}
-      </button>
-    {/each}
+    <div class="barra-filtros">
+      <div class="chips" role="group" aria-label="Filtrar por estado">
+        {#each ESTADOS as est (est.id)}
+          <button
+            type="button"
+            class="chip"
+            aria-pressed={trabajos.filtroEstado === est.id}
+            onclick={() => cambiarFiltroEstado(est.id)}
+          >
+            {est.etiqueta}
+          </button>
+        {/each}
+      </div>
+
+      <label class="agrupar">
+        <Icono nombre="ordenar" />
+        <span class="sr-only">Agrupar trabajos</span>
+        <select
+          value={trabajos.agruparPor}
+          onchange={(e) => cambiarAgrupacion((e.currentTarget as HTMLSelectElement).value as ModoAgrupacion)}
+        >
+          {#each AGRUPACIONES as ag (ag.id)}
+            <option value={ag.id}>{ag.etiqueta}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+
+    <div class="chips" role="group" aria-label="Filtrar por sector">
+      {#each SECTORES as sector (sector)}
+        <button
+          type="button"
+          class="chip chip-sec"
+          aria-pressed={trabajos.sectorActivo === sector}
+          onclick={() => alternarSector(sector)}
+        >
+          {sector}
+        </button>
+      {/each}
+    </div>
   </div>
 
   {#if lista.length === 0}
-    <p class="vacio">No hay trabajos que coincidan con tu búsqueda.</p>
+    <p class="vacio">No hay trabajos que coincidan con tu filtro.</p>
   {:else}
-    <div class="tarjetas">
-      {#each lista as t (t.id)}
-        <button type="button" class="tarjeta" onclick={() => abrirTrabajo(t.id)}>
-          <div class="tarjeta-top">
-            <span class="mono">{t.sector}</span>
-            <span class="encaje">{t.encaje}% encaje</span>
+    <div class="secciones">
+      {#each grupos as grupo (grupo.titulo)}
+        <section class="seccion" aria-label={grupo.titulo}>
+          <div class="sec-cab">
+            <span class="mono">{grupo.titulo}</span>
+            <span class="mono">{grupo.items.length}</span>
           </div>
-          <h3>{t.titulo}</h3>
-          <span class="precio">{formatoPrecio(t)}</span>
-        </button>
+
+          <div class="filas">
+            {#each grupo.items as t (t.id)}
+              <div class="fila">
+                <button type="button" class="fila-btn" onclick={() => abrirTrabajo(t.id)}>
+                  <i class="punto-estado {clasePunto(t)}" aria-hidden="true"></i>
+                  <span class="fila-txt">
+                    <strong>{t.titulo}</strong>
+                    <span class="fila-sub">
+                      {t.empresario.nombre} · {t.etapaActual ?? t.sector}
+                    </span>
+                  </span>
+                  <span class="fila-der">
+                    <span class="cont mono" title="Hitos completados">{contadorDerecha(t)}</span>
+                    <span class="encaje">{t.encaje}%</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-fijar"
+                  class:fijado={t.fijado}
+                  aria-label={t.fijado ? `Quitar de fijados: ${t.titulo}` : `Fijar arriba: ${t.titulo}`}
+                  aria-pressed={Boolean(t.fijado)}
+                  onclick={() => alternarFijado(t.id)}
+                >
+                  <Icono nombre="fijar" />
+                </button>
+              </div>
+            {/each}
+          </div>
+        </section>
       {/each}
     </div>
   {/if}
 </div>
 
 <style>
-  .sr-only {
+  .cab-lista {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .btn-nuevo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: var(--lima);
+    color: var(--ac-on);
+    font-weight: 600;
+    font-size: 13.5px;
+    flex: none;
+  }
+  .btn-nuevo:hover { background: var(--lima-2); }
+  .btn-nuevo:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  .controles { display: grid; gap: 10px; margin: 12px 0 16px; }
+  .buscar-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .buscar-wrap :global(.ic) {
     position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    left: 12px;
+    color: var(--tx-3);
+    pointer-events: none;
   }
   .buscar {
     width: 100%;
     min-height: 44px;
-    padding: 0 14px;
-    margin-top: 8px;
+    padding: 0 14px 0 38px;
     border-radius: 12px;
     border: 1px solid var(--line-2);
     background: var(--bloque-2);
     color: var(--tx);
   }
   .buscar::placeholder { color: var(--tx-3); }
-  .sectores { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
-  .sector {
+
+  .barra-filtros {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 12px;
     border-radius: 99px;
     background: var(--bloque-2);
     color: var(--tx-2);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     border: 1px solid var(--line);
   }
-  .sector[aria-pressed='true'] {
+  .chip[aria-pressed='true'] {
     background: var(--t-lima-bg);
     color: var(--t-lima-tx);
-    border-color: transparent;
+    border-color: var(--lima);
     font-weight: 600;
   }
-  .tarjetas { display: grid; gap: 10px; }
-  .tarjeta {
-    width: 100%;
-    text-align: left;
-    padding: 16px;
-    border-radius: 16px;
+  .agrupar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 11px;
     background: var(--bloque-2);
     border: 1px solid var(--line);
-    display: grid;
-    gap: 8px;
+    color: var(--tx-2);
+  }
+  .agrupar select {
+    background: transparent;
+    border: 0;
+    color: var(--tx);
+    font: inherit;
+    font-size: 13px;
+    min-height: 40px;
+  }
+
+  .secciones { display: grid; gap: 16px; }
+  .sec-cab {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--tx-3);
+    margin-bottom: 8px;
+    padding: 0 2px;
+  }
+  .filas { display: grid; gap: 8px; }
+  .fila {
+    display: flex;
+    align-items: stretch;
+    border-radius: 15px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line);
+    overflow: hidden;
     transition: border-color 0.16s, background-color 0.16s;
   }
-  .tarjeta:hover { border-color: var(--line-2); background: var(--hover); }
-  .tarjeta-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .tarjeta h3 { margin: 0; font-size: 15.5px; font-weight: 600; line-height: 1.3; }
-  .encaje {
-    font: 600 11.5px var(--mono);
-    color: var(--t-lima-tx);
-    background: var(--t-lima-bg);
-    padding: 3px 9px;
-    border-radius: 99px;
-    white-space: nowrap;
+  .fila:hover { border-color: var(--line-2); }
+  .fila-btn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 12px 10px 12px 14px;
+    text-align: left;
+    min-height: 62px;
   }
-  .precio { font-weight: 600; color: var(--t-punt); font-size: 14.5px; }
-  .vacio { color: var(--tx-2); margin: 8px 0 0; }
+  .fila-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .fila-txt strong {
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .fila-sub {
+    font-size: 12.5px;
+    color: var(--tx-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fila-der {
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    flex: none;
+  }
+  .cont {
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: var(--bloque);
+    color: var(--tx-2);
+    border: 1px solid var(--line);
+  }
+  .encaje { font: 600 11px var(--mono); color: var(--t-lima-tx); }
+  .btn-fijar {
+    width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--tx-3);
+    border-left: 1px solid var(--line);
+    flex: none;
+  }
+  .btn-fijar:hover { background: var(--hover); color: var(--tx); }
+  .btn-fijar.fijado { color: var(--ac); background: var(--t-lima-bg); }
+  .vacio { color: var(--tx-2); margin: 12px 0 0; text-align: center; }
 </style>

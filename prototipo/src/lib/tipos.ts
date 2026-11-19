@@ -47,11 +47,11 @@ export type Proyecto = {
 export type EstadoTarea = 'corriendo' | 'hecha' | 'pendiente' | 'error';
 export type Tarea = { id: string; texto: string; estado: EstadoTarea; cuando: string };
 
-/** Un equipo vinculado a la misma cuenta (p. ej. la Mac y la PC con Windows). */
+/** Un equipo vinculado a la misma cuenta (p. ej. la Mac, la PC con Windows o el celular). */
 export type Dispositivo = {
   id: string;
   nombre: string;
-  sistema: 'mac' | 'windows';
+  sistema: 'mac' | 'windows' | 'movil';
   detalle: string;
   enLinea: boolean;
   /** El equipo donde está abierta esta app. */
@@ -110,6 +110,56 @@ export type Trabajo = {
   empresario: { nombre: string; calificacion: number; trabajos: number };
   hitos: Hito[];
   mensajes: MensajeTrabajo[];
+  /** Marcado como prioritario en la lista móvil del FDE. */
+  fijado?: boolean;
+  /** Indica si el trabajo está pausado esperando decisión del FDE. */
+  esperandoFde?: boolean;
+  /** Etapa actual legible para mostrar en el subtítulo. */
+  etapaActual?: string;
+  /** Quién lleva el trabajo en el escritorio. */
+  responsable?: string;
+  /** Intentos de reparación automática usados (regla de las 3 reparaciones). */
+  reparacionesUsadas?: number;
+  /** Resumen corto de la última actividad para la tarjeta «Retomar». */
+  ultimoEvento?: string;
+};
+
+export type NuevoTrabajoEntrada = {
+  cliente: string;
+  titulo?: string;
+  sector?: SectorTrabajo;
+  responsable: string;
+};
+
+export type AvisoTipo = 'reparaciones' | 'aprobacion' | 'empresario';
+
+export type AccionAviso = {
+  id: string;
+  etiqueta: string;
+  primaria?: boolean;
+  resultado: string;
+};
+
+export type AvisoFde = {
+  id: string;
+  tipo: AvisoTipo;
+  trabajoId: string;
+  trabajoNombre: string;
+  cliente: string;
+  titulo: string;
+  detalle: string;
+  cuando: string;
+  leido: boolean;
+  resuelto: boolean;
+  resolucion?: string;
+  acciones: AccionAviso[];
+};
+
+export type CodigoVinculacion = {
+  codigo: string;
+  cargaQr: string;
+  expiraEnSeg: number;
+  creadoEn: number;
 };
 
 export type SenalFde = { etiqueta: string; valor: string; porcentaje: number };

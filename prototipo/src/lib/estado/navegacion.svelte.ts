@@ -7,11 +7,21 @@ export const nav = $state({
   pantalla: 'lienzo' as Pantalla,
   devsec: false,
   abierto: null as string | null,
+  menuMovil: false,
 });
+
+export function alternarMenuMovil() {
+  nav.menuMovil = !nav.menuMovil;
+}
+
+export function cerrarMenuMovil() {
+  nav.menuMovil = false;
+}
 
 export function ir(pantalla: Pantalla, proyecto?: string) {
   pedidoPantalla++; // anula un cambio diferido pendiente
   nav.pantalla = pantalla;
+  nav.menuMovil = false;
   if (pantalla === 'lienzo' && proyecto) nav.abierto = proyecto;
 }
 
@@ -48,6 +58,7 @@ export function abrirEnLienzo(id: string) {
 
 /** Escape: primero pliega el proyecto; si no hay, sale de DEVSEC. */
 export function retroceder() {
-  if (nav.pantalla === 'lienzo' && nav.abierto) nav.abierto = null;
+  if (nav.menuMovil) nav.menuMovil = false;
+  else if (nav.pantalla === 'lienzo' && nav.abierto) nav.abierto = null;
   else if (nav.devsec) abrirDevsec(false);
 }

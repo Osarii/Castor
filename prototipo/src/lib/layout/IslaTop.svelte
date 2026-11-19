@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Tooltip } from 'bits-ui';
-  import { nav, tema, cambiarTema } from '$lib/estado';
+  import { nav, tema, cambiarTema, alternarMenuMovil } from '$lib/estado';
   import { tituloDe } from '$lib/modulos/registro';
   import Icono from '$lib/ui/Icono.svelte';
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
@@ -8,6 +8,15 @@
 
 <Tooltip.Provider delayDuration={400}>
   <div class="isla-top isla">
+    <button
+      type="button"
+      class="btn-ic btn-menu"
+      aria-label={nav.menuMovil ? 'Cerrar menú' : 'Abrir menú'}
+      aria-expanded={nav.menuMovil}
+      onclick={alternarMenuMovil}
+    >
+      <Icono nombre={nav.menuMovil ? 'cerrar' : 'menu'} />
+    </button>
     <span class="miga">{tituloDe(nav.pantalla)}</span>
     <Tooltip.Root>
       <Tooltip.Trigger class="btn-ic" aria-label="Buscar"><Icono nombre="buscar" /></Tooltip.Trigger>
@@ -23,7 +32,11 @@
 </Tooltip.Provider>
 
 <style>
-  .isla-top { position: fixed; top: 10px; right: 10px; z-index: 9; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 13px; }
+  .isla-top { position: fixed; top: 10px; right: 10px; z-index: 15; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 13px; }
+  .btn-menu { display: none; }
+  @media (max-width: 720px) {
+    .btn-menu { display: grid; width: 40px; height: 40px; }
+  }
   .miga { padding: 0 10px 0 8px; font-weight: 600; }
   .tema-ic { position: relative; width: 17px; height: 17px; display: block; }
   .tema-ic :global(.ic) { position: absolute; inset: 0; transition: transform 0.55s var(--e-res), opacity 0.3s; }

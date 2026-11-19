@@ -31,6 +31,12 @@ export const trabajosIniciales: Trabajo[] = [
     presupuestoMin: 900,
     presupuestoMax: 1400,
     estado: 'abierto',
+    fijado: true,
+    esperandoFde: true,
+    etapaActual: 'Diseño en revisión',
+    responsable: 'Ana Mora',
+    reparacionesUsadas: 3,
+    ultimoEvento: 'Se agotaron las 3 reparaciones automáticas · hace 6 min',
     empresario: { nombre: 'Ferretería Los Álamos', calificacion: 4.5, trabajos: 6 },
     hitos: [
       {
@@ -114,6 +120,12 @@ export const trabajosIniciales: Trabajo[] = [
     presupuestoMin: 600,
     presupuestoMax: 900,
     estado: 'abierto',
+    fijado: true,
+    esperandoFde: true,
+    etapaActual: 'Propuesta aprobada',
+    responsable: 'Ana Mora',
+    reparacionesUsadas: 0,
+    ultimoEvento: 'El cliente aprobó la propuesta · hace 28 min',
     empresario: { nombre: 'Clínica San Lucas', calificacion: 4.7, trabajos: 3 },
     hitos: [
       { id: 'c1', numero: 1, titulo: 'Agenda y reglas de horarios', monto: 400, estado: 'pendiente' },
@@ -139,6 +151,12 @@ export const trabajosIniciales: Trabajo[] = [
     presupuestoMin: 1200,
     presupuestoMax: 2000,
     estado: 'abierto',
+    fijado: false,
+    esperandoFde: false,
+    etapaActual: 'Esperando al cliente',
+    responsable: 'Castor con mi revisión',
+    reparacionesUsadas: 1,
+    ultimoEvento: 'Falta confirmación sobre los teléfonos de ruta · hace 2 h',
     empresario: { nombre: 'Distribuidora El Valle', calificacion: 4.3, trabajos: 4 },
     hitos: [
       { id: 'd1', numero: 1, titulo: 'Mapa de rutas y estados', monto: 400, estado: 'pendiente' },

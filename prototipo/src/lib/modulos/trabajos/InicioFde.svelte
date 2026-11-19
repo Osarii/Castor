@@ -1,0 +1,219 @@
+<script lang="ts">
+  import {
+    abrirHojaNuevo,
+    abrirTrabajo,
+    conteoAvisosPendientes,
+    dispositivos,
+    irVistaTrabajos,
+    nombreEscritorioPrincipal,
+    reconectarEscritorio,
+    resumenTrabajos,
+    trabajos,
+    trabajoReciente,
+  } from '$lib/estado';
+  import Icono from '$lib/ui/Icono.svelte';
+  import Logo from '$lib/ui/Logo.svelte';
+
+  const cifras = $derived(resumenTrabajos());
+  const reciente = $derived(trabajoReciente());
+  const pendientes = $derived(conteoAvisosPendientes());
+  const nombreFde = $derived(trabajos.perfil?.nombre.split(' ')[0] ?? 'consultor');
+  const nombrePc = $derived(nombreEscritorioPrincipal());
+</script>
+
+<div class="inicio">
+  <section class="trab-hoja cab-inicio">
+    <div class="marca-row">
+      <span class="logo-wrap" aria-hidden="true"><Logo /></span>
+      <div>
+        <span class="mono">Control remoto · Castor</span>
+        <h2 class="trab-h2">Bienvenido de nuevo, {nombreFde}</h2>
+      </div>
+    </div>
+
+    <div class="cifras" aria-label="Resumen de tus trabajos">
+      <button type="button" class="cifra" onclick={() => irVistaTrabajos('tablero')}>
+        <b>{cifras.activos}</b>
+        <span>Activos</span>
+      </button>
+      <button type="button" class="cifra alerta" onclick={() => irVistaTrabajos('avisos')}>
+        <b>{Math.max(cifras.esperando, pendientes)}</b>
+        <span>Esperando</span>
+      </button>
+      <button type="button" class="cifra" onclick={() => irVistaTrabajos('tablero')}>
+        <b>{cifras.terminados}</b>
+        <span>Terminados</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="trab-hoja tarjeta-pc" aria-label="Estado del escritorio">
+    <div class="pc-cab">
+      <div class="pc-id">
+        <span class="pc-ic"><Icono nombre="portatil" /></span>
+        <div>
+          <p class="pc-titulo">
+            {dispositivos.escritorioConectado ? 'Escritorio conectado' : 'Escritorio desconectado'}
+          </p>
+          <p class="pc-sub">{nombrePc} · {cifras.activos} trabajos activos</p>
+        </div>
+      </div>
+      <span class="estado-pill" class:vivo={dispositivos.escritorioConectado}>
+        <i class="punto-estado" class:activo={dispositivos.escritorioConectado} class:esperando={!dispositivos.escritorioConectado}></i>
+        {dispositivos.escritorioConectado ? 'Conectado' : 'Solo lectura'}
+      </span>
+    </div>
+    <p class="pc-nota">
+      {#if dispositivos.escritorioConectado}
+        Todo el trabajo pesado corre en tu escritorio; desde aquí solo revisas y decides.
+      {:else}
+        Sin conexión con tu escritorio. Puedes consultar tus trabajos en solo lectura o reconectar.
+      {/if}
+    </p>
+    {#if !dispositivos.escritorioConectado}
+      <button type="button" class="trab-sec btn-reco" onclick={reconectarEscritorio}>
+        <Icono nombre="wifi" />Reconectar ahora
+      </button>
+    {/if}
+  </section>
+
+  {#if pendientes > 0}
+    <button type="button" class="aviso-atajo" onclick={() => irVistaTrabajos('avisos')}>
+      <span class="aviso-ic"><Icono nombre="campana" /></span>
+      <span class="aviso-txt">
+        <b>{pendientes} {pendientes === 1 ? 'decisión te espera' : 'decisiones te esperan'}</b>
+        <small>Toca para revisar reparaciones y respuestas pendientes</small>
+      </span>
+      <Icono nombre="sig" />
+    </button>
+  {/if}
+
+  {#if reciente}
+    <section class="trab-hoja retomar" aria-label="Retomar último trabajo">
+      <span class="mono">Retomar</span>
+      <button type="button" class="retomar-btn" onclick={() => abrirTrabajo(reciente.id)}>
+        <div class="retomar-top">
+          <i class="punto-estado" class:esperando={reciente.esperandoFde} class:activo={!reciente.esperandoFde}></i>
+          <h3>{reciente.titulo}</h3>
+          <Icono nombre="sig" />
+        </div>
+        <p class="retomar-sub">{reciente.empresario.nombre} · {reciente.etapaActual ?? reciente.sector}</p>
+        {#if reciente.ultimoEvento}
+          <p class="retomar-ev">{reciente.ultimoEvento}</p>
+        {/if}
+      </button>
+    </section>
+  {/if}
+
+  <div class="rapidas" aria-label="Acciones rápidas">
+    <button type="button" class="trab-sec rapida" onclick={() => irVistaTrabajos('vincular')}>
+      <Icono nombre="qr" />
+      <span>Vincular escritorio</span>
+    </button>
+    <button
+      type="button"
+      class="trab-cta rapida"
+      disabled={!dispositivos.escritorioConectado}
+      onclick={abrirHojaNuevo}
+    >
+      <Icono nombre="mas" />
+      <span>Nuevo trabajo</span>
+    </button>
+  </div>
+
+  <div class="trab-priv-linea">
+    <span class="trab-priv-txt">
+      <Icono nombre="candado" />
+      Sin analíticas. Tu audio no se comparte.
+    </span>
+    <button type="button" class="trab-link priv-link" onclick={() => irVistaTrabajos('privacidad')}>
+      Privacidad
+    </button>
+  </div>
+</div>
+
+<style>
+  .inicio { display: grid; gap: 12px; }
+  .marca-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .logo-wrap { width: 38px; height: 38px; flex: none; }
+  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cifra {
+    min-height: 74px;
+    padding: 10px 8px;
+    border-radius: 14px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line);
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    transition: border-color 0.16s, background-color 0.16s;
+  }
+  .cifra:hover { border-color: var(--line-2); background: var(--hover); }
+  .cifra b { font-size: 26px; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
+  .cifra.alerta b { color: var(--ambar); }
+  .cifra span { font-size: 12px; color: var(--tx-2); font-weight: 500; }
+
+  .pc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .pc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .pc-ic {
+    width: 40px; height: 40px; border-radius: 12px; background: var(--bloque-2);
+    display: grid; place-items: center; color: var(--ac); flex: none;
+  }
+  .pc-titulo { margin: 0; font-weight: 700; font-size: 15px; }
+  .pc-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--tx-2); }
+  .estado-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
+    background: var(--ambar-bg); color: var(--ambar); font: 600 11.5px var(--mono);
+  }
+  .estado-pill.vivo { background: var(--t-lima-bg); color: var(--t-lima-tx); }
+  .pc-nota { margin: 10px 0 0; font-size: 13px; color: var(--tx-2); line-height: 1.45; }
+  .btn-reco { margin-top: 12px; width: 100%; }
+
+  .aviso-atajo {
+    width: 100%;
+    min-height: 58px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--ambar-bg);
+    border: 1px solid var(--ambar);
+    color: var(--tx);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+  .aviso-ic {
+    width: 36px; height: 36px; border-radius: 10px; background: var(--bloque);
+    color: var(--ambar); display: grid; place-items: center; flex: none;
+  }
+  .aviso-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .aviso-txt b { font-size: 14px; }
+  .aviso-txt small { font-size: 12px; color: var(--tx-2); }
+
+  .retomar-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line);
+    text-align: left;
+    display: grid;
+    gap: 4px;
+    transition: border-color 0.16s, background-color 0.16s;
+  }
+  .retomar-btn:hover { border-color: var(--line-2); background: var(--hover); }
+  .retomar-top { display: flex; align-items: center; gap: 8px; }
+  .retomar-top h3 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; min-width: 0; }
+  .retomar-sub { margin: 0; padding-left: 17px; font-size: 13px; color: var(--tx-2); }
+  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 12px; color: var(--tx-3); }
+
+  .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rapida { width: 100%; min-height: 48px; padding: 0 12px; }
+  .priv-link { min-height: 36px; padding: 0 4px; }
+
+  @media (max-width: 380px) {
+    .rapidas { grid-template-columns: 1fr; }
+  }
+</style>

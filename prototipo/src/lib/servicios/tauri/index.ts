@@ -15,4 +15,11 @@ export const serviciosTauri: Servicios = {
   async listarTrabajos() { throw new Error('Pendiente: listar_trabajos no implementado en Tauri'); },
   async obtenerPerfilFde() { throw new Error('Pendiente: obtener_perfil_fde no implementado en Tauri'); },
   async aceptarTrabajo() { throw new Error('Pendiente: aceptar_trabajo no implementado en Tauri'); },
+  async crearTrabajo() { throw new Error('Pendiente: crear_trabajo no implementado en Tauri'); },
+  async enviarInstruccionTrabajo() { throw new Error('Pendiente: enviar_instruccion_trabajo no implementado en Tauri'); },
+  async listarAvisos() { throw new Error('Pendiente: listar_avisos no implementado en Tauri'); },
+  async resolverAviso() { throw new Error('Pendiente: resolver_aviso no implementado en Tauri'); },
+  async generarCodigoVinculacion() { throw new Error('Pendiente: generar_codigo_vinculacion no implementado en Tauri'); },
+  async vincularDispositivo() { throw new Error('Pendiente: vincular_dispositivo no implementado en Tauri'); },
+  async desvincularDispositivo() { throw new Error('Pendiente: desvincular_dispositivo no implementado en Tauri'); },
 };

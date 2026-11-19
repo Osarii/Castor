@@ -1,4 +1,17 @@
-import type { Caso, Dispositivo, PerfilFde, Propuesta, Proyecto, Reunion, Trabajo, Turno } from '$lib/tipos';
+import type {
+  AvisoFde,
+  Caso,
+  CodigoVinculacion,
+  Dispositivo,
+  MensajeTrabajo,
+  NuevoTrabajoEntrada,
+  PerfilFde,
+  Propuesta,
+  Proyecto,
+  Reunion,
+  Trabajo,
+  Turno,
+} from '$lib/tipos';
 
 /**
  * Contrato entre la interfaz y el origen de los datos.
@@ -6,7 +19,7 @@ import type { Caso, Dispositivo, PerfilFde, Propuesta, Proyecto, Reunion, Trabaj
  * cumplirá una implementación con `invoke` de Tauri sin tocar los módulos.
  */
 export interface Servicios {
-  /** Equipos vinculados a la cuenta (Mac, PC con Windows…) y si están en línea. */
+  /** Equipos vinculados a la cuenta (Mac, PC con Windows, celular…) y si están en línea. */
   listarDispositivos(): Promise<Dispositivo[]>;
   listarProyectos(): Promise<Proyecto[]>;
   propuestaPendiente(): Promise<Propuesta | null>;
@@ -23,6 +36,20 @@ export interface Servicios {
   obtenerPerfilFde(): Promise<PerfilFde>;
   /** Acepta un trabajo abierto y lo pasa a estado «en curso». */
   aceptarTrabajo(id: string): Promise<Trabajo>;
+  /** Crea un trabajo nuevo desde la hoja rápida del FDE. */
+  crearTrabajo(entrada: NuevoTrabajoEntrada): Promise<Trabajo>;
+  /** Envía una instrucción (escrita o dictada) al escritorio para un trabajo. */
+  enviarInstruccionTrabajo(id: string, texto: string, origen: 'texto' | 'voz'): Promise<MensajeTrabajo>;
+  /** Lista los avisos que requieren decisión del FDE. */
+  listarAvisos(): Promise<AvisoFde[]>;
+  /** Resuelve un aviso con una de sus acciones disponibles. */
+  resolverAviso(avisoId: string, accionId: string): Promise<AvisoFde>;
+  /** Genera un código de un solo uso y su carga QR para vincular un celular. */
+  generarCodigoVinculacion(): Promise<CodigoVinculacion>;
+  /** Completa la vinculación de un celular con el código de un solo uso. */
+  vincularDispositivo(codigo: string, nombre?: string): Promise<Dispositivo>;
+  /** Desvincula un equipo de la cuenta. */
+  desvincularDispositivo(id: string): Promise<void>;
 }
 
 /** Similitud mínima para decir «hay un caso parecido» (calibración del 2026-11-16). */

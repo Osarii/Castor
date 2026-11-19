@@ -1,6 +1,7 @@
 <script lang="ts">
   import { irVistaTrabajos, trabajos } from '$lib/estado';
   import AnilloPuntuacion from '$lib/ui/AnilloPuntuacion.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
 
   const perfil = $derived(trabajos.perfil);
   const senalesTop = $derived(perfil ? perfil.senales.slice(0, 3) : []);
@@ -35,6 +36,15 @@
           </li>
         {/each}
       </ul>
+    </div>
+
+    <div class="atajos-perfil">
+      <button type="button" class="trab-sec" onclick={() => irVistaTrabajos('vincular')}>
+        <Icono nombre="qr" />Vincular mi celular
+      </button>
+      <button type="button" class="trab-sec" onclick={() => irVistaTrabajos('privacidad')}>
+        <Icono nombre="candado" />Privacidad
+      </button>
     </div>
 
     <div class="trab-acciones">
@@ -73,5 +83,14 @@
     border-radius: 12px;
     background: var(--bloque-2);
     font-size: 13.5px;
+  }
+  .atajos-perfil {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  @media (max-width: 400px) {
+    .atajos-perfil { grid-template-columns: 1fr; }
   }
 </style>

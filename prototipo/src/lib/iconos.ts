@@ -32,6 +32,16 @@ export const iconos = {
   descargar: '<path d="M20 15.5v3.5a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 19v-3.5M7.5 10.5 12 15l4.5-4.5M12 15V3.5"/>',
   ojo: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   micOff: '<path d="M3 3 21 21M18.2 13.2A6.5 6.5 0 0 0 18.5 12v-1.8M5.5 10.2V12a6.5 6.5 0 0 0 11 4.6M15 9.3V5.5a3 3 0 0 0-5.4-1.8M9 9.2v2.8a3 3 0 0 0 4.8 2.4M12 18.5V21"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  celular: '<rect x="6.5" y="3" width="11" height="18" rx="2.4"/><path d="M10.5 17.5h3"/>',
+  qr: '<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18.5 14h2v2M14 18.5h2M18 18.5h2.5v2"/>',
+  campana: '<path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 2 6H4.5c.5-.5 2-2 2-6z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  fijar: '<path d="M14.5 4.5 19.5 9.5 15 12l-2 4.5-3.5-3.5-4.5 4.5M9.5 13 5 11l4.5-2 2.5-4.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
+  ordenar: '<path d="M4 7h10M4 12h7M4 17h4M17 6v12m0 0-3-3m3 3 3-3"/>',
+  wifi: '<path d="M5 10a10 10 0 0 1 14 0M8.2 13.3a5.5 5.5 0 0 1 7.6 0M12 17.5h.01"/>',
+  usuario: '<circle cx="12" cy="8.2" r="3.6"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>',
 } as const;
 
 export type NombreIcono = keyof typeof iconos;

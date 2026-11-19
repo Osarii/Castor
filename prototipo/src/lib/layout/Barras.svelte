@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { nav, ir, abrirDevsec } from '$lib/estado';
+  import { nav, ir, abrirDevsec, cerrarMenuMovil } from '$lib/estado';
   import { modulos } from '$lib/modulos/registro';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
@@ -20,7 +20,11 @@
   }
 </script>
 
-<div class="sb-wrap isla">
+{#if nav.menuMovil}
+  <button type="button" class="sb-fondo" aria-label="Cerrar menú" onclick={cerrarMenuMovil}></button>
+{/if}
+
+<div class="sb-wrap isla" class:menu-abierto={nav.menuMovil}>
   <aside class="sb sb-proyectos" aria-label="Proyectos" inert={nav.devsec}>
     <div class="marca"><span class="logo"><Logo /></span><b>Castor</b></div>
     <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><Icono nombre="mas" /></button></div>
@@ -51,7 +55,19 @@
 </div>
 
 <style>
-  .sb-wrap { position: fixed; left: 10px; top: 10px; bottom: 10px; width: 252px; z-index: 10; border-radius: 18px; overflow: hidden; }
+  .sb-wrap { position: fixed; left: 10px; top: 10px; bottom: 10px; width: 252px; z-index: 20; border-radius: 18px; overflow: hidden; transition: transform 0.28s var(--e-cajon); }
+  .sb-fondo { display: none; }
+  @media (max-width: 720px) {
+    .sb-wrap { transform: translateX(calc(-100% - 24px)); }
+    .sb-wrap.menu-abierto { transform: none; }
+    .sb-fondo {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 19;
+      background: rgba(11, 36, 20, 0.42);
+    }
+  }
   /* Capa propia desde el inicio: el primer cuadro del deslizamiento no tiene que dibujarlas */
   .sb { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px 10px 10px; background: var(--isla); will-change: transform; backface-visibility: hidden; }
   .sb-proyectos { transition: transform var(--t-cajon) var(--e-cajon); }

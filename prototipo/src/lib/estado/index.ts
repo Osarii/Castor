@@ -4,3 +4,4 @@ export * from './tema.svelte';
 export * from './proyectos.svelte';
 export * from './dispositivos.svelte';
 export * from './trabajos.svelte';
+export * from './avisos.svelte';

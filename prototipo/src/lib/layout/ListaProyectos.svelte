@@ -18,7 +18,7 @@
     {#if f.tipo === 'disp'}
       <button class="disp" aria-expanded={!f.plegado} onclick={() => alternarPlegado(f.d.id)}
         title={f.d.enLinea ? 'En línea' : 'Desconectado'}>
-        <Icono nombre={f.d.sistema === 'mac' ? 'portatil' : 'monitor'} />
+        <Icono nombre={f.d.sistema === 'mac' ? 'portatil' : f.d.sistema === 'movil' ? 'celular' : 'monitor'} />
         <span class="dn">{f.d.nombre}<small>{f.d.detalle}</small></span>
         <i class="punto" class:en-linea={f.d.enLinea} aria-label={f.d.enLinea ? 'en línea' : 'desconectado'}></i>
         <span class="cuenta">{f.cuenta}</span>
