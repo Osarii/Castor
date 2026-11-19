@@ -54,6 +54,7 @@ function crearDobleAuth(opciones?: { configurado?: boolean; perfil?: PerfilDb | 
     async crearTrabajoEmpresario() { throw new Error('no usado'); },
     async crearTrabajoFde() { throw new Error('no usado'); },
     async aceptarTrabajoFde() { throw new Error('no usado'); },
+    async renombrarTrabajo() { throw new Error('no usado'); },
     async aceptarPropuestaEmpresario() { throw new Error('no usado'); },
     async listarEventos() { return []; },
     async crearEvento() { throw new Error('no usado'); },

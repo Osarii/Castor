@@ -35,6 +35,8 @@ export interface Servicios {
   obtenerPerfilFde(): Promise<PerfilFde>;
   /** Acepta un trabajo abierto y lo pasa a estado «en curso». */
   aceptarTrabajo(id: string): Promise<Trabajo>;
+  /** Renombra el título de un trabajo asignado al FDE actual. */
+  renombrarTrabajo?(id: string, titulo: string): Promise<Trabajo>;
   /** Crea un trabajo nuevo desde la hoja rápida del FDE. */
   crearTrabajo(entrada: NuevoTrabajoEntrada): Promise<Trabajo>;
   /** Envía una instrucción (escrita o dictada) al escritorio para un trabajo. */

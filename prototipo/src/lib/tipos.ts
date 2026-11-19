@@ -118,6 +118,8 @@ export type Trabajo = {
   esperandoFde?: boolean;
   /** Etapa actual legible para mostrar en el subtítulo. */
   etapaActual?: string;
+  /** Identificador del consultor FDE asignado en Supabase, si existe. */
+  fdeId?: string | null;
   /** Quién lleva el trabajo en el escritorio. */
   responsable?: string;
   /** Intentos de reparación automática usados (regla de las 3 reparaciones). */

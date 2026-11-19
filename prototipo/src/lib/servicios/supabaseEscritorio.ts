@@ -47,6 +47,7 @@ export function mapearTrabajoDb(t: TrabajoDb, conteoEmpresario = 1): Trabajo {
     presupuestoMax: 0,
     estado: mapearEstadoTrabajo(t.estado),
     estadoDb: t.estado,
+    fdeId: t.fde_id,
     empresario: {
       id: t.empresario_id,
       nombre: t.empresario_nombre?.trim() || '',
@@ -180,6 +181,11 @@ export const serviciosReales: Servicios = {
   async aceptarTrabajo(id: string): Promise<Trabajo> {
     const uid = await obtenerUsuarioId();
     const actualizado = await servicioSupabaseMovil.aceptarTrabajoFde(id, uid);
+    return mapearTrabajoDb(actualizado);
+  },
+
+  async renombrarTrabajo(id: string, titulo: string): Promise<Trabajo> {
+    const actualizado = await servicioSupabaseMovil.renombrarTrabajo(id, titulo);
     return mapearTrabajoDb(actualizado);
   },
 

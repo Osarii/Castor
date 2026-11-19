@@ -90,6 +90,7 @@ export interface ServicioMovil {
   crearTrabajoEmpresario(userId: string, titulo: string, resumen: string): Promise<TrabajoDb>;
   crearTrabajoFde(userId: string, cliente: string, titulo?: string): Promise<TrabajoDb>;
   aceptarTrabajoFde(trabajoId: string, fdeId: string): Promise<TrabajoDb>;
+  renombrarTrabajo(trabajoId: string, titulo: string): Promise<TrabajoDb>;
   aceptarPropuestaEmpresario(trabajoId: string): Promise<TrabajoDb>;
 
   listarEventos(trabajoId: string): Promise<EventoTrabajoDb[]>;

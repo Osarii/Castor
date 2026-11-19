@@ -3,6 +3,8 @@
     aceptarTrabajoActual,
     estaEnLinea,
     irVistaTrabajos,
+    renombrarTrabajoActual,
+    trabajos,
     trabajoSeleccionado,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -12,13 +14,47 @@
     etiquetaTomadoPorTi,
     tienePresupuestoReal,
   } from '$lib/util/estadosTrabajo';
+  import { MAX_TITULO_TRABAJO } from '$lib/util/tituloSolicitud';
   import { tituloCorto } from '$lib/util/tituloCorto';
   import CajaInstruccion from './CajaInstruccion.svelte';
 
   const trabajo = $derived(trabajoSeleccionado());
   const enLinea = $derived(estaEnLinea());
+  const esFdeAsignado = $derived(
+    Boolean(trabajo?.fdeId && trabajos.perfil?.id && trabajo.fdeId === trabajos.perfil.id)
+  );
   let aceptando = $state(false);
   let aviso = $state<string | null>(null);
+  let editandoTitulo = $state(false);
+  let nuevoTitulo = $state('');
+  let guardandoTitulo = $state(false);
+  let errorTitulo = $state<string | null>(null);
+
+  function iniciarRenombrar() {
+    if (!trabajo || !esFdeAsignado || !enLinea) return;
+    nuevoTitulo = trabajo.titulo;
+    errorTitulo = null;
+    editandoTitulo = true;
+  }
+
+  function cancelarRenombrar() {
+    editandoTitulo = false;
+    errorTitulo = null;
+  }
+
+  async function guardarTitulo(e: SubmitEvent) {
+    e.preventDefault();
+    if (!trabajo || guardandoTitulo || !enLinea) return;
+    guardandoTitulo = true;
+    errorTitulo = null;
+    const res = await renombrarTrabajoActual(trabajo.id, nuevoTitulo);
+    guardandoTitulo = false;
+    if (res.ok) {
+      editandoTitulo = false;
+    } else {
+      errorTitulo = res.error;
+    }
+  }
 
   async function aceptar() {
     if (!trabajo || trabajo.estado === 'en_curso' || aceptando || !enLinea) return;
@@ -54,7 +90,43 @@
       </span>
     </div>
 
-    <h2 class="trab-h2">{tituloCorto(trabajo.titulo) || trabajo.titulo}</h2>
+    {#if editandoTitulo}
+      <form class="renombrar-form" onsubmit={guardarTitulo}>
+        <label for="renombrar-input" class="sr-only">Nuevo título del trabajo</label>
+        <input
+          id="renombrar-input"
+          type="text"
+          maxlength={MAX_TITULO_TRABAJO}
+          bind:value={nuevoTitulo}
+          disabled={guardandoTitulo}
+        />
+        <div class="renombrar-acciones">
+          <button type="submit" class="btn-ren-ok" disabled={guardandoTitulo || !enLinea}>
+            {guardandoTitulo ? 'Guardando…' : 'Guardar'}
+          </button>
+          <button type="button" class="btn-ren-cancel" onclick={cancelarRenombrar} disabled={guardandoTitulo}>
+            Cancelar
+          </button>
+        </div>
+        {#if errorTitulo}
+          <p class="renombrar-err" role="alert">{errorTitulo}</p>
+        {/if}
+      </form>
+    {:else}
+      <div class="titulo-row">
+        <h2 class="trab-h2">{trabajo.titulo}</h2>
+        {#if esFdeAsignado}
+          <button
+            type="button"
+            class="btn-renombrar"
+            disabled={!enLinea}
+            onclick={iniciarRenombrar}
+          >
+            Renombrar
+          </button>
+        {/if}
+      </div>
+    {/if}
     <p class="trab-guia">{trabajo.resumenCorto}</p>
 
     <div class="resumen-grid">
@@ -275,6 +347,32 @@
   }
   .vacio-lt { margin: 0; color: var(--tx-2); font-size: 13.5px; }
   .emp { margin: 4px 0 0; color: var(--tx-2); }
+  .titulo-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .titulo-row .trab-h2 { flex: 1; min-width: 0; }
+  .btn-renombrar {
+    flex: none; min-height: 32px; padding: 0 10px; border-radius: 9px;
+    background: var(--bloque-2); border: 1px solid var(--line-2);
+    color: var(--tx-2); font-size: 12px; font-weight: 600;
+  }
+  .btn-renombrar:hover:not(:disabled) { color: var(--tx); border-color: var(--lima); }
+  .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
+  .renombrar-form { display: grid; gap: 8px; margin: 6px 0 10px; }
+  .renombrar-form input {
+    width: 100%; min-height: 44px; padding: 0 12px; border-radius: 11px;
+    border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
+    font-size: 15px; font-weight: 600;
+  }
+  .renombrar-acciones { display: flex; gap: 8px; }
+  .btn-ren-ok {
+    min-height: 38px; padding: 0 14px; border-radius: 10px;
+    background: var(--lima); color: var(--ac-on); font-weight: 600; font-size: 13px;
+  }
+  .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-ren-cancel {
+    min-height: 38px; padding: 0 14px; border-radius: 10px;
+    background: var(--bloque-2); color: var(--tx-2); font-weight: 600; font-size: 13px;
+  }
+  .renombrar-err { margin: 0; color: var(--ambar); font-size: 12.5px; }
 
   @media (max-width: 440px) {
     .resumen-grid { grid-template-columns: 1fr; }

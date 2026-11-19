@@ -59,6 +59,7 @@ function crearDobleEmpresario() {
     },
     async crearTrabajoFde() { throw new Error('no usado'); },
     async aceptarTrabajoFde() { throw new Error('no usado'); },
+    async renombrarTrabajo() { throw new Error('no usado'); },
     async aceptarPropuestaEmpresario(trabajoId) {
       const t = trabajos.find((x) => x.id === trabajoId)!;
       t.estado = 'aceptado';

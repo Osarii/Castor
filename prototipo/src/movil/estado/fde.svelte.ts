@@ -1,5 +1,6 @@
 // Estado real del FDE móvil conectado a Supabase (trabajos, eventos, avisos Realtime y dispositivos).
 import { reportarEstadoRealtime } from '$lib/estado/conexion.svelte';
+import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
 import { obtenerServicioMovil } from '../datos/servicio';
 import type { AvisoDb, DispositivoDb, EstadoTrabajoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
 
@@ -128,6 +129,38 @@ export async function aceptarTrabajoFdeActual(trabajoId: string, fdeId: string):
   } catch (err) {
     fde.error = err instanceof Error ? err.message : String(err);
     return null;
+  }
+}
+
+export async function renombrarTrabajoFdeActual(
+  trabajoId: string,
+  titulo: string
+): Promise<{ ok: true; trabajo: TrabajoDb } | { ok: false; error: string }> {
+  const validacion = validarNuevoTitulo(titulo);
+  if (!validacion.ok) {
+    return { ok: false, error: validacion.error };
+  }
+  fde.error = null;
+  try {
+    const actualizado = await obtenerServicioMovil().renombrarTrabajo(
+      trabajoId,
+      validacion.titulo
+    );
+    fde.trabajos = fde.trabajos.map((t) =>
+      t.id === trabajoId
+        ? {
+            ...t,
+            ...actualizado,
+            empresario_nombre: actualizado.empresario_nombre ?? t.empresario_nombre,
+            empresario_negocio: actualizado.empresario_negocio ?? t.empresario_negocio,
+          }
+        : t
+    );
+    return { ok: true, trabajo: actualizado };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    fde.error = msg;
+    return { ok: false, error: msg };
   }
 }
 

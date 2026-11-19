@@ -1,7 +1,8 @@
 // Estado real del empresario conectado a Supabase (trabajos, eventos, audios en Storage y avisos Realtime).
-import { tituloCorto } from '$lib/util/tituloCorto';
+import { construirTituloSolicitud } from '$lib/util/tituloSolicitud';
 import { obtenerServicioMovil } from '../datos/servicio';
 import type { AudioSubido, AvisoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
+import { sesion } from './sesion.svelte';
 
 export type PasoContar = 'elegir' | 'escuchando' | 'resumen' | 'antes_enviar' | 'enviado';
 export type EtapaEscucha = 'escuchando' | 'entendiendo' | 'armando';
@@ -193,9 +194,7 @@ export async function enviarProblemaEmpresario(userId: string): Promise<TrabajoD
     empresario.error = 'El resumen no puede estar vacío.';
     return null;
   }
-  const titulo =
-    tituloCorto(empresario.tituloProblema.trim() || resumen) ||
-    'Nuevo problema de negocio';
+  const titulo = construirTituloSolicitud(sesion.perfil);
 
   empresario.enviando = true;
   empresario.error = null;

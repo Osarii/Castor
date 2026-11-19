@@ -1,6 +1,6 @@
 // Implementación real del servicio móvil conectada a Supabase.
 import { supabase, supabaseConfigurado } from '$lib/supabase';
-import { tituloCorto } from '$lib/util/tituloCorto';
+import { construirTituloSolicitud, validarNuevoTitulo } from '$lib/util/tituloSolicitud';
 import type {
   AudioSubido,
   AvisoDb,
@@ -183,13 +183,12 @@ export const servicioSupabaseMovil: ServicioMovil = {
 
   async crearTrabajoEmpresario(userId, titulo, resumen) {
     const db = cliente();
-    const tituloLimpio =
-      tituloCorto(titulo) || tituloCorto(resumen) || 'Nuevo problema de negocio';
+    const tituloFinal = titulo.trim() || construirTituloSolicitud(null);
     const { data, error } = await db
       .from('trabajos')
       .insert({
         empresario_id: userId,
-        titulo: tituloLimpio,
+        titulo: tituloFinal,
         resumen: resumen.trim(),
         estado: 'recibido',
       })
@@ -249,6 +248,23 @@ export const servicioSupabaseMovil: ServicioMovil = {
       tipo: 'tomado_por_fde',
       texto: 'El consultor FDE tomó este trabajo y empezó la revisión.',
     });
+    const [conPerfil] = await adjuntarPerfilesEmpresarios([data as TrabajoDb]);
+    return conPerfil;
+  },
+
+  async renombrarTrabajo(trabajoId, titulo) {
+    const validacion = validarNuevoTitulo(titulo);
+    if (!validacion.ok) throw new Error(validacion.error);
+    const db = cliente();
+    const { data, error } = await db
+      .from('trabajos')
+      .update({ titulo: validacion.titulo })
+      .eq('id', trabajoId)
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .single();
+    if (error || !data) {
+      throw traducirError(error, 'No se pudo renombrar el trabajo.');
+    }
     const [conPerfil] = await adjuntarPerfilesEmpresarios([data as TrabajoDb]);
     return conPerfil;
   },

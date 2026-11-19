@@ -74,6 +74,11 @@ function crearDobleFde() {
       eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo: 'tomado_por_fde', texto: 'Tomado', creado: new Date().toISOString() });
       return { ...t };
     },
+    async renombrarTrabajo(trabajoId, titulo) {
+      const t = trabajos.find((x) => x.id === trabajoId)!;
+      t.titulo = titulo;
+      return { ...t };
+    },
     async aceptarPropuestaEmpresario() { throw new Error('no usado'); },
     async listarEventos(trabajoId) { return eventos.filter((e) => e.trabajo_id === trabajoId); },
     async crearEvento(trabajoId, tipo, texto) {

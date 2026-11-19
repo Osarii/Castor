@@ -1,6 +1,7 @@
 // Estado del módulo Castor Trabajos (control remoto del FDE, cliente delgado).
 import { servicios } from '$lib/servicios';
 import type { NuevoTrabajoEntrada, PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
+import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
 
 export type VistaTrabajos =
   | 'inicio'
@@ -151,6 +152,43 @@ export async function aceptarTrabajoActual(id: string) {
   } catch (err) {
     trabajos.error = err instanceof Error ? err.message : String(err);
     return null;
+  }
+}
+
+export async function renombrarTrabajoActual(
+  id: string,
+  titulo: string
+): Promise<{ ok: true; trabajo: Trabajo } | { ok: false; error: string }> {
+  const validacion = validarNuevoTitulo(titulo);
+  if (!validacion.ok) {
+    return { ok: false, error: validacion.error };
+  }
+  if (!servicios.renombrarTrabajo) {
+    return { ok: false, error: 'No se puede renombrar el trabajo en este entorno.' };
+  }
+  trabajos.error = null;
+  try {
+    const actualizado = await servicios.renombrarTrabajo(id, validacion.titulo);
+    const idx = trabajos.lista.findIndex((t) => t.id === id);
+    if (idx !== -1) {
+      const previo = trabajos.lista[idx];
+      trabajos.lista[idx] = {
+        ...previo,
+        ...actualizado,
+        empresario: {
+          ...previo.empresario,
+          ...actualizado.empresario,
+          trabajos: previo.empresario.trabajos,
+        },
+        mensajes: previo.mensajes,
+      };
+      return { ok: true, trabajo: trabajos.lista[idx] };
+    }
+    return { ok: true, trabajo: actualizado };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    trabajos.error = msg;
+    return { ok: false, error: msg };
   }
 }
 
