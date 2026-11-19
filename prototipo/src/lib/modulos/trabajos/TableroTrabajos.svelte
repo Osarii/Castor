@@ -137,8 +137,10 @@
     </div>
   </div>
 
-  {#if lista.length === 0}
-    <p class="vacio">No hay trabajos que coincidan con tu filtro.</p>
+  {#if !trabajos.cargado}
+    <p class="vacio">Cargando trabajos…</p>
+  {:else if lista.length === 0}
+    <p class="vacio">Aún no hay trabajos.</p>
   {:else}
     <div class="secciones">
       {#each grupos as grupo (grupo.titulo)}

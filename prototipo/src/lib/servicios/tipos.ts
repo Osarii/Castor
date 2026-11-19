@@ -14,9 +14,8 @@ import type {
 } from '$lib/tipos';
 
 /**
- * Contrato entre la interfaz y el origen de los datos.
- * Hoy lo cumple `ejemplo.ts` (datos en memoria); en la app de escritorio lo
- * cumplirá una implementación con `invoke` de Tauri sin tocar los módulos.
+ * Contrato entre la interfaz de escritorio y el origen real de datos
+ * (Supabase para FDE/trabajos/avisos/dispositivos y Tauri para el servidor Go local).
  */
 export interface Servicios {
   /** Equipos vinculados a la cuenta (Mac, PC con Windows, celular…) y si están en línea. */

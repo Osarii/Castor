@@ -1,12 +1,57 @@
 import { describe, expect, test, mock } from 'bun:test';
 import { construirOpcionesMenu, calcularPosicionMenu, type ContextoBlanco } from './menu';
 import type { Proyecto, Propuesta } from '$lib/tipos';
-import { proyectosIniciales } from '$lib/datos/proyectos';
-import { propuestaFarmacia } from '$lib/datos/propuesta';
+
+const proyFerreteria: Proyecto = {
+  id: 'ferreteria',
+  nombre: 'Ferretería Prueba',
+  iniciales: 'FP',
+  color: '#7cb342',
+  estado: 'curso',
+  estadoTexto: 'En curso',
+  subtitulo: 'En curso',
+  x: 0,
+  y: 0,
+  resumen: { texto: '', pasos: 2, filas: [] },
+  etapas: [
+    { id: 'entrevista', tipo: 'ENTREVISTA', estado: 'ok', titulo: 'Entrevista', resumen: { texto: '', filas: [] } },
+    { id: 'requisitos', tipo: 'REQUISITOS', estado: 'ok', titulo: 'Requisitos', resumen: { texto: '', filas: [] } },
+  ],
+  dispositivo: 'Mac',
+  tareas: [],
+};
+
+const proyClinica: Proyecto = {
+  id: 'clinica',
+  nombre: 'Clínica Prueba',
+  iniciales: 'CP',
+  color: '#4f7fa6',
+  estado: 'curso',
+  estadoTexto: 'En curso',
+  subtitulo: 'En curso',
+  x: 0,
+  y: 0,
+  resumen: { texto: '', pasos: 1, filas: [] },
+  etapas: [
+    { id: 'entrevista', tipo: 'ENTREVISTA', estado: 'ok', titulo: 'Entrevista', resumen: { texto: '', filas: [] } },
+  ],
+  dispositivo: 'Mac',
+  tareas: [],
+};
+
+const propuestaFarmacia: Propuesta = {
+  transcripcion: 'tx-1',
+  cuando: 'hoy',
+  datos: [],
+  proyecto: {
+    ...proyFerreteria,
+    id: 'farmacia',
+    nombre: 'Farmacia San Rafael',
+    iniciales: 'FS',
+  },
+};
 
 describe('Menú contextual del lienzo', () => {
-  const proyFerreteria = proyectosIniciales.find((p) => p.id === 'ferreteria')!;
-  const proyClinica = proyectosIniciales.find((p) => p.id === 'clinica')!;
 
   describe('Opciones sobre el fondo del lienzo', () => {
     test('con propuesta lista para crear, «Crear proyecto» está habilitado y ejecuta la acción', async () => {

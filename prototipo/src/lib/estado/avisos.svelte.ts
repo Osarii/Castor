@@ -1,6 +1,8 @@
-// Estado de avisos «Necesitan tu decisión» (regla de las 3 reparaciones, aprobaciones y respuestas).
+// Estado de avisos «Necesitan tu decisión» conectado a Supabase Realtime.
 import { servicios } from '$lib/servicios';
+import { mapearAvisoDb } from '$lib/servicios/supabaseEscritorio';
 import type { AvisoFde } from '$lib/tipos';
+import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
 
 export type PermisoNotificacion = 'default' | 'granted' | 'denied' | 'no_soportado';
 
@@ -17,7 +19,7 @@ export const avisos = $state({
   error: null as string | null,
 });
 
-let contadorSimulados = 1;
+let cancelarRealtime: (() => void) | null = null;
 
 export async function cargarAvisos() {
   avisos.error = null;
@@ -26,6 +28,33 @@ export async function cargarAvisos() {
     avisos.cargado = true;
   } catch (err) {
     avisos.error = err instanceof Error ? err.message : String(err);
+  }
+
+  // Suscripción Realtime si hay sesión de Supabase activa.
+  if (cancelarRealtime) {
+    cancelarRealtime();
+    cancelarRealtime = null;
+  }
+  try {
+    const ses = await servicioSupabaseMovil.obtenerSesion();
+    if (ses?.userId) {
+      cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(ses.userId, (nuevoDb) => {
+        const nuevo = mapearAvisoDb(nuevoDb);
+        if (!avisos.lista.some((a) => a.id === nuevo.id)) {
+          avisos.lista = [nuevo, ...avisos.lista];
+        }
+        avisos.bannerActivo = nuevo;
+      });
+    }
+  } catch {
+    // Sin sesión activa todavía
+  }
+}
+
+export function detenerRealtimeAvisos() {
+  if (cancelarRealtime) {
+    cancelarRealtime();
+    cancelarRealtime = null;
   }
 }
 
@@ -53,77 +82,12 @@ export async function resolverAvisoActual(avisoId: string, accionId: string) {
   }
 }
 
+export async function atenderAviso(avisoId: string, accionId: string) {
+  return resolverAvisoActual(avisoId, accionId);
+}
+
 export function cerrarBannerAviso() {
   avisos.bannerActivo = null;
-}
-
-/** Genera un aviso simulado nuevo y dispara el banner interno (y aviso del navegador si hay permiso). */
-export function simularAvisoNuevo(): AvisoFde {
-  const n = contadorSimulados++;
-  const nuevo: AvisoFde = {
-    id: `aviso-sim-${Date.now()}-${n}`,
-    tipo: 'reparaciones',
-    trabajoId: 'ferreteria-inventario',
-    trabajoNombre: 'Inventario y ventas conectados en una ferretería',
-    cliente: 'Ferretería Los Álamos',
-    titulo: 'Se agotaron las 3 reparaciones, necesito que decidas',
-    detalle:
-      'El escritorio se detuvo tras 3 intentos en la sincronización de ventas. Decide si reintentar o revisarlo tú.',
-    cuando: 'Ahora mismo',
-    leido: false,
-    resuelto: false,
-    acciones: [
-      {
-        id: 'revisar',
-        etiqueta: 'Lo reviso yo',
-        primaria: true,
-        resultado: 'Marcado para tu revisión directa en el escritorio.',
-      },
-      {
-        id: 'reintentar',
-        etiqueta: 'Reintentar',
-        primaria: false,
-        resultado: 'Se reiniciaron los 3 intentos automáticos en tu escritorio.',
-      },
-    ],
-  };
-
-  avisos.lista = [nuevo, ...avisos.lista];
-  avisos.bannerActivo = nuevo;
-
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      new Notification('Castor necesita tu decisión', {
-        body: `${nuevo.cliente}: ${nuevo.titulo}`,
-      });
-    } catch {
-      // En algunos contextos (p. ej. WebView o sin permiso real) el banner interno es suficiente.
-    }
-  }
-  return nuevo;
-}
-
-/** Resuelve un aviso simulado que solo existe en memoria local o delega al servicio. */
-export async function atenderAviso(avisoId: string, accionId: string) {
-  const local = avisos.lista.find((a) => a.id === avisoId);
-  if (local && avisoId.startsWith('aviso-sim-')) {
-    const accion = local.acciones.find((ac) => ac.id === accionId);
-    if (!accion) {
-      avisos.error = `Acción no válida: ${accionId}`;
-      return null;
-    }
-    const actualizado: AvisoFde = {
-      ...local,
-      leido: true,
-      resuelto: true,
-      resolucion: accion.resultado,
-    };
-    const idx = avisos.lista.findIndex((a) => a.id === avisoId);
-    if (idx !== -1) avisos.lista[idx] = actualizado;
-    if (avisos.bannerActivo?.id === avisoId) avisos.bannerActivo = null;
-    return actualizado;
-  }
-  return resolverAvisoActual(avisoId, accionId);
 }
 
 export async function solicitarPermisoNotificaciones() {

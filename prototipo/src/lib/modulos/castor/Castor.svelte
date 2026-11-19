@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { servicios } from '$lib/servicios';
+  import { enTauri, servicios } from '$lib/servicios';
   import type { Caso } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
   import SinCaso from './SinCaso.svelte';
@@ -22,23 +22,27 @@
 
   const lista = $derived(resultados ?? recientes);
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
-  const ejemplos = ['inventario en excel', 'facturación electrónica con Hacienda'];
+  const sugerencias = ['inventario en excel', 'facturación electrónica con Hacienda'];
 </script>
 
 <div class="tablero">
   <h1>Castor <span>· biblioteca privada</span></h1>
-  <div class="hero">
-    <label class="bus">
-      <Icono nombre="buscar" />
-      <input bind:value={consulta} placeholder="¿Qué problema tiene el cliente?" aria-label="Buscar en Castor" />
-    </label>
-    <div class="stat"><b>312</b><span>casos resueltos, solo visibles para ti</span></div>
-  </div>
-  <div class="prueba">
-    Prueba:
-    {#each ejemplos as e (e)}<button onclick={() => (consulta = e)}>{e}</button>{/each}
-    <span class="mono cuenta">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'caso' : 'casos'}` : 'RECIENTES'}</span>
-  </div>
+  {#if !enTauri()}
+    <p class="sub">Disponible en la app de escritorio de Castor.</p>
+  {:else}
+    <div class="hero">
+      <label class="bus">
+        <Icono nombre="buscar" />
+        <input bind:value={consulta} placeholder="¿Qué problema tiene el cliente?" aria-label="Buscar en Castor" />
+      </label>
+      <div class="stat"><b>{recientes.length}</b><span>casos recientes, solo visibles para ti</span></div>
+    </div>
+    <div class="prueba">
+      Sugerencias:
+      {#each sugerencias as s (s)}<button onclick={() => (consulta = s)}>{s}</button>{/each}
+      <span class="mono cuenta">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'caso' : 'casos'}` : 'RECIENTES'}</span>
+    </div>
+  {/if}
 
   {#if resultados && resultados.length === 0}
     <SinCaso consulta={consulta.trim()} />

@@ -5,7 +5,6 @@
     avisos,
     avisosPendientes,
     dispositivos,
-    simularAvisoNuevo,
     solicitarPermisoNotificaciones,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -39,10 +38,6 @@
     </p>
 
     <div class="herramientas-av">
-      <button type="button" class="trab-sec" onclick={simularAvisoNuevo}>
-        <Icono nombre="campana" />Simular aviso nuevo
-      </button>
-
       {#if avisos.permisoSistema === 'default'}
         <button type="button" class="trab-sec" onclick={solicitarPermisoNotificaciones}>
           Activar avisos del navegador

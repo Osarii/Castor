@@ -58,30 +58,6 @@ export function descontarSegundoQr() {
   }
 }
 
-/** Simula el escaneo desde el celular usando el código activo de un solo uso. */
-export async function simularEscaneoQr(nombreMovil?: string) {
-  dispositivos.error = null;
-  if (!dispositivos.codigoQr || dispositivos.segundosRestantes <= 0) {
-    dispositivos.error = 'El código venció. Genera un código QR nuevo.';
-    return null;
-  }
-  dispositivos.vinculando = true;
-  try {
-    const vinculado = await servicios.vincularDispositivo(dispositivos.codigoQr.codigo, nombreMovil);
-    dispositivos.lista = [...dispositivos.lista, vinculado];
-    dispositivos.recienVinculado = vinculado;
-    dispositivos.escritorioConectado = true;
-    dispositivos.codigoQr = null;
-    dispositivos.segundosRestantes = 0;
-    return vinculado;
-  } catch (err) {
-    dispositivos.error = err instanceof Error ? err.message : String(err);
-    return null;
-  } finally {
-    dispositivos.vinculando = false;
-  }
-}
-
 export async function desvincularEquipo(id: string) {
   dispositivos.error = null;
   try {

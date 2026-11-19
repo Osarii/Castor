@@ -1,20 +1,36 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { nav, tema, cargarProyectos, retroceder } from '$lib/estado';
+  import { nav, tema, cambiarTema, cargarProyectos, retroceder } from '$lib/estado';
+  import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
   import { modulos } from '$lib/modulos/registro';
+  import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Barras from '$lib/layout/Barras.svelte';
   import IslaTop from '$lib/layout/IslaTop.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
   import Pantalla from '$lib/ui/Pantalla.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
   const diag = import.meta.env.VITE_DIAG === '1';
 
+  let proyectosCargados = false;
+  const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+
   // La clase .devsec vive en <html> para que cualquier componente reaccione a ella.
   $effect(() => { document.documentElement.classList.toggle('devsec', nav.devsec); });
 
+  $effect(() => {
+    if (authFde.usuario && !proyectosCargados) {
+      proyectosCargados = true;
+      void cargarProyectos();
+    }
+    if (!authFde.usuario) {
+      proyectosCargados = false;
+    }
+  });
+
   onMount(() => {
     document.documentElement.dataset.theme = tema.actual;
-    cargarProyectos();
+    void iniciarAuthEscritorio();
     // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
   });
@@ -22,10 +38,85 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') retroceder(); }} />
 
-{#each modulos as m (m.id)}
-  <Pantalla id={m.id} persistente={m.persistente}><m.componente /></Pantalla>
-{/each}
+{#if !authFde.configurado}
+  <main class="puerta">
+    <section class="puerta-card" role="alert">
+      <span class="mono">Configuración pendiente</span>
+      <h1>Falta configurar Supabase</h1>
+      <p>Agrega <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_ANON_KEY</code> en <code>.env.local</code> y reinicia.</p>
+    </section>
+  </main>
+{:else if authFde.cargando}
+  <main class="puerta">
+    <section class="puerta-card" role="status" aria-live="polite">
+      <span class="mono">Castor de escritorio</span>
+      <h1>Cargando tu sesión…</h1>
+    </section>
+  </main>
+{:else if !authFde.usuario}
+  <main class="puerta">
+    <button
+      type="button"
+      class="puerta-tema btn-ic"
+      aria-label={textoTema}
+      onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+    >
+      <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
+    </button>
+    <section class="puerta-card">
+      <LoginFdeEscritorio />
+    </section>
+  </main>
+{:else}
+  {#each modulos as m (m.id)}
+    <Pantalla id={m.id} persistente={m.persistente}><m.componente /></Pantalla>
+  {/each}
 
-<Barras />
-<IslaTop />
+  <Barras />
+  <IslaTop />
+{/if}
 {#if diag}<Diagnostico />{/if}
+
+<style>
+  .puerta {
+    position: fixed;
+    inset: 0;
+    overflow: auto;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    background: var(--bg);
+  }
+  .puerta-tema {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    width: 44px;
+    height: 44px;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .puerta-card {
+    width: min(420px, 100%);
+    padding: 26px 24px;
+    border-radius: 22px;
+    background: var(--bloque);
+    box-shadow: var(--sombra), 0 0 0 1px var(--line);
+  }
+  .puerta-card h1 {
+    margin: 6px 0 8px;
+    font-size: 24px;
+    letter-spacing: -0.025em;
+  }
+  .puerta-card p {
+    margin: 0;
+    color: var(--tx-2);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .puerta-card code {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+</style>

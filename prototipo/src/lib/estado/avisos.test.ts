@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import { reiniciarAvisosEjemplo, reiniciarTrabajosEjemplo } from '$lib/servicios/ejemplo';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicios, restablecerServicios, type Servicios } from '$lib/servicios';
+import type { AvisoFde } from '$lib/tipos';
 
 if (typeof (globalThis as any).$state === 'undefined') {
   const s = ((val: any) => val) as any;
@@ -8,60 +9,86 @@ if (typeof (globalThis as any).$state === 'undefined') {
 }
 
 const {
-  atenderAviso,
   avisos,
   avisosPendientes,
   cargarAvisos,
   cerrarBannerAviso,
   conteoAvisosPendientes,
+  detenerRealtimeAvisos,
   resolverAvisoActual,
-  simularAvisoNuevo,
 } = await import('./avisos.svelte');
 
-describe('estado de avisos «Necesitan tu decisión»', () => {
+function crearDobleAvisos(): Servicios {
+  const lista: AvisoFde[] = [
+    {
+      id: 'av-1',
+      tipo: 'reparaciones',
+      trabajoId: 't-1',
+      trabajoNombre: 'Trabajo 1',
+      cliente: 'Castor',
+      titulo: 'Se agotaron las 3 reparaciones, necesito que decidas',
+      detalle: 'El trabajo quedó pausado.',
+      cuando: '10:00',
+      leido: false,
+      resuelto: false,
+      acciones: [{ id: 'resolver', etiqueta: 'Marcar como resuelto', primaria: true, resultado: 'Resuelto' }],
+    },
+  ];
+  return {
+    async listarDispositivos() { return []; },
+    async listarProyectos() { return []; },
+    async propuestaPendiente() { return null; },
+    async listarReuniones() { return []; },
+    async obtenerTranscripcion() { return []; },
+    async buscarCasos() { return []; },
+    async recientesCastor() { return []; },
+    async aceptarSesion() { return {}; },
+    async listarTrabajos() { return []; },
+    async obtenerPerfilFde() { throw new Error('no usado'); },
+    async aceptarTrabajo() { throw new Error('no usado'); },
+    async crearTrabajo() { throw new Error('no usado'); },
+    async enviarInstruccionTrabajo() { throw new Error('no usado'); },
+    async listarAvisos() { return structuredClone(lista); },
+    async resolverAviso(id) {
+      const a = lista.find((x) => x.id === id)!;
+      a.resuelto = true;
+      a.leido = true;
+      a.resolucion = 'Resuelto';
+      return structuredClone(a);
+    },
+    async generarCodigoVinculacion() { throw new Error('no usado'); },
+    async vincularDispositivo() { throw new Error('no usado'); },
+    async desvincularDispositivo() {},
+  };
+}
+
+describe('estado de avisos (con doble en memoria)', () => {
   beforeEach(() => {
-    reiniciarTrabajosEjemplo();
-    reiniciarAvisosEjemplo();
+    configurarServicios(crearDobleAvisos());
     avisos.lista = [];
     avisos.cargado = false;
     avisos.bannerActivo = null;
     avisos.error = null;
   });
 
-  test('cargarAvisos trae los 3 casos simulados con máximo 2 acciones cada uno', async () => {
+  afterEach(() => {
+    detenerRealtimeAvisos();
+    restablecerServicios();
+  });
+
+  test('cargarAvisos y resolverAvisoActual actualizan el contador y el banner', async () => {
     await cargarAvisos();
     expect(avisos.cargado).toBe(true);
-    expect(avisos.lista.length).toBe(3);
-    expect(conteoAvisosPendientes()).toBe(3);
-    expect(avisos.lista.some((a) => a.titulo.includes('3 reparaciones'))).toBe(true);
-    expect(avisos.lista.some((a) => a.titulo.includes('aprobó la propuesta'))).toBe(true);
-    expect(avisos.lista.some((a) => a.titulo.includes('respuesta del empresario'))).toBe(true);
-    for (const a of avisos.lista) {
-      expect(a.acciones.length).toBeLessThanOrEqual(2);
-      expect(a.acciones.length).toBeGreaterThanOrEqual(1);
-    }
-  });
+    expect(conteoAvisosPendientes()).toBe(1);
+    avisos.bannerActivo = avisos.lista[0];
 
-  test('resolverAvisoActual marca el aviso como resuelto y baja el contador', async () => {
-    await cargarAvisos();
-    const res = await resolverAvisoActual('aviso-reparaciones-ferreteria', 'revisar');
+    const res = await resolverAvisoActual('av-1', 'resolver');
     expect(res?.resuelto).toBe(true);
-    expect(res?.resolucion).toContain('revisión directa');
-    expect(conteoAvisosPendientes()).toBe(2);
-    expect(avisosPendientes().some((a) => a.id === 'aviso-reparaciones-ferreteria')).toBe(false);
-  });
-
-  test('simularAvisoNuevo agrega un aviso al inicio y abre el banner interno', async () => {
-    await cargarAvisos();
-    const nuevo = simularAvisoNuevo();
-    expect(avisos.bannerActivo?.id).toBe(nuevo.id);
-    expect(conteoAvisosPendientes()).toBe(4);
+    expect(conteoAvisosPendientes()).toBe(0);
+    expect(avisosPendientes()).toEqual([]);
+    expect(avisos.bannerActivo).toBeNull();
 
     cerrarBannerAviso();
     expect(avisos.bannerActivo).toBeNull();
-
-    const resuelto = await atenderAviso(nuevo.id, 'reintentar');
-    expect(resuelto?.resuelto).toBe(true);
-    expect(conteoAvisosPendientes()).toBe(3);
   });
 });

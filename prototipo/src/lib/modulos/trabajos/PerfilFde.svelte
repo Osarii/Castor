@@ -13,29 +13,37 @@
     <h2 class="trab-h2">{perfil.nombre}</h2>
     <p class="trab-guia">{perfil.especialidad} · {perfil.pais}</p>
 
-    <div class="top">
-      <AnilloPuntuacion valor={perfil.puntuacion} maximo={5} subtitulo="de 5" />
+    {#if perfil.puntuacion > 0}
+      <div class="top">
+        <AnilloPuntuacion valor={perfil.puntuacion} maximo={5} subtitulo="de 5" />
 
-      <div class="senales">
-        {#each senalesTop as s (s.etiqueta)}
-          <div>
-            <span>{s.etiqueta}</span>
-            <b>{s.valor}</b>
-          </div>
-        {/each}
+        <div class="senales">
+          {#each senalesTop as s (s.etiqueta)}
+            <div>
+              <span>{s.etiqueta}</span>
+              <b>{s.valor}</b>
+            </div>
+          {/each}
+        </div>
       </div>
-    </div>
+    {:else}
+      <p class="trab-guia">Sin calificaciones todavía.</p>
+    {/if}
 
     <div class="recientes">
       <p class="mono">Trabajos recientes</p>
-      <ul class="lista-rec">
-        {#each perfil.recientes as r (r.titulo)}
-          <li>
-            <span>{r.titulo}</span>
-            <span class="mono">{r.sector} · {r.estrellas.toFixed(1)}</span>
-          </li>
-        {/each}
-      </ul>
+      {#if perfil.recientes.length === 0}
+        <p class="trab-guia" style="margin-top:6px">Aún no hay trabajos cerrados.</p>
+      {:else}
+        <ul class="lista-rec">
+          {#each perfil.recientes as r (r.titulo)}
+            <li>
+              <span>{r.titulo}</span>
+              <span class="mono">{r.sector} · {r.estrellas.toFixed(1)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
 
     <div class="atajos-perfil">

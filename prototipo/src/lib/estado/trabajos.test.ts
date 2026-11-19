@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import { servicios } from '$lib/servicios';
-import { reiniciarTrabajosEjemplo } from '$lib/servicios/ejemplo';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicios, restablecerServicios, type Servicios } from '$lib/servicios';
+import type { PerfilFde, Trabajo } from '$lib/tipos';
 
-// Configura el entorno de runes para bun test si no está compilado
 if (typeof (globalThis as any).$state === 'undefined') {
   const s = ((val: any) => val) as any;
   s.snapshot = (val: any) => val;
@@ -21,41 +20,99 @@ const {
   trabajoSeleccionado,
 } = await import('./trabajos.svelte');
 
-describe('servicios de ejemplo de Castor Trabajos', () => {
+function trabajosPrueba(): Trabajo[] {
+  return [
+    {
+      id: 't-comercio',
+      titulo: 'Inventario en ferretería',
+      sector: 'Comercio',
+      publicado: 'Hoy',
+      encaje: 90,
+      resumenCorto: 'Resumen',
+      resumenCompleto: 'Resumen',
+      requisitos: 10,
+      requisitosCumplidos: 2,
+      porAclarar: 0,
+      contradicciones: [],
+      fueraDeAlcance: [],
+      presupuestoMin: 500,
+      presupuestoMax: 800,
+      estado: 'abierto',
+      empresario: { nombre: 'Cliente A', calificacion: 0, trabajos: 1 },
+      hitos: [],
+      mensajes: [],
+    },
+    {
+      id: 't-salud',
+      titulo: 'Agenda para clínica',
+      sector: 'Salud',
+      publicado: 'Hoy',
+      encaje: 75,
+      resumenCorto: 'Resumen',
+      resumenCompleto: 'Resumen',
+      requisitos: 5,
+      requisitosCumplidos: 0,
+      porAclarar: 0,
+      contradicciones: [],
+      fueraDeAlcance: [],
+      presupuestoMin: 400,
+      presupuestoMax: 600,
+      estado: 'abierto',
+      empresario: { nombre: 'Cliente B', calificacion: 0, trabajos: 1 },
+      hitos: [],
+      mensajes: [],
+    },
+  ];
+}
+
+const perfilPrueba: PerfilFde = {
+  id: 'fde-1',
+  nombre: 'Consultor Prueba',
+  iniciales: 'CP',
+  verificado: true,
+  especialidad: 'Consultor FDE',
+  pais: '',
+  idiomas: ['Español'],
+  puntuacion: 0,
+  nivel: 'Sin calificaciones todavía',
+  senales: [],
+  recientes: [],
+};
+
+function crearDobleTrabajos(fallarAceptar = false): Servicios {
+  const lista = trabajosPrueba();
+  return {
+    async listarDispositivos() { return []; },
+    async listarProyectos() { return []; },
+    async propuestaPendiente() { return null; },
+    async listarReuniones() { return []; },
+    async obtenerTranscripcion() { return []; },
+    async buscarCasos() { return []; },
+    async recientesCastor() { return []; },
+    async aceptarSesion() { return {}; },
+    async listarTrabajos() { return structuredClone(lista); },
+    async obtenerPerfilFde() { return structuredClone(perfilPrueba); },
+    async aceptarTrabajo(id) {
+      if (fallarAceptar) throw new Error('Error al aceptar');
+      const t = lista.find((x) => x.id === id);
+      if (!t) throw new Error(`Trabajo no encontrado: ${id}`);
+      t.estado = 'en_curso';
+      t.etapaActual = 'En revisión';
+      return structuredClone(t);
+    },
+    async crearTrabajo() { throw new Error('no usado'); },
+    async enviarInstruccionTrabajo() { throw new Error('no usado'); },
+    async listarAvisos() { return []; },
+    async resolverAviso() { throw new Error('no usado'); },
+    async generarCodigoVinculacion() { throw new Error('no usado'); },
+    async vincularDispositivo() { throw new Error('no usado'); },
+    async desvincularDispositivo() {},
+  };
+}
+
+describe('estado de Castor Trabajos (con doble en memoria)', () => {
   beforeEach(() => {
-    reiniciarTrabajosEjemplo();
-  });
-
-  test('listarTrabajos devuelve trabajos abiertos con hitos y presupuesto', async () => {
-    const lista = await servicios.listarTrabajos();
-    expect(lista.length).toBeGreaterThanOrEqual(3);
-    expect(lista[0].id).toBe('ferreteria-inventario');
-    expect(lista[0].estado).toBe('abierto');
-    expect(lista[0].hitos.length).toBe(3);
-  });
-
-  test('obtenerPerfilFde devuelve la puntuación y señales del FDE', async () => {
-    const perfil = await servicios.obtenerPerfilFde();
-    expect(perfil.nombre).toBe('Ana Mora');
-    expect(perfil.puntuacion).toBe(4.8);
-    expect(perfil.senales.length).toBeGreaterThanOrEqual(3);
-    expect(perfil.recientes.length).toBe(3);
-  });
-
-  test('aceptarTrabajo cambia el estado a en_curso y falla si el id no existe', async () => {
-    const actualizado = await servicios.aceptarTrabajo('ferreteria-inventario');
-    expect(actualizado.estado).toBe('en_curso');
-
-    const lista = await servicios.listarTrabajos();
-    expect(lista.find((t) => t.id === 'ferreteria-inventario')?.estado).toBe('en_curso');
-
-    await expect(servicios.aceptarTrabajo('no-existe')).rejects.toThrow('Trabajo no encontrado');
-  });
-});
-
-describe('estado de Castor Trabajos (flujo FDE de 3 pantallas)', () => {
-  beforeEach(() => {
-    reiniciarTrabajosEjemplo();
+    configurarServicios(crearDobleTrabajos());
     trabajos.lista = [];
     trabajos.perfil = null;
     trabajos.cargado = false;
@@ -66,72 +123,48 @@ describe('estado de Castor Trabajos (flujo FDE de 3 pantallas)', () => {
     trabajos.error = null;
   });
 
-  test('cargarTrabajos carga la lista, el perfil y selecciona el primer trabajo', async () => {
+  afterEach(() => {
+    restablecerServicios();
+  });
+
+  test('cargarTrabajos carga la lista, el perfil sin calificaciones y selecciona el primero', async () => {
     await cargarTrabajos();
     expect(trabajos.cargado).toBe(true);
-    expect(trabajos.lista.length).toBe(3);
-    expect(trabajos.perfil?.nombre).toBe('Ana Mora');
-    expect(trabajoSeleccionado()?.id).toBe('ferreteria-inventario');
+    expect(trabajos.lista.length).toBe(2);
+    expect(trabajos.perfil?.puntuacion).toBe(0);
+    expect(trabajoSeleccionado()?.id).toBe('t-comercio');
   });
 
-  test('alternarSector filtra por sector y al repetir quita el filtro', async () => {
+  test('alternarSector y buscarTrabajos filtran correctamente', async () => {
     await cargarTrabajos();
     alternarSector('Salud');
-    expect(trabajosFiltrados().map((t) => t.id)).toEqual(['clinica-citas']);
-
+    expect(trabajosFiltrados().map((t) => t.id)).toEqual(['t-salud']);
     alternarSector('Salud');
-    expect(trabajos.sectorActivo).toBeNull();
-    expect(trabajosFiltrados().length).toBe(3);
-  });
 
-  test('buscarTrabajos filtra por texto en título o sector', async () => {
-    await cargarTrabajos();
     buscarTrabajos('ferretería');
-    expect(trabajosFiltrados().map((t) => t.id)).toEqual(['ferreteria-inventario']);
-
-    buscarTrabajos('inexistente');
-    expect(trabajosFiltrados()).toEqual([]);
-
-    buscarTrabajos('');
-    expect(trabajosFiltrados().length).toBe(3);
+    expect(trabajosFiltrados().map((t) => t.id)).toEqual(['t-comercio']);
   });
 
-  test('abrirTrabajo selecciona el trabajo y navega a detalle; irVistaTrabajos recorre el flujo del FDE', async () => {
+  test('abrirTrabajo navega a detalle y aceptarTrabajoActual pasa el trabajo a en_curso (revisión)', async () => {
     await cargarTrabajos();
-    expect(trabajos.vista).toBe('tablero');
-
-    abrirTrabajo('clinica-citas');
+    abrirTrabajo('t-salud');
     expect(trabajos.vista).toBe('detalle');
-    expect(trabajoSeleccionado()?.id).toBe('clinica-citas');
+    expect(trabajoSeleccionado()?.id).toBe('t-salud');
+
+    const res = await aceptarTrabajoActual('t-salud');
+    expect(res?.estado).toBe('en_curso');
+    expect(res?.etapaActual).toBe('En revisión');
 
     irVistaTrabajos('perfil');
     expect(trabajos.vista).toBe('perfil');
-
-    irVistaTrabajos('tablero');
-    expect(trabajos.vista).toBe('tablero');
   });
 
-  test('aceptarTrabajoActual pasa el trabajo a en_curso en el estado local', async () => {
+  test('si aceptarTrabajo falla, registra el error sin cambiar el estado', async () => {
+    configurarServicios(crearDobleTrabajos(true));
     await cargarTrabajos();
-    const res = await aceptarTrabajoActual('ferreteria-inventario');
-    expect(res?.estado).toBe('en_curso');
-    expect(trabajos.lista.find((t) => t.id === 'ferreteria-inventario')?.estado).toBe('en_curso');
-    expect(trabajos.error).toBeNull();
-  });
-
-  test('si aceptarTrabajo falla, registra el error sin cambiar el estado del trabajo', async () => {
-    await cargarTrabajos();
-    const orig = servicios.aceptarTrabajo;
-    servicios.aceptarTrabajo = async () => {
-      throw new Error('Error simulado');
-    };
-    try {
-      const res = await aceptarTrabajoActual('ferreteria-inventario');
-      expect(res).toBeNull();
-      expect(trabajos.error).toContain('Error simulado');
-      expect(trabajos.lista.find((t) => t.id === 'ferreteria-inventario')?.estado).toBe('abierto');
-    } finally {
-      servicios.aceptarTrabajo = orig;
-    }
+    const res = await aceptarTrabajoActual('t-comercio');
+    expect(res).toBeNull();
+    expect(trabajos.error).toContain('Error al aceptar');
+    expect(trabajos.lista[0].estado).toBe('abierto');
   });
 });

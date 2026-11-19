@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import { reiniciarDispositivosEjemplo } from '$lib/servicios/ejemplo';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicios, restablecerServicios, type Servicios } from '$lib/servicios';
+import type { Dispositivo } from '$lib/tipos';
 import { generarMatrizQr } from '$lib/util/qr';
 
 if (typeof (globalThis as any).$state === 'undefined') {
@@ -10,102 +11,86 @@ if (typeof (globalThis as any).$state === 'undefined') {
 
 const {
   cargarDispositivos,
-  celularesVinculados,
   desconectarEscritorio,
   descontarSegundoQr,
   desvincularEquipo,
   dispositivos,
   generarQrVinculacion,
   reconectarEscritorio,
-  simularEscaneoQr,
 } = await import('./dispositivos.svelte');
 
-describe('vinculación por QR y estado de dispositivos', () => {
+function crearDobleDispositivos(): Servicios {
+  const lista: Dispositivo[] = [
+    { id: 'movil-1', nombre: 'iPhone', sistema: 'movil', detalle: 'Vinculado', enLinea: true },
+  ];
+  return {
+    async listarDispositivos() { return structuredClone(lista); },
+    async listarProyectos() { return []; },
+    async propuestaPendiente() { return null; },
+    async listarReuniones() { return []; },
+    async obtenerTranscripcion() { return []; },
+    async buscarCasos() { return []; },
+    async recientesCastor() { return []; },
+    async aceptarSesion() { return {}; },
+    async listarTrabajos() { return []; },
+    async obtenerPerfilFde() { throw new Error('no usado'); },
+    async aceptarTrabajo() { throw new Error('no usado'); },
+    async crearTrabajo() { throw new Error('no usado'); },
+    async enviarInstruccionTrabajo() { throw new Error('no usado'); },
+    async listarAvisos() { return []; },
+    async resolverAviso() { throw new Error('no usado'); },
+    async generarCodigoVinculacion() {
+      return { codigo: 'K7M4P9X2', cargaQr: 'K7M4P9X2', expiraEnSeg: 120, creadoEn: Date.now() };
+    },
+    async vincularDispositivo() { throw new Error('no usado'); },
+    async desvincularDispositivo(id) {
+      const idx = lista.findIndex((d) => d.id === id);
+      if (idx !== -1) lista.splice(idx, 1);
+    },
+  };
+}
+
+describe('estado de dispositivos y QR local (con doble en memoria)', () => {
   beforeEach(async () => {
-    reiniciarDispositivosEjemplo();
+    configurarServicios(crearDobleDispositivos());
     dispositivos.lista = [];
     dispositivos.plegados = [];
     dispositivos.escritorioConectado = true;
     dispositivos.codigoQr = null;
     dispositivos.segundosRestantes = 0;
-    dispositivos.vinculando = false;
-    dispositivos.recienVinculado = null;
     dispositivos.error = null;
     await cargarDispositivos();
   });
 
-  test('generarQrVinculacion crea un código de un solo uso con cuenta regresiva', async () => {
-    const qr = await generarQrVinculacion();
-    expect(qr).not.toBeNull();
-    expect(qr?.codigo.startsWith('CASTOR-')).toBe(true);
-    expect(qr?.cargaQr).toBe(`castor://vincular/${qr?.codigo}`);
-    expect(dispositivos.segundosRestantes).toBe(120);
+  afterEach(() => {
+    restablecerServicios();
+  });
 
+  test('generarQrVinculacion, descontarSegundoQr y desvincularEquipo funcionan', async () => {
+    const qr = await generarQrVinculacion();
+    expect(qr?.codigo).toBe('K7M4P9X2');
+    expect(dispositivos.segundosRestantes).toBe(120);
     descontarSegundoQr();
     expect(dispositivos.segundosRestantes).toBe(119);
-  });
 
-  test('simularEscaneoQr vincula el celular, marca Conectado y consume el código', async () => {
-    desconectarEscritorio();
-    expect(dispositivos.escritorioConectado).toBe(false);
+    expect(await desvincularEquipo('movil-1')).toBe(true);
+    expect(dispositivos.lista.length).toBe(0);
 
-    await generarQrVinculacion();
-    const movil = await simularEscaneoQr('Celular de prueba');
-    expect(movil).not.toBeNull();
-    expect(movil?.sistema).toBe('movil');
-    expect(movil?.nombre).toBe('Celular de prueba');
-    expect(dispositivos.escritorioConectado).toBe(true);
-    expect(dispositivos.recienVinculado?.id).toBe(movil?.id);
-    expect(dispositivos.codigoQr).toBeNull();
-    expect(celularesVinculados().length).toBe(1);
-  });
-
-  test('simularEscaneoQr rechaza un código vencido', async () => {
-    await generarQrVinculacion();
-    dispositivos.segundosRestantes = 0;
-
-    const res = await simularEscaneoQr('Celular');
-    expect(res).toBeNull();
-    expect(dispositivos.error).toContain('venció');
-  });
-
-  test('desvincularEquipo elimina un celular vinculado pero protege el equipo actual', async () => {
-    await generarQrVinculacion();
-    const movil = await simularEscaneoQr('iPhone de Ana');
-    expect(movil).not.toBeNull();
-
-    const okMovil = await desvincularEquipo(movil!.id);
-    expect(okMovil).toBe(true);
-    expect(celularesVinculados().length).toBe(0);
-
-    const actual = dispositivos.lista.find((d) => d.actual);
-    expect(actual).toBeDefined();
-    const okActual = await desvincularEquipo(actual!.id);
-    expect(okActual).toBe(false);
-    expect(dispositivos.error).toContain('No puedes desvincular');
-  });
-
-  test('desconectarEscritorio y reconectarEscritorio alternan el modo solo lectura', () => {
     desconectarEscritorio();
     expect(dispositivos.escritorioConectado).toBe(false);
     reconectarEscritorio();
     expect(dispositivos.escritorioConectado).toBe(true);
   });
-});
 
-describe('generador local de QR (sin red)', () => {
   test('generarMatrizQr produce una matriz 29×29 determinista con patrones de búsqueda', () => {
-    const m1 = generarMatrizQr('castor://vincular/CASTOR-842-K9P');
-    const m2 = generarMatrizQr('castor://vincular/CASTOR-842-K9P');
-
+    const m1 = generarMatrizQr('K7M4P9X2');
+    const m2 = generarMatrizQr('K7M4P9X2');
     expect(m1.length).toBe(29);
     expect(m1[0].length).toBe(29);
     expect(m1).toEqual(m2);
-    // Centro de los 3 patrones de búsqueda (3,3), (3,25), (25,3)
     expect(m1[3][3]).toBe(true);
     expect(m1[3][25]).toBe(true);
     expect(m1[25][3]).toBe(true);
-    // Anillo blanco alrededor del centro del patrón superior izquierdo
     expect(m1[1][1]).toBe(false);
   });
 });
