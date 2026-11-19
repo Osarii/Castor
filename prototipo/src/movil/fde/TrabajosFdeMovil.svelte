@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
   import type { TrabajoDb } from '../datos/tipos';
   import {
     alternarFijadoFde,
@@ -39,7 +42,7 @@
     <button
       type="button"
       class="btn-nuevo"
-      disabled={!fde.escritorioConectado}
+      disabled={!estaEnLinea()}
       onclick={() => (fde.hojaNuevoAbierta = true)}
     >
       <Icono nombre="mas" />Nuevo
@@ -78,7 +81,7 @@
       <button
         type="button"
         class="movil-cta"
-        disabled={!fde.escritorioConectado}
+        disabled={!estaEnLinea()}
         onclick={() => (fde.hojaNuevoAbierta = true)}
       >
         <Icono nombre="mas" />Crear primer trabajo
@@ -93,8 +96,8 @@
             <button type="button" class="fila-btn" onclick={() => onabrir(t.id)}>
               <i class="punto {clasePunto(t)}" aria-hidden="true"></i>
               <span class="fila-txt">
-                <strong>{t.titulo}</strong>
-                <span class="fila-sub">{t.estado} · {t.fde_id ? 'Asignado' : 'Sin asignar'}</span>
+                <strong>{tituloCorto(t.titulo) || t.titulo}</strong>
+                <span class="fila-sub">{etiquetaEmpresario(t.empresario_nombre, t.empresario_negocio)} · {etiquetaEstadoTrabajo(t.estado)}</span>
               </span>
               <span class="cont mono">{t.reparaciones}/3</span>
             </button>
@@ -119,8 +122,8 @@
             <button type="button" class="fila-btn" onclick={() => onabrir(t.id)}>
               <i class="punto {clasePunto(t)}" aria-hidden="true"></i>
               <span class="fila-txt">
-                <strong>{t.titulo}</strong>
-                <span class="fila-sub">{t.estado} · {t.fde_id ? 'Asignado' : 'Disponible'}</span>
+                <strong>{tituloCorto(t.titulo) || t.titulo}</strong>
+                <span class="fila-sub">{etiquetaEmpresario(t.empresario_nombre, t.empresario_negocio)} · {etiquetaEstadoTrabajo(t.estado)}</span>
               </span>
               <span class="cont mono">{t.reparaciones}/3</span>
             </button>

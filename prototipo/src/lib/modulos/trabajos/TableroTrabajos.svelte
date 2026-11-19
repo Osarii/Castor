@@ -7,7 +7,7 @@
     buscarTrabajos,
     cambiarAgrupacion,
     cambiarFiltroEstado,
-    dispositivos,
+    estaEnLinea,
     trabajos,
     trabajosFiltrados,
     type FiltroEstadoTrabajo,
@@ -15,6 +15,8 @@
   } from '$lib/estado';
   import type { SectorTrabajo, Trabajo } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
+  import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
 
   const SECTORES: readonly SectorTrabajo[] = ['Comercio', 'Salud', 'Logística', 'Servicios'];
   const ESTADOS: readonly { id: FiltroEstadoTrabajo; etiqueta: string }[] = [
@@ -68,13 +70,13 @@
 <div class="trab-hoja">
   <div class="cab-lista">
     <div>
-      <span class="mono">Sincronizado con el escritorio</span>
+      <span class="mono">Sincronizado con Supabase</span>
       <h2 class="trab-h2">Trabajos</h2>
     </div>
     <button
       type="button"
       class="btn-nuevo"
-      disabled={!dispositivos.escritorioConectado}
+      disabled={!estaEnLinea()}
       onclick={abrirHojaNuevo}
     >
       <Icono nombre="mas" />Nuevo
@@ -156,9 +158,9 @@
                 <button type="button" class="fila-btn" onclick={() => abrirTrabajo(t.id)}>
                   <i class="punto-estado {clasePunto(t)}" aria-hidden="true"></i>
                   <span class="fila-txt">
-                    <strong>{t.titulo}</strong>
+                    <strong>{tituloCorto(t.titulo) || t.titulo}</strong>
                     <span class="fila-sub">
-                      {t.empresario.nombre} · {t.etapaActual ?? t.sector}
+                      {etiquetaEmpresario(t.empresario.nombre, t.empresario.negocio)} · {etiquetaEstadoTrabajo(t.estadoDb ?? t.estado)}
                     </span>
                   </span>
                   <span class="fila-der">

@@ -27,6 +27,8 @@ export type SesionAuth = {
 export type TrabajoDb = {
   id: string;
   empresario_id: string;
+  empresario_nombre?: string | null;
+  empresario_negocio?: string | null;
   fde_id: string | null;
   titulo: string;
   resumen: string;
@@ -98,7 +100,11 @@ export interface ServicioMovil {
 
   listarAvisos(userId: string): Promise<AvisoDb[]>;
   resolverAviso(avisoId: string): Promise<AvisoDb>;
-  suscribirAvisos(userId: string, alLlegar: (aviso: AvisoDb) => void): () => void;
+  suscribirAvisos(
+    userId: string,
+    alLlegar: (aviso: AvisoDb) => void,
+    alEstado?: (conectado: boolean) => void
+  ): () => void;
 
   listarDispositivos(userId: string): Promise<DispositivoDb[]>;
   desvincularDispositivo(id: string): Promise<void>;

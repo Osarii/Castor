@@ -1,25 +1,35 @@
 <script lang="ts">
   import {
     aceptarTrabajoActual,
-    dispositivos,
+    estaEnLinea,
     irVistaTrabajos,
     trabajoSeleccionado,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import {
+    etiquetaEmpresario,
+    etiquetaEstadoTrabajo,
+    etiquetaTomadoPorTi,
+    tienePresupuestoReal,
+  } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
   import CajaInstruccion from './CajaInstruccion.svelte';
 
   const trabajo = $derived(trabajoSeleccionado());
+  const enLinea = $derived(estaEnLinea());
   let aceptando = $state(false);
   let aviso = $state<string | null>(null);
 
   async function aceptar() {
-    if (!trabajo || trabajo.estado === 'en_curso' || aceptando || !dispositivos.escritorioConectado) return;
+    if (!trabajo || trabajo.estado === 'en_curso' || aceptando || !enLinea) return;
     aceptando = true;
     aviso = null;
     const res = await aceptarTrabajoActual(trabajo.id);
     aceptando = false;
     if (res) {
-      aviso = `Listo. «${res.titulo}» pasó a tus trabajos en curso en el escritorio.`;
+      const titulo = tituloCorto(res.titulo) || res.titulo;
+      const estado = etiquetaEstadoTrabajo(res.estadoDb ?? res.estado).toLocaleLowerCase('es');
+      aviso = `Listo. «${titulo}» quedó tomado por ti (${estado}).`;
     }
   }
 
@@ -27,7 +37,7 @@
     if (autor) return autor;
     if (quien === 'fde') return 'Consultor FDE';
     if (quien === 'emp') return 'Empresario';
-    return 'Castor escritorio';
+    return 'Sistema';
   }
 </script>
 
@@ -38,26 +48,28 @@
     </button>
 
     <div class="meta-top">
-      <span class="mono">{trabajo.empresario.nombre} · {trabajo.sector}</span>
+      <span class="mono">{etiquetaEmpresario(trabajo.empresario.nombre, trabajo.empresario.negocio)}</span>
       <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde || trabajo.estado === 'pausado'}>
-        {trabajo.estado === 'pausado' ? 'Pausado' : trabajo.estado === 'en_curso' ? 'En curso' : trabajo.esperandoFde ? 'Esperando tu decisión' : 'Disponible'}
+        {etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)}
       </span>
     </div>
 
-    <h2 class="trab-h2">{trabajo.titulo}</h2>
+    <h2 class="trab-h2">{tituloCorto(trabajo.titulo) || trabajo.titulo}</h2>
     <p class="trab-guia">{trabajo.resumenCorto}</p>
 
     <div class="resumen-grid">
-      <div class="dato">
-        <span class="mono">Presupuesto en custodia</span>
-        <strong class="precio">
-          ${trabajo.presupuestoMin.toLocaleString('en-US')} – ${trabajo.presupuestoMax.toLocaleString('en-US')}
-        </strong>
-      </div>
+      {#if tienePresupuestoReal(trabajo)}
+        <div class="dato">
+          <span class="mono">Presupuesto estimado</span>
+          <strong class="precio">
+            ${trabajo.presupuestoMin.toLocaleString('en-US')} – ${trabajo.presupuestoMax.toLocaleString('en-US')}
+          </strong>
+        </div>
+      {/if}
       <div class="dato">
         <span class="mono">Reparaciones automáticas</span>
-        <strong class:tope={(trabajo.reparacionesUsadas ?? 0) >= 3}>
-          {trabajo.reparacionesUsadas ?? 0} de 3 usadas
+        <strong class:tope={(trabajo.reparacionesUsadas ?? 0) >= 3 || trabajo.estado === 'pausado'}>
+          {trabajo.reparacionesUsadas ?? 0} de 3 usadas{#if trabajo.estado === 'pausado' || trabajo.estadoDb === 'pausado'} · Pausado{/if}
         </strong>
       </div>
     </div>
@@ -66,13 +78,13 @@
       {#if trabajo.estado === 'en_curso'}
         <div class="en-curso-pill">
           <Icono nombre="hecho" />
-          <span>Aceptado · corriendo en tu escritorio</span>
+          <span>{etiquetaTomadoPorTi(trabajo.estadoDb ?? trabajo.estado)}</span>
         </div>
       {:else}
         <button
           type="button"
           class="trab-cta"
-          disabled={aceptando || !dispositivos.escritorioConectado}
+          disabled={aceptando || !enLinea}
           onclick={aceptar}
         >
           {aceptando ? 'Aceptando…' : 'Aceptar'}
@@ -132,7 +144,9 @@
 
         <p class="mono" style="margin-top:12px">Empresario</p>
         <p class="emp">
-          {trabajo.empresario.nombre} · {trabajo.empresario.calificacion} ★ ({trabajo.empresario.trabajos} trabajos)
+          {etiquetaEmpresario(trabajo.empresario.nombre, trabajo.empresario.negocio)} ·
+          {trabajo.empresario.trabajos} {trabajo.empresario.trabajos === 1 ? 'trabajo' : 'trabajos'} ·
+          {trabajo.empresario.calificacion > 0 ? `${trabajo.empresario.calificacion} ★` : 'Sin calificaciones todavía'}
         </p>
       </div>
     </details>
@@ -173,7 +187,7 @@
 
   .resumen-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px;
     margin-bottom: 14px;
   }

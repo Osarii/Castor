@@ -12,6 +12,7 @@ import type {
   Trabajo,
 } from '$lib/tipos';
 import { construirCargaQr, generarCodigoSeguro, VIGENCIA_QR_MS } from '$lib/util/codigoQr';
+import { etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
 import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
 import type { AvisoDb, EstadoTrabajoDb, TrabajoDb } from '../../movil/datos/tipos';
 import { serviciosTauri } from './tauri';
@@ -23,24 +24,12 @@ export function enTauri(): boolean {
 
 function mapearEstadoTrabajo(est: EstadoTrabajoDb): EstadoTrabajo {
   if (est === 'terminado') return 'cerrado';
+  if (est === 'pausado') return 'pausado';
   if (est === 'recibido') return 'abierto';
   return 'en_curso';
 }
 
-function etiquetaEtapa(est: EstadoTrabajoDb): string {
-  const mapa: Record<EstadoTrabajoDb, string> = {
-    recibido: 'Recibido',
-    revision: 'En revisión',
-    propuesta: 'Propuesta enviada',
-    aceptado: 'Propuesta aceptada',
-    en_marcha: 'En marcha',
-    pausado: 'Pausado · requiere decisión',
-    terminado: 'Terminado',
-  };
-  return mapa[est] ?? est;
-}
-
-export function mapearTrabajoDb(t: TrabajoDb): Trabajo {
+export function mapearTrabajoDb(t: TrabajoDb, conteoEmpresario = 1): Trabajo {
   return {
     id: t.id,
     titulo: t.titulo,
@@ -57,11 +46,18 @@ export function mapearTrabajoDb(t: TrabajoDb): Trabajo {
     presupuestoMin: 0,
     presupuestoMax: 0,
     estado: mapearEstadoTrabajo(t.estado),
-    empresario: { nombre: 'Cliente', calificacion: 0, trabajos: 0 },
+    estadoDb: t.estado,
+    empresario: {
+      id: t.empresario_id,
+      nombre: t.empresario_nombre?.trim() || '',
+      negocio: t.empresario_negocio?.trim() || '',
+      calificacion: 0,
+      trabajos: conteoEmpresario,
+    },
     hitos: [],
     mensajes: [],
     esperandoFde: t.estado === 'pausado' || t.estado === 'recibido',
-    etapaActual: etiquetaEtapa(t.estado),
+    etapaActual: etiquetaEstadoTrabajo(t.estado),
     reparacionesUsadas: t.reparaciones,
     ultimoEvento: `Actualizado ${new Date(t.actualizado).toLocaleDateString('es', { day: 'numeric', month: 'short' })}`,
   };
@@ -150,7 +146,11 @@ export const serviciosReales: Servicios = {
     const ses = await servicioSupabaseMovil.obtenerSesion();
     if (!ses) return [];
     const filas = await servicioSupabaseMovil.listarTrabajos();
-    return filas.map(mapearTrabajoDb);
+    const conteo = new Map<string, number>();
+    for (const f of filas) {
+      conteo.set(f.empresario_id, (conteo.get(f.empresario_id) ?? 0) + 1);
+    }
+    return filas.map((f) => mapearTrabajoDb(f, conteo.get(f.empresario_id) ?? 1));
   },
 
   async obtenerPerfilFde(): Promise<PerfilFde> {

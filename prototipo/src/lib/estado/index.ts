@@ -5,3 +5,4 @@ export * from './proyectos.svelte';
 export * from './dispositivos.svelte';
 export * from './trabajos.svelte';
 export * from './avisos.svelte';
+export * from './conexion.svelte';

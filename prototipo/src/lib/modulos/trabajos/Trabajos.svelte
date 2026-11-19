@@ -1,20 +1,24 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import {
     avisos,
     cargarAvisos,
     cargarDispositivos,
     cargarTrabajos,
     conteoAvisosPendientes,
-    desconectarEscritorio,
+    detenerMonitorConexion,
     dispositivos,
+    estaEnLinea,
+    iniciarMonitorConexion,
     irVistaTrabajos,
-    reconectarEscritorio,
+    reintentarConexion,
+    reportarEstadoRealtime,
     trabajos,
     type VistaTrabajos,
   } from '$lib/estado';
   import type { NombreIcono } from '$lib/iconos';
   import Icono from '$lib/ui/Icono.svelte';
+  import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
   import './trabajos.css';
   import BandejaAvisos from './BandejaAvisos.svelte';
   import BannerAviso from './BannerAviso.svelte';
@@ -45,12 +49,50 @@
   ];
 
   const pendientes = $derived(conteoAvisosPendientes());
+  const enLinea = $derived(estaEnLinea());
   let dialogo: HTMLDialogElement | undefined = $state();
+  let cancelarRealtime: (() => void) | null = null;
+
+  async function suscribirRealtimeEscritorio() {
+    if (cancelarRealtime) {
+      cancelarRealtime();
+      cancelarRealtime = null;
+    }
+    try {
+      const ses = await servicioSupabaseMovil.obtenerSesion();
+      if (!ses) return;
+      cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(
+        ses.userId,
+        () => {
+          void cargarAvisos();
+        },
+        (conectado) => {
+          reportarEstadoRealtime(conectado);
+        }
+      );
+    } catch {
+      // Sin sesión o sin configuración; se mantiene estado según navigator.onLine.
+    }
+  }
+
+  async function reintentar() {
+    await reintentarConexion(async () => {
+      await Promise.all([cargarTrabajos(), cargarAvisos()]);
+      await suscribirRealtimeEscritorio();
+    });
+  }
 
   onMount(() => {
+    iniciarMonitorConexion();
     if (!trabajos.cargado) cargarTrabajos();
     if (!avisos.cargado) cargarAvisos();
     if (dispositivos.lista.length === 0) cargarDispositivos();
+    void suscribirRealtimeEscritorio();
+  });
+
+  onDestroy(() => {
+    if (cancelarRealtime) cancelarRealtime();
+    detenerMonitorConexion();
   });
 
   function saltar(id: VistaTrabajos) {
@@ -61,19 +103,17 @@
 
 <div class="tablero">
   <div class="trab-flujo">
-    <div class="barra-conexion" class:off={!dispositivos.escritorioConectado} role="status">
+    <div class="barra-conexion" class:off={!enLinea} role="status">
       <div class="con-txt">
-        <i class="punto-estado" class:activo={dispositivos.escritorioConectado} class:esperando={!dispositivos.escritorioConectado}></i>
-        {#if dispositivos.escritorioConectado}
-          <span>Conectado al escritorio · todo el trabajo pesado corre allá</span>
+        <i class="punto-estado" class:activo={enLinea} class:esperando={!enLinea}></i>
+        {#if enLinea}
+          <span>En línea</span>
         {:else}
-          <span>Desconectado del escritorio · vista de solo lectura</span>
+          <span>Sin conexión · solo lectura</span>
         {/if}
       </div>
-      {#if dispositivos.escritorioConectado}
-        <button type="button" class="con-btn" onclick={desconectarEscritorio}>Desconectar</button>
-      {:else}
-        <button type="button" class="con-btn reco" onclick={reconectarEscritorio}>Reconectar</button>
+      {#if !enLinea}
+        <button type="button" class="con-btn reco" onclick={() => void reintentar()}>Reintentar</button>
       {/if}
     </div>
 

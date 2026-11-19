@@ -1,9 +1,17 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Ondas from '$lib/ui/Ondas.svelte';
   import {
+    etiquetaEmpresario,
+    etiquetaEstadoTrabajo,
+    etiquetaTomadoPorTi,
+  } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
+  import {
     aceptarTrabajoFdeActual,
+    cargarDatosFde,
     enviarInstruccionFde,
     fde,
     trabajoSeleccionadoFde,
@@ -24,6 +32,10 @@
   };
 
   const trabajo = $derived(trabajoSeleccionadoFde());
+  const enLinea = $derived(estaEnLinea());
+  const conteoEmpresario = $derived(
+    trabajo ? fde.trabajos.filter((t) => t.empresario_id === trabajo.empresario_id).length : 0
+  );
   let texto = $state('');
   let enviando = $state(false);
   let aceptando = $state(false);
@@ -41,7 +53,7 @@
   }
 
   function alternarDictado() {
-    if (!fde.escritorioConectado) return;
+    if (!enLinea) return;
     if (dictando) { detenerDictado(); return; }
     const w = typeof window !== 'undefined' ? (window as unknown as {
       SpeechRecognition?: new () => Reconocedor;
@@ -76,7 +88,7 @@
   }
 
   async function aceptar() {
-    if (!trabajo || !sesion.perfil?.id || aceptando || !fde.escritorioConectado) return;
+    if (!trabajo || !sesion.perfil?.id || aceptando || !enLinea) return;
     aceptando = true;
     await aceptarTrabajoFdeActual(trabajo.id, sesion.perfil.id);
     aceptando = false;
@@ -84,7 +96,7 @@
 
   async function enviar(e: SubmitEvent) {
     e.preventDefault();
-    if (!trabajo || !texto.trim() || enviando || !fde.escritorioConectado) return;
+    if (!trabajo || !texto.trim() || enviando || !enLinea) return;
     detenerDictado();
     enviando = true;
     const ok = await enviarInstruccionFde(trabajo.id, texto, usoVoz ? 'voz' : 'texto');
@@ -104,20 +116,34 @@
       <Icono nombre="atras" />Volver a trabajos
     </button>
 
-    <span class="mono">Estado: {trabajo.estado === 'pausado' ? 'Pausado' : trabajo.estado} · {trabajo.reparaciones}/3 reparaciones</span>
-    <h1 class="movil-h1">{trabajo.titulo}</h1>
+    <div class="meta-emp">
+      <span class="mono">{etiquetaEmpresario(trabajo.empresario_nombre, trabajo.empresario_negocio)}</span>
+      <span class="mono">{etiquetaEstadoTrabajo(trabajo.estado)}</span>
+    </div>
+    <h1 class="movil-h1">{tituloCorto(trabajo.titulo) || trabajo.titulo}</h1>
     <p class="movil-sub">{trabajo.resumen}</p>
+    <p class="mono">
+      Reparaciones automáticas: {trabajo.reparaciones} de 3 usadas{#if trabajo.estado === 'pausado'} · Pausado{/if}
+    </p>
+    <p class="mono">
+      {conteoEmpresario} {conteoEmpresario === 1 ? 'trabajo' : 'trabajos'} · Sin calificaciones todavía
+    </p>
 
     {#if !trabajo.fde_id}
       <button
         type="button"
         class="movil-cta"
         style="margin-top:12px"
-        disabled={aceptando || !fde.escritorioConectado}
+        disabled={aceptando || !enLinea}
         onclick={() => void aceptar()}
       >
         {aceptando ? 'Aceptando…' : 'Aceptar'}
       </button>
+    {:else}
+      <div class="tomado-pill">
+        <Icono nombre="hecho" />
+        <span>{etiquetaTomadoPorTi(trabajo.estado)}</span>
+      </div>
     {/if}
 
     <div class="lt">
@@ -144,8 +170,17 @@
     </div>
 
     <div class="caja-wrap">
-      {#if !fde.escritorioConectado}
-        <p class="solo-lectura">Escritorio desconectado · solo lectura.</p>
+      {#if !enLinea}
+        <div class="solo-lectura">
+          <span>Sin conexión · solo lectura.</span>
+          <button
+            type="button"
+            class="btn-reintentar"
+            onclick={() => void reintentarConexion(() => (sesion.perfil?.id ? cargarDatosFde(sesion.perfil.id) : undefined))}
+          >
+            Reintentar
+          </button>
+        </div>
       {:else}
         {#if dictando}
           <div class="esc">
@@ -183,6 +218,21 @@
 
 <style>
   .det { display: grid; gap: 8px; }
+  .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tomado-pill {
+    margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;
+    background: rgba(124, 179, 66, 0.16); color: var(--verde);
+    display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 13.5px;
+  }
+  :global([data-theme='dark']) .tomado-pill { color: var(--ac); }
+  .btn-reintentar {
+    min-height: 36px; padding: 0 12px; border-radius: 9px;
+    background: var(--bloque); color: var(--tx); font-weight: 600; font-size: 12.5px;
+  }
+  .solo-lectura {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px;
+  }
   .volver {
     display: inline-flex; align-items: center; gap: 6px;
     min-height: 44px; color: var(--tx-2); font-size: 13.5px; font-weight: 600; justify-self: start;

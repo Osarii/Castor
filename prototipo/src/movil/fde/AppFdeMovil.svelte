@@ -1,5 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import {
+    detenerMonitorConexion,
+    estaEnLinea,
+    iniciarMonitorConexion,
+    reintentarConexion,
+  } from '$lib/estado/conexion.svelte';
   import BannerAvisoReal from '../componentes/BannerAvisoReal.svelte';
   import BarraInferior, { type DestinoBarra } from '../componentes/BarraInferior.svelte';
   import {
@@ -23,6 +29,13 @@
   let enDetalle = $state(false);
 
   const pendientes = $derived(fde.avisos.filter((a) => !a.resuelto).length);
+  const enLinea = $derived(estaEnLinea());
+
+  async function reintentar() {
+    await reintentarConexion(async () => {
+      if (sesion.perfil?.id) await cargarDatosFde(sesion.perfil.id);
+    });
+  }
 
   const DESTINOS: DestinoBarra[] = $derived([
     { id: 'inicio', etiqueta: 'Inicio', icono: 'panel' },
@@ -43,30 +56,31 @@
   }
 
   onMount(() => {
+    iniciarMonitorConexion();
     if (sesion.perfil?.id) void cargarDatosFde(sesion.perfil.id);
   });
 
-  onDestroy(() => detenerRealtimeFde());
+  onDestroy(() => {
+    detenerRealtimeFde();
+    detenerMonitorConexion();
+  });
 </script>
 
 <main class="movil-cuerpo">
-  <div class="barra-conexion" class:off={!fde.escritorioConectado} role="status">
+  <div class="barra-conexion" class:off={!enLinea} role="status">
     <div class="con-txt">
-      <i class="punto" class:vivo={fde.escritorioConectado}></i>
-      {#if fde.escritorioConectado}
-        <span>Conectado al escritorio · el trabajo pesado corre allá</span>
+      <i class="punto" class:vivo={enLinea}></i>
+      {#if enLinea}
+        <span>En línea</span>
       {:else}
-        <span>Desconectado · vista de solo lectura</span>
+        <span>Sin conexión · solo lectura</span>
       {/if}
     </div>
-    <button
-      type="button"
-      class="con-btn"
-      class:reco={!fde.escritorioConectado}
-      onclick={() => (fde.escritorioConectado = !fde.escritorioConectado)}
-    >
-      {fde.escritorioConectado ? 'Desconectar' : 'Reconectar'}
-    </button>
+    {#if !enLinea}
+      <button type="button" class="con-btn reco" onclick={() => void reintentar()}>
+        Reintentar
+      </button>
+    {/if}
   </div>
 
   <BannerAvisoReal

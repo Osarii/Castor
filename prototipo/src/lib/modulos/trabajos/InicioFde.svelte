@@ -2,23 +2,32 @@
   import {
     abrirHojaNuevo,
     abrirTrabajo,
+    cargarAvisos,
+    cargarTrabajos,
     conteoAvisosPendientes,
-    dispositivos,
+    estaEnLinea,
     irVistaTrabajos,
-    nombreEscritorioPrincipal,
-    reconectarEscritorio,
+    reintentarConexion,
     resumenTrabajos,
     trabajos,
     trabajoReciente,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
+  import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
 
   const cifras = $derived(resumenTrabajos());
   const reciente = $derived(trabajoReciente());
   const pendientes = $derived(conteoAvisosPendientes());
+  const enLinea = $derived(estaEnLinea());
   const nombreFde = $derived(trabajos.perfil?.nombre.split(' ')[0] ?? 'consultor');
-  const nombrePc = $derived(nombreEscritorioPrincipal());
+
+  async function reintentar() {
+    await reintentarConexion(async () => {
+      await Promise.all([cargarTrabajos(), cargarAvisos()]);
+    });
+  }
 </script>
 
 <div class="inicio">
@@ -47,32 +56,32 @@
     </div>
   </section>
 
-  <section class="trab-hoja tarjeta-pc" aria-label="Estado del escritorio">
+  <section class="trab-hoja tarjeta-pc" aria-label="Estado de conexión">
     <div class="pc-cab">
       <div class="pc-id">
-        <span class="pc-ic"><Icono nombre="portatil" /></span>
+        <span class="pc-ic"><Icono nombre="wifi" /></span>
         <div>
           <p class="pc-titulo">
-            {dispositivos.escritorioConectado ? 'Escritorio conectado' : 'Escritorio desconectado'}
+            {enLinea ? 'En línea' : 'Sin conexión'}
           </p>
-          <p class="pc-sub">{nombrePc} · {cifras.activos} trabajos activos</p>
+          <p class="pc-sub">Supabase · {cifras.activos} trabajos activos</p>
         </div>
       </div>
-      <span class="estado-pill" class:vivo={dispositivos.escritorioConectado}>
-        <i class="punto-estado" class:activo={dispositivos.escritorioConectado} class:esperando={!dispositivos.escritorioConectado}></i>
-        {dispositivos.escritorioConectado ? 'Conectado' : 'Solo lectura'}
+      <span class="estado-pill" class:vivo={enLinea}>
+        <i class="punto-estado" class:activo={enLinea} class:esperando={!enLinea}></i>
+        {enLinea ? 'En línea' : 'Solo lectura'}
       </span>
     </div>
     <p class="pc-nota">
-      {#if dispositivos.escritorioConectado}
-        Todo el trabajo pesado corre en tu escritorio; desde aquí solo revisas y decides.
+      {#if enLinea}
+        Los cambios y avisos se sincronizan con Supabase en tiempo real.
       {:else}
-        Sin conexión con tu escritorio. Puedes consultar tus trabajos en solo lectura o reconectar.
+        Sin conexión con Supabase. Puedes consultar tus trabajos en solo lectura o reintentar.
       {/if}
     </p>
-    {#if !dispositivos.escritorioConectado}
-      <button type="button" class="trab-sec btn-reco" onclick={reconectarEscritorio}>
-        <Icono nombre="wifi" />Reconectar ahora
+    {#if !enLinea}
+      <button type="button" class="trab-sec btn-reco" onclick={() => void reintentar()}>
+        <Icono nombre="wifi" />Reintentar
       </button>
     {/if}
   </section>
@@ -94,10 +103,10 @@
       <button type="button" class="retomar-btn" onclick={() => abrirTrabajo(reciente.id)}>
         <div class="retomar-top">
           <i class="punto-estado" class:esperando={reciente.esperandoFde} class:activo={!reciente.esperandoFde}></i>
-          <h3>{reciente.titulo}</h3>
+          <h3>{tituloCorto(reciente.titulo) || reciente.titulo}</h3>
           <Icono nombre="sig" />
         </div>
-        <p class="retomar-sub">{reciente.empresario.nombre} · {reciente.etapaActual ?? reciente.sector}</p>
+        <p class="retomar-sub">{etiquetaEmpresario(reciente.empresario.nombre, reciente.empresario.negocio)} · {etiquetaEstadoTrabajo(reciente.estadoDb ?? reciente.estado)}</p>
         {#if reciente.ultimoEvento}
           <p class="retomar-ev">{reciente.ultimoEvento}</p>
         {/if}
@@ -113,7 +122,7 @@
     <button
       type="button"
       class="trab-cta rapida"
-      disabled={!dispositivos.escritorioConectado}
+      disabled={!enLinea}
       onclick={abrirHojaNuevo}
     >
       <Icono nombre="mas" />

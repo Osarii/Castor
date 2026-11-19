@@ -177,7 +177,7 @@ export async function enviarInstruccion(id: string, texto: string, origen: 'text
     const item = trabajos.lista.find((t) => t.id === id);
     if (item) {
       item.mensajes = [...item.mensajes, msg];
-      item.ultimoEvento = `Instrucción enviada al escritorio · ${msg.hora ?? 'ahora'}`;
+      item.ultimoEvento = `Instrucción guardada · ${msg.hora ?? 'ahora'}`;
     }
     return msg;
   } catch (err) {

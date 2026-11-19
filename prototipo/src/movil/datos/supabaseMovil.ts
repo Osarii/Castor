@@ -1,5 +1,6 @@
 // Implementación real del servicio móvil conectada a Supabase.
 import { supabase, supabaseConfigurado } from '$lib/supabase';
+import { tituloCorto } from '$lib/util/tituloCorto';
 import type {
   AudioSubido,
   AvisoDb,
@@ -41,6 +42,33 @@ function cliente() {
 
 function limpiarNombreArchivo(nombre: string): string {
   return nombre.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'audio.webm';
+}
+
+async function adjuntarPerfilesEmpresarios(filas: TrabajoDb[]): Promise<TrabajoDb[]> {
+  if (!supabase || filas.length === 0) return filas;
+  const ids = [...new Set(filas.map((f) => f.empresario_id).filter(Boolean))];
+  if (ids.length === 0) return filas;
+  const { data } = await supabase
+    .from('perfiles')
+    .select('id, nombre, negocio')
+    .in('id', ids);
+  if (!data || data.length === 0) return filas;
+  const porId = new Map<string, { nombre: string; negocio: string }>();
+  for (const p of data as { id: string; nombre?: string | null; negocio?: string | null }[]) {
+    porId.set(p.id, {
+      nombre: p.nombre?.trim() ?? '',
+      negocio: p.negocio?.trim() ?? '',
+    });
+  }
+  return filas.map((f) => {
+    const perfil = porId.get(f.empresario_id);
+    if (!perfil) return f;
+    return {
+      ...f,
+      empresario_nombre: perfil.nombre || null,
+      empresario_negocio: perfil.negocio || null,
+    };
+  });
 }
 
 export const servicioSupabaseMovil: ServicioMovil = {
@@ -150,16 +178,18 @@ export const servicioSupabaseMovil: ServicioMovil = {
       .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
       .order('actualizado', { ascending: false });
     if (error) throw traducirError(error, 'No se pudieron cargar los trabajos.');
-    return (data as TrabajoDb[]) ?? [];
+    return adjuntarPerfilesEmpresarios((data as TrabajoDb[]) ?? []);
   },
 
   async crearTrabajoEmpresario(userId, titulo, resumen) {
     const db = cliente();
+    const tituloLimpio =
+      tituloCorto(titulo) || tituloCorto(resumen) || 'Nuevo problema de negocio';
     const { data, error } = await db
       .from('trabajos')
       .insert({
         empresario_id: userId,
-        titulo: titulo.trim(),
+        titulo: tituloLimpio,
         resumen: resumen.trim(),
         estado: 'recibido',
       })
@@ -219,7 +249,8 @@ export const servicioSupabaseMovil: ServicioMovil = {
       tipo: 'tomado_por_fde',
       texto: 'El consultor FDE tomó este trabajo y empezó la revisión.',
     });
-    return data as TrabajoDb;
+    const [conPerfil] = await adjuntarPerfilesEmpresarios([data as TrabajoDb]);
+    return conPerfil;
   },
 
   async aceptarPropuestaEmpresario(trabajoId) {
@@ -302,7 +333,7 @@ export const servicioSupabaseMovil: ServicioMovil = {
     return data as AvisoDb;
   },
 
-  suscribirAvisos(userId, alLlegar) {
+  suscribirAvisos(userId, alLlegar, alEstado) {
     if (!supabase) return () => {};
     const canal = supabase
       .channel(`avisos-${userId}`)
@@ -318,7 +349,13 @@ export const servicioSupabaseMovil: ServicioMovil = {
           if (payload.new) alLlegar(payload.new as AvisoDb);
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (!alEstado) return;
+        if (status === 'SUBSCRIBED') alEstado(true);
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          alEstado(false);
+        }
+      });
     return () => {
       supabase?.removeChannel(canal);
     };

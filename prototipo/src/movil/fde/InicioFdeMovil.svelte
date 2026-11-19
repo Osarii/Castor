@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
-  import { fde, resumenCifrasFde, trabajoRecienteFde } from '../estado/fde.svelte';
+  import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+  import { tituloCorto } from '$lib/util/tituloCorto';
+  import { cargarDatosFde, fde, resumenCifrasFde, trabajoRecienteFde } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
 
   let {
@@ -14,7 +17,14 @@
 
   const cifras = $derived(resumenCifrasFde());
   const reciente = $derived(trabajoRecienteFde());
+  const enLinea = $derived(estaEnLinea());
   const primerNombre = $derived(sesion.perfil?.nombre.trim().split(' ')[0] || 'consultor');
+
+  async function reintentar() {
+    await reintentarConexion(async () => {
+      if (sesion.perfil?.id) await cargarDatosFde(sesion.perfil.id);
+    });
+  }
 </script>
 
 <div class="fde-ini">
@@ -43,34 +53,34 @@
     </div>
   </section>
 
-  <section class="movil-card pc-card" aria-label="Estado del escritorio">
+  <section class="movil-card pc-card" aria-label="Estado de conexión">
     <div class="pc-top">
       <div class="pc-id">
-        <span class="pc-ic"><Icono nombre="portatil" /></span>
+        <span class="pc-ic"><Icono nombre="wifi" /></span>
         <div>
-          <strong>{fde.escritorioConectado ? 'Escritorio conectado' : 'Escritorio desconectado'}</strong>
-          <small>{cifras.activos} trabajos activos</small>
+          <strong>{enLinea ? 'En línea' : 'Sin conexión'}</strong>
+          <small>Supabase · {cifras.activos} trabajos activos</small>
         </div>
       </div>
-      <span class="pill-pc" class:vivo={fde.escritorioConectado}>
-        {fde.escritorioConectado ? 'Conectado' : 'Solo lectura'}
+      <span class="pill-pc" class:vivo={enLinea}>
+        {enLinea ? 'En línea' : 'Solo lectura'}
       </span>
     </div>
     <p class="pc-nota">
-      {#if fde.escritorioConectado}
-        Todo el trabajo pesado corre en el escritorio; desde aquí solo revisas y decides.
+      {#if enLinea}
+        Los cambios y avisos se sincronizan con Supabase en tiempo real.
       {:else}
-        Sin conexión con tu escritorio. Puedes consultar tus trabajos en solo lectura o reconectar.
+        Sin conexión con Supabase. Puedes consultar tus trabajos en solo lectura o reintentar.
       {/if}
     </p>
-    {#if !fde.escritorioConectado}
+    {#if !enLinea}
       <button
         type="button"
         class="movil-sec"
         style="margin-top:10px"
-        onclick={() => (fde.escritorioConectado = true)}
+        onclick={() => void reintentar()}
       >
-        <Icono nombre="wifi" />Reconectar
+        <Icono nombre="wifi" />Reintentar
       </button>
     {/if}
   </section>
@@ -80,10 +90,10 @@
     {#if reciente}
       <button type="button" class="retomar-btn" onclick={() => onabrirTrabajo(reciente.id)}>
         <div class="ret-top">
-          <strong>{reciente.titulo}</strong>
+          <strong>{tituloCorto(reciente.titulo) || reciente.titulo}</strong>
           <Icono nombre="sig" />
         </div>
-        <small>Estado: {reciente.estado}</small>
+        <small>{etiquetaEmpresario(reciente.empresario_nombre, reciente.empresario_negocio)} · {etiquetaEstadoTrabajo(reciente.estado)}</small>
       </button>
     {:else}
       <p class="movil-sub" style="margin-top:6px">
@@ -99,7 +109,7 @@
     <button
       type="button"
       class="movil-cta"
-      disabled={!fde.escritorioConectado}
+      disabled={!enLinea}
       onclick={() => (fde.hojaNuevoAbierta = true)}
     >
       <Icono nombre="mas" />Nuevo trabajo

@@ -1,4 +1,5 @@
 // Estado real del FDE móvil conectado a Supabase (trabajos, eventos, avisos Realtime y dispositivos).
+import { reportarEstadoRealtime } from '$lib/estado/conexion.svelte';
 import { obtenerServicioMovil } from '../datos/servicio';
 import type { AvisoDb, DispositivoDb, EstadoTrabajoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
 
@@ -76,12 +77,18 @@ export async function cargarDatosFde(userId: string) {
   }
 
   if (cancelarRealtime) cancelarRealtime();
-  cancelarRealtime = srv.suscribirAvisos(userId, (nuevo) => {
-    if (!fde.avisos.some((a) => a.id === nuevo.id)) {
-      fde.avisos = [nuevo, ...fde.avisos];
+  cancelarRealtime = srv.suscribirAvisos(
+    userId,
+    (nuevo) => {
+      if (!fde.avisos.some((a) => a.id === nuevo.id)) {
+        fde.avisos = [nuevo, ...fde.avisos];
+      }
+      fde.bannerAviso = nuevo;
+    },
+    (conectado) => {
+      reportarEstadoRealtime(conectado);
     }
-    fde.bannerAviso = nuevo;
-  });
+  );
 }
 
 export function detenerRealtimeFde() {

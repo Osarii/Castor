@@ -107,7 +107,9 @@ export type Trabajo = {
   presupuestoMin: number;
   presupuestoMax: number;
   estado: EstadoTrabajo;
-  empresario: { nombre: string; calificacion: number; trabajos: number };
+  /** Estado real en Supabase cuando el trabajo proviene de la base de datos. */
+  estadoDb?: 'recibido' | 'revision' | 'propuesta' | 'aceptado' | 'en_marcha' | 'pausado' | 'terminado';
+  empresario: { id?: string; nombre: string; negocio?: string; calificacion: number; trabajos: number };
   hitos: Hito[];
   mensajes: MensajeTrabajo[];
   /** Marcado como prioritario en la lista móvil del FDE. */

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { dispositivos, enviarInstruccion, reconectarEscritorio } from '$lib/estado';
+  import { cargarTrabajos, enviarInstruccion, estaEnLinea, reintentarConexion } from '$lib/estado';
   import Grabador from '$lib/ui/Grabador.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Ondas from '$lib/ui/Ondas.svelte';
 
   let { trabajoId }: { trabajoId: string } = $props();
+  const enLinea = $derived(estaEnLinea());
 
   type Reconocedor = {
     lang: string;
@@ -44,7 +45,7 @@
   }
 
   function alternarDictado() {
-    if (!dispositivos.escritorioConectado) return;
+    if (!enLinea) return;
     if (dictando) {
       detenerDictado();
       return;
@@ -87,7 +88,7 @@
 
   async function enviar(e: SubmitEvent) {
     e.preventDefault();
-    if (!dispositivos.escritorioConectado || !texto.trim() || enviando) return;
+    if (!enLinea || !texto.trim() || enviando) return;
     detenerDictado();
     enviando = true;
     const ok = await enviarInstruccion(trabajoId, texto, usoVoz ? 'voz' : 'texto');
@@ -104,10 +105,10 @@
 </script>
 
 <div class="caja-wrap">
-  {#if !dispositivos.escritorioConectado}
+  {#if !enLinea}
     <div class="solo-lectura" role="status">
-      <span>Sin conexión con el escritorio · modo solo lectura.</span>
-      <button type="button" class="btn-reco" onclick={reconectarEscritorio}>Reconectar</button>
+      <span>Sin conexión · solo lectura.</span>
+      <button type="button" class="btn-reco" onclick={() => void reintentarConexion(cargarTrabajos)}>Reintentar</button>
     </div>
   {:else}
     {#if dictando}
@@ -129,11 +130,11 @@
         <Icono nombre={dictando ? 'micOff' : 'mic'} />
       </button>
 
-      <label for="instruccion-input" class="sr-only">Escribe o dicta una instrucción para el escritorio</label>
+      <label for="instruccion-input" class="sr-only">Escribe o dicta una instrucción</label>
       <input
         id="instruccion-input"
         type="text"
-        placeholder="Escribe o dicta una instrucción para el escritorio…"
+        placeholder="Escribe o dicta una instrucción…"
         bind:value={texto}
       />
 

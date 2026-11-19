@@ -1,4 +1,5 @@
 // Estado real del empresario conectado a Supabase (trabajos, eventos, audios en Storage y avisos Realtime).
+import { tituloCorto } from '$lib/util/tituloCorto';
 import { obtenerServicioMovil } from '../datos/servicio';
 import type { AudioSubido, AvisoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
 
@@ -193,8 +194,7 @@ export async function enviarProblemaEmpresario(userId: string): Promise<TrabajoD
     return null;
   }
   const titulo =
-    empresario.tituloProblema.trim() ||
-    resumen.split(/[.!?]/)[0].trim().slice(0, 72) ||
+    tituloCorto(empresario.tituloProblema.trim() || resumen) ||
     'Nuevo problema de negocio';
 
   empresario.enviando = true;
