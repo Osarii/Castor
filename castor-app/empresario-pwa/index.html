@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var t = localStorage.getItem('castor-empresario-tema');
+      if (t === 'light' || t === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = t;
+      }
+    } catch (e) {}
+  </script>
+  <meta name="theme-color" content="#ece8da" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c0f0e" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Castor">
+  <title>Castor · Tu trabajo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconos/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="empresario.css">
+</head>
+<body>
+  <a href="#contenido" class="skip visually-hidden">Saltar al contenido</a>
+
+  <header class="cab">
+    <div class="marca">
+      <span class="marca-izq">
+        <img class="marca-ico" src="iconos/icon-192.png" alt="" width="22" height="22">
+        <span class="mono">Castor</span>
+        <span class="chip-red" id="aviso-red" role="status" hidden>Sin conexión</span>
+      </span>
+      <span class="mono" id="paso-txt">Paso 1 de 4</span>
+    </div>
+    <ol class="pasos" id="pasos" aria-label="Progreso de tu publicación"></ol>
+  </header>
+
+  <main id="contenido" tabindex="-1">
+
+    <!-- ======================================================
+         PANTALLA 1 · Cuéntanos tu problema
+         ====================================================== -->
+    <section class="pant" id="e1" aria-labelledby="t1">
+      <div class="hoja centro">
+        <span class="mono">Paso 1 · Audio</span>
+        <h1 id="t1">Cuéntanos tu problema</h1>
+        <p class="guia">Habla como a un colega. Castor convierte tu audio en un resumen claro.</p>
+
+        <div class="rec">
+          <div class="onda" id="onda" aria-hidden="true"></div>
+          <div class="tiempo" id="tiempo" aria-live="off">00:00</div>
+          <button
+            type="button"
+            class="rec-btn"
+            id="rec"
+            aria-label="Empezar a grabar"
+            aria-pressed="false"
+          >
+            <svg id="rec-ico" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="12" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+            </svg>
+          </button>
+          <p class="ayuda" id="ayuda" role="status">Toca el botón para grabar</p>
+          <p class="aviso-mic" id="aviso-mic" role="alert" hidden></p>
+        </div>
+
+        <button type="button" class="enlace-sec" id="ir-resumen">
+          Siguiente: ver resumen de ejemplo
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 2 · Confirma el resumen
+         ====================================================== -->
+    <section class="pant" id="e2" aria-labelledby="t2" hidden>
+      <div class="hoja">
+        <span class="mono">Paso 2 · Resumen</span>
+        <h1 id="t2">¿Esto refleja tu problema?</h1>
+
+        <blockquote class="resumen-grande" id="texto-resumen">
+          En tu ferretería llevan el inventario en un Excel que se actualiza una vez por semana.
+          Quieres que cada venta descuente existencias al instante sin anotarlo después.
+          Los consultores solo verán este resumen, nunca tu audio completo.
+        </blockquote>
+
+        <details class="plegable">
+          <summary>Ver detalles (51 requisitos · 2 por aclarar)</summary>
+          <div class="plegable-cuerpo">
+            <p class="mono">Por aclarar antes de iniciar</p>
+            <ul class="lista-simple">
+              <li>¿Las actualizaciones actuales son los miércoles o los viernes?</li>
+              <li>¿Cuál es el plazo de crédito para clientes frecuentes?</li>
+            </ul>
+            <p class="mono" style="margin-top:14px">Fuera de alcance</p>
+            <p class="tx-2" style="margin-top:4px">Facturación electrónica.</p>
+          </div>
+        </details>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" data-ir="3">Confirmar</button>
+          <button type="button" class="enlace-sec" data-ir="1">Corregir</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 3 · Presupuesto y publicar
+         ====================================================== -->
+    <section class="pant" id="e3" aria-labelledby="t3" hidden>
+      <div class="hoja">
+        <span class="mono">Paso 3 · Presupuesto</span>
+        <h1 id="t3">Rango estimado para tu trabajo</h1>
+        <p class="guia">Castor retiene el pago en custodia y lo libera solo cuando apruebas cada hito.</p>
+
+        <div class="caja-precio">
+          <span class="mono">Inversión estimada · 3 hitos</span>
+          <div class="precio">$900 – $1,400</div>
+          <p class="tx-2 nota-chica">Sin cargos hasta que un consultor verificado acepte el trabajo.</p>
+        </div>
+
+        <details class="plegable">
+          <summary>Ver desglose por hitos</summary>
+          <div class="plegable-cuerpo">
+            <ul class="lista-simple">
+              <li><b>1 · Levantamiento y diseño:</b> $300</li>
+              <li><b>2 · Inventario conectado a ventas:</b> $700</li>
+              <li><b>3 · Capacitación y entrega:</b> $400</li>
+            </ul>
+            <p class="tx-2 nota-chica" style="margin-top:10px">Tu audio original permanece privado en todo momento.</p>
+          </div>
+        </details>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" id="btn-publicar">Publicar</button>
+          <button type="button" class="enlace-sec" data-ir="2">Volver al resumen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 4 · Estado de tu trabajo
+         ====================================================== -->
+    <section class="pant" id="e4" aria-labelledby="t4" hidden>
+      <div class="hoja">
+        <div class="estado-cab">
+          <span class="mono">Tu trabajo</span>
+          <span class="chip-ok" id="estado-chip">En curso</span>
+        </div>
+        <h1 id="t4">Inventario y ventas conectados</h1>
+        <p class="guia">Tu resumen ya fue aceptado por un consultor verificado.</p>
+
+        <div class="tarjeta-estado">
+          <div class="fila-dato">
+            <span class="tx-2">Lo vieron</span>
+            <b id="estado-vieron">4 consultores verificados</b>
+          </div>
+          <div class="fila-dato">
+            <span class="tx-2">Aceptado por</span>
+            <b id="estado-consultor">Ana Mora · 4.8 ★</b>
+          </div>
+          <div class="fila-dato">
+            <span class="tx-2">Hito actual</span>
+            <b id="estado-hito">1 de 3 · Diseño ($300)</b>
+          </div>
+
+          <div class="avance">
+            <div class="fila-avance">
+              <span class="mono">Avance</span>
+              <span class="mono">Hito 1 en marcha</span>
+            </div>
+            <div class="barra" aria-hidden="true"><i style="width:33%"></i></div>
+          </div>
+        </div>
+
+        <details class="plegable">
+          <summary>Ver detalles del avance</summary>
+          <div class="plegable-cuerpo">
+            <p class="mono">Hitos acordados</p>
+            <ul class="lista-simple">
+              <li><b>1 · Levantamiento y diseño</b> — en curso ($300)</li>
+              <li><b>2 · Inventario conectado a ventas</b> — en custodia ($700)</li>
+              <li><b>3 · Capacitación y entrega</b> — en custodia ($400)</li>
+            </ul>
+            <p class="tx-2 nota-chica" style="margin-top:10px">
+              Acuerdo de confidencialidad firmado. Tu audio sigue protegido.
+            </p>
+          </div>
+        </details>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" data-ir="1">Publicar otro trabajo</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <aside class="barra-instalar" id="barra-instalar" aria-label="Instalar aplicación" hidden>
+    <span id="instalar-texto">Instala Castor en tu pantalla de inicio.</span>
+    <span class="instalar-acciones">
+      <button type="button" class="btn-instalar" id="btn-instalar" hidden>Instalar</button>
+      <button type="button" class="enlace-sec" id="btn-instalar-cerrar">Ahora no</button>
+    </span>
+  </aside>
+
+  <footer class="pie">
+    <button type="button" class="pie-link" id="abrir-indice">Índice de pantallas</button>
+    <span aria-hidden="true">·</span>
+    <button type="button" class="pie-link" id="btn-tema">
+      <span class="solo-claro">Modo oscuro</span>
+      <span class="solo-oscuro">Modo claro</span>
+    </button>
+  </footer>
+
+  <dialog class="indice" id="dlg-indice" closedby="any" aria-labelledby="dlg-titulo">
+    <div class="indice-cab">
+      <h2 id="dlg-titulo">Índice de pantallas</h2>
+      <button type="button" class="enlace-sec" id="cerrar-indice">Cerrar</button>
+    </div>
+    <ol class="indice-lista" id="indice-lista"></ol>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

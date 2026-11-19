@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { nav, ir, abrirDevsec } from '$lib/estado';
+  import { modulos } from '$lib/modulos/registro';
+  import Icono from '$lib/ui/Icono.svelte';
+  import Logo from '$lib/ui/Logo.svelte';
+  import Nav from '$lib/ui/Nav.svelte';
+  import ListaProyectos from './ListaProyectos.svelte';
+
+  // Las opciones de DEVSEC salen del registro de módulos
+  const opcionesFde = modulos.flatMap((m) => (m.enDevsec ? [{ id: m.id, nombre: m.titulo, ...m.enDevsec }] : []));
+
+  const fdeActivo = $derived(nav.pantalla === 'lienzo' ? null : nav.pantalla);
+
+  let botonVolver: HTMLButtonElement | undefined = $state();
+  let botonDevsec: HTMLButtonElement | undefined = $state();
+  function devsec(abrir: boolean, e: MouseEvent) {
+    abrirDevsec(abrir);
+    // Foco solo si se usó el teclado (detail 0); con ratón no se pinta el anillo
+    if (e.detail === 0) requestAnimationFrame(() => (abrir ? botonVolver : botonDevsec)?.focus({ preventScroll: true }));
+  }
+</script>
+
+<div class="sb-wrap isla">
+  <aside class="sb sb-proyectos" aria-label="Proyectos" inert={nav.devsec}>
+    <div class="marca"><span class="logo"><Logo /></span><b>Castor</b></div>
+    <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><Icono nombre="mas" /></button></div>
+    <ListaProyectos />
+    <div class="pie">
+      <button class="devsec-btn" bind:this={botonDevsec} aria-expanded={nav.devsec} onclick={(e) => devsec(true, e)}>
+        <Icono nombre="escudo" />
+        <span><b>DEVSEC</b><small>Panel, reuniones y Castor</small></span>
+        <Icono nombre="sig" clase="sig" />
+      </button>
+      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+    </div>
+  </aside>
+
+  <aside class="sb sb-fde" aria-label="DEVSEC" inert={!nav.devsec}>
+    <button class="volver" bind:this={botonVolver} onclick={(e) => devsec(false, e)}><Icono nombre="atras" />Proyectos</button>
+    <div class="fde-cab"><b><Icono nombre="escudo" />DEVSEC</b><small>Tu trabajo como FDE</small></div>
+    <Nav items={opcionesFde} activo={fdeActivo} onelegir={(o) => ir(o.id)} escalonar>
+      {#snippet item(o)}
+        <Icono nombre={o.icono} />{o.nombre}{#if o.extra}<span class="n">{o.extra}</span>{/if}
+      {/snippet}
+    </Nav>
+    <div class="pie">
+      <div class="priv"><Icono nombre="candado" />Biblioteca privada: solo tú ves tus casos.</div>
+      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+    </div>
+  </aside>
+</div>
+
+<style>
+  .sb-wrap { position: fixed; left: 10px; top: 10px; bottom: 10px; width: 252px; z-index: 10; border-radius: 18px; overflow: hidden; }
+  /* Capa propia desde el inicio: el primer cuadro del deslizamiento no tiene que dibujarlas */
+  .sb { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px 10px 10px; background: var(--isla); will-change: transform; backface-visibility: hidden; }
+  .sb-proyectos { transition: transform var(--t-cajon) var(--e-cajon); }
+  :global(.devsec) .sb-proyectos { transform: translateX(-30%); }
+  .sb-fde { transform: translateX(100%); transition: transform var(--t-cajon) var(--e-cajon); }
+  /* Sombra del cajón: solo visible abierto (antes se colaba como banda gris en modo claro) */
+  .sb-fde::before {
+    content: ''; position: absolute; top: 0; bottom: 0; left: -18px; width: 18px; pointer-events: none;
+    background: linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent); opacity: 0; transition: opacity var(--t-cajon);
+  }
+  :global(.devsec) .sb-fde { transform: none; }
+  :global(.devsec) .sb-fde::before { opacity: 1; }
+
+  .marca { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
+  .logo { width: 30px; height: 30px; color: var(--ac); }
+  .marca b { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+  .sec { display: flex; justify-content: space-between; align-items: center; padding: 0 8px 8px; font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--tx-3); }
+  .sec button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--tx-3); }
+  .sec button:hover { background: var(--hover); color: var(--tx); }
+  .sec :global(.ic) { width: 15px; height: 15px; }
+
+  .n { margin-left: auto; font: 500 11px var(--mono); color: var(--tx-3); }
+
+  .pie { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .devsec-btn {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 13px; background: var(--lima);
+    color: #0b2414; text-align: left; transition: transform 0.3s var(--e-res), box-shadow 0.3s;
+  }
+  .devsec-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px #7cb342; }
+  .devsec-btn:active { transform: scale(0.97); }
+  .devsec-btn b { display: block; font: 600 13px var(--mono); letter-spacing: 0.08em; }
+  .devsec-btn small { display: block; font-size: 12px; color: #1d3b12; }
+  .devsec-btn :global(.sig) { margin-left: auto; transition: transform 0.3s var(--e-out); }
+  .devsec-btn:hover :global(.sig) { transform: translateX(3px); }
+  .volver { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; color: var(--tx-2); margin-bottom: 10px; align-self: flex-start; }
+  .volver:hover { background: var(--hover); color: var(--tx); }
+  .fde-cab { padding: 4px 8px 18px; }
+  .fde-cab b { font: 700 30px/1 var(--sans); letter-spacing: -0.03em; display: flex; align-items: center; gap: 8px; }
+  .fde-cab b :global(.ic) { width: 22px; height: 22px; color: var(--lima); }
+  .fde-cab small { color: var(--tx-3); display: block; margin-top: 6px; }
+  .priv { display: flex; gap: 8px; padding: 10px; border-radius: 12px; background: var(--bloque-2); color: var(--tx-2); font-size: 12.5px; }
+  .priv :global(.ic) { color: var(--lima); }
+  .yo { display: flex; align-items: center; gap: 8px; padding: 4px 6px; color: var(--tx-2); font-size: 12.5px; }
+  .av { width: 24px; height: 24px; border-radius: 8px; background: var(--bloque-2); display: grid; place-items: center; font: 600 11px var(--mono); }
+</style>

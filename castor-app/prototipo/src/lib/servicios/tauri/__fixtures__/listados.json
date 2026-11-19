@@ -1,0 +1,14 @@
+{
+  "dispositivos": [{
+    "id": "pc", "nombre": "PC Windows", "sistema": "windows",
+    "ultimo_latido": "2026-11-17T08:29:45Z", "en_linea": true
+  }],
+  "proyectos": [{
+    "id": "proy-panaderia", "sesion_id": "550e8400-e29b-41d4-a716-446655440000",
+    "nombre": "Panadería La Espiga", "iniciales": "PE", "color": "#7CB342",
+    "estado": "nuevo", "estado_texto": "Requisitos listos", "subtitulo": "Requisitos listos",
+    "dispositivo": "pc", "creado": "2026-11-17T08:30:00Z",
+    "resumen": { "texto": "Implementar 1 requisito", "pasos": 2, "filas": [] },
+    "etapas": [], "tareas": []
+  }]
+}

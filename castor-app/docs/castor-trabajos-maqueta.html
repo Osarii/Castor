@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  var saved = localStorage.getItem('castor-color-scheme');
+  if (saved === 'light' || saved === 'dark') {
+    document.querySelector('meta[name="color-scheme"]').content = saved;
+  }
+} catch (e) {}
+</script>
+<title>Castor Trabajos · maqueta</title>
+<link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+<a href="#contenido-principal" class="skip-link visually-hidden">Saltar al contenido principal</a>
+
+<header class="intro">
+  <div class="intro-cab">
+    <div>
+      <span class="mono">Maqueta · dirección «Taller»</span>
+      <h1>Castor Trabajos</h1>
+      <p>Ocho pantallas del flujo completo: audio, brief, aceptación, chat e hitos, pago, calificación y estados límite.</p>
+    </div>
+    <button type="button" class="btn-tema" id="btn-tema">
+      <span class="tema-claro-solo" style="align-items:center;gap:7px">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span class="tema-txt">Modo oscuro</span>
+        <span class="visually-hidden">Cambiar a modo oscuro</span>
+      </span>
+      <span class="tema-oscuro-solo" style="align-items:center;gap:7px">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <span class="tema-txt">Modo claro</span>
+        <span class="visually-hidden">Cambiar a modo claro</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="nav" role="tablist" aria-label="Pantallas de la maqueta">
+    <button type="button" role="tab" id="tab-1" aria-selected="true" tabindex="0" data-p="1">1 · Empresario: contar el problema</button>
+    <button type="button" role="tab" id="tab-2" aria-selected="false" tabindex="-1" data-p="2">2 · FDE: tablero de trabajos</button>
+    <button type="button" role="tab" id="tab-3" aria-selected="false" tabindex="-1" data-p="3">3 · Detalle del trabajo</button>
+    <button type="button" role="tab" id="tab-4" aria-selected="false" tabindex="-1" data-p="4">4 · Perfil y puntuación</button>
+    <button type="button" role="tab" id="tab-5" aria-selected="false" tabindex="-1" data-p="5">5 · Chat e hitos</button>
+    <button type="button" role="tab" id="tab-6" aria-selected="false" tabindex="-1" data-p="6">6 · Aprobar hito y pago</button>
+    <button type="button" role="tab" id="tab-7" aria-selected="false" tabindex="-1" data-p="7">7 · Calificar al cerrar</button>
+    <button type="button" role="tab" id="tab-8" aria-selected="false" tabindex="-1" data-p="8">8 · Vacíos y errores</button>
+  </div>
+</header>
+
+<main id="contenido-principal" tabindex="-1">
+
+  <!-- ========================================================
+       PANTALLA 1 (aprobada)
+       ======================================================== -->
+  <section class="pant" id="p1" role="tabpanel" aria-labelledby="tab-1">
+    <div class="marco">
+      <span class="mono">Nuevo trabajo · paso 1 de 3</span>
+      <div class="pasos" aria-hidden="true"><span class="h"></span><span></span><span></span></div>
+      <h2>Cuéntanos qué te está costando trabajo</h2>
+      <p class="tx-sec" style="margin:6px 0 18px">Habla como si se lo contaras a un colega. Castor lo convierte en un resumen y tú lo confirmas antes de publicar.</p>
+      <div class="grid2">
+        <div class="bloque">
+          <div class="fila"><h3>Tu audio</h3><span class="chip v">Grabando · 01:42</span></div>
+          <div class="onda" id="onda" aria-hidden="true" style="margin:16px 0"></div>
+          <div class="fila">
+            <button type="button" class="btn">Detener</button>
+            <button type="button" class="btn sec">Subir un archivo</button>
+          </div>
+          <p class="nota" style="margin-top:14px">Tu audio completo no se comparte. Los consultores solo ven el resumen que tú apruebes.</p>
+        </div>
+        <div class="bloque">
+          <span class="mono">Lo que Castor entendió</span>
+          <h3 style="margin:8px 0 6px">Ferretería · inventario y ventas</h3>
+          <p class="tx-sec" style="font-size:14px">Al cobrar una venta, la cantidad debe descontarse del inventario sin anotarla después.</p>
+          <div class="meta"><span class="chip v">51 requisitos</span><span class="chip a">2 por aclarar</span></div>
+          <p class="ambar-tx" style="margin-top:12px;font-size:13px">¿Cuál es el plazo de crédito de cada cuenta?</p>
+          <button type="button" class="btn" style="margin-top:14px;width:100%">Revisar y publicar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 2 (aprobada)
+       ======================================================== -->
+  <section class="pant" id="p2" role="tabpanel" aria-labelledby="tab-2" hidden>
+    <div class="marco">
+      <div class="fila">
+        <div><span class="mono">Trabajos abiertos</span><h2>Encuentra tu próximo proyecto</h2></div>
+        <button type="button" class="btn sec">Filtros</button>
+      </div>
+      <div class="meta" style="margin:14px 0 18px">
+        <span class="chip v">Todos</span><span class="chip">Comercio</span><span class="chip">Salud</span><span class="chip">Logística</span><span class="chip">Servicios</span>
+      </div>
+      <div class="lista">
+        <div>
+          <div class="fila"><span class="mono">Hace 2 h · Comercio</span><span class="chip v">Encaja contigo 92%</span></div>
+          <h3>Inventario y ventas conectados en una ferretería</h3>
+          <p class="tx-sec" style="font-size:14px">Hoy todo vive en un Excel que se actualiza los viernes. Quieren descontar al cobrar y ver existencias al día.</p>
+          <div class="meta"><span class="chip">51 requisitos</span><span class="chip a">2 por aclarar</span><span class="chip">3 hitos</span><span class="chip">$900 – $1,400</span></div>
+        </div>
+        <div>
+          <div class="fila"><span class="mono">Hace 1 día · Salud</span><span class="chip">Encaja 74%</span></div>
+          <h3>Agenda de citas y recordatorios para una clínica</h3>
+          <p class="tx-sec" style="font-size:14px">Citas por WhatsApp sin registro. Se pierden pacientes y hay choques de horario.</p>
+          <div class="meta"><span class="chip">23 requisitos</span><span class="chip">2 hitos</span><span class="chip">$600 – $900</span></div>
+        </div>
+        <div>
+          <div class="fila"><span class="mono">Hace 3 días · Logística</span><span class="chip">Encaja 61%</span></div>
+          <h3>Seguimiento de entregas de una distribuidora</h3>
+          <div class="meta"><span class="chip">34 requisitos</span><span class="chip">4 hitos</span><span class="chip">$1,200 – $2,000</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 3 (aprobada)
+       ======================================================== -->
+  <section class="pant" id="p3" role="tabpanel" aria-labelledby="tab-3" hidden>
+    <div class="marco">
+      <span class="mono">Comercio · publicado hace 2 h</span>
+      <h2 style="margin:4px 0 16px">Inventario y ventas conectados en una ferretería</h2>
+      <div class="grid2">
+        <div>
+          <div class="bloque" style="margin-bottom:14px">
+            <span class="mono">Resumen confirmado por el empresario</span>
+            <p class="tx-sec" style="margin-top:8px">Quieren dejar de depender de un Excel. Al cobrar una venta, la cantidad vendida debe descontarse del inventario. Hoy lo actualiza una persona cada viernes y a veces se pisan los cambios.</p>
+          </div>
+          <div class="bloque">
+            <span class="mono">Antes de aceptar, ten en cuenta</span>
+            <div class="meta">
+              <span class="chip a">Contradicción: ¿se actualiza viernes o miércoles?</span>
+              <span class="chip a">Plazo de crédito sin definir</span>
+              <span class="chip">Fuera de alcance: facturación electrónica</span>
+            </div>
+          </div>
+          <div class="bloque" style="margin-top:14px">
+            <span class="mono">Hitos y pago</span>
+            <div class="hito"><i class="pt ac" aria-hidden="true"></i><div><b>1 · Levantamiento y diseño</b><br><span class="tx-mut">$300 · se libera al aprobar el diseño</span></div></div>
+            <div class="hito"><i class="pt" aria-hidden="true"></i><div><b>2 · Inventario conectado a ventas</b><br><span class="tx-mut">$700</span></div></div>
+            <div class="hito"><i class="pt" aria-hidden="true"></i><div><b>3 · Capacitación y entrega</b><br><span class="tx-mut">$400</span></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="bloque">
+            <span class="mono">Presupuesto</span>
+            <div class="punt" style="font-size:34px;margin:4px 0">$900 – $1,400</div>
+            <p class="tx-mut">Pago retenido por Castor hasta aprobar cada hito.</p>
+            <button type="button" class="btn" style="width:100%;margin-top:14px">Aceptar este trabajo</button>
+            <button type="button" class="btn sec" style="width:100%;margin-top:8px">Hacer una pregunta</button>
+          </div>
+          <div class="bloque" style="margin-top:14px">
+            <span class="mono">Empresario</span>
+            <h3 style="margin-top:6px">Ferretería Los Álamos</h3>
+            <p class="estrella" aria-label="4.5 de 5 estrellas, 6 trabajos"><span aria-hidden="true">★★★★☆</span> <span class="tx-mut" style="letter-spacing:0">4.5 · 6 trabajos</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 4 (aprobada)
+       ======================================================== -->
+  <section class="pant" id="p4" role="tabpanel" aria-labelledby="tab-4" hidden>
+    <div class="marco">
+      <div class="fila" style="align-items:flex-start;gap:20px">
+        <div style="display:flex;gap:16px;align-items:center">
+          <div class="avatar" aria-hidden="true">AM</div>
+          <div>
+            <span class="mono">FDE verificado</span>
+            <h2>Ana Mora</h2>
+            <p class="tx-sec" style="font-size:14px">Comercio y logística · Costa Rica · Español, inglés</p>
+          </div>
+        </div>
+        <div style="text-align:right">
+          <span class="mono">Puntuación Castor</span>
+          <div class="punt">4.8</div>
+          <span class="chip v">Nivel Experto</span>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:22px">
+        <div class="bloque">
+          <span class="mono">De qué se compone</span>
+          <div style="margin-top:12px"><div class="fila"><span>Calificación del empresario</span><b>4.9</b></div><div class="barra" aria-hidden="true"><i style="width:98%"></i></div></div>
+          <div style="margin-top:12px"><div class="fila"><span>Entregas a tiempo</span><b>94%</b></div><div class="barra" aria-hidden="true"><i style="width:94%"></i></div></div>
+          <div style="margin-top:12px"><div class="fila"><span>Requisitos cumplidos</span><b>97%</b></div><div class="barra" aria-hidden="true"><i style="width:97%"></i></div></div>
+          <div style="margin-top:12px"><div class="fila"><span>Experiencia en comercio</span><b>11 trabajos</b></div><div class="barra" aria-hidden="true"><i style="width:80%"></i></div></div>
+          <div style="margin-top:12px"><div class="fila"><span>Disputas</span><b>0</b></div><div class="barra" aria-hidden="true"><i style="width:100%"></i></div></div>
+        </div>
+        <div class="bloque">
+          <span class="mono">Trabajos recientes</span>
+          <div class="hito"><i class="pt ok" aria-hidden="true"></i><div><b>Control de existencias</b><br><span class="tx-mut">Comercio · <span aria-label="5 de 5 estrellas">★★★★★</span> · a tiempo</span></div></div>
+          <div class="hito"><i class="pt ok" aria-hidden="true"></i><div><b>Rutas de reparto</b><br><span class="tx-mut">Logística · <span aria-label="5 de 5 estrellas">★★★★★</span></span></div></div>
+          <div class="hito"><i class="pt ok" aria-hidden="true"></i><div><b>Citas para una clínica</b><br><span class="tx-mut">Salud · <span aria-label="4 de 5 estrellas">★★★★☆</span></span></div></div>
+        </div>
+      </div>
+      <p class="nota">Los requisitos cumplidos salen del brief original: Castor compara lo prometido con lo entregado.</p>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 5: Chat entre FDE y empresario + panel de hitos
+       ======================================================== -->
+  <section class="pant" id="p5" role="tabpanel" aria-labelledby="tab-5" hidden>
+    <div class="marco">
+      <div class="fila" style="margin-bottom:18px">
+        <div>
+          <span class="mono">Trabajo en curso · Ferretería Los Álamos</span>
+          <h2 style="margin-top:4px">Inventario y ventas conectados</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="chip v">En ejecución · Hito 1 de 3</span>
+          <button type="button" class="btn sec" data-go="3">Ver brief</button>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <!-- Columna de chat -->
+        <div class="bloque chat-caja">
+          <div class="fila chat-cab">
+            <div style="display:flex;gap:10px;align-items:center">
+              <div class="avatar sm" aria-hidden="true">AM</div>
+              <div>
+                <h3>Ana Mora</h3>
+                <span class="tx-mut">FDE verificado · respondió hace 12 min</span>
+              </div>
+            </div>
+            <button type="button" class="btn-ic" aria-label="Información del trabajo y confidencialidad" data-go="3">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            </button>
+          </div>
+
+          <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Mensajes entre empresario y consultor">
+            <span class="mono chat-dia">Hoy</span>
+
+            <div class="msg in">
+              Hola Carlos, ya revisé el brief y la hoja de cálculo actual. ¿Confirmamos que las actualizaciones las hacen los miércoles y no los viernes?
+              <span class="msg-meta">Ana Mora · 09:14</span>
+            </div>
+
+            <div class="msg out">
+              Hola Ana. Sí, lo movimos a los miércoles por la tarde. Sobre el crédito, damos 30 días a clientes frecuentes.
+              <span class="msg-meta">Tú · 09:22</span>
+            </div>
+
+            <div class="msg-sys">Castor marcó 2 aclaraciones del brief como resueltas</div>
+
+            <div class="msg in">
+              Perfecto, con eso queda cerrado el levantamiento. Subí el prototipo de pantallas y el diagrama de inventario para el Hito 1.
+              <div class="adjunto">
+                <div class="adjunto-info">
+                  <b>Diseno-inventario-v1.pdf</b>
+                  <span class="tx-mut">Entregable Hito 1 · 1.4 MB</span>
+                </div>
+                <button type="button" class="btn-ic" aria-label="Descargar Diseno-inventario-v1.pdf">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </button>
+              </div>
+              <span class="msg-meta">Ana Mora · 11:05</span>
+            </div>
+          </div>
+
+          <form class="chat-form" id="chat-form">
+            <button type="button" class="btn-ic" aria-label="Adjuntar archivo al mensaje">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <label for="chat-input" class="visually-hidden">Escribe un mensaje para Ana Mora</label>
+            <input id="chat-input" class="campo" type="text" placeholder="Escribe un mensaje a Ana Mora…" autocomplete="off">
+            <button type="submit" class="btn" aria-label="Enviar mensaje">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              <span>Enviar</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Panel de hitos -->
+        <div>
+          <div class="bloque">
+            <div class="fila">
+              <span class="mono">Hitos del trabajo</span>
+              <span class="chip a">1 por aprobar</span>
+            </div>
+            <div style="margin-top:12px">
+              <div class="fila"><span class="tx-mut">Avance general</span><b>33%</b></div>
+              <div class="barra" aria-hidden="true"><i style="width:33%"></i></div>
+            </div>
+            <div style="margin-top:12px">
+              <div class="hito">
+                <i class="pt ac" aria-hidden="true"></i>
+                <div style="flex:1">
+                  <div class="fila"><b>1 · Levantamiento y diseño</b><span class="chip a">En revisión</span></div>
+                  <p class="tx-mut" style="margin-top:3px">$300 · entregado hoy</p>
+                  <button type="button" class="btn" style="margin-top:10px;width:100%" data-go="6">Revisar y aprobar hito</button>
+                </div>
+              </div>
+              <div class="hito">
+                <i class="pt" aria-hidden="true"></i>
+                <div>
+                  <b>2 · Inventario conectado a ventas</b>
+                  <p class="tx-mut" style="margin-top:3px">$700 · en custodia</p>
+                </div>
+              </div>
+              <div class="hito">
+                <i class="pt" aria-hidden="true"></i>
+                <div>
+                  <b>3 · Capacitación y entrega</b>
+                  <p class="tx-mut" style="margin-top:3px">$400 · en custodia</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bloque" style="margin-top:14px">
+            <span class="mono">Acuerdo y custodia</span>
+            <div class="meta" style="margin-top:10px">
+              <span class="chip v">$1,400 en custodia</span>
+              <span class="chip">Confidencialidad firmada</span>
+              <span class="chip">18 / 51 requisitos</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 6: Aprobar un hito y liberar el pago
+       ======================================================== -->
+  <section class="pant" id="p6" role="tabpanel" aria-labelledby="tab-6" hidden>
+    <div class="marco">
+      <span class="mono">Aprobación de hito · 1 de 3</span>
+      <div class="pasos" aria-hidden="true"><span class="h"></span><span></span><span></span></div>
+      <h2>Aprobar hito y liberar pago</h2>
+      <p class="tx-sec" style="margin:6px 0 18px">Revisa los entregables de Ana Mora antes de liberar el monto retenido en custodia por Castor.</p>
+
+      <div class="grid2">
+        <div>
+          <div class="bloque">
+            <div class="fila">
+              <span class="mono">Hito 1 · Levantamiento y diseño</span>
+              <span class="chip v">Entregado a tiempo</span>
+            </div>
+            <h3 style="margin-top:8px">Entregables incluidos</h3>
+            <ul class="lista-check">
+              <li>
+                <span class="check-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span>Flujo de cobro con descuento automático de existencias.</span>
+              </li>
+              <li>
+                <span class="check-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span>Estructura de catálogo de productos y alertas de mínimo.</span>
+              </li>
+              <li>
+                <span class="check-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span>Aclaraciones del brief resueltas (2 de 2).</span>
+              </li>
+            </ul>
+
+            <div class="adjunto">
+              <div class="adjunto-info">
+                <b>Diseno-inventario-v1.pdf</b>
+                <span class="tx-mut">Subido hoy a las 11:05 · 1.4 MB</span>
+              </div>
+              <button type="button" class="btn-ic" aria-label="Abrir vista previa de Diseno-inventario-v1.pdf">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="bloque" style="margin-top:14px">
+            <span class="mono">Confirmación del empresario</span>
+            <label class="casilla" for="conf-hito" style="margin-top:8px">
+              <input type="checkbox" id="conf-hito">
+              <span>Confirmo que revisé los entregables del Hito 1 y autorizo liberar el pago a Ana Mora.</span>
+            </label>
+            <p class="tx-mut" style="margin-top:6px">Al confirmar, el dinero sale de custodia y se habilita el Hito 2 ($700).</p>
+          </div>
+        </div>
+
+        <div class="bloque">
+          <span class="mono">Resumen del monto</span>
+          <div class="punt" style="font-size:40px;margin:6px 0 4px">$300.00</div>
+          <p class="tx-mut">USD · retenido en custodia Castor</p>
+
+          <div class="resumen-filas">
+            <div class="resumen-fila"><span>Hito 1 · Levantamiento y diseño</span><span>$300.00</span></div>
+            <div class="resumen-fila"><span>Comisión de custodia (piloto)</span><span>$0.00</span></div>
+            <div class="resumen-fila total"><span>Total a liberar a Ana Mora</span><span>$300.00</span></div>
+            <div class="resumen-fila"><span class="tx-mut">Restante en custodia (Hitos 2 y 3)</span><span class="tx-mut">$1,100.00</span></div>
+          </div>
+
+          <button type="button" class="btn" id="btn-liberar" style="width:100%;margin-top:16px">Aprobar y liberar $300.00</button>
+          <button type="button" class="btn sec" id="btn-ajustes" style="width:100%;margin-top:8px">Solicitar ajustes</button>
+
+          <div id="pago-estado" class="aviso" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 7: Calificar al cerrar (estrellas por criterio y comentario)
+       ======================================================== -->
+  <section class="pant" id="p7" role="tabpanel" aria-labelledby="tab-7" hidden>
+    <div class="marco">
+      <span class="mono">Cierre del trabajo · 3 de 3 hitos aprobados</span>
+      <div class="pasos" aria-hidden="true"><span class="h"></span><span class="h"></span><span class="h"></span></div>
+      <h2>Califica tu experiencia con Ana Mora</h2>
+      <p class="tx-sec" style="margin:6px 0 18px">Tu calificación se combina con las métricas de plazo y requisitos para actualizar su puntuación Castor.</p>
+
+      <div class="grid2">
+        <form class="bloque" id="form-calif">
+          <span class="mono">Evaluación por criterio</span>
+
+          <div class="criterio" data-criterio="calidad" data-valor="5">
+            <div>
+              <b id="lbl-crit-1">Calidad de la entrega</b>
+              <p class="tx-mut">Solidez del sistema y claridad de la documentación</p>
+            </div>
+            <div class="estrellas-grupo" role="radiogroup" aria-labelledby="lbl-crit-1"></div>
+          </div>
+
+          <div class="criterio" data-criterio="plazos" data-valor="5">
+            <div>
+              <b id="lbl-crit-2">Cumplimiento de plazos</b>
+              <p class="tx-mut">Fechas acordadas en cada uno de los 3 hitos</p>
+            </div>
+            <div class="estrellas-grupo" role="radiogroup" aria-labelledby="lbl-crit-2"></div>
+          </div>
+
+          <div class="criterio" data-criterio="comunicacion" data-valor="4">
+            <div>
+              <b id="lbl-crit-3">Comunicación y claridad</b>
+              <p class="tx-mut">Respuestas oportunas y acuerdos sin ambigüedad</p>
+            </div>
+            <div class="estrellas-grupo" role="radiogroup" aria-labelledby="lbl-crit-3"></div>
+          </div>
+
+          <div class="criterio" data-criterio="requisitos" data-valor="5">
+            <div>
+              <b id="lbl-crit-4">Apego al brief original</b>
+              <p class="tx-mut">Cumplimiento de lo acordado antes de empezar</p>
+            </div>
+            <div class="estrellas-grupo" role="radiogroup" aria-labelledby="lbl-crit-4"></div>
+          </div>
+
+          <div class="campo-grupo">
+            <label for="comentario-cierre" class="mono">Comentario (opcional)</label>
+            <textarea id="comentario-cierre" class="campo" placeholder="Cuenta cómo fue trabajar con Ana Mora y qué resultado obtuviste…"></textarea>
+          </div>
+
+          <div class="fila" style="margin-top:16px">
+            <button type="submit" class="btn">Publicar calificación</button>
+            <button type="button" class="btn sec" data-go="4">Ver perfil del FDE</button>
+          </div>
+
+          <div id="calif-estado" class="aviso ok" role="status" aria-live="polite" hidden></div>
+        </form>
+
+        <div>
+          <div class="bloque">
+            <div style="display:flex;gap:12px;align-items:center">
+              <div class="avatar sm" aria-hidden="true">AM</div>
+              <div>
+                <span class="mono">Consultor evaluado</span>
+                <h3>Ana Mora</h3>
+              </div>
+            </div>
+            <div style="margin-top:14px">
+              <span class="mono">Promedio de tu calificación</span>
+              <div class="punt" id="promedio-calif" style="font-size:44px;margin-top:4px">4.8</div>
+            </div>
+          </div>
+
+          <div class="bloque" style="margin-top:14px">
+            <span class="mono">Señales automáticas de Castor</span>
+            <div style="margin-top:12px"><div class="fila"><span>Requisitos cumplidos</span><b>50 / 51 (98%)</b></div><div class="barra" aria-hidden="true"><i style="width:98%"></i></div></div>
+            <div style="margin-top:12px"><div class="fila"><span>Hitos a tiempo</span><b>3 / 3 (100%)</b></div><div class="barra" aria-hidden="true"><i style="width:100%"></i></div></div>
+            <div style="margin-top:12px"><div class="fila"><span>Disputas</span><b>0</b></div><div class="barra" aria-hidden="true"><i style="width:100%"></i></div></div>
+            <p class="nota" style="margin-top:14px">El monto total liberado fue de $1,400.00 en 3 hitos.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================
+       PANTALLA 8: Estados vacíos y de error
+       ======================================================== -->
+  <section class="pant" id="p8" role="tabpanel" aria-labelledby="tab-8" hidden>
+    <div class="marco">
+      <span class="mono">Resiliencia y recuperación</span>
+      <h2 style="margin:4px 0 6px">Estados vacíos y de error</h2>
+      <p class="tx-sec" style="margin-bottom:18px">Tres escenarios clave del flujo con diagnóstico claro y acciones directas para continuar sin bloqueo.</p>
+
+      <div class="grid3">
+        <!-- 8.1 Sin trabajos -->
+        <article class="estado-card">
+          <div>
+            <div class="fila" style="margin-bottom:12px">
+              <div class="estado-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+              </div>
+              <span class="chip">Estado vacío</span>
+            </div>
+            <span class="mono">Tablero FDE</span>
+            <h3 style="margin:6px 0 8px">No hay trabajos con estos filtros</h3>
+            <p class="tx-sec" style="font-size:14px">Ahora mismo no hay proyectos abiertos en Comercio para ese rango. Limpia los filtros o activa avisos para enterarte cuando se publique uno.</p>
+          </div>
+          <div class="estado-acciones">
+            <button type="button" class="btn" data-go="2">Limpiar filtros</button>
+            <button type="button" class="btn sec">Activar avisos por sector</button>
+          </div>
+        </article>
+
+        <!-- 8.2 Audio no entendido -->
+        <article class="estado-card">
+          <div>
+            <div class="fila" style="margin-bottom:12px">
+              <div class="estado-ic warn" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 11v2M22 12h-1"/><path d="M12 19h.01"/></svg>
+              </div>
+              <span class="chip a">Baja claridad · 28%</span>
+            </div>
+            <span class="mono">Transcripción</span>
+            <h3 style="margin:6px 0 8px">No pudimos entender bien el audio</h3>
+            <p class="tx-sec" style="font-size:14px">Detectamos ruido de fondo o volumen muy bajo y el brief quedó incompleto. Graba de nuevo en un lugar tranquilo o escribe los puntos clave.</p>
+          </div>
+          <div class="estado-acciones">
+            <button type="button" class="btn" data-go="1">Grabar de nuevo</button>
+            <button type="button" class="btn sec">Escribir el problema</button>
+          </div>
+        </article>
+
+        <!-- 8.3 Permiso de micrófono denegado -->
+        <article class="estado-card">
+          <div>
+            <div class="fila" style="margin-bottom:12px">
+              <div class="estado-ic err" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+              </div>
+              <span class="chip e">Permiso denegado</span>
+            </div>
+            <span class="mono">Micrófono bloqueado</span>
+            <h3 style="margin:6px 0 8px">El navegador bloqueó el micrófono</h3>
+            <p class="tx-sec" style="font-size:14px">Sin permiso no podemos grabar directo aquí, pero puedes habilitarlo o subir un archivo de audio.</p>
+            <ol class="estado-pasos">
+              <li>Abre el ícono de permisos junto a la dirección.</li>
+              <li>Cambia «Micrófono» a «Permitir» y recarga.</li>
+            </ol>
+          </div>
+          <div class="estado-acciones">
+            <button type="button" class="btn" data-go="1">Subir un archivo de audio</button>
+            <button type="button" class="btn sec">Reintentar permiso</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="maqueta.js"></script>
+</body>
+</html>

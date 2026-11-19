@@ -12,3 +12,9 @@ orchestor/logs/
 castor-cuentas.db*
 registros-*.csv
 registros-*.json
+
+# castor-app
+castor-app/prototipo/node_modules/
+castor-app/prototipo/dist/
+castor-app/prototipo/src-tauri/target/
+castor-app/prototipo/src-tauri/gen/

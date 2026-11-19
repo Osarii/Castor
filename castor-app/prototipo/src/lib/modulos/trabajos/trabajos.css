@@ -1,0 +1,144 @@
+/* Estilos compartidos del rediseño simple de Castor Trabajos («Taller») */
+.trab-flujo {
+  --t-lima-bg: rgba(124, 179, 66, 0.16);
+  --t-lima-tx: #2e550e;
+  --t-punt: var(--verde);
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+:root[data-theme='dark'] .trab-flujo {
+  --t-lima-bg: rgba(156, 203, 102, 0.16);
+  --t-lima-tx: #b5df84;
+  --t-punt: var(--ac);
+}
+
+.trab-hoja {
+  background: var(--bloque);
+  border-radius: 22px;
+  padding: 26px 24px;
+  box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+}
+
+.trab-hoja.centro {
+  text-align: center;
+}
+
+.trab-h2 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin: 6px 0 8px;
+}
+
+.trab-guia {
+  color: var(--tx-2);
+  margin: 0 0 16px;
+  font-size: 14.5px;
+}
+
+.trab-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 13px;
+  background: var(--lima);
+  color: var(--ac-on);
+  font-weight: 600;
+  font-size: 14.5px;
+  transition: background-color 0.16s, transform 0.12s;
+}
+
+.trab-cta:hover { background: var(--lima-2); }
+.trab-cta:active { transform: scale(0.98); }
+.trab-cta:disabled { opacity: 0.6; cursor: default; }
+
+.trab-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--tx-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.trab-link:hover { color: var(--tx); }
+
+.trab-acciones {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.trab-plegable {
+  margin-top: 16px;
+  border-radius: 14px;
+  background: var(--bloque-2);
+  border: 1px solid var(--line);
+}
+
+.trab-plegable summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--tx-2);
+  cursor: pointer;
+}
+
+.trab-plegable summary::-webkit-details-marker { display: none; }
+
+.trab-plegable summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.2s;
+  flex: none;
+}
+
+.trab-plegable[open] summary::before { transform: rotate(45deg); }
+
+.trab-plegable-cuerpo {
+  padding: 0 14px 14px;
+  font-size: 13.5px;
+}
+
+.trab-lista {
+  padding-left: 18px;
+  margin: 6px 0 0;
+  color: var(--tx-2);
+  display: grid;
+  gap: 4px;
+}
+
+.trab-ok {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--t-lima-bg);
+  color: var(--t-lima-tx);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .trab-hoja { padding: 20px 16px; border-radius: 18px; }
+  .trab-h2 { font-size: 23px; }
+}

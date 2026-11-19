@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var t = localStorage.getItem('castor-rediseno-tema');
+      if (t === 'light' || t === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = t;
+      }
+    } catch (e) {}
+  </script>
+  <title>Castor Trabajos · rediseño simple</title>
+  <link rel="stylesheet" href="rediseno.css">
+</head>
+<body>
+  <a href="#contenido" class="skip visually-hidden">Saltar al contenido</a>
+
+  <header class="cab">
+    <div class="marca">
+      <span class="mono">Castor Trabajos</span>
+      <span class="paso-txt mono" id="paso-txt">Paso 1 de 5</span>
+    </div>
+    <ol class="pasos" id="pasos" aria-label="Progreso del flujo"></ol>
+  </header>
+
+  <main id="contenido" tabindex="-1">
+
+    <!-- ======================================================
+         PANTALLA 1 · Empresario: Cuéntanos tu problema
+         ====================================================== -->
+    <section class="pant" id="s1" aria-labelledby="t1">
+      <div class="hoja centro">
+        <span class="mono">Empresario</span>
+        <h1 id="t1">Cuéntanos tu problema</h1>
+        <p class="guia">Habla como a un colega. Castor convierte tu audio en un resumen claro.</p>
+
+        <div class="rec">
+          <div class="onda" id="onda" aria-hidden="true"></div>
+          <div class="tiempo" id="tiempo" aria-live="off">00:00</div>
+          <button
+            type="button"
+            class="rec-btn"
+            id="rec"
+            aria-label="Empezar a grabar"
+            aria-pressed="false"
+          >
+            <svg id="rec-ico" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="12" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+            </svg>
+          </button>
+          <p class="ayuda" id="ayuda" role="status">Toca el botón para grabar</p>
+        </div>
+
+        <button type="button" class="enlace-sec" id="ir-resumen">
+          Siguiente: ver resumen de ejemplo
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 2 · Empresario: Confirma el resumen
+         ====================================================== -->
+    <section class="pant" id="s2" aria-labelledby="t2" hidden>
+      <div class="hoja">
+        <span class="mono">Empresario · resumen</span>
+        <h1 id="t2">¿Esto refleja tu problema?</h1>
+
+        <blockquote class="resumen-grande">
+          En tu ferretería hoy llevan el inventario en un Excel que se actualiza una vez por semana.
+          Quieres que cada venta descuente existencias al instante sin anotarlo después.
+          Presupuesto estimado: $900 – $1,400 en 3 hitos.
+        </blockquote>
+
+        <details class="plegable">
+          <summary>Ver detalles (51 requisitos · 2 por aclarar)</summary>
+          <div class="plegable-cuerpo">
+            <p class="mono">Por aclarar antes de iniciar</p>
+            <ul class="lista-simple">
+              <li>¿Las actualizaciones actuales son los miércoles o los viernes?</li>
+              <li>¿Cuál es el plazo de crédito para clientes frecuentes?</li>
+            </ul>
+            <p class="mono" style="margin-top:14px">Fuera de alcance</p>
+            <p class="tx-2">Facturación electrónica.</p>
+          </div>
+        </details>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" data-ir="3">Confirmar</button>
+          <button type="button" class="enlace-sec" data-ir="1">Corregir</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 3 · FDE: Trabajos para ti
+         ====================================================== -->
+    <section class="pant" id="s3" aria-labelledby="t3" hidden>
+      <div class="hoja">
+        <span class="mono">Consultor FDE</span>
+        <h1 id="t3">Trabajos para ti</h1>
+
+        <label for="buscar" class="visually-hidden">Buscar trabajo por título o sector</label>
+        <input
+          id="buscar"
+          class="buscar"
+          type="search"
+          placeholder="Buscar por tema o sector…"
+          autocomplete="off"
+        >
+
+        <div class="sectores" role="group" aria-label="Filtrar por sector">
+          <button type="button" class="sector" data-sector="Comercio" aria-pressed="false">Comercio</button>
+          <button type="button" class="sector" data-sector="Salud" aria-pressed="false">Salud</button>
+          <button type="button" class="sector" data-sector="Logística" aria-pressed="false">Logística</button>
+        </div>
+
+        <div class="tarjetas" id="tarjetas"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 4 · FDE: Detalle
+         ====================================================== -->
+    <section class="pant" id="s4" aria-labelledby="t4" hidden>
+      <div class="hoja">
+        <span class="mono" id="det-meta">Comercio · encaje 92%</span>
+        <h1 id="t4">Inventario y ventas conectados en una ferretería</h1>
+
+        <p class="resumen-breve" id="det-resumen">
+          Quieren dejar el Excel semanal y descontar existencias en el momento de cobrar cada venta.
+        </p>
+
+        <div class="precio-bloque">
+          <span class="mono">Presupuesto en custodia</span>
+          <div class="precio" id="det-precio">$900 – $1,400</div>
+        </div>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" id="btn-aceptar">Aceptar</button>
+          <button type="button" class="enlace-sec" data-ir="3">Volver a trabajos</button>
+        </div>
+
+        <p class="estado-ok" id="det-estado" role="status" aria-live="polite" hidden></p>
+
+        <details class="plegable">
+          <summary>Ver detalles (hitos, aclaraciones y empresario)</summary>
+          <div class="plegable-cuerpo" id="det-extra"></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         PANTALLA 5 · Perfil del FDE
+         ====================================================== -->
+    <section class="pant" id="s5" aria-labelledby="t5" hidden>
+      <div class="hoja">
+        <span class="mono">Perfil verificado</span>
+        <h1 id="t5">Ana Mora</h1>
+        <p class="guia">Comercio y logística · Costa Rica</p>
+
+        <div class="perfil-top">
+          <div class="anillo" role="img" aria-label="Puntuación 4.8 de 5">
+            <svg width="144" height="144" viewBox="0 0 144 144" aria-hidden="true">
+              <circle class="pista" cx="72" cy="72" r="58"/>
+              <circle class="valor" id="anillo-nota" cx="72" cy="72" r="58"/>
+            </svg>
+            <div class="num">
+              <b>4.8</b>
+              <span class="mono">de 5</span>
+            </div>
+          </div>
+
+          <div class="senales">
+            <div><span>Calificación</span><b>4.9</b></div>
+            <div><span>A tiempo</span><b>94 %</b></div>
+            <div><span>Requisitos cumplidos</span><b>97 %</b></div>
+          </div>
+        </div>
+
+        <div class="recientes">
+          <p class="mono">Trabajos recientes</p>
+          <ul class="lista-recientes">
+            <li><span>Control de existencias</span><span class="mono">Comercio · 5.0</span></li>
+            <li><span>Rutas de reparto</span><span class="mono">Logística · 5.0</span></li>
+            <li><span>Citas para una clínica</span><span class="mono">Salud · 4.0</span></li>
+          </ul>
+        </div>
+
+        <div class="acciones">
+          <button type="button" class="btn-pri" data-ir="3">Ver trabajos disponibles</button>
+          <button type="button" class="enlace-sec" data-ir="1">Volver al inicio</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="pie">
+    <button type="button" class="pie-link" id="abrir-indice">Índice de pantallas</button>
+    <span aria-hidden="true">·</span>
+    <button type="button" class="pie-link" id="btn-tema">
+      <span class="solo-claro">Modo oscuro</span>
+      <span class="solo-oscuro">Modo claro</span>
+    </button>
+  </footer>
+
+  <dialog class="indice" id="dlg-indice" aria-labelledby="dlg-titulo">
+    <div class="indice-cab">
+      <h2 id="dlg-titulo">Índice de pantallas</h2>
+      <button type="button" class="enlace-sec" id="cerrar-indice">Cerrar</button>
+    </div>
+    <ol class="indice-lista" id="indice-lista"></ol>
+  </dialog>
+
+  <script src="rediseno.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+[package]
+name = "castor"
+version = "0.1.0"
+description = "Castor: aplicación de escritorio del FDE (Windows y Mac)"
+authors = ["Castor"]
+license = ""
+repository = ""
+edition = "2024"
+rust-version = "1.90"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "castor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.5", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.12.6", features = [] }
+tauri-plugin-log = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
+tokio = { version = "1", features = ["time"] }
+
+[profile.release]
+# Binario pequeño sin castigar el procesador al compilar (LTO completo +
+# 1 unidad de compilación calentaba mucho el Mac Intel en cada compilación).
+lto = "thin"
+opt-level = "s"
+panic = "abort"
+strip = true
