@@ -1,91 +1,9 @@
-// Estado del flujo móvil del Empresario (contar problema, resumen, privacidad, mi trabajo y avisos).
+// Estado real del empresario conectado a Supabase (trabajos, eventos, audios en Storage y avisos Realtime).
+import { obtenerServicioMovil } from '../datos/servicio';
+import type { AudioSubido, AvisoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
 
 export type PasoContar = 'elegir' | 'escuchando' | 'resumen' | 'antes_enviar' | 'enviado';
 export type EtapaEscucha = 'escuchando' | 'entendiendo' | 'armando';
-export type EtapaTrabajoEmpresario = 'recibido' | 'en_revision' | 'propuesta' | 'aceptado' | 'en_marcha';
-
-export type AudioEmpresario = {
-  nombre: string;
-  duracionSeg: number;
-  origen: 'voz' | 'archivo';
-};
-
-export type AvisoEmpresario = {
-  id: string;
-  titulo: string;
-  detalle: string;
-  cuando: string;
-  resuelto: boolean;
-  resolucion?: string;
-  acciones: { id: string; etiqueta: string; primaria?: boolean; resultado: string }[];
-};
-
-export type TrabajoEmpresario = {
-  titulo: string;
-  consultor: string;
-  presupuesto: string;
-  resumen: string;
-  enviadoHace: string;
-  etapa: EtapaTrabajoEmpresario;
-  confirmacion?: string;
-};
-
-const AVISOS_INICIALES: AvisoEmpresario[] = [
-  {
-    id: 'emp-aviso-1',
-    titulo: 'Tu propuesta está lista para revisar',
-    detalle:
-      'Ana Mora preparó un plan en 3 entregas para conectar tus ventas con el inventario y dejar de actualizar el Excel los viernes.',
-    cuando: 'Hace 20 min',
-    resuelto: false,
-    acciones: [
-      {
-        id: 'aceptar',
-        etiqueta: 'Aceptar propuesta',
-        primaria: true,
-        resultado: 'Propuesta aceptada. El consultor iniciará la primera entrega.',
-      },
-      {
-        id: 'duda',
-        etiqueta: 'Tengo una duda',
-        primaria: false,
-        resultado: 'Avisamos a tu consultor para aclarar tus dudas antes de empezar.',
-      },
-    ],
-  },
-  {
-    id: 'emp-aviso-2',
-    titulo: 'Confirmación rápida sobre tus horarios',
-    detalle:
-      '¿Las actualizaciones de inventario prefieren hacerlas los miércoles por la tarde o al cierre diario?',
-    cuando: 'Hace 2 h',
-    resuelto: false,
-    acciones: [
-      {
-        id: 'diario',
-        etiqueta: 'Al cierre diario',
-        primaria: true,
-        resultado: 'Confirmado: descuento automático en cada venta y cierre diario.',
-      },
-      {
-        id: 'miercoles',
-        etiqueta: 'Los miércoles',
-        primaria: false,
-        resultado: 'Confirmado: revisión programada los miércoles por la tarde.',
-      },
-    ],
-  },
-];
-
-const TRABAJO_INICIAL: TrabajoEmpresario = {
-  titulo: 'Inventario y ventas conectados',
-  consultor: 'Ana Mora (consultora verificada)',
-  presupuesto: '$900 – $1,400 en custodia',
-  resumen:
-    'Hoy todo vive en un Excel que se actualiza cada semana. Buscan descontar existencias al cobrar y ver qué falta sin pisar cambios.',
-  enviadoHace: 'Enviado ayer',
-  etapa: 'propuesta',
-};
 
 const STOPWORDS = new Set([
   'para', 'como', 'esta', 'este', 'esto', 'pero', 'porque', 'cuando', 'donde',
@@ -99,9 +17,7 @@ export function extraerPalabrasClave(texto: string): string[] {
     .filter((w) => w.length >= 5 && !STOPWORDS.has(w.toLowerCase()));
   const unicas: string[] = [];
   for (const w of limpias) {
-    if (!unicas.some((u) => u.toLowerCase() === w.toLowerCase())) {
-      unicas.push(w);
-    }
+    if (!unicas.some((u) => u.toLowerCase() === w.toLowerCase())) unicas.push(w);
     if (unicas.length >= 4) break;
   }
   return unicas;
@@ -110,18 +26,34 @@ export function extraerPalabrasClave(texto: string): string[] {
 export const empresario = $state({
   pasoContar: 'elegir' as PasoContar,
   etapaEscucha: 'escuchando' as EtapaEscucha,
-  respuestas: {
-    quitaTiempo: '',
-    comoHoy: '',
-    queQuisieras: '',
-  },
-  audioAdjunto: null as AudioEmpresario | null,
-  audioBorrado: false,
+  respuestas: { quitaTiempo: '', comoHoy: '', queQuisieras: '' },
+  tituloProblema: '',
   resumenEditable: '',
   palabrasResaltadas: [] as string[],
-  trabajo: structuredClone(TRABAJO_INICIAL) as TrabajoEmpresario,
-  avisos: structuredClone(AVISOS_INICIALES) as AvisoEmpresario[],
+  audioSubido: null as AudioSubido | null,
+  subiendoAudio: false,
+  audioBorrado: false,
+  enviando: false,
+
+  trabajos: [] as TrabajoDb[],
+  trabajoActivoId: null as string | null,
+  eventos: [] as EventoTrabajoDb[],
+  avisos: [] as AvisoDb[],
+  bannerAviso: null as AvisoDb | null,
+  cargando: false,
+  confirmacionPropuesta: null as string | null,
+  error: null as string | null,
 });
+
+let cancelarRealtime: (() => void) | null = null;
+
+export function trabajoActivoEmpresario(): TrabajoDb | null {
+  return (
+    empresario.trabajos.find((t) => t.id === empresario.trabajoActivoId) ??
+    empresario.trabajos[0] ??
+    null
+  );
+}
 
 export function armarTextoDesdeRespuestas(): string {
   const partes: string[] = [];
@@ -137,21 +69,87 @@ export function armarTextoDesdeRespuestas(): string {
   return partes.join(' ');
 }
 
-export function iniciarResumenContar(opciones?: {
-  textoDirecto?: string;
-  audio?: AudioEmpresario | null;
-}) {
-  const combinado = (opciones?.textoDirecto ?? '').trim() || armarTextoDesdeRespuestas();
-  const textoFinal =
-    combinado ||
-    'Hoy llevamos el inventario de la ferretería en una hoja de cálculo y perdemos horas cuadrando ventas al final de la semana. Queremos descontar existencias al cobrar y recibir un aviso cuando falte producto.';
+export async function cargarDatosEmpresario(userId: string) {
+  const srv = obtenerServicioMovil();
+  empresario.cargando = true;
+  empresario.error = null;
+  try {
+    const [trabajos, avisos] = await Promise.all([
+      srv.listarTrabajos(),
+      srv.listarAvisos(userId),
+    ]);
+    empresario.trabajos = trabajos;
+    empresario.avisos = avisos;
+    if (!empresario.trabajoActivoId && trabajos.length > 0) {
+      empresario.trabajoActivoId = trabajos[0].id;
+    }
+    const activo = trabajoActivoEmpresario();
+    if (activo) {
+      empresario.eventos = await srv.listarEventos(activo.id);
+    } else {
+      empresario.eventos = [];
+    }
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+  } finally {
+    empresario.cargando = false;
+  }
 
-  empresario.audioAdjunto = opciones?.audio ?? empresario.audioAdjunto;
-  empresario.audioBorrado = false;
-  empresario.resumenEditable = textoFinal;
-  empresario.palabrasResaltadas = extraerPalabrasClave(textoFinal);
+  if (cancelarRealtime) cancelarRealtime();
+  cancelarRealtime = srv.suscribirAvisos(userId, (nuevo) => {
+    if (!empresario.avisos.some((a) => a.id === nuevo.id)) {
+      empresario.avisos = [nuevo, ...empresario.avisos];
+    }
+    empresario.bannerAviso = nuevo;
+  });
+}
+
+export function detenerRealtimeEmpresario() {
+  if (cancelarRealtime) {
+    cancelarRealtime();
+    cancelarRealtime = null;
+  }
+}
+
+export async function seleccionarTrabajoEmpresario(trabajoId: string) {
+  empresario.trabajoActivoId = trabajoId;
+  empresario.confirmacionPropuesta = null;
+  empresario.error = null;
+  try {
+    empresario.eventos = await obtenerServicioMovil().listarEventos(trabajoId);
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+  }
+}
+
+export async function subirArchivoAudioEmpresario(userId: string, archivo: Blob, nombre: string) {
+  empresario.subiendoAudio = true;
+  empresario.error = null;
+  try {
+    const subido = await obtenerServicioMovil().subirAudio(userId, archivo, nombre);
+    empresario.audioSubido = subido;
+    empresario.audioBorrado = false;
+    return subido;
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+    return null;
+  } finally {
+    empresario.subiendoAudio = false;
+  }
+}
+
+export function iniciarResumenContar(textoDirecto?: string): boolean {
+  empresario.error = null;
+  const texto = (textoDirecto ?? '').trim() || armarTextoDesdeRespuestas();
+  if (!texto) {
+    empresario.error = 'Escribe o dicta al menos una respuesta antes de armar el resumen.';
+    return false;
+  }
+  empresario.resumenEditable = texto;
+  empresario.palabrasResaltadas = extraerPalabrasClave(texto);
   empresario.etapaEscucha = 'escuchando';
   empresario.pasoContar = 'escuchando';
+  return true;
 }
 
 export function fijarEtapaEscucha(etapa: EtapaEscucha) {
@@ -171,65 +169,107 @@ export function irAntesDeEnviar() {
   empresario.pasoContar = 'antes_enviar';
 }
 
-export function borrarAudioEmpresario() {
-  empresario.audioAdjunto = null;
-  empresario.audioBorrado = true;
+export async function borrarAudioEmpresario(): Promise<boolean> {
+  empresario.error = null;
+  if (!empresario.audioSubido) {
+    empresario.audioBorrado = true;
+    return true;
+  }
+  try {
+    await obtenerServicioMovil().borrarAudio(empresario.audioSubido.ruta);
+    empresario.audioSubido = null;
+    empresario.audioBorrado = true;
+    return true;
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+    return false;
+  }
 }
 
-export function enviarProblemaEmpresario() {
-  const texto = empresario.resumenEditable.trim() || armarTextoDesdeRespuestas();
-  if (!texto) return false;
-  empresario.trabajo = {
-    titulo: 'Nuevo pedido desde tu negocio',
-    consultor: 'Asignando consultor verificado',
-    presupuesto: 'Por definir en la propuesta',
-    resumen: texto,
-    enviadoHace: 'Enviado ahora mismo',
-    etapa: 'recibido',
-  };
-  empresario.pasoContar = 'enviado';
-  return true;
+export async function enviarProblemaEmpresario(userId: string): Promise<TrabajoDb | null> {
+  const resumen = empresario.resumenEditable.trim();
+  if (!resumen) {
+    empresario.error = 'El resumen no puede estar vacío.';
+    return null;
+  }
+  const titulo =
+    empresario.tituloProblema.trim() ||
+    resumen.split(/[.!?]/)[0].trim().slice(0, 72) ||
+    'Nuevo problema de negocio';
+
+  empresario.enviando = true;
+  empresario.error = null;
+  try {
+    const creado = await obtenerServicioMovil().crearTrabajoEmpresario(userId, titulo, resumen);
+    empresario.trabajos = [creado, ...empresario.trabajos];
+    empresario.trabajoActivoId = creado.id;
+    empresario.eventos = await obtenerServicioMovil().listarEventos(creado.id);
+    empresario.pasoContar = 'enviado';
+    return creado;
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+    return null;
+  } finally {
+    empresario.enviando = false;
+  }
 }
 
 export function volverAContar() {
   empresario.pasoContar = 'elegir';
   empresario.etapaEscucha = 'escuchando';
+  empresario.error = null;
 }
 
-export function aceptarPropuestaEmpresario() {
-  empresario.trabajo.etapa = 'aceptado';
-  empresario.trabajo.confirmacion =
-    '¡Propuesta aceptada! Tu consultor ya recibió la confirmación y el trabajo pasa a ponerse en marcha.';
-  const av = empresario.avisos.find((a) => a.id === 'emp-aviso-1' && !a.resuelto);
-  if (av) {
-    av.resuelto = true;
-    av.resolucion = 'Propuesta aceptada desde tu celular.';
+export async function aceptarPropuestaEmpresario(trabajoId: string): Promise<TrabajoDb | null> {
+  empresario.error = null;
+  try {
+    const actualizado = await obtenerServicioMovil().aceptarPropuestaEmpresario(trabajoId);
+    empresario.trabajos = empresario.trabajos.map((t) => (t.id === trabajoId ? actualizado : t));
+    empresario.eventos = await obtenerServicioMovil().listarEventos(trabajoId);
+    empresario.confirmacionPropuesta =
+      '¡Propuesta aceptada! Tu consultor ya recibió la confirmación para poner el proyecto en marcha.';
+    return actualizado;
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+    return null;
   }
 }
 
-export function resolverAvisoEmpresario(avisoId: string, accionId: string) {
-  const av = empresario.avisos.find((a) => a.id === avisoId);
-  if (!av) return null;
-  const ac = av.acciones.find((x) => x.id === accionId);
-  if (!ac) return null;
-  av.resuelto = true;
-  av.resolucion = ac.resultado;
-  if (avisoId === 'emp-aviso-1' && accionId === 'aceptar') {
-    empresario.trabajo.etapa = 'aceptado';
-    empresario.trabajo.confirmacion =
-      '¡Propuesta aceptada! Tu consultor ya recibió la confirmación y el trabajo pasa a ponerse en marcha.';
+export async function resolverAvisoEmpresario(avisoId: string): Promise<AvisoDb | null> {
+  empresario.error = null;
+  try {
+    const res = await obtenerServicioMovil().resolverAviso(avisoId);
+    empresario.avisos = empresario.avisos.map((a) => (a.id === avisoId ? res : a));
+    if (empresario.bannerAviso?.id === avisoId) empresario.bannerAviso = null;
+    return res;
+  } catch (err) {
+    empresario.error = err instanceof Error ? err.message : String(err);
+    return null;
   }
-  return av;
 }
 
-export function reiniciarEmpresario() {
+export function cerrarBannerEmpresario() {
+  empresario.bannerAviso = null;
+}
+
+export function reiniciarEstadoEmpresario() {
+  detenerRealtimeEmpresario();
   empresario.pasoContar = 'elegir';
   empresario.etapaEscucha = 'escuchando';
   empresario.respuestas = { quitaTiempo: '', comoHoy: '', queQuisieras: '' };
-  empresario.audioAdjunto = null;
-  empresario.audioBorrado = false;
+  empresario.tituloProblema = '';
   empresario.resumenEditable = '';
   empresario.palabrasResaltadas = [];
-  empresario.trabajo = structuredClone(TRABAJO_INICIAL);
-  empresario.avisos = structuredClone(AVISOS_INICIALES);
+  empresario.audioSubido = null;
+  empresario.subiendoAudio = false;
+  empresario.audioBorrado = false;
+  empresario.enviando = false;
+  empresario.trabajos = [];
+  empresario.trabajoActivoId = null;
+  empresario.eventos = [];
+  empresario.avisos = [];
+  empresario.bannerAviso = null;
+  empresario.cargando = false;
+  empresario.confirmacionPropuesta = null;
+  empresario.error = null;
 }

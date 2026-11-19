@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { cambiarTema, tema } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import AppEmpresario from './empresario/AppEmpresario.svelte';
-  import { cargarSesionGuardada, sesion } from './estado/sesion.svelte';
+  import { detenerAuthMovil, iniciarAuthMovil, sesion } from './estado/sesion.svelte';
   import AppFdeMovil from './fde/AppFdeMovil.svelte';
+  import FaltaSupabase from './vistas/FaltaSupabase.svelte';
   import IngresoMovil from './vistas/IngresoMovil.svelte';
 
   let sinConexion = $state(false);
@@ -13,12 +14,14 @@
 
   onMount(() => {
     document.documentElement.dataset.theme = tema.actual;
-    cargarSesionGuardada();
     sinConexion = typeof navigator !== 'undefined' && navigator.onLine === false;
+    void iniciarAuthMovil();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans'))
     );
   });
+
+  onDestroy(() => detenerAuthMovil());
 </script>
 
 <svelte:window
@@ -31,9 +34,9 @@
     <div class="top-marca">
       <span class="top-logo" aria-hidden="true"><Logo /></span>
       <strong>Castor</strong>
-      {#if sesion.usuario}
+      {#if sesion.perfil}
         <span class="rol-pill mono">
-          {sesion.usuario.rol === 'empresario' ? 'Empresario' : 'FDE'}
+          {sesion.perfil.rol === 'empresario' ? 'Empresario' : 'FDE'}
         </span>
       {/if}
     </div>
@@ -53,11 +56,23 @@
     </div>
   </header>
 
-  {#if !sesion.usuario}
+  {#if !sesion.configurado}
+    <main class="movil-cuerpo sin-barra">
+      <FaltaSupabase />
+    </main>
+  {:else if sesion.cargando}
+    <main class="movil-cuerpo sin-barra">
+      <section class="movil-card cargando" role="status" aria-live="polite">
+        <span class="mono">Castor móvil</span>
+        <h1 class="movil-h1">Cargando tu sesión…</h1>
+        <p class="movil-sub">Conectando con tu cuenta.</p>
+      </section>
+    </main>
+  {:else if !sesion.perfil}
     <main class="movil-cuerpo sin-barra">
       <IngresoMovil />
     </main>
-  {:else if sesion.usuario.rol === 'empresario'}
+  {:else if sesion.perfil.rol === 'empresario'}
     <AppEmpresario />
   {:else}
     <AppFdeMovil />
@@ -106,4 +121,5 @@
     place-items: center;
   }
   .btn-tema:hover { color: var(--tx); background: var(--bloque-2); }
+  .cargando { text-align: center; padding: 32px 18px; }
 </style>

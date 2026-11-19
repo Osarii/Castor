@@ -11,8 +11,10 @@
     iniciarResumenContar,
     irAntesDeEnviar,
     mostrarResumenEditable,
+    subirArchivoAudioEmpresario,
     volverAContar,
   } from '../estado/empresario.svelte';
+  import { sesion } from '../estado/sesion.svelte';
 
   let { onverTrabajo }: { onverTrabajo: () => void } = $props();
 
@@ -61,7 +63,7 @@
     }) : null;
     const Ctor = w?.SpeechRecognition ?? w?.webkitSpeechRecognition;
     if (!Ctor) {
-      avisoMic = 'Tu navegador no admite dictado en vivo. Puedes escribir o subir un archivo de audio local.';
+      avisoMic = 'Tu navegador no admite dictado en vivo. Puedes escribir o subir un archivo de audio.';
       return;
     }
     avisoMic = null;
@@ -87,37 +89,31 @@
       dictando = true;
       rec.start();
     } catch {
-      avisoMic = 'No se pudo iniciar el dictado. Puedes escribir tus respuestas arriba.';
+      avisoMic = 'No se pudo iniciar el dictado. Puedes escribir tus respuestas.';
       dictando = false;
     }
   }
 
-  function subirArchivo(e: Event) {
+  async function subirArchivo(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file) return;
-    empresario.audioAdjunto = {
-      nombre: file.name,
-      duracionSeg: 42,
-      origen: 'archivo',
-    };
-    empresario.audioBorrado = false;
+    if (!file || !sesion.perfil?.id) return;
+    await subirArchivoAudioEmpresario(sesion.perfil.id, file, file.name);
   }
 
   function armarResumen() {
     detenerDictado();
     limpiarTimers();
-    const audio =
-      modo === 'audio'
-        ? (empresario.audioAdjunto ?? { nombre: 'nota-de-voz-local.webm', duracionSeg: 28, origen: 'voz' as const })
-        : null;
-    iniciarResumenContar({
-      textoDirecto: modo === 'audio' ? textoDictado : undefined,
-      audio,
-    });
+    const ok = iniciarResumenContar(modo === 'audio' ? textoDictado : undefined);
+    if (!ok) return;
     timer1 = window.setTimeout(() => fijarEtapaEscucha('entendiendo'), 650);
     timer2 = window.setTimeout(() => fijarEtapaEscucha('armando'), 1350);
     timer3 = window.setTimeout(() => mostrarResumenEditable(), 2050);
+  }
+
+  async function confirmarEnvio() {
+    if (!sesion.perfil?.id || empresario.enviando) return;
+    await enviarProblemaEmpresario(sesion.perfil.id);
   }
 
   function partesResaltadas(texto: string, palabras: string[]): { txt: string; marca: boolean }[] {
@@ -176,7 +172,7 @@
             <span>1. ¿Qué te quita más tiempo?</span>
             <textarea
               rows="2"
-              placeholder="Ej. Cuadrar las ventas del día con el inventario en Excel"
+              placeholder="Ej. Cuadrar las ventas del día con el inventario"
               bind:value={empresario.respuestas.quitaTiempo}
             ></textarea>
           </label>
@@ -224,7 +220,7 @@
             <span>Texto dictado (puedes editarlo)</span>
             <textarea
               rows="3"
-              placeholder="Aquí aparecerá lo que dictes, o puedes escribir una nota rápida…"
+              placeholder="Aquí aparecerá lo que dictes, o puedes escribir una nota…"
               bind:value={textoDictado}
             ></textarea>
           </label>
@@ -232,9 +228,13 @@
           <label class="subir-audio">
             <Icono nombre="adjunto" />
             <span>
-              {empresario.audioAdjunto
-                ? `Audio listo: ${empresario.audioAdjunto.nombre}`
-                : 'Subir un archivo de audio desde tu celular'}
+              {#if empresario.subiendoAudio}
+                Subiendo audio privado…
+              {:else if empresario.audioSubido}
+                Audio guardado: {empresario.audioSubido.nombre}
+              {:else}
+                Subir un archivo de audio (guardado solo en tu carpeta privada)
+              {/if}
             </span>
             <input type="file" accept="audio/*" class="sr-only" onchange={subirArchivo} />
           </label>
@@ -248,7 +248,7 @@
 
   {:else if empresario.pasoContar === 'escuchando'}
     <section class="movil-card escuchando" aria-live="polite">
-      <span class="mono">Procesando en tu dispositivo</span>
+      <span class="mono">Preparando tu resumen</span>
       <h1 class="movil-h1">
         {#if empresario.etapaEscucha === 'escuchando'}
           Escuchando…
@@ -333,10 +333,10 @@
         <span class="mono">Resumen para el consultor</span>
         <p>{empresario.resumenEditable}</p>
         <div class="estado-audio">
-          {#if empresario.audioAdjunto}
-            <span>Audio guardado localmente: <strong>{empresario.audioAdjunto.nombre}</strong></span>
+          {#if empresario.audioSubido}
+            <span>Audio privado guardado: <strong>{empresario.audioSubido.nombre}</strong></span>
           {:else if empresario.audioBorrado}
-            <span>Tu audio fue borrado de este celular. Solo queda el texto.</span>
+            <span>Tu audio fue borrado definitivamente. Solo queda el texto.</span>
           {:else}
             <span>Sin audio adjunto (solo texto).</span>
           {/if}
@@ -347,14 +347,19 @@
         <button
           type="button"
           class="btn-borrar-audio"
-          disabled={!empresario.audioAdjunto && empresario.audioBorrado}
-          onclick={borrarAudioEmpresario}
+          disabled={!empresario.audioSubido}
+          onclick={() => void borrarAudioEmpresario()}
         >
           {empresario.audioBorrado ? 'Audio borrado' : 'Borrar mi audio'}
         </button>
 
-        <button type="button" class="movil-cta" onclick={enviarProblemaEmpresario}>
-          Enviar al consultor
+        <button
+          type="button"
+          class="movil-cta"
+          disabled={empresario.enviando}
+          onclick={() => void confirmarEnvio()}
+        >
+          {empresario.enviando ? 'Enviando…' : 'Enviar al consultor'}
         </button>
 
         <button type="button" class="movil-link" onclick={mostrarResumenEditable}>
@@ -368,7 +373,7 @@
       <span class="ic-ok"><Icono nombre="hecho" /></span>
       <h1 class="movil-h1">¡Listo, ya lo recibimos!</h1>
       <p class="movil-sub">
-        Un consultor verificado revisará tu resumen y te enviará una propuesta clara sin compromiso.
+        Tu problema quedó guardado y un consultor podrá revisarlo para enviarte una propuesta clara.
       </p>
       <div class="acc-col">
         <button type="button" class="movil-cta" onclick={onverTrabajo}>
@@ -442,11 +447,7 @@
     gap: 8px;
   }
   .btn-voz.on { background: #b53a2a; color: #fff; }
-  .ondas-vivas {
-    padding: 10px 12px;
-    border-radius: 12px;
-    background: rgba(124, 179, 66, 0.14);
-  }
+  .ondas-vivas { padding: 10px 12px; border-radius: 12px; background: rgba(124, 179, 66, 0.14); }
   .nota-mic {
     margin: 0;
     padding: 10px 12px;
@@ -471,19 +472,8 @@
   .btn-seguir { margin-top: 14px; }
 
   .escuchando { display: grid; gap: 14px; text-align: center; }
-  .ondas-etapa {
-    padding: 18px 14px;
-    border-radius: 16px;
-    background: var(--bloque-2);
-  }
-  .etapas-escucha {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 6px;
-    text-align: left;
-  }
+  .ondas-etapa { padding: 18px 14px; border-radius: 16px; background: var(--bloque-2); }
+  .etapas-escucha { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
   .etapas-escucha li {
     padding: 10px 12px;
     border-radius: 11px;
@@ -525,12 +515,7 @@
     gap: 8px;
   }
   .vista-previa p { margin: 0; font-size: 14px; line-height: 1.5; }
-  .estado-audio {
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    font-size: 12.5px;
-    color: var(--tx-2);
-  }
+  .estado-audio { padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--tx-2); }
   .acc-col { display: grid; gap: 8px; margin-top: 14px; }
   .btn-borrar-audio {
     width: 100%;
@@ -544,7 +529,7 @@
     font-size: 13.5px;
   }
   :global([data-theme='dark']) .btn-borrar-audio { color: #f08a7e; border-color: rgba(240, 138, 126, 0.4); }
-  .btn-borrar-audio:disabled { opacity: 0.55; cursor: default; }
+  .btn-borrar-audio:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .enviado { text-align: center; display: grid; justify-items: center; gap: 8px; }
   .ic-ok {
@@ -553,7 +538,5 @@
     display: grid; place-items: center;
   }
   .ic-ok :global(.ic) { width: 28px; height: 28px; }
-  .sr-only {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

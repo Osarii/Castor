@@ -1,0 +1,103 @@
+// Tipos y contrato del servicio móvil real (Supabase).
+
+export type RolUsuario = 'empresario' | 'fde';
+
+export type EstadoTrabajoDb =
+  | 'recibido'
+  | 'revision'
+  | 'propuesta'
+  | 'aceptado'
+  | 'en_marcha'
+  | 'terminado';
+
+export type PerfilDb = {
+  id: string;
+  rol: RolUsuario;
+  nombre: string;
+  negocio: string;
+  creado: string;
+};
+
+export type SesionAuth = {
+  userId: string;
+  correo: string;
+};
+
+export type TrabajoDb = {
+  id: string;
+  empresario_id: string;
+  fde_id: string | null;
+  titulo: string;
+  resumen: string;
+  estado: EstadoTrabajoDb;
+  reparaciones: number;
+  creado: string;
+  actualizado: string;
+};
+
+export type EventoTrabajoDb = {
+  id: string;
+  trabajo_id: string;
+  tipo: string;
+  texto: string;
+  creado: string;
+};
+
+export type AvisoDb = {
+  id: string;
+  destinatario_id: string;
+  trabajo_id: string | null;
+  tipo: string;
+  titulo: string;
+  detalle: string;
+  resuelto: boolean;
+  creado: string;
+};
+
+export type DispositivoDb = {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  vinculado: string;
+};
+
+export type AudioSubido = {
+  ruta: string;
+  nombre: string;
+};
+
+export interface ServicioMovil {
+  readonly configurado: boolean;
+  obtenerSesion(): Promise<SesionAuth | null>;
+  escucharAuth(alCambiar: (sesion: SesionAuth | null) => void): () => void;
+  iniciarSesion(correo: string, contrasena: string): Promise<SesionAuth>;
+  registrarEmpresario(
+    correo: string,
+    contrasena: string,
+    nombre: string,
+    negocio: string
+  ): Promise<{ sesion: SesionAuth | null; requiereConfirmacion: boolean }>;
+  recuperarContrasena(correo: string): Promise<void>;
+  cerrarSesion(): Promise<void>;
+
+  obtenerPerfil(userId: string): Promise<PerfilDb | null>;
+
+  listarTrabajos(): Promise<TrabajoDb[]>;
+  crearTrabajoEmpresario(userId: string, titulo: string, resumen: string): Promise<TrabajoDb>;
+  crearTrabajoFde(userId: string, cliente: string, titulo?: string): Promise<TrabajoDb>;
+  aceptarTrabajoFde(trabajoId: string, fdeId: string): Promise<TrabajoDb>;
+  aceptarPropuestaEmpresario(trabajoId: string): Promise<TrabajoDb>;
+
+  listarEventos(trabajoId: string): Promise<EventoTrabajoDb[]>;
+  crearEvento(trabajoId: string, tipo: string, texto: string): Promise<EventoTrabajoDb>;
+
+  subirAudio(userId: string, archivo: Blob, nombre: string): Promise<AudioSubido>;
+  borrarAudio(ruta: string): Promise<void>;
+
+  listarAvisos(userId: string): Promise<AvisoDb[]>;
+  resolverAviso(avisoId: string): Promise<AvisoDb>;
+  suscribirAvisos(userId: string, alLlegar: (aviso: AvisoDb) => void): () => void;
+
+  listarDispositivos(userId: string): Promise<DispositivoDb[]>;
+  desvincularDispositivo(id: string): Promise<void>;
+}

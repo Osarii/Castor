@@ -1,61 +1,124 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import type { EstadoTrabajoDb } from '../datos/tipos';
   import {
     aceptarPropuestaEmpresario,
     empresario,
     resolverAvisoEmpresario,
-    type EtapaTrabajoEmpresario,
+    seleccionarTrabajoEmpresario,
+    trabajoActivoEmpresario,
   } from '../estado/empresario.svelte';
 
-  const ETAPAS: readonly { id: EtapaTrabajoEmpresario; etiqueta: string }[] = [
+  let { oncontar }: { oncontar: () => void } = $props();
+
+  const ETAPAS: readonly { id: EstadoTrabajoDb; etiqueta: string }[] = [
     { id: 'recibido', etiqueta: 'Recibido' },
-    { id: 'en_revision', etiqueta: 'En revisión' },
+    { id: 'revision', etiqueta: 'En revisión' },
     { id: 'propuesta', etiqueta: 'Propuesta' },
     { id: 'aceptado', etiqueta: 'Aceptado' },
     { id: 'en_marcha', etiqueta: 'En marcha' },
   ];
 
-  const indiceActual = $derived(ETAPAS.findIndex((e) => e.id === empresario.trabajo.etapa));
+  const activo = $derived(trabajoActivoEmpresario());
+  const indiceActual = $derived(
+    activo ? Math.max(0, ETAPAS.findIndex((e) => e.id === activo.estado)) : 0
+  );
   const pendientes = $derived(empresario.avisos.filter((a) => !a.resuelto));
-  const resueltos = $derived(empresario.avisos.filter((a) => a.resuelto));
+
+  function horaCorta(iso: string): string {
+    try {
+      return new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
 </script>
 
 <div class="mi-trabajo">
-  <section class="movil-card">
-    <span class="mono">{empresario.trabajo.enviadoHace}</span>
-    <h1 class="movil-h1">{empresario.trabajo.titulo}</h1>
-    <p class="movil-sub">{empresario.trabajo.consultor}</p>
-
-    <ol class="linea-etapas" aria-label="Avance de tu trabajo">
-      {#each ETAPAS as et, i (et.id)}
-        <li
-          class="etapa-item"
-          class:hecha={i < indiceActual}
-          class:actual={i === indiceActual}
-          aria-current={i === indiceActual ? 'step' : undefined}
-        >
-          <span class="bolita" aria-hidden="true">{i < indiceActual ? '✓' : i + 1}</span>
-          <span>{et.etiqueta}</span>
-        </li>
-      {/each}
-    </ol>
-
-    <p class="resumen-box">{empresario.trabajo.resumen}</p>
-    <p class="presu-box">{empresario.trabajo.presupuesto}</p>
-
-    {#if empresario.trabajo.etapa === 'propuesta'}
-      <button type="button" class="movil-cta" onclick={aceptarPropuestaEmpresario}>
-        <Icono nombre="hecho" />Aceptar propuesta
+  {#if empresario.trabajos.length === 0}
+    <section class="movil-card vacio">
+      <span class="mono">Mi trabajo</span>
+      <h1 class="movil-h1">Aún no tienes trabajos</h1>
+      <p class="movil-sub">
+        Cuéntanos qué necesitas resolver en tu negocio y aquí podrás seguir cada paso.
+      </p>
+      <button type="button" class="movil-cta" style="margin-top:14px" onclick={oncontar}>
+        <Icono nombre="mic" />Contar mi problema
       </button>
-    {/if}
-
-    {#if empresario.trabajo.confirmacion}
-      <div class="confirmacion" role="status" aria-live="polite">
-        <Icono nombre="hecho" />
-        <p>{empresario.trabajo.confirmacion}</p>
+    </section>
+  {:else if activo}
+    {#if empresario.trabajos.length > 1}
+      <div class="selector" role="tablist" aria-label="Tus trabajos">
+        {#each empresario.trabajos as t (t.id)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={t.id === activo.id}
+            class="sel-btn"
+            onclick={() => void seleccionarTrabajoEmpresario(t.id)}
+          >
+            {t.titulo}
+          </button>
+        {/each}
       </div>
     {/if}
-  </section>
+
+    <section class="movil-card">
+      <span class="mono">Avance actual</span>
+      <h1 class="movil-h1">{activo.titulo}</h1>
+      <p class="resumen-box">{activo.resumen}</p>
+
+      <ol class="linea-etapas" aria-label="Avance de tu trabajo">
+        {#each ETAPAS as et, i (et.id)}
+          <li
+            class="etapa-item"
+            class:hecha={i < indiceActual || activo.estado === 'terminado'}
+            class:actual={i === indiceActual && activo.estado !== 'terminado'}
+            aria-current={i === indiceActual ? 'step' : undefined}
+          >
+            <span class="bolita" aria-hidden="true">
+              {i < indiceActual || activo.estado === 'terminado' ? '✓' : i + 1}
+            </span>
+            <span>{et.etiqueta}</span>
+          </li>
+        {/each}
+      </ol>
+
+      {#if activo.estado === 'propuesta'}
+        <button
+          type="button"
+          class="movil-cta"
+          onclick={() => void aceptarPropuestaEmpresario(activo.id)}
+        >
+          <Icono nombre="hecho" />Aceptar propuesta
+        </button>
+      {/if}
+
+      {#if empresario.confirmacionPropuesta}
+        <div class="confirmacion" role="status" aria-live="polite">
+          <Icono nombre="hecho" />
+          <p>{empresario.confirmacionPropuesta}</p>
+        </div>
+      {/if}
+
+      {#if empresario.eventos.length > 0}
+        <div class="eventos-sec">
+          <span class="mono">Línea de tiempo</span>
+          <ol class="lista-ev">
+            {#each empresario.eventos as ev (ev.id)}
+              <li>
+                <div class="ev-top">
+                  <strong>{ev.tipo}</strong>
+                  <span class="mono">{horaCorta(ev.creado)}</span>
+                </div>
+                <p>{ev.texto}</p>
+              </li>
+            {/each}
+          </ol>
+        </div>
+      {/if}
+    </section>
+  {/if}
 
   <section class="movil-card" aria-label="Avisos y decisiones">
     <div class="av-cab">
@@ -67,43 +130,25 @@
     </div>
 
     {#if pendientes.length === 0}
-      <p class="todo-ok">Todo al día. No tienes decisiones pendientes.</p>
+      <p class="todo-ok">Todo al día. No tienes avisos pendientes.</p>
     {:else}
       <div class="lista-av">
         {#each pendientes as av (av.id)}
           <article class="card-av">
             <div class="card-top">
               <strong>{av.titulo}</strong>
-              <span class="mono">{av.cuando}</span>
+              <span class="mono">{horaCorta(av.creado)}</span>
             </div>
-            <p>{av.detalle}</p>
-            <div class="acc-2">
-              {#each av.acciones.slice(0, 2) as ac (ac.id)}
-                <button
-                  type="button"
-                  class={ac.primaria ? 'movil-cta btn-sm' : 'movil-sec btn-sm'}
-                  onclick={() => resolverAvisoEmpresario(av.id, ac.id)}
-                >
-                  {ac.etiqueta}
-                </button>
-              {/each}
-            </div>
+            {#if av.detalle}<p>{av.detalle}</p>{/if}
+            <button
+              type="button"
+              class="movil-cta btn-sm"
+              onclick={() => void resolverAvisoEmpresario(av.id)}
+            >
+              Marcar como resuelto
+            </button>
           </article>
         {/each}
-      </div>
-    {/if}
-
-    {#if resueltos.length > 0}
-      <div class="resueltos">
-        <span class="mono">Respondidos</span>
-        <ul>
-          {#each resueltos as r (r.id)}
-            <li>
-              <strong>{r.titulo}</strong>
-              <small>{r.resolucion}</small>
-            </li>
-          {/each}
-        </ul>
       </div>
     {/if}
   </section>
@@ -111,13 +156,34 @@
 
 <style>
   .mi-trabajo { display: grid; gap: 12px; }
-  .linea-etapas {
-    list-style: none;
-    padding: 0;
-    margin: 14px 0;
-    display: grid;
-    gap: 8px;
+  .vacio { display: grid; gap: 6px; }
+  .selector { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .sel-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    color: var(--tx-2);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
   }
+  .sel-btn[aria-selected='true'] {
+    background: rgba(124, 179, 66, 0.18);
+    color: var(--verde);
+    border-color: var(--lima);
+  }
+  .resumen-box {
+    margin: 8px 0 12px;
+    padding: 12px;
+    border-radius: 13px;
+    background: var(--bloque-2);
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--tx-2);
+  }
+  .linea-etapas { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
   .etapa-item {
     display: flex;
     align-items: center;
@@ -130,11 +196,7 @@
     font-weight: 500;
   }
   .etapa-item.hecha { color: var(--tx); }
-  .etapa-item.actual {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
-    font-weight: 700;
-  }
+  .etapa-item.actual { background: rgba(124, 179, 66, 0.18); color: var(--verde); font-weight: 700; }
   :global([data-theme='dark']) .etapa-item.actual { color: var(--ac); }
   .bolita {
     width: 24px; height: 24px; border-radius: 50%;
@@ -143,17 +205,6 @@
   }
   .etapa-item.hecha .bolita { background: var(--lima); color: var(--ac-on); border-color: transparent; }
   .etapa-item.actual .bolita { border: 2px solid var(--lima); }
-
-  .resumen-box {
-    margin: 0 0 8px;
-    padding: 12px;
-    border-radius: 13px;
-    background: var(--bloque-2);
-    font-size: 13.5px;
-    line-height: 1.45;
-    color: var(--tx-2);
-  }
-  .presu-box { margin: 0 0 12px; font-weight: 700; font-size: 14px; color: var(--ac); }
 
   .confirmacion {
     margin-top: 12px;
@@ -170,6 +221,19 @@
   :global([data-theme='dark']) .confirmacion { color: var(--ac); }
   .confirmacion p { margin: 0; }
 
+  .eventos-sec { margin-top: 16px; display: grid; gap: 8px; }
+  .lista-ev { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .lista-ev li {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 4px;
+  }
+  .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .lista-ev p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+
   .av-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
   .av-cab h2 { margin: 2px 0 0; font-size: 17px; }
   .badge-av {
@@ -184,19 +248,6 @@
     display: grid; gap: 8px;
   }
   .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .card-av p { margin: 0; font-size: 13.5px; color: var(--tx-2); line-height: 1.45; }
-  .acc-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .btn-sm { min-height: 44px; font-size: 13px; padding: 0 10px; }
-
-  .resueltos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
-  .resueltos ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  .resueltos li {
-    padding: 10px 12px; border-radius: 11px; background: var(--bloque-2);
-    display: grid; gap: 2px; font-size: 13px;
-  }
-  .resueltos small { color: var(--tx-3); font-size: 12px; }
-
-  @media (max-width: 390px) {
-    .acc-2 { grid-template-columns: 1fr; }
-  }
+  .card-av p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .btn-sm { min-height: 44px; font-size: 13.5px; }
 </style>

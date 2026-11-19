@@ -1,53 +1,71 @@
 <script lang="ts">
-  import PrivacidadFde from '$lib/modulos/trabajos/PrivacidadFde.svelte';
-  import VincularQr from '$lib/modulos/trabajos/VincularQr.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import { cambiarRolMovil, cerrarSesionMovil, sesion } from '../estado/sesion.svelte';
+  import { desvincularDispositivoFde, fde, reiniciarEstadoFde } from '../estado/fde.svelte';
+  import { cerrarSesionMovil, sesion } from '../estado/sesion.svelte';
 
-  let subvista = $state<'vincular' | 'privacidad'>('vincular');
+  async function salir() {
+    reiniciarEstadoFde();
+    await cerrarSesionMovil();
+  }
 </script>
 
 <div class="yo-fde">
-  <section class="movil-card cab-yo">
-    <span class="mono">Consultor FDE · control remoto</span>
-    <h1 class="movil-h1">{sesion.usuario?.nombre ?? 'Consultor'}</h1>
-    <p class="movil-sub">
-      {sesion.usuario?.vinculadoPorQr ? 'Vinculado por código QR · sin contraseña' : 'Sesión activa'}
-    </p>
-
-    <div class="subtabs" role="tablist" aria-label="Opciones de tu cuenta FDE">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={subvista === 'vincular'}
-        class="subtab"
-        onclick={() => (subvista = 'vincular')}
-      >
-        <Icono nombre="qr" />QR y equipos
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={subvista === 'privacidad'}
-        class="subtab"
-        onclick={() => (subvista = 'privacidad')}
-      >
-        <Icono nombre="candado" />Privacidad
-      </button>
-    </div>
+  <section class="movil-card">
+    <span class="mono">Consultor FDE</span>
+    <h1 class="movil-h1">{sesion.perfil?.nombre || 'Consultor'}</h1>
+    <p class="movil-sub">{sesion.auth?.correo ?? ''}</p>
   </section>
 
-  {#if subvista === 'vincular'}
-    <VincularQr />
-  {:else}
-    <PrivacidadFde />
-  {/if}
+  <section class="movil-card">
+    <div class="cab-eq">
+      <div>
+        <span class="mono">Control remoto</span>
+        <h2>Dispositivos vinculados</h2>
+      </div>
+      <span class="mono">{fde.dispositivos.length}</span>
+    </div>
 
-  <section class="movil-card acc-fde">
-    <button type="button" class="movil-sec" onclick={cambiarRolMovil}>
-      <Icono nombre="usuario" />Cambiar de rol (entrar como empresario)
+    {#if fde.dispositivos.length === 0}
+      <p class="movil-sub" style="margin-top:6px">
+        Aún no tienes dispositivos vinculados en tu cuenta.
+      </p>
+    {:else}
+      <ul class="equipos">
+        {#each fde.dispositivos as d (d.id)}
+          <li>
+            <div class="eq-txt">
+              <strong>{d.nombre}</strong>
+              <small>Vinculado el {new Date(d.vinculado).toLocaleDateString('es')}</small>
+            </div>
+            <button type="button" class="btn-desv" onclick={() => void desvincularDispositivoFde(d.id)}>
+              Desvincular
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <button type="button" class="qr-pronto" disabled aria-disabled="true">
+      <Icono nombre="qr" />
+      <span>Pronto: vincular nuevo equipo con QR</span>
     </button>
-    <button type="button" class="btn-salir" onclick={cerrarSesionMovil}>
+  </section>
+
+  <section class="movil-card">
+    <span class="mono">Privacidad en claro</span>
+    <div class="movil-priv" style="margin: 8px 0 10px">
+      <Icono nombre="candado" />
+      <strong>Sin analíticas. Tu audio no se comparte.</strong>
+    </div>
+    <ul class="puntos">
+      <li><strong>Qué se guarda:</strong> tus trabajos, línea de tiempo, avisos y dispositivos en tu cuenta.</li>
+      <li><strong>Qué se comparte:</strong> nada sin tu permiso; el dictado por voz corre en el navegador.</li>
+      <li><strong>Cómo salir:</strong> puedes desvincular equipos o cerrar sesión cuando quieras.</li>
+    </ul>
+  </section>
+
+  <section class="movil-card">
+    <button type="button" class="btn-salir" onclick={() => void salir()}>
       Cerrar sesión
     </button>
   </section>
@@ -55,41 +73,32 @@
 
 <style>
   .yo-fde { display: grid; gap: 12px; }
-  .subtabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 12px;
+  .cab-eq { display: flex; justify-content: space-between; align-items: baseline; }
+  .cab-eq h2 { margin: 2px 0 0; font-size: 16.5px; }
+  .equipos { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+  .equipos li {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 13px; background: var(--bloque-2); border: 1px solid var(--line);
   }
-  .subtab {
-    min-height: 44px;
-    border-radius: 12px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    font-size: 13.5px;
-    font-weight: 600;
+  .eq-txt { display: grid; min-width: 0; }
+  .eq-txt strong { font-size: 14px; }
+  .eq-txt small { font-size: 12px; color: var(--tx-3); }
+  .btn-desv {
+    min-height: 44px; padding: 0 12px; border-radius: 10px;
+    background: rgba(181, 58, 42, 0.12); color: #b53a2a; font-size: 12.5px; font-weight: 600;
   }
-  .subtab[aria-selected='true'] {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
-    border-color: var(--lima);
+  :global([data-theme='dark']) .btn-desv { color: #f08a7e; }
+  .qr-pronto {
+    margin-top: 12px; width: 100%; min-height: 44px; border-radius: 12px;
+    background: var(--bloque-2); border: 1px dashed var(--line-2); color: var(--tx-3);
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 13px; font-weight: 600; opacity: 0.72; cursor: not-allowed;
   }
-  :global([data-theme='dark']) .subtab[aria-selected='true'] { color: var(--ac); }
-  .acc-fde { display: grid; gap: 8px; }
+  .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--tx-2); }
   .btn-salir {
-    width: 100%;
-    min-height: 46px;
-    border-radius: 13px;
-    background: rgba(181, 58, 42, 0.12);
-    color: #b53a2a;
-    border: 1px solid rgba(181, 58, 42, 0.35);
-    font-weight: 700;
-    font-size: 14px;
+    width: 100%; min-height: 46px; border-radius: 13px;
+    background: rgba(181, 58, 42, 0.12); color: #b53a2a;
+    border: 1px solid rgba(181, 58, 42, 0.35); font-weight: 700; font-size: 14px;
   }
   :global([data-theme='dark']) .btn-salir { color: #f08a7e; border-color: rgba(240, 138, 126, 0.4); }
 </style>

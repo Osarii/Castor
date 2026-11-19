@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicioMovil, restablecerServicioMovil } from '../datos/servicio';
+import type { AvisoDb, EventoTrabajoDb, ServicioMovil, TrabajoDb } from '../datos/tipos';
 
 if (typeof (globalThis as any).$state === 'undefined') {
   const s = ((val: any) => val) as any;
@@ -10,78 +12,154 @@ const {
   aceptarPropuestaEmpresario,
   actualizarResumenEditable,
   borrarAudioEmpresario,
+  cargarDatosEmpresario,
   empresario,
   enviarProblemaEmpresario,
-  fijarEtapaEscucha,
   iniciarResumenContar,
   irAntesDeEnviar,
   mostrarResumenEditable,
-  reiniciarEmpresario,
+  reiniciarEstadoEmpresario,
   resolverAvisoEmpresario,
+  subirArchivoAudioEmpresario,
 } = await import('./empresario.svelte');
 
-describe('flujo móvil del empresario (contar, resumen, borrar audio, enviar y mi trabajo)', () => {
+function crearDobleEmpresario() {
+  const trabajos: TrabajoDb[] = [];
+  const eventos: EventoTrabajoDb[] = [];
+  const avisos: AvisoDb[] = [];
+  const audiosBorrados: string[] = [];
+  let onAvisoRealtime: ((a: AvisoDb) => void) | null = null;
+
+  const servicio: ServicioMovil = {
+    configurado: true,
+    async obtenerSesion() { return null; },
+    escucharAuth() { return () => {}; },
+    async iniciarSesion() { throw new Error('no usado'); },
+    async registrarEmpresario() { throw new Error('no usado'); },
+    async recuperarContrasena() {},
+    async cerrarSesion() {},
+    async obtenerPerfil() { return null; },
+    async listarTrabajos() { return [...trabajos]; },
+    async crearTrabajoEmpresario(userId, titulo, resumen) {
+      const t: TrabajoDb = {
+        id: `t-${trabajos.length + 1}`,
+        empresario_id: userId,
+        fde_id: null,
+        titulo,
+        resumen,
+        estado: 'recibido',
+        reparaciones: 0,
+        creado: new Date().toISOString(),
+        actualizado: new Date().toISOString(),
+      };
+      trabajos.unshift(t);
+      eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: t.id, tipo: 'recibido', texto: resumen, creado: t.creado });
+      return t;
+    },
+    async crearTrabajoFde() { throw new Error('no usado'); },
+    async aceptarTrabajoFde() { throw new Error('no usado'); },
+    async aceptarPropuestaEmpresario(trabajoId) {
+      const t = trabajos.find((x) => x.id === trabajoId)!;
+      t.estado = 'aceptado';
+      eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: t.id, tipo: 'propuesta_aceptada', texto: 'Propuesta aceptada', creado: new Date().toISOString() });
+      return { ...t };
+    },
+    async listarEventos(trabajoId) { return eventos.filter((e) => e.trabajo_id === trabajoId); },
+    async crearEvento(trabajoId, tipo, texto) {
+      const ev: EventoTrabajoDb = { id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo, texto, creado: new Date().toISOString() };
+      eventos.push(ev);
+      return ev;
+    },
+    async subirAudio(userId, _archivo, nombre) {
+      return { ruta: `${userId}/123-${nombre}`, nombre };
+    },
+    async borrarAudio(ruta) {
+      audiosBorrados.push(ruta);
+    },
+    async listarAvisos() { return [...avisos]; },
+    async resolverAviso(avisoId) {
+      const a = avisos.find((x) => x.id === avisoId)!;
+      a.resuelto = true;
+      return { ...a };
+    },
+    suscribirAvisos(_userId, cb) {
+      onAvisoRealtime = cb;
+      return () => { onAvisoRealtime = null; };
+    },
+    async listarDispositivos() { return []; },
+    async desvincularDispositivo() {},
+  };
+
+  return {
+    servicio,
+    audiosBorrados,
+    emitirAviso(a: AvisoDb) {
+      avisos.unshift(a);
+      onAvisoRealtime?.(a);
+    },
+  };
+}
+
+describe('flujo real del empresario (con doble en memoria)', () => {
   beforeEach(() => {
-    reiniciarEmpresario();
+    reiniciarEstadoEmpresario();
   });
 
-  test('iniciarResumenContar arma el resumen desde las 3 preguntas y extrae palabras clave', () => {
+  afterEach(() => {
+    reiniciarEstadoEmpresario();
+    restablecerServicioMovil();
+  });
+
+  test('subir audio, borrarlo de Storage, armar resumen y enviar crea trabajo y evento', async () => {
+    const doble = crearDobleEmpresario();
+    configurarServicioMovil(doble.servicio);
+
+    const subido = await subirArchivoAudioEmpresario('emp-1', new Blob(['audio']), 'nota.webm');
+    expect(subido?.ruta).toBe('emp-1/123-nota.webm');
+
     empresario.respuestas.quitaTiempo = 'Cuadrar ventas e inventario cada semana';
-    empresario.respuestas.comoHoy = 'En una libreta y una hoja de Excel';
-    empresario.respuestas.queQuisieras = 'Descontar productos al cobrar';
-
-    iniciarResumenContar({
-      audio: { nombre: 'nota-ferreteria.webm', duracionSeg: 32, origen: 'voz' },
-    });
-
-    expect(empresario.pasoContar).toBe('escuchando');
-    expect(empresario.etapaEscucha).toBe('escuchando');
-    expect(empresario.resumenEditable).toContain('Cuadrar ventas e inventario');
-    expect(empresario.palabrasResaltadas.length).toBeGreaterThan(0);
-
-    fijarEtapaEscucha('entendiendo');
-    expect(empresario.etapaEscucha).toBe('entendiendo');
-    fijarEtapaEscucha('armando');
-    expect(empresario.etapaEscucha).toBe('armando');
-
+    expect(iniciarResumenContar()).toBe(true);
     mostrarResumenEditable();
-    expect(empresario.pasoContar).toBe('resumen');
-  });
-
-  test('actualizarResumenEditable, borrarAudioEmpresario y enviarProblemaEmpresario completan el envío', () => {
-    iniciarResumenContar({
-      textoDirecto: 'Necesito alertas automáticas de inventario en la ferretería.',
-      audio: { nombre: 'voz-maria.m4a', duracionSeg: 25, origen: 'archivo' },
-    });
-    mostrarResumenEditable();
-
-    actualizarResumenEditable('Necesito alertas automáticas de inventario y ventas diarias.');
-    expect(empresario.resumenEditable).toContain('ventas diarias');
-
+    actualizarResumenEditable('Necesito descontar inventario al cobrar cada venta.');
     irAntesDeEnviar();
-    expect(empresario.pasoContar).toBe('antes_enviar');
-    expect(empresario.audioAdjunto?.nombre).toBe('voz-maria.m4a');
 
-    borrarAudioEmpresario();
-    expect(empresario.audioAdjunto).toBeNull();
+    expect(await borrarAudioEmpresario()).toBe(true);
+    expect(doble.audiosBorrados).toEqual(['emp-1/123-nota.webm']);
+    expect(empresario.audioSubido).toBeNull();
     expect(empresario.audioBorrado).toBe(true);
 
-    const enviado = enviarProblemaEmpresario();
-    expect(enviado).toBe(true);
+    const creado = await enviarProblemaEmpresario('emp-1');
+    expect(creado?.estado).toBe('recibido');
     expect(empresario.pasoContar).toBe('enviado');
-    expect(empresario.trabajo.etapa).toBe('recibido');
-    expect(empresario.trabajo.resumen).toContain('ventas diarias');
+    expect(empresario.trabajos.length).toBe(1);
+    expect(empresario.eventos.length).toBe(1);
+
+    const aceptado = await aceptarPropuestaEmpresario(creado!.id);
+    expect(aceptado?.estado).toBe('aceptado');
+    expect(empresario.eventos.length).toBe(2);
   });
 
-  test('aceptarPropuestaEmpresario y resolverAvisoEmpresario actualizan etapa y avisos', () => {
-    expect(empresario.trabajo.etapa).toBe('propuesta');
-    aceptarPropuestaEmpresario();
-    expect(empresario.trabajo.etapa).toBe('aceptado');
-    expect(empresario.trabajo.confirmacion).toContain('Propuesta aceptada');
+  test('suscripción Realtime agrega aviso nuevo al banner y permite resolverlo', async () => {
+    const doble = crearDobleEmpresario();
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosEmpresario('emp-1');
 
-    const av2 = resolverAvisoEmpresario('emp-aviso-2', 'diario');
-    expect(av2?.resuelto).toBe(true);
-    expect(av2?.resolucion).toContain('cierre diario');
-    expect(empresario.avisos.every((a) => a.resuelto)).toBe(true);
+    doble.emitirAviso({
+      id: 'av-1',
+      destinatario_id: 'emp-1',
+      trabajo_id: null,
+      tipo: 'propuesta',
+      titulo: 'Tu propuesta está lista',
+      detalle: 'Revísala cuando gustes.',
+      resuelto: false,
+      creado: new Date().toISOString(),
+    });
+
+    expect(empresario.avisos.length).toBe(1);
+    expect(empresario.bannerAviso?.id).toBe('av-1');
+
+    await resolverAvisoEmpresario('av-1');
+    expect(empresario.avisos[0].resuelto).toBe(true);
+    expect(empresario.bannerAviso).toBeNull();
   });
 });

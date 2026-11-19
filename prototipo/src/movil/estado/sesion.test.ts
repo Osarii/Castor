@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicioMovil, restablecerServicioMovil } from '../datos/servicio';
+import type { PerfilDb, ServicioMovil, SesionAuth } from '../datos/tipos';
 
 if (typeof (globalThis as any).$state === 'undefined') {
   const s = ((val: any) => val) as any;
@@ -6,82 +8,105 @@ if (typeof (globalThis as any).$state === 'undefined') {
   (globalThis as any).$state = s;
 }
 
-// Almacenamiento en memoria para simular localStorage en bun test
-const store = new Map<string, string>();
-(globalThis as any).localStorage = {
-  getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
-  setItem: (k: string, v: string) => { store.set(k, v); },
-  removeItem: (k: string) => { store.delete(k); },
-  clear: () => { store.clear(); },
-};
-
 const {
-  CLAVE_SESION,
-  cambiarRolMovil,
-  cargarSesionGuardada,
   cerrarSesionMovil,
-  entrarEmpresarioCorreo,
-  entrarEmpresarioPrueba,
-  entrarFdeConQr,
-  entrarFdePrueba,
+  detenerAuthMovil,
+  entrarConCorreo,
+  enviarRecuperacion,
+  iniciarAuthMovil,
+  registrarCuentaEmpresario,
   sesion,
 } = await import('./sesion.svelte');
 
-describe('estado de sesión y rol móvil', () => {
+function crearDobleAuth(opciones?: { configurado?: boolean; perfil?: PerfilDb | null }): ServicioMovil {
+  let authActual: SesionAuth | null = null;
+  const perfil = opciones?.perfil ?? {
+    id: 'u-1',
+    rol: 'empresario',
+    nombre: 'Laura Gómez',
+    negocio: 'Panadería Sol',
+    creado: new Date().toISOString(),
+  };
+
+  return {
+    configurado: opciones?.configurado ?? true,
+    async obtenerSesion() { return authActual; },
+    escucharAuth() { return () => {}; },
+    async iniciarSesion(correo, contrasena) {
+      if (contrasena === 'malclave') throw new Error('Correo o contraseña incorrectos.');
+      authActual = { userId: perfil?.id ?? 'u-1', correo };
+      return authActual;
+    },
+    async registrarEmpresario(correo) {
+      authActual = { userId: perfil?.id ?? 'u-1', correo };
+      return { sesion: authActual, requiereConfirmacion: false };
+    },
+    async recuperarContrasena() {},
+    async cerrarSesion() { authActual = null; },
+    async obtenerPerfil() { return perfil; },
+    async listarTrabajos() { return []; },
+    async crearTrabajoEmpresario() { throw new Error('no usado'); },
+    async crearTrabajoFde() { throw new Error('no usado'); },
+    async aceptarTrabajoFde() { throw new Error('no usado'); },
+    async aceptarPropuestaEmpresario() { throw new Error('no usado'); },
+    async listarEventos() { return []; },
+    async crearEvento() { throw new Error('no usado'); },
+    async subirAudio() { throw new Error('no usado'); },
+    async borrarAudio() {},
+    async listarAvisos() { return []; },
+    async resolverAviso() { throw new Error('no usado'); },
+    suscribirAvisos() { return () => {}; },
+    async listarDispositivos() { return []; },
+    async desvincularDispositivo() {},
+  };
+}
+
+describe('estado de sesión real (con doble en memoria)', () => {
   beforeEach(() => {
-    store.clear();
-    sesion.usuario = null;
+    detenerAuthMovil();
+    sesion.configurado = true;
+    sesion.cargando = false;
+    sesion.auth = null;
+    sesion.perfil = null;
+    sesion.error = null;
   });
 
-  test('entrarEmpresarioPrueba entra como María Fonseca y guarda en localStorage', () => {
-    const u = entrarEmpresarioPrueba();
-    expect(u.rol).toBe('empresario');
-    expect(u.nombre).toBe('María Fonseca');
-    expect(u.empresa).toBe('Ferretería La Esquina');
-    expect(sesion.usuario?.nombre).toBe('María Fonseca');
-    expect(store.has(CLAVE_SESION)).toBe(true);
-
-    sesion.usuario = null;
-    const recuperado = cargarSesionGuardada();
-    expect(recuperado?.rol).toBe('empresario');
-    expect(recuperado?.nombre).toBe('María Fonseca');
+  afterEach(() => {
+    detenerAuthMovil();
+    restablecerServicioMovil();
   });
 
-  test('entrarFdePrueba entra como Jared vinculado por QR', () => {
-    const u = entrarFdePrueba();
-    expect(u.rol).toBe('fde');
-    expect(u.nombre).toBe('Jared');
-    expect(u.vinculadoPorQr).toBe(true);
+  test('iniciarAuthMovil marca configurado=false cuando falta Supabase', async () => {
+    configurarServicioMovil(crearDobleAuth({ configurado: false }));
+    await iniciarAuthMovil();
+    expect(sesion.configurado).toBe(false);
+    expect(sesion.cargando).toBe(false);
+    expect(sesion.perfil).toBeNull();
   });
 
-  test('entrarEmpresarioCorreo valida correo y contraseña antes de iniciar sesión', () => {
-    const malCorreo = entrarEmpresarioCorreo('sin-arroba', '123456');
-    expect(malCorreo.ok).toBe(false);
+  test('entrarConCorreo carga el perfil y el rol desde perfiles', async () => {
+    configurarServicioMovil(crearDobleAuth());
+    const mal = await entrarConCorreo('correo-invalido', '123456');
+    expect(mal).toBe(false);
+    expect(sesion.error).toContain('correo electrónico');
 
-    const malaClave = entrarEmpresarioCorreo('ana@tienda.com', '12');
-    expect(malaClave.ok).toBe(false);
+    const ok = await entrarConCorreo('laura@sol.com', 'secreta123');
+    expect(ok).toBe(true);
+    expect(sesion.perfil?.rol).toBe('empresario');
+    expect(sesion.perfil?.nombre).toBe('Laura Gómez');
 
-    const bien = entrarEmpresarioCorreo('carlos.ruiz@tienda.com', 'secreta');
-    expect(bien.ok).toBe(true);
-    if (bien.ok) {
-      expect(bien.usuario.rol).toBe('empresario');
-      expect(bien.usuario.nombre).toBe('Carlos Ruiz');
-      expect(bien.usuario.correo).toBe('carlos.ruiz@tienda.com');
-    }
+    await cerrarSesionMovil();
+    expect(sesion.perfil).toBeNull();
+    expect(sesion.auth).toBeNull();
   });
 
-  test('entrarFdeConQr, cambiarRolMovil y cerrarSesionMovil actualizan estado y almacenamiento', () => {
-    entrarFdeConQr('Jared');
-    expect(sesion.usuario?.rol).toBe('fde');
+  test('registrarCuentaEmpresario y enviarRecuperacion validan y delegan al servicio', async () => {
+    configurarServicioMovil(crearDobleAuth());
+    const reg = await registrarCuentaEmpresario('laura@sol.com', 'secreta123', 'Laura', 'Panadería Sol');
+    expect(reg.ok).toBe(true);
+    expect(sesion.perfil?.id).toBe('u-1');
 
-    cambiarRolMovil();
-    expect(sesion.usuario?.rol).toBe('empresario');
-
-    cambiarRolMovil();
-    expect(sesion.usuario?.rol).toBe('fde');
-
-    cerrarSesionMovil();
-    expect(sesion.usuario).toBeNull();
-    expect(store.has(CLAVE_SESION)).toBe(false);
+    const msg = await enviarRecuperacion('laura@sol.com');
+    expect(msg).toContain('laura@sol.com');
   });
 });

@@ -1,5 +1,6 @@
-// Service Worker de Castor móvil: precarga del shell y caché sin conexión.
-const CACHE = 'castor-movil-v1';
+// Service Worker de Castor móvil: precarga solo el shell estático.
+// Nunca guarda en caché llamadas a Supabase ni respuestas autenticadas.
+const CACHE = 'castor-movil-v2';
 const PRECARGA = [
   './movil.html',
   './manifest.webmanifest',
@@ -33,9 +34,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Nunca cachear otro origen (incluido *.supabase.co) ni peticiones con Authorization.
   if (url.origin !== self.location.origin) return;
+  if (request.headers.has('authorization')) return;
 
-  // Navegación HTML: intenta red primero, cae al shell guardado si no hay conexión.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -51,7 +53,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Recursos estáticos (JS, CSS, fuentes, íconos): caché primero y actualiza en segundo plano.
   event.respondWith(
     caches.match(request).then((enCache) => {
       const enRed = fetch(request)

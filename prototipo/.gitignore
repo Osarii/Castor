@@ -1,0 +1,4 @@
+
+# Claves locales
+.env.local
+.env*.local

@@ -1,0 +1,319 @@
+// Implementación real del servicio móvil conectada a Supabase.
+import { supabase, supabaseConfigurado } from '$lib/supabase';
+import type {
+  AudioSubido,
+  AvisoDb,
+  DispositivoDb,
+  EventoTrabajoDb,
+  PerfilDb,
+  ServicioMovil,
+  SesionAuth,
+  TrabajoDb,
+} from './tipos';
+
+function traducirError(err: { message?: string } | null | undefined, defecto: string): Error {
+  const msg = (err?.message ?? '').toLowerCase();
+  if (msg.includes('invalid login credentials')) {
+    return new Error('Correo o contraseña incorrectos.');
+  }
+  if (msg.includes('email not confirmed')) {
+    return new Error('Revisa tu correo y confirma tu cuenta antes de entrar.');
+  }
+  if (msg.includes('user already registered')) {
+    return new Error('Ya existe una cuenta registrada con ese correo.');
+  }
+  if (msg.includes('password should be at least')) {
+    return new Error('La contraseña debe tener al menos 6 caracteres.');
+  }
+  if (msg.includes('rate limit') || msg.includes('too many requests')) {
+    return new Error('Demasiados intentos seguidos. Espera un momento y vuelve a intentar.');
+  }
+  if (msg.includes('row-level security')) {
+    return new Error('No tienes permiso para realizar esta acción.');
+  }
+  return new Error(err?.message || defecto);
+}
+
+function cliente() {
+  if (!supabase) throw new Error('Falta configurar Supabase en .env.local.');
+  return supabase;
+}
+
+function limpiarNombreArchivo(nombre: string): string {
+  return nombre.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'audio.webm';
+}
+
+export const servicioSupabaseMovil: ServicioMovil = {
+  get configurado() {
+    return supabaseConfigurado;
+  },
+
+  async obtenerSesion(): Promise<SesionAuth | null> {
+    if (!supabase) return null;
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw traducirError(error, 'No se pudo comprobar tu sesión.');
+    const u = data.session?.user;
+    if (!u) return null;
+    return { userId: u.id, correo: u.email ?? '' };
+  },
+
+  escucharAuth(alCambiar) {
+    if (!supabase) return () => {};
+    const { data } = supabase.auth.onAuthStateChange((_evento, sesion) => {
+      const u = sesion?.user;
+      alCambiar(u ? { userId: u.id, correo: u.email ?? '' } : null);
+    });
+    return () => data.subscription.unsubscribe();
+  },
+
+  async iniciarSesion(correo, contrasena) {
+    const db = cliente();
+    const { data, error } = await db.auth.signInWithPassword({
+      email: correo.trim(),
+      password: contrasena,
+    });
+    if (error || !data.user) throw traducirError(error, 'No se pudo iniciar sesión.');
+    return { userId: data.user.id, correo: data.user.email ?? correo.trim() };
+  },
+
+  async registrarEmpresario(correo, contrasena, nombre, negocio) {
+    const db = cliente();
+    const { data, error } = await db.auth.signUp({
+      email: correo.trim(),
+      password: contrasena,
+      options: {
+        data: {
+          nombre: nombre.trim(),
+          negocio: negocio.trim(),
+        },
+      },
+    });
+    if (error) throw traducirError(error, 'No se pudo crear la cuenta.');
+    const u = data.session?.user;
+    return {
+      sesion: u ? { userId: u.id, correo: u.email ?? correo.trim() } : null,
+      requiereConfirmacion: !data.session,
+    };
+  },
+
+  async recuperarContrasena(correo) {
+    const db = cliente();
+    const { error } = await db.auth.resetPasswordForEmail(correo.trim());
+    if (error) throw traducirError(error, 'No se pudo enviar el correo de recuperación.');
+  },
+
+  async cerrarSesion() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) throw traducirError(error, 'No se pudo cerrar la sesión.');
+  },
+
+  async obtenerPerfil(userId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('perfiles')
+      .select('id, rol, nombre, negocio, creado')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw traducirError(error, 'No se pudo cargar tu perfil.');
+    return (data as PerfilDb | null) ?? null;
+  },
+
+  async listarTrabajos() {
+    const db = cliente();
+    const { data, error } = await db
+      .from('trabajos')
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .order('actualizado', { ascending: false });
+    if (error) throw traducirError(error, 'No se pudieron cargar los trabajos.');
+    return (data as TrabajoDb[]) ?? [];
+  },
+
+  async crearTrabajoEmpresario(userId, titulo, resumen) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('trabajos')
+      .insert({
+        empresario_id: userId,
+        titulo: titulo.trim(),
+        resumen: resumen.trim(),
+        estado: 'recibido',
+      })
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo enviar tu problema.');
+    const trabajo = data as TrabajoDb;
+    await db.from('eventos_trabajo').insert({
+      trabajo_id: trabajo.id,
+      tipo: 'recibido',
+      texto: `Problema enviado por el empresario: ${resumen.trim().slice(0, 180)}`,
+    });
+    return trabajo;
+  },
+
+  async crearTrabajoFde(userId, clienteNombre, titulo) {
+    const db = cliente();
+    const nombreFinal = titulo?.trim()
+      ? `${clienteNombre.trim()} · ${titulo.trim()}`
+      : `Trabajo para ${clienteNombre.trim()}`;
+    const { data, error } = await db
+      .from('trabajos')
+      .insert({
+        empresario_id: userId,
+        fde_id: userId,
+        titulo: nombreFinal,
+        resumen: `Creado por el consultor para ${clienteNombre.trim()}.`,
+        estado: 'aceptado',
+      })
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo crear el trabajo.');
+    const trabajo = data as TrabajoDb;
+    await db.from('eventos_trabajo').insert({
+      trabajo_id: trabajo.id,
+      tipo: 'creado_fde',
+      texto: `Trabajo creado para ${clienteNombre.trim()}.`,
+    });
+    return trabajo;
+  },
+
+  async aceptarTrabajoFde(trabajoId, fdeId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('trabajos')
+      .update({
+        fde_id: fdeId,
+        estado: 'aceptado',
+        actualizado: new Date().toISOString(),
+      })
+      .eq('id', trabajoId)
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo aceptar el trabajo.');
+    await db.from('eventos_trabajo').insert({
+      trabajo_id: trabajoId,
+      tipo: 'aceptado',
+      texto: 'El consultor FDE aceptó este trabajo.',
+    });
+    return data as TrabajoDb;
+  },
+
+  async aceptarPropuestaEmpresario(trabajoId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('trabajos')
+      .update({
+        estado: 'aceptado',
+        actualizado: new Date().toISOString(),
+      })
+      .eq('id', trabajoId)
+      .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo aceptar la propuesta.');
+    await db.from('eventos_trabajo').insert({
+      trabajo_id: trabajoId,
+      tipo: 'propuesta_aceptada',
+      texto: 'El empresario aceptó la propuesta.',
+    });
+    return data as TrabajoDb;
+  },
+
+  async listarEventos(trabajoId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('eventos_trabajo')
+      .select('id, trabajo_id, tipo, texto, creado')
+      .eq('trabajo_id', trabajoId)
+      .order('creado', { ascending: true });
+    if (error) throw traducirError(error, 'No se pudo cargar la línea de tiempo.');
+    return (data as EventoTrabajoDb[]) ?? [];
+  },
+
+  async crearEvento(trabajoId, tipo, texto) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('eventos_trabajo')
+      .insert({ trabajo_id: trabajoId, tipo, texto: texto.trim() })
+      .select('id, trabajo_id, tipo, texto, creado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo guardar la instrucción.');
+    return data as EventoTrabajoDb;
+  },
+
+  async subirAudio(userId, archivo, nombre): Promise<AudioSubido> {
+    const db = cliente();
+    const limpio = limpiarNombreArchivo(nombre);
+    const ruta = `${userId}/${Date.now()}-${limpio}`;
+    const { error } = await db.storage.from('audios').upload(ruta, archivo, { upsert: false });
+    if (error) throw traducirError(error, 'No se pudo subir el audio.');
+    return { ruta, nombre: limpio };
+  },
+
+  async borrarAudio(ruta) {
+    const db = cliente();
+    const { error } = await db.storage.from('audios').remove([ruta]);
+    if (error) throw traducirError(error, 'No se pudo borrar el audio.');
+  },
+
+  async listarAvisos(userId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('avisos')
+      .select('id, destinatario_id, trabajo_id, tipo, titulo, detalle, resuelto, creado')
+      .eq('destinatario_id', userId)
+      .order('creado', { ascending: false });
+    if (error) throw traducirError(error, 'No se pudieron cargar los avisos.');
+    return (data as AvisoDb[]) ?? [];
+  },
+
+  async resolverAviso(avisoId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('avisos')
+      .update({ resuelto: true })
+      .eq('id', avisoId)
+      .select('id, destinatario_id, trabajo_id, tipo, titulo, detalle, resuelto, creado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo resolver el aviso.');
+    return data as AvisoDb;
+  },
+
+  suscribirAvisos(userId, alLlegar) {
+    if (!supabase) return () => {};
+    const canal = supabase
+      .channel(`avisos-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'avisos',
+          filter: `destinatario_id=eq.${userId}`,
+        },
+        (payload) => {
+          if (payload.new) alLlegar(payload.new as AvisoDb);
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase?.removeChannel(canal);
+    };
+  },
+
+  async listarDispositivos(userId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('dispositivos')
+      .select('id, usuario_id, nombre, vinculado')
+      .eq('usuario_id', userId)
+      .order('vinculado', { ascending: false });
+    if (error) throw traducirError(error, 'No se pudieron cargar los dispositivos.');
+    return (data as DispositivoDb[]) ?? [];
+  },
+
+  async desvincularDispositivo(id) {
+    const db = cliente();
+    const { error } = await db.from('dispositivos').delete().eq('id', id);
+    if (error) throw traducirError(error, 'No se pudo desvincular el dispositivo.');
+  },
+};

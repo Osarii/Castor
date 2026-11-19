@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
-  import { empresario } from '../estado/empresario.svelte';
+  import { empresario, trabajoActivoEmpresario } from '../estado/empresario.svelte';
   import { sesion } from '../estado/sesion.svelte';
 
   let {
@@ -12,16 +12,18 @@
     ontrabajo: () => void;
   } = $props();
 
-  const primerNombre = $derived(sesion.usuario?.nombre.split(' ')[0] ?? 'empresario');
-  const empresa = $derived(sesion.usuario?.empresa ?? 'Tu negocio');
+  const primerNombre = $derived(sesion.perfil?.nombre.trim().split(' ')[0] || 'hola');
+  const negocio = $derived(sesion.perfil?.negocio.trim() || 'Tu negocio');
+  const activo = $derived(trabajoActivoEmpresario());
   const pendientes = $derived(empresario.avisos.filter((a) => !a.resuelto).length);
 
   const etiquetaEtapa: Record<string, string> = {
     recibido: 'Recibido',
-    en_revision: 'En revisión',
+    revision: 'En revisión',
     propuesta: 'Propuesta lista',
     aceptado: 'Aceptado',
     en_marcha: 'En marcha',
+    terminado: 'Terminado',
   };
 </script>
 
@@ -30,7 +32,7 @@
     <div class="saludo-top">
       <span class="logo-sm" aria-hidden="true"><Logo /></span>
       <div>
-        <span class="mono">{empresa}</span>
+        <span class="mono">{negocio}</span>
         <h1 class="movil-h1">Hola, {primerNombre}</h1>
       </div>
     </div>
@@ -46,18 +48,28 @@
   <section class="movil-card estado-trabajo" aria-label="Estado de tu trabajo actual">
     <div class="est-cab">
       <span class="mono">Tu trabajo actual</span>
-      <span class="pill-etapa">{etiquetaEtapa[empresario.trabajo.etapa] ?? 'En proceso'}</span>
-    </div>
-    <h2>{empresario.trabajo.titulo}</h2>
-    <p class="movil-sub">{empresario.trabajo.consultor} · {empresario.trabajo.enviadoHace}</p>
-    <p class="presu">{empresario.trabajo.presupuesto}</p>
-
-    <button type="button" class="movil-sec btn-ver" onclick={ontrabajo}>
-      Ver avance y decisiones
-      {#if pendientes > 0}
-        <span class="badge-inline">{pendientes}</span>
+      {#if activo}
+        <span class="pill-etapa">{etiquetaEtapa[activo.estado] ?? activo.estado}</span>
       {/if}
-    </button>
+    </div>
+
+    {#if empresario.cargando}
+      <p class="movil-sub">Cargando tus trabajos…</p>
+    {:else if activo}
+      <h2>{activo.titulo}</h2>
+      <p class="movil-sub">{activo.resumen}</p>
+      <button type="button" class="movil-sec btn-ver" onclick={ontrabajo}>
+        Ver avance y decisiones
+        {#if pendientes > 0}
+          <span class="badge-inline">{pendientes}</span>
+        {/if}
+      </button>
+    {:else}
+      <h2>Aún no tienes trabajos</h2>
+      <p class="movil-sub">
+        Cuando nos cuentes un problema, aquí verás su avance paso a paso y cualquier decisión pendiente.
+      </p>
+    {/if}
   </section>
 
   <div class="movil-priv">
@@ -83,8 +95,7 @@
   }
   :global([data-theme='dark']) .pill-etapa { color: var(--ac); }
   .estado-trabajo h2 { margin: 2px 0 0; font-size: 17px; font-weight: 700; }
-  .presu { margin: 2px 0 6px; font-weight: 600; font-size: 13.5px; color: var(--ac); }
-  .btn-ver { margin-top: 4px; }
+  .btn-ver { margin-top: 6px; }
   .badge-inline {
     min-width: 22px;
     height: 22px;

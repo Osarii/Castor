@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { configurarServicioMovil, restablecerServicioMovil } from '../datos/servicio';
+import type { AvisoDb, DispositivoDb, EventoTrabajoDb, ServicioMovil, TrabajoDb } from '../datos/tipos';
+
+if (typeof (globalThis as any).$state === 'undefined') {
+  const s = ((val: any) => val) as any;
+  s.snapshot = (val: any) => val;
+  (globalThis as any).$state = s;
+}
+
+const {
+  aceptarTrabajoFdeActual,
+  cargarDatosFde,
+  crearTrabajoDesdeHojaFde,
+  desvincularDispositivoFde,
+  enviarInstruccionFde,
+  fde,
+  reiniciarEstadoFde,
+  resolverAvisoFde,
+} = await import('./fde.svelte');
+
+function crearDobleFde() {
+  const trabajos: TrabajoDb[] = [
+    {
+      id: 't-abierto',
+      empresario_id: 'emp-1',
+      fde_id: null,
+      titulo: 'Inventario en tienda',
+      resumen: 'Quieren controlar existencias',
+      estado: 'recibido',
+      reparaciones: 0,
+      creado: new Date().toISOString(),
+      actualizado: new Date().toISOString(),
+    },
+  ];
+  const eventos: EventoTrabajoDb[] = [];
+  const avisos: AvisoDb[] = [];
+  const dispositivos: DispositivoDb[] = [
+    { id: 'd-1', usuario_id: 'fde-1', nombre: 'iPhone de trabajo', vinculado: new Date().toISOString() },
+  ];
+  let onAviso: ((a: AvisoDb) => void) | null = null;
+
+  const servicio: ServicioMovil = {
+    configurado: true,
+    async obtenerSesion() { return null; },
+    escucharAuth() { return () => {}; },
+    async iniciarSesion() { throw new Error('no usado'); },
+    async registrarEmpresario() { throw new Error('no usado'); },
+    async recuperarContrasena() {},
+    async cerrarSesion() {},
+    async obtenerPerfil() { return null; },
+    async listarTrabajos() { return [...trabajos]; },
+    async crearTrabajoEmpresario() { throw new Error('no usado'); },
+    async crearTrabajoFde(userId, cliente, titulo) {
+      const t: TrabajoDb = {
+        id: `t-${trabajos.length + 1}`,
+        empresario_id: userId,
+        fde_id: userId,
+        titulo: titulo ? `${cliente} · ${titulo}` : `Trabajo para ${cliente}`,
+        resumen: '',
+        estado: 'aceptado',
+        reparaciones: 0,
+        creado: new Date().toISOString(),
+        actualizado: new Date().toISOString(),
+      };
+      trabajos.unshift(t);
+      return t;
+    },
+    async aceptarTrabajoFde(trabajoId, fdeId) {
+      const t = trabajos.find((x) => x.id === trabajoId)!;
+      t.fde_id = fdeId;
+      t.estado = 'aceptado';
+      eventos.push({ id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo: 'aceptado', texto: 'Aceptado', creado: new Date().toISOString() });
+      return { ...t };
+    },
+    async aceptarPropuestaEmpresario() { throw new Error('no usado'); },
+    async listarEventos(trabajoId) { return eventos.filter((e) => e.trabajo_id === trabajoId); },
+    async crearEvento(trabajoId, tipo, texto) {
+      const ev: EventoTrabajoDb = { id: `ev-${eventos.length + 1}`, trabajo_id: trabajoId, tipo, texto, creado: new Date().toISOString() };
+      eventos.push(ev);
+      return ev;
+    },
+    async subirAudio() { throw new Error('no usado'); },
+    async borrarAudio() {},
+    async listarAvisos() { return [...avisos]; },
+    async resolverAviso(avisoId) {
+      const a = avisos.find((x) => x.id === avisoId)!;
+      a.resuelto = true;
+      return { ...a };
+    },
+    suscribirAvisos(_u, cb) { onAviso = cb; return () => { onAviso = null; }; },
+    async listarDispositivos() { return [...dispositivos]; },
+    async desvincularDispositivo(id) {
+      const idx = dispositivos.findIndex((d) => d.id === id);
+      if (idx !== -1) dispositivos.splice(idx, 1);
+    },
+  };
+
+  return {
+    servicio,
+    emitirAviso(a: AvisoDb) {
+      avisos.unshift(a);
+      onAviso?.(a);
+    },
+  };
+}
+
+describe('estado real del FDE móvil (con doble en memoria)', () => {
+  beforeEach(() => {
+    reiniciarEstadoFde();
+  });
+
+  afterEach(() => {
+    reiniciarEstadoFde();
+    restablecerServicioMovil();
+  });
+
+  test('cargarDatosFde, aceptarTrabajoFdeActual, crearTrabajoDesdeHojaFde e instrucciones', async () => {
+    const doble = crearDobleFde();
+    configurarServicioMovil(doble.servicio);
+
+    await cargarDatosFde('fde-1');
+    expect(fde.trabajos.length).toBe(1);
+    expect(fde.dispositivos.length).toBe(1);
+
+    const aceptado = await aceptarTrabajoFdeActual('t-abierto', 'fde-1');
+    expect(aceptado?.fde_id).toBe('fde-1');
+    expect(aceptado?.estado).toBe('aceptado');
+
+    const creado = await crearTrabajoDesdeHojaFde('fde-1', 'Clínica Norte', 'Citas');
+    expect(creado?.titulo).toBe('Clínica Norte · Citas');
+
+    const ev = await enviarInstruccionFde('t-abierto', 'Revisar flujo de caja', 'voz');
+    expect(ev?.tipo).toBe('instruccion_voz');
+
+    expect(await desvincularDispositivoFde('d-1')).toBe(true);
+    expect(fde.dispositivos.length).toBe(0);
+  });
+
+  test('avisos Realtime llegan al banner y se resuelven', async () => {
+    const doble = crearDobleFde();
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosFde('fde-1');
+
+    doble.emitirAviso({
+      id: 'av-fde-1',
+      destinatario_id: 'fde-1',
+      trabajo_id: 't-abierto',
+      tipo: 'reparaciones',
+      titulo: 'Se agotaron las 3 reparaciones',
+      detalle: 'Requiere tu decisión.',
+      resuelto: false,
+      creado: new Date().toISOString(),
+    });
+
+    expect(fde.bannerAviso?.id).toBe('av-fde-1');
+    await resolverAvisoFde('av-fde-1');
+    expect(fde.avisos[0].resuelto).toBe(true);
+    expect(fde.bannerAviso).toBeNull();
+  });
+});

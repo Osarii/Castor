@@ -1,0 +1,219 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import Ondas from '$lib/ui/Ondas.svelte';
+  import {
+    aceptarTrabajoFdeActual,
+    enviarInstruccionFde,
+    fde,
+    trabajoSeleccionadoFde,
+  } from '../estado/fde.svelte';
+  import { sesion } from '../estado/sesion.svelte';
+
+  let { onvolver }: { onvolver: () => void } = $props();
+
+  type Reconocedor = {
+    lang: string;
+    continuous: boolean;
+    interimResults: boolean;
+    onresult: ((e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+    onerror: (() => void) | null;
+    onend: (() => void) | null;
+    start(): void;
+    stop(): void;
+  };
+
+  const trabajo = $derived(trabajoSeleccionadoFde());
+  let texto = $state('');
+  let enviando = $state(false);
+  let aceptando = $state(false);
+  let dictando = $state(false);
+  let usoVoz = $state(false);
+  let avisoVoz = $state<string | null>(null);
+  let reconocedor: Reconocedor | null = null;
+
+  function detenerDictado() {
+    if (reconocedor) {
+      try { reconocedor.stop(); } catch { /* sin acción */ }
+      reconocedor = null;
+    }
+    dictando = false;
+  }
+
+  function alternarDictado() {
+    if (!fde.escritorioConectado) return;
+    if (dictando) { detenerDictado(); return; }
+    const w = typeof window !== 'undefined' ? (window as unknown as {
+      SpeechRecognition?: new () => Reconocedor;
+      webkitSpeechRecognition?: new () => Reconocedor;
+    }) : null;
+    const Ctor = w?.SpeechRecognition ?? w?.webkitSpeechRecognition;
+    if (!Ctor) {
+      avisoVoz = 'Tu navegador no admite dictado por voz. Puedes escribir tu instrucción aquí.';
+      return;
+    }
+    avisoVoz = null;
+    try {
+      const rec = new Ctor();
+      rec.lang = 'es-ES';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        let out = '';
+        for (let i = 0; i < e.results.length; i++) out += e.results[i][0].transcript;
+        texto = out.trim();
+        usoVoz = true;
+      };
+      rec.onerror = () => { avisoVoz = 'No se pudo escuchar el micrófono.'; dictando = false; };
+      rec.onend = () => { dictando = false; reconocedor = null; };
+      reconocedor = rec;
+      dictando = true;
+      rec.start();
+    } catch {
+      avisoVoz = 'No se pudo iniciar el dictado por voz.';
+      dictando = false;
+    }
+  }
+
+  async function aceptar() {
+    if (!trabajo || !sesion.perfil?.id || aceptando || !fde.escritorioConectado) return;
+    aceptando = true;
+    await aceptarTrabajoFdeActual(trabajo.id, sesion.perfil.id);
+    aceptando = false;
+  }
+
+  async function enviar(e: SubmitEvent) {
+    e.preventDefault();
+    if (!trabajo || !texto.trim() || enviando || !fde.escritorioConectado) return;
+    detenerDictado();
+    enviando = true;
+    const ok = await enviarInstruccionFde(trabajo.id, texto, usoVoz ? 'voz' : 'texto');
+    enviando = false;
+    if (ok) {
+      texto = '';
+      usoVoz = false;
+    }
+  }
+
+  onDestroy(() => detenerDictado());
+</script>
+
+{#if trabajo}
+  <section class="movil-card det">
+    <button type="button" class="volver" onclick={onvolver}>
+      <Icono nombre="atras" />Volver a trabajos
+    </button>
+
+    <span class="mono">Estado: {trabajo.estado} · {trabajo.reparaciones}/3 reparaciones</span>
+    <h1 class="movil-h1">{trabajo.titulo}</h1>
+    <p class="movil-sub">{trabajo.resumen}</p>
+
+    {#if trabajo.estado !== 'aceptado' && trabajo.estado !== 'en_marcha' && trabajo.estado !== 'terminado'}
+      <button
+        type="button"
+        class="movil-cta"
+        style="margin-top:12px"
+        disabled={aceptando || !fde.escritorioConectado}
+        onclick={() => void aceptar()}
+      >
+        {aceptando ? 'Aceptando…' : 'Aceptar'}
+      </button>
+    {/if}
+
+    <div class="lt">
+      <div class="lt-cab">
+        <h2>Línea de tiempo</h2>
+        <span class="mono">{fde.eventos.length} eventos</span>
+      </div>
+
+      {#if fde.eventos.length === 0}
+        <p class="movil-sub">Aún no hay eventos registrados para este trabajo.</p>
+      {:else}
+        <ol class="cards-lt">
+          {#each fde.eventos as ev (ev.id)}
+            <li>
+              <div class="ev-top">
+                <strong>{ev.tipo}</strong>
+                <span class="mono">{new Date(ev.creado).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+              <p>{ev.texto}</p>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </div>
+
+    <div class="caja-wrap">
+      {#if !fde.escritorioConectado}
+        <p class="solo-lectura">Escritorio desconectado · solo lectura.</p>
+      {:else}
+        {#if dictando}
+          <div class="esc">
+            <span class="mono">Escuchando… tu audio no se comparte</span>
+            <Ondas n={44} semilla={11} pista="fde" alto={24} />
+          </div>
+        {/if}
+
+        <form class="caja" onsubmit={enviar}>
+          <button
+            type="button"
+            class="btn-mic"
+            class:on={dictando}
+            aria-label={dictando ? 'Detener dictado' : 'Dictar instrucción'}
+            onclick={alternarDictado}
+          >
+            <Icono nombre={dictando ? 'micOff' : 'mic'} />
+          </button>
+
+          <label for="fde-inst" class="sr-only">Escribe o dicta una instrucción</label>
+          <input id="fde-inst" type="text" placeholder="Escribe o dicta una instrucción…" bind:value={texto} />
+
+          <button type="submit" class="btn-send" aria-label="Enviar" disabled={enviando || !texto.trim()}>
+            <Icono nombre="enviar" />
+          </button>
+        </form>
+
+        {#if avisoVoz}
+          <p class="aviso-voz" role="status">{avisoVoz}</p>
+        {/if}
+      {/if}
+    </div>
+  </section>
+{/if}
+
+<style>
+  .det { display: grid; gap: 8px; }
+  .volver {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 44px; color: var(--tx-2); font-size: 13.5px; font-weight: 600; justify-self: start;
+  }
+  .lt { margin-top: 10px; display: grid; gap: 8px; }
+  .lt-cab { display: flex; justify-content: space-between; align-items: center; }
+  .lt-cab h2 { font-size: 15.5px; margin: 0; }
+  .cards-lt {
+    list-style: none; padding: 0 0 0 12px; margin: 0;
+    border-left: 2px solid var(--line-2); display: grid; gap: 8px;
+  }
+  .cards-lt li {
+    padding: 10px 12px; border-radius: 13px; background: var(--bloque-2);
+    border: 1px solid var(--line); display: grid; gap: 4px;
+  }
+  .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .cards-lt p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+
+  .caja-wrap { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .solo-lectura { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px; }
+  .esc { padding: 8px 10px; border-radius: 11px; background: rgba(124, 179, 66, 0.16); display: grid; gap: 4px; }
+  .caja { display: flex; gap: 8px; align-items: center; }
+  .caja input {
+    flex: 1; min-width: 0; min-height: 44px; padding: 0 12px;
+    border-radius: 12px; border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
+  }
+  .btn-mic, .btn-send { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .btn-mic { background: var(--bloque-2); border: 1px solid var(--line-2); color: var(--tx-2); }
+  .btn-mic.on { background: #b53a2a; color: #fff; border-color: transparent; }
+  .btn-send { background: var(--lima); color: var(--ac-on); }
+  .btn-send:disabled { opacity: 0.45; cursor: not-allowed; }
+  .aviso-voz { margin: 0; font-size: 12.5px; color: var(--tx-2); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
