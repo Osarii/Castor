@@ -3,6 +3,7 @@ import { dispositivos } from '$lib/datos/dispositivos';
 import { propuestaFarmacia } from '$lib/datos/propuesta';
 import { proyectosIniciales } from '$lib/datos/proyectos';
 import { reuniones } from '$lib/datos/reuniones';
+import { perfilFdeInicial, trabajosIniciales } from '$lib/datos/trabajos';
 import { transcripcion } from '$lib/datos/transcripciones';
 import type { Servicios } from './tipos';
 import { UMBRAL_CASO } from './tipos';
@@ -10,6 +11,13 @@ import { UMBRAL_CASO } from './tipos';
 const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const VACIAS = new Set(['para', 'como', 'esta', 'esto', 'tiene', 'cliente', 'desde', 'entre', 'sobre']);
 const copia = <T>(v: T): T => structuredClone(v);
+
+let trabajosEnMemoria = copia(trabajosIniciales);
+
+/** Restablece los trabajos de ejemplo en memoria (útil para pruebas). */
+export function reiniciarTrabajosEjemplo() {
+  trabajosEnMemoria = copia(trabajosIniciales);
+}
 
 /** Implementación en memoria para el prototipo. */
 export const serviciosEjemplo: Servicios = {
@@ -33,5 +41,17 @@ export const serviciosEjemplo: Servicios = {
     const palabras = normalizar(consulta).split(/\s+/).filter((w) => w.length > 3 && !VACIAS.has(w));
     if (!palabras.length) return [];
     return copia(casos.filter((c) => c.sim >= UMBRAL_CASO && palabras.some((w) => normalizar(c.k).includes(w))));
+  },
+  async listarTrabajos() {
+    return copia(trabajosEnMemoria);
+  },
+  async obtenerPerfilFde() {
+    return copia(perfilFdeInicial);
+  },
+  async aceptarTrabajo(id: string) {
+    const trabajo = trabajosEnMemoria.find((t) => t.id === id);
+    if (!trabajo) throw new Error(`Trabajo no encontrado: ${id}`);
+    trabajo.estado = 'en_curso';
+    return copia(trabajo);
   },
 };

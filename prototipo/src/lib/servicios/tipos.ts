@@ -1,4 +1,4 @@
-import type { Caso, Dispositivo, Propuesta, Proyecto, Reunion, Turno } from '$lib/tipos';
+import type { Caso, Dispositivo, PerfilFde, Propuesta, Proyecto, Reunion, Trabajo, Turno } from '$lib/tipos';
 
 /**
  * Contrato entre la interfaz y el origen de los datos.
@@ -17,6 +17,12 @@ export interface Servicios {
   recientesCastor(): Promise<Caso[]>;
   /** Acepta una sesión pendiente y crea su proyecto en el servidor. */
   aceptarSesion(id: string): Promise<unknown>;
+  /** Lista trabajos del mercado Castor Trabajos. */
+  listarTrabajos(): Promise<Trabajo[]>;
+  /** Obtiene el perfil y puntuación del FDE actual. */
+  obtenerPerfilFde(): Promise<PerfilFde>;
+  /** Acepta un trabajo abierto y lo pasa a estado «en curso». */
+  aceptarTrabajo(id: string): Promise<Trabajo>;
 }
 
 /** Similitud mínima para decir «hay un caso parecido» (calibración del 2026-11-16). */
