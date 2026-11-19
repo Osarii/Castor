@@ -1,8 +1,8 @@
-// Estado del módulo Castor Trabajos (flujo lineal de 5 pantallas, datos de ejemplo).
+// Estado del módulo Castor Trabajos (flujo FDE de 3 pantallas, datos de ejemplo).
 import { servicios } from '$lib/servicios';
 import type { PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
 
-export type VistaTrabajos = 'grabar' | 'resumen' | 'tablero' | 'detalle' | 'perfil';
+export type VistaTrabajos = 'tablero' | 'detalle' | 'perfil';
 
 export const trabajos = $state({
   lista: [] as Trabajo[],
@@ -11,7 +11,7 @@ export const trabajos = $state({
   sectorActivo: null as SectorTrabajo | null,
   busqueda: '',
   seleccionadoId: null as string | null,
-  vista: 'grabar' as VistaTrabajos,
+  vista: 'tablero' as VistaTrabajos,
   error: null as string | null,
 });
 

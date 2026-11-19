@@ -3,18 +3,14 @@
   import { cargarTrabajos, irVistaTrabajos, trabajos, type VistaTrabajos } from '$lib/estado';
   import Pasos, { type ItemPaso } from '$lib/ui/Pasos.svelte';
   import './trabajos.css';
-  import GrabarProblema from './GrabarProblema.svelte';
-  import ConfirmarResumen from './ConfirmarResumen.svelte';
   import TableroTrabajos from './TableroTrabajos.svelte';
   import DetalleTrabajo from './DetalleTrabajo.svelte';
   import PerfilFde from './PerfilFde.svelte';
 
   const PASOS: readonly (ItemPaso & { id: VistaTrabajos; titulo: string })[] = [
-    { id: 'grabar', etiqueta: 'Audio', titulo: '1 · Empresario: Cuéntanos tu problema' },
-    { id: 'resumen', etiqueta: 'Resumen', titulo: '2 · Empresario: Confirma el resumen' },
-    { id: 'tablero', etiqueta: 'Trabajos', titulo: '3 · FDE: Trabajos para ti' },
-    { id: 'detalle', etiqueta: 'Detalle', titulo: '4 · FDE: Detalle del trabajo' },
-    { id: 'perfil', etiqueta: 'Perfil', titulo: '5 · Perfil del FDE' },
+    { id: 'tablero', etiqueta: 'Trabajos', titulo: '1 · Trabajos para ti' },
+    { id: 'detalle', etiqueta: 'Detalle', titulo: '2 · Detalle del trabajo' },
+    { id: 'perfil', etiqueta: 'Perfil', titulo: '3 · Perfil del FDE' },
   ];
 
   const numeroPaso = $derived(Math.max(1, PASOS.findIndex((p) => p.id === trabajos.vista) + 1));
@@ -45,11 +41,7 @@
     {/if}
 
     <div class="vista">
-      {#if trabajos.vista === 'grabar'}
-        <GrabarProblema />
-      {:else if trabajos.vista === 'resumen'}
-        <ConfirmarResumen />
-      {:else if trabajos.vista === 'tablero'}
+      {#if trabajos.vista === 'tablero'}
         <TableroTrabajos />
       {:else if trabajos.vista === 'detalle'}
         <DetalleTrabajo />

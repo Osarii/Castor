@@ -53,7 +53,7 @@ describe('servicios de ejemplo de Castor Trabajos', () => {
   });
 });
 
-describe('estado de Castor Trabajos (flujo lineal de 5 pantallas)', () => {
+describe('estado de Castor Trabajos (flujo FDE de 3 pantallas)', () => {
   beforeEach(() => {
     reiniciarTrabajosEjemplo();
     trabajos.lista = [];
@@ -62,7 +62,7 @@ describe('estado de Castor Trabajos (flujo lineal de 5 pantallas)', () => {
     trabajos.sectorActivo = null;
     trabajos.busqueda = '';
     trabajos.seleccionadoId = null;
-    trabajos.vista = 'grabar';
+    trabajos.vista = 'tablero';
     trabajos.error = null;
   });
 
@@ -96,10 +96,9 @@ describe('estado de Castor Trabajos (flujo lineal de 5 pantallas)', () => {
     expect(trabajosFiltrados().length).toBe(3);
   });
 
-  test('abrirTrabajo selecciona el trabajo y navega a detalle; irVistaTrabajos recorre el flujo', async () => {
+  test('abrirTrabajo selecciona el trabajo y navega a detalle; irVistaTrabajos recorre el flujo del FDE', async () => {
     await cargarTrabajos();
-    irVistaTrabajos('resumen');
-    expect(trabajos.vista).toBe('resumen');
+    expect(trabajos.vista).toBe('tablero');
 
     abrirTrabajo('clinica-citas');
     expect(trabajos.vista).toBe('detalle');
@@ -107,6 +106,9 @@ describe('estado de Castor Trabajos (flujo lineal de 5 pantallas)', () => {
 
     irVistaTrabajos('perfil');
     expect(trabajos.vista).toBe('perfil');
+
+    irVistaTrabajos('tablero');
+    expect(trabajos.vista).toBe('tablero');
   });
 
   test('aceptarTrabajoActual pasa el trabajo a en_curso en el estado local', async () => {

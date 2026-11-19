@@ -41,9 +41,6 @@
       <button type="button" class="trab-cta" onclick={() => irVistaTrabajos('tablero')}>
         Ver trabajos disponibles
       </button>
-      <button type="button" class="trab-link" onclick={() => irVistaTrabajos('grabar')}>
-        Volver al inicio
-      </button>
     </div>
   </div>
 {/if}
