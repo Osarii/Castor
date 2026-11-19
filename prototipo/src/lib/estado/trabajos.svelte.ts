@@ -1,24 +1,17 @@
-// Estado del módulo Castor Trabajos (solo en memoria / datos de ejemplo).
+// Estado del módulo Castor Trabajos (flujo lineal de 5 pantallas, datos de ejemplo).
 import { servicios } from '$lib/servicios';
 import type { PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
 
-export type VistaTrabajos =
-  | 'tablero'
-  | 'detalle'
-  | 'perfil'
-  | 'audio'
-  | 'chat'
-  | 'aprobar'
-  | 'calificar'
-  | 'estados';
+export type VistaTrabajos = 'grabar' | 'resumen' | 'tablero' | 'detalle' | 'perfil';
 
 export const trabajos = $state({
   lista: [] as Trabajo[],
   perfil: null as PerfilFde | null,
   cargado: false,
-  sectorActivo: 'Todos' as 'Todos' | SectorTrabajo,
+  sectorActivo: null as SectorTrabajo | null,
+  busqueda: '',
   seleccionadoId: null as string | null,
-  vista: 'tablero' as VistaTrabajos,
+  vista: 'grabar' as VistaTrabajos,
   error: null as string | null,
 });
 
@@ -40,13 +33,24 @@ export async function cargarTrabajos() {
   }
 }
 
-export function filtrarSector(sector: 'Todos' | SectorTrabajo) {
-  trabajos.sectorActivo = sector;
+export function alternarSector(sector: SectorTrabajo) {
+  trabajos.sectorActivo = trabajos.sectorActivo === sector ? null : sector;
+}
+
+export function buscarTrabajos(texto: string) {
+  trabajos.busqueda = texto;
 }
 
 export function trabajosFiltrados(): Trabajo[] {
-  if (trabajos.sectorActivo === 'Todos') return trabajos.lista;
-  return trabajos.lista.filter((t) => t.sector === trabajos.sectorActivo);
+  const q = trabajos.busqueda.trim().toLowerCase();
+  return trabajos.lista.filter((t) => {
+    const okSector = !trabajos.sectorActivo || t.sector === trabajos.sectorActivo;
+    const okTexto =
+      !q ||
+      t.titulo.toLowerCase().includes(q) ||
+      t.sector.toLowerCase().includes(q);
+    return okSector && okTexto;
+  });
 }
 
 export function trabajoSeleccionado(): Trabajo | null {
@@ -81,27 +85,4 @@ export async function aceptarTrabajoActual(id: string) {
     trabajos.error = err instanceof Error ? err.message : String(err);
     return null;
   }
-}
-
-/** Simula la aprobación local de un hito (sin pago real). */
-export function aprobarHitoLocal(trabajoId: string, hitoId: string) {
-  const trabajo = trabajos.lista.find((t) => t.id === trabajoId);
-  if (!trabajo) return;
-  const hito = trabajo.hitos.find((h) => h.id === hitoId);
-  if (hito) hito.estado = 'aprobado';
-}
-
-/** Agrega un mensaje local al hilo del trabajo (sin chat en vivo). */
-export function enviarMensajeLocal(trabajoId: string, texto: string) {
-  const limpio = texto.trim();
-  if (!limpio) return;
-  const trabajo = trabajos.lista.find((t) => t.id === trabajoId);
-  if (!trabajo) return;
-  trabajo.mensajes.push({
-    id: `m-${Date.now()}-${trabajo.mensajes.length}`,
-    quien: 'emp',
-    autor: 'Tú',
-    hora: 'ahora',
-    texto: limpio,
-  });
 }

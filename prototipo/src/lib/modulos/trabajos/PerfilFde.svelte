@@ -1,86 +1,80 @@
 <script lang="ts">
-  import { trabajos } from '$lib/estado';
+  import { irVistaTrabajos, trabajos } from '$lib/estado';
+  import AnilloPuntuacion from '$lib/ui/AnilloPuntuacion.svelte';
 
   const perfil = $derived(trabajos.perfil);
-
-  function textoEstrellas(n: number) {
-    return '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
-  }
+  const senalesTop = $derived(perfil ? perfil.senales.slice(0, 3) : []);
 </script>
 
 {#if perfil}
-  <div class="blq">
-    <div class="trab-fila" style="align-items:flex-start;gap:18px">
-      <div class="perfil-izq">
-        <div class="trab-avatar" aria-hidden="true">{perfil.iniciales}</div>
-        <div>
-          <span class="mono">{perfil.verificado ? 'FDE verificado' : 'FDE'}</span>
-          <h2 class="nombre">{perfil.nombre}</h2>
-          <p class="sub-perfil">
-            {perfil.especialidad} · {perfil.pais} · {perfil.idiomas.join(', ')}
-          </p>
-        </div>
-      </div>
+  <div class="trab-hoja">
+    <span class="mono">{perfil.verificado ? 'Perfil verificado' : 'Perfil FDE'}</span>
+    <h2 class="trab-h2">{perfil.nombre}</h2>
+    <p class="trab-guia">{perfil.especialidad} · {perfil.pais}</p>
 
-      <div class="perfil-der">
-        <span class="mono">Puntuación Castor</span>
-        <div class="trab-punt">{perfil.puntuacion.toFixed(1)}</div>
-        <span class="trab-chip v">{perfil.nivel}</span>
-      </div>
-    </div>
+    <div class="top">
+      <AnilloPuntuacion valor={perfil.puntuacion} maximo={5} subtitulo="de 5" />
 
-    <div class="trab-grid2" style="margin-top:20px">
-      <div class="caja">
-        <span class="mono">De qué se compone</span>
-        {#each perfil.senales as s (s.etiqueta)}
-          <div class="senal">
-            <div class="trab-fila">
-              <span>{s.etiqueta}</span>
-              <b>{s.valor}</b>
-            </div>
-            <div class="trab-barra" aria-hidden="true">
-              <i style:width={`${s.porcentaje}%`}></i>
-            </div>
+      <div class="senales">
+        {#each senalesTop as s (s.etiqueta)}
+          <div>
+            <span>{s.etiqueta}</span>
+            <b>{s.valor}</b>
           </div>
         {/each}
       </div>
+    </div>
 
-      <div class="caja">
-        <span class="mono">Trabajos recientes</span>
+    <div class="recientes">
+      <p class="mono">Trabajos recientes</p>
+      <ul class="lista-rec">
         {#each perfil.recientes as r (r.titulo)}
-          <div class="trab-hito">
-            <i class="trab-pt ok" aria-hidden="true"></i>
-            <div>
-              <b>{r.titulo}</b>
-              <div class="rec-sub">
-                {r.sector} ·
-                <span class="est" aria-label={`${r.estrellas} de 5 estrellas`}>{textoEstrellas(r.estrellas)}</span>
-                {#if r.nota} · {r.nota}{/if}
-              </div>
-            </div>
-          </div>
+          <li>
+            <span>{r.titulo}</span>
+            <span class="mono">{r.sector} · {r.estrellas.toFixed(1)}</span>
+          </li>
         {/each}
-      </div>
+      </ul>
     </div>
 
-    <p class="trab-nota">
-      Los requisitos cumplidos salen del brief original: Castor compara lo prometido con lo entregado.
-    </p>
+    <div class="trab-acciones">
+      <button type="button" class="trab-cta" onclick={() => irVistaTrabajos('tablero')}>
+        Ver trabajos disponibles
+      </button>
+      <button type="button" class="trab-link" onclick={() => irVistaTrabajos('grabar')}>
+        Volver al inicio
+      </button>
+    </div>
   </div>
 {/if}
 
 <style>
-  .perfil-izq { display: flex; gap: 14px; align-items: center; }
-  .nombre { font-size: 22px; margin: 2px 0 4px; }
-  .sub-perfil { margin: 0; color: var(--tx-2); font-size: 13.5px; }
-  .perfil-der { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  .caja {
-    background: var(--bloque-2);
-    border-radius: var(--r-md);
-    padding: 16px;
-    border: 1px solid var(--line);
+  .top {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 12px 0 20px;
   }
-  .senal { margin-top: 12px; }
-  .rec-sub { color: var(--tx-3); font-size: 12.5px; margin-top: 2px; }
-  .est { color: var(--t-ambar-tx); letter-spacing: 1px; }
+  .senales { display: grid; gap: 10px; flex: 1; min-width: 180px; }
+  .senales div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+  .recientes { margin-top: 4px; }
+  .lista-rec { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  .lista-rec li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bloque-2);
+    font-size: 13.5px;
+  }
 </style>

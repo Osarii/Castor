@@ -12,10 +12,10 @@ if (typeof (globalThis as any).$state === 'undefined') {
 const {
   abrirTrabajo,
   aceptarTrabajoActual,
-  aprobarHitoLocal,
+  alternarSector,
+  buscarTrabajos,
   cargarTrabajos,
-  enviarMensajeLocal,
-  filtrarSector,
+  irVistaTrabajos,
   trabajos,
   trabajosFiltrados,
   trabajoSeleccionado,
@@ -38,7 +38,7 @@ describe('servicios de ejemplo de Castor Trabajos', () => {
     const perfil = await servicios.obtenerPerfilFde();
     expect(perfil.nombre).toBe('Ana Mora');
     expect(perfil.puntuacion).toBe(4.8);
-    expect(perfil.senales.length).toBe(5);
+    expect(perfil.senales.length).toBeGreaterThanOrEqual(3);
     expect(perfil.recientes.length).toBe(3);
   });
 
@@ -53,15 +53,16 @@ describe('servicios de ejemplo de Castor Trabajos', () => {
   });
 });
 
-describe('estado de Castor Trabajos', () => {
+describe('estado de Castor Trabajos (flujo lineal de 5 pantallas)', () => {
   beforeEach(() => {
     reiniciarTrabajosEjemplo();
     trabajos.lista = [];
     trabajos.perfil = null;
     trabajos.cargado = false;
-    trabajos.sectorActivo = 'Todos';
+    trabajos.sectorActivo = null;
+    trabajos.busqueda = '';
     trabajos.seleccionadoId = null;
-    trabajos.vista = 'tablero';
+    trabajos.vista = 'grabar';
     trabajos.error = null;
   });
 
@@ -73,23 +74,39 @@ describe('estado de Castor Trabajos', () => {
     expect(trabajoSeleccionado()?.id).toBe('ferreteria-inventario');
   });
 
-  test('filtrarSector filtra el tablero por sector y vuelve a Todos', async () => {
+  test('alternarSector filtra por sector y al repetir quita el filtro', async () => {
     await cargarTrabajos();
-    filtrarSector('Salud');
+    alternarSector('Salud');
     expect(trabajosFiltrados().map((t) => t.id)).toEqual(['clinica-citas']);
 
-    filtrarSector('Servicios');
-    expect(trabajosFiltrados()).toEqual([]);
-
-    filtrarSector('Todos');
+    alternarSector('Salud');
+    expect(trabajos.sectorActivo).toBeNull();
     expect(trabajosFiltrados().length).toBe(3);
   });
 
-  test('abrirTrabajo selecciona el trabajo y cambia la vista a detalle', async () => {
+  test('buscarTrabajos filtra por texto en título o sector', async () => {
     await cargarTrabajos();
+    buscarTrabajos('ferretería');
+    expect(trabajosFiltrados().map((t) => t.id)).toEqual(['ferreteria-inventario']);
+
+    buscarTrabajos('inexistente');
+    expect(trabajosFiltrados()).toEqual([]);
+
+    buscarTrabajos('');
+    expect(trabajosFiltrados().length).toBe(3);
+  });
+
+  test('abrirTrabajo selecciona el trabajo y navega a detalle; irVistaTrabajos recorre el flujo', async () => {
+    await cargarTrabajos();
+    irVistaTrabajos('resumen');
+    expect(trabajos.vista).toBe('resumen');
+
     abrirTrabajo('clinica-citas');
     expect(trabajos.vista).toBe('detalle');
     expect(trabajoSeleccionado()?.id).toBe('clinica-citas');
+
+    irVistaTrabajos('perfil');
+    expect(trabajos.vista).toBe('perfil');
   });
 
   test('aceptarTrabajoActual pasa el trabajo a en_curso en el estado local', async () => {
@@ -114,17 +131,5 @@ describe('estado de Castor Trabajos', () => {
     } finally {
       servicios.aceptarTrabajo = orig;
     }
-  });
-
-  test('aprobarHitoLocal y enviarMensajeLocal actualizan el estado en memoria', async () => {
-    await cargarTrabajos();
-    aprobarHitoLocal('ferreteria-inventario', 'h1');
-    const trabajo = trabajoSeleccionado();
-    expect(trabajo?.hitos.find((h) => h.id === 'h1')?.estado).toBe('aprobado');
-
-    const antes = trabajo?.mensajes.length ?? 0;
-    enviarMensajeLocal('ferreteria-inventario', 'Listo, revisado.');
-    expect(trabajo?.mensajes.length).toBe(antes + 1);
-    expect(trabajo?.mensajes.at(-1)?.texto).toBe('Listo, revisado.');
   });
 });

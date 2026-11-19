@@ -1,128 +1,137 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { cargarTrabajos, irVistaTrabajos, trabajos, type VistaTrabajos } from '$lib/estado';
+  import Pasos, { type ItemPaso } from '$lib/ui/Pasos.svelte';
   import './trabajos.css';
+  import GrabarProblema from './GrabarProblema.svelte';
+  import ConfirmarResumen from './ConfirmarResumen.svelte';
   import TableroTrabajos from './TableroTrabajos.svelte';
   import DetalleTrabajo from './DetalleTrabajo.svelte';
   import PerfilFde from './PerfilFde.svelte';
-  import NuevoTrabajoAudio from './NuevoTrabajoAudio.svelte';
-  import ChatHitos from './ChatHitos.svelte';
-  import AprobarHito from './AprobarHito.svelte';
-  import CalificarCierre from './CalificarCierre.svelte';
-  import EstadosTrabajo from './EstadosTrabajo.svelte';
 
-  const pestanas: { id: VistaTrabajos; etiqueta: string }[] = [
-    { id: 'tablero', etiqueta: 'Tablero' },
-    { id: 'detalle', etiqueta: 'Detalle' },
-    { id: 'perfil', etiqueta: 'Perfil FDE' },
-    { id: 'audio', etiqueta: 'Nuevo audio' },
-    { id: 'chat', etiqueta: 'Chat e hitos' },
-    { id: 'aprobar', etiqueta: 'Aprobar hito' },
-    { id: 'calificar', etiqueta: 'Calificar' },
-    { id: 'estados', etiqueta: 'Vacíos y errores' },
+  const PASOS: readonly (ItemPaso & { id: VistaTrabajos; titulo: string })[] = [
+    { id: 'grabar', etiqueta: 'Audio', titulo: '1 · Empresario: Cuéntanos tu problema' },
+    { id: 'resumen', etiqueta: 'Resumen', titulo: '2 · Empresario: Confirma el resumen' },
+    { id: 'tablero', etiqueta: 'Trabajos', titulo: '3 · FDE: Trabajos para ti' },
+    { id: 'detalle', etiqueta: 'Detalle', titulo: '4 · FDE: Detalle del trabajo' },
+    { id: 'perfil', etiqueta: 'Perfil', titulo: '5 · Perfil del FDE' },
   ];
 
-  let botones: (HTMLButtonElement | undefined)[] = [];
+  const numeroPaso = $derived(Math.max(1, PASOS.findIndex((p) => p.id === trabajos.vista) + 1));
+  let dialogo: HTMLDialogElement | undefined = $state();
 
   onMount(() => {
     if (!trabajos.cargado) cargarTrabajos();
   });
 
-  function teclado(idx: number, e: KeyboardEvent) {
-    let sig: number | null = null;
-    if (e.key === 'ArrowRight') sig = (idx + 1) % pestanas.length;
-    else if (e.key === 'ArrowLeft') sig = (idx - 1 + pestanas.length) % pestanas.length;
-    else if (e.key === 'Home') sig = 0;
-    else if (e.key === 'End') sig = pestanas.length - 1;
-    if (sig !== null) {
-      e.preventDefault();
-      irVistaTrabajos(pestanas[sig].id);
-      botones[sig]?.focus();
-    }
+  function saltar(id: VistaTrabajos) {
+    dialogo?.close();
+    irVistaTrabajos(id);
   }
 </script>
 
-<div class="tablero trab-wrap">
-  <h1>Castor <span>Trabajos</span></h1>
-  <p class="sub">Mercado de consultoría con datos de ejemplo: del audio del empresario al cierre con puntuación.</p>
+<div class="tablero">
+  <div class="trab-flujo">
+    <div class="cab">
+      <div class="cab-top">
+        <span class="mono">Castor Trabajos</span>
+        <span class="mono">Paso {numeroPaso} de {PASOS.length}</span>
+      </div>
+      <Pasos items={PASOS} actual={trabajos.vista} />
+    </div>
 
-  <div class="subnav" role="tablist" aria-label="Vistas de Castor Trabajos">
-    {#each pestanas as p, idx (p.id)}
-      <button
-        type="button"
-        role="tab"
-        id={`tab-trab-${p.id}`}
-        aria-selected={trabajos.vista === p.id}
-        tabindex={trabajos.vista === p.id ? 0 : -1}
-        bind:this={botones[idx]}
-        onclick={() => irVistaTrabajos(p.id)}
-        onkeydown={(e) => teclado(idx, e)}
-      >
-        {p.etiqueta}
-      </button>
-    {/each}
-  </div>
-
-  {#if trabajos.error}
-    <div class="trab-aviso warn" role="alert">{trabajos.error}</div>
-  {/if}
-
-  <div class="panel-vista" role="tabpanel" aria-labelledby={`tab-trab-${trabajos.vista}`}>
-    {#if trabajos.vista === 'tablero'}
-      <TableroTrabajos />
-    {:else if trabajos.vista === 'detalle'}
-      <DetalleTrabajo />
-    {:else if trabajos.vista === 'perfil'}
-      <PerfilFde />
-    {:else if trabajos.vista === 'audio'}
-      <NuevoTrabajoAudio />
-    {:else if trabajos.vista === 'chat'}
-      <ChatHitos />
-    {:else if trabajos.vista === 'aprobar'}
-      <AprobarHito />
-    {:else if trabajos.vista === 'calificar'}
-      <CalificarCierre />
-    {:else}
-      <EstadosTrabajo />
+    {#if trabajos.error}
+      <p class="error" role="alert">{trabajos.error}</p>
     {/if}
+
+    <div class="vista">
+      {#if trabajos.vista === 'grabar'}
+        <GrabarProblema />
+      {:else if trabajos.vista === 'resumen'}
+        <ConfirmarResumen />
+      {:else if trabajos.vista === 'tablero'}
+        <TableroTrabajos />
+      {:else if trabajos.vista === 'detalle'}
+        <DetalleTrabajo />
+      {:else}
+        <PerfilFde />
+      {/if}
+    </div>
+
+    <div class="pie">
+      <button type="button" class="trab-link" onclick={() => dialogo?.showModal()}>
+        Índice de pantallas
+      </button>
+    </div>
   </div>
 </div>
 
+<dialog class="indice" bind:this={dialogo} aria-labelledby="indice-titulo">
+  <div class="indice-cab">
+    <h2 id="indice-titulo">Índice de pantallas</h2>
+    <button type="button" class="trab-link" onclick={() => dialogo?.close()}>Cerrar</button>
+  </div>
+  <ol class="indice-lista">
+    {#each PASOS as p (p.id)}
+      <li>
+        <button
+          type="button"
+          aria-current={trabajos.vista === p.id ? 'page' : undefined}
+          onclick={() => saltar(p.id)}
+        >
+          {p.titulo}
+        </button>
+      </li>
+    {/each}
+  </ol>
+</dialog>
+
 <style>
-  .subnav {
+  .cab { margin-bottom: 18px; }
+  .cab-top {
     display: flex;
-    gap: 6px;
-    margin: 22px 0 18px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: none;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
   }
-  .subnav::-webkit-scrollbar { display: none; }
-  .subnav [role='tab'] {
-    position: relative;
-    flex: none;
-    height: 34px;
-    padding: 0 13px;
+  .vista { animation: entra 0.18s var(--e-out); }
+  .error {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--ambar-bg);
+    color: var(--ambar);
+  }
+  .pie { display: flex; justify-content: center; margin-top: 14px; }
+  .indice {
+    margin: auto;
+    width: min(420px, calc(100% - 28px));
+    border: 1px solid var(--line-2);
+    border-radius: 18px;
+    background: var(--bloque);
+    color: var(--tx);
+    padding: 18px;
+    box-shadow: var(--sombra);
+  }
+  .indice::backdrop { background: rgba(10, 16, 13, 0.55); }
+  .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .indice-cab h2 { font-size: 16px; }
+  .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .indice-lista button {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    text-align: left;
     border-radius: 10px;
     background: var(--bloque-2);
-    color: var(--tx-2);
-    font-size: 13px;
-    font-weight: 500;
-    border: 1px solid var(--line);
-    transition: background-color 0.16s, color 0.16s;
+    font-size: 13.5px;
   }
-  .subnav [role='tab']:hover { background: var(--hover); color: var(--tx); }
-  .subnav [role='tab'][aria-selected='true'] {
-    background: var(--destacado);
-    color: var(--destacado-tx);
-    border-color: transparent;
+  .indice-lista button[aria-current='page'] {
+    background: var(--t-lima-bg);
+    color: var(--t-lima-tx);
+    font-weight: 600;
   }
-  .subnav [role='tab'][aria-selected='true']::after {
-    content: '';
-    position: absolute;
-    inset: auto 10px 3px;
-    border-block-end: 2px solid var(--lima);
-    border-radius: 2px;
+  @media (max-width: 720px) {
+    .tablero { padding: 64px 12px 36px; }
   }
-  .panel-vista { animation: entra 0.18s var(--e-out); }
 </style>
