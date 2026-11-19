@@ -76,6 +76,30 @@ export const servicioSupabaseMovil: ServicioMovil = {
     return { userId: data.user.id, correo: data.user.email ?? correo.trim() };
   },
 
+  async canjearCodigoQr(codigo, nombre) {
+    const db = cliente();
+    const { data, error } = await db.functions.invoke<{
+      token_hash?: string;
+      email?: string;
+      error?: string;
+    }>('canjear-codigo', {
+      body: { codigo, nombre: nombre?.trim() || 'Celular' },
+    });
+
+    if (error || !data?.token_hash) {
+      throw new Error(data?.error || 'Código inválido o vencido.');
+    }
+
+    const { data: otpData, error: otpErr } = await db.auth.verifyOtp({
+      token_hash: data.token_hash,
+      type: 'magiclink',
+    });
+    if (otpErr || !otpData.user) {
+      throw traducirError(otpErr, 'No se pudo completar el acceso con el código.');
+    }
+    return { userId: otpData.user.id, correo: otpData.user.email ?? data.email ?? '' };
+  },
+
   async registrarEmpresario(correo, contrasena, nombre, negocio) {
     const db = cliente();
     const { data, error } = await db.auth.signUp({

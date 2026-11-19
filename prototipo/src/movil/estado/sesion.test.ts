@@ -9,6 +9,7 @@ if (typeof (globalThis as any).$state === 'undefined') {
 }
 
 const {
+  canjearCodigoMovil,
   cerrarSesionMovil,
   detenerAuthMovil,
   entrarConCorreo,
@@ -35,6 +36,11 @@ function crearDobleAuth(opciones?: { configurado?: boolean; perfil?: PerfilDb | 
     async iniciarSesion(correo, contrasena) {
       if (contrasena === 'malclave') throw new Error('Correo o contraseña incorrectos.');
       authActual = { userId: perfil?.id ?? 'u-1', correo };
+      return authActual;
+    },
+    async canjearCodigoQr(codigo) {
+      if (codigo !== 'K7M4P9X2') throw new Error('Código inválido o vencido.');
+      authActual = { userId: perfil?.id ?? 'u-1', correo: 'fde@castor.com' };
       return authActual;
     },
     async registrarEmpresario(correo) {
@@ -108,5 +114,19 @@ describe('estado de sesión real (con doble en memoria)', () => {
 
     const msg = await enviarRecuperacion('laura@sol.com');
     expect(msg).toContain('laura@sol.com');
+  });
+
+  test('canjearCodigoMovil valida formato y canjea código QR de FDE', async () => {
+    configurarServicioMovil(
+      crearDobleAuth({
+        perfil: { id: 'fde-1', rol: 'fde', nombre: 'Consultor', negocio: '', creado: new Date().toISOString() },
+      })
+    );
+
+    expect(await canjearCodigoMovil('123')).toBe(false);
+    expect(sesion.error).toContain('6 a 8 caracteres');
+
+    expect(await canjearCodigoMovil('https://app.castor.com/movil.html?c=k7m4p9x2')).toBe(true);
+    expect(sesion.perfil?.rol).toBe('fde');
   });
 });

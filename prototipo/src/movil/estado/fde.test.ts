@@ -45,6 +45,7 @@ function crearDobleFde() {
     async obtenerSesion() { return null; },
     escucharAuth() { return () => {}; },
     async iniciarSesion() { throw new Error('no usado'); },
+    async canjearCodigoQr() { throw new Error('no usado'); },
     async registrarEmpresario() { throw new Error('no usado'); },
     async recuperarContrasena() {},
     async cerrarSesion() {},

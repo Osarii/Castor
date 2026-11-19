@@ -1,4 +1,5 @@
 // Estado de autenticación y perfil real (Supabase Auth + public.perfiles).
+import { extraerCodigoQr } from '$lib/util/codigoQr';
 import { obtenerServicioMovil } from '../datos/servicio';
 import type { PerfilDb, SesionAuth } from '../datos/tipos';
 
@@ -40,6 +41,23 @@ export async function iniciarAuthMovil() {
   }
   sesion.cargando = true;
   try {
+    // Si la app se abrió con ?c=<codigo> desde la cámara del iPhone, canjea el código y limpia la URL.
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const codigoUrl = params.get('c');
+      if (codigoUrl) {
+        const limpio = extraerCodigoQr(codigoUrl);
+        params.delete('c');
+        const nuevaUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nuevaUrl);
+        if (limpio) {
+          const authQr = await srv.canjearCodigoQr(limpio, detectarNombreDispositivo());
+          await hidratarPerfil(authQr);
+          return;
+        }
+      }
+    }
+
     const actual = await srv.obtenerSesion();
     await hidratarPerfil(actual);
   } catch (err) {
@@ -52,6 +70,32 @@ export async function iniciarAuthMovil() {
   cancelarEscucha = srv.escucharAuth((nueva) => {
     void hidratarPerfil(nueva);
   });
+}
+
+function detectarNombreDispositivo(): string {
+  if (typeof navigator === 'undefined') return 'Celular';
+  const ua = navigator.userAgent;
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android';
+  return 'Celular';
+}
+
+export async function canjearCodigoMovil(entrada: string, nombre?: string): Promise<boolean> {
+  sesion.error = null;
+  const codigo = extraerCodigoQr(entrada);
+  if (!codigo) {
+    sesion.error = 'Escribe un código válido de 6 a 8 caracteres.';
+    return false;
+  }
+  try {
+    const auth = await obtenerServicioMovil().canjearCodigoQr(codigo, nombre || detectarNombreDispositivo());
+    await hidratarPerfil(auth);
+    return Boolean(sesion.perfil);
+  } catch (err) {
+    sesion.error = err instanceof Error ? err.message : String(err);
+    return false;
+  }
 }
 
 export function detenerAuthMovil() {

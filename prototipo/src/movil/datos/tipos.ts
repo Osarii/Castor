@@ -71,6 +71,7 @@ export interface ServicioMovil {
   obtenerSesion(): Promise<SesionAuth | null>;
   escucharAuth(alCambiar: (sesion: SesionAuth | null) => void): () => void;
   iniciarSesion(correo: string, contrasena: string): Promise<SesionAuth>;
+  canjearCodigoQr(codigo: string, nombre?: string): Promise<SesionAuth>;
   registrarEmpresario(
     correo: string,
     contrasena: string,

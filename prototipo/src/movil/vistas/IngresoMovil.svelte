@@ -7,18 +7,19 @@
     registrarCuentaEmpresario,
     sesion,
   } from '../estado/sesion.svelte';
+  import EscanearQrMovil from './EscanearQrMovil.svelte';
 
-  let pestana = $state<'empresario' | 'fde'>('empresario');
-  let modoEmp = $state<'entrar' | 'crear'>('entrar');
+  let vista = $state<'entrar' | 'crear' | 'qr'>('entrar');
   let correo = $state('');
   let contrasena = $state('');
   let nombre = $state('');
   let negocio = $state('');
+  let mostrarClave = $state(false);
   let enviando = $state(false);
   let mensajeOk = $state<string | null>(null);
 
-  function cambiarPestana(nueva: 'empresario' | 'fde') {
-    pestana = nueva;
+  function cambiarVista(nueva: 'entrar' | 'crear' | 'qr') {
+    vista = nueva;
     sesion.error = null;
     mensajeOk = null;
   }
@@ -28,7 +29,7 @@
     if (enviando) return;
     enviando = true;
     mensajeOk = null;
-    if (pestana === 'empresario' && modoEmp === 'crear') {
+    if (vista === 'crear') {
       const res = await registrarCuentaEmpresario(correo, contrasena, nombre, negocio);
       if (res.ok && res.mensaje) mensajeOk = res.mensaje;
     } else {
@@ -37,7 +38,7 @@
     enviando = false;
   }
 
-  async function olvidarContrasena() {
+  async function olvidarClave() {
     if (enviando) return;
     enviando = true;
     mensajeOk = null;
@@ -47,187 +48,166 @@
   }
 </script>
 
-<div class="ingreso">
-  <section class="movil-card bienvenida">
-    <div class="marca-top">
-      <span class="logo-big" aria-hidden="true"><Logo /></span>
-      <div>
-        <span class="mono">Castor móvil</span>
-        <h1 class="movil-h1">Tu taller en el bolsillo</h1>
-      </div>
-    </div>
-    <p class="movil-sub">
-      Inicia sesión con tu cuenta de Castor. La app muestra las pantallas de tu rol automáticamente.
-    </p>
-
-    <div class="movil-priv" style="margin-top:12px">
-      <Icono nombre="candado" />
-      <span>Sin analíticas. Tu audio no se comparte.</span>
-    </div>
-  </section>
-
-  <section class="movil-card acceso">
-    <div class="roles" role="tablist" aria-label="Tipo de acceso">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={pestana === 'empresario'}
-        class="rol-tab"
-        onclick={() => cambiarPestana('empresario')}
-      >
-        Soy empresario
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={pestana === 'fde'}
-        class="rol-tab"
-        onclick={() => cambiarPestana('fde')}
-      >
-        Soy FDE
-      </button>
+<div class="ingreso-limpio">
+  {#if vista === 'qr'}
+    <EscanearQrMovil oncancelar={() => cambiarVista('entrar')} />
+  {:else}
+    <div class="cab-marca">
+      <span class="logo-grande" aria-hidden="true"><Logo /></span>
+      <h1 class="titulo">Tu taller en el bolsillo</h1>
     </div>
 
-    {#if pestana === 'empresario'}
-      <div class="submodos" role="group" aria-label="Acción de cuenta">
-        <button
-          type="button"
-          class="sub-btn"
-          aria-pressed={modoEmp === 'entrar'}
-          onclick={() => { modoEmp = 'entrar'; sesion.error = null; mensajeOk = null; }}
-        >
-          Iniciar sesión
-        </button>
-        <button
-          type="button"
-          class="sub-btn"
-          aria-pressed={modoEmp === 'crear'}
-          onclick={() => { modoEmp = 'crear'; sesion.error = null; mensajeOk = null; }}
-        >
-          Crear cuenta
-        </button>
-      </div>
-    {:else}
-      <p class="nota-fde">
-        Inicia sesión con tu correo y contraseña de consultor FDE. Tu rol se verifica directamente desde tu perfil.
-      </p>
-    {/if}
-
-    <form class="form-auth" onsubmit={enviarFormulario} novalidate>
-      {#if pestana === 'empresario' && modoEmp === 'crear'}
+    <form class="form" onsubmit={enviarFormulario} novalidate>
+      {#if vista === 'crear'}
         <label class="campo">
-          <span>Tu nombre</span>
-          <input type="text" autocomplete="name" placeholder="Nombre y apellido" bind:value={nombre} />
+          <span>Nombre</span>
+          <input
+            type="text"
+            autocomplete="name"
+            placeholder="Tu nombre"
+            bind:value={nombre}
+          />
         </label>
+
         <label class="campo">
-          <span>Tu negocio <small>(opcional)</small></span>
-          <input type="text" autocomplete="organization" placeholder="Ej. Ferretería Central" bind:value={negocio} />
+          <span>Negocio <small>(opcional)</small></span>
+          <input
+            type="text"
+            autocomplete="organization"
+            placeholder="Nombre de tu negocio"
+            bind:value={negocio}
+          />
         </label>
       {/if}
 
       <label class="campo">
-        <span>Correo electrónico</span>
+        <span>Correo</span>
         <input
           type="email"
+          inputmode="email"
           autocomplete="email"
           placeholder="nombre@negocio.com"
           bind:value={correo}
         />
       </label>
 
-      <label class="campo">
-        <span>Contraseña</span>
-        <input
-          type="password"
-          autocomplete={modoEmp === 'crear' ? 'new-password' : 'current-password'}
-          placeholder="Mínimo 6 caracteres"
-          bind:value={contrasena}
-        />
-      </label>
+      <div class="campo">
+        <label for="clave-movil">Contraseña</label>
+        <div class="clave-wrap">
+          <input
+            id="clave-movil"
+            type={mostrarClave ? 'text' : 'password'}
+            autocomplete={vista === 'crear' ? 'new-password' : 'current-password'}
+            placeholder="Tu contraseña"
+            bind:value={contrasena}
+          />
+          <button
+            type="button"
+            class="btn-ojo"
+            aria-label={mostrarClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            aria-pressed={mostrarClave}
+            onclick={() => (mostrarClave = !mostrarClave)}
+          >
+            <Icono nombre="ojo" />
+          </button>
+        </div>
+      </div>
 
       {#if sesion.error}
-        <p class="alerta-form" role="alert">{sesion.error}</p>
+        <p class="msg-err" role="alert">{sesion.error}</p>
       {/if}
 
       {#if mensajeOk}
-        <p class="ok-form" role="status">{mensajeOk}</p>
+        <p class="msg-ok" role="status">{mensajeOk}</p>
       {/if}
 
       <button type="submit" class="movil-cta" disabled={enviando}>
         {#if enviando}
-          Verificando…
-        {:else if pestana === 'empresario' && modoEmp === 'crear'}
-          Crear cuenta
+          {vista === 'crear' ? 'Creando cuenta…' : 'Entrando…'}
         {:else}
-          Entrar
+          {vista === 'crear' ? 'Crear cuenta' : 'Entrar'}
         {/if}
       </button>
 
-      {#if !(pestana === 'empresario' && modoEmp === 'crear')}
-        <button type="button" class="movil-link" disabled={enviando} onclick={olvidarContrasena}>
-          Olvidé mi contraseña
-        </button>
-      {/if}
+      <div class="enlaces">
+        {#if vista === 'entrar'}
+          <button type="button" class="movil-link" onclick={() => cambiarVista('crear')}>
+            Crear cuenta
+          </button>
+          <button type="button" class="movil-link" disabled={enviando} onclick={olvidarClave}>
+            Olvidé mi contraseña
+          </button>
+        {:else}
+          <button type="button" class="movil-link" onclick={() => cambiarVista('entrar')}>
+            Ya tengo cuenta · Entrar
+          </button>
+        {/if}
+      </div>
     </form>
 
-    {#if pestana === 'fde'}
-      <button type="button" class="qr-pronto" disabled aria-disabled="true">
-        <Icono nombre="qr" />
-        <span>Pronto: entrar con QR</span>
-      </button>
-    {/if}
-  </section>
+    <div class="separador" aria-hidden="true"><span>o</span></div>
+
+    <button type="button" class="movil-sec btn-fde" onclick={() => cambiarVista('qr')}>
+      <Icono nombre="qr" />
+      <span>Soy FDE · Entrar con QR</span>
+    </button>
+  {/if}
+
+  <p class="priv-pie">
+    <Icono nombre="candado" />
+    <span>Sin analíticas. Tu audio no se comparte.</span>
+  </p>
 </div>
 
 <style>
-  .ingreso { display: grid; gap: 12px; }
-  .marca-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .logo-big { width: 44px; height: 44px; flex: none; }
-
-  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .rol-tab {
-    min-height: 44px;
-    border-radius: 12px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
-    font-weight: 600;
-    font-size: 13.5px;
+  .ingreso-limpio {
+    display: grid;
+    gap: 16px;
+    padding: 12px 4px 8px;
   }
-  .rol-tab[aria-selected='true'] {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
-    border-color: var(--lima);
+  .cab-marca {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+    margin-bottom: 4px;
   }
-  :global([data-theme='dark']) .rol-tab[aria-selected='true'] { color: var(--ac); }
-
-  .submodos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
-  .sub-btn {
-    min-height: 44px;
-    border-radius: 10px;
-    background: transparent;
-    border: 1px solid var(--line);
-    color: var(--tx-2);
-    font-size: 13px;
-    font-weight: 600;
+  .logo-grande { width: 68px; height: 68px; }
+  .titulo {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
-  .sub-btn[aria-pressed='true'] { background: var(--bloque-2); color: var(--tx); border-color: var(--line-2); }
 
-  .nota-fde { margin: 0 0 12px; font-size: 13px; color: var(--tx-2); line-height: 1.45; }
-  .form-auth { display: grid; gap: 12px; }
+  .form { display: grid; gap: 12px; }
   .campo { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; }
   .campo small { font-weight: 400; color: var(--tx-3); }
   .campo input {
     width: 100%;
-    min-height: 44px;
-    padding: 0 13px;
-    border-radius: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: 13px;
     border: 1px solid var(--line-2);
-    background: var(--bloque-2);
+    background: var(--bloque);
     color: var(--tx);
     font-weight: 400;
   }
-  .alerta-form {
+  .clave-wrap { position: relative; display: flex; align-items: center; }
+  .clave-wrap input { padding-right: 48px; }
+  .btn-ojo {
+    position: absolute;
+    right: 2px;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    color: var(--tx-2);
+  }
+  .btn-ojo:hover { color: var(--tx); }
+
+  .msg-err {
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
@@ -235,7 +215,7 @@
     color: var(--ambar);
     font-size: 13px;
   }
-  .ok-form {
+  .msg-ok {
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
@@ -243,21 +223,40 @@
     color: var(--ac);
     font-size: 13px;
   }
-  .qr-pronto {
-    margin-top: 12px;
-    width: 100%;
-    min-height: 44px;
-    border-radius: 12px;
-    background: var(--bloque-2);
-    border: 1px dashed var(--line-2);
+  .enlaces {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .separador {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     color: var(--tx-3);
-    display: inline-flex;
+    font-size: 12.5px;
+  }
+  .separador::before,
+  .separador::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line-2);
+  }
+
+  .btn-fde { min-height: 48px; background: var(--bloque); }
+
+  .priv-pie {
+    margin: 6px 0 0;
+    display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    opacity: 0.72;
-    cursor: not-allowed;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--tx-3);
+    text-align: center;
   }
+  .priv-pie :global(.ic) { width: 14px; height: 14px; color: var(--ac); }
 </style>
