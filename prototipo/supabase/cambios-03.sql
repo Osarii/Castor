@@ -37,7 +37,7 @@ begin
   -- Un FDE puede tomar un trabajo abierto, asignándoselo a sí mismo una sola vez.
   if new.fde_id is distinct from old.fde_id
      and not (old.fde_id is null and new.fde_id = usuario
-              and old.estado = 'recibido' and new.estado = old.estado
+              and old.estado = 'recibido' and new.estado in (old.estado, 'revision')
               and new.titulo is not distinct from old.titulo
               and new.resumen is not distinct from old.resumen) then
     raise exception 'No puedes cambiar la asignación de este trabajo.';
