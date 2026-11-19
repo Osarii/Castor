@@ -7,7 +7,6 @@
     cerrarSesionEscritorio,
     desvincularDispositivoReal,
     generarCodigoQrReal,
-    iniciarAuthEscritorio,
     verificarCanjeCodigo,
   } from '$lib/estado/authEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -31,7 +30,7 @@
   const vencido = $derived(Boolean(authFde.codigoActivo) && authFde.segundosRestantes <= 0);
 
   onMount(async () => {
-    await iniciarAuthEscritorio();
+    // La sesión ya la carga App.svelte al arrancar; volver a pedirla aquí desmontaba esta pantalla en bucle.
     if (authFde.usuario && !authFde.codigoActivo && !authFde.recienVinculado) {
       await generarCodigoQrReal();
     }
