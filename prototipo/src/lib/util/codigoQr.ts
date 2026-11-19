@@ -2,6 +2,8 @@
 
 export const ALFABETO_QR = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const LONGITUD_CODIGO_QR = 8;
+/** Capacidad del generador local (versión 3, corrección L). */
+export const CAPACIDAD_QR_BYTES = 53;
 export const VIGENCIA_QR_MS = 2 * 60 * 1000;
 
 /** Genera un código aleatorio criptográfico de 8 caracteres sin caracteres ambiguos (O/0/I/1). */
@@ -20,7 +22,10 @@ export function construirCargaQr(codigo: string, urlMovil?: string): string {
   const base = (urlMovil ?? '').trim();
   if (!base) return codigo;
   const sep = base.includes('?') ? '&' : '?';
-  return `${base}${sep}c=${encodeURIComponent(codigo)}`;
+  const url = `${base}${sep}c=${encodeURIComponent(codigo)}`;
+  // El generador local solo admite 53 bytes: una URL más larga se cortaba y el QR quedaba roto.
+  // En ese caso el QR lleva solo el código, que es lo que lee el escáner de la app móvil.
+  return new TextEncoder().encode(url).length <= CAPACIDAD_QR_BYTES ? url : codigo;
 }
 
 /** Extrae y normaliza un código de vinculación desde texto directo o desde una URL con ?c=<codigo>. */

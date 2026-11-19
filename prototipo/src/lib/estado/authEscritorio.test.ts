@@ -70,6 +70,12 @@ describe('utilidades criptográficas de código QR', () => {
     }
   });
 
+  test('construirCargaQr usa solo el código cuando la URL no cabe en el QR', () => {
+    const larga = 'https://un-dominio-muy-largo-de-prueba.trycloudflare.com/movil.html';
+    expect(construirCargaQr('K7M4P9X2', larga)).toBe('K7M4P9X2');
+    expect(new TextEncoder().encode(construirCargaQr('K7M4P9X2', 'https://c.app/m')).length).toBeLessThanOrEqual(53);
+  });
+
   test('construirCargaQr y extraerCodigoQr funcionan con URL y con código directo', () => {
     const url = construirCargaQr('K7M4P9X2', 'https://castor.example/movil.html');
     expect(url).toBe('https://castor.example/movil.html?c=K7M4P9X2');
