@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Castor · Móvil</title>
+    <meta name="application-name" content="Castor" />
+    <meta name="theme-color" content="#ece8da" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0f0e" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Castor" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./iconos/castor-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./iconos/apple-touch-icon.png" />
+    <script>
+      try {
+        const t = localStorage.getItem('castor-tema');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch {}
+      document.documentElement.classList.add('sin-trans');
+    </script>
+  </head>
+  <body class="app-movil-body">
+    <div id="app"></div>
+    <script type="module" src="/src/movil/main.ts"></script>
+  </body>
+</html>

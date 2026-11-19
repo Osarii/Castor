@@ -1,0 +1,124 @@
+/* Estilos base de la app móvil instalable (PWA) de Castor.
+   Reutiliza los tokens de src/app.css sin alterar la app de escritorio. */
+
+body.app-movil-body {
+  overflow: auto;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--tx);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.movil-marco {
+  min-height: 100dvh;
+  max-width: 480px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+}
+
+.movil-cuerpo {
+  flex: 1;
+  padding: 12px 14px calc(92px + env(safe-area-inset-bottom));
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.movil-cuerpo.sin-barra {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+.movil-card {
+  background: var(--bloque);
+  border-radius: 20px;
+  padding: 18px 16px;
+  box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+}
+
+.movil-h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin: 4px 0 6px;
+}
+
+.movil-sub {
+  margin: 0;
+  color: var(--tx-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.movil-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: var(--lima);
+  color: var(--ac-on);
+  font-weight: 700;
+  font-size: 14.5px;
+  transition: background-color 0.16s, transform 0.12s;
+}
+
+.movil-cta:hover { background: var(--lima-2); }
+.movil-cta:active { transform: scale(0.98); }
+.movil-cta:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.movil-sec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 13px;
+  background: var(--bloque-2);
+  color: var(--tx);
+  border: 1px solid var(--line-2);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.movil-sec:hover { background: var(--hover); }
+.movil-sec:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.movil-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--tx-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.movil-priv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bloque-2);
+  border: 1px solid var(--line);
+  color: var(--tx-2);
+  font-size: 12.5px;
+}
+
+.movil-priv .ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ac);
+  flex: none;
+}

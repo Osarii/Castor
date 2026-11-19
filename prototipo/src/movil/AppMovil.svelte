@@ -1,0 +1,109 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { cambiarTema, tema } from '$lib/estado';
+  import Icono from '$lib/ui/Icono.svelte';
+  import Logo from '$lib/ui/Logo.svelte';
+  import AppEmpresario from './empresario/AppEmpresario.svelte';
+  import { cargarSesionGuardada, sesion } from './estado/sesion.svelte';
+  import AppFdeMovil from './fde/AppFdeMovil.svelte';
+  import IngresoMovil from './vistas/IngresoMovil.svelte';
+
+  let sinConexion = $state(false);
+  const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+
+  onMount(() => {
+    document.documentElement.dataset.theme = tema.actual;
+    cargarSesionGuardada();
+    sinConexion = typeof navigator !== 'undefined' && navigator.onLine === false;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans'))
+    );
+  });
+</script>
+
+<svelte:window
+  ononline={() => (sinConexion = false)}
+  onoffline={() => (sinConexion = true)}
+/>
+
+<div class="movil-marco">
+  <header class="top-movil">
+    <div class="top-marca">
+      <span class="top-logo" aria-hidden="true"><Logo /></span>
+      <strong>Castor</strong>
+      {#if sesion.usuario}
+        <span class="rol-pill mono">
+          {sesion.usuario.rol === 'empresario' ? 'Empresario' : 'FDE'}
+        </span>
+      {/if}
+    </div>
+
+    <div class="top-der">
+      {#if sinConexion}
+        <span class="offline-pill mono" role="status">Sin red</span>
+      {/if}
+      <button
+        type="button"
+        class="btn-tema"
+        aria-label={textoTema}
+        onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+      >
+        <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
+      </button>
+    </div>
+  </header>
+
+  {#if !sesion.usuario}
+    <main class="movil-cuerpo sin-barra">
+      <IngresoMovil />
+    </main>
+  {:else if sesion.usuario.rol === 'empresario'}
+    <AppEmpresario />
+  {:else}
+    <AppFdeMovil />
+  {/if}
+</div>
+
+<style>
+  .top-movil {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .top-marca { display: flex; align-items: center; gap: 8px; }
+  .top-logo { width: 26px; height: 26px; flex: none; }
+  .top-marca strong { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .rol-pill {
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    color: var(--tx-2);
+  }
+  .top-der { display: flex; align-items: center; gap: 6px; }
+  .offline-pill {
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: var(--ambar-bg);
+    color: var(--ambar);
+    font-weight: 600;
+  }
+  .btn-tema {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    color: var(--tx-2);
+    display: grid;
+    place-items: center;
+  }
+  .btn-tema:hover { color: var(--tx); background: var(--bloque-2); }
+</style>

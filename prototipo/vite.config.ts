@@ -8,5 +8,13 @@ export default defineConfig({
   server: { port: 5199, strictPort: true, host: '127.0.0.1' },
   // Tauri 2 sirve los archivos desde una ruta relativa
   base: './',
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        movil: fileURLToPath(new URL('./movil.html', import.meta.url)),
+      },
+    },
+  },
 });
