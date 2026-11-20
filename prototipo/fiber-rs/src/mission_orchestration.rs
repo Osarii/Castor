@@ -56,6 +56,9 @@ pub struct ResultadoMisionS0 {
 
 /// Contrato inyectable para los proveedores de la misión (agentes reales o dobles en pruebas).
 pub trait ProveedorMision {
+    fn preparar_plantilla(&self, _archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
+        Err("PROVIDER_TEMPLATE_CANDIDATE_UNAVAILABLE".into())
+    }
     fn redactar(&self, _prompt: &str) -> Result<Value, String> {
         Err("PROVIDER_REDACTAR_UNAVAILABLE".into())
     }
@@ -133,10 +136,6 @@ pub fn ejecutar_mision_plantilla(
         Ok(v) => v,
         Err(e) => return failed("TEMPLATE_RENDER_FAILED", e, calls),
     };
-    let root = match std::path::Path::new(&manifiesto.project.repo).canonicalize() {
-        Ok(path) => path,
-        Err(e) => return failed("TEMPLATE_PATH_INVALID", e.to_string(), calls),
-    };
     let mut pending = Vec::new();
     for (path, bytes) in files {
         let dest = if let Some(prefix) = &plantilla.salida {
@@ -147,33 +146,18 @@ pub fn ejecutar_mision_plantilla(
         if !manifiesto.authorized_files.contains(&dest) {
             return failed("TEMPLATE_SCOPE_INVALID", dest, calls);
         }
-        let target = root.join(&dest);
-        if target
-            .strip_prefix(&root)
-            .unwrap()
+        if !std::path::Path::new(&dest)
             .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir))
-            || target
-                .ancestors()
-                .take_while(|p| p != &root)
-                .any(|p| p.is_symlink())
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
         {
             return failed("TEMPLATE_PATH_INVALID", dest, calls);
         }
-        pending.push((dest, target, bytes));
+        pending.push((dest, bytes));
     }
-    let mut changed = Vec::new();
-    for (dest, target, bytes) in pending {
-        if let Some(parent) = target.parent() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                return failed("TEMPLATE_WRITE_FAILED", e.to_string(), calls);
-            }
-        }
-        if let Err(e) = std::fs::write(&target, bytes) {
-            return failed("TEMPLATE_WRITE_FAILED", e.to_string(), calls);
-        }
-        changed.push(dest);
-    }
+    let changed = match proveedor.preparar_plantilla(&pending) {
+        Ok(v) => v,
+        Err(e) => return failed("TEMPLATE_WRITE_FAILED", e, calls),
+    };
     let tests = match proveedor.correr_pruebas(&changed) {
         Ok(v) => v,
         Err(e) => return failed("TESTS_EXEC_FAILED", e, calls),
@@ -580,6 +564,9 @@ mod tests {
         }
         struct Doble(std::cell::Cell<u32>);
         impl ProveedorMision for Doble {
+            fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
+                Ok(archivos.iter().map(|(ruta, _)| ruta.clone()).collect())
+            }
             fn redactar(&self, prompt: &str) -> Result<Value, String> {
                 self.0.set(self.0.get() + 1);
                 assert!(prompt.contains("hero.titulo"));
@@ -652,9 +639,7 @@ mod tests {
             "VERIFIED"
         );
         assert_eq!(doble.0.get(), 1);
-        assert!(std::fs::read_to_string(dir.join("src/index.html"))
-            .unwrap()
-            .contains("Hola"));
+        assert!(!dir.join("src/index.html").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

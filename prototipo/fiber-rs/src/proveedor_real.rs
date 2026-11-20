@@ -9,7 +9,6 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-#[cfg(test)]
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -29,15 +28,15 @@ use crate::mission_orchestration::{
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
-struct CandidatoTemporal<'a> {
-    repo: &'a Path,
+struct CandidatoTemporal {
+    repo: PathBuf,
     ruta: PathBuf,
 }
 
-impl Drop for CandidatoTemporal<'_> {
+impl Drop for CandidatoTemporal {
     fn drop(&mut self) {
         let _ = git_seguro(
-            self.repo,
+            &self.repo,
             &[
                 "worktree",
                 "remove",
@@ -46,7 +45,7 @@ impl Drop for CandidatoTemporal<'_> {
             ],
         );
         let _ = fs::remove_dir_all(&self.ruta);
-        let _ = git_seguro(self.repo, &["worktree", "prune"]);
+        let _ = git_seguro(&self.repo, &["worktree", "prune"]);
     }
 }
 
@@ -146,6 +145,7 @@ pub struct ProveedorMisionReal {
     authorized_files: Vec<String>,
     vivo: VivoCorrida,
     timeout_ms: Option<u64>,
+    candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
 }
 
 impl ProveedorMisionReal {
@@ -207,6 +207,7 @@ echo ORCHESTOR_CANARY_V1
             authorized_files: vec![],
             vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
+            candidato_plantilla: Mutex::new(None),
         }
     }
 
@@ -315,6 +316,47 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
 }
 
 impl ProveedorMision for ProveedorMisionReal {
+    fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
+        self.verificar_no_cancelado()?;
+        let base = self.base_commit.as_deref().ok_or("CANDIDATE_BASE_UNAVAILABLE")?;
+        if !es_sha_git(base) { return Err("CANDIDATE_BASE_INVALID".into()); }
+        let repo = &self.config.worktree;
+        let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
+        git_seguro(repo, &["worktree", "add", "--detach", ruta.to_str().ok_or("CANDIDATE_PATH_INVALID")?, base])?;
+        let candidato = CandidatoTemporal { repo: repo.clone(), ruta };
+        for (archivo, bytes) in archivos {
+            if !self.authorized_files.contains(archivo) { return Err(format!("TEMPLATE_SCOPE_INVALID: {archivo}")); }
+            let destino = ruta_segura(&candidato.ruta, archivo)?;
+            fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
+                .map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
+            fs::write(destino, bytes).map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
+        }
+        let changed = archivos_modificados(&candidato.ruta)?;
+        if changed.iter().any(|f| !self.authorized_files.contains(f)) {
+            return Err("TEMPLATE_SCOPE_INVALID: candidate diff outside authorized files".into());
+        }
+        for archivo in &changed {
+            git_seguro(&candidato.ruta, &["add", "-N", "--", archivo])?;
+        }
+        let mut guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
+        *guard = Some(candidato);
+        Ok(changed)
+    }
+
+    fn redactar(&self, prompt: &str) -> Result<Value, String> {
+        self.verificar_no_cancelado()?;
+        let mut sol = construir_solicitud_claude(&self.config, prompt)?;
+        sol.timeout_ms = self.timeout_ms;
+        let inicio = self.iniciar_invocacion("claude", "redactor");
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
+        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio);
+        if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
+        let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
+            .map_err(|e| format!("REDACTOR_JSON_INVALID: {e}"))?;
+        if !valor.is_object() { return Err("REDACTOR_JSON_INVALID: se esperaba un objeto JSON".into()); }
+        Ok(valor)
+    }
+
     fn supervisar(&self, manifiesto: &ManifiestoMision) -> Result<PlanSupervisor, String> {
         self.verificar_no_cancelado()?;
         let asignaciones = manifiesto
@@ -415,7 +457,8 @@ impl ProveedorMision for ProveedorMisionReal {
             .comando_pruebas
             .split_first()
             .ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
-        let repo = &self.config.worktree;
+        let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
+        let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
         git_seguro(
             repo,
@@ -428,7 +471,7 @@ impl ProveedorMision for ProveedorMisionReal {
             ],
         )?;
         let candidato = CandidatoTemporal {
-            repo,
+            repo: repo.clone(),
             ruta: ruta
                 .canonicalize()
                 .map_err(|e| format!("CANDIDATE_CANONICALIZE: {e}"))?,
@@ -511,7 +554,9 @@ impl ProveedorMision for ProveedorMisionReal {
     ) -> Result<RespuestaAuditor, String> {
         self.verificar_no_cancelado()?;
         let diff_seccion = if let Some(ref base) = self.base_commit {
-            let diff_crudo = git_seguro(&self.config.worktree, &["diff", base])
+            let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
+            let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+            let diff_crudo = git_seguro(repo, &["diff", base])
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
             if diff_crudo.chars().count() > MAX_DIFF_AUDITOR_CHARS {
                 format!(
@@ -590,6 +635,69 @@ mod tests {
         assert_eq!(plan.instrucciones_por_agente["codex"], "hazlo");
         assert!(extraer_json::<AuditorJson>("basura {json inválido}").is_err());
         assert!(extraer_json::<AuditorJson>("{\"verdict\":").is_err());
+    }
+
+    #[test]
+    fn redactor_usa_claude_aislado_y_exige_objeto() {
+        struct RedactorFalso(&'static str);
+        impl Aislamiento for RedactorFalso {
+            fn nombre(&self) -> &'static str { "redactor-falso" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                assert_eq!(sol.programa, "fake-claude");
+                assert_eq!(sol.timeout_ms, Some(1234));
+                assert!(sol.args.last().unwrap().contains("hero.titulo"));
+                assert_eq!(sol.modo, ModoAislamiento::ContenedorEstricto);
+                Ok(SalidaAislada { exit_code: 0, stdout: self.0.into(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        for (salida, valido) in [(r#"{"result":"{\"hero.titulo\":\"Hola\"}"}"#, true), (r#"{"result":"[]"}"#, false), (r#"{"result":"texto {\"hero.titulo\":\"Hola\"}"}"#, false), ("basura", false)] {
+            let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(RedactorFalso(salida)), vec![], false, Arc::new(AtomicBool::new(false))).con_timeout(Some(1234));
+            let resultado = proveedor.redactar("hero.titulo");
+            assert_eq!(resultado.is_ok(), valido, "{resultado:?}");
+            assert_eq!(proveedor.recibos().len(), 1);
+        }
+        let cancelado = Arc::new(AtomicBool::new(true));
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(RedactorFalso("{}")), vec![], false, cancelado);
+        assert!(proveedor.redactar("hero.titulo").unwrap_err().contains("RUN_CANCELLED"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plantilla_audita_diff_del_candidato_sin_escribir_en_repo() {
+        struct Doble(Mutex<Vec<String>>);
+        impl Aislamiento for Doble {
+            fn nombre(&self) -> &'static str { "doble-plantilla" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                if sol.programa == "fake-test" {
+                    assert!(sol.cwd.join("src/nuevo.html").exists());
+                    return Ok(SalidaAislada { exit_code: 0, stdout: "passed=1 failed=0".into(), stderr: String::new() });
+                }
+                let prompt = sol.args.last().unwrap().clone();
+                assert!(prompt.contains("+<h1>Hola</h1>"));
+                self.0.lock().unwrap().push(prompt);
+                Ok(SalidaAislada { exit_code: 0, stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(), stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let doble = Arc::new(Doble(Mutex::new(Vec::new())));
+        let proveedor = ProveedorMisionReal::nuevo(cfg, doble.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec!["src/nuevo.html".into()]);
+        let changed = proveedor.preparar_plantilla(&[("src/nuevo.html".into(), b"<h1>Hola</h1>\n".to_vec())]).unwrap();
+        assert_eq!(changed, vec!["src/nuevo.html"]);
+        let candidato = proveedor.candidato_plantilla.lock().unwrap();
+        let diff = git_seguro(&candidato.as_ref().unwrap().ruta, &["diff", "HEAD"]).unwrap();
+        assert!(diff.contains("+<h1>Hola</h1>"));
+        drop(candidato);
+        assert!(!dir.join("src/nuevo.html").exists());
+        let pruebas = proveedor.correr_pruebas(&changed).unwrap();
+        assert!(pruebas.ok);
+        assert_eq!(proveedor.auditar(&changed, &pruebas, 0).unwrap().verdict, VeredictoAuditoria::Pass);
+        assert_eq!(doble.0.lock().unwrap().len(), 1);
+        assert!(!dir.join("src/nuevo.html").exists());
+        drop(proveedor);
+        assert_eq!(git_seguro(&dir, &["worktree", "list"]).unwrap().lines().count(), 1);
+        let _ = fs::remove_dir_all(dir);
     }
 
     fn cfg_con_repo() -> (ConfigAgentes, String, PathBuf) {
