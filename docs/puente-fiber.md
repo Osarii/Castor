@@ -103,3 +103,9 @@ Código en `prototipo/puente-windows/` (Rust, crate `windows`; compilado en la P
 - Control: sin permiso, la lectura de `auth.json` da «Acceso denegado».
 - Corrige el diagnóstico anterior: lo que fallaba era el DACL protegido de `auth.json` y, en la corrida previa, el entrecomillado de `cmd`, no el contenedor.
 - **Pendiente:** Claude Code (`~\.claude.json` no se lee ni con permiso sobre el archivo, y no hay `.credentials.json`; su login está en otro sitio) y agy con prompt real. Los permisos se revocaron y no quedaron ACE ni perfiles residuales.
+
+### Claude Code y agy en el AppContainer (2026-11-19)
+- El `claude.exe` anterior era el embebido de la app de escritorio. Se instaló el CLI (`~\.local\bin\claude.exe`, fuera del PATH) y se hizo el login.
+- **Claude Code, arranque real: funciona** (prompt mínimo → «OK»). Requiere `--rx ~\.local`, `--rw ~\.claude`, `--rw ~\.claude\.credentials.json`, `--rw ~\.claude.json`, `--red` y `HOME`.
+- **agy, arranque real: no concluyente.** Dentro del contenedor pide autenticación (OAuth de Google) y vence a los 60 s. Falta confirmar si el CLI `agy` tiene sesión iniciada en esta PC y dónde la guarda (se concedió `~\.gemini` y `%APPDATA%\Antigravity`).
+- Resumen: Codex y Claude Code validados de punta a punta; agy solo `--version`/`--help`.
