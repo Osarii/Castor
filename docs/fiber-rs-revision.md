@@ -22,3 +22,14 @@ Contratos, DAG, auditoría de alcance, git seguro, manifiestos S0, evidencia, tr
 3. **`server/mission-orchestration.mjs` → `src/mission_orchestration.rs`** (commit `175a28a`): ciclo completo Supervisor → Implementadores → Auditoría de alcance + Pruebas aisladas → Auditor independiente (`PASS`/`REPAIR`/`BLOCK`) → reparaciones ruteadas solo al dueño del archivo y presupuesto de invocaciones.
 4. **`server/live-runner.mjs` → `src/runner.rs`** (commit `47c1d3f`): `claude_final_text`, `diagnostic_text`, `resolve_executable`, `build_test_sandbox_profile`, `build_claude_read_only_profile`, `credential_probe`, `test_canary_expected`, `runtime_identity` y `cancelar_mision`.
 5. **Tabla de cobertura e informe** actualizados sin sobreestimar (50 pruebas en verde, clippy limpio).
+
+## Revisión de la cuarta tanda (2026-11-19)
+
+Verificado: `cargo test` 50 pasan, clippy sin avisos. `git_worktrees`, `executor` y `mission_orchestration` existen y tienen pruebas con repositorios temporales y dobles.
+
+Huecos que siguen abiertos:
+1. `EjecutorAgentes::ejecutar` (`agents.rs`) no usa `ejecutar_mision_s0`. Invoca a los cuatro agentes en secuencia y devuelve siempre `status: VERIFIED`, `audit_verdict: PASS` y `changed_files: []`, sin leer la salida del auditor, sin auditoría de alcance ni pruebas aisladas. Un veredicto fijo no es evidencia real.
+2. Falta una implementación real de `ProveedorMision` (supervisar, implementar, correr pruebas, auditar) sobre `EjecutorAgentes` y los worktrees. Hoy `ejecutar_mision_s0` solo se prueba con dobles.
+3. `LiveRunner::iniciar_mision` es síncrono: la corrida nace y termina en la misma llamada, por lo que `cancelar_mision` nunca encuentra una corrida `RUNNING`. El original (874 líneas) corre en segundo plano con estado, reintentos y cancelación real. `runner.rs` tiene 307 líneas.
+4. `LiveRunner::construir_evidencia_falsa` vive en código de producción y solo la usa una prueba de `api.rs`; debe moverse a `#[cfg(test)]`.
+5. La tabla de cobertura debe seguir marcando `live-runner-reliability` como parcial hasta cerrar los puntos 1 a 3.
