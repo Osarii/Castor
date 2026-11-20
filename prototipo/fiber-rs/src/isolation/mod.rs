@@ -4,6 +4,7 @@
 //!   reutilizando el código probado en `prototipo/puente-windows`.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -43,6 +44,19 @@ pub struct SalidaAislada {
 pub trait Aislamiento: Send + Sync {
     fn nombre(&self) -> &'static str;
     fn ejecutar(&self, solicitud: &SolicitudAislada) -> Result<SalidaAislada, String>;
+
+    /// Ejecuta una solicitud vigilando `cancelado`; al activarse termina el proceso hijo
+    /// y devuelve `Err("CANCELLED")`.
+    fn ejecutar_cancelable(
+        &self,
+        solicitud: &SolicitudAislada,
+        cancelado: &AtomicBool,
+    ) -> Result<SalidaAislada, String> {
+        if cancelado.load(Ordering::SeqCst) {
+            return Err("CANCELLED".into());
+        }
+        self.ejecutar(solicitud)
+    }
 }
 
 /// Devuelve la implementación nativa de aislamiento del sistema operativo actual.

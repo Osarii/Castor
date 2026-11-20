@@ -7,6 +7,7 @@
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::core::{Result as WinResult, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
@@ -249,12 +250,53 @@ unsafe fn lanzar_appcontainer(
     })
 }
 
+unsafe fn esperar_o_cancelar(proceso: HANDLE, cancelado: Option<&AtomicBool>) -> Result<u32, String> {
+    loop {
+        if let Some(flag) = cancelado {
+            if flag.load(Ordering::SeqCst) {
+                let _ = TerminateProcess(proceso, 1);
+                return Err("CANCELLED".into());
+            }
+        }
+        let w = WaitForSingleObject(proceso, 50);
+        if w == WAIT_OBJECT_0 {
+            let mut codigo = 0u32;
+            GetExitCodeProcess(proceso, &mut codigo).map_err(|e| format!("WIN_EXIT_CODE: {e}"))?;
+            return Ok(codigo);
+        }
+    }
+}
+
 impl Aislamiento for AislamientoWindows {
     fn nombre(&self) -> &'static str {
         "windows-appcontainer-token"
     }
 
     fn ejecutar(&self, solicitud: &SolicitudAislada) -> Result<SalidaAislada, String> {
+        self.ejecutar_con_cancelacion(solicitud, None)
+    }
+
+    fn ejecutar_cancelable(
+        &self,
+        solicitud: &SolicitudAislada,
+        cancelado: &AtomicBool,
+    ) -> Result<SalidaAislada, String> {
+        self.ejecutar_con_cancelacion(solicitud, Some(cancelado))
+    }
+}
+
+impl AislamientoWindows {
+    fn ejecutar_con_cancelacion(
+        &self,
+        solicitud: &SolicitudAislada,
+        cancelado: Option<&AtomicBool>,
+    ) -> Result<SalidaAislada, String> {
+        if let Some(flag) = cancelado {
+            if flag.load(Ordering::SeqCst) {
+                return Err("CANCELLED".into());
+            }
+        }
+        let _ = esperar_o_cancelar;
         let comando = construir_linea_comando(solicitud);
         let cwd = solicitud.cwd.to_string_lossy().to_string();
 

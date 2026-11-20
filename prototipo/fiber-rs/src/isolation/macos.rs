@@ -1,7 +1,11 @@
 //! Implementación de aislamiento en macOS mediante `sandbox-exec` (Seatbelt)
 //! y acceso opt-in al llavero vía `/usr/bin/security` solo para Antigravity.
 
-use std::process::Command;
+use std::io::Read;
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use crate::isolation::{Aislamiento, ModoAislamiento, SalidaAislada, SolicitudAislada};
 
@@ -62,6 +66,65 @@ impl Aislamiento for AislamientoMacOs {
             stdout: String::from_utf8_lossy(&salida.stdout).to_string(),
             stderr: String::from_utf8_lossy(&salida.stderr).to_string(),
         })
+    }
+
+    fn ejecutar_cancelable(
+        &self,
+        solicitud: &SolicitudAislada,
+        cancelado: &AtomicBool,
+    ) -> Result<SalidaAislada, String> {
+        if cancelado.load(Ordering::SeqCst) {
+            return Err("CANCELLED".into());
+        }
+        let perfil = construir_perfil_seatbelt(solicitud);
+        let mut cmd = Command::new("/usr/bin/sandbox-exec");
+        cmd.arg("-p")
+            .arg(&perfil)
+            .arg(&solicitud.programa)
+            .args(&solicitud.args)
+            .current_dir(&solicitud.cwd)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+
+        for (k, v) in &solicitud.env {
+            cmd.env(k, v);
+        }
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
+        let pid = child.id();
+
+        loop {
+            if cancelado.load(Ordering::SeqCst) {
+                let _ = Command::new("/bin/kill")
+                    .args(["-KILL", &format!("-{pid}")])
+                    .output();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("CANCELLED".into());
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let mut stdout_buf = Vec::new();
+                    let mut stderr_buf = Vec::new();
+                    if let Some(mut out) = child.stdout.take() {
+                        let _ = out.read_to_end(&mut stdout_buf);
+                    }
+                    if let Some(mut err) = child.stderr.take() {
+                        let _ = err.read_to_end(&mut stderr_buf);
+                    }
+                    return Ok(SalidaAislada {
+                        exit_code: status.code().unwrap_or(-1),
+                        stdout: String::from_utf8_lossy(&stdout_buf).to_string(),
+                        stderr: String::from_utf8_lossy(&stderr_buf).to_string(),
+                    });
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(15)),
+                Err(e) => return Err(format!("MACOS_SANDBOX_WAIT: {e}")),
+            }
+        }
     }
 }
 
@@ -124,5 +187,34 @@ mod tests {
         let res = AislamientoMacOs.ejecutar(&sol).expect("debe ejecutar echo");
         assert_eq!(res.exit_code, 0);
         assert_eq!(res.stdout.trim(), "fiber-macos-ok");
+    }
+
+    #[test]
+    fn cancelar_mata_proceso_sleep_rapido_sin_esperar() {
+        use std::sync::Arc;
+        use std::time::Instant;
+
+        let sol = SolicitudAislada {
+            programa: "/bin/sleep".into(),
+            args: vec!["30".into()],
+            cwd: PathBuf::from("/tmp"),
+            lectura_rx: vec![],
+            escritura_rw: vec![],
+            permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto,
+            permitir_llavero_agy: false,
+            env: vec![],
+        };
+        let cancelado = Arc::new(AtomicBool::new(false));
+        let c_hilo = cancelado.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            c_hilo.store(true, Ordering::SeqCst);
+        });
+
+        let inicio = Instant::now();
+        let err = AislamientoMacOs.ejecutar_cancelable(&sol, &cancelado).unwrap_err();
+        assert_eq!(err, "CANCELLED");
+        assert!(inicio.elapsed() < Duration::from_secs(3));
     }
 }
