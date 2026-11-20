@@ -5,6 +5,7 @@
 //!
 //! --rx   lectura y ejecución heredable sobre la carpeta
 //! --rw   modificación heredable sobre la carpeta
+//! --token  en vez de AppContainer: token restringido (sin Administradores ni privilegios), mismo usuario
 //! --red  capacidades internetClient y privateNetworkClientServer
 //! Al terminar revoca los permisos y borra el perfil del contenedor.
 
@@ -100,12 +101,14 @@ mod win {
     pub fn run() -> Result<()> {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let (mut rx, mut rw, mut red, mut cwd) = (vec![], vec![], false, None::<String>);
+        let mut token = false;
         let mut i = 0;
         while i < args.len() && args[i] != "--" {
             match args[i].as_str() {
                 "--rx" => { i += 1; rx.push(args[i].clone()) }
                 "--rw" => { i += 1; rw.push(args[i].clone()) }
                 "--red" => red = true,
+                "--token" => token = true,
                 "--cwd" => { i += 1; cwd = Some(args[i].clone()) }
                 otro => { eprintln!("opción desconocida: {otro}"); std::process::exit(2) }
             }
@@ -116,6 +119,11 @@ mod win {
             .collect::<Vec<_>>().join(" ");
         if comando.is_empty() { eprintln!("falta el comando tras --"); std::process::exit(2) }
 
+        if token {
+            let codigo = unsafe { lanzar_token(&comando, cwd.as_deref())? };
+            eprintln!("[puente-windows] salida del proceso: {codigo}");
+            std::process::exit(codigo as i32);
+        }
         unsafe {
             let nombre = format!("castor.fiber.{}", std::process::id());
             let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
@@ -145,6 +153,51 @@ mod win {
             eprintln!("[puente-windows] salida del proceso: {codigo}");
             std::process::exit(codigo as i32);
         }
+    }
+
+    /// Modo token restringido: mismo usuario (conserva el Administrador de credenciales),
+    /// sin el grupo Administradores y sin privilegios. No limita carpetas.
+    unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> Result<u32> {
+        let mut actual = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY, &mut actual)?;
+        let admins = [SID_AND_ATTRIBUTES { Sid: sid_de("S-1-5-32-544")?, Attributes: 0 }];
+        let mut nuevo = HANDLE::default();
+        CreateRestrictedToken(actual, DISABLE_MAX_PRIVILEGE, Some(&admins), None, None, &mut nuevo)?;
+        let sa = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: null_mut(), bInheritHandle: true.into() };
+        let (mut lee, mut escribe) = (HANDLE::default(), HANDLE::default());
+        CreatePipe(&mut lee, &mut escribe, Some(&sa), 0)?;
+        SetHandleInformation(lee, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))?;
+        let mut si = STARTUPINFOW::default();
+        si.cb = size_of::<STARTUPINFOW>() as u32;
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = escribe;
+        si.hStdError = escribe;
+        let mut pi = PROCESS_INFORMATION::default();
+        let mut cmd = w(comando);
+        let wcwd = cwd.map(w);
+        CreateProcessAsUserW(
+            nuevo, PCWSTR::null(), PWSTR(cmd.as_mut_ptr()), None, None, true, CREATE_NO_WINDOW, None,
+            wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
+            &si, &mut pi,
+        )?;
+        CloseHandle(escribe)?;
+        let mut salida = Vec::new();
+        let mut trozo = [0u8; 4096];
+        loop {
+            let mut n = 0u32;
+            if ReadFile(lee, Some(&mut trozo), Some(&mut n), None).is_err() || n == 0 { break; }
+            salida.extend_from_slice(&trozo[..n as usize]);
+        }
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        let mut codigo = 0u32;
+        GetExitCodeProcess(pi.hProcess, &mut codigo)?;
+        CloseHandle(pi.hProcess)?;
+        CloseHandle(pi.hThread)?;
+        CloseHandle(lee)?;
+        CloseHandle(nuevo)?;
+        CloseHandle(actual)?;
+        print!("{}", String::from_utf8_lossy(&salida));
+        Ok(codigo)
     }
 
     unsafe fn lanzar(sid_ac: PSID, red: bool, comando: &str, cwd: Option<&str>) -> Result<u32> {

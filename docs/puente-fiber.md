@@ -114,3 +114,13 @@ Código en `prototipo/puente-windows/` (Rust, crate `windows`; compilado en la P
 - Fuera del contenedor, `agy -p` responde «OK» con la sesión iniciada. Dentro del AppContainer pide login de nuevo, aunque se concedan `~\.gemini` y `%APPDATA%\Antigravity`.
 - Causa: su token está en el Administrador de credenciales de Windows (entrada `gemini:antigravity`), y un AppContainer no puede leer el almacén de credenciales del usuario. Claude Code y Codex guardan la sesión en archivos, por eso sí funcionan.
 - **Decisión para agy:** no usar AppContainer. Opciones: token restringido sin Administradores (en la prueba sí arrancó, falta el prompt real) con permisos de carpeta, o que Fiber lo lance con el token del usuario y limite solo la carpeta de trabajo.
+
+### Resultado final por agente (2026-11-19)
+Modo `--token` añadido al módulo Rust (mismo usuario, sin Administradores ni privilegios). Prompt real en sesión interactiva:
+| Agente | AppContainer | Token restringido |
+|---|---|---|
+| Codex | funciona (sesión en `auth.json`) | funciona |
+| Claude Code (CLI) | funciona (sesión en `.credentials.json`) | funciona |
+| agy | no (sesión en el Administrador de credenciales) | funciona |
+
+**Propuesta:** AppContainer para Codex y Claude Code; token restringido para agy, con la salvedad de que no limita carpetas (solo quita el rol de administrador y los privilegios). Si se quiere el mismo aislamiento de carpetas para agy, habría que sumar nivel de integridad bajo con etiqueta en la carpeta de trabajo (sin probar).
