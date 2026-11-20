@@ -38,3 +38,7 @@ Estado verificado al escribir esto: ver la sección «Verificación» de [despli
 - Para correr una misión con el motor Node, sigue [`orchestor/README.md`](orchestor/README.md).
 - Para el motor Rust: [`orchestor/fiber/README.md`](orchestor/fiber/README.md).
 - Para la app de escritorio: [`orchestor/desktop/README.md`](orchestor/desktop/README.md).
+
+## Comentarios de usuarios y CRM
+
+El portal [Castor · Escucha](crm/README.md) permite reportar errores, enviar recomendaciones y comentar la experiencia de uso. Incluye una bandeja privada con estados, prioridades y notas, con persistencia SQLite. Se ejecuta de forma independiente con Node 22, sin dependencias externas.
