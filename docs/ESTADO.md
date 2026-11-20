@@ -64,3 +64,7 @@ Integrado y verificado en `fiber-rust` (fiber-rs 89+10 pruebas, src-tauri 17, bu
 - **Formulario público de Escucha**: servicio, interfaz, función de borde `recibir-reporte` y `cambios-09.sql`. Pendiente: aplicar la migración y desplegar la función en Supabase (no probado contra servicios reales).
 
 No integrado (los agentes fallaron por permisos en modo sin supervisión y no dejaron código): reglas (horario, división, reversión), proveedores/git y la interfaz del trabajo persistente. El núcleo aún no los enchufa.
+
+### Actualización (relanzamiento de los agentes fallidos)
+Integrados también: `pers-reglas` (horario, división, validación del host), `pers-git` (reversión, proveedores, operaciones git seguras) y `pers-ui` (interfaz del trabajo persistente en el detalle del trabajo). Pruebas: fiber-rs 121 + 10, bun 149, svelte-check 0 errores.
+Pendiente: enchufar horario, división, reversión y proveedores al núcleo (`autonomia.rs`), y comprobar que la interfaz usa todas las acciones del comando `objetivos`. La interfaz no se probó en la ventana gráfica.
