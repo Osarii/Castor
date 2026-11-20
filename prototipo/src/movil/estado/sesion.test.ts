@@ -65,6 +65,8 @@ function crearDobleAuth(opciones?: { configurado?: boolean; perfil?: PerfilDb | 
     suscribirAvisos() { return () => {}; },
     async listarDispositivos() { return []; },
     async desvincularDispositivo() {},
+    async crearLanzamiento() { throw new Error('no usado'); },
+    async obtenerUltimoLanzamiento() { return null; },
   };
 }
 

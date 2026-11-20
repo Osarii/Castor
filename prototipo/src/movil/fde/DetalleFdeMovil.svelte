@@ -5,6 +5,7 @@
   import Ondas from '$lib/ui/Ondas.svelte';
   import {
     etiquetaEmpresario,
+    etiquetaEstadoLanzamiento,
     etiquetaEstadoTrabajo,
     etiquetaTomadoPorTi,
   } from '$lib/util/estadosTrabajo';
@@ -12,6 +13,8 @@
   import {
     aceptarTrabajoFdeActual,
     cargarDatosFde,
+    cargarUltimoLanzamientoFde,
+    crearLanzamientoFde,
     enviarInstruccionFde,
     fde,
     renombrarTrabajoFdeActual,
@@ -47,6 +50,40 @@
   let nuevoTitulo = $state('');
   let guardandoTitulo = $state(false);
   let errorTitulo = $state<string | null>(null);
+
+  let abriendoLanzar = $state(false);
+  let objetivoLanzar = $state('');
+  let errorLanzar = $state<string | null>(null);
+
+  $effect(() => {
+    const id = trabajo?.id;
+    if (id) void cargarUltimoLanzamientoFde(id);
+  });
+
+  function abrirLanzar() {
+    if (!trabajo || !esFdeAsignado || !enLinea) return;
+    objetivoLanzar = (trabajo.resumen || trabajo.titulo || '').slice(0, 1200);
+    errorLanzar = null;
+    abriendoLanzar = true;
+  }
+
+  async function enviarLanzamiento(e: SubmitEvent) {
+    e.preventDefault();
+    if (!trabajo || !sesion.perfil?.id || fde.lanzando || !enLinea) return;
+    const limpio = objetivoLanzar.trim();
+    if (limpio.length < 1 || limpio.length > 1200) {
+      errorLanzar = 'El objetivo debe tener entre 1 y 1200 caracteres.';
+      return;
+    }
+    errorLanzar = null;
+    const origen = trabajo.empresario_id === trabajo.fde_id ? 'proyecto_propio' : 'trabajo';
+    const creado = await crearLanzamientoFde(trabajo.id, sesion.perfil.id, limpio, origen);
+    if (creado) {
+      abriendoLanzar = false;
+    } else {
+      errorLanzar = fde.error ?? 'No se pudo crear el lanzamiento.';
+    }
+  }
 
   function iniciarRenombrar() {
     if (!trabajo || !esFdeAsignado || !enLinea) return;
@@ -216,6 +253,45 @@
       </div>
     {/if}
 
+    {#if fde.ultimoLanzamiento && fde.ultimoLanzamiento.trabajo_id === trabajo.id}
+      <div class="lanz-estado" role="status">
+        <span class="mono">Último lanzamiento: {etiquetaEstadoLanzamiento(fde.ultimoLanzamiento.estado)}</span>
+        {#if fde.ultimoLanzamiento.error}
+          <p class="renombrar-err">{fde.ultimoLanzamiento.error}</p>
+        {/if}
+      </div>
+    {/if}
+
+    {#if esFdeAsignado && enLinea}
+      {#if abriendoLanzar}
+        <form class="renombrar-form" onsubmit={enviarLanzamiento}>
+          <label for="fde-lanzar-obj" class="mono">Objetivo del lanzamiento (1–1200 caracteres)</label>
+          <textarea
+            id="fde-lanzar-obj"
+            rows="4"
+            maxlength={1200}
+            bind:value={objetivoLanzar}
+            disabled={fde.lanzando}
+          ></textarea>
+          <div class="renombrar-acciones">
+            <button type="submit" class="btn-ren-ok" disabled={fde.lanzando || !enLinea}>
+              {fde.lanzando ? 'Lanzando…' : 'Confirmar lanzamiento'}
+            </button>
+            <button type="button" class="btn-ren-cancel" onclick={() => (abriendoLanzar = false)} disabled={fde.lanzando}>
+              Cancelar
+            </button>
+          </div>
+          {#if errorLanzar}
+            <p class="renombrar-err" role="alert">{errorLanzar}</p>
+          {/if}
+        </form>
+      {:else}
+        <button type="button" class="movil-cta" style="margin-top:8px" onclick={abrirLanzar}>
+          Lanzar
+        </button>
+      {/if}
+    {/if}
+
     <div class="lt">
       <div class="lt-cab">
         <h2>Línea de tiempo</h2>
@@ -344,10 +420,14 @@
   }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 4px 0; }
-  .renombrar-form input {
-    width: 100%; min-height: 44px; padding: 0 12px; border-radius: 11px;
+  .renombrar-form input, .renombrar-form textarea {
+    width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
     border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
-    font-size: 15px; font-weight: 600;
+    font-size: 14px; font-weight: 500; font-family: inherit;
+  }
+  .lanz-estado {
+    margin-top: 8px; padding: 10px 12px; border-radius: 11px;
+    background: var(--bloque-2); border: 1px solid var(--line); display: grid; gap: 4px;
   }
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {

@@ -11,6 +11,7 @@ if (typeof (globalThis as any).$state === 'undefined') {
 const {
   aceptarTrabajoFdeActual,
   cargarDatosFde,
+  crearLanzamientoFde,
   crearTrabajoDesdeHojaFde,
   desvincularDispositivoFde,
   enviarInstruccionFde,
@@ -100,6 +101,22 @@ function crearDobleFde() {
       const idx = dispositivos.findIndex((d) => d.id === id);
       if (idx !== -1) dispositivos.splice(idx, 1);
     },
+    async crearLanzamiento(trabajoId, fdeId, objetivo, origen) {
+      return {
+        id: 'lanz-1',
+        trabajo_id: trabajoId,
+        fde_id: fdeId,
+        origen,
+        objetivo,
+        estado: 'pendiente',
+        run_id: null,
+        resultado: {},
+        error: null,
+        creado: new Date().toISOString(),
+        actualizado: new Date().toISOString(),
+      };
+    },
+    async obtenerUltimoLanzamiento() { return null; },
   };
 
   return {
@@ -163,5 +180,16 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
     await resolverAvisoFde('av-fde-1');
     expect(fde.avisos[0].resuelto).toBe(true);
     expect(fde.bannerAviso).toBeNull();
+  });
+
+  test('crearLanzamientoFde crea lanzamiento pendiente y lo refleja en fde.ultimoLanzamiento', async () => {
+    const doble = crearDobleFde();
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosFde('fde-1');
+
+    const creado = await crearLanzamientoFde('t-abierto', 'fde-1', 'Automatizar cierres diarios', 'trabajo');
+    expect(creado?.estado).toBe('pendiente');
+    expect(creado?.origen).toBe('trabajo');
+    expect(fde.ultimoLanzamiento?.id).toBe('lanz-1');
   });
 });

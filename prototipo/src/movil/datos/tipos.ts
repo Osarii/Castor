@@ -69,6 +69,30 @@ export type AudioSubido = {
   nombre: string;
 };
 
+export type EstadoLanzamientoDb =
+  | 'pendiente'
+  | 'tomado'
+  | 'en_curso'
+  | 'verificado'
+  | 'fallido'
+  | 'cancelado';
+
+export type OrigenLanzamientoDb = 'trabajo' | 'proyecto_propio';
+
+export type LanzamientoDb = {
+  id: string;
+  trabajo_id: string;
+  fde_id: string;
+  origen: OrigenLanzamientoDb;
+  objetivo: string;
+  estado: EstadoLanzamientoDb;
+  run_id?: string | null;
+  resultado?: Record<string, unknown>;
+  error?: string | null;
+  creado: string;
+  actualizado: string;
+};
+
 export interface ServicioMovil {
   readonly configurado: boolean;
   obtenerSesion(): Promise<SesionAuth | null>;
@@ -109,4 +133,12 @@ export interface ServicioMovil {
 
   listarDispositivos(userId: string): Promise<DispositivoDb[]>;
   desvincularDispositivo(id: string): Promise<void>;
+
+  crearLanzamiento(
+    trabajoId: string,
+    fdeId: string,
+    objetivo: string,
+    origen: OrigenLanzamientoDb
+  ): Promise<LanzamientoDb>;
+  obtenerUltimoLanzamiento(trabajoId: string): Promise<LanzamientoDb | null>;
 }

@@ -2,3 +2,4 @@
 # Claves locales
 .env.local
 .env*.local
+puente/.env

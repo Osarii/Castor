@@ -90,6 +90,8 @@ function crearDobleEmpresario() {
     },
     async listarDispositivos() { return []; },
     async desvincularDispositivo() {},
+    async crearLanzamiento() { throw new Error('no usado'); },
+    async obtenerUltimoLanzamiento() { return null; },
   };
 
   return {

@@ -2,7 +2,15 @@
 import { reportarEstadoRealtime } from '$lib/estado/conexion.svelte';
 import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
 import { obtenerServicioMovil } from '../datos/servicio';
-import type { AvisoDb, DispositivoDb, EstadoTrabajoDb, EventoTrabajoDb, TrabajoDb } from '../datos/tipos';
+import type {
+  AvisoDb,
+  DispositivoDb,
+  EstadoTrabajoDb,
+  EventoTrabajoDb,
+  LanzamientoDb,
+  OrigenLanzamientoDb,
+  TrabajoDb,
+} from '../datos/tipos';
 
 export type FiltroEstadoFde = 'todos' | EstadoTrabajoDb;
 
@@ -11,6 +19,8 @@ export const fde = $state({
   seleccionadoId: null as string | null,
   ultimoId: null as string | null,
   eventos: [] as EventoTrabajoDb[],
+  ultimoLanzamiento: null as LanzamientoDb | null,
+  lanzando: false,
   fijados: [] as string[],
   busqueda: '',
   filtroEstado: 'todos' as FiltroEstadoFde,
@@ -103,11 +113,18 @@ export async function abrirTrabajoFde(trabajoId: string) {
   fde.seleccionadoId = trabajoId;
   fde.ultimoId = trabajoId;
   fde.error = null;
+  const srv = obtenerServicioMovil();
   try {
-    fde.eventos = await obtenerServicioMovil().listarEventos(trabajoId);
+    const [eventos, ultimoLanzamiento] = await Promise.all([
+      srv.listarEventos(trabajoId),
+      srv.obtenerUltimoLanzamiento(trabajoId),
+    ]);
+    fde.eventos = eventos;
+    fde.ultimoLanzamiento = ultimoLanzamiento;
   } catch (err) {
     fde.error = err instanceof Error ? err.message : String(err);
     fde.eventos = [];
+    fde.ultimoLanzamiento = null;
   }
 }
 
@@ -235,12 +252,44 @@ export async function desvincularDispositivoFde(id: string): Promise<boolean> {
   }
 }
 
+export async function crearLanzamientoFde(
+  trabajoId: string,
+  fdeId: string,
+  objetivo: string,
+  origen: OrigenLanzamientoDb
+): Promise<LanzamientoDb | null> {
+  fde.error = null;
+  fde.lanzando = true;
+  try {
+    const nuevo = await obtenerServicioMovil().crearLanzamiento(trabajoId, fdeId, objetivo, origen);
+    fde.ultimoLanzamiento = nuevo;
+    return nuevo;
+  } catch (err) {
+    fde.error = err instanceof Error ? err.message : String(err);
+    return null;
+  } finally {
+    fde.lanzando = false;
+  }
+}
+
+export async function cargarUltimoLanzamientoFde(trabajoId: string): Promise<LanzamientoDb | null> {
+  try {
+    const ult = await obtenerServicioMovil().obtenerUltimoLanzamiento(trabajoId);
+    fde.ultimoLanzamiento = ult;
+    return ult;
+  } catch {
+    return null;
+  }
+}
+
 export function reiniciarEstadoFde() {
   detenerRealtimeFde();
   fde.trabajos = [];
   fde.seleccionadoId = null;
   fde.ultimoId = null;
   fde.eventos = [];
+  fde.ultimoLanzamiento = null;
+  fde.lanzando = false;
   fde.fijados = [];
   fde.busqueda = '';
   fde.filtroEstado = 'todos';

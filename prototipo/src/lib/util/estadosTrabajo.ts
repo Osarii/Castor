@@ -49,3 +49,16 @@ export function tienePresupuestoReal(trabajo: {
 }): boolean {
   return (trabajo.presupuestoMin ?? 0) > 0 || (trabajo.presupuestoMax ?? 0) > 0;
 }
+
+const ETIQUETAS_LANZAMIENTO: Record<string, string> = {
+  pendiente: 'Pendiente',
+  tomado: 'Tomado por el puente',
+  en_curso: 'En curso',
+  verificado: 'Verificado',
+  fallido: 'Fallido',
+  cancelado: 'Cancelado',
+};
+
+export function etiquetaEstadoLanzamiento(estado: string): string {
+  return ETIQUETAS_LANZAMIENTO[estado] ?? estado;
+}

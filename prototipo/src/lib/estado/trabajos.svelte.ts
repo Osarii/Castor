@@ -2,6 +2,8 @@
 import { servicios } from '$lib/servicios';
 import type { NuevoTrabajoEntrada, PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
 import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
+import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import type { LanzamientoDb, OrigenLanzamientoDb } from '../../movil/datos/tipos';
 
 export type VistaTrabajos =
   | 'inicio'
@@ -25,6 +27,8 @@ export const trabajos = $state({
   busqueda: '',
   seleccionadoId: null as string | null,
   ultimoTrabajoId: null as string | null,
+  ultimoLanzamiento: null as LanzamientoDb | null,
+  lanzando: false,
   vista: 'inicio' as VistaTrabajos,
   hojaNuevoAbierta: false,
   datosBorrados: false,
@@ -118,6 +122,7 @@ export function abrirTrabajo(id: string) {
   trabajos.seleccionadoId = id;
   trabajos.ultimoTrabajoId = id;
   trabajos.vista = 'detalle';
+  cargarUltimoLanzamientoActual(id);
 }
 
 export function irVistaTrabajos(vista: VistaTrabajos) {
@@ -229,4 +234,34 @@ export function limpiarDatosLocalesTrabajos() {
   trabajos.sectorActivo = null;
   trabajos.filtroEstado = 'todos';
   trabajos.datosBorrados = true;
+}
+
+export async function crearLanzamientoActual(
+  trabajoId: string,
+  fdeId: string,
+  objetivo: string,
+  origen: OrigenLanzamientoDb
+): Promise<LanzamientoDb | null> {
+  trabajos.error = null;
+  trabajos.lanzando = true;
+  try {
+    const nuevo = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
+    trabajos.ultimoLanzamiento = nuevo;
+    return nuevo;
+  } catch (err) {
+    trabajos.error = err instanceof Error ? err.message : String(err);
+    return null;
+  } finally {
+    trabajos.lanzando = false;
+  }
+}
+
+export async function cargarUltimoLanzamientoActual(trabajoId: string): Promise<LanzamientoDb | null> {
+  try {
+    const ult = await servicioSupabaseMovil.obtenerUltimoLanzamiento(trabajoId);
+    trabajos.ultimoLanzamiento = ult;
+    return ult;
+  } catch {
+    return null;
+  }
 }

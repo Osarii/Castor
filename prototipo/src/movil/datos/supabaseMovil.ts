@@ -6,6 +6,8 @@ import type {
   AvisoDb,
   DispositivoDb,
   EventoTrabajoDb,
+  LanzamientoDb,
+  OrigenLanzamientoDb,
   PerfilDb,
   ServicioMovil,
   SesionAuth,
@@ -392,5 +394,39 @@ export const servicioSupabaseMovil: ServicioMovil = {
     const db = cliente();
     const { error } = await db.from('dispositivos').delete().eq('id', id);
     if (error) throw traducirError(error, 'No se pudo desvincular el dispositivo.');
+  },
+
+  async crearLanzamiento(trabajoId, fdeId, objetivo, origen) {
+    const db = cliente();
+    const objLimpio = objetivo.trim();
+    if (objLimpio.length < 1 || objLimpio.length > 1200) {
+      throw new Error('El objetivo debe tener entre 1 y 1200 caracteres.');
+    }
+    const { data, error } = await db
+      .from('lanzamientos')
+      .insert({
+        trabajo_id: trabajoId,
+        fde_id: fdeId,
+        objetivo: objLimpio,
+        origen,
+        estado: 'pendiente',
+      })
+      .select('id, trabajo_id, fde_id, origen, objetivo, estado, run_id, resultado, error, creado, actualizado')
+      .single();
+    if (error || !data) throw traducirError(error, 'No se pudo crear el lanzamiento.');
+    return data as LanzamientoDb;
+  },
+
+  async obtenerUltimoLanzamiento(trabajoId) {
+    const db = cliente();
+    const { data, error } = await db
+      .from('lanzamientos')
+      .select('id, trabajo_id, fde_id, origen, objetivo, estado, run_id, resultado, error, creado, actualizado')
+      .eq('trabajo_id', trabajoId)
+      .order('creado', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw traducirError(error, 'No se pudo consultar el último lanzamiento.');
+    return (data as LanzamientoDb | null) ?? null;
   },
 };

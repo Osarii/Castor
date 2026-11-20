@@ -8,7 +8,8 @@
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
     "check": "bun scripts/lineas.ts && bunx --bun svelte-check --tsconfig ./tsconfig.json",
-    "lineas": "bun scripts/lineas.ts"
+    "lineas": "bun scripts/lineas.ts",
+    "puente": "bun puente/main.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

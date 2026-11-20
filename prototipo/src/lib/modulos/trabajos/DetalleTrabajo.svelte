@@ -10,12 +10,15 @@
   import Icono from '$lib/ui/Icono.svelte';
   import {
     etiquetaEmpresario,
+    etiquetaEstadoLanzamiento,
     etiquetaEstadoTrabajo,
     etiquetaTomadoPorTi,
     tienePresupuestoReal,
   } from '$lib/util/estadosTrabajo';
   import { MAX_TITULO_TRABAJO } from '$lib/util/tituloSolicitud';
   import { tituloCorto } from '$lib/util/tituloCorto';
+  import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
+  import type { LanzamientoDb } from '../../../movil/datos/tipos';
   import CajaInstruccion from './CajaInstruccion.svelte';
 
   const trabajo = $derived(trabajoSeleccionado());
@@ -29,6 +32,61 @@
   let nuevoTitulo = $state('');
   let guardandoTitulo = $state(false);
   let errorTitulo = $state<string | null>(null);
+  let ultimoLanzamiento = $state<LanzamientoDb | null>(null);
+  let abriendoLanzar = $state(false);
+  let objetivoLanzar = $state('');
+  let lanzando = $state(false);
+  let errorLanzar = $state<string | null>(null);
+
+  $effect(() => {
+    const id = trabajo?.id;
+    if (!id || !servicioSupabaseMovil.configurado) {
+      ultimoLanzamiento = null;
+      return;
+    }
+    void servicioSupabaseMovil
+      .obtenerUltimoLanzamiento(id)
+      .then((res) => {
+        if (trabajo?.id === id) ultimoLanzamiento = res;
+      })
+      .catch(() => {
+        if (trabajo?.id === id) ultimoLanzamiento = null;
+      });
+  });
+
+  function abrirLanzar() {
+    if (!trabajo || !esFdeAsignado || !enLinea) return;
+    objetivoLanzar = (trabajo.resumenCompleto || trabajo.resumenCorto || trabajo.titulo || '').slice(0, 1200);
+    errorLanzar = null;
+    abriendoLanzar = true;
+  }
+
+  async function enviarLanzamiento(e: SubmitEvent) {
+    e.preventDefault();
+    if (!trabajo || !trabajos.perfil?.id || lanzando || !enLinea) return;
+    const limpio = objetivoLanzar.trim();
+    if (limpio.length < 1 || limpio.length > 1200) {
+      errorLanzar = 'El objetivo debe tener entre 1 y 1200 caracteres.';
+      return;
+    }
+    lanzando = true;
+    errorLanzar = null;
+    try {
+      const origen = trabajo.empresario.id === trabajo.fdeId ? 'proyecto_propio' : 'trabajo';
+      const creado = await servicioSupabaseMovil.crearLanzamiento(
+        trabajo.id,
+        trabajos.perfil.id,
+        limpio,
+        origen
+      );
+      ultimoLanzamiento = creado;
+      abriendoLanzar = false;
+    } catch (err) {
+      errorLanzar = err instanceof Error ? err.message : String(err);
+    } finally {
+      lanzando = false;
+    }
+  }
 
   function iniciarRenombrar() {
     if (!trabajo || !esFdeAsignado || !enLinea) return;
@@ -166,6 +224,45 @@
 
     {#if aviso}
       <p class="trab-ok" role="status" aria-live="polite">{aviso}</p>
+    {/if}
+
+    {#if ultimoLanzamiento && ultimoLanzamiento.trabajo_id === trabajo.id}
+      <div class="lanz-estado" role="status">
+        <span class="mono">Último lanzamiento: {etiquetaEstadoLanzamiento(ultimoLanzamiento.estado)}</span>
+        {#if ultimoLanzamiento.error}
+          <p class="renombrar-err">{ultimoLanzamiento.error}</p>
+        {/if}
+      </div>
+    {/if}
+
+    {#if esFdeAsignado && enLinea}
+      <div class="lanz-wrap">
+        {#if abriendoLanzar}
+          <form class="renombrar-form" onsubmit={enviarLanzamiento}>
+            <label for="esc-lanzar-obj" class="mono">Objetivo del lanzamiento (1–1200 caracteres)</label>
+            <textarea
+              id="esc-lanzar-obj"
+              rows="4"
+              maxlength={1200}
+              bind:value={objetivoLanzar}
+              disabled={lanzando}
+            ></textarea>
+            <div class="renombrar-acciones">
+              <button type="submit" class="btn-ren-ok" disabled={lanzando || !enLinea}>
+                {lanzando ? 'Lanzando…' : 'Confirmar lanzamiento'}
+              </button>
+              <button type="button" class="btn-ren-cancel" onclick={() => (abriendoLanzar = false)} disabled={lanzando}>
+                Cancelar
+              </button>
+            </div>
+            {#if errorLanzar}
+              <p class="renombrar-err" role="alert">{errorLanzar}</p>
+            {/if}
+          </form>
+        {:else}
+          <button type="button" class="trab-cta" onclick={abrirLanzar}>Lanzar</button>
+        {/if}
+      </div>
     {/if}
 
     <section class="linea-tiempo" aria-label="Línea de tiempo del trabajo">
@@ -357,11 +454,16 @@
   .btn-renombrar:hover:not(:disabled) { color: var(--tx); border-color: var(--lima); }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 6px 0 10px; }
-  .renombrar-form input {
-    width: 100%; min-height: 44px; padding: 0 12px; border-radius: 11px;
+  .renombrar-form input, .renombrar-form textarea {
+    width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
     border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
-    font-size: 15px; font-weight: 600;
+    font-size: 14px; font-weight: 500; font-family: inherit;
   }
+  .lanz-estado {
+    margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+    background: var(--bloque-2); border: 1px solid var(--line); display: grid; gap: 4px;
+  }
+  .lanz-wrap { margin-top: 10px; }
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
