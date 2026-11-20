@@ -19,8 +19,43 @@ use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,
     SalidaImplementador,
 };
-use crate::runner::{claude_final_text, test_canary_expected};
-use crate::safe_git::archivos_modificados;
+use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
+use crate::safe_git::{archivos_modificados, git_seguro};
+
+pub const MAX_DIFF_AUDITOR_CHARS: usize = 12_000;
+pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
+
+/// Parsea conteos `(passed, failed)` desde salida de `cargo test` (`test result: ... N passed; M failed;`)
+/// o formato genérico `passed=N failed=M`. Devuelve `None` si no se puede parsear (nunca inventa conteos).
+pub fn parsear_conteo_pruebas(salida: &str) -> Option<(u32, u32)> {
+    for linea in salida.lines().rev() {
+        let trim = linea.trim();
+        if let Some(pos_p) = trim.find(" passed;") {
+            let antes_p = trim[..pos_p].split_whitespace().last()?;
+            let passed: u32 = antes_p.parse().ok()?;
+            let resto = &trim[pos_p + " passed;".len()..];
+            let pos_f = resto.find(" failed;")?;
+            let antes_f = resto[..pos_f].split_whitespace().last()?;
+            let failed: u32 = antes_f.parse().ok()?;
+            return Some((passed, failed));
+        }
+        if trim.contains("passed=") && trim.contains("failed=") {
+            let mut p = None;
+            let mut f = None;
+            for tok in trim.split_whitespace() {
+                if let Some(v) = tok.strip_prefix("passed=") {
+                    p = v.parse::<u32>().ok();
+                } else if let Some(v) = tok.strip_prefix("failed=") {
+                    f = v.parse::<u32>().ok();
+                }
+            }
+            if let (Some(passed), Some(failed)) = (p, f) {
+                return Some((passed, failed));
+            }
+        }
+    }
+    None
+}
 
 #[derive(Debug, Deserialize)]
 struct PlanSupervisorJson {
@@ -41,6 +76,8 @@ pub struct ProveedorMisionReal {
     comando_pruebas: Vec<String>,
     exigir_canario: bool,
     cancelado: Arc<AtomicBool>,
+    base_commit: Option<String>,
+    authorized_files: Vec<String>,
     recibos: Mutex<Vec<ReciboInvocacion>>,
 }
 
@@ -58,8 +95,22 @@ impl ProveedorMisionReal {
             comando_pruebas,
             exigir_canario,
             cancelado,
+            base_commit: None,
+            authorized_files: vec![],
             recibos: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Adjunta el commit base y la lista de archivos autorizados para que el auditor
+    /// reciba siempre el diff real del worktree y el alcance autorizado.
+    pub fn con_contexto_auditoria(
+        mut self,
+        base_commit: String,
+        authorized_files: Vec<String>,
+    ) -> Self {
+        self.base_commit = Some(base_commit);
+        self.authorized_files = authorized_files;
+        self
     }
 
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
@@ -118,7 +169,7 @@ impl ProveedorMision for ProveedorMisionReal {
             manifiesto.objective
         );
         let sol = construir_solicitud_claude(&self.config, &prompt);
-        let salida = self.aislamiento.ejecutar(&sol)?;
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
             return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
@@ -148,7 +199,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "antigravity" => construir_solicitud_agy(&self.config, &prompt),
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };
-        let salida = self.aislamiento.ejecutar(&sol)?;
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo(&asignacion.agent, "implementer", &sol.programa, salida.exit_code);
 
         let archivos = if let Some(lista) = extraer_archivos_de_salida(&salida.stdout) {
@@ -182,18 +233,20 @@ impl ProveedorMision for ProveedorMisionReal {
             permitir_llavero_agy: false,
             env: vec![("LANG".into(), "C".into())],
         };
-        let salida = self.aislamiento.ejecutar(&sol)?;
-        let canario_ok = !self.exigir_canario || test_canary_expected(&salida.stdout);
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
+        let texto_pruebas = if salida.stdout.is_empty() {
+            salida.stderr
+        } else {
+            salida.stdout
+        };
+        let canario_ok = !self.exigir_canario || test_canary_expected(&texto_pruebas);
         let ok = salida.exit_code == 0 && canario_ok;
+        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
         Ok(ResultadoPruebasAisladas {
             ok,
-            passed: if ok { 1 } else { 0 },
-            failed: if ok { 0 } else { 1 },
-            output: if salida.stdout.is_empty() {
-                salida.stderr
-            } else {
-                salida.stdout
-            },
+            passed,
+            failed,
+            output: texto_pruebas,
         })
     }
 
@@ -204,13 +257,33 @@ impl ProveedorMision for ProveedorMisionReal {
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String> {
         self.verificar_no_cancelado()?;
+        let diff_seccion = if let Some(ref base) = self.base_commit {
+            let diff_crudo = git_seguro(&self.config.worktree, &["diff", base])
+                .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
+            if diff_crudo.chars().count() > MAX_DIFF_AUDITOR_CHARS {
+                format!(
+                    "{}\n[DIFF TRUNCADO]",
+                    diagnostic_text(&diff_crudo, MAX_DIFF_AUDITOR_CHARS)
+                )
+            } else {
+                diff_crudo
+            }
+        } else {
+            return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
+        };
+        let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
         let prompt = format!(
-            "Audita ciclo {ciclo}. Archivos: {}. Pruebas ok={}. Responde JSON con verdict (PASS|REPAIR|BLOCK) y findings.",
+            "Audita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde JSON con verdict (PASS|REPAIR|BLOCK) y findings.",
             archivos.join(", "),
-            pruebas.ok
+            self.authorized_files.join(", "),
+            pruebas.ok,
+            pruebas.passed,
+            pruebas.failed,
+            pruebas_truncadas,
+            diff_seccion
         );
         let sol = construir_solicitud_claude(&self.config, &prompt);
-        let salida = self.aislamiento.ejecutar(&sol)?;
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
@@ -237,29 +310,36 @@ mod tests {
     use crate::isolation::SalidaAislada;
     use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
     use crate::mission_orchestration::ejecutar_mision_s0;
+    use crate::safe_git::inicializar_repo_desechable;
     use std::path::PathBuf;
+    use uuid::Uuid;
 
-    fn cfg_falsa() -> ConfigAgentes {
-        ConfigAgentes {
+    fn cfg_con_repo() -> (ConfigAgentes, String, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("fiber-rs-pr-{}", Uuid::new_v4()));
+        let sha = inicializar_repo_desechable(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/a.js"), "export const a = 1;\n").unwrap();
+        let cfg = ConfigAgentes {
             claude_bin: "fake-claude".into(),
             codex_bin: "fake-codex".into(),
             agy_bin: "fake-agy".into(),
             home_dir: PathBuf::from("/tmp"),
             codex_home: PathBuf::from("/tmp/codex-home"),
-            worktree: PathBuf::from("/tmp"),
+            worktree: dir.clone(),
             permitir_llavero_agy: false,
-        }
+        };
+        (cfg, sha, dir)
     }
 
-    fn manifiesto_prueba() -> ManifiestoMision {
+    fn manifiesto_prueba(base_commit: String) -> ManifiestoMision {
         ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
             name: Some("Prueba real".into()),
             project: ProyectoManifiesto {
                 id: "p1".into(),
                 repo: "/tmp/repo".into(),
-                base_commit: "a".repeat(40),
-                test_command: Some("fake-test".into()),
+                base_commit,
+                test_command: Some("comando-no-confiable-del-manifiesto".into()),
             },
             objective: "Construir módulo con verificación real.".into(),
             assignments: vec![
@@ -286,6 +366,8 @@ mod tests {
     struct AislamientoGuion {
         auditor_stdout: String,
         codex_archivos: Vec<String>,
+        prompts_auditor: Arc<Mutex<Vec<String>>>,
+        comandos_pruebas_vistos: Arc<Mutex<Vec<String>>>,
     }
 
     impl Aislamiento for AislamientoGuion {
@@ -317,13 +399,18 @@ mod tests {
                 });
             }
             if sol.programa == "fake-test" {
+                self.comandos_pruebas_vistos
+                    .lock()
+                    .unwrap()
+                    .push(sol.programa.clone());
                 return Ok(SalidaAislada {
                     exit_code: 0,
-                    stdout: "ORCHESTOR_CANARY_V1 ok".into(),
+                    stdout: "ORCHESTOR_CANARY_V1\ntest result: ok. 3 passed; 0 failed;".into(),
                     stderr: String::new(),
                 });
             }
             if sol.programa == "fake-claude" && prompt.starts_with("Audita") {
+                self.prompts_auditor.lock().unwrap().push(prompt);
                 return Ok(SalidaAislada {
                     exit_code: 0,
                     stdout: self.auditor_stdout.clone(),
@@ -335,52 +422,102 @@ mod tests {
     }
 
     #[test]
+    fn parsea_conteos_de_pruebas_sin_inventar_valores() {
+        assert_eq!(
+            parsear_conteo_pruebas("test result: ok. 12 passed; 0 failed; 0 ignored;"),
+            Some((12, 0))
+        );
+        assert_eq!(parsear_conteo_pruebas("resumen passed=4 failed=1"), Some((4, 1)));
+        assert_eq!(parsear_conteo_pruebas("salida libre sin conteo"), None);
+    }
+
+    #[test]
     fn veredicto_se_deriva_de_la_salida_real_del_auditor_y_falla_cerrado_si_es_invalida() {
-        // Caso 1: Auditor devuelve PASS real
+        let (cfg, sha, dir) = cfg_con_repo();
+        let manifiesto = manifiesto_prueba(sha.clone());
+        let prompts = Arc::new(Mutex::new(Vec::new()));
+        let cmds_pruebas = Arc::new(Mutex::new(Vec::new()));
+
+        // Caso 1: Auditor devuelve PASS real y recibe diff + alcance + salida de pruebas
         let prov_ok = ProveedorMisionReal::nuevo(
-            cfg_falsa(),
+            cfg.clone(),
             Arc::new(AislamientoGuion {
                 auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
                 codex_archivos: vec!["src/a.js".into()],
+                prompts_auditor: prompts.clone(),
+                comandos_pruebas_vistos: cmds_pruebas.clone(),
             }),
             vec!["fake-test".into()],
             true,
             Arc::new(AtomicBool::new(false)),
-        );
-        let res_ok = ejecutar_mision_s0(&manifiesto_prueba(), &prov_ok);
+        )
+        .con_contexto_auditoria(sha.clone(), manifiesto.authorized_files.clone());
+
+        let res_ok = ejecutar_mision_s0(&manifiesto, &prov_ok);
         assert_eq!(res_ok.status, "VERIFIED");
         assert_eq!(res_ok.audit_verdict, Some(VeredictoAuditoria::Pass));
         assert_eq!(prov_ok.recibos().len(), 4);
+        // Verifica que Fiber corrió solo su comando de confianza, no el del manifiesto
+        assert_eq!(*cmds_pruebas.lock().unwrap(), vec!["fake-test".to_string()]);
+        // Verifica que el auditor recibió alcance autorizado, salida de pruebas y sección Diff real
+        let p_aud = prompts.lock().unwrap()[0].clone();
+        assert!(p_aud.contains("Alcance autorizado: src/a.js, src/b.js"));
+        assert!(p_aud.contains("Diff real:"));
+        assert!(p_aud.contains("passed=3, failed=0"));
 
-        // Caso 2: Auditor devuelve salida inválida -> fallo cerrado (BLOCKED, nunca VERIFIED/PASS)
+        // Caso 2: Sin base_commit (no se puede obtener diff) -> fallo cerrado
+        let prov_sin_diff = ProveedorMisionReal::nuevo(
+            cfg.clone(),
+            Arc::new(AislamientoGuion {
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                codex_archivos: vec!["src/a.js".into()],
+                prompts_auditor: Arc::new(Mutex::new(Vec::new())),
+                comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
+            }),
+            vec!["fake-test".into()],
+            true,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let res_sin_diff = ejecutar_mision_s0(&manifiesto, &prov_sin_diff);
+        assert_ne!(res_sin_diff.status, "VERIFIED");
+        assert_eq!(res_sin_diff.status, "BLOCKED");
+
+        // Caso 3: Auditor devuelve salida inválida -> fallo cerrado
         let prov_mal = ProveedorMisionReal::nuevo(
-            cfg_falsa(),
+            cfg.clone(),
             Arc::new(AislamientoGuion {
                 auditor_stdout: "texto libre sin json".into(),
                 codex_archivos: vec!["src/a.js".into()],
+                prompts_auditor: Arc::new(Mutex::new(Vec::new())),
+                comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
             }),
             vec!["fake-test".into()],
             true,
             Arc::new(AtomicBool::new(false)),
-        );
-        let res_mal = ejecutar_mision_s0(&manifiesto_prueba(), &prov_mal);
-        assert_ne!(res_mal.status, "VERIFIED");
+        )
+        .con_contexto_auditoria(sha.clone(), manifiesto.authorized_files.clone());
+        let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
         assert_eq!(res_mal.status, "BLOCKED");
         assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
 
-        // Caso 3: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
+        // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
         let prov_scope = ProveedorMisionReal::nuevo(
-            cfg_falsa(),
+            cfg,
             Arc::new(AislamientoGuion {
                 auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
                 codex_archivos: vec!["src/b.js".into()],
+                prompts_auditor: Arc::new(Mutex::new(Vec::new())),
+                comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
             }),
             vec!["fake-test".into()],
             true,
             Arc::new(AtomicBool::new(false)),
-        );
-        let res_scope = ejecutar_mision_s0(&manifiesto_prueba(), &prov_scope);
+        )
+        .con_contexto_auditoria(sha, manifiesto.authorized_files.clone());
+        let res_scope = ejecutar_mision_s0(&manifiesto, &prov_scope);
         assert_eq!(res_scope.status, "BLOCKED");
         assert_eq!(res_scope.reason, "SCOPE_VIOLATION");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

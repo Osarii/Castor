@@ -183,6 +183,10 @@ impl EjecutorMision for EjecutorAgentes {
             self.comando_pruebas.clone(),
             self.exigir_canario,
             cancelado.clone(),
+        )
+        .con_contexto_auditoria(
+            manifiesto.project.base_commit.clone(),
+            manifiesto.authorized_files.clone(),
         );
         let res = ejecutar_mision_s0(&manifiesto, &proveedor);
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
@@ -295,13 +299,16 @@ mod tests {
             }
         }
 
+        let mut cfg_real = cfg_prueba();
+        let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
+        cfg_real.worktree = cfg_real.worktree.clone();
         let manifiesto = ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),
-                repo: "/tmp/repo".into(),
-                base_commit: "a".repeat(40),
+                repo: cfg_real.worktree.to_string_lossy().to_string(),
+                base_commit: sha_repo,
                 test_command: Some("fake-test".into()),
             },
             objective: "Objetivo prueba".into(),
@@ -326,7 +333,7 @@ mod tests {
         };
 
         let ejecutor_pass = EjecutorAgentes::nuevo(
-            cfg_prueba(),
+            cfg_real.clone(),
             manifiesto.clone(),
             vec!["fake-test".into()],
             true,
@@ -341,7 +348,7 @@ mod tests {
         assert_eq!(ev.receipts.len(), 4);
 
         let ejecutor_block = EjecutorAgentes::nuevo(
-            cfg_prueba(),
+            cfg_real.clone(),
             manifiesto,
             vec!["fake-test".into()],
             true,
@@ -352,5 +359,6 @@ mod tests {
             .unwrap();
         assert_eq!(ev_b.status, "BLOCKED");
         assert_ne!(ev_b.status, "VERIFIED");
+        let _ = std::fs::remove_dir_all(&cfg_real.worktree);
     }
 }

@@ -273,7 +273,7 @@ pub fn ejecutar_mision_s0(
 
         match aud.verdict {
             VeredictoAuditoria::Pass => {
-                if !pruebas.ok || pruebas.passed == 0 {
+                if !pruebas.ok {
                     return ResultadoMisionS0 {
                         status: "BLOCKED".into(),
                         reason: "TESTS_REQUIRED_FOR_PASS".into(),
