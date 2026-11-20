@@ -1,17 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createCrm } from "../server.mjs";
 const token = "test-only-admin-token-at-least-32-chars";
 const origin = "http://127.0.0.1:4330";
-async function start(dbPath = ":memory:") {
-  const crm = createCrm({ adminToken: token, dbPath, origin });
+async function start(dataFile) {
+  const temporary = dataFile
+    ? null
+    : mkdtempSync(join(tmpdir(), "castor-crm-test-"));
+  const crm = createCrm({
+    adminToken: token,
+    dataFile: dataFile ?? join(temporary, "reports.json"),
+    origin,
+  });
   await new Promise((resolve) => crm.server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${crm.server.address().port}`;
   return {
     ...crm,
+    close: async () => {
+      await crm.close();
+      if (temporary) rmSync(temporary, { recursive: true, force: true });
+    },
     call: (path, { method = "GET", data, auth = false, from = origin } = {}) =>
       fetch(base + path, {
         method,
@@ -39,10 +50,10 @@ const report = {
 
 test("report → private inbox → triage → restart preserves records and notes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "castor-crm-"));
-  const db = join(dir, "crm.sqlite");
+  const dataFile = join(dir, "reports.json");
   let crm;
   try {
-    crm = await start(db);
+    crm = await start(dataFile);
     const submitted = await crm.call("/api/reports", {
       method: "POST",
       data: report,
@@ -76,7 +87,7 @@ test("report → private inbox → triage → restart preserves records and note
     });
     assert.equal(patch.status, 200);
     await crm.close();
-    crm = await start(db);
+    crm = await start(dataFile);
     const saved = await (
       await crm.call("/api/admin/reports", { auth: true })
     ).json();
@@ -89,7 +100,7 @@ test("report → private inbox → triage → restart preserves records and note
   }
 });
 
-test("validates input, consent, origin, admin updates, size, and SQL-like text", async () => {
+test("validates input, consent, origin, admin updates, size, and literal special characters", async () => {
   const crm = await start();
   try {
     for (const data of [
@@ -126,7 +137,7 @@ test("validates input, consent, origin, admin updates, size, and SQL-like text",
       method: "POST",
       data: {
         ...report,
-        title: "'); DROP TABLE reports;--",
+        title: 'Caracteres especiales: < > & "',
         description: "<img src=x onerror=alert(1)>",
       },
     });
@@ -211,4 +222,54 @@ test("accepts anonymous ideas and experiences, limits submissions, and serves pa
 
 test("refuses startup without a suitable management key", () => {
   assert.throws(() => createCrm({ adminToken: "short" }), /CRM_ADMIN_TOKEN/);
+});
+
+test("rejects corrupt or unknown files without overwriting their contents", () => {
+  const dir = mkdtempSync(join(tmpdir(), "castor-crm-invalid-"));
+  const dataFile = join(dir, "reports.json");
+  try {
+    for (const value of [
+      "not JSON",
+      '{"version":99,"reports":[]}',
+      '{"version":1,"reports":[{}]}',
+    ]) {
+      writeFileSync(dataFile, value);
+      assert.throws(() => createCrm({ adminToken: token, dataFile }));
+      assert.equal(readFileSync(dataFile, "utf8"), value);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("concurrent submissions preserve every accepted report in the JSON file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "castor-crm-concurrent-"));
+  const dataFile = join(dir, "reports.json");
+  const crm = await start(dataFile);
+  try {
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        crm.call("/api/reports", {
+          method: "POST",
+          data: { ...report, title: `Reporte ${i}` },
+        }),
+      ),
+    );
+    assert.ok(results.every((result) => result.status === 201));
+    const data = JSON.parse(readFileSync(dataFile, "utf8"));
+    assert.equal(data.version, 1);
+    assert.equal(data.reports.length, 8);
+    assert.equal(new Set(data.reports.map((item) => item.id)).size, 8);
+    assert.equal((await crm.call("/health")).status, 200);
+    writeFileSync(dataFile, "corrupt");
+    assert.equal((await crm.call("/health")).status, 500);
+    assert.equal(
+      (await crm.call("/api/reports", { method: "POST", data: report })).status,
+      500,
+    );
+    assert.equal(readFileSync(dataFile, "utf8"), "corrupt");
+  } finally {
+    await crm.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

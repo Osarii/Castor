@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
+import { ReportStore } from "./report-store.mjs";
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -57,7 +57,7 @@ async function body(req) {
 }
 
 export function createCrm({
-  dbPath = join(root, ".data", "crm.sqlite"),
+  dataFile = join(root, ".data", "reports.json"),
   adminToken,
   origin,
   clock = Date.now,
@@ -67,17 +67,7 @@ export function createCrm({
       "Define CRM_ADMIN_TOKEN con al menos 32 caracteres aleatorios.",
     );
   const expectedOrigin = new URL(origin ?? "http://127.0.0.1:4330").origin;
-  if (dbPath !== ":memory:")
-    mkdirSync(dirname(resolve(dbPath)), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(dbPath);
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS reports (
-      id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
-      steps TEXT NOT NULL, expected TEXT NOT NULL, version TEXT NOT NULL, platform TEXT NOT NULL,
-      name TEXT NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'nuevo',
-      priority TEXT NOT NULL DEFAULT 'media', notes TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-    ); CREATE INDEX IF NOT EXISTS reports_created ON reports(created_at);`);
+  const store = new ReportStore(dataFile);
   const limits = new Map();
   const tokenBytes = Buffer.from(adminToken);
   function admin(req) {
@@ -112,7 +102,7 @@ export function createCrm({
       )
         throw new HttpError(403, "Origen no permitido.");
       if (req.method === "GET" && url.pathname === "/health") {
-        db.prepare("SELECT 1").get();
+        store.read();
         return send(res, 200, { status: "ok" });
       }
       if (req.method === "POST" && url.pathname === "/api/reports") {
@@ -150,9 +140,7 @@ export function createCrm({
           );
         const id = randomUUID();
         const date = new Date(now).toISOString();
-        db.prepare(
-          `INSERT INTO reports (id,kind,title,description,steps,expected,version,platform,name,email,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        ).run(
+        store.create({
           id,
           kind,
           title,
@@ -163,9 +151,12 @@ export function createCrm({
           platform,
           name,
           email,
-          date,
-          date,
-        );
+          status: "nuevo",
+          priority: "media",
+          notes: "",
+          created_at: date,
+          updated_at: date,
+        });
         return send(res, 201, { id, status: "nuevo" });
       }
       if (url.pathname === "/api/admin/reports" && req.method === "GET") {
@@ -177,16 +168,7 @@ export function createCrm({
         );
         if (!Number.isInteger(page))
           throw new HttpError(400, "Página inválida.");
-        const items = db
-          .prepare(
-            "SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT 50 OFFSET ?",
-          )
-          .all((page - 1) * 50);
-        return send(res, 200, {
-          items,
-          page,
-          total: db.prepare("SELECT count(*) AS n FROM reports").get().n,
-        });
+        return send(res, 200, store.list(page));
       }
       const match = /^\/api\/admin\/reports\/([a-f0-9-]{36})$/.exec(
         url.pathname,
@@ -197,21 +179,14 @@ export function createCrm({
         const status = choice(input.status, statuses);
         const priority = choice(input.priority, priorities);
         const notes = text(input.notes, "Notas", 5000);
-        const updated = db
-          .prepare(
-            "UPDATE reports SET status=?, priority=?, notes=?, updated_at=? WHERE id=?",
-          )
-          .run(
-            status,
-            priority,
-            notes,
-            new Date(clock()).toISOString(),
-            match[1],
-          );
-        if (!updated.changes) throw new HttpError(404, "El reporte no existe.");
-        return send(res, 200, {
-          item: db.prepare("SELECT * FROM reports WHERE id=?").get(match[1]),
+        const item = store.update(match[1], {
+          status,
+          priority,
+          notes,
+          updated_at: new Date(clock()).toISOString(),
         });
+        if (!item) throw new HttpError(404, "El reporte no existe.");
+        return send(res, 200, { item });
       }
       const assets = {
         "/": ["index.html", "text/html"],
@@ -242,7 +217,6 @@ export function createCrm({
     close: () =>
       new Promise((resolve, reject) => {
         server.close((error) => {
-          db.close();
           error ? reject(error) : resolve();
         });
         server.closeIdleConnections();
@@ -258,7 +232,7 @@ if (
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new Error("CRM_PORT inválido.");
   const crm = createCrm({
-    dbPath: process.env.CRM_DB,
+    dataFile: process.env.CRM_DATA_FILE,
     adminToken: process.env.CRM_ADMIN_TOKEN,
     origin: process.env.CRM_ORIGIN ?? `http://127.0.0.1:${port}`,
   });

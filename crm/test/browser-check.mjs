@@ -1,10 +1,14 @@
 import { chromium } from "../../orchestor/desktop/ui/node_modules/playwright/index.mjs";
 import { createCrm } from "../server.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 const token = randomBytes(32).toString("hex");
+const dataDir = mkdtempSync(join(tmpdir(), "castor-crm-browser-"));
 const crm = createCrm({
-  dbPath: ":memory:",
+  dataFile: join(dataDir, "reports.json"),
   adminToken: token,
   origin: "http://127.0.0.1:4331",
 });
@@ -82,4 +86,5 @@ try {
 } finally {
   await browser?.close();
   await crm.close();
+  rmSync(dataDir, { recursive: true, force: true });
 }
