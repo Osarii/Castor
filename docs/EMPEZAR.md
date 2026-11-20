@@ -5,25 +5,26 @@ Guía para quien reciba la rama `castor-v0.0.1`. Lo que no está verificado se m
 ## Qué necesitas
 - **bun** (frontend Svelte 5), **Rust** (1.90 o más, edición 2024) y el CLI de Tauri 2 (viene en `devDependencies`: `bunx tauri` o `cargo tauri`).
 - macOS (verificado) o Windows (el aislamiento de agentes está portado pero sin probar de punta a punta).
-- Un proyecto de **Supabase**. La URL del proyecto está en `prototipo/.env.example`; **la llave `anon` no se versiona**: pídesela a Osarii o usa la de tu propio proyecto.
+- Acceso al **Supabase** de Osarii (ver abajo); la llave `anon` no se versiona.
+
+## Supabase: se usa el de Osarii
+No hace falta crear otro proyecto ni aplicar SQL: el proyecto de Osarii ya tiene el esquema y todos los cambios. Pídele por un canal privado (no por git):
+- la llave `anon` del proyecto (va en `.env.local`; nunca se sube al repositorio), y
+- una cuenta de FDE propia (correo y contraseña). Es Osarii quien convierte la cuenta en FDE; tú no puedes hacerlo desde la app.
 
 ## 1. Variables del frontend
 En `prototipo/.env.local` (no se sube a git):
 ```
 VITE_SUPABASE_URL=https://gtfgzdrdlaviiflsxanb.supabase.co
-VITE_SUPABASE_ANON_KEY=<llave anon>
+VITE_SUPABASE_ANON_KEY=<llave anon que te dé Osarii>
 ```
 Sin ellas la app arranca pero sin conexión a Supabase.
 
-## 2. Base de datos
-En el SQL Editor de Supabase, en este orden, desde `prototipo/supabase/`: `esquema.sql`, `cambios-01.sql`, `cambios-03.sql`, `cambios-04.sql`, **`cambios-05.sql`**, `cambios-06.sql`, `cambios-07.sql`. Edge function de vinculación por QR: `functions/canjear-codigo` (ver su README).
-Nota: `cambios-05.sql` (renombrar el título del trabajo) puede faltar en esta rama; si no está, pídelo antes de aplicar 06 y 07.
+## 2. Login de FDE
+Al abrir Castor, la pantalla «Castor de escritorio · FDE» pide el correo y la contraseña de la cuenta que te dio Osarii. Con la sesión iniciada se activan trabajos, «Lanzar» y el QR para vincular el celular. Como es una base compartida, no borres ni edites trabajos de otras personas, y no lances misiones reales sin avisar (gastan cuota).
 
-## 3. Cuenta de FDE (login)
-1. Regístrate en Supabase Auth con correo y contraseña (por defecto el perfil queda como `empresario`).
-2. Conviértete en FDE a mano en el SQL Editor (la app nunca lo hace):
-   `update public.perfiles set rol = 'fde' where id = '<uuid del usuario>';`
-3. Al abrir Castor, la pantalla «Castor de escritorio · FDE» pide ese correo y contraseña. Con la sesión iniciada se activan trabajos, «Lanzar» y el QR para vincular el celular.
+## 3. Solo si usas tu propio Supabase
+En el SQL Editor, desde `prototipo/supabase/`: `esquema.sql`, `cambios-01.sql`, `cambios-03.sql`, `cambios-04.sql`, `cambios-05.sql` (puede faltar en la rama: pídelo), `cambios-06.sql`, `cambios-07.sql`, y la función `functions/canjear-codigo`. Regístrate y vuélvete FDE a mano: `update public.perfiles set rol = 'fde' where id = '<uuid>';`
 
 ## 4. Arrancar la app
 ```bash
