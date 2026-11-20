@@ -48,19 +48,27 @@ export async function lanzarTrabajoFiber(
   origen: OrigenLanzamientoDb,
   alCambiar?: (lanzamiento: LanzamientoDb) => void
 ): Promise<LanzamientoDb> {
-  if (!supabase) throw new Error('Falta configurar Supabase.');
-  const { data, error } = await supabase.auth.getSession();
+  const cliente = supabase;
+  if (!cliente) throw new Error('Falta configurar Supabase.');
+  const { data, error } = await cliente.auth.getSession();
   if (error || !data.session || data.session.user.id !== fdeId) {
     throw new Error('Inicia sesión como el FDE asignado.');
   }
+  // El token guardado puede estar caducado: Tauri lo valida contra Supabase, así que se renueva antes.
+  let sesion = data.session;
+  if ((sesion.expires_at ?? 0) * 1000 < Date.now() + 120_000) {
+    const { data: nueva, error: errRenovar } = await cliente.auth.refreshSession();
+    if (errRenovar || !nueva.session) throw new Error('Tu sesión caducó. Cierra sesión y vuelve a entrar.');
+    sesion = nueva.session;
+  }
   const lanzamiento = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
   const actualizar = async (cambios: Record<string, unknown>) => {
-    const { error: err } = await supabase.from('lanzamientos').update(cambios).eq('id', lanzamiento.id);
+    const { error: err } = await cliente.from('lanzamientos').update(cambios).eq('id', lanzamiento.id);
     if (err) throw err;
   };
   try {
     const corrida = await invoke<Corrida>('iniciar_mision_fiber', {
-      trabajoId, lanzamientoId: lanzamiento.id, objetivo, accessToken: data.session.access_token,
+      trabajoId, lanzamientoId: lanzamiento.id, objetivo, accessToken: sesion.access_token,
     });
     await actualizar({ estado: 'en_curso', run_id: corrida.run_id });
     const actual = { ...lanzamiento, estado: 'en_curso' as const, run_id: corrida.run_id };
