@@ -2,6 +2,7 @@
 //! Escucha exclusivamente en loopback (`127.0.0.1`) y nunca imprime códigos ni claves.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread;
 
 use fiber_rs::api::{atender_conexion, crear_estado_api, enlazar_loopback};
@@ -56,7 +57,7 @@ fn main() {
         data_dir,
         codigo,
         bypass,
-        Box::new(EjecutorFailClosed),
+        Arc::new(EjecutorFailClosed),
     ) {
         Ok(e) => e,
         Err(e) => {

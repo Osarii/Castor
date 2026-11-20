@@ -4,12 +4,15 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::evidence::{guardar_evidencia, EvidenciaCorrida, ReciboInvocacion};
+use crate::evidence::{guardar_evidencia, EvidenciaCorrida};
 
 /// Extrae el texto final de la salida JSON o JSONL de Claude Code.
 pub fn claude_final_text(output: &str) -> String {
@@ -130,6 +133,7 @@ pub trait EjecutorMision: Send + Sync {
         run_id: &str,
         project_id: &str,
         objetivo: &str,
+        cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String>;
 }
 
@@ -142,6 +146,7 @@ impl EjecutorMision for EjecutorFailClosed {
         _run_id: &str,
         _project_id: &str,
         _objetivo: &str,
+        _cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String> {
         Err("MISSION_NOT_AUTHORIZED: requiere autorización explícita del operador para agentes reales".into())
     }
@@ -149,129 +154,182 @@ impl EjecutorMision for EjecutorFailClosed {
 
 pub struct LiveRunner {
     data_dir: PathBuf,
-    ejecutor: Box<dyn EjecutorMision>,
-    pub runs: HashMap<String, CorridaActiva>,
-    pub provider_invocations: u32,
+    ejecutor: Arc<dyn EjecutorMision>,
+    runs: Arc<Mutex<HashMap<String, CorridaActiva>>>,
+    cancelaciones: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    provider_invocations: Arc<AtomicU32>,
 }
 
 impl LiveRunner {
-    pub fn nuevo(data_dir: PathBuf, ejecutor: Box<dyn EjecutorMision>) -> Self {
+    pub fn nuevo(data_dir: PathBuf, ejecutor: Arc<dyn EjecutorMision>) -> Self {
         Self {
             data_dir,
             ejecutor,
-            runs: HashMap::new(),
-            provider_invocations: 0,
+            runs: Arc::new(Mutex::new(HashMap::new())),
+            cancelaciones: Arc::new(Mutex::new(HashMap::new())),
+            provider_invocations: Arc::new(AtomicU32::new(0)),
         }
     }
 
+    pub fn total_invocaciones(&self) -> u32 {
+        self.provider_invocations.load(Ordering::SeqCst)
+    }
+
+    pub fn obtener_corrida(&self, run_id: &str) -> Option<CorridaActiva> {
+        self.runs.lock().ok()?.get(run_id).cloned()
+    }
+
+    /// Inicia la misión en un hilo en segundo plano (`std::thread`), devolviendo inmediatamente
+    /// la corrida en estado `RUNNING`.
     pub fn iniciar_mision(
-        &mut self,
+        &self,
         owner: &str,
         project_id: &str,
         objetivo: &str,
     ) -> Result<CorridaActiva, String> {
         let run_id = Uuid::new_v4().to_string();
-        let mut events = vec![EventoCorrida {
-            tipo: "run_started".into(),
+        let inicial = CorridaActiva {
+            id: run_id.clone(),
+            owner: owner.to_string(),
+            project_id: project_id.to_string(),
             status: "RUNNING".into(),
-            message: Some("Misión iniciada".into()),
-            result: None,
-        }];
+            events: vec![EventoCorrida {
+                tipo: "run_started".into(),
+                status: "RUNNING".into(),
+                message: Some("Misión iniciada".into()),
+                result: None,
+            }],
+        };
 
-        let (status, evidencia) = match self.ejecutor.ejecutar(&run_id, project_id, objetivo) {
-            Ok(ev) => {
-                self.provider_invocations += ev.provider_invocations;
-                events.push(EventoCorrida {
-                    tipo: "finished".into(),
-                    status: ev.status.clone(),
-                    message: None,
-                    result: Some(json!({
-                        "changed_files": ev.changed_files,
-                        "audit": { "verdict": ev.audit_verdict },
-                        "error": ev.error,
-                    })),
-                });
-                (ev.status.clone(), ev)
-            }
-            Err(err) => {
-                events.push(EventoCorrida {
-                    tipo: "finished".into(),
-                    status: "FAILED".into(),
-                    message: Some(err.clone()),
-                    result: Some(json!({ "error": err })),
-                });
+        let flag_cancelado = Arc::new(AtomicBool::new(false));
+        if let Ok(mut m) = self.runs.lock() {
+            m.insert(run_id.clone(), inicial.clone());
+        }
+        if let Ok(mut c) = self.cancelaciones.lock() {
+            c.insert(run_id.clone(), flag_cancelado.clone());
+        }
+
+        let runs_bg = self.runs.clone();
+        let inv_bg = self.provider_invocations.clone();
+        let ejecutor_bg = self.ejecutor.clone();
+        let data_dir_bg = self.data_dir.clone();
+        let run_id_bg = run_id.clone();
+        let project_id_bg = project_id.to_string();
+        let objetivo_bg = objetivo.to_string();
+
+        thread::spawn(move || {
+            let resultado = ejecutor_bg.ejecutar(
+                &run_id_bg,
+                &project_id_bg,
+                &objetivo_bg,
+                &flag_cancelado,
+            );
+
+            let fue_cancelada = flag_cancelado.load(Ordering::SeqCst);
+            let (status_final, evento_final, evidencia) = if fue_cancelada {
                 (
-                    "FAILED".to_string(),
+                    "CANCELLED".to_string(),
+                    EventoCorrida {
+                        tipo: "cancelled".into(),
+                        status: "CANCELLED".into(),
+                        message: Some("Cancelado por el operador".into()),
+                        result: None,
+                    },
                     EvidenciaCorrida {
-                        run_id: run_id.clone(),
-                        project_id: project_id.to_string(),
+                        run_id: run_id_bg.clone(),
+                        project_id: project_id_bg,
                         mode: "mission".into(),
-                        status: "FAILED".into(),
-                        objective: objetivo.to_string(),
+                        status: "CANCELLED".into(),
+                        objective: objetivo_bg,
                         changed_files: vec![],
                         provider_invocations: 0,
                         receipts: vec![],
                         audit_verdict: None,
-                        error: Some(err),
+                        error: Some("Cancelado por el operador".into()),
                         extra: json!({}),
                     },
                 )
+            } else {
+                match resultado {
+                    Ok(ev) => {
+                        inv_bg.fetch_add(ev.provider_invocations, Ordering::SeqCst);
+                        let st = ev.status.clone();
+                        let ev_fin = EventoCorrida {
+                            tipo: "finished".into(),
+                            status: st.clone(),
+                            message: None,
+                            result: Some(json!({
+                                "changed_files": ev.changed_files,
+                                "audit": { "verdict": ev.audit_verdict },
+                                "error": ev.error,
+                            })),
+                        };
+                        (st, ev_fin, ev)
+                    }
+                    Err(err) => (
+                        "FAILED".to_string(),
+                        EventoCorrida {
+                            tipo: "finished".into(),
+                            status: "FAILED".into(),
+                            message: Some(err.clone()),
+                            result: Some(json!({ "error": err })),
+                        },
+                        EvidenciaCorrida {
+                            run_id: run_id_bg.clone(),
+                            project_id: project_id_bg,
+                            mode: "mission".into(),
+                            status: "FAILED".into(),
+                            objective: objetivo_bg,
+                            changed_files: vec![],
+                            provider_invocations: 0,
+                            receipts: vec![],
+                            audit_verdict: None,
+                            error: Some(err),
+                            extra: json!({}),
+                        },
+                    ),
+                }
+            };
+
+            let _ = guardar_evidencia(&data_dir_bg, &evidencia);
+
+            if let Ok(mut mapa) = runs_bg.lock() {
+                if let Some(run) = mapa.get_mut(&run_id_bg) {
+                    if run.status != "CANCELLED" {
+                        run.status = status_final;
+                        run.events.push(evento_final);
+                    }
+                }
             }
-        };
+        });
 
-        let _ = guardar_evidencia(&self.data_dir, &evidencia);
-
-        let corrida = CorridaActiva {
-            id: run_id.clone(),
-            owner: owner.to_string(),
-            project_id: project_id.to_string(),
-            status,
-            events,
-        };
-        self.runs.insert(run_id, corrida.clone());
-        Ok(corrida)
+        Ok(inicial)
     }
 
-    pub fn construir_evidencia_falsa(
-        run_id: &str,
-        project_id: &str,
-        objetivo: &str,
-    ) -> EvidenciaCorrida {
-        EvidenciaCorrida {
-            run_id: run_id.to_string(),
-            project_id: project_id.to_string(),
-            mode: "mission".into(),
-            status: "VERIFIED".into(),
-            objective: objetivo.to_string(),
-            changed_files: vec!["src/demo.js".into()],
-            provider_invocations: 4,
-            receipts: vec![ReciboInvocacion {
-                agent: "codex".into(),
-                role: "implementer".into(),
-                executable: "fake-codex".into(),
-                exit_code: 0,
-                termination: "CONFIRMED".into(),
-            }],
-            audit_verdict: Some("PASS".into()),
-            error: None,
-            extra: json!({}),
-        }
-    }
-
-    pub fn cancelar_mision(&mut self, run_id: &str, owner: &str) -> bool {
-        if let Some(run) = self.runs.get_mut(run_id) {
-            if run.owner == owner && run.status == "RUNNING" {
-                run.status = "CANCELLED".into();
-                run.events.push(EventoCorrida {
-                    tipo: "cancelled".into(),
-                    status: "CANCELLED".into(),
-                    message: Some("Cancelado por el operador".into()),
-                    result: None,
-                });
-                return true;
+    pub fn cancelar_mision(&self, run_id: &str, owner: &str) -> bool {
+        let mut cancelada = false;
+        if let Ok(mut mapa) = self.runs.lock() {
+            if let Some(run) = mapa.get_mut(run_id) {
+                if run.owner == owner && run.status == "RUNNING" {
+                    run.status = "CANCELLED".into();
+                    run.events.push(EventoCorrida {
+                        tipo: "cancelled".into(),
+                        status: "CANCELLED".into(),
+                        message: Some("Cancelado por el operador".into()),
+                        result: None,
+                    });
+                    cancelada = true;
+                }
             }
         }
-        false
+        if cancelada {
+            if let Ok(c) = self.cancelaciones.lock() {
+                if let Some(flag) = c.get(run_id) {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+        }
+        cancelada
     }
 }
 
@@ -303,5 +361,57 @@ mod tests {
         assert!(!cl.contains("(deny network*)"));
 
         assert_eq!(runtime_identity()["engine"], "fiber-rs");
+    }
+
+    #[test]
+    fn cancelacion_real_de_corrida_running_y_respeto_de_owner() {
+        use std::time::Duration;
+
+        struct EjecutorLento;
+        impl EjecutorMision for EjecutorLento {
+            fn ejecutar(
+                &self,
+                run_id: &str,
+                project_id: &str,
+                objetivo: &str,
+                cancelado: &Arc<AtomicBool>,
+            ) -> Result<EvidenciaCorrida, String> {
+                for _ in 0..50 {
+                    if cancelado.load(Ordering::SeqCst) {
+                        return Err("RUN_CANCELLED".into());
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Ok(EvidenciaCorrida {
+                    run_id: run_id.into(),
+                    project_id: project_id.into(),
+                    mode: "mission".into(),
+                    status: "VERIFIED".into(),
+                    objective: objetivo.into(),
+                    changed_files: vec![],
+                    provider_invocations: 1,
+                    receipts: vec![],
+                    audit_verdict: Some("PASS".into()),
+                    error: None,
+                    extra: json!({}),
+                })
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("fiber-rs-cancel-{}", Uuid::new_v4()));
+        let runner = LiveRunner::nuevo(dir.clone(), Arc::new(EjecutorLento));
+        let corrida = runner.iniciar_mision("owner-1", "p1", "Objetivo lento").unwrap();
+        assert_eq!(corrida.status, "RUNNING");
+
+        // Otro owner no puede cancelar
+        assert!(!runner.cancelar_mision(&corrida.id, "otro-owner"));
+        // El dueño sí puede cancelar
+        assert!(runner.cancelar_mision(&corrida.id, "owner-1"));
+
+        thread::sleep(Duration::from_millis(40));
+        let final_run = runner.obtener_corrida(&corrida.id).unwrap();
+        assert_eq!(final_run.status, "CANCELLED");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

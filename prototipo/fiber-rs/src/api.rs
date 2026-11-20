@@ -236,7 +236,7 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
 
         if let Some(resto) = req.ruta.strip_prefix("/api/runs/") {
             if let Some(run_id) = resto.strip_suffix("/events") {
-                match st.runner.runs.get(run_id) {
+                match st.runner.obtener_corrida(run_id) {
                     Some(run) if run.owner == cid => {
                         let evs = run.events.clone();
                         drop(st);
@@ -358,7 +358,7 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
 
             match st.runner.iniciar_mision(&cid, project_id, texto) {
                 Ok(run) => {
-                    let inv = st.runner.provider_invocations;
+                    let inv = st.runner.total_invocaciones();
                     escribir_json(
                         &mut stream,
                         202,
@@ -372,6 +372,31 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
                     );
                 }
                 Err(e) => escribir_json(&mut stream, 422, &json!({ "error": e }), None),
+            }
+            return;
+        }
+    }
+
+    if let Some(resto) = req.ruta.strip_prefix("/api/runs/") {
+        if let Some(run_id) = resto.strip_suffix("/cancel") {
+            if let Err(e) = st.guard.require_operator(&cid) {
+                escribir_json(
+                    &mut stream,
+                    e.status,
+                    &json!({ "error": e.code, "message": e.message }),
+                    None,
+                );
+                return;
+            }
+            if st.runner.cancelar_mision(run_id, &cid) {
+                escribir_json(
+                    &mut stream,
+                    200,
+                    &json!({ "run_id": run_id, "status": "CANCELLED", "provider_invocations": st.runner.total_invocaciones() }),
+                    None,
+                );
+            } else {
+                escribir_json(&mut stream, 409, &json!({ "error": "RUN_NOT_ACTIVE" }), None);
             }
             return;
         }
@@ -396,7 +421,7 @@ pub fn crear_estado_api(
     data_dir: std::path::PathBuf,
     pairing_code: String,
     operator_bypass: bool,
-    ejecutor: Box<dyn EjecutorMision>,
+    ejecutor: Arc<dyn EjecutorMision>,
 ) -> Result<Arc<Mutex<EstadoApi>>, String> {
     let origin = format!("http://127.0.0.1:{puerto}");
     let guard = Guard::nuevo(vec![origin], pairing_code, operator_bypass)?;
@@ -408,13 +433,39 @@ pub fn crear_estado_api(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evidence::EvidenciaCorrida;
+    use crate::evidence::{EvidenciaCorrida, ReciboInvocacion};
+    use std::sync::atomic::AtomicBool;
     use std::thread;
+    use std::time::Duration;
 
     struct EjecutorFalso;
     impl EjecutorMision for EjecutorFalso {
-        fn ejecutar(&self, run_id: &str, project_id: &str, objetivo: &str) -> Result<EvidenciaCorrida, String> {
-            Ok(LiveRunner::construir_evidencia_falsa(run_id, project_id, objetivo))
+        fn ejecutar(
+            &self,
+            run_id: &str,
+            project_id: &str,
+            objetivo: &str,
+            _cancelado: &Arc<AtomicBool>,
+        ) -> Result<EvidenciaCorrida, String> {
+            Ok(EvidenciaCorrida {
+                run_id: run_id.to_string(),
+                project_id: project_id.to_string(),
+                mode: "mission".into(),
+                status: "VERIFIED".into(),
+                objective: objetivo.to_string(),
+                changed_files: vec!["src/demo.js".into()],
+                provider_invocations: 4,
+                receipts: vec![ReciboInvocacion {
+                    agent: "codex".into(),
+                    role: "implementer".into(),
+                    executable: "fake-codex".into(),
+                    exit_code: 0,
+                    termination: "CONFIRMED".into(),
+                }],
+                audit_verdict: Some("PASS".into()),
+                error: None,
+                extra: json!({}),
+            })
         }
     }
 
@@ -435,7 +486,7 @@ mod tests {
             dir.clone(),
             "ABCD-EFGH".into(),
             true,
-            Box::new(EjecutorFalso),
+            Arc::new(EjecutorFalso),
         )
         .unwrap();
 
@@ -508,7 +559,10 @@ mod tests {
         assert!(r_run.starts_with("HTTP/1.1 202 Accepted"));
         let body_run: Value = serde_json::from_str(r_run.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         let run_id = body_run["run_id"].as_str().unwrap().to_string();
-        assert_eq!(body_run["status"], "VERIFIED");
+        assert_eq!(body_run["status"], "RUNNING");
+
+        // Espera breve a que el hilo en segundo plano complete la corrida falsa
+        thread::sleep(Duration::from_millis(40));
 
         // 5. Leer SSE de eventos
         let r_sse = http_raw(

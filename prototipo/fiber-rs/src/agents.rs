@@ -3,12 +3,17 @@
 //! En pruebas se usan únicamente scripts falsos; nunca se invocan agentes reales.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::evidence::{EvidenciaCorrida, ReciboInvocacion};
+use crate::evidence::EvidenciaCorrida;
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
+use crate::mission::ManifiestoMision;
+use crate::mission_orchestration::ejecutar_mision_s0;
+use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
 
 #[derive(Debug, Clone)]
@@ -136,38 +141,27 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> SolicitudAi
 
 pub struct EjecutorAgentes {
     pub config: ConfigAgentes,
-    pub aislamiento: Box<dyn Aislamiento>,
+    pub manifiesto: ManifiestoMision,
+    pub comando_pruebas: Vec<String>,
+    pub exigir_canario: bool,
+    pub aislamiento: Arc<dyn Aislamiento>,
 }
 
 impl EjecutorAgentes {
-    pub fn nuevo(config: ConfigAgentes, aislamiento: Box<dyn Aislamiento>) -> Self {
-        Self { config, aislamiento }
-    }
-
-    fn invocar(
-        &self,
-        agent: &str,
-        role: &str,
-        sol: &SolicitudAislada,
-    ) -> Result<ReciboInvocacion, String> {
-        let salida = self.aislamiento.ejecutar(sol)?;
-        let recibo = ReciboInvocacion {
-            agent: agent.into(),
-            role: role.into(),
-            executable: Path::new(&sol.programa)
-                .file_name()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| sol.programa.clone()),
-            exit_code: salida.exit_code,
-            termination: "CONFIRMED".into(),
-        };
-        if salida.exit_code != 0 {
-            return Err(format!(
-                "AGENT_FAILED ({agent}/{role}): exit_code={}",
-                salida.exit_code
-            ));
+    pub fn nuevo(
+        config: ConfigAgentes,
+        manifiesto: ManifiestoMision,
+        comando_pruebas: Vec<String>,
+        exigir_canario: bool,
+        aislamiento: Arc<dyn Aislamiento>,
+    ) -> Self {
+        Self {
+            config,
+            manifiesto,
+            comando_pruebas,
+            exigir_canario,
+            aislamiento,
         }
-        Ok(recibo)
     }
 }
 
@@ -177,36 +171,38 @@ impl EjecutorMision for EjecutorAgentes {
         run_id: &str,
         project_id: &str,
         objetivo: &str,
+        cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String> {
-        let mut receipts = Vec::new();
-
-        // 1. Supervisor (Claude Code)
-        let sol_sup = construir_solicitud_claude(&self.config, objetivo);
-        receipts.push(self.invocar("claude", "supervisor", &sol_sup)?);
-
-        // 2. Implementadores (Codex y Antigravity)
-        let sol_codex = construir_solicitud_codex(&self.config, objetivo);
-        receipts.push(self.invocar("codex", "implementer", &sol_codex)?);
-
-        let sol_agy = construir_solicitud_agy(&self.config, objetivo);
-        receipts.push(self.invocar("antigravity", "implementer", &sol_agy)?);
-
-        // 3. Auditor independiente (Claude Code)
-        let sol_aud = construir_solicitud_claude(&self.config, objetivo);
-        receipts.push(self.invocar("claude", "auditor", &sol_aud)?);
+        let mut manifiesto = self.manifiesto.clone();
+        if !objetivo.trim().is_empty() {
+            manifiesto.objective = objetivo.to_string();
+        }
+        let proveedor = ProveedorMisionReal::nuevo(
+            self.config.clone(),
+            self.aislamiento.clone(),
+            self.comando_pruebas.clone(),
+            self.exigir_canario,
+            cancelado.clone(),
+        );
+        let res = ejecutar_mision_s0(&manifiesto, &proveedor);
+        let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
 
         Ok(EvidenciaCorrida {
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
-            status: "VERIFIED".into(),
-            objective: objetivo.to_string(),
-            changed_files: vec![],
-            provider_invocations: receipts.len() as u32,
-            receipts,
-            audit_verdict: Some("PASS".into()),
-            error: None,
-            extra: json!({ "isolation": self.aislamiento.nombre() }),
+            status: res.status,
+            objective: manifiesto.objective,
+            changed_files: res.changed_files,
+            provider_invocations: res.provider_invocations,
+            receipts: proveedor.recibos(),
+            audit_verdict,
+            error: res.error,
+            extra: json!({
+                "isolation": self.aislamiento.nombre(),
+                "reason": res.reason,
+                "cycles": res.cycles,
+            }),
         })
     }
 }
@@ -215,38 +211,7 @@ impl EjecutorMision for EjecutorAgentes {
 mod tests {
     use super::*;
     use crate::isolation::SalidaAislada;
-    use std::sync::{Arc, Mutex};
     use uuid::Uuid;
-
-    struct AislamientoFalso {
-        registro: Arc<Mutex<Vec<(String, ModoAislamiento)>>>,
-        fallar_en: Option<String>,
-    }
-
-    impl Aislamiento for AislamientoFalso {
-        fn nombre(&self) -> &'static str {
-            "falso-pruebas"
-        }
-
-        fn ejecutar(&self, solicitud: &SolicitudAislada) -> Result<SalidaAislada, String> {
-            self.registro
-                .lock()
-                .unwrap()
-                .push((solicitud.programa.clone(), solicitud.modo));
-            if self.fallar_en.as_deref() == Some(solicitud.programa.as_str()) {
-                return Ok(SalidaAislada {
-                    exit_code: 1,
-                    stdout: String::new(),
-                    stderr: "fallo simulado".into(),
-                });
-            }
-            Ok(SalidaAislada {
-                exit_code: 0,
-                stdout: r#"{"ok":true}"#.into(),
-                stderr: String::new(),
-            })
-        }
-    }
 
     fn cfg_prueba() -> ConfigAgentes {
         let base = std::env::temp_dir().join(format!("fiber-rs-ag-{}", Uuid::new_v4()));
@@ -283,30 +248,109 @@ mod tests {
 
     #[test]
     fn ejecuta_flujo_completo_con_agentes_falsos_y_propaga_fallos() {
-        let reg = Arc::new(Mutex::new(Vec::new()));
-        let ejecutor = EjecutorAgentes::nuevo(
-            cfg_prueba(),
-            Box::new(AislamientoFalso {
-                registro: reg.clone(),
-                fallar_en: None,
-            }),
-        );
-        let ev = ejecutor.ejecutar("run-1", "proj-1", "Objetivo prueba").unwrap();
-        assert_eq!(ev.status, "VERIFIED");
-        assert_eq!(ev.provider_invocations, 4);
-        assert_eq!(ev.receipts.len(), 4);
-        assert_eq!(reg.lock().unwrap().len(), 4);
+        use crate::mission::{AsignacionMision, PresupuestoManifiesto, ProyectoManifiesto};
 
-        let ejecutor_fallo = EjecutorAgentes::nuevo(
-            cfg_prueba(),
-            Box::new(AislamientoFalso {
-                registro: Arc::new(Mutex::new(Vec::new())),
-                fallar_en: Some("fake-codex".into()),
+        struct AislamientoOrquestado {
+            veredicto: String,
+        }
+        impl Aislamiento for AislamientoOrquestado {
+            fn nombre(&self) -> &'static str {
+                "falso-orquestado"
+            }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let prompt = sol.args.last().cloned().unwrap_or_default();
+                if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: r#"{"result":"{\"instrucciones_por_agente\":{}}"}"#.into(),
+                        stderr: String::new(),
+                    });
+                }
+                if sol.programa == "fake-codex" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: r#"{"changed_files":["src/a.js"]}"#.into(),
+                        stderr: String::new(),
+                    });
+                }
+                if sol.programa == "fake-agy" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: r#"{"changed_files":["src/b.js"]}"#.into(),
+                        stderr: String::new(),
+                    });
+                }
+                if sol.programa == "fake-test" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: "ORCHESTOR_CANARY_V1 ok".into(),
+                        stderr: String::new(),
+                    });
+                }
+                Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                    stderr: String::new(),
+                })
+            }
+        }
+
+        let manifiesto = ManifiestoMision {
+            schema: "orchestor.e2e-manifest/v1".into(),
+            name: Some("Test".into()),
+            project: ProyectoManifiesto {
+                id: "proj-1".into(),
+                repo: "/tmp/repo".into(),
+                base_commit: "a".repeat(40),
+                test_command: Some("fake-test".into()),
+            },
+            objective: "Objetivo prueba".into(),
+            assignments: vec![
+                AsignacionMision {
+                    id: "c1".into(),
+                    agent: "codex".into(),
+                    write_scope: vec!["src/a.js".into()],
+                },
+                AsignacionMision {
+                    id: "a1".into(),
+                    agent: "antigravity".into(),
+                    write_scope: vec!["src/b.js".into()],
+                },
+            ],
+            authorized_files: vec!["src/a.js".into(), "src/b.js".into()],
+            budget: Some(PresupuestoManifiesto {
+                max_provider_invocations: 10,
+                max_repairs: Some(2),
+                timeout_per_invocation_ms: Some(60_000),
             }),
+        };
+
+        let ejecutor_pass = EjecutorAgentes::nuevo(
+            cfg_prueba(),
+            manifiesto.clone(),
+            vec!["fake-test".into()],
+            true,
+            Arc::new(AislamientoOrquestado { veredicto: "PASS".into() }),
         );
-        assert!(ejecutor_fallo
-            .ejecutar("run-2", "proj-1", "Objetivo")
-            .unwrap_err()
-            .contains("codex/implementer"));
+        let ev = ejecutor_pass
+            .ejecutar("run-1", "proj-1", "Objetivo prueba", &Arc::new(AtomicBool::new(false)))
+            .unwrap();
+        assert_eq!(ev.status, "VERIFIED");
+        assert_eq!(ev.audit_verdict.as_deref(), Some("PASS"));
+        assert_eq!(ev.changed_files, vec!["src/a.js", "src/b.js"]);
+        assert_eq!(ev.receipts.len(), 4);
+
+        let ejecutor_block = EjecutorAgentes::nuevo(
+            cfg_prueba(),
+            manifiesto,
+            vec!["fake-test".into()],
+            true,
+            Arc::new(AislamientoOrquestado { veredicto: "BLOCK".into() }),
+        );
+        let ev_b = ejecutor_block
+            .ejecutar("run-2", "proj-1", "Objetivo prueba", &Arc::new(AtomicBool::new(false)))
+            .unwrap();
+        assert_eq!(ev_b.status, "BLOCKED");
+        assert_ne!(ev_b.status, "VERIFIED");
     }
 }
