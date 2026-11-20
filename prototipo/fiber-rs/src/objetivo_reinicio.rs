@@ -1,1 +1,116 @@
-//! Trabajo persistente (objetivo_reinicio): módulo por implementar. Ver docs/objetivos-contrato.md.
+//! Detección de reinicio del sistema y reconciliación de misiones en vuelo.
+//!
+//! Si un proceso o equipo se reinicia durante un intento:
+//! 1. Si existe resultado final válido en `objetivos-resultados/` (con id, manifiesto y terminación limpia),
+//!    se reconcilia y aplica una sola vez.
+//! 2. Si falta la evidencia o su estado es incierto, la tarea queda en estado `Bloqueada` y
+//!    NUNCA se reintenta automáticamente, requiriendo intervención humana explícita.
+
+use std::path::Path;
+
+use crate::mission::ManifiestoMision;
+use crate::objetivo_resultado::leer_resultado;
+use crate::objetivos::{EstadoTarea, Modo};
+use crate::objetivos_store::ObjetivosStore;
+
+/// Obtiene un identificador persistente del arranque del sistema actual.
+pub fn identidad_arranque() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(id) = fs::read_to_string("/proc/sys/kernel/random/boot_id") {
+            let trim = id.trim();
+            if !trim.is_empty() {
+                return Some(trim.to_string());
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        // En macOS podemos consultar sysctl kern.boottime vía libc o Command
+        let salida = std::process::Command::new("sysctl")
+            .arg("-n")
+            .arg("kern.boottime")
+            .output();
+        if let Ok(out) = salida {
+            if out.status.success() {
+                let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !txt.is_empty() {
+                    return Some(txt);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Comprueba si hubo un cambio en la identidad de arranque entre la reserva y el momento actual.
+pub fn cambio_arranque(reserva: Option<&str>, actual: Option<&str>) -> bool {
+    matches!((reserva, actual), (Some(anterior), Some(nuevo)) if anterior != nuevo)
+}
+
+/// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
+pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {
+    let objetivos = store.listar()?;
+
+    for o in objetivos {
+        for (i, t) in o.tareas.iter().enumerate() {
+            if t.estado == EstadoTarea::EnCurso {
+                let tid = t.entrada.id.clone();
+                let mision_id = match t.mision.clone() {
+                    Some(id) => id,
+                    None => {
+                        // Tarea en curso sin id de misión: estado corrupto/incierto
+                        store.cambiar(&o.id, "recuperacion_incierta", &mut |obj| {
+                            obj.tareas[i].estado = EstadoTarea::Bloqueada;
+                            obj.tareas[i].motivo = "BLOQUEO: tarea en curso sin misión registrada".into();
+                            Ok(())
+                        })?;
+                        continue;
+                    }
+                };
+
+                let variante = &t.entrada.variantes[t.variante];
+                let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+                    .map_err(|e| format!("Manifiesto inválido en recuperación de tarea '{tid}': {e}"))?;
+
+                match leer_resultado(dir_resultados, &mision_id, &manifiesto) {
+                    Ok(Some(ev)) => {
+                        // Resultado válido encontrado: aplicar una sola vez
+                        store.cambiar(&o.id, "resultado_recuperado", &mut |obj| {
+                            let tarea = &mut obj.tareas[i];
+                            if ev.status == "VERIFIED" {
+                                tarea.estado = EstadoTarea::Verificada;
+                                tarea.motivo = "Verificación confirmada tras recuperación de reinicio".into();
+                                if obj.politica.modo == Modo::Supervisado {
+                                    obj.pausado = true;
+                                }
+                            } else {
+                                let firma = format!(
+                                    "{}:recuperado",
+                                    ev.error.as_deref().unwrap_or(&ev.status)
+                                );
+                                obj.fallo(i, firma, false);
+                            }
+                            Ok(())
+                        })?;
+                    }
+                    Ok(None) | Err(_) => {
+                        // Falta evidencia o es incierta: BLOQUEAR sin reintentar automáticamente
+                        store.cambiar(&o.id, "bloqueo_recuperacion_incierta", &mut |obj| {
+                            let tarea = &mut obj.tareas[i];
+                            tarea.estado = EstadoTarea::Bloqueada;
+                            tarea.motivo = format!(
+                                "BLOQUEO: ejecución incierta tras reinicio (misión {mision_id}); requiere diagnóstico del operador y no se repite automáticamente"
+                            );
+                            Ok(())
+                        })?;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}

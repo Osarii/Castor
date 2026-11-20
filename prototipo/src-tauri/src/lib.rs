@@ -1,6 +1,7 @@
 mod castor;
 pub mod escucha;
 mod fiber;
+pub mod objetivos;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -42,6 +43,7 @@ pub fn run() {
       escucha::hashear_clave_seguimiento,
       escucha::validar_adjuntos_escucha,
       escucha::preparar_propuesta_mision,
+      objetivos::objetivos,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

@@ -1,1 +1,181 @@
-//! Trabajo persistente (misiones_activas): módulo por implementar. Ver docs/objetivos-contrato.md.
+//! Concurrencia por proyecto y reservas de misiones activas.
+//!
+//! Controla que no se ejecuten más de `limite` misiones simultáneas (entre 1 y 4)
+//! y que un mismo proyecto nunca tenga dos ejecuciones en paralelo.
+
+use std::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+struct Estado {
+    cerrando: bool,
+    proyectos: BTreeMap<String, EjecucionActiva>,
+}
+
+struct EjecucionActiva {
+    id: String,
+    cancelar: Arc<AtomicBool>,
+}
+
+/// Administrador de concurrencia de misiones por proyecto.
+pub struct MisionesActivas {
+    limite: usize,
+    estado: Mutex<Estado>,
+}
+
+/// Reserva activa de un proyecto. Al hacer Drop, libera el lock y la reserva.
+pub struct ReservaMision<'a> {
+    cola: &'a MisionesActivas,
+    proyecto: String,
+    pub cancelar: Arc<AtomicBool>,
+    lock_path: Option<PathBuf>,
+}
+
+impl MisionesActivas {
+    pub fn nueva(limite: usize) -> Self {
+        Self {
+            limite: limite.clamp(1, 4),
+            estado: Mutex::new(Estado::default()),
+        }
+    }
+
+    pub fn limite(&self) -> usize {
+        self.limite
+    }
+
+    pub fn disponible(&self, proyecto: &str) -> bool {
+        let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        !estado.cerrando
+            && estado.proyectos.len() < self.limite
+            && !estado.proyectos.contains_key(proyecto)
+    }
+
+    pub fn reservar<'a>(
+        &'a self,
+        proyecto: &str,
+        raiz: &Path,
+        id: &str,
+    ) -> Result<ReservaMision<'a>, &'static str> {
+        let mut estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        if estado.cerrando || estado.proyectos.len() >= self.limite || estado.proyectos.contains_key(proyecto) {
+            return Err("RUN_ALREADY_ACTIVE");
+        }
+        if estado.proyectos.values().any(|m| m.id == id) {
+            return Err("RUN_ID_IN_USE");
+        }
+
+        // Bloqueo de proyecto a nivel de sistema de archivos
+        let lock_path = raiz.join(".castor-mision.lock");
+        let pid = std::process::id();
+        let adquirio_lock = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+        {
+            Ok(mut file) => {
+                let _ = writeln!(file, "{pid}");
+                let _ = file.sync_all();
+                Some(lock_path)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Comprobar si es un lock huérfano
+                if let Ok(contenido) = fs::read_to_string(&lock_path) {
+                    if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
+                        #[cfg(unix)]
+                        let vivo = std::process::Command::new("kill")
+                            .arg("-0")
+                            .arg(bloqueo_pid.to_string())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .status()
+                            .map(|s| s.success())
+                            .unwrap_or(false);
+                        #[cfg(not(unix))]
+                        let vivo = true;
+
+                        if !vivo {
+                            let _ = fs::remove_file(&lock_path);
+                            if let Ok(mut file) = OpenOptions::new()
+                                .write(true)
+                                .create_new(true)
+                                .open(&lock_path)
+                            {
+                                let _ = writeln!(file, "{pid}");
+                                let _ = file.sync_all();
+                                Some(lock_path)
+                            } else {
+                                return Err("PROJECT_ALREADY_ACTIVE");
+                            }
+                        } else {
+                            return Err("PROJECT_ALREADY_ACTIVE");
+                        }
+                    } else {
+                        return Err("PROJECT_ALREADY_ACTIVE");
+                    }
+                } else {
+                    return Err("PROJECT_ALREADY_ACTIVE");
+                }
+            }
+            Err(_) => None, // Si la raíz es de solo lectura o falla apertura, nos apoyamos en el mutex interno
+        };
+
+        let cancelar = Arc::new(AtomicBool::new(false));
+        estado.proyectos.insert(
+            proyecto.to_owned(),
+            EjecucionActiva {
+                id: id.to_owned(),
+                cancelar: cancelar.clone(),
+            },
+        );
+
+        Ok(ReservaMision {
+            cola: self,
+            proyecto: proyecto.to_owned(),
+            cancelar,
+            lock_path: adquirio_lock,
+        })
+    }
+
+    pub fn id_activo(&self) -> Option<String> {
+        self.estado
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .proyectos
+            .values()
+            .next()
+            .map(|m| m.id.clone())
+    }
+
+    pub fn cancelar(&self, id: &str) -> bool {
+        let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mision) = estado.proyectos.values().find(|m| m.id == id) {
+            mision.cancelar.store(true, Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn cerrar(&self) -> bool {
+        let mut estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        estado.cerrando = true;
+        for mision in estado.proyectos.values() {
+            mision.cancelar.store(true, Ordering::SeqCst);
+        }
+        estado.proyectos.is_empty()
+    }
+}
+
+impl Drop for ReservaMision<'_> {
+    fn drop(&mut self) {
+        if let Some(ref lock_path) = self.lock_path {
+            let _ = fs::remove_file(lock_path);
+        }
+        let mut estado = self.cola.estado.lock().unwrap_or_else(|e| e.into_inner());
+        estado.proyectos.remove(&self.proyecto);
+    }
+}
