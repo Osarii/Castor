@@ -1,1 +1,516 @@
-//! Trabajo persistente (objetivo_proveedores): módulo por implementar. Ver docs/objetivos-contrato.md.
+//! Diagnóstico de disponibilidad de proveedores (Claude, Codex y Antigravity) para objetivos persistentes.
+//!
+//! Evalúa:
+//! - Existencia y permisos de ejecución del binario.
+//! - Salida de `--version` con tiempo límite acotado.
+//! - Estado de sesión para Claude (`auth status --json`) y Codex (`login status`).
+//!
+//! PRIVACIDAD: Las categorías de diagnóstico devueltas NUNCA contienen correos, identificadores
+//! de usuario, tokens ni datos personales o de la cuenta.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const ENV_CLAUDE_BIN: &str = "ORCHESTOR_CLAUDE_BIN";
+pub const ENV_CODEX_BIN: &str = "ORCHESTOR_CODEX_BIN";
+pub const ENV_AGY_BIN: &str = "ORCHESTOR_AGY_BIN";
+
+pub const TIMEOUT_MS_DEFECTO: u64 = 2000;
+pub const MAX_BYTES_SALIDA: usize = 8192;
+
+/// Categorías de estado de sesión.
+pub const SESION_ACTIVA: &str = "sesion_activa";
+pub const SIN_SESION: &str = "sin_sesion";
+pub const NO_COMPROBABLE: &str = "no_comprobable";
+pub const NO_INSTALADO: &str = "no_instalado";
+pub const ERROR_DE_EJECUCION: &str = "error_de_ejecucion";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiagnosticoProveedor {
+    pub id: String,
+    pub disponible: bool,
+    pub binario: Option<String>,
+    pub version_ok: bool,
+    pub estado_sesion: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiagnosticoProveedores {
+    pub claude: DiagnosticoProveedor,
+    pub codex: DiagnosticoProveedor,
+    pub antigravity: DiagnosticoProveedor,
+}
+
+#[derive(Debug, Clone)]
+struct SalidaAcotada {
+    exit_code: Option<i32>,
+    stdout: String,
+    stderr: String,
+    timed_out: bool,
+    spawn_error: bool,
+}
+
+/// Ejecuta un comando acotado con límite estricto de tiempo y captura acotada de salida.
+fn ejecutar_acotado(
+    ejecutable: &Path,
+    args: &[&str],
+    timeout_ms: u64,
+    env_vars: Option<&HashMap<String, String>>,
+) -> SalidaAcotada {
+    let mut cmd = Command::new(ejecutable);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", std::env::var("HOME").unwrap_or_default())
+        .env("USERPROFILE", std::env::var("USERPROFILE").unwrap_or_default())
+        .env("LANG", "C")
+        .env("LC_ALL", "C");
+
+    if let Some(extra_env) = env_vars {
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+    }
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(_) => {
+            return SalidaAcotada {
+                exit_code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                timed_out: false,
+                spawn_error: true,
+            };
+        }
+    };
+
+    let inicio = Instant::now();
+    let max_duracion = Duration::from_millis(timeout_ms);
+
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stdout_buf = Vec::new();
+                let mut stderr_buf = Vec::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = out.by_ref().take(MAX_BYTES_SALIDA as u64).read_to_end(&mut stdout_buf);
+                }
+                if let Some(mut err) = child.stderr.take() {
+                    let _ = err.by_ref().take(MAX_BYTES_SALIDA as u64).read_to_end(&mut stderr_buf);
+                }
+                return SalidaAcotada {
+                    exit_code: status.code(),
+                    stdout: String::from_utf8_lossy(&stdout_buf).to_string(),
+                    stderr: String::from_utf8_lossy(&stderr_buf).to_string(),
+                    timed_out: false,
+                    spawn_error: false,
+                };
+            }
+            Ok(None) => {
+                if inicio.elapsed() >= max_duracion {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return SalidaAcotada {
+                        exit_code: None,
+                        stdout: String::new(),
+                        stderr: String::new(),
+                        timed_out: true,
+                        spawn_error: false,
+                    };
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return SalidaAcotada {
+                    exit_code: None,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    timed_out: false,
+                    spawn_error: true,
+                };
+            }
+        }
+    }
+}
+
+/// Comprueba si una ruta corresponde a un archivo ejecutable.
+pub fn es_archivo_ejecutable(ruta: &Path) -> bool {
+    if !ruta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(metadata) = ruta.metadata() {
+            return metadata.permissions().mode() & 0o111 != 0;
+        }
+        false
+    }
+    #[cfg(windows)]
+    {
+        true
+    }
+}
+
+/// Resuelve la ruta al ejecutable de un proveedor considerando variables de entorno o PATH.
+pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Option<PathBuf> {
+    let clave_env = match id {
+        "claude" => ENV_CLAUDE_BIN,
+        "codex" => ENV_CODEX_BIN,
+        "antigravity" | "agy" => ENV_AGY_BIN,
+        _ => return None,
+    };
+
+    // 1. Revisar si está en el mapa `env` provisto
+    if let Some(mapa) = env {
+        if let Some(val) = mapa.get(clave_env) {
+            let p = PathBuf::from(val.trim());
+            if !val.trim().is_empty() && es_archivo_ejecutable(&p) {
+                return Some(p);
+            }
+        }
+    }
+
+    // 2. Revisar variable de entorno del proceso
+    if let Ok(val) = std::env::var(clave_env) {
+        let p = PathBuf::from(val.trim());
+        if !val.trim().is_empty() && es_archivo_ejecutable(&p) {
+            return Some(p);
+        }
+    }
+
+    // 3. Buscar en directorios del PATH
+    let nombre_defecto = match id {
+        "claude" => "claude",
+        "codex" => "codex",
+        "antigravity" | "agy" => "agy",
+        _ => return None,
+    };
+
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let cand = dir.join(nombre_defecto);
+            if es_archivo_ejecutable(&cand) {
+                return Some(cand);
+            }
+            #[cfg(windows)]
+            {
+                let cand_exe = dir.join(format!("{nombre_defecto}.exe"));
+                if es_archivo_ejecutable(&cand_exe) {
+                    return Some(cand_exe);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Comprueba la versión del ejecutable invocando `--version` con un tiempo límite.
+pub fn verificar_version(ejecutable: &Path, timeout_ms: u64) -> bool {
+    let salida = ejecutar_acotado(ejecutable, &["--version"], timeout_ms, None);
+    !salida.timed_out && !salida.spawn_error && salida.exit_code == Some(0)
+}
+
+/// Comprueba el estado de sesión de un proveedor acotadamente.
+///
+/// Solo se devuelve la categoría de diagnóstico. La salida del comando nunca
+/// es devuelta directamente ya que puede contener información de cuenta o tokens.
+pub fn sesion(id: &str, binario: Option<&Path>) -> &'static str {
+    let Some(ruta) = binario.filter(|r| es_archivo_ejecutable(r)) else {
+        return NO_INSTALADO;
+    };
+
+    let args: &[&str] = match id {
+        "claude" => &["auth", "status", "--json"],
+        "codex" => &["login", "status"],
+        "antigravity" | "agy" => return NO_COMPROBABLE,
+        _ => return NO_COMPROBABLE,
+    };
+
+    let res = ejecutar_acotado(ruta, args, TIMEOUT_MS_DEFECTO, None);
+
+    if res.timed_out {
+        return NO_COMPROBABLE;
+    }
+    if res.spawn_error
+        || res
+            .stderr
+            .to_ascii_lowercase()
+            .contains("permission denied")
+        || res
+            .stderr
+            .to_ascii_lowercase()
+            .contains("permiso denegado")
+    {
+        return ERROR_DE_EJECUCION;
+    }
+
+    match id {
+        "claude" => {
+            match serde_json::from_str::<Value>(&res.stdout)
+                .ok()
+                .and_then(|v| v.get("loggedIn").and_then(Value::as_bool))
+            {
+                Some(true) if res.exit_code == Some(0) => SESION_ACTIVA,
+                Some(false) => SIN_SESION,
+                _ => NO_COMPROBABLE,
+            }
+        }
+        "codex" => {
+            let salida = format!("{}\n{}", res.stdout, res.stderr).to_ascii_lowercase();
+            if salida.lines().any(|l| l.trim().starts_with("not logged in")) {
+                SIN_SESION
+            } else if res.exit_code == Some(0)
+                && salida.lines().any(|l| l.trim().starts_with("logged in"))
+            {
+                SESION_ACTIVA
+            } else {
+                NO_COMPROBABLE
+            }
+        }
+        _ => NO_COMPROBABLE,
+    }
+}
+
+/// Diagnostica un proveedor específico.
+/// Permite inyectar directamente la ruta del binario (útil en pruebas con scripts falsos).
+pub fn diagnosticar_proveedor(
+    id: &str,
+    binario_inyectado: Option<&Path>,
+    env: Option<&HashMap<String, String>>,
+) -> DiagnosticoProveedor {
+    let ruta_res = match binario_inyectado {
+        Some(p) if es_archivo_ejecutable(p) => Some(p.to_path_buf()),
+        _ => resolver_binario(id, env),
+    };
+
+    let Some(bin_path) = ruta_res else {
+        return DiagnosticoProveedor {
+            id: id.to_string(),
+            disponible: false,
+            binario: None,
+            version_ok: false,
+            estado_sesion: NO_INSTALADO.to_string(),
+        };
+    };
+
+    let version_ok = verificar_version(&bin_path, TIMEOUT_MS_DEFECTO);
+    let estado_ses = sesion(id, Some(&bin_path));
+
+    let disponible = version_ok
+        && (estado_ses == SESION_ACTIVA
+            || estado_ses == SIN_SESION
+            || estado_ses == NO_COMPROBABLE);
+
+    DiagnosticoProveedor {
+        id: id.to_string(),
+        disponible,
+        binario: Some(bin_path.to_string_lossy().to_string()),
+        version_ok,
+        estado_sesion: estado_ses.to_string(),
+    }
+}
+
+/// Realiza el diagnóstico completo de todos los proveedores soportados (Claude, Codex, Antigravity).
+pub fn diagnosticar_proveedores(env: Option<&HashMap<String, String>>) -> DiagnosticoProveedores {
+    DiagnosticoProveedores {
+        claude: diagnosticar_proveedor("claude", None, env),
+        codex: diagnosticar_proveedor("codex", None, env),
+        antigravity: diagnosticar_proveedor("antigravity", None, env),
+    }
+}
+
+/// Devuelve el diagnóstico en formato JSON seguro para consumo por Tauri y la interfaz.
+pub fn comprobar_proveedores_json(env: Option<&HashMap<String, String>>) -> Value {
+    let diag = diagnosticar_proveedores(env);
+    serde_json::to_value(&diag).unwrap_or_else(|_| {
+        serde_json::json!({
+            "claude": { "disponible": false, "estado_sesion": NO_INSTALADO },
+            "codex": { "disponible": false, "estado_sesion": NO_INSTALADO },
+            "antigravity": { "disponible": false, "estado_sesion": NO_INSTALADO }
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
+    use uuid::Uuid;
+
+    fn crear_script_falso(contenido: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("fiber-rs-prov-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("fake_agent.sh");
+        fs::write(&script, format!("#!/bin/sh\n{contenido}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            let mut perms = fs::metadata(&script).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&script, perms).unwrap();
+        }
+        script
+    }
+
+    #[test]
+    fn sesion_claude_activa_y_sin_sesion_sin_exponer_datos_de_cuenta() {
+        // Claude con sesión activa devolviendo datos sensibles de cuenta
+        let script_activo = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "claude 1.2.3"
+    exit 0
+elif [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+    echo '{"loggedIn": true, "email": "privado@empresa.com", "organizationId": "org-999"}'
+    exit 0
+fi
+exit 1
+"#);
+
+        let diag = diagnosticar_proveedor("claude", Some(&script_activo), None);
+        assert!(diag.disponible);
+        assert!(diag.version_ok);
+        assert_eq!(diag.estado_sesion, SESION_ACTIVA);
+
+        // Validamos que ningún dato de cuenta esté en el struct serializado
+        let json_str = serde_json::to_string(&diag).unwrap();
+        assert!(!json_str.contains("privado@empresa.com"));
+        assert!(!json_str.contains("org-999"));
+
+        // Claude sin sesión
+        let script_inactivo = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "claude 1.2.3"
+    exit 0
+elif [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+    echo '{"loggedIn": false}'
+    exit 0
+fi
+exit 1
+"#);
+
+        let diag_inactivo = diagnosticar_proveedor("claude", Some(&script_inactivo), None);
+        assert!(diag_inactivo.disponible);
+        assert!(diag_inactivo.version_ok);
+        assert_eq!(diag_inactivo.estado_sesion, SIN_SESION);
+
+        let _ = fs::remove_dir_all(script_activo.parent().unwrap());
+        let _ = fs::remove_dir_all(script_inactivo.parent().unwrap());
+    }
+
+    #[test]
+    fn sesion_codex_activa_y_sin_sesion_sin_exponer_datos_de_cuenta() {
+        let script_activo = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "codex 0.4.0"
+    exit 0
+elif [ "$1" = "login" ] && [ "$2" = "status" ]; then
+    echo "Logged in to organization ACME Corp (token: sk-secret-12345)"
+    exit 0
+fi
+exit 1
+"#);
+
+        let diag = diagnosticar_proveedor("codex", Some(&script_activo), None);
+        assert!(diag.disponible);
+        assert!(diag.version_ok);
+        assert_eq!(diag.estado_sesion, SESION_ACTIVA);
+
+        let json_str = serde_json::to_string(&diag).unwrap();
+        assert!(!json_str.contains("ACME Corp"));
+        assert!(!json_str.contains("sk-secret-12345"));
+
+        let script_inactivo = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "codex 0.4.0"
+    exit 0
+elif [ "$1" = "login" ] && [ "$2" = "status" ]; then
+    echo "Not logged in"
+    exit 0
+fi
+exit 1
+"#);
+
+        let diag_inactivo = diagnosticar_proveedor("codex", Some(&script_inactivo), None);
+        assert!(diag_inactivo.disponible);
+        assert!(diag_inactivo.version_ok);
+        assert_eq!(diag_inactivo.estado_sesion, SIN_SESION);
+
+        let _ = fs::remove_dir_all(script_activo.parent().unwrap());
+        let _ = fs::remove_dir_all(script_inactivo.parent().unwrap());
+    }
+
+    #[test]
+    fn agy_reporta_version_y_sesion_no_comprobable() {
+        let script = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "agy 2.0.0"
+    exit 0
+fi
+exit 1
+"#);
+
+        let diag = diagnosticar_proveedor("antigravity", Some(&script), None);
+        assert!(diag.disponible);
+        assert!(diag.version_ok);
+        assert_eq!(diag.estado_sesion, NO_COMPROBABLE);
+
+        let _ = fs::remove_dir_all(script.parent().unwrap());
+    }
+
+    #[test]
+    fn inyeccion_por_variable_de_entorno() {
+        let script = crear_script_falso(r#"
+if [ "$1" = "--version" ]; then
+    echo "codex 1.0"
+    exit 0
+fi
+exit 1
+"#);
+
+        let mut env = HashMap::new();
+        env.insert(ENV_CODEX_BIN.to_string(), script.to_string_lossy().to_string());
+
+        let diag = diagnosticar_proveedor("codex", None, Some(&env));
+        assert!(diag.disponible);
+        assert_eq!(diag.binario, Some(script.to_string_lossy().to_string()));
+
+        let _ = fs::remove_dir_all(script.parent().unwrap());
+    }
+
+    #[test]
+    fn timeout_de_version_o_comando_invalido_devuelve_no_disponible() {
+        let script_lento = crear_script_falso(r#"
+sleep 5
+echo "demasiado tarde"
+exit 0
+"#);
+
+        // Usamos verificar_version con timeout pequeño de 100 ms
+        assert!(!verificar_version(&script_lento, 100));
+
+        let _ = fs::remove_dir_all(script_lento.parent().unwrap());
+    }
+
+    #[test]
+    fn proveedor_no_instalado_devuelve_categoria_correcta() {
+        let diag = diagnosticar_proveedor("proveedor_fantasma", None, None);
+        assert!(!diag.disponible);
+        assert_eq!(diag.estado_sesion, NO_INSTALADO);
+    }
+}
