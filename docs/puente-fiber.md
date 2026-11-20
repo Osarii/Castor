@@ -46,3 +46,33 @@
 - Windows: aislamiento directo con AppContainer / token restringido, sin modo básico. Fiber hoy exige macOS (`sandbox-exec`, llavero).
 - Pendiente: probar en la PC Windows (SSH: ver memoria) que los tres agentes arrancan dentro de un AppContainer.
 - Mientras tanto, en la Mac: `puente/arrancar.sh` o `puente/instalar-servicio.sh`.
+
+## Windows: prueba de aislamiento (2026-11-19)
+Hecha por SSH en la PC (Windows 11, usuario administrador), solo con `--version`/`--help`, sin prompts ni cuota. Se creó un AppContainer temporal con API de Win32 (`CreateAppContainerProfile` + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`), ACE solo sobre el ejecutable y una carpeta de trabajo, y se borró todo al terminar.
+
+**Instalado**
+| Agente | Versión | Ejecutable | Sesión / credenciales (solo rutas) |
+|---|---|---|---|
+| Claude Code | 2.1.326 | `%LOCALAPPDATA%\Claude-Data\…\claude-code\<ver>\claude.exe` (no está en PATH) | `~\.claude\`, `~\.claude.json` |
+| Codex | 0.167.0-alpha.4.1 | `%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe` | `~\.codex\` (`auth.json`, `config.toml`, sqlite, `sessions\`) |
+| agy | 1.5.13 | `~\.gemini\bin\agy.exe` | `~\.gemini\` (`antigravity\`, `config\`) y `%APPDATA%\Antigravity\` |
+
+Codex ya trae su propio aislamiento en Windows (usuarios `CodexSandboxOnline/Offline`, grupo `CodexSandboxUsers`).
+
+**Resultado en AppContainer** (con y sin capacidades de red)
+- **Claude Code: funciona** (`--version` y `--help`, exit 0).
+- **Codex: falla** con 0xC0000142 (fallo de inicialización de DLL), también desde la copia de `WindowsApps`.
+- **agy: falla** con `panic: Failed to load user32`.
+- Aislamiento comprobado: dentro del contenedor se niega leer o escribir lo que no tiene ACE (`Desktop`, `.claude\projects`, `.gemini`); con ACE heredable en una carpeta, lee y escribe sin problema.
+- Token restringido (`CreateRestrictedToken`): todas las variantes fallaron, incluso `cmd /c ver` (0xC0000142).
+
+**Lectura probable, no confirmada:** los fallos de Codex, agy y los tokens son de `user32`, que necesita una estación de ventanas/escritorio. La prueba corrió por SSH (sin escritorio interactivo); Claude Code no carga `user32`, por eso pasa. Hay que repetir la prueba desde un proceso en la sesión interactiva (la propia app Tauri) antes de decidir. Si ahí también falla, esos dos agentes quedarían con token restringido más ACL o con su propio sandbox.
+
+**Excepciones que haría falta conceder**
+- Lectura y ejecución del directorio del binario de cada agente y de las DLL que use.
+- Escritura en la carpeta de trabajo del trabajo.
+- Escritura en las carpetas de sesión (`.codex`, `.claude`, `.gemini`, `%APPDATA%\Antigravity`) y lectura de `auth.json`/`.claude.json`. Los ACE deben ir en carpetas (heredables): uno puntual sobre `~\.claude.json` no bastó para leerlo (sin explicar), así que conviene mover o enlazar esa credencial a una carpeta concedida.
+- Capacidades `internetClient` (S-1-15-3-1) y `privateNetworkClientServer` (S-1-15-3-3) para hablar con las APIs.
+- Revocar los ACE al terminar (`icacls /remove`) y borrar el perfil con `DeleteAppContainerProfile`.
+
+**Pendiente:** repetir en sesión interactiva para Codex, agy y token restringido; probar un arranque real con sesión iniciada (requiere cuota, no se hizo).
