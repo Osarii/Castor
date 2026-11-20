@@ -1,7 +1,7 @@
 <script lang="ts">
   // Segundo lienzo: al abrir un proyecto se ve su orquestación (agentes reales de Fiber) y sus detalles.
   import type { Proyecto } from '$lib/tipos';
-  import { cerrarProyecto, fiber, seleccion, cargarCorridas } from '$lib/estado';
+  import { cerrarProyecto, fiber, seleccion, cargarCorridas, trabajos, cargarTrabajos, enlazarProyectoConTrabajo } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import PanelAgente from './PanelAgente.svelte';
   import IconoClaude from './IconoClaude.svelte';
@@ -19,6 +19,16 @@
     seleccion.corrida = null;
     void cargarCorridas();
   });
+
+  // Sin enlace, la vista no puede saber qué corridas son del proyecto: se elige el trabajo real al que pertenece.
+  let errorEnlace = $state<string | null>(null);
+  $effect(() => {
+    if (!proyecto.trabajo_id && !trabajos.cargado) void cargarTrabajos();
+  });
+  async function enlazar(trabajoId: string) {
+    if (!trabajoId) return;
+    errorEnlace = await enlazarProyectoConTrabajo(proyecto.id, trabajoId);
+  }
 
   const corridas = $derived(corridasDeProyecto($state.snapshot(fiber.corridas) as Evidencia[], proyecto));
   const corrida = $derived(corridas.find((c) => c.run_id === seleccion.corrida) ?? corridas[0]);
@@ -64,6 +74,13 @@
         · {textoInvocaciones(corrida)}
       {:else}
         Sin corridas de Fiber
+      {/if}
+      {#if !proyecto.trabajo_id}
+        <select aria-label="Vincular a un trabajo" value="" onchange={(e) => void enlazar(e.currentTarget.value)} disabled={!trabajos.lista.length}>
+          <option value="">{trabajos.lista.length ? 'Vincular a un trabajo…' : 'Sin trabajos para vincular'}</option>
+          {#each trabajos.lista as t (t.id)}<option value={t.id}>{t.titulo}</option>{/each}
+        </select>
+        {#if errorEnlace}<span class="err-enlace" role="alert">{errorEnlace}</span>{/if}
       {/if}
     </div>
   </header>
@@ -150,6 +167,7 @@
   .estado i { width: 8px; height: 8px; border-radius: 50%; background: var(--lima); }
   .e-curso i { background: var(--ambar); } .e-ent i { background: var(--azul); } .e-borr i { background: none; box-shadow: inset 0 0 0 1.5px var(--tx-3); }
   .run { margin-left: auto; font-size: 11.5px; color: var(--tx-3); }
+  .err-enlace { color: var(--rojo, #d9534f); margin-left: 8px; }
   select { background: var(--bloque-2); color: var(--tx-2); border: 0; border-radius: 999px; padding: 3px 9px; font: 500 11px var(--mono); }
   .cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
   .escena { display: grid; place-items: center; min-width: 0; min-height: 0; }

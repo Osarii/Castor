@@ -5,6 +5,7 @@
   import Logo from '$lib/ui/Logo.svelte';
   import Nav from '$lib/ui/Nav.svelte';
   import ListaProyectos from './ListaProyectos.svelte';
+  import { authFde, cerrarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
 
   // Las opciones de DEVSEC salen del registro de módulos
   const opcionesFde = modulos.flatMap((m) => (m.enDevsec ? [{ id: m.id, nombre: m.titulo, ...m.enDevsec }] : []));
@@ -19,6 +20,15 @@
     if (e.detail === 0) requestAnimationFrame(() => (abrir ? botonVolver : botonDevsec)?.focus({ preventScroll: true }));
   }
 </script>
+
+{#snippet cuenta()}
+  <div class="yo">
+    <span class="av">FDE</span><span class="quien">Tu cuenta</span>
+    {#if authFde.usuario}
+      <button type="button" class="salir" title="Cerrar sesión" aria-label="Cerrar sesión" onclick={() => void cerrarSesionEscritorio()}>Cerrar sesión</button>
+    {/if}
+  </div>
+{/snippet}
 
 {#if nav.menuMovil}
   <button type="button" class="sb-fondo" aria-label="Cerrar menú" onclick={cerrarMenuMovil}></button>
@@ -35,7 +45,7 @@
         <span><b>DEVSEC</b><small>Panel, reuniones y Castor</small></span>
         <Icono nombre="sig" clase="sig" />
       </button>
-      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+      {@render cuenta()}
     </div>
   </aside>
 
@@ -49,7 +59,7 @@
     </Nav>
     <div class="pie">
       <div class="priv"><Icono nombre="candado" />Biblioteca privada: solo tú ves tus casos.</div>
-      <div class="yo"><span class="av">FDE</span>Tu cuenta</div>
+      {@render cuenta()}
     </div>
   </aside>
 </div>
@@ -111,5 +121,8 @@
   .priv { display: flex; gap: 8px; padding: 10px; border-radius: 12px; background: var(--bloque-2); color: var(--tx-2); font-size: 12.5px; }
   .priv :global(.ic) { color: var(--lima); }
   .yo { display: flex; align-items: center; gap: 8px; padding: 4px 6px; color: var(--tx-2); font-size: 12.5px; }
+  .quien { flex: 1; min-width: 0; }
+  .salir { margin-left: auto; padding: 3px 9px; border: 0; border-radius: 999px; background: var(--bloque-2); color: var(--tx-2); font: 500 11.5px var(--sans, inherit); cursor: pointer; }
+  .salir:hover { color: var(--tx-1, var(--tx-2)); }
   .av { width: 24px; height: 24px; border-radius: 8px; background: var(--bloque-2); display: grid; place-items: center; font: 600 11px var(--mono); }
 </style>

@@ -13,7 +13,7 @@
   <h1>Reuniones <span>esta semana</span></h1>
   <p class="sub">El bot graba cada llamada en dos pistas: la tuya y la del empresario.</p>
   <div class="reus">
-    {#each reuniones as r (r.cuando + r.hora)}
+    {#each reuniones as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
       <div class="reu" class:ahora={r.ahora}>
         <span class="d mono">{r.cuando}</span>
         <span class="h">{r.hora}</span>

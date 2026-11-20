@@ -1,6 +1,7 @@
 // Proyectos del FDE y la propuesta que Castor prepara a partir de una transcripción.
 import { servicios } from '$lib/servicios';
 import type { Propuesta, Proyecto } from '$lib/tipos';
+import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
 import { cargarDispositivos } from './dispositivos.svelte';
 
 export const proyectos = $state({
@@ -24,10 +25,25 @@ export function moverProyecto(id: string, x: number, y: number) {
   if (p) { p.x = x; p.y = y; }
 }
 
+/** Enlaza un proyecto con un trabajo existente para que su vista muestre las corridas de Fiber de ese trabajo. */
+export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: string): Promise<string | null> {
+  const p = buscarProyecto(proyectoId);
+  if (!p) return 'Proyecto no encontrado.';
+  try {
+    await guardarEnlaceProyecto(p, trabajoId);
+    p.trabajo_id = trabajoId;
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 export async function cargarProyectos() {
   await cargarDispositivos();
   const [lista, prop] = await Promise.all([servicios.listarProyectos(), servicios.propuestaPendiente()]);
-  proyectos.lista = lista;
+  // El enlace con el trabajo de Supabase (corridas de Fiber) es opcional: sin sesión simplemente no hay enlaces.
+  const enlaces = await cargarEnlacesProyecto().catch(() => ({}) as Record<string, string>);
+  proyectos.lista = aplicarEnlaces(lista, enlaces);
   if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
     propuesta.datos = prop;
   }
@@ -56,6 +72,17 @@ export async function crearDesdePropuesta() {
     const creado = proyectos.lista.find((pr) => pr.sesion_id === sesionId || pr.id === 'proy-' + sesionId || pr.id === p.proyecto.id);
     if (creado) {
       p.proyecto = creado;
+      // Fiber guarda sus corridas con el id de un trabajo: se crea el trabajo propio del proyecto y se enlaza.
+      // Es opcional (requiere sesión de FDE); si falla, el proyecto queda creado y se puede enlazar a mano desde su vista.
+      try {
+        const trabajo = await servicios.crearTrabajo({ cliente: p.proyecto.nombre, titulo: 'Proyecto de Castor', responsable: 'FDE' });
+        await guardarEnlaceProyecto(creado, trabajo.id);
+        creado.trabajo_id = trabajo.id;
+        const enLista = proyectos.lista.find((pr) => pr.id === creado.id);
+        if (enLista) enLista.trabajo_id = trabajo.id;
+      } catch {
+        /* sin sesión de FDE no se crea trabajo */
+      }
     }
     propuesta.fase = 'creada';
   } catch (err) {
