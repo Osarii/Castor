@@ -1,9 +1,13 @@
-# Compila el instalador de Castor para Windows. Se lanza a mano: Actions → «Instalador de Windows» → Run workflow.
+# Compila el instalador de Castor para Windows. Se lanza solo al subir cambios a la rama castor-v0.0.1 (salvo docs).
+# El botón «Run workflow» no aparece mientras este archivo no esté en la rama principal del repositorio.
 # Requiere dos secretos del repositorio: VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (se incrustan en la app al compilar).
 name: Instalador de Windows
 
 on:
   workflow_dispatch:
+  push:
+    branches: [castor-v0.0.1]
+    paths-ignore: ['docs/**', '**.md']
 
 jobs:
   windows:
@@ -19,6 +23,15 @@ jobs:
         with:
           workspaces: |
             prototipo/src-tauri
+      - name: Comprobar secretos de Supabase
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "Faltan los secretos VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions)."; exit 1
+          fi
       - name: Dependencias del frontend
         run: bun install --frozen-lockfile
       - name: Compilar instalador (NSIS)
