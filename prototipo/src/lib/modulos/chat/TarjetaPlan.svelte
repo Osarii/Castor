@@ -31,6 +31,13 @@
     return typeof obj === 'string' && obj.trim() ? obj.trim() : null;
   }
 
+  function extraerArchivosAutorizados(manifiesto: Record<string, unknown> | undefined): string[] {
+    if (!manifiesto) return [];
+    const lista = manifiesto.authorized_files;
+    if (!Array.isArray(lista)) return [];
+    return lista.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  }
+
   async function manejarEnvio() {
     if (enviando || enviado) return;
     enviando = true;
@@ -83,6 +90,7 @@
   <ol class="fases">
     {#each plan.tareas as tarea, idx (tarea.id)}
       {@const promptFase = extraerPrompt(tarea.variantes[0]?.manifiesto)}
+      {@const archivosAutorizados = extraerArchivosAutorizados(tarea.variantes[0]?.manifiesto)}
       <li class="fase">
         <div class="fase-top">
           <span class="num mono">{idx + 1}</span>
@@ -100,6 +108,17 @@
           disabled={enviado || enviando}
           placeholder="Criterio de verificación de la fase"
         ></textarea>
+
+        {#if archivosAutorizados.length > 0}
+          <div class="alcance-fase">
+            <span class="mono">Archivos autorizados:</span>
+            <ul class="lista-archivos">
+              {#each archivosAutorizados as ruta (ruta)}
+                <li class="mono">{ruta}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
 
         {#if promptFase}
           <p class="prompt-fase">
@@ -269,6 +288,28 @@
   }
   .prompt-fase .mono {
     color: var(--tx-3);
+  }
+  .alcance-fase {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--tx-3);
+  }
+  .lista-archivos {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .lista-archivos li {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--bloque);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--tx-2);
   }
   .error-plan {
     margin: 0;

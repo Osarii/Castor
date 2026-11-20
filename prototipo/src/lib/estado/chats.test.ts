@@ -1,5 +1,15 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import {
+
+if (typeof (globalThis as Record<string, unknown>).$state === 'undefined') {
+  const s = ((val: unknown) => val) as unknown as {
+    (val: unknown): unknown;
+    snapshot: (val: unknown) => unknown;
+  };
+  s.snapshot = (val: unknown) => val;
+  (globalThis as Record<string, unknown>).$state = s;
+}
+
+const {
   actualizarMensajeChat,
   agregarMensajeChat,
   asegurarConversacion,
@@ -9,7 +19,7 @@ import {
   recargarChatsDesdeAlmacen,
   seleccionarChatProyecto,
   ultimoMensajeDe,
-} from './chats.svelte';
+} = await import('./chats.svelte');
 
 class MemoriaStorage implements Storage {
   private datos = new Map<string, string>();
@@ -69,11 +79,14 @@ describe('estado de chats por proyecto', () => {
     expect(recuperado.objetivoActivoId).toBe('obj-42');
   });
 
-  test('guarda y recupera contexto local (repo, base_commit, test_command) por proyecto', () => {
+  test('guarda y recupera contexto local con rutas de alcance por proyecto', () => {
     asegurarConversacion('proy-demo');
     guardarContextoLocal('proy-demo', {
       repo: '  /repos/demo  ',
       base_commit: '  ' + 'a'.repeat(40) + '  ',
+      archivos_codigo: ['  src/crm/index.ts ', ''],
+      archivos_pruebas: [' tests/crm.test.ts  '],
+      carpeta_docs: ' docs/fases ',
       test_command: ' bun test ',
     });
 
@@ -83,6 +96,9 @@ describe('estado de chats por proyecto', () => {
     const ctx = obtenerContextoLocal('proy-demo');
     expect(ctx.repo).toBe('/repos/demo');
     expect(ctx.base_commit).toBe('a'.repeat(40));
+    expect(ctx.archivos_codigo).toEqual(['src/crm/index.ts']);
+    expect(ctx.archivos_pruebas).toEqual(['tests/crm.test.ts']);
+    expect(ctx.carpeta_docs).toBe('docs/fases');
     expect(ctx.test_command).toBe('bun test');
   });
 });

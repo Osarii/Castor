@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import {
   crearServicioChatCastor,
+  esMensajeControl,
   esRespuestaConPlan,
+  parsearListaRutas,
   requiereConfirmacionAccion,
   validarContextoChat,
+  validarRutasAlcance,
   type InvocadorTauri,
   type RespuestaChatCastor,
 } from './chatCastor';
@@ -24,37 +27,62 @@ const PLAN_EJEMPLO: NuevoObjetivoInput = {
       id: 'fase-1-analisis',
       criterio: 'Analizar requisitos del CRM de pedidos y clientes',
       depende_de: [],
-      variantes: [{ agente: 'codex', manifiesto: { objective: 'Analizar requisitos' } }],
+      variantes: [
+        {
+          agente: 'codex',
+          manifiesto: {
+            objective: 'Analizar requisitos',
+            authorized_files: ['docs/fases/analisis.md'],
+          },
+        },
+      ],
     },
     {
       id: 'fase-2-plan',
       criterio: 'Definir arquitectura y modelo de datos',
       depende_de: ['fase-1-analisis'],
-      variantes: [{ agente: 'codex', manifiesto: { objective: 'Definir plan técnico' } }],
+      variantes: [
+        {
+          agente: 'codex',
+          manifiesto: {
+            objective: 'Definir plan técnico',
+            authorized_files: ['docs/fases/plan.md'],
+          },
+        },
+      ],
     },
   ],
 };
 
-describe('chatCastor: validación de contexto', () => {
-  test('acepta contexto completo y limpia espacios', () => {
-    const res = validarContextoChat({
-      proyecto_id: '  trab-123  ',
-      repo: ' /repos/empanadas ',
-      base_commit: ' a'.repeat(20).replace(/\s/g, ''),
-      test_command: ' bun test ',
-      objetivo_id: ' obj-1 ',
-    });
+describe('chatCastor: validación de contexto y rutas de alcance', () => {
+  test('acepta contexto completo con rutas válidas y limpia espacios', () => {
+    const res = validarContextoChat(
+      {
+        proyecto_id: '  trab-123  ',
+        repo: ' /repos/empanadas ',
+        base_commit: 'a'.repeat(40),
+        archivos_codigo: ['  src/crm/clientes.ts  '],
+        archivos_pruebas: ['  tests/crm/clientes.test.ts  '],
+        carpeta_docs: ' docs/fases/ ',
+        test_command: ' bun test ',
+        objetivo_id: ' obj-1 ',
+      },
+      true,
+    );
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.contexto.proyecto_id).toBe('trab-123');
       expect(res.contexto.repo).toBe('/repos/empanadas');
+      expect(res.contexto.archivos_codigo).toEqual(['src/crm/clientes.ts']);
+      expect(res.contexto.archivos_pruebas).toEqual(['tests/crm/clientes.test.ts']);
+      expect(res.contexto.carpeta_docs).toBe('docs/fases');
       expect(res.contexto.test_command).toBe('bun test');
       expect(res.contexto.objetivo_id).toBe('obj-1');
     }
   });
 
   test('informa exactamente qué campos faltan cuando el contexto está incompleto', () => {
-    const res = validarContextoChat({ proyecto_id: 'trab-1' });
+    const res = validarContextoChat({ proyecto_id: 'trab-1' }, false);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.faltantes).toEqual(['repositorio (repo)', 'commit base (base_commit)']);
@@ -62,10 +90,67 @@ describe('chatCastor: validación de contexto', () => {
       expect(res.mensaje).toContain('commit base (base_commit)');
     }
   });
+
+  test('rechaza listas vacías cuando se exige alcance (construir)', () => {
+    const res = validarRutasAlcance({
+      archivos_codigo: [],
+      archivos_pruebas: [],
+      exigirListas: true,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errores.some((e) => e.includes('Archivos de código'))).toBe(true);
+    expect(res.errores.some((e) => e.includes('Archivos de pruebas'))).toBe(true);
+  });
+
+  test('rechaza rutas con .., absolutas, con comodines o fuera de raíces permitidas', () => {
+    const res = validarRutasAlcance({
+      archivos_codigo: [
+        '../secreto.ts',
+        '/etc/passwd',
+        'src/*.ts',
+        'scripts/build.ts',
+      ],
+      archivos_pruebas: ['tests/ok.test.ts'],
+      carpeta_docs: 'otro/docs',
+      exigirListas: true,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errores.some((e) => e.includes('..'))).toBe(true);
+    expect(res.errores.some((e) => e.includes('relativa'))).toBe(true);
+    expect(res.errores.some((e) => e.includes('comodines'))).toBe(true);
+    expect(res.errores.some((e) => e.includes('src/, tests/, workflows/ o docs/'))).toBe(true);
+    expect(res.errores.some((e) => e.includes('dentro de docs/'))).toBe(true);
+  });
+
+  test('rechaza cuando la misma ruta aparece en código y en pruebas', () => {
+    const res = validarRutasAlcance({
+      archivos_codigo: ['src/app.ts'],
+      archivos_pruebas: ['src/app.ts'],
+      exigirListas: true,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errores[0]).toContain('misma ruta en código y en pruebas');
+  });
+
+  test('parsearListaRutas limpia vacíos y elimina duplicados', () => {
+    expect(parsearListaRutas('  src/a.ts \n\n src/b.ts\nsrc/a.ts  ')).toEqual([
+      'src/a.ts',
+      'src/b.ts',
+    ]);
+  });
+
+  test('distingue frases de control de peticiones de construcción', () => {
+    expect(esMensajeControl('estado')).toBe(true);
+    expect(esMensajeControl('informe')).toBe(true);
+    expect(esMensajeControl('pausar')).toBe(true);
+    expect(esMensajeControl('cancelar')).toBe(true);
+    expect(esMensajeControl('ayuda')).toBe(true);
+    expect(esMensajeControl('crm para tienda de empanadas')).toBe(false);
+  });
 });
 
 describe('chatCastor: servicio con doble de invoke', () => {
-  test('invoca chat_castor con mensaje y contexto limpio y devuelve plan construir', async () => {
+  test('invoca chat_castor con mensaje, rutas de alcance y devuelve plan construir', async () => {
     const llamadas: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
     const doble: InvocadorTauri = async <T>(cmd: string, args?: Record<string, unknown>) => {
       llamadas.push({ cmd, args });
@@ -83,6 +168,10 @@ describe('chatCastor: servicio con doble de invoke', () => {
       proyecto_id: 'trab-empanadas',
       repo: '/tmp/empanadas',
       base_commit: '1'.repeat(40),
+      archivos_codigo: ['src/crm.ts'],
+      archivos_pruebas: ['tests/crm.test.ts'],
+      carpeta_docs: 'docs/fases',
+      test_command: 'bun test',
     });
 
     expect(llamadas).toHaveLength(1);
@@ -93,13 +182,40 @@ describe('chatCastor: servicio con doble de invoke', () => {
         proyecto_id: 'trab-empanadas',
         repo: '/tmp/empanadas',
         base_commit: '1'.repeat(40),
+        archivos_codigo: ['src/crm.ts'],
+        archivos_pruebas: ['tests/crm.test.ts'],
+        carpeta_docs: 'docs/fases',
+        test_command: 'bun test',
       },
     });
     expect(esRespuestaConPlan(out)).toBe(true);
     expect(out.plan?.tareas).toHaveLength(2);
   });
 
-  test('no invoca Tauri si el mensaje está vacío o falta contexto', async () => {
+  test('permite enviar controles sin archivos_codigo ni archivos_pruebas', async () => {
+    let invocado = false;
+    const doble: InvocadorTauri = async <T>() => {
+      invocado = true;
+      return {
+        intencion: 'estado',
+        respuesta: 'Objetivo en curso.',
+        plan: null,
+        objetivo_id: 'obj-1',
+      } as T;
+    };
+
+    const servicio = crearServicioChatCastor(doble);
+    const out = await servicio.enviar('estado', {
+      proyecto_id: 'trab-1',
+      repo: '/tmp/repo',
+      base_commit: '1'.repeat(40),
+      objetivo_id: 'obj-1',
+    });
+    expect(invocado).toBe(true);
+    expect(out.intencion).toBe('estado');
+  });
+
+  test('bloquea construir si faltan archivos_codigo o archivos_pruebas antes de invocar Tauri', async () => {
     let invocado = false;
     const doble: InvocadorTauri = async <T>() => {
       invocado = true;
@@ -108,12 +224,12 @@ describe('chatCastor: servicio con doble de invoke', () => {
     const servicio = crearServicioChatCastor(doble);
 
     await expect(
-      servicio.enviar('   ', { proyecto_id: 't1', repo: '/r', base_commit: 'a'.repeat(40) }),
-    ).rejects.toThrow('Escribe un mensaje');
-
-    await expect(
-      servicio.enviar('estado', { proyecto_id: 't1' }),
-    ).rejects.toThrow('Falta configurar');
+      servicio.enviar('crm para tienda de empanadas', {
+        proyecto_id: 't1',
+        repo: '/r',
+        base_commit: 'a'.repeat(40),
+      }),
+    ).rejects.toThrow('Archivos de código');
 
     expect(invocado).toBe(false);
   });

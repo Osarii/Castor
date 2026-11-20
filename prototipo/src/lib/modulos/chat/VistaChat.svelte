@@ -13,7 +13,9 @@
     seleccionarChatProyecto,
   } from '$lib/estado';
   import {
+    esMensajeControl,
     esRespuestaConPlan,
+    parsearListaRutas,
     requiereConfirmacionAccion,
     servicioChatCastor,
     validarContextoChat,
@@ -33,6 +35,9 @@
 
   let repo = $state('');
   let baseCommit = $state('');
+  let archivosCodigoTexto = $state('');
+  let archivosPruebasTexto = $state('');
+  let carpetaDocs = $state('');
   let testCommand = $state('');
   let editandoContexto = $state(false);
   let enviando = $state(false);
@@ -48,39 +53,65 @@
     const ctx = obtenerContextoLocal(proyecto.id);
     repo = ctx.repo;
     baseCommit = ctx.base_commit;
+    archivosCodigoTexto = ctx.archivos_codigo.join('\n');
+    archivosPruebasTexto = ctx.archivos_pruebas.join('\n');
+    carpetaDocs = ctx.carpeta_docs ?? '';
     testCommand = ctx.test_command ?? '';
-    editandoContexto = !ctx.repo || !ctx.base_commit;
+    editandoContexto = !ctx.repo || !ctx.base_commit || ctx.archivos_codigo.length === 0 || ctx.archivos_pruebas.length === 0;
   });
 
-  const validacionContexto = $derived(
-    validarContextoChat({
-      proyecto_id: proyecto?.trabajo_id ?? '',
-      repo,
-      base_commit: baseCommit,
-      test_command: testCommand,
-      objetivo_id: conversacion?.objetivoActivoId ?? undefined,
-    }),
-  );
+  const archivosCodigo = $derived(parsearListaRutas(archivosCodigoTexto));
+  const archivosPruebas = $derived(parsearListaRutas(archivosPruebasTexto));
+
+  const contextoActual = $derived({
+    proyecto_id: proyecto?.trabajo_id ?? '',
+    repo,
+    base_commit: baseCommit,
+    archivos_codigo: archivosCodigo,
+    archivos_pruebas: archivosPruebas,
+    carpeta_docs: carpetaDocs,
+    test_command: testCommand,
+    objetivo_id: conversacion?.objetivoActivoId ?? undefined,
+  });
+
+  // Validación base (permite controles como estado/informe/ayuda sin exigir listas de archivos)
+  const validacionBase = $derived(validarContextoChat(contextoActual, false));
+  // Validación completa para construir (exige archivos_codigo y archivos_pruebas)
+  const validacionConstruir = $derived(validarContextoChat(contextoActual, true));
 
   function guardarContexto() {
     if (!proyecto) return;
     guardarContextoLocal(proyecto.id, {
       repo,
       base_commit: baseCommit,
+      archivos_codigo: archivosCodigo,
+      archivos_pruebas: archivosPruebas,
+      carpeta_docs: carpetaDocs,
       test_command: testCommand,
     });
-    if (repo.trim() && baseCommit.trim()) {
+    if (validacionConstruir.ok) {
       editandoContexto = false;
     }
   }
 
   async function manejarEnvioMensaje(texto: string) {
-    if (!proyecto || !validacionContexto.ok || enviando) return;
+    if (!proyecto || enviando) return;
+    const esControl = esMensajeControl(texto);
+    const val = esControl ? validacionBase : validacionConstruir;
+    if (!val.ok) {
+      editandoContexto = true;
+      agregarMensajeChat(proyecto.id, {
+        rol: 'sistema',
+        texto: val.mensaje,
+      });
+      return;
+    }
+
     enviando = true;
     agregarMensajeChat(proyecto.id, { rol: 'usuario', texto });
 
     try {
-      const res = await servicioChatCastor.enviar(texto, validacionContexto.contexto);
+      const res = await servicioChatCastor.enviar(texto, val.contexto);
       const objetivoDestino = res.objetivo_id ?? conversacion?.objetivoActivoId ?? null;
       const necesitaConfirmacion = requiereConfirmacionAccion(res.intencion) && Boolean(objetivoDestino);
 
@@ -182,7 +213,7 @@
             aria-expanded={editandoContexto}
             onclick={() => { editandoContexto = !editandoContexto; }}
           >
-            {editandoContexto ? 'Ocultar contexto' : 'Contexto Git'}
+            {editandoContexto ? 'Ocultar contexto' : 'Contexto y alcance'}
           </button>
         {/if}
         <button type="button" class="btn" onclick={() => abrirEnLienzo(proyecto.id)}>
@@ -207,8 +238,8 @@
         </div>
       </section>
     {:else}
-      {#if editandoContexto || !validacionContexto.ok}
-        <section class="blq contexto-panel" aria-label="Contexto del repositorio">
+      {#if editandoContexto || !validacionBase.ok}
+        <section class="blq contexto-panel" aria-label="Contexto del repositorio y alcance">
           <div class="ctx-grid">
             <label>
               <span class="mono">REPOSITORIO (repo)</span>
@@ -229,23 +260,63 @@
               />
             </label>
             <label>
-              <span class="mono">COMANDO DE PRUEBAS (opcional)</span>
+              <span class="mono">COMANDO DE PRUEBAS (test_command)</span>
               <input
                 type="text"
                 bind:value={testCommand}
-                placeholder="bun test"
+                placeholder="bun test (por defecto cargo test)"
+                onchange={guardarContexto}
+              />
+            </label>
+            <label>
+              <span class="mono">CARPETA DE DOCUMENTOS (carpeta_docs)</span>
+              <input
+                type="text"
+                bind:value={carpetaDocs}
+                placeholder="docs/fases"
                 onchange={guardarContexto}
               />
             </label>
           </div>
+
+          <div class="ctx-rutas">
+            <label>
+              <span class="mono">ARCHIVOS DE CÓDIGO (uno por línea · obligatorio para construir)</span>
+              <textarea
+                rows="3"
+                bind:value={archivosCodigoTexto}
+                placeholder="src/crm/clientes.ts&#10;src/crm/pedidos.ts"
+                onchange={guardarContexto}
+              ></textarea>
+            </label>
+            <label>
+              <span class="mono">ARCHIVOS DE PRUEBAS (uno por línea · obligatorio para construir)</span>
+              <textarea
+                rows="3"
+                bind:value={archivosPruebasTexto}
+                placeholder="tests/crm/clientes.test.ts"
+                onchange={guardarContexto}
+              ></textarea>
+            </label>
+          </div>
+
+          <p class="ctx-ayuda">
+            Rutas exactas relativas al repositorio dentro de <code>src/</code>, <code>tests/</code>,
+            <code>workflows/</code> o <code>docs/</code> (sin comodines ni rutas repetidas entre código y pruebas).
+          </p>
+
           <div class="ctx-pie">
-            {#if !validacionContexto.ok}
-              <span class="ctx-falta" role="alert">
-                <Icono nombre="alerta" />
-                {validacionContexto.mensaje}
-              </span>
+            {#if !validacionConstruir.ok}
+              <div class="ctx-errores" role="alert">
+                {#each validacionConstruir.errores as err (err)}
+                  <span class="ctx-falta">
+                    <Icono nombre="alerta" />
+                    {err}
+                  </span>
+                {/each}
+              </div>
             {:else}
-              <span class="ctx-ok mono">Contexto listo para enviar a Castor.</span>
+              <span class="ctx-ok mono">Contexto y alcance listos para construir y consultar.</span>
             {/if}
             <button type="button" class="btn" onclick={guardarContexto}>Guardar contexto</button>
           </div>
@@ -263,7 +334,7 @@
       />
 
       <CompositorChat
-        deshabilitado={!proyecto.trabajo_id || !validacionContexto.ok}
+        deshabilitado={!proyecto.trabajo_id || !validacionBase.ok}
         {enviando}
         mostrarSugerencias={(conversacion?.mensajes.length ?? 0) === 0}
         onEnviar={manejarEnvioMensaje}
@@ -353,26 +424,57 @@
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 10px;
   }
-  .ctx-grid label {
+  .ctx-rutas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .ctx-grid label,
+  .ctx-rutas label {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
-  .ctx-grid label span {
+  .ctx-grid label span,
+  .ctx-rutas label span {
     color: var(--tx-3);
   }
-  .ctx-grid input {
+  .ctx-grid input,
+  .ctx-rutas textarea {
     padding: 7px 10px;
     border-radius: 9px;
     border: 1px solid var(--line-2);
     background: var(--bloque-2);
+    color: var(--tx);
+    font: inherit;
+  }
+  .ctx-rutas textarea {
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .ctx-ayuda {
+    margin: 0;
+    font-size: 12px;
+    color: var(--tx-3);
+  }
+  .ctx-ayuda code {
+    font-family: var(--mono);
   }
   .ctx-pie {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
+  }
+  .ctx-errores {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 240px;
   }
   .ctx-falta {
     display: inline-flex;

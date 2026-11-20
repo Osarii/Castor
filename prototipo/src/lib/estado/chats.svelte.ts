@@ -37,6 +37,9 @@ export interface ConversacionProyecto {
 export interface ContextoLocalProyecto {
   repo: string;
   base_commit: string;
+  archivos_codigo: string[];
+  archivos_pruebas: string[];
+  carpeta_docs?: string;
   test_command?: string;
 }
 
@@ -141,13 +144,24 @@ export function actualizarMensajeChat(
 }
 
 export function obtenerContextoLocal(proyectoId: string): ContextoLocalProyecto {
-  return chats.contextos[proyectoId] ?? { repo: '', base_commit: '', test_command: '' };
+  const guardado = chats.contextos[proyectoId];
+  return {
+    repo: guardado?.repo ?? '',
+    base_commit: guardado?.base_commit ?? '',
+    archivos_codigo: Array.isArray(guardado?.archivos_codigo) ? guardado.archivos_codigo : [],
+    archivos_pruebas: Array.isArray(guardado?.archivos_pruebas) ? guardado.archivos_pruebas : [],
+    carpeta_docs: guardado?.carpeta_docs ?? '',
+    test_command: guardado?.test_command ?? '',
+  };
 }
 
 export function guardarContextoLocal(proyectoId: string, ctx: ContextoLocalProyecto): void {
   chats.contextos[proyectoId] = {
     repo: ctx.repo.trim(),
     base_commit: ctx.base_commit.trim(),
+    archivos_codigo: ctx.archivos_codigo.map((r) => r.trim()).filter(Boolean),
+    archivos_pruebas: ctx.archivos_pruebas.map((r) => r.trim()).filter(Boolean),
+    carpeta_docs: ctx.carpeta_docs?.trim() || '',
     test_command: ctx.test_command?.trim() || '',
   };
   persistirContextos();
