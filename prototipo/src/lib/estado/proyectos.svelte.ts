@@ -14,6 +14,8 @@ export const propuesta = $state({
   fase: 'lista' as 'lista' | 'creando' | 'creada',
   pasosHechos: [] as string[],
   error: null as string | null,
+  /** El proyecto se creó pero no se pudo enlazar con un trabajo (Fiber no verá sus corridas hasta enlazarlo). */
+  aviso: null as string | null,
 });
 
 export function buscarProyecto(id: string) {
@@ -58,6 +60,7 @@ export async function crearDesdePropuesta() {
   if (!p || propuesta.fase !== 'lista') return;
   propuesta.fase = 'creando';
   propuesta.error = null;
+  propuesta.aviso = null;
   for (const d of p.datos) {
     await esperar(280);
     propuesta.pasosHechos.push(d.paso);
@@ -75,13 +78,13 @@ export async function crearDesdePropuesta() {
       // Fiber guarda sus corridas con el id de un trabajo: se crea el trabajo propio del proyecto y se enlaza.
       // Es opcional (requiere sesión de FDE); si falla, el proyecto queda creado y se puede enlazar a mano desde su vista.
       try {
-        const trabajo = await servicios.crearTrabajo({ cliente: p.proyecto.nombre, titulo: 'Proyecto de Castor', responsable: 'FDE' });
+        const trabajo = await servicios.crearTrabajo({ cliente: 'Castor', titulo: p.proyecto.nombre, responsable: 'FDE' });
         await guardarEnlaceProyecto(creado, trabajo.id);
         creado.trabajo_id = trabajo.id;
         const enLista = proyectos.lista.find((pr) => pr.id === creado.id);
         if (enLista) enLista.trabajo_id = trabajo.id;
-      } catch {
-        /* sin sesión de FDE no se crea trabajo */
+      } catch (err) {
+        propuesta.aviso = `No se pudo enlazar con un trabajo (${err instanceof Error ? err.message : String(err)}). Hazlo desde la vista del proyecto.`;
       }
     }
     propuesta.fase = 'creada';

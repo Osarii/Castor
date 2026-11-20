@@ -28,6 +28,7 @@
           <div class="hecho-msg">
             <b><Icono nombre="check" />Proyecto creado</b>
             <span>Ya está en tu lienzo y en la barra de proyectos.</span>
+            {#if propuesta.aviso}<span class="nota" role="status">{propuesta.aviso}</span>{/if}
             <button class="btn btn-pri" onclick={() => abrirEnLienzo(p.proyecto.id)}>Abrir en el lienzo<Icono nombre="sig" /></button>
           </div>
         {:else}
