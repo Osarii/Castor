@@ -1,11 +1,17 @@
 # Estado de Castor
 
-Actualizado: 2026-11-19. Se revisa al abrir cada sesión. Máximo dos frentes en curso.
+Actualizado: 2026-11-19 (noche). Se revisa al abrir cada sesión. Máximo dos frentes en curso.
 
 ## Objetivo de "terminado"
 Una misión real corre de punta a punta, con agentes reales (Claude Code, Codex, agy) y veredicto del auditor, dentro de la app Castor (Tauri), todo conectado y funcionando, en macOS y Windows.
 
 Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo, el auditor emite PASS/REPAIR/BLOCK derivado de su salida real, queda evidencia en disco y la misión se puede cancelar. Sin Node en nada de lo empaquetado.
+
+## Reparto actual (el asistente solo verifica, no construye)
+- agy: sexta tanda en `prototipo/fiber-rs` (diff real al auditor, comando de pruebas fijado por Fiber, cancelación que mata al hijo). Prompt: carpeta de notas, `prompt-agy-sexta-tanda.md`. Lo lanzó el usuario; falta su reporte.
+- Codex (por `codex exec`, sandbox workspace-write): integración en `prototipo/src-tauri`. Informe esperado en la carpeta de notas, `codex-integracion-informe.md`; registro en `codex-integracion.log`. Puede no haber podido hacer commit por el sandbox.
+- Verificado: quinta tanda (52 pruebas, clippy limpio) y `cargo check` de fiber-rs en la PC Windows (sin residuos).
+- Pendiente después: revisar ambos reportes, correr una misión real en un repositorio desechable (gasta cuota; pedir visto bueno), repetir `cargo check` en Windows.
 
 ## En curso (máximo 2)
 1. **Port de Fiber a Rust** (rama `fiber-rust`, `prototipo/fiber-rs`). Hecho: 4 tandas, 50 pruebas, clippy limpio. Falta la quinta tanda: `ProveedorMision` real, `EjecutorAgentes` con `ejecutar_mision_s0`, `LiveRunner` en hilos con cancelación real, código falso solo en pruebas. Detalle en `docs/fiber-rs-revision.md`.
