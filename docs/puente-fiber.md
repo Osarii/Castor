@@ -83,3 +83,12 @@ Se repitió con una tarea programada temporal en la sesión de escritorio (ya bo
 - **Token sin Administradores ni privilegios (sin restricting SIDs): los tres arrancan.**
 - **Token restringido con restricting SID `S-1-5-12`: los tres fallan** (0xC0000142); descartado salvo que se afine la lista.
 - **Decisión:** AppContainer, con las excepciones de arriba. Falta probar un arranque real con sesión (usa cuota) y que cada agente lea su `auth.json` desde la carpeta concedida.
+
+### Arranque real dentro del AppContainer (misma fecha)
+Un prompt mínimo («responde solo OK») en sesión interactiva, con red, `HOME`/`USERPROFILE`/`CODEX_HOME` definidos y permiso de modificación sobre `~\.codex` y `~\.claude`.
+- **Codex:** arranca, lee `config.toml` y llega a `api.openai.com`, pero responde 401 «Missing bearer»: no usó la sesión guardada.
+- **Claude Code:** «Not logged in». No existe `.credentials.json` en esta PC, así que su login no está en un archivo de la carpeta concedida.
+- **Causa de Codex, probada a medias:** dentro del contenedor `config.toml` se lee, pero `auth.json` da «Acceso denegado» aunque `icacls` reporte el permiso aplicado. Pasa igual con `.claude.json`. No se pudo explicar (se descartó cifrado y etiquetas de integridad).
+- **Consecuencia:** el aislamiento con AppContainer **no queda validado de punta a punta**. Falta resolver cómo entregar la sesión al agente dentro del contenedor.
+- **Opciones a probar:** (a) copiar `auth.json` a una carpeta de trabajo concedida por trabajo (ojo: si Codex rota el token, la copia desincroniza la original); (b) usar token sin Administradores (sí arrancó en las pruebas anteriores) más ACL de carpetas, que mantiene el acceso del usuario a sus credenciales y aísla solo el resto.
+- Agy: no se llegó a probar un prompt real.
