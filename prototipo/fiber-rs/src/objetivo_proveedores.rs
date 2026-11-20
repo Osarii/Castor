@@ -22,7 +22,7 @@ pub const ENV_CLAUDE_BIN: &str = "ORCHESTOR_CLAUDE_BIN";
 pub const ENV_CODEX_BIN: &str = "ORCHESTOR_CODEX_BIN";
 pub const ENV_AGY_BIN: &str = "ORCHESTOR_AGY_BIN";
 
-pub const TIMEOUT_MS_DEFECTO: u64 = 2000;
+pub const TIMEOUT_MS_DEFECTO: u64 = 5000;
 pub const MAX_BYTES_SALIDA: usize = 8192;
 
 /// Categorías de estado de sesión.
@@ -64,13 +64,20 @@ fn ejecutar_acotado(
     timeout_ms: u64,
     env_vars: Option<&HashMap<String, String>>,
 ) -> SalidaAcotada {
+    let path_val = std::env::var("PATH").unwrap_or_default();
+    let path_val = if path_val.is_empty() {
+        "/usr/bin:/bin:/usr/local/bin".to_string()
+    } else {
+        path_val
+    };
+
     let mut cmd = Command::new(ejecutable);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("PATH", path_val)
         .env("HOME", std::env::var("HOME").unwrap_or_default())
         .env("USERPROFILE", std::env::var("USERPROFILE").unwrap_or_default())
         .env("LANG", "C")

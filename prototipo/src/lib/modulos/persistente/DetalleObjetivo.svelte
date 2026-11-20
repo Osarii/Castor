@@ -23,6 +23,7 @@
     alRevisarRecuperacion,
     alConfirmarBase,
     alAbrirDivision,
+    alPrepararReversion,
   }: {
     objetivo: ObjetivoPersistente;
     ocupado: boolean;
@@ -37,9 +38,11 @@
     alRevisarRecuperacion: (objId: string, tareaId: string) => void;
     alConfirmarBase: (objId: string, tareaId: string, base: string) => void;
     alAbrirDivision: (objId: string, tareaId: string, revision: number) => void;
+    alPrepararReversion: (objId: string, tareaId: string, candidato: string) => void;
   } = $props();
 
   let baseCommitInputs = $state<Record<string, string>>({});
+  let candidatoReversionInputs = $state<Record<string, string>>({});
   let ordenPlanInput = $state('');
   let nombrePlantillaInput = $state('');
 
@@ -263,6 +266,13 @@
             </div>
           {/if}
 
+          {#if t.candidato_reversion}
+            <div class="tarea-motivo">
+              <span class="mono">Reversión preparada:</span>
+              <p><code>{t.candidato_reversion.commit}</code> <span class="mono">(ref: <code>{t.candidato_reversion.referencia}</code>)</span></p>
+            </div>
+          {/if}
+
           {#if guiaSiguiente}
             <div class="tarea-guia">
               <Icono nombre="alerta" />
@@ -344,6 +354,26 @@
                 <Icono nombre="nodo" />
                 <span>Dividir por archivos</span>
               </button>
+            {/if}
+
+            {#if objetivo.pausado && !objetivo.cancelado && t.estado === 'verificada'}
+              <div class="confirmar-base-bloque">
+                <input
+                  type="text"
+                  placeholder="SHA-1 candidato verificado (40 hex)"
+                  pattern="[0-9a-fA-F]{40}"
+                  bind:value={candidatoReversionInputs[claveCommit]}
+                  disabled={ocupado}
+                />
+                <button
+                  type="button"
+                  class="btn-sec"
+                  disabled={ocupado || !candidatoReversionInputs[claveCommit]}
+                  onclick={() => alPrepararReversion(objetivo.id, t.id, candidatoReversionInputs[claveCommit] || '')}
+                >
+                  Preparar reversión
+                </button>
+              </div>
             {/if}
 
             {#if ['pendiente', 'esperando_aprobacion', 'fallida'].includes(t.estado)}

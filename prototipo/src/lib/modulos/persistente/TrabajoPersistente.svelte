@@ -188,6 +188,13 @@
     );
   }
 
+  function prepararReversionTarea(objId: string, tareaId: string, candidato: string) {
+    void ejecutarAccion(
+      () => servicioObjetivos.prepararReversion(objId, tareaId, candidato),
+      `Reversión preparada para la tarea «${tareaId}» en refs/castor/reversiones.`,
+    );
+  }
+
   function reordenarPlan(obj: ObjetivoPersistente, orden: string[]) {
     void ejecutarAccion(
       () => servicioObjetivos.reordenarPlan(obj.id, obj.revision_plan, orden),
@@ -460,6 +467,7 @@
           alDescartarTarea={descartarTarea}
           alRevisarRecuperacion={revisarRecuperacion}
           alConfirmarBase={confirmarIntegracionBase}
+          alPrepararReversion={prepararReversionTarea}
           alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
         />
       {/if}

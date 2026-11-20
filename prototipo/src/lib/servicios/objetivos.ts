@@ -89,6 +89,7 @@ export interface TareaObjetivo {
   mision?: string | null;
   base_integrada?: string | null;
   division_aplicada?: boolean;
+  candidato_reversion?: { commit: string; referencia: string } | null;
   historial_misiones?: string[];
   uso_intentos?: UsoIntento[];
   diagnostico?: 'pruebas' | 'auditoria' | null;
@@ -582,6 +583,13 @@ export const servicioObjetivos = {
       throw new Error('El base commit Git debe ser un SHA-1 válido de 40 caracteres hexadecimales');
     }
     return await invocarComando<ObjetivoPersistente>('confirmar_integracion', { id, tarea, base_commit });
+  },
+
+  async prepararReversion(id: string, tarea: string, candidato: string): Promise<ObjetivoPersistente> {
+    if (!validarShaGit(candidato)) {
+      throw new Error('El commit candidato de reversión debe ser un SHA-1 válido de 40 caracteres hexadecimales');
+    }
+    return await invocarComando<ObjetivoPersistente>('preparar_reversion', { id, tarea, candidato });
   },
 
   async reordenarPlan(id: string, revision: number, orden: string[]): Promise<ObjetivoPersistente> {

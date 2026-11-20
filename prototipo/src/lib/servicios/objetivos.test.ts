@@ -296,4 +296,18 @@ describe('servicio Objetivos: mapeo de estados y operador humano', () => {
     };
     expect(siguientePasoTarea(tConDeps, 6)).toContain('confirmar la base Git integrada');
   });
+
+  test('prepararReversion valida formato SHA-1 del candidato', async () => {
+    const { servicioObjetivos } = await import('./objetivos');
+    await expect(
+      servicioObjetivos.prepararReversion('obj-1', 'tarea-1', 'no-es-sha'),
+    ).rejects.toThrow('SHA-1 válido');
+  });
+
+  test('confirmarIntegracion valida formato SHA-1 de base_commit', async () => {
+    const { servicioObjetivos } = await import('./objetivos');
+    await expect(
+      servicioObjetivos.confirmarIntegracion('obj-1', 'tarea-1', 'corto'),
+    ).rejects.toThrow('SHA-1 válido');
+  });
 });

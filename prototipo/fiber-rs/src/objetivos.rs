@@ -22,33 +22,7 @@ pub enum Modo {
 }
 
 /// Ventana UTC permitida para despachar intentos.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct VentanaUtc {
-    /// Días de la semana permitidos: 1 = Lunes, ..., 7 = Domingo.
-    pub dias: Vec<u8>,
-    /// Inicio de la ventana en minutos desde las 00:00 UTC (0..=1439).
-    pub inicio: u32,
-    /// Fin de la ventana en minutos desde las 00:00 UTC (0..=1439).
-    pub fin: u32,
-}
-
-impl VentanaUtc {
-    pub fn abierta(&self, timestamp_secs: u64) -> bool {
-        let dias_desde_epoch = timestamp_secs / 86400;
-        // 1970-01-01 fue jueves (día 4 en convención ISO 1=lunes..7=domingo)
-        let dia_semana = (((dias_desde_epoch + 3) % 7) + 1) as u8;
-        if !self.dias.contains(&dia_semana) {
-            return false;
-        }
-        let minuto_del_dia = ((timestamp_secs % 86400) / 60) as u32;
-        if self.inicio <= self.fin {
-            minuto_del_dia >= self.inicio && minuto_del_dia <= self.fin
-        } else {
-            // Ventana que cruza la medianoche UTC
-            minuto_del_dia >= self.inicio || minuto_del_dia <= self.fin
-        }
-    }
-}
+pub use crate::objetivo_horario::VentanaUtc;
 
 /// Política de reintentos, límites y autonomía.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -507,26 +481,18 @@ impl Objetivo {
 
     /// Comprueba si el objetivo ha expirado en la fecha/hora indicada (segundos UNIX).
     pub fn vencio(&self, ahora_secs: u64) -> bool {
-        if let Some(ref limite_str) = self.politica.vence_en {
-            if let Some(limite_secs) = parsear_tiempo_rfc3339(limite_str) {
-                return ahora_secs >= limite_secs;
-            }
-        }
-        false
+        let limite_secs = self.politica.vence_en.as_deref().and_then(parsear_tiempo_rfc3339);
+        crate::objetivo_horario::esta_vencido(ahora_secs, limite_secs)
     }
 
     /// Comprueba si el despacho está en horario habilitado.
     pub fn en_horario(&self, ahora_secs: u64) -> bool {
-        if self.vencio(ahora_secs) {
-            return false;
-        }
-        if self.politica.ventanas_utc.is_empty() {
-            return true;
-        }
-        self.politica
-            .ventanas_utc
-            .iter()
-            .any(|v| v.abierta(ahora_secs))
+        let limite_secs = self.politica.vence_en.as_deref().and_then(parsear_tiempo_rfc3339);
+        crate::objetivo_horario::puede_iniciar_con_vencimiento(
+            ahora_secs,
+            &self.politica.ventanas_utc,
+            limite_secs,
+        )
     }
 
     /// Estima el costo en invocaciones de un intento para la tarea `i`.

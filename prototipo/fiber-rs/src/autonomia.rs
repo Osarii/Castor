@@ -155,7 +155,239 @@ pub fn comando(
     }
 
     if accion == "memoria" {
-        return Ok(json!([]));
+        let proyecto = datos.get("proyecto").and_then(Value::as_str).ok_or("Falta proyecto")?;
+        let base = datos.get("base_commit").and_then(Value::as_str).ok_or("Falta base_commit")?;
+        if !crate::safe_git::es_sha_git(base) {
+            return Err("Base commit Git inválido".into());
+        }
+
+        let objetivos = store.listar()?;
+        let mut casos = Vec::new();
+
+        for o in objetivos.into_iter().rev() {
+            for t in &o.tareas {
+                if t.estado == EstadoTarea::Verificada {
+                    if let Some(v) = t.entrada.variantes.get(t.variante) {
+                        if let Some(pid) = v.manifiesto.pointer("/project/id").and_then(Value::as_str) {
+                            if pid == proyecto {
+                                if let Some(mision_id) = &t.mision {
+                                    casos.push(json!({
+                                        "objetivo": o.titulo,
+                                        "criterio": t.entrada.criterio,
+                                        "mision": mision_id,
+                                        "tarea": t.entrada.id,
+                                        "base_commit": base,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Ok(Value::Array(casos));
+    }
+
+    if accion == "comprobar_proveedores" {
+        let diag = crate::objetivo_proveedores::diagnosticar_proveedores(None);
+        let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
+        let motivo_git = if !git_confiable {
+            Some(crate::safe_git::motivo_git_no_confiable().to_string())
+        } else {
+            None
+        };
+        #[cfg(target_os = "macos")]
+        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
+        #[cfg(not(target_os = "macos"))]
+        let aislamiento = false;
+        let motivo_aislamiento = if !aislamiento {
+            if cfg!(target_os = "macos") {
+                Some("Falta el ejecutable sandbox-exec de macOS.".to_string())
+            } else {
+                Some("El aislamiento nativo requiere macOS sandbox-exec.".to_string())
+            }
+        } else {
+            None
+        };
+
+        return Ok(json!({
+            "codex": diag.codex.disponible,
+            "antigravity": diag.antigravity.disponible,
+            "claude": diag.claude.disponible,
+            "aislamiento": aislamiento,
+            "git_confiable": git_confiable,
+            "sistema": std::env::consts::OS,
+            "motivo_aislamiento": motivo_aislamiento,
+            "motivo_git": motivo_git,
+            "detalles": {
+                "claude": diag.claude,
+                "codex": diag.codex,
+                "antigravity": diag.antigravity,
+            }
+        }));
+    }
+
+    if accion == "comprobar_plan_host" {
+        let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
+        #[cfg(target_os = "macos")]
+        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
+        #[cfg(not(target_os = "macos"))]
+        let aislamiento = false;
+
+        let mut sesiones = Vec::new();
+        let mut espera = false;
+        let mut obs_todas_aprobadas = true;
+        let mut obs_faltantes: Vec<String> = Vec::new();
+
+        if let Some(id) = datos.get("id").and_then(Value::as_str) {
+            if let Ok(objetivo) = store.obtener(id) {
+                let mut requeridos = std::collections::BTreeSet::from(["claude"]);
+                for variante in objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes) {
+                    requeridos.insert(variante.agente.as_str());
+                }
+                for &agente in &requeridos {
+                    let bin = crate::objetivo_proveedores::resolver_binario(agente, None);
+                    let estado_ses = crate::objetivo_proveedores::sesion(agente, bin.as_deref());
+                    sesiones.push(json!({
+                        "proveedor": agente,
+                        "estado": estado_ses,
+                    }));
+                }
+
+                let proyectos: std::collections::BTreeSet<_> = objetivo
+                    .tareas
+                    .iter()
+                    .flat_map(|t| &t.entrada.variantes)
+                    .filter_map(|v| v.manifiesto.pointer("/project/id").and_then(Value::as_str))
+                    .collect();
+
+                let mut reg = crate::objetivo_validacion::RegistroValidacionHost::nuevo();
+                for obs_val in &objetivo.observaciones_host {
+                    if let Ok(obs) = serde_json::from_value::<crate::objetivo_validacion::ObservacionHost>(obs_val.clone()) {
+                        let _ = reg.agregar(obs);
+                    }
+                }
+                obs_todas_aprobadas = reg.todas_aprobadas();
+                obs_faltantes = reg.faltantes().iter().map(|c| c.as_str().to_string()).collect();
+
+                if let Ok(todos) = store.listar() {
+                    for otro in todos {
+                        if otro.id == objetivo.id { continue; }
+                        for t in otro.tareas {
+                            if t.estado == EstadoTarea::EnCurso {
+                                if let Some(v) = t.entrada.variantes.get(t.variante) {
+                                    if let Some(pid) = v.manifiesto.pointer("/project/id").and_then(Value::as_str) {
+                                        if proyectos.contains(pid) {
+                                            espera = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            for &agente in &["claude", "codex", "antigravity"] {
+                let bin = crate::objetivo_proveedores::resolver_binario(agente, None);
+                let estado_ses = crate::objetivo_proveedores::sesion(agente, bin.as_deref());
+                sesiones.push(json!({
+                    "proveedor": agente,
+                    "estado": estado_ses,
+                }));
+            }
+        }
+
+        let host_ok = git_confiable && sesiones.iter().all(|s| {
+            let est = s["estado"].as_str().unwrap_or("");
+            est == crate::objetivo_proveedores::SESION_ACTIVA
+                || est == crate::objetivo_proveedores::SIN_SESION
+                || est == crate::objetivo_proveedores::NO_COMPROBABLE
+        });
+
+        return Ok(json!({
+            "host_ok": host_ok,
+            "aislamiento_compatible": aislamiento,
+            "proveedores": sesiones,
+            "espera_turno": espera,
+            "observaciones_host": {
+                "todas_aprobadas": obs_todas_aprobadas,
+                "faltantes": obs_faltantes,
+            },
+            "sistema": std::env::consts::OS,
+        }));
+    }
+
+    if accion == "proponer_division" {
+        let id = datos
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("Falta parámetro 'id'")?;
+        let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+        let revision = datos.get("revision").and_then(Value::as_u64).ok_or("Falta parámetro 'revision'")?;
+        let grupos = datos.get("grupos").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(2);
+
+        if !(2..=8).contains(&grupos) {
+            return Err("Indique entre 2 y 8 grupos, incluido el cierre".into());
+        }
+
+        let o = store.obtener(id)?;
+        let ahora_secs = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+
+        if !o.pausado || o.cancelado || o.vencio(ahora_secs) || o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
+            return Err("Pause el objetivo y cierre la ejecución actual antes de dividirlo".into());
+        }
+        if revision != o.revision_plan {
+            return Err("El plan cambió. Actualice la revisión y vuelva a previsualizar".into());
+        }
+
+        let indice = o.tareas.iter().position(|t| t.entrada.id == tid)
+            .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
+        let origen = &o.tareas[indice];
+
+        if origen.estado != EstadoTarea::Pendiente || origen.intentos != 0 || origen.base_integrada.is_some() || origen.division_aplicada {
+            return Err("Solo se pueden dividir tareas pendientes, sin intentos ni base ya integrada".into());
+        }
+        if origen.entrada.variantes.iter().any(|v| {
+            v.manifiesto.get("plantilla").and_then(Value::as_str).is_some()
+                || v.manifiesto.get("template").and_then(Value::as_str).is_some()
+        }) {
+            return Err("Los manifiestos de plantilla se ejecutan como una sola tarea".into());
+        }
+
+        let manifiesto: ManifiestoMision = serde_json::from_value(origen.entrada.variantes[0].manifiesto.clone())
+            .map_err(|e| format!("Manifiesto inválido en tarea '{tid}': {e}"))?;
+
+        let rutas = crate::objetivo_division::extraer_rutas_escritura(&manifiesto);
+        if rutas.is_empty() {
+            return Err("El alcance de escritura no contiene archivos para dividir".into());
+        }
+        if grupos > rutas.len() {
+            return Err("Cada grupo necesita al menos un archivo autorizado".into());
+        }
+
+        let propuesta = crate::objetivo_division::proponer_division(
+            o.revision_plan as u32,
+            tid,
+            &manifiesto,
+            &origen.entrada.depende_de,
+            grupos,
+        )?;
+
+        let costo = o.costo_intento(indice);
+        if let Some(max) = o.politica.max_invocaciones {
+            let necesarias = costo.saturating_add(propuesta.invocaciones_minimas_adicionales);
+            let restantes = max.saturating_sub(o.invocaciones_reservadas);
+            if necesarias > restantes {
+                return Err("El presupuesto restante no cubre un intento por subtarea más el cierre".into());
+            }
+        }
+
+        return serde_json::to_value(&propuesta)
+            .map_err(|e| format!("Error serializando propuesta de división: {e}"));
     }
 
     let id = datos
@@ -271,24 +503,79 @@ pub fn comando(
                 return Err("Base commit Git inválido (debe ser un SHA-1 de 40 caracteres hexadecimales)".into());
             }
             store.cambiar(id, "confirmar_integracion", &mut |o| {
-                let t = o
+                if o.cancelado || o.vencio(ahora_secs) {
+                    return Err("Objetivo cancelado o vencido".into());
+                }
+                let i = o
                     .tareas
-                    .iter_mut()
-                    .find(|t| t.entrada.id == tid)
+                    .iter()
+                    .position(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
-                if t.intentos != 0 || t.base_integrada.is_some() || t.entrada.depende_de.is_empty() {
+                let tarea = &o.tareas[i];
+                if tarea.intentos != 0 || tarea.base_integrada.is_some() || tarea.entrada.depende_de.is_empty() {
                     return Err("Esta tarea no admite confirmación de base integrada".into());
                 }
+                if !matches!(tarea.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion) {
+                    return Err("Solo se puede confirmar la base de una tarea pendiente o esperando aprobación".into());
+                }
 
-                // Actualizar base_commit en los manifiestos de las variantes de la tarea
+                let repo_opt = tarea.entrada.variantes.first()
+                    .and_then(|v| v.manifiesto.pointer("/project/repo").and_then(Value::as_str));
+
+                for dep_id in &tarea.entrada.depende_de {
+                    let previa = o.tareas.iter().find(|t| &t.entrada.id == dep_id && t.estado == EstadoTarea::Verificada)
+                        .ok_or_else(|| format!("Falta verificar la dependencia '{dep_id}'"))?;
+
+                    if let Some(reversion) = &previa.candidato_reversion {
+                        if let Some(repo_str) = repo_opt {
+                            let repo_path = Path::new(repo_str);
+                            if repo_path.is_dir() {
+                                if let Ok(true) = crate::safe_git::es_ancestro(repo_path, &reversion.commit, base) {
+                                    return Err("La nueva base incluye la reversión de una dependencia".into());
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let t = &mut o.tareas[i];
                 for v in &mut t.entrada.variantes {
                     v.manifiesto["project"]["base_commit"] = Value::String(base.to_string());
                 }
                 t.base_integrada = Some(base.to_string());
                 t.estado = EstadoTarea::Pendiente;
                 t.motivo = format!("Base Git integrada y autorizada por el operador: {base}");
+                t.intento_aprobado = false;
                 o.revision_plan += 1;
+                Ok(())
+            })?
+        }
+        "preparar_reversion" => {
+            let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+            let cand = datos.get("candidato").and_then(Value::as_str).ok_or("Falta parámetro 'candidato'")?;
+            if !crate::safe_git::es_sha_git(cand) {
+                return Err("Candidato Git inválido (debe ser un SHA-1 de 40 caracteres hexadecimales)".into());
+            }
+
+            store.cambiar(id, "preparar_reversion", &mut |o| {
+                if !o.pausado || o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso || t.estado == EstadoTarea::Bloqueada) {
+                    return Err("Pause el objetivo y asegúrese de que no haya ejecuciones en curso para preparar una reversión".into());
+                }
+                let t = o.tareas.iter_mut().find(|t| t.entrada.id == tid)
+                    .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
+                if t.estado != EstadoTarea::Verificada {
+                    return Err("La tarea debe estar verificada para preparar su reversión".into());
+                }
+                let mision_id = t.mision.as_deref().ok_or("Falta la misión verificada de la tarea")?;
+                let v = t.entrada.variantes.get(t.variante).ok_or("Variante no disponible")?;
+                let base = v.manifiesto.pointer("/project/base_commit").and_then(Value::as_str).ok_or("Falta base_commit en manifiesto")?;
+                let repo_str = v.manifiesto.pointer("/project/repo").and_then(Value::as_str).ok_or("Falta repo en manifiesto")?;
+                let repo_path = Path::new(repo_str);
+
+                let rollback = crate::objetivo_reversion::preparar(repo_path, base, cand, mision_id)?;
+                t.candidato_reversion = Some(rollback);
+                t.motivo = format!("Reversión preparada con commit {cand}");
                 Ok(())
             })?
         }
@@ -331,39 +618,121 @@ pub fn comando(
                 Ok(())
             })?
         }
-        "registrar_validacion_host" => {
-            let obs = datos.get("observacion").cloned().unwrap_or(Value::Null);
-            store.cambiar(id, "registrar_validacion_host", &mut |o| {
-                if o.observaciones_host.len() >= 100 {
-                    return Err("Se alcanzó el límite de 100 observaciones de host".into());
+        "aplicar_division" => {
+            let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+            let revision = datos.get("revision").and_then(Value::as_u64).ok_or("Falta parámetro 'revision'")?;
+            let huella = datos.get("huella").and_then(Value::as_str).ok_or("Falta parámetro 'huella'")?;
+
+            store.cambiar(id, "aplicar_division", &mut |o| {
+                if !o.pausado || o.cancelado || o.vencio(ahora_secs) || o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
+                    return Err("Pause el objetivo y asegúrese de que no haya ejecuciones en curso para aplicar la división".into());
                 }
-                o.observaciones_host.push(obs.clone());
+                if o.revision_plan != revision {
+                    return Err("El plan ha cambiado. Actualice la revisión y vuelva a previsualizar".into());
+                }
+
+                let indice = o.tareas.iter().position(|t| t.entrada.id == tid)
+                    .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
+                let origen = &o.tareas[indice];
+
+                if origen.estado != EstadoTarea::Pendiente || origen.intentos != 0 || origen.base_integrada.is_some() || origen.division_aplicada {
+                    return Err("Solo se pueden dividir tareas pendientes, sin intentos ni base ya integrada".into());
+                }
+                if origen.entrada.variantes.iter().any(|v| {
+                    v.manifiesto.get("plantilla").and_then(Value::as_str).is_some()
+                        || v.manifiesto.get("template").and_then(Value::as_str).is_some()
+                }) {
+                    return Err("Los manifiestos de plantilla se ejecutan como una sola tarea".into());
+                }
+
+                let manifiesto: ManifiestoMision = serde_json::from_value(origen.entrada.variantes[0].manifiesto.clone())
+                    .map_err(|e| format!("Manifiesto inválido en tarea '{tid}': {e}"))?;
+
+                let rutas = crate::objetivo_division::extraer_rutas_escritura(&manifiesto);
+                let grupos = datos.get("grupos").and_then(Value::as_u64).map(|n| n as usize)
+                    .or_else(|| datos.get("subtareas").and_then(Value::as_array).map(|a| a.len() + 1))
+                    .unwrap_or(2);
+
+                let propuesta = crate::objetivo_division::proponer_division(
+                    o.revision_plan as u32,
+                    tid,
+                    &manifiesto,
+                    &origen.entrada.depende_de,
+                    grupos,
+                )?;
+
+                let res_aplicacion = crate::objetivo_division::aplicar_division(
+                    o.revision_plan as u32,
+                    &propuesta,
+                    huella,
+                    &rutas,
+                )?;
+
+                let ultima_sub_id = propuesta.subtareas.last().map(|s| s.id.clone()).ok_or("Sin subtareas")?;
+
+                let mut nuevas_tareas = Vec::with_capacity(propuesta.subtareas.len());
+                for st in &propuesta.subtareas {
+                    let mut ent = origen.entrada.clone();
+                    ent.id = st.id.clone();
+                    ent.criterio = st.objetivo.clone();
+                    ent.depende_de = st.depende_de.clone();
+                    for v in &mut ent.variantes {
+                        v.manifiesto["objective"] = json!(st.objetivo);
+                        v.manifiesto["authorized_files"] = json!(st.archivos);
+                        if let Some(asigns) = v.manifiesto.get_mut("assignments").and_then(Value::as_array_mut) {
+                            for a in asigns {
+                                a["write_scope"] = json!(st.archivos);
+                            }
+                        }
+                        let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone())
+                            .map_err(|e| format!("Error en manifiesto de subtarea: {e}"))?;
+                        validar_manifiesto(&m)?;
+                    }
+                    let mut t_nueva = Tarea::nueva(ent);
+                    t_nueva.division_aplicada = true;
+                    nuevas_tareas.push(t_nueva);
+                }
+
+                let cierre = &mut o.tareas[indice];
+                cierre.entrada.depende_de = vec![ultima_sub_id];
+                cierre.division_aplicada = true;
+                cierre.motivo = res_aplicacion.cierre.motivo;
+
+                o.tareas.splice(indice..indice, nuevas_tareas);
+                o.revision_plan = res_aplicacion.nueva_revision_plan as u64;
+
+                for t in &mut o.tareas {
+                    t.intento_aprobado = false;
+                }
+
+                NuevoObjetivo {
+                    solicitud_id: o.id.clone(),
+                    titulo: o.titulo.clone(),
+                    politica: o.politica.clone(),
+                    tareas: o.tareas.iter().map(|t| t.entrada.clone()).collect(),
+                }.validar()?;
+
                 Ok(())
             })?
         }
-        // Ganchos seguros para división, proveedores y validación
-        "proponer_division" => {
-            return Ok(json!({
-                "subtareas": [],
-                "huella": sha256_hex("division-vacia"),
-                "mensaje": "División por rutas lista para configuración"
-            }));
-        }
-        "aplicar_division" => {
-            return Err("Operación de división requiere propuesta previa válida".into());
-        }
-        "comprobar_proveedores" => {
-            return Ok(json!({
-                "codex": true,
-                "antigravity": true,
-                "claude": true
-            }));
-        }
-        "comprobar_plan_host" => {
-            return Ok(json!({
-                "host_ok": true,
-                "aislamiento_compatible": true
-            }));
+        "registrar_validacion_host" => {
+            let obs_val = datos.get("observacion").ok_or("Falta 'observacion'")?;
+            let entrada: crate::objetivo_validacion::ObservacionInput = serde_json::from_value(obs_val.clone())
+                .map_err(|e| format!("Formato de observación de host inválido: {e}"))?;
+            let fecha_opt = obs_val.get("fecha").and_then(Value::as_str);
+            let obs_host = match fecha_opt {
+                Some(f) if !f.trim().is_empty() => entrada.registrar_con_fecha(f.to_string())?,
+                _ => entrada.registrar()?,
+            };
+            let obs_json = serde_json::to_value(&obs_host).map_err(|e| e.to_string())?;
+
+            store.cambiar(id, "registrar_validacion_host", &mut |o| {
+                if o.observaciones_host.len() >= crate::objetivo_validacion::RegistroValidacionHost::LIMITE_MAXIMO {
+                    return Err("Se alcanzó el límite de 100 observaciones de host".into());
+                }
+                o.observaciones_host.push(obs_json.clone());
+                Ok(())
+            })?
         }
         _ => return Err(format!("Acción desconocida de objetivos: '{accion}'")),
     };
