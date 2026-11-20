@@ -1,4 +1,5 @@
 mod castor;
+mod chat;
 pub mod escucha;
 mod fiber;
 pub mod objetivos;
@@ -44,6 +45,7 @@ pub fn run() {
       escucha::validar_adjuntos_escucha,
       escucha::preparar_propuesta_mision,
       objetivos::objetivos,
+      chat::chat_castor,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

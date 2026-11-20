@@ -1,8 +1,8 @@
 //! Comando Tauri `objetivos` para trabajo persistente en Castor.
 
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use serde_json::Value;
 use tauri::Manager;
 
 /// Comando unificado de objetivos persistentes según el contrato.
@@ -41,4 +41,4 @@ pub async fn objetivos(
     .map_err(|e| format!("Fallo interno del hilo de objetivos: {e}"))?
 }
 
-static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());
