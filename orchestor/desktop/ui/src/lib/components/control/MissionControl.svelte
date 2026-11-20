@@ -1,4 +1,5 @@
 <script>
+import Objetivos from './Objetivos.svelte';
 import Manifiesto from './Manifiesto.svelte';
 import Detalle from './Detalle.svelte';
 import Misiones from './Misiones.svelte';
@@ -354,11 +355,11 @@ const model = { crearProyectoEjemplo, get vista() { return vista; }, set vista(v
 </script>
 <header class="control-header"><div><h1>Avanzado</h1><p>Servicios, misiones y evidencia del sistema.</p></div></header>
 <nav class="control-tabs" aria-label="Secciones de Avanzado">
-{#each [['inicio','Servicios'],['misiones','Proyectos y misiones'],['detalle','Evidencia'],['nueva','Manifiesto S0']] as [id,label] (id)}
+{#each [['inicio','Servicios'],['misiones','Proyectos y misiones'],['detalle','Evidencia'],['nueva','Manifiesto S0'],['objetivos','Trabajo persistente']] as [id,label] (id)}
 <button class:chosen={vista === id} onclick={() => vista=id}>{label}</button>
 {/each}
 <button onclick={() => { cargarEstadoServicios(); cargarProyectosYMisiones(); }}>Actualizar</button>
 </nav>
 <div class="control-content">
-{#if vista === 'inicio'}<Inicio {model} />{:else if vista === 'misiones'}<Misiones {model} />{:else if vista === 'detalle'}<Detalle {model} />{:else}<Manifiesto {model} />{/if}
+{#if vista === 'inicio'}<Inicio {model} />{:else if vista === 'misiones'}<Misiones {model} />{:else if vista === 'detalle'}<Detalle {model} />{:else if vista === 'objetivos'}<Objetivos />{:else}<Manifiesto {model} />{/if}
 </div>

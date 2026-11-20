@@ -345,6 +345,53 @@ pub struct ResultadoValidacionManifiesto {
 }
 
 pub trait FiberBackend: Send + Sync {
+    fn ejecutor_objetivos_habilitado(&self) -> bool {
+        false
+    }
+
+    fn concurrencia_objetivos(&self) -> usize {
+        1
+    }
+
+    fn preflight_objetivo(&self, _manifiesto: &Value, _agente: &str) -> Result<bool, BackendError> {
+        Ok(true)
+    }
+
+    fn despachar_objetivo(&self, _id: &str, _manifiesto: &Value, _traspaso: Option<crate::objetivos::Traspaso>) -> Result<(), BackendError> {
+        Err(BackendError::ConfiguracionInvalida("Despacho persistente no disponible".into()))
+    }
+
+    fn resultado_objetivo(
+        &self,
+        _id: &str,
+        _manifiesto: &Value,
+        _recuperar: bool,
+    ) -> Result<Option<DetalleMision>, BackendError> {
+        Ok(None)
+    }
+
+    fn verificar_base_integrada(&self, _proyecto: &str, _base: &str, _candidatos: &[String])
+        -> Result<(), BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Verificación de integración no disponible".into()))
+    }
+
+    fn preparar_reversion(&self, _proyecto: &str, _base: &str, _candidato: &str, _mision: &str)
+        -> Result<crate::objetivos::CandidatoReversion, BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Preparación de reversión no disponible".into()))
+    }
+
+    fn verificar_solucion_vigente(&self, _proyecto: &str, _base: &str, _candidato: &str)
+        -> Result<(), BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Verificación de vigencia no disponible".into()))
+    }
+
+    fn objetivos(&self, _accion: &str, _datos: Value) -> Result<Value, BackendError> {
+        Err(BackendError::ConfiguracionInvalida("Objetivos persistentes no disponibles en este backend".into()))
+    }
+
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError>;
     fn listar_proyectos(&self) -> Result<Vec<ResumenProyecto>, BackendError>;
     fn listar_misiones(

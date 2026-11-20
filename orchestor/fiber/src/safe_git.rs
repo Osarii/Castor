@@ -78,11 +78,14 @@ pub const ALLOWED_SUBCOMMANDS: &[&str] = &[
     "cat-file",
     "check-ignore",
     "commit",
+    "commit-tree",
+    "update-ref",
     "diff",
     "hash-object",
     "log",
     "ls-files",
     "ls-tree",
+    "merge-base",
     "remote",
     "rev-parse",
     "show",
@@ -750,6 +753,26 @@ fn check_binary(binary: &Path) -> Result<(), SafeGitError> {
     Ok(())
 }
 
+pub(crate) fn comprobar_git_del_host() -> Result<(), SafeGitError> {
+    check_binary(&default_git_binary())
+}
+
+pub(crate) fn motivo_git_no_confiable() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Ok(mapa) = std::fs::read_to_string("/proc/self/uid_map") {
+        let uid_cero_visible = mapa.lines().any(|linea| {
+            let mut campos = linea.split_whitespace();
+            campos.next() == Some("0")
+                && campos.next().is_some()
+                && campos.next().and_then(|n| n.parse::<u64>().ok()).is_some_and(|n| n > 0)
+        });
+        if !uid_cero_visible {
+            return "Este espacio de usuarios no hace visible el UID 0. Compruebe Git desde el host que ejecutará Fiber.";
+        }
+    }
+    "El binario Git del sistema no cumple los requisitos de propiedad, permisos o ruta física."
+}
+
 fn default_git_binary() -> PathBuf {
     #[cfg(unix)]
     {
@@ -831,6 +854,35 @@ fn check_args(
         && (kind != IdentityKind::Repository || args.get(1).copied() != Some("add"))
     {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("worktree"))));
+    }
+    if subcommand == "merge-base"
+        && (kind != IdentityKind::Repository
+            || args.len() != 3
+            || !args[1..].iter().all(|sha| crate::contracts::is_git_sha(sha)))
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("merge-base"))));
+    }
+    if subcommand == "commit-tree"
+        && (kind != IdentityKind::Repository
+            || args.len() != 6
+            || !crate::contracts::is_git_sha(args[1])
+            || args[2] != "-p"
+            || !crate::contracts::is_git_sha(args[3])
+            || args[4] != "-m"
+            || args[5] != "Weir: revertir candidato verificado")
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("commit-tree"))));
+    }
+    if subcommand == "update-ref"
+        && (kind != IdentityKind::Repository
+            || args.len() != 4
+            || args[1].strip_prefix("refs/weir/reversiones/")
+                .and_then(|id| uuid::Uuid::parse_str(id).ok())
+                .is_none_or(|id| args[1] != format!("refs/weir/reversiones/{id}"))
+            || !crate::contracts::is_git_sha(args[2])
+            || args[3] != "0000000000000000000000000000000000000000")
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("update-ref"))));
     }
     if subcommand == "remote" && args.len() != 1 {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("remote"))));
@@ -1315,6 +1367,20 @@ mod tests {
     use super::test_support::{create_git_fixture, RunnerSpy};
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn comandos_de_reversion_no_permiten_mover_ramas_existentes() {
+        let sha = "a".repeat(40);
+        let zeros = "0".repeat(40);
+        let referencia = format!("refs/weir/reversiones/{}", uuid::Uuid::new_v4());
+        let validar = |args: &[&str]| check_args(args, &BTreeMap::new(), IdentityKind::Repository);
+        assert!(validar(&["update-ref", &referencia, &sha, &zeros]).is_ok());
+        assert!(validar(&["update-ref", "refs/heads/main", &sha, &zeros]).is_err());
+        assert!(validar(&["update-ref", &referencia, &sha, &sha]).is_err());
+        assert!(validar(&["update-ref", "-d", &referencia]).is_err());
+        assert!(validar(&["commit-tree", &sha, "-p", &sha, "-m", "Weir: revertir candidato verificado"]).is_ok());
+        assert!(validar(&["commit-tree", &sha, "-p", "HEAD", "-m", "Weir: revertir candidato verificado"]).is_err());
+    }
 
     #[test]
     fn sg_01_capturing_an_identity_and_constructing_a_client_run_no_git() {
