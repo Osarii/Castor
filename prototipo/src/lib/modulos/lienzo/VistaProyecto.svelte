@@ -167,7 +167,7 @@
   .tile { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 18px; background: var(--bloque); box-shadow: var(--sombra), 0 0 0 1px var(--line-2); transition: transform 0.25s var(--e-out), box-shadow 0.25s; }
   .sat:hover .tile { transform: translateY(-3px); }
   .sat.elegido .tile { box-shadow: var(--sombra), 0 0 0 2px var(--lima); }
-  .tile svg { position: static; width: 28px; height: 28px; }
+  .tile :global(svg) { position: static; width: 28px; height: 28px; }
   .tile :global(.ic) { width: 26px; height: 26px; }
   .tile b { font: 700 17px var(--sans); }
   .tile.t-ok { color: var(--tx); } .tile.t-alerta { color: var(--ambar); } .tile.t-error { color: #d8705f; }
