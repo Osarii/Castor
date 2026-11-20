@@ -92,3 +92,6 @@ Un prompt mínimo («responde solo OK») en sesión interactiva, con red, `HOME`
 - **Consecuencia:** el aislamiento con AppContainer **no queda validado de punta a punta**. Falta resolver cómo entregar la sesión al agente dentro del contenedor.
 - **Opciones a probar:** (a) copiar `auth.json` a una carpeta de trabajo concedida por trabajo (ojo: si Codex rota el token, la copia desincroniza la original); (b) usar token sin Administradores (sí arrancó en las pruebas anteriores) más ACL de carpetas, que mantiene el acceso del usuario a sus credenciales y aísla solo el resto.
 - Agy: no se llegó a probar un prompt real.
+
+### Regla: sin Node (2026-11-19)
+Castor es solo Rust y Svelte; no se empaqueta Node (pesa demasiado). Por tanto Fiber y el puente se reescriben en Rust dentro de la app Tauri, y el aislamiento de Windows (perfil de AppContainer, ACL, lanzamiento con `CreateProcessW`) también va en Rust (crate `windows`). Corrige lo dicho antes: no basta con dejar Fiber en Node.
