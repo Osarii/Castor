@@ -3,9 +3,11 @@
 pub mod agents;
 pub mod api;
 pub mod bridge_inbox;
+pub mod broker;
 pub mod contracts;
 pub mod dag;
 pub mod evidence;
+pub mod execution_coordinator;
 pub mod fiber_castor;
 pub mod isolation;
 pub mod live_projects;
@@ -14,4 +16,5 @@ pub mod runner;
 pub mod safe_git;
 pub mod scope_audit;
 pub mod security;
+pub mod state_store;
 pub mod trusted_runner;
