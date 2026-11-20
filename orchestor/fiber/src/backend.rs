@@ -376,14 +376,6 @@ pub trait FiberBackend: Send + Sync {
         Err(BackendError::ConfiguracionInvalida("Verificación de integración no disponible".into()))
     }
 
-    fn ordenar_memoria(&self, _consulta: &str, _documentos: &[String]) -> Result<Vec<usize>, BackendError> {
-        Err(BackendError::EstadoInterno("Motor semántico no disponible".into()))
-    }
-
-    fn agrupar_alcance(&self, _consulta: &str, _archivos: &[String]) -> Result<Vec<usize>, BackendError> {
-        Err(BackendError::EstadoInterno("Motor semántico no disponible".into()))
-    }
-
     fn preparar_reversion(&self, _proyecto: &str, _base: &str, _candidato: &str, _mision: &str)
         -> Result<crate::objetivos::CandidatoReversion, BackendError>
     {

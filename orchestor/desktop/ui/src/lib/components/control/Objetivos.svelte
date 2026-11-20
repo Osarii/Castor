@@ -17,7 +17,6 @@
   let ordenes = $state({});
   let divisiones = $state({});
   let grupos = $state({});
-  let semantica = $state({});
   let inicio = $state('');
   let fin = $state('');
   let vencimiento = $state('');
@@ -29,7 +28,6 @@
   let proyectoMemoria = $state('');
   let baseMemoria = $state('');
   let consultaMemoria = $state('');
-  let modoMemoria = $state('');
   let casos = $state(null);
   let diagnosticoHost = $state(null);
   const requisitosHost = {
@@ -214,11 +212,10 @@
               <form onsubmit={(e) => {
                 e.preventDefault();
                 ejecutar(async () => {
-                  divisiones[clave] = await objetivos('proponer_division', {id: o.id, tarea: t.entrada.id, revision: o.revision_plan, grupos: grupos[clave] ?? 2, semantica: Boolean(semantica[clave])});
+                  divisiones[clave] = await objetivos('proponer_division', {id: o.id, tarea: t.entrada.id, revision: o.revision_plan, grupos: grupos[clave] ?? 2});
                 });
               }}>
                 <label>Grupos, incluido el cierre<input type="number" min="2" max="8" value={grupos[clave] ?? 2} oninput={(e) => { grupos[clave] = e.currentTarget.valueAsNumber; delete divisiones[clave]; }} required /></label>
-                <label class="casilla"><input type="checkbox" bind:checked={semantica[clave]} onchange={() => delete divisiones[clave]} /> Agrupar por similitud entre nombres de archivos</label>
                 <button disabled={ocupado} type="submit">Proponer división</button>
               </form>
               {#if propuesta && propuesta.revision === o.revision_plan}
@@ -228,7 +225,7 @@
                 <p>Archivos reservados para el cierre: {propuesta.archivos_para_el_cierre.join(', ')}.</p>
                 <p>Mínimo adicional: {propuesta.invocaciones_minimas_adicionales} invocaciones reservadas. Cada etapa ejecuta las pruebas originales y requiere integrar su candidato para avanzar.</p>
                 <button disabled={ocupado} onclick={() => ejecutar(async () => {
-                  await objetivos('aplicar_division', {id: o.id, tarea: t.entrada.id, revision: propuesta.revision, grupos: grupos[clave] ?? 2, huella: propuesta.huella, semantica: Boolean(semantica[clave]), orden_archivos: propuesta.orden_archivos});
+                  await objetivos('aplicar_division', {id: o.id, tarea: t.entrada.id, revision: propuesta.revision, grupos: grupos[clave] ?? 2, huella: propuesta.huella});
                   delete divisiones[clave];
                   aviso = 'División guardada. El objetivo sigue en pausa.';
                 })}>Aplicar división al plan</button>
@@ -275,21 +272,17 @@
         const filtro = { proyecto: proyectoMemoria, base_commit: baseMemoria };
         if (!consultaMemoria.trim()) {
           casos = await objetivos('memoria', filtro);
-          modoMemoria = '';
         } else {
           const resultado = await objetivos('buscar_memoria', { ...filtro, consulta: consultaMemoria });
           casos = resultado.casos;
-          modoMemoria = resultado.modo;
         }
       });
     }}>
       <label>Proyecto registrado<input required bind:value={proyectoMemoria} /></label>
       <label>HEAD actual<input required pattern="[0-9a-f]{40}" bind:value={baseMemoria} /></label>
-      <label>Consulta semántica opcional<input maxlength="2000" bind:value={consultaMemoria} /></label>
+      <label>Buscar por palabras (opcional)<input maxlength="2000" bind:value={consultaMemoria} /></label>
       <button disabled={ocupado} type="submit">Consultar soluciones integradas</button>
     </form>
-    {#if modoMemoria === 'semantico'}<p>Orden por relevancia semántica.</p>{/if}
-    {#if modoMemoria === 'lexico'}<p>Castor Search no pudo ordenar por significado. Se ordenó por coincidencia de palabras.</p>{/if}
     {#if casos?.length}
       <ul>{#each casos as caso (caso.mision)}<li>{caso.objetivo} · {caso.criterio} · misión {caso.mision}</li>{/each}</ul>
     {:else if casos}<p>No hay soluciones verificadas e integradas en esa base.</p>{/if}

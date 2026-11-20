@@ -121,7 +121,6 @@ struct Motor {
     integracion: bool,
     vigente: bool,
     concurrencia: usize,
-    orden_memoria: Option<Vec<usize>>,
     preflight: bool,
     cancelaciones: AtomicUsize,
 }
@@ -136,7 +135,6 @@ impl Motor {
             integracion: false,
             vigente: false,
             concurrencia: 1,
-            orden_memoria: None,
             preflight: true,
             cancelaciones: AtomicUsize::new(0),
         }
@@ -159,21 +157,6 @@ impl FiberBackend for Motor {
     }
     fn concurrencia_objetivos(&self) -> usize {
         self.concurrencia
-    }
-
-    fn ordenar_memoria(&self, _: &str, _: &[String]) -> Result<Vec<usize>, BackendError> {
-        self.orden_memoria
-            .clone()
-            .ok_or_else(|| BackendError::EstadoInterno("Castor no disponible".into()))
-    }
-
-    fn agrupar_alcance(
-        &self,
-        consulta: &str,
-        archivos: &[String],
-    ) -> Result<Vec<usize>, BackendError> {
-        assert!(!consulta.is_empty());
-        Ok((0..archivos.len()).rev().collect())
     }
 
     fn preparar_reversion(
@@ -638,12 +621,8 @@ fn integracion_exige_evidencia_y_conserva_el_alcance_de_la_tarea() {
     assert_eq!(memoria.as_array().unwrap().len(), 1);
     assert_eq!(memoria[0]["tarea"], "a");
     let consulta = json!({"proyecto":"p","base_commit":"a".repeat(40),"consulta":"arreglo"});
-    motor.orden_memoria = Some(vec![8]);
-    let invalida = comando(dir.path(), &motor, "buscar_memoria", consulta.clone()).unwrap();
-    assert_eq!(invalida["modo"], "lexico");
-    motor.orden_memoria = Some(vec![0]);
     let ordenada = comando(dir.path(), &motor, "buscar_memoria", consulta).unwrap();
-    assert_eq!(ordenada["modo"], "semantico");
+    assert_eq!(ordenada["modo"], "lexico");
     assert_eq!(ordenada["casos"], memoria);
 
     let sin_confirmar = json!({"id":o.id, "tarea":"a", "candidato":"0".repeat(40)});
@@ -877,26 +856,16 @@ fn dos_proyectos_pueden_avanzar_y_el_mismo_proyecto_espera() {
 }
 
 #[test]
-fn division_semantica_conserva_las_rutas_y_revalida_la_propuesta_al_confirmar() {
+fn propuesta_semantica_antigua_requiere_nueva_vista_por_rutas() {
     use fiber::autonomia::comando;
     let dir = tempfile::tempdir().unwrap();
     let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
-    let motor = Motor::nuevo(false);
     let o = entrada_divisible().construir();
     db.crear(&o).unwrap();
     let args = json!({"id":o.id,"tarea":"a","revision":0,"grupos":2,"semantica":true});
-    let preview = comando(dir.path(), &motor, "proponer_division", args.clone()).unwrap();
-    let mut aplicar = args;
-    aplicar["huella"] = preview["huella"].clone();
-    aplicar["orden_archivos"] = preview["orden_archivos"].clone();
-    let orden = aplicar["orden_archivos"].clone();
-    assert_eq!(orden[0], "tests/run-insights.test.js");
-    aplicar["orden_archivos"][0] = json!("src/no-autorizado.js");
-    assert!(comando(dir.path(), &motor, "aplicar_division", aplicar.clone()).is_err());
-    aplicar["orden_archivos"] = orden;
-    let o = comando(dir.path(), &motor, "aplicar_division", aplicar).unwrap();
-    assert_eq!(
-        o["tareas"][0]["entrada"]["variantes"][0]["manifiesto"]["authorized_files"],
-        preview["subtareas"][0]["archivos"]
-    );
+    for accion in ["proponer_division", "aplicar_division"] {
+        let error = comando(dir.path(), &Motor::nuevo(false), accion, args.clone()).unwrap_err();
+        assert!(error.to_string().contains("por rutas"));
+    }
+    assert_eq!(db.listar().unwrap()[0].revision_plan, 0);
 }

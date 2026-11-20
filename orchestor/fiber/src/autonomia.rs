@@ -89,7 +89,7 @@ pub fn comando(
                 .filter(|q| !q.is_empty() && q.chars().count() <= 2000)
                 .ok_or_else(|| error("La consulta debe tener entre 1 y 2000 caracteres"))?;
             let casos = memoria(&db, backend, &datos).map_err(error)?;
-            return Ok(ordenar_memoria(backend, consulta, casos));
+            return Ok(ordenar_memoria(consulta, casos));
         }
         return memoria(&db, backend, &datos)
             .map(Value::Array)
@@ -100,9 +100,7 @@ pub fn comando(
         .and_then(Value::as_str)
         .ok_or_else(|| error("Falta id"))?;
     if accion == "proponer_division" {
-        if datos.get("orden_archivos").is_some() {
-            return Err(error("El orden de archivos se genera en la vista previa"));
-        }
+        validar_division_por_rutas(&datos).map_err(error)?;
         let objetivo = db
             .listar()
             .map_err(error)?
@@ -142,9 +140,7 @@ pub fn comando(
             },
             "reordenar_plan" => reordenar_plan(o, &datos)?,
             "aplicar_division" => {
-                if datos["semantica"].as_bool() == Some(true) && !datos["orden_archivos"].is_array() {
-                    return Err("Falta el orden de la propuesta semántica".into());
-                }
+                validar_division_por_rutas(&datos)?;
                 let propuesta = crate::objetivo_division::proponer(o, backend, &datos)?;
                 crate::objetivo_division::aplicar(o, propuesta, datos["huella"].as_str())?;
             },
@@ -175,6 +171,13 @@ pub fn comando(
         Ok(())
     }).map_err(error)?;
     serde_json::to_value(result).map_err(error)
+}
+
+fn validar_division_por_rutas(datos: &Value) -> Result<(), String> {
+    if datos["semantica"].as_bool() == Some(true) {
+        return Err("La división ahora se realiza por rutas. Solicite una propuesta nueva".into());
+    }
+    Ok(())
 }
 
 fn memoria(
@@ -236,7 +239,7 @@ fn memoria(
     Ok(casos)
 }
 
-fn ordenar_memoria(backend: &dyn FiberBackend, consulta: &str, casos: Vec<Value>) -> Value {
+fn ordenar_memoria(consulta: &str, casos: Vec<Value>) -> Value {
     let documentos: Vec<String> = casos
         .iter()
         .map(|caso| {
@@ -247,13 +250,6 @@ fn ordenar_memoria(backend: &dyn FiberBackend, consulta: &str, casos: Vec<Value>
         .collect();
     if casos.is_empty() {
         return serde_json::json!({"modo": "sin_casos", "casos": []});
-    }
-    if let Ok(orden) = backend.ordenar_memoria(consulta, &documentos) {
-        let indices: std::collections::BTreeSet<_> = orden.iter().copied().collect();
-        if orden.len() == casos.len() && indices.into_iter().eq(0..casos.len()) {
-            let casos: Vec<_> = orden.into_iter().map(|i| &casos[i]).collect();
-            return serde_json::json!({"modo": "semantico", "casos": casos});
-        }
     }
     let palabras = |texto: &str| -> std::collections::BTreeSet<String> {
         texto

@@ -184,7 +184,7 @@ los cambios que hubieran quedado en worktrees aislados antes de aprobar otro
 intento. En sistemas sin identificador de arranque compatible, y en reservas
 antiguas que carecen de él, el bloqueo requiere diagnóstico fuera de este flujo.
 
-## Concurrencia, búsqueda semántica y reversión
+## Concurrencia, memoria local y reversión
 
 `WEIR_MAX_MISIONES` permite entre 1 y 4 misiones simultáneas por proceso Fiber.
 El valor predeterminado es 1. Un bloqueo de archivo impide que dos misiones
@@ -193,18 +193,16 @@ Cada misión conserva su cancelación, sus pruebas y su espacio de trabajo. El
 modo supervisado sigue avanzando una tarea por objetivo antes de volver a pedir
 autorización. Una ejecución incierta conserva el bloqueo de nuevos despachos.
 
-La consulta semántica de Mission Control envía títulos y criterios de las
-soluciones que Fiber comprobó como vigentes para el proyecto y HEAD solicitados.
-Castor Search usa los embeddings del modelo Ollama configurado y devuelve
-posiciones ordenadas. Si el servicio falla, la interfaz indica el orden léxico
-alternativo. Los registros permanecen en SQLite de Fiber. Los vectores se
-calculan por consulta y no se agregan al corpus compartido de errores.
+La memoria de Mission Control ordena localmente por coincidencia de palabras
+entre la consulta, los títulos y los criterios de soluciones verificadas y
+vigentes para el proyecto y HEAD solicitados. La división agrupa las rutas
+autorizadas del manifiesto. Ambas operaciones funcionan con el estado local
+de Fiber y Git.
 
-La división semántica opcional usa similitud entre nombres de hasta 20 archivos
-autorizados y el criterio de la tarea. Fiber valida que el orden propuesto por
-Castor incluya exactamente esos archivos y verifica de nuevo la huella al
-aplicar la propuesta. El agrupamiento no inspecciona el contenido de los archivos.
-La división por ruta sigue disponible cuando el modelo no está configurado.
+Las misiones de Trabajo persistente usan Claude para supervisar y auditar y
+Codex o Antigravity para implementar, según el manifiesto. El ejecutor de
+objetivos deja desactivado el puente opcional de búsqueda para sus propias
+misiones, aunque esté habilitado para otros flujos.
 
 Para preparar una reversión, pause el objetivo e indique el SHA del candidato
 verificado. Fiber exige un proyecto limpio, el candidato exactamente en HEAD y
@@ -214,8 +212,6 @@ Revise el diff y ejecute sus comprobaciones antes de integrar esa referencia.
 La operación no mueve HEAD ni modifica los archivos abiertos.
 
 `buscar_memoria` admite los mismos filtros de `memoria` y una `consulta`.
-Para `proponer_division`, añada `semantica: true` si desea similitud entre
-archivos. `aplicar_division` recibe el `orden_archivos` de esa propuesta.
 `preparar_reversion` recibe `id`, `tarea` y `candidato`.
 
 ## Validación pendiente en un host compatible

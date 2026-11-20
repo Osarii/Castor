@@ -143,7 +143,7 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	}()
 	methods := ""
 	switch r.URL.Path {
-	case "/search", "/imagen/texto", "/feedback", "/memoria/ordenar":
+	case "/search", "/imagen/texto", "/feedback":
 		methods = "POST, OPTIONS"
 	case "/health":
 		methods = "GET, OPTIONS"
@@ -185,8 +185,6 @@ func (h *handler) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/feedback":
 		h.feedback(w, r)
-	case "/memoria/ordenar":
-		h.memoria(w, r)
 	case "/search":
 		h.search(w, r, &info)
 	case "/imagen/texto":

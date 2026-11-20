@@ -284,33 +284,6 @@ impl RealFiberBackend {
         self.ejecutor_real_forzado = Some(real);
     }
 
-    fn orden_castor(&self, consulta: &str, documentos: &[String], agrupar: bool)
-        -> Result<Vec<usize>, BackendError>
-    {
-        use std::io::Read;
-        let error = || BackendError::EstadoInterno("Motor semántico no disponible".into());
-        let (url, _) = crate::config::resolver_castor_url(Some(&self.data_dir));
-        let cliente = reqwest::blocking::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(6))
-            .build().map_err(|_| error())?;
-        let mut request = cliente.post(format!("{}/memoria/ordenar", url.trim_end_matches('/')))
-            .json(&serde_json::json!({"consulta": consulta, "documentos": documentos, "agrupar": agrupar}));
-        if let Some(token) = crate::config::resolver_castor_token(Some(&self.data_dir)).0 {
-            request = request.bearer_auth(token);
-        }
-        let response = request.send().and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|_| error())?;
-        let mut body = Vec::new();
-        response.take(4097).read_to_end(&mut body).map_err(|_| error())?;
-        if body.len() > 4096 {
-            return Err(error());
-        }
-        #[derive(serde::Deserialize)]
-        struct Orden { orden: Vec<usize> }
-        serde_json::from_slice::<Orden>(&body).map(|r| r.orden).map_err(|_| error())
-    }
-
     pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
         self.iniciar_mision_real(manifiesto_json, None, None)
     }
@@ -394,7 +367,7 @@ impl RealFiberBackend {
             },
             recibos: Vec::new(),
             castor: InfoCastorMision {
-                habilitado: self.puente_castor.load(Ordering::SeqCst),
+                habilitado: reserva.is_none() && self.puente_castor.load(Ordering::SeqCst),
                 consultado: false,
                 consultas: Vec::new(),
             },
@@ -450,6 +423,7 @@ impl RealFiberBackend {
             project_id: Some(s0.proyecto_id.clone()),
             manifest: Some(manifest_val),
             traspaso,
+            solo_proveedores: reserva.is_some(),
             ..Default::default()
         };
 
@@ -939,7 +913,7 @@ pub fn detalle_from_run_evidence(
         eventos: Vec::new(),
     });
 
-    det.castor.habilitado = puente_castor_habilitado;
+    det.castor.habilitado = puente_castor_habilitado && !evidence.solo_proveedores;
     if !evidence.events.is_empty() {
         det.eventos = evidence
             .events
@@ -1946,14 +1920,6 @@ impl FiberBackend for RealFiberBackend {
             }
         }
         Ok(())
-    }
-
-    fn ordenar_memoria(&self, consulta: &str, documentos: &[String]) -> Result<Vec<usize>, BackendError> {
-        self.orden_castor(consulta, documentos, false)
-    }
-
-    fn agrupar_alcance(&self, consulta: &str, archivos: &[String]) -> Result<Vec<usize>, BackendError> {
-        self.orden_castor(consulta, archivos, true)
     }
 
     fn preparar_reversion(&self, proyecto: &str, base: &str, candidato: &str, mision: &str)

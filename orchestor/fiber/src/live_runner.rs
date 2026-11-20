@@ -430,6 +430,8 @@ pub struct RepairReceipt {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunEvidence {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo_proveedores: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traspaso: Option<crate::objetivos::Traspaso>,
     pub id: String,
@@ -478,6 +480,7 @@ pub struct RunEvidence {
 
 #[derive(Debug, Clone, Default)]
 pub struct StartRunInput {
+    pub solo_proveedores: bool,
     pub traspaso: Option<crate::objetivos::Traspaso>,
     pub run_id: Option<String>,
     pub mode: Option<String>,
@@ -1352,6 +1355,7 @@ impl LiveRunner {
         };
 
         let run = RunEvidence {
+            solo_proveedores: input.solo_proveedores,
             traspaso: input.traspaso,
             id: run_id.clone(),
             mode: mode.clone(),
@@ -1407,7 +1411,7 @@ impl LiveRunner {
             .insert(run_id.clone(), run);
 
         let exec_res = if is_mission {
-            self.execute_mission(&run_id, Arc::clone(&cancel_flag))
+            self.execute_mission(&run_id, Arc::clone(&cancel_flag), !input.solo_proveedores)
         } else {
             self.execute_single(&run_id, Arc::clone(&cancel_flag))
         };
@@ -2968,6 +2972,7 @@ impl LiveRunner {
         &self,
         run_id: &str,
         cancel_flag: Arc<AtomicBool>,
+        usar_busqueda_castor: bool,
     ) -> Result<(), RunnerRefusal> {
         let (
             mode,
@@ -3637,7 +3642,7 @@ impl LiveRunner {
                 // and no prior consultation in this run was added to the prompt.
                 let mut castor_guide: Option<String> = None;
                 let already_guided = castor_consultations.iter().any(|c| c.added_to_prompt);
-                if !test_result.ok && candidate.scope_ok && immutable_after_audit && !already_guided
+                if usar_busqueda_castor && !test_result.ok && candidate.scope_ok && immutable_after_audit && !already_guided
                 {
                     if let Some(bridge) = &self.config.castor_bridge {
                         if let Some(mut consultation) =
