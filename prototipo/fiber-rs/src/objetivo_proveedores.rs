@@ -334,11 +334,24 @@ pub fn diagnosticar_proveedor(
 
 /// Realiza el diagnóstico completo de todos los proveedores soportados (Claude, Codex, Antigravity).
 pub fn diagnosticar_proveedores(env: Option<&HashMap<String, String>>) -> DiagnosticoProveedores {
-    DiagnosticoProveedores {
-        claude: diagnosticar_proveedor("claude", None, env),
-        codex: diagnosticar_proveedor("codex", None, env),
-        antigravity: diagnosticar_proveedor("antigravity", None, env),
-    }
+    // Cada proveedor lanza su CLI (versión y sesión): se comprueban en paralelo.
+    std::thread::scope(|s| {
+        let claude = s.spawn(|| diagnosticar_proveedor("claude", None, env));
+        let codex = s.spawn(|| diagnosticar_proveedor("codex", None, env));
+        let antigravity = diagnosticar_proveedor("antigravity", None, env);
+        let falla = |id: &str| DiagnosticoProveedor {
+            id: id.to_string(),
+            disponible: false,
+            binario: None,
+            version_ok: false,
+            estado_sesion: ERROR_DE_EJECUCION.to_string(),
+        };
+        DiagnosticoProveedores {
+            claude: claude.join().unwrap_or_else(|_| falla("claude")),
+            codex: codex.join().unwrap_or_else(|_| falla("codex")),
+            antigravity,
+        }
+    })
 }
 
 /// Devuelve el diagnóstico en formato JSON seguro para consumo por Tauri y la interfaz.
