@@ -75,7 +75,12 @@ pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Solicitu
         ],
         cwd: cfg.worktree.clone(),
         lectura_rx: vec![cfg.worktree.clone()],
-        escritura_rw: vec![],
+        escritura_rw: if cfg!(target_os = "macos") {
+            vec![std::fs::canonicalize(std::env::temp_dir())
+                .expect("TMPDIR debe existir para aislar Claude")]
+        } else {
+            vec![]
+        },
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: false,
@@ -245,6 +250,19 @@ mod tests {
             worktree: base.join("wt"),
             permitir_llavero_agy: false,
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn claude_solo_puede_escribir_en_temporal_real() {
+        let cfg = cfg_prueba();
+        let sol = construir_solicitud_claude(&cfg, "Objetivo");
+        assert_eq!(
+            sol.escritura_rw,
+            vec![std::fs::canonicalize(std::env::temp_dir()).unwrap()]
+        );
+        assert!(!sol.escritura_rw.contains(&cfg.home_dir));
+        assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));
     }
 
     #[test]
