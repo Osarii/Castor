@@ -19,9 +19,9 @@
     return () => media.removeEventListener('change', cambio);
   });
 
-  // El bucle de animación corre solo mientras algo avanza (en vivo o reproduciendo), y a ~20 cuadros por segundo:
-  // actualizar estilos de layout a 60 fps en cada cuadro hacía parpadear el panel y trababa toda la página.
-  const PASO_MS = 50;
+  // El bucle de animación corre solo mientras algo avanza (en vivo o reproduciendo), y a cuadro completo; el cabezal se mueve con transform
+  // (no con left) y el panel está aislado con contain, para que el repintado no parpadee ni trabe la página.
+  const PASO_MS = 0;
   $effect(() => {
     if (!enVivo && !reproduciendo) return;
     let cuadro = 0;
@@ -59,7 +59,7 @@
   <div class="grafico">
     <div class="regla"><span></span><div class="pista">{#each marcas as m}<span class="marca" style:left="{m / total * 100}%">{formatMs(m)}</span>{/each}</div><span></span></div>
     <div class="filas">
-      <div class="guias" aria-hidden="true">{#each marcas as m}<i style:left="{m / total * 100}%"></i>{/each}<i class="cabezal" style:left="{tiempo / total * 100}%"></i></div>
+      <div class="guias" aria-hidden="true">{#each marcas as m}<i style:left="{m / total * 100}%"></i>{/each}<i class="cabezal" style:transform="translateX({tiempo / total * 100 - 100}%)"></i></div>
       {#each spans as span (span.id)}
         {@const fin = span.estado === 'corriendo' ? Math.max(span.fin, ahora) : span.fin}
         <div class="fila" class:activa={span.estado === 'corriendo'}>
@@ -81,6 +81,6 @@
   header,footer{display:flex;align-items:center;gap:9px;padding:12px;border-bottom:1px solid var(--line-2)}header{flex-wrap:wrap}
   header strong{font-size:13px} code,.regla{font-family:var(--mono)} header code,header small{color:var(--tx-3)} header small{margin-left:auto;white-space:nowrap}
   .punto{height:8px;width:8px;border-radius:50%;background:var(--lima)} .punto.vivo{background:var(--ambar)} .chip{border:1px solid var(--line-2);border-radius:20px;padding:3px 7px;white-space:nowrap;color:var(--tx-2)}
-  .grafico{padding:10px 12px}.regla,.fila{display:grid;grid-template-columns:100px minmax(0,1fr) 48px;gap:8px;align-items:center}.regla{height:22px;color:var(--tx-3);font-size:9px}.pista,.riel{position:relative}.marca{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.marca:first-child{transform:none}.filas{position:relative}.guias{position:absolute;inset:0 56px 0 108px;pointer-events:none}.guias i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line-2)}.guias .cabezal{border-color:var(--azul);z-index:2}.fila{position:relative;min-height:38px;border-top:1px solid var(--line-2)}.fila.activa{background:color-mix(in srgb,var(--azul) 9%,transparent)}.nombre{display:flex;align-items:center;gap:6px;min-width:0}.nombre span{min-width:0}.nombre code{display:block;overflow:hidden;text-overflow:ellipsis}.nombre small{display:block;color:var(--tx-3);font-size:9px}.icono :global(svg){width:14px;height:14px}.icono{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;background:var(--line-2);font-size:10px}.riel{height:12px}.riel i{position:absolute;top:2px;height:8px;border-radius:4px}.fantasma{background:var(--line-2)}.barra{background:var(--lima)}.barra.error{background:var(--ambar)}.fila>code{text-align:right;font-size:10px}.fila>code.error{color:var(--ambar)} footer{border-top:1px solid var(--line-2);border-bottom:0}footer button{background:none;border:0;color:var(--tx);cursor:pointer}footer button:disabled{opacity:.5}footer input{flex:1;min-width:0;accent-color:var(--lima)}footer code{color:var(--tx-2);white-space:nowrap;font-size:10px}
+  .grafico{padding:10px 12px}.regla,.fila{display:grid;grid-template-columns:100px minmax(0,1fr) 48px;gap:8px;align-items:center}.regla{height:22px;color:var(--tx-3);font-size:9px}.pista,.riel{position:relative}.marca{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.marca:first-child{transform:none}.filas{position:relative}.guias{position:absolute;inset:0 56px 0 108px;pointer-events:none}.guias i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line-2)}.guias .cabezal{left:0;width:100%;border-left:0;border-right:1px solid var(--azul);z-index:2;will-change:transform}.fila{position:relative;min-height:38px;border-top:1px solid var(--line-2)}.fila.activa{background:color-mix(in srgb,var(--azul) 9%,transparent)}.nombre{display:flex;align-items:center;gap:6px;min-width:0}.nombre span{min-width:0}.nombre code{display:block;overflow:hidden;text-overflow:ellipsis}.nombre small{display:block;color:var(--tx-3);font-size:9px}.icono :global(svg){width:14px;height:14px}.icono{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;background:var(--line-2);font-size:10px}.riel{height:12px}.riel i{position:absolute;top:2px;height:8px;border-radius:4px}.fantasma{background:var(--line-2)}.barra{background:var(--lima)}.barra.error{background:var(--ambar)}.fila>code{text-align:right;font-size:10px}.fila>code.error{color:var(--ambar)} footer{border-top:1px solid var(--line-2);border-bottom:0}footer button{background:none;border:0;color:var(--tx);cursor:pointer}footer button:disabled{opacity:.5}footer input{flex:1;min-width:0;accent-color:var(--lima)}footer code{color:var(--tx-2);white-space:nowrap;font-size:10px}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
