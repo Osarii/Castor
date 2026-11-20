@@ -117,7 +117,7 @@
 
     {#if cargando}
       <div class="vacio">
-        <Icono nombre="girando" />
+        <Icono nombre="girando" clase="gira" />
         <p>Verificando disponibilidad de herramientas y permisos del host…</p>
       </div>
     {:else}
@@ -228,7 +228,7 @@
     <div class="modal-pie">
       <button type="button" class="btn-sec" onclick={alCerrar}>Cerrar</button>
       <button type="button" class="btn-sec" disabled={cargando} onclick={diagnosticar}>
-        <Icono nombre="girando" /> Recomprobar
+        <Icono nombre="girando" clase={cargando ? "gira" : ""} /> Recomprobar
       </button>
     </div>
   </div>

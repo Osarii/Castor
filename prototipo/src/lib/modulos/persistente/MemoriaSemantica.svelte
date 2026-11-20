@@ -115,7 +115,7 @@
     <div class="resultado-memoria">
       {#if consultando}
         <div class="vacio">
-          <Icono nombre="girando" />
+          <Icono nombre="girando" clase="gira" />
           <p>Consultando soluciones verificadas…</p>
         </div>
       {:else if casos !== null}

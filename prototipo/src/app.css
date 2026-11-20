@@ -140,6 +140,8 @@ h2 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: -0.01em; }
 .blq-cab .mono { color: var(--tx-3); }
 
 @keyframes entra { from { opacity: 0; transform: scale(0.98); } }
+@keyframes gira { to { transform: rotate(360deg); } }
+.gira { animation: gira 0.9s linear infinite; transform-origin: center; }
 
 /* Movimiento reducido: nada se desplaza ni escala, pero los cambios de estado
    siguen viéndose con fundidos cortos (antes se apagaba todo de golpe). */

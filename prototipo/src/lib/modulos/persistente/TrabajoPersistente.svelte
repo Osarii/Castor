@@ -367,7 +367,7 @@
         onclick={cargarObjetivos}
         title="Actualizar lista desde el motor"
       >
-        <Icono nombre="girando" />
+        <Icono nombre="girando" clase={cargando ? "gira" : ""} />
       </button>
     </div>
   </div>
@@ -375,7 +375,7 @@
   <!-- Vista Maestro-Detalle -->
   {#if cargando}
     <div class="estado-vacio">
-      <Icono nombre="girando" />
+      <Icono nombre="girando" clase="gira" />
       <p>Cargando objetivos persistentes…</p>
     </div>
   {:else if objetivos.length === 0}

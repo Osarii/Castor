@@ -84,7 +84,7 @@
 
     {#if cargando}
       <div class="vacio">
-        <Icono nombre="girando" />
+        <Icono nombre="girando" clase="gira" />
         <p>Cargando eventos y auditoría del objetivo…</p>
       </div>
     {:else if pestana === 'eventos'}
@@ -136,7 +136,7 @@
     <div class="modal-pie">
       <button type="button" class="btn-sec" onclick={alCerrar}>Cerrar</button>
       <button type="button" class="btn-sec" disabled={cargando} onclick={cargar}>
-        <Icono nombre="girando" /> Actualizar
+        <Icono nombre="girando" clase={cargando ? "gira" : ""} /> Actualizar
       </button>
     </div>
   </div>
