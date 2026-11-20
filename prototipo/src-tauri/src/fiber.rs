@@ -8,7 +8,9 @@ use fiber_rs::{
     agents::ejecutor_desde_env,
     api::{EstadoApi, ServidorFiber, crear_estado_api, enlazar_loopback, servir_hasta_parar},
     evidence::leer_evidencia,
-    mission::{ManifiestoMision, cargar_y_validar_manifiesto, validar_manifiesto},
+    mission::{AsignacionMision, ManifiestoMision, cargar_y_validar_manifiesto, validar_manifiesto},
+    mission_orchestration::resolver_valores_directos,
+    plantillas::{PlantillaInfo, archivos_destino, cargar_plantilla_local, listar_plantillas_locales},
     runner::EjecutorMision,
     security::generar_codigo_operador,
 };
@@ -32,7 +34,55 @@ fn manifiesto_base() -> Result<ManifiestoMision, String> {
 }
 
 fn ejecutor(manifiesto: ManifiestoMision) -> Result<Arc<dyn EjecutorMision>, String> {
-    ejecutor_desde_env(manifiesto, &std::env::vars().collect::<HashMap<_, _>>())
+    let mut entorno: HashMap<String, String> = std::env::vars().collect();
+    if let Some(dir) = dir_plantillas() {
+        entorno.insert("ORCHESTOR_PLANTILLAS_DIR".into(), dir.to_string_lossy().into_owned());
+    }
+    ejecutor_desde_env(manifiesto, &entorno)
+}
+
+/// Carpeta de plantillas `.zip`: `ORCHESTOR_PLANTILLAS_DIR`; en desarrollo, la carpeta `plantillas/` del repositorio.
+fn dir_plantillas() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plantillas"))
+}
+
+/// Plantillas disponibles con sus huecos: cuáles se rellenan directo con un dato del proyecto y cuáles redacta el agente.
+#[tauri::command]
+pub fn listar_plantillas_fiber() -> Value {
+    let Some(dir) = dir_plantillas() else {
+        return json!({"plantillas": [], "errores": [], "configurada": false});
+    };
+    let (plantillas, errores) = listar_plantillas_locales(&dir);
+    let plantillas: Vec<PlantillaInfo> = plantillas;
+    json!({
+        "plantillas": plantillas,
+        "errores": errores.iter().map(|(n, e)| json!({"nombre": n, "error": e})).collect::<Vec<_>>(),
+        "configurada": true,
+    })
+}
+
+/// Aplica la plantilla elegida al manifiesto: nombre, datos del proyecto y alcance exacto de los archivos que escribe.
+fn aplicar_plantilla(
+    manifiesto: &mut ManifiestoMision,
+    plantilla: &str,
+    datos: Value,
+) -> Result<(), String> {
+    let dir = dir_plantillas().ok_or("Falta ORCHESTOR_PLANTILLAS_DIR")?;
+    let cargada = cargar_plantilla_local(&dir, plantilla)?;
+    resolver_valores_directos(&cargada, &datos)?;
+    let archivos = archivos_destino(&cargada);
+    manifiesto.plantilla = Some(plantilla.to_string());
+    manifiesto.datos_proyecto = Some(datos);
+    manifiesto.assignments = vec![AsignacionMision {
+        id: format!("plantilla-{plantilla}"),
+        agent: "codex".into(),
+        write_scope: archivos.clone(),
+    }];
+    manifiesto.authorized_files = archivos;
+    Ok(())
 }
 
 pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {
@@ -73,11 +123,16 @@ pub async fn iniciar_mision_fiber(
     lanzamiento_id: String,
     objetivo: String,
     access_token: String,
+    plantilla: Option<String>,
+    datos_proyecto: Option<Value>,
 ) -> Result<Value, String> {
     validar_sesion(&access_token, &trabajo_id, &lanzamiento_id, &objetivo).await?;
     let mut manifiesto = manifiesto_base()?;
     manifiesto.project.id = trabajo_id;
     manifiesto.objective = objetivo;
+    if let Some(nombre) = plantilla.filter(|n| !n.is_empty()) {
+        aplicar_plantilla(&mut manifiesto, &nombre, datos_proyecto.unwrap_or(Value::Null))?;
+    }
     validar_manifiesto(&manifiesto)?;
     let ejecutor = ejecutor(manifiesto.clone())?;
     let ejecutor_vivo = ejecutor.clone();
@@ -247,6 +302,44 @@ pub fn corridas_fiber(fiber: tauri::State<Fiber>) -> Result<Value, String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    fn manifiesto_prueba() -> ManifiestoMision {
+        serde_json::from_value(json!({
+            "schema": "orchestor.e2e-manifest/v1",
+            "project": {"id": "t1", "repo": "/tmp/x", "base_commit": "abc"},
+            "objective": "CRM",
+            "assignments": [{"id": "a", "agent": "codex", "write_scope": ["src/otro.rs"]}],
+            "authorized_files": ["src/otro.rs"]
+        })).unwrap()
+    }
+
+    #[test]
+    fn la_plantilla_fija_nombre_datos_y_alcance_exacto() {
+        let mut m = manifiesto_prueba();
+        let datos = json!({"empresa": {"nombre": "Taller Díaz", "rubro": "Mecánica"}, "contacto": {"nombre": "Marta"}});
+        aplicar_plantilla(&mut m, "crm-basico", datos.clone()).unwrap();
+        assert_eq!(m.plantilla.as_deref(), Some("crm-basico"));
+        assert_eq!(m.datos_proyecto, Some(datos));
+        assert!(m.authorized_files.contains(&"src/crm/index.html".to_string()));
+        assert!(!m.authorized_files.contains(&"src/otro.rs".to_string()));
+        validar_manifiesto(&m).unwrap();
+    }
+
+    #[test]
+    fn la_plantilla_sin_datos_obligatorios_falla_y_no_toca_el_manifiesto() {
+        let mut m = manifiesto_prueba();
+        let e = aplicar_plantilla(&mut m, "crm-basico", json!({"empresa": {"nombre": "A"}})).unwrap_err();
+        assert!(e.contains("proyecto.empresa.rubro"), "{e}");
+        assert!(m.plantilla.is_none());
+        assert!(aplicar_plantilla(&mut m, "../x", json!({})).is_err());
+    }
+
+    #[test]
+    fn lista_la_plantilla_crm_con_sus_huecos() {
+        let v = listar_plantillas_fiber();
+        let p = v["plantillas"].as_array().unwrap().iter().find(|p| p["nombre"] == "crm-basico").unwrap();
+        assert_eq!(p["huecos"].as_array().unwrap().len(), 6);
+    }
     use fiber_rs::evidence::{guardar_evidencia, EvidenciaCorrida};
 
     fn evidencia(id: &str) -> EvidenciaCorrida {

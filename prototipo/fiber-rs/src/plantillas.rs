@@ -43,6 +43,7 @@ pub struct Template {
     pub permite_externos: HashSet<String>,
     pub repo: bool,
     pub campos_en: HashSet<String>,
+    pub descripcion: String,
 }
 
 fn err(reason: &str) -> ContractError {
@@ -308,6 +309,13 @@ pub fn load_template_zip(zip: &[u8]) -> Result<Template, ContractError> {
         permite_externos,
         repo,
         campos_en,
+        descripcion: manifest
+            .get("descripcion")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .chars()
+            .take(300)
+            .collect(),
     })
 }
 
@@ -890,6 +898,100 @@ pub fn validate_html(html: &str) -> Result<(), ContractError> {
     Ok(())
 }
 
+/// Hueco de una plantilla tal como lo ve la interfaz: qué es, de dónde sale su valor y qué dato del proyecto necesita.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct HuecoInfo {
+    pub nombre: String,
+    pub descripcion: String,
+    /// `"proyecto"` (se rellena directo con un dato) o `"redactar"` (lo escribe el agente).
+    pub origen: String,
+    /// Ruta del dato del proyecto (p. ej. `empresa.nombre`) cuando el origen es `proyecto`.
+    pub dato: Option<String>,
+    pub opcional: bool,
+}
+
+/// Resumen de una plantilla para listarla sin renderizarla.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PlantillaInfo {
+    pub nombre: String,
+    pub descripcion: String,
+    pub huecos: Vec<HuecoInfo>,
+    /// Archivos que escribirá la plantilla en el repositorio (con el prefijo `salida`).
+    pub archivos: Vec<String>,
+    pub licencia: bool,
+}
+
+/// Describe los huecos de una plantilla (todos, directos y creativos) y los archivos que generará.
+pub fn describir_plantilla(nombre: &str, template: &Template) -> PlantillaInfo {
+    let huecos = template
+        .fields
+        .iter()
+        .map(|(n, f)| {
+            let dato = f
+                .fuente
+                .as_deref()
+                .and_then(|s| s.strip_prefix("proyecto."))
+                .map(str::to_string);
+            HuecoInfo {
+                nombre: n.clone(),
+                descripcion: f.description.clone(),
+                origen: if dato.is_some() { "proyecto" } else { "redactar" }.into(),
+                dato,
+                opcional: f.opcional,
+            }
+        })
+        .collect();
+    PlantillaInfo {
+        nombre: nombre.into(),
+        descripcion: template.descripcion.clone(),
+        huecos,
+        archivos: archivos_destino(template),
+        licencia: template.license.is_some(),
+    }
+}
+
+/// Rutas que la misión escribirá en el repositorio (prefijo `salida` incluido, sin `plantilla.json`).
+pub fn archivos_destino(template: &Template) -> Vec<String> {
+    template
+        .files
+        .keys()
+        .filter(|p| p.as_str() != "plantilla.json")
+        .map(|p| match &template.salida {
+            Some(prefix) => format!("{prefix}/{p}"),
+            None => p.clone(),
+        })
+        .collect()
+}
+
+/// Lista las plantillas `.zip` de una carpeta con sus huecos. Las que no cargan se omiten con su motivo en `errores`.
+pub fn listar_plantillas_locales(
+    dir: &std::path::Path,
+) -> (Vec<PlantillaInfo>, Vec<(String, ContractError)>) {
+    let mut ok = Vec::new();
+    let mut errores = Vec::new();
+    let Ok(entradas) = std::fs::read_dir(dir) else {
+        return (ok, errores);
+    };
+    let mut nombres: Vec<String> = entradas
+        .flatten()
+        .filter_map(|e| {
+            let ruta = e.path();
+            if ruta.extension()? != "zip" {
+                return None;
+            }
+            Some(ruta.file_stem()?.to_str()?.to_string())
+        })
+        .collect();
+    nombres.sort();
+    for nombre in nombres {
+        match cargar_plantilla_local(dir, &nombre) {
+            Ok(t) => ok.push(describir_plantilla(&nombre, &t)),
+            Err(e) => errores.push((nombre, e)),
+        }
+    }
+    (ok, errores)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1169,5 +1271,50 @@ mod tests {
     #[test]
     fn rechaza_nombre_con_parent_dir() {
         assert!(cargar_plantilla_local(std::path::Path::new("/tmp"), "../crm").is_err());
+    }
+
+    fn crm_basico() -> Template {
+        let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plantillas");
+        cargar_plantilla_local(&ruta, "crm-basico").expect("crm-basico.zip carga")
+    }
+
+    #[test]
+    fn crm_basico_real_se_rellena_solo_con_datos_del_proyecto() {
+        let t = crm_basico();
+        assert!(t.license.is_some());
+        let info = describir_plantilla("crm-basico", &t);
+        assert!(info.huecos.iter().all(|h| h.origen == "proyecto"));
+        assert!(info.archivos.contains(&"src/crm/index.html".to_string()));
+        assert!(info.archivos.iter().all(|a| a.starts_with("src/crm/")));
+        let datos = serde_json::json!({
+            "empresa": {"nombre": "Taller <Díaz> & Hijos", "rubro": "Mecánica"},
+            "contacto": {"nombre": "Marta Díaz"}
+        });
+        let valores = resolver_valores(&t, &datos, &serde_json::json!({})).unwrap();
+        let salida = rendered_template_files(&t, &valores).unwrap();
+        let html = String::from_utf8(salida["index.html"].clone()).unwrap();
+        assert!(html.contains("Taller &lt;Díaz&gt; &amp; Hijos"));
+        assert!(!html.contains("{{"));
+        let js = String::from_utf8(salida["datos.js"].clone()).unwrap();
+        assert!(js.contains("rubro: \"Mecánica\"") && js.contains("diasSeguimiento: \"\""));
+        assert!(salida.contains_key("LICENSE") && salida.contains_key("app.js"));
+    }
+
+    #[test]
+    fn crm_basico_lista_todos_los_datos_faltantes() {
+        let t = crm_basico();
+        let e = resolver_valores(&t, &serde_json::json!({"empresa": {"nombre": "A"}}), &serde_json::json!({}))
+            .unwrap_err();
+        assert!(e.contains("proyecto.empresa.rubro") && e.contains("proyecto.contacto.nombre"), "{e}");
+        assert!(!e.contains("correo"));
+    }
+
+    #[test]
+    fn lista_plantillas_de_una_carpeta() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../plantillas");
+        let (ok, errores) = listar_plantillas_locales(&dir);
+        assert!(errores.is_empty(), "{errores:?}");
+        assert!(ok.iter().any(|p| p.nombre == "crm-basico" && !p.descripcion.is_empty()));
+        assert!(listar_plantillas_locales(&dir.join("no-existe")).0.is_empty());
     }
 }

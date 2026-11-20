@@ -31,6 +31,7 @@ pub fn run() {
       castor::comandos::aceptar_sesion,
       fiber::estado_fiber,
       fiber::iniciar_mision_fiber,
+      fiber::listar_plantillas_fiber,
       fiber::cancelar_mision_fiber,
       fiber::eventos_fiber,
       fiber::evidencia_fiber,

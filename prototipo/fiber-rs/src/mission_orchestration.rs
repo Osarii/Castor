@@ -198,7 +198,7 @@ pub fn ejecutar_mision_plantilla(
     }
 }
 
-fn resolver_valores_directos(
+pub fn resolver_valores_directos(
     template: &crate::plantillas::Template,
     datos: &Value,
 ) -> Result<(), String> {

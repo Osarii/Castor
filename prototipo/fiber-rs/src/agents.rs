@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::evidence::{EvidenciaCorrida, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
 use crate::mission::ManifiestoMision;
-use crate::mission_orchestration::ejecutar_mision_s0;
+use crate::mission_orchestration::{ejecutar_mision_plantilla, ejecutar_mision_s0};
 use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
 use crate::isolation::aislamiento_nativo;
@@ -185,6 +185,8 @@ pub struct EjecutorAgentes {
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
     vivos: std::sync::Mutex<HashMap<String, VivoCorrida>>,
+    /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
+    pub plantillas_dir: Option<PathBuf>,
 }
 
 impl EjecutorAgentes {
@@ -202,7 +204,13 @@ impl EjecutorAgentes {
             exigir_canario,
             aislamiento,
             vivos: Default::default(),
+            plantillas_dir: None,
         }
+    }
+
+    pub fn con_plantillas(mut self, dir: Option<PathBuf>) -> Self {
+        self.plantillas_dir = dir;
+        self
     }
 }
 
@@ -218,7 +226,11 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
     #[cfg(not(windows))]
     let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
-    Ok(Arc::new(EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))))
+    let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+    Ok(Arc::new(
+        EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))
+            .con_plantillas(plantillas),
+    ))
 }
 
 impl EjecutorMision for EjecutorAgentes {
@@ -254,7 +266,11 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
         );
-        let res = ejecutar_mision_s0(&manifiesto, &proveedor);
+        let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
+            (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
+            (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
+            (None, _) => ejecutar_mision_s0(&manifiesto, &proveedor),
+        };
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
 
         Ok(EvidenciaCorrida {

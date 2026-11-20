@@ -21,6 +21,8 @@
   import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
   import type { LanzamientoDb } from '../../../movil/datos/tipos';
   import CajaInstruccion from './CajaInstruccion.svelte';
+  import SelectorPlantilla from './SelectorPlantilla.svelte';
+  import { datosDeTrabajo, datosParaManifiesto, type DatosPlanos } from '$lib/servicios/plantillas';
   import { fiber, cargarCorridas, iniciarSeguimiento, detenerSeguimiento, actualizarSeguimiento } from '$lib/estado';
   import { onMount } from 'svelte';
   import TrazaAgente from '$lib/modulos/lienzo/TrazaAgente.svelte';
@@ -49,6 +51,9 @@
   let objetivoLanzar = $state('');
   let lanzando = $state(false);
   let errorLanzar = $state<string | null>(null);
+  let plantillaElegida = $state<string | null>(null);
+  let datosExtra = $state<DatosPlanos>({});
+  let plantillaLista = $state(true);
 
   $effect(() => {
     const id = trabajo?.id;
@@ -83,6 +88,10 @@
   async function enviarLanzamiento(e: SubmitEvent) {
     e.preventDefault();
     if (!trabajo || !trabajos.perfil?.id || lanzando || !enLinea) return;
+    if (plantillaElegida && !plantillaLista) {
+      errorLanzar = 'Completa los datos del proyecto que pide la plantilla.';
+      return;
+    }
     const limpio = objetivoLanzar.trim();
     if (limpio.length < 1 || limpio.length > 1200) {
       errorLanzar = 'El objetivo debe tener entre 1 y 1200 caracteres.';
@@ -97,7 +106,10 @@
         trabajos.perfil.id,
         limpio,
         origen,
-        (actualizado) => { if (trabajo?.id === actualizado.trabajo_id) ultimoLanzamiento = actualizado; }
+        (actualizado) => { if (trabajo?.id === actualizado.trabajo_id) ultimoLanzamiento = actualizado; },
+        plantillaElegida
+          ? { nombre: plantillaElegida, datos: datosParaManifiesto(datosDeTrabajo(trabajo), datosExtra) }
+          : undefined
       );
       ultimoLanzamiento = creado;
       actualizarSeguimiento();
@@ -274,8 +286,9 @@
               bind:value={objetivoLanzar}
               disabled={lanzando}
             ></textarea>
+            <SelectorPlantilla {trabajo} bind:elegida={plantillaElegida} bind:extras={datosExtra} bind:listo={plantillaLista} />
             <div class="renombrar-acciones">
-              <button type="submit" class="btn-ren-ok" disabled={lanzando || !enLinea}>
+              <button type="submit" class="btn-ren-ok" disabled={lanzando || !enLinea || (!!plantillaElegida && !plantillaLista)}>
                 {lanzando ? 'Lanzando…' : 'Confirmar lanzamiento'}
               </button>
               <button type="button" class="btn-ren-cancel" onclick={() => (abriendoLanzar = false)} disabled={lanzando}>

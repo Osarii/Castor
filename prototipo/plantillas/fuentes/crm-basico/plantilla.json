@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "nombre": "crm-basico",
+  "descripcion": "CRM básico de una sola página: contactos, notas y seguimiento con fechas. Sin dependencias; guarda en el navegador.",
+  "modo": "repo",
+  "salida": "src/crm",
+  "campos_en": ["index.html", "datos.js"],
+  "campos": {
+    "empresa.nombre": {
+      "descripcion": "Nombre de la empresa del cliente",
+      "fuente": "proyecto.empresa.nombre",
+      "max": 80
+    },
+    "empresa.rubro": {
+      "descripcion": "Rubro o sector de la empresa",
+      "fuente": "proyecto.empresa.rubro",
+      "max": 60
+    },
+    "contacto.nombre": {
+      "descripcion": "Persona responsable del CRM en la empresa",
+      "fuente": "proyecto.contacto.nombre",
+      "max": 80
+    },
+    "contacto.correo": {
+      "descripcion": "Correo de contacto del responsable",
+      "fuente": "proyecto.contacto.correo",
+      "opcional": true,
+      "max": 120
+    },
+    "contacto.telefono": {
+      "descripcion": "Teléfono de contacto del responsable",
+      "fuente": "proyecto.contacto.telefono",
+      "opcional": true,
+      "max": 40
+    },
+    "seguimiento.dias": {
+      "descripcion": "Días por defecto hasta el próximo seguimiento de un contacto",
+      "fuente": "proyecto.seguimiento.dias",
+      "opcional": true,
+      "max": 3
+    }
+  }
+}

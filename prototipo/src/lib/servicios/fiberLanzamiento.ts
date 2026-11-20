@@ -46,7 +46,9 @@ export async function lanzarTrabajoFiber(
   fdeId: string,
   objetivo: string,
   origen: OrigenLanzamientoDb,
-  alCambiar?: (lanzamiento: LanzamientoDb) => void
+  alCambiar?: (lanzamiento: LanzamientoDb) => void,
+  /** Plantilla elegida y datos del proyecto con que Fiber rellena sus huecos (van al manifiesto de la misión). */
+  plantilla?: { nombre: string; datos: Record<string, unknown> }
 ): Promise<LanzamientoDb> {
   const cliente = supabase;
   if (!cliente) throw new Error('Falta configurar Supabase.');
@@ -69,6 +71,7 @@ export async function lanzarTrabajoFiber(
   try {
     const corrida = await invoke<Corrida>('iniciar_mision_fiber', {
       trabajoId, lanzamientoId: lanzamiento.id, objetivo, accessToken: sesion.access_token,
+      plantilla: plantilla?.nombre ?? null, datosProyecto: plantilla?.datos ?? null,
     });
     await actualizar({ estado: 'en_curso', run_id: corrida.run_id });
     const actual = { ...lanzamiento, estado: 'en_curso' as const, run_id: corrida.run_id };

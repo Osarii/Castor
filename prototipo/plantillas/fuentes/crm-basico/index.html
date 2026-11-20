@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CRM · {{empresa.nombre}}</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="cab">
+    <div>
+      <h1>{{empresa.nombre}}</h1>
+      <p class="sub">{{empresa.rubro}} · Responsable: {{contacto.nombre}}</p>
+      <p class="sub">{{contacto.correo}} {{contacto.telefono}}</p>
+    </div>
+    <div class="resumen" id="resumen" aria-live="polite"></div>
+  </header>
+
+  <main class="cuerpo">
+    <section class="lista" aria-label="Contactos">
+      <div class="barra">
+        <input id="buscar" type="search" placeholder="Buscar por nombre, empresa o correo" aria-label="Buscar contactos">
+        <select id="filtro" aria-label="Filtrar por estado">
+          <option value="todos">Todos</option>
+          <option value="nuevo">Nuevo</option>
+          <option value="en_contacto">En contacto</option>
+          <option value="propuesta">Propuesta</option>
+          <option value="cliente">Cliente</option>
+          <option value="perdido">Perdido</option>
+        </select>
+      </div>
+      <ul id="contactos" class="contactos"></ul>
+      <p id="vacio" class="vacio" hidden>Aún no hay contactos. Agrega el primero con el formulario.</p>
+    </section>
+
+    <aside class="panel">
+      <form id="formulario" class="tarjeta" autocomplete="off">
+        <h2 id="titulo-form">Nuevo contacto</h2>
+        <label>Nombre <input name="nombre" required maxlength="80"></label>
+        <label>Empresa <input name="empresa" maxlength="80"></label>
+        <label>Correo <input name="correo" type="email" maxlength="120"></label>
+        <label>Teléfono <input name="telefono" maxlength="40"></label>
+        <label>Estado
+          <select name="estado">
+            <option value="nuevo">Nuevo</option>
+            <option value="en_contacto">En contacto</option>
+            <option value="propuesta">Propuesta</option>
+            <option value="cliente">Cliente</option>
+            <option value="perdido">Perdido</option>
+          </select>
+        </label>
+        <label>Próximo seguimiento <input name="seguimiento" type="date"></label>
+        <div class="acciones">
+          <button type="submit" class="primario">Guardar</button>
+          <button type="button" id="cancelar" hidden>Cancelar</button>
+        </div>
+      </form>
+
+      <section id="detalle" class="tarjeta" hidden aria-label="Notas del contacto">
+        <h2 id="detalle-nombre"></h2>
+        <form id="form-nota">
+          <label>Nota nueva <textarea name="texto" rows="3" required maxlength="1000"></textarea></label>
+          <button type="submit">Agregar nota</button>
+        </form>
+        <ul id="notas" class="notas"></ul>
+        <div class="acciones">
+          <button type="button" id="editar">Editar</button>
+          <button type="button" id="borrar" class="peligro">Eliminar</button>
+        </div>
+      </section>
+
+      <div class="tarjeta">
+        <button type="button" id="exportar">Descargar copia (JSON)</button>
+      </div>
+    </aside>
+  </main>
+
+  <script src="datos.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
