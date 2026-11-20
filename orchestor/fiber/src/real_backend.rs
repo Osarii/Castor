@@ -81,6 +81,7 @@ impl CastorBridge for BackendCastorBridge {
 }
 
 pub struct RealFiberBackend {
+    objetivos_despachos_sin_resultado: Arc<Mutex<HashSet<String>>>,
     pub data_dir: PathBuf,
     pub evidence_dirs: Vec<PathBuf>,
     pub castor_url: String,
@@ -256,6 +257,7 @@ impl RealFiberBackend {
         }));
 
         Self {
+            objetivos_despachos_sin_resultado: Arc::new(Mutex::new(HashSet::new())),
             data_dir,
             evidence_dirs,
             castor_url,
@@ -283,6 +285,12 @@ impl RealFiberBackend {
     }
 
     pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
+        self.iniciar_mision_real(manifiesto_json, None, None)
+    }
+
+    fn iniciar_mision_real(
+        &self, manifiesto_json: &str, reserva: Option<&str>, traspaso: Option<crate::objetivos::Traspaso>
+    ) -> Result<DetalleMision, BackendError> {
         let validacion = validar_manifiesto_s0(manifiesto_json);
         let s0 = validacion
             .resumen
@@ -305,7 +313,7 @@ impl RealFiberBackend {
             lp.clone()
         };
 
-        let run_id = Uuid::new_v4().to_string();
+        let run_id = reserva.map(str::to_owned).unwrap_or_else(|| Uuid::new_v4().to_string());
         let timestamp = chrono::Utc::now().to_rfc3339();
         let cancel_flag = Arc::new(AtomicBool::new(false));
 
@@ -359,7 +367,7 @@ impl RealFiberBackend {
             },
             recibos: Vec::new(),
             castor: InfoCastorMision {
-                habilitado: self.puente_castor.load(Ordering::SeqCst),
+                habilitado: reserva.is_none() && self.puente_castor.load(Ordering::SeqCst),
                 consultado: false,
                 consultas: Vec::new(),
             },
@@ -414,11 +422,26 @@ impl RealFiberBackend {
             mode: Some("mission".to_string()),
             project_id: Some(s0.proyecto_id.clone()),
             manifest: Some(manifest_val),
+            traspaso,
+            solo_proveedores: reserva.is_some(),
             ..Default::default()
         };
 
+        let despachos_sin_resultado = Arc::clone(&self.objetivos_despachos_sin_resultado);
+        let persistente = reserva.is_some();
+        let directorio_resultados = reserva.map(|_| self.data_dir.join("objetivos-resultados"));
         thread::spawn(move || {
-            let _outcome = runner.start(&lp_clone, input);
+            let outcome = runner.start(&lp_clone, input);
+            if let Some(dir) = directorio_resultados {
+                let guardado = match outcome {
+                    Ok(ref evidence) => crate::objetivo_resultado::guardar(&dir, evidence),
+                    Err(ref e) => Err(e.code.clone()),
+                };
+                if let Err(e) = guardado {
+                    eprintln!("[OBJETIVOS] No hay resultado durable para {run_id_bg}: {e}");
+                    despachos_sin_resultado.lock().unwrap().insert(run_id_bg.clone());
+                }
+            }
 
             if let Some(evidence) = runner.get(&run_id_bg) {
                 let updated =
@@ -428,9 +451,11 @@ impl RealFiberBackend {
                         ar.detalle = updated.clone();
                     }
                 }
-                let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
-                if let Ok(json_str) = serde_json::to_string_pretty(&updated) {
-                    let _ = fs::write(evidence_path, json_str);
+                if !persistente {
+                    let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
+                    if let Ok(json_str) = serde_json::to_string_pretty(&updated) {
+                        let _ = fs::write(evidence_path, json_str);
+                    }
                 }
             }
         });
@@ -888,7 +913,7 @@ pub fn detalle_from_run_evidence(
         eventos: Vec::new(),
     });
 
-    det.castor.habilitado = puente_castor_habilitado;
+    det.castor.habilitado = puente_castor_habilitado && !evidence.solo_proveedores;
     if !evidence.events.is_empty() {
         det.eventos = evidence
             .events
@@ -1830,6 +1855,171 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 }
 
 impl FiberBackend for RealFiberBackend {
+    fn ejecutor_objetivos_habilitado(&self) -> bool { self.is_real_executor() }
+    fn concurrencia_objetivos(&self) -> usize {
+        self.live_runner.concurrencia()
+    }
+
+    fn preflight_objetivo(&self, manifiesto: &Value, agente: &str) -> Result<bool, BackendError> {
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let proyecto = manifiesto.pointer("/project/id").and_then(Value::as_str)
+            .ok_or_else(|| error("Falta proyecto en el manifiesto".into()))?;
+        let base = manifiesto.pointer("/project/base_commit").and_then(Value::as_str)
+            .ok_or_else(|| error("Falta base en el manifiesto".into()))?;
+        if !self.live_runner.proyecto_disponible(proyecto) {
+            return Ok(false);
+        }
+        self.live_runner.mission_preflight(&[agente.to_owned()])
+            .map_err(|e| error(e.code))?;
+        self.verificar_base_integrada(proyecto, base, &[])?;
+        Ok(true)
+    }
+
+    fn despachar_objetivo(&self, id: &str, manifiesto: &Value, traspaso: Option<crate::objetivos::Traspaso>) -> Result<(), BackendError> {
+        if !self.is_real_executor() || uuid::Uuid::parse_str(id).is_err() {
+            return Err(BackendError::ConfiguracionInvalida("Ejecutor o identificador de objetivo inválido".into()));
+        }
+        self.iniciar_mision_real(&manifiesto.to_string(), Some(id), traspaso).map(|_| ())
+    }
+
+    fn resultado_objetivo(&self, id: &str, manifiesto: &Value, recuperar: bool)
+        -> Result<Option<DetalleMision>, BackendError>
+    {
+        let dir = self.data_dir.join("objetivos-resultados");
+        let result = crate::objetivo_resultado::leer(&dir, id, manifiesto)
+            .map_err(BackendError::EstadoInterno)?;
+        if let Some(evidence) = result {
+            return Ok(Some(detalle_from_run_evidence(&evidence, self.puente_castor.load(Ordering::SeqCst))));
+        }
+        if !recuperar && self.objetivos_despachos_sin_resultado.lock().unwrap().remove(id) {
+            return Err(BackendError::EstadoInterno("El ejecutor terminó sin un resultado durable confirmado".into()));
+        }
+        Ok(None)
+    }
+
+    fn verificar_base_integrada(&self, proyecto: &str, base: &str, candidatos: &[String])
+        -> Result<(), BackendError>
+    {
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock()
+            .map_err(|_| error("No se pudo leer el registro de proyectos".into()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        if proyecto.head != base {
+            return Err(error("La base debe ser el HEAD del proyecto registrado".into()));
+        }
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad)
+            .map_err(|e| error(e.to_string()))?;
+        for candidato in candidatos {
+            let ancestro = git.run(&["merge-base", base, candidato])
+                .map_err(|e| error(format!("No se pudo comprobar el candidato: {e}")))?;
+            if ancestro.trim() != candidato {
+                return Err(error(format!("El candidato {candidato} no está en el historial de la base")));
+            }
+        }
+        Ok(())
+    }
+
+    fn preparar_reversion(&self, proyecto: &str, base: &str, candidato: &str, mision: &str)
+        -> Result<crate::objetivos::CandidatoReversion, BackendError>
+    {
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock().map_err(|e| error(e.to_string()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        let _reserva = self.live_runner.reservar_git(&proyecto.id, &proyecto.root, mision)
+            .map_err(|e| error(e.into()))?;
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad).map_err(|e| error(e.to_string()))?;
+        crate::objetivo_reversion::preparar(&git, base, candidato, mision).map_err(error)
+    }
+
+    fn verificar_solucion_vigente(&self, proyecto: &str, base: &str, candidato: &str)
+        -> Result<(), BackendError>
+    {
+        self.verificar_base_integrada(proyecto, base, &[candidato.to_owned()])?;
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock().map_err(|e| error(e.to_string()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        if proyecto.head != base {
+            return Err(error("El HEAD cambió durante la comprobación".into()));
+        }
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad).map_err(|e| error(e.to_string()))?;
+        let padre = format!("{candidato}^");
+        let rutas = git.run_bytes(
+            &["diff", "--no-renames", "--name-only", "-z", &padre, candidato, "--"],
+            &crate::safe_git::GitRunOptions::default(),
+        ).map_err(|e| error(e.to_string()))?;
+        let rutas = std::str::from_utf8(&rutas).map_err(|e| error(e.to_string()))?;
+        let rutas: Vec<_> = rutas.split_terminator('\0')
+            .map(|ruta| format!(":(literal){ruta}")).collect();
+        if rutas.is_empty() {
+            return Err(error("No hay cambios verificables para este candidato".into()));
+        }
+        for lote in rutas.chunks(100) {
+            let mut args = vec!["diff", "--no-renames", "--name-only", "-z", candidato, base, "--"];
+            args.extend(lote.iter().map(String::as_str));
+            if !git.run(&args).map_err(|e| error(e.to_string()))?.is_empty() {
+                return Err(error("Los archivos del candidato cambiaron en la base actual".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
+        if accion == "comprobar_plan_host" {
+            let id = datos["id"].as_str().ok_or_else(|| BackendError::ConfiguracionInvalida("Falta id".into()))?;
+            let objetivo = crate::objetivos_store::ObjetivosStore::abrir(&self.data_dir)
+                .and_then(|db| db.obtener(id)).map_err(BackendError::ConfiguracionInvalida)?;
+            let proveedores = self.live_runner.providers_status();
+            let mut requeridos = std::collections::BTreeSet::from(["claude"]);
+            for variante in objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes) {
+                requeridos.insert(variante.agente.as_str());
+            }
+            let sesiones: Vec<_> = requeridos.iter().map(|&id| serde_json::json!({
+                "proveedor": id, "estado": crate::objetivo_proveedores::sesion(id, proveedores.get(id)),
+            })).collect();
+            let proyectos: std::collections::BTreeSet<_> = objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes)
+                .filter_map(|v| v.manifiesto.pointer("/project/id").and_then(Value::as_str)).collect();
+            let espera = proyectos.iter().any(|proyecto| !self.live_runner.proyecto_disponible(proyecto));
+            return Ok(serde_json::json!({"proveedores":sesiones,"espera_turno":espera,"sistema":std::env::consts::OS}));
+        }
+        if accion == "comprobar_proveedores" {
+            let proveedores = self.live_runner.providers_status();
+            let disponible = |id: &str| proveedores.get(id).is_some_and(|p| p.available);
+            let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
+            let aislamiento = crate::providers::is_executable_file(
+                &self.live_runner.config().sandbox_exec_path,
+            );
+            let motivo_aislamiento = (!aislamiento).then_some(if cfg!(target_os = "macos") {
+                "Falta el ejecutable sandbox-exec de macOS."
+            } else {
+                "El ejecutor actual requiere Seatbelt (sandbox-exec de macOS)."
+            });
+            return Ok(serde_json::json!({
+                "ejecutor_real": self.is_real_executor(),
+                "claude": disponible("claude"),
+                "codex": disponible("codex"),
+                "antigravity": disponible("antigravity"),
+                "aislamiento": aislamiento,
+                "git_confiable": git_confiable,
+                "sistema": std::env::consts::OS,
+                "motivo_aislamiento": motivo_aislamiento,
+                "motivo_git": (!git_confiable).then(crate::safe_git::motivo_git_no_confiable),
+            }));
+        }
+        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "buscar_memoria", "pausar", "cancelar", "guardar_plantilla", "listar_plantillas", "previsualizar_plantilla", "crear_desde_plantilla", "registrar_validacion_host"].contains(&accion) {
+            return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
+        }
+        crate::autonomia::comando(&self.data_dir, self, accion, datos)
+    }
+
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
         let castor_url = crate::config::resolver_castor_url(Some(&self.data_dir)).0;
         let (mut castor, mut pc) = consultar_salud_castor(&castor_url, self.timeout);

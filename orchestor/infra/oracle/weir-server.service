@@ -13,6 +13,8 @@ EnvironmentFile=/etc/weir/env
 ExecStart=/opt/weir/bin/weir-server
 Restart=always
 RestartSec=5s
+KillMode=control-group
+TimeoutStopSec=20s
 
 # Seguridad y Aislamiento de Procesos
 NoNewPrivileges=true

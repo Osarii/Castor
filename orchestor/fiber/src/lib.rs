@@ -1,3 +1,14 @@
+mod objetivo_proveedores;
+pub mod objetivo_validacion;
+mod objetivo_reversion;
+mod misiones_activas;
+mod objetivo_division;
+mod objetivo_reinicio;
+pub mod objetivo_horario;
+mod objetivo_resultado;
+pub mod autonomia;
+pub mod objetivos;
+pub mod objetivos_store;
 pub mod avisos;
 pub mod backend;
 pub mod castor;

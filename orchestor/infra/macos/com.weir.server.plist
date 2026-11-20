@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.weir.server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/RUTA/ABSOLUTA/weir-server</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/RUTA/ABSOLUTA/datos-weir</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>WEIR_EJECUTOR</key>
+        <string>real</string>
+        <key>WEIR_LISTEN</key>
+        <string>127.0.0.1:3000</string>
+        <key>WEIR_DATA_DIR</key>
+        <string>/RUTA/ABSOLUTA/datos-weir</string>
+        <key>WEIR_UI_DIR</key>
+        <string>/RUTA/ABSOLUTA/desktop/ui/dist</string>
+        <key>WEIR_AUTH_TOKEN_FILE</key>
+        <string>/RUTA/ABSOLUTA/datos-weir/token-servidor</string>
+        <key>PATH</key>
+        <string>/opt/local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+</dict>
+</plist>

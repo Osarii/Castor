@@ -70,6 +70,19 @@ impl ServerConfig {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .or_else(|| {
+                std::env::var_os("WEIR_AUTH_TOKEN_FILE").map(|path| {
+                    let token = fs::read_to_string(path)
+                        .unwrap_or_else(|_| panic!("No se pudo leer WEIR_AUTH_TOKEN_FILE"));
+                    let token = token.trim();
+                    assert!(
+                        (32..=128).contains(&token.len())
+                            && token.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
+                        "WEIR_AUTH_TOKEN_FILE debe contener de 32 a 128 caracteres válidos"
+                    );
+                    token.to_owned()
+                })
+            })
+            .or_else(|| {
                 if allow_anonymous {
                     None
                 } else {
@@ -436,6 +449,15 @@ impl WeirServer {
         let cmd = path.trim_start_matches("/api/");
 
         match cmd {
+            "objetivos" => {
+                if req.method() != &Method::Post { let _ = req.respond(error_response(405,"metodo_invalido","Use POST")); return; }
+                let args = read_body_string(&mut req).ok().and_then(|s|serde_json::from_str::<Value>(&s).ok());
+                let Some(args) = args else { let _=req.respond(error_response(400,"json_invalido","JSON requerido")); return; };
+                match self.backend.objetivos(args.get("accion").and_then(Value::as_str).unwrap_or(""), args.get("datos").cloned().unwrap_or(json!({}))) {
+                    Ok(v) => { let _=req.respond(json_response(200,&v)); },
+                    Err(e) => { let _=req.respond(backend_error_response(e)); }
+                }
+            },
             "estado_servicios" => match self.backend.estado_servicios() {
                 Ok(est) => {
                     let _ = req.respond(json_response(200, &est));
@@ -899,7 +921,12 @@ pub fn run_server_from_env(
         ))
     };
 
-    println!("[WEIR-SERVER] Escuchando en http://{}", config.listen);
+    let http_server = Server::http(&config.listen)
+        .map_err(|e| format!("Fallo al enlazar puerto {}: {e}", config.listen))?;
+    let _objetivos_worker = if !config.use_mock_backend {
+        Some(crate::autonomia::iniciar(config.data_dir.clone(), Arc::clone(&backend))?)
+    } else { None };
+    println!("[WEIR-SERVER] Escuchando en http://{}", http_server.server_addr());
     println!("[WEIR-SERVER] Directorio UI: {}", config.ui_dir.display());
     println!(
         "[WEIR-SERVER] Directorio Datos: {}",
@@ -914,8 +941,6 @@ pub fn run_server_from_env(
         println!("[WEIR-SERVER] Ollama Remoto: No configurado");
     }
 
-    let http_server = Server::http(&config.listen)
-        .map_err(|e| format!("Fallo al enlazar puerto {}: {e}", config.listen))?;
     let weir_server = Arc::new(WeirServer::new(config, backend));
     run_server(weir_server, http_server);
     Ok(())
@@ -1080,6 +1105,20 @@ mod tests {
             token: tok,
             running,
         }
+    }
+
+    #[test]
+    fn test_objetivos_conserva_autenticacion_y_requiere_post_json() {
+        let fixture = setup_test_server(Some("objetivos-test-token"), false);
+        let client = reqwest::blocking::Client::new();
+        let url = format!("{}/api/objetivos", fixture.server_url);
+        assert_eq!(client.post(&url).json(&json!({"accion":"continuar","datos":{"id":"a"}})).send().unwrap().status().as_u16(), 401);
+        assert_eq!(client.get(&url).bearer_auth(&fixture.token).send().unwrap().status().as_u16(), 405);
+        assert_eq!(client.post(&url).bearer_auth(&fixture.token).body("invalid").send().unwrap().status().as_u16(), 400);
+        // The mock backend cannot simulate verified persistent objectives.
+        let response=client.post(&url).bearer_auth(&fixture.token).json(&json!({"accion":"listar","datos":{}})).send().unwrap();
+        assert!(!response.status().is_success());
+        assert!(response.text().unwrap().contains("no disponibles"));
     }
 
     #[test]
