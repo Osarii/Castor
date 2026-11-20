@@ -1,5 +1,6 @@
 //! Biblioteca principal de Fiber en Rust (port de ORCHESTOR).
 
+pub mod agents;
 pub mod api;
 pub mod bridge_inbox;
 pub mod contracts;

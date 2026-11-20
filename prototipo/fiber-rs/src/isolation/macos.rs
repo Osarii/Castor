@@ -49,6 +49,10 @@ impl Aislamiento for AislamientoMacOs {
             .args(&solicitud.args)
             .current_dir(&solicitud.cwd);
 
+        for (k, v) in &solicitud.env {
+            cmd.env(k, v);
+        }
+
         let salida = cmd
             .output()
             .map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
@@ -77,6 +81,7 @@ mod tests {
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
+            env: vec![],
         };
         let perfil = construir_perfil_seatbelt(&sol);
         assert!(perfil.contains("(deny file-write*)"));
@@ -95,6 +100,7 @@ mod tests {
             permitir_red: true,
             modo: ModoAislamiento::TokenRestringidoAgy,
             permitir_llavero_agy: false,
+            env: vec![],
         };
         assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
 
@@ -113,6 +119,7 @@ mod tests {
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
+            env: vec![],
         };
         let res = AislamientoMacOs.ejecutar(&sol).expect("debe ejecutar echo");
         assert_eq!(res.exit_code, 0);
