@@ -27,14 +27,17 @@ para trabajo sin interfaz debe mantenerse `weir-server` activo.
   adicionales fuera del contador del objetivo. Se conservan los presupuestos S0.
 - Las variantes mantienen el mismo manifiesto salvo implementador y agente de
   asignaciones. Solo se soportan los implementadores existentes Codex/Antigravity.
-- Dependencias en orden topológico. Una dependencia verificada aún requiere integrar
-  su candidato: el trabajador bloquea la tarea dependiente sin gastar intentos hasta
-  disponer de integración explícita y un nuevo manifiesto base. No confunde VERIFIED
-  con APPLIED. Las tareas independientes pueden avanzar.
+- Dependencias en orden topológico. El operador integra los candidatos y presenta
+  el nuevo HEAD. Fiber comprueba que se trata del proyecto registrado, que está
+  limpio y que todos los candidatos verificados son ancestros de ese HEAD. Después
+  autoriza la nueva base en los manifiestos de la tarea sin ampliar su alcance.
 - Solo resultados con veredicto VERIFIED, pruebas ejecutadas, alcance limpio,
   auditoría PASS y terminación confirmada pueden marcar una tarea verificada.
-- Fallos de permisos, infraestructura, seguridad y resultados desconocidos no
-  generan sustituciones ciegas. La lista de fallos reparables es cerrada.
+- La comprobación previa de proveedores, aislamiento y base Git puede dejar una
+  tarea esperando intervención sin gastar intentos. La lista de fallos
+  reparables es cerrada.
+- El operador puede descartar una tarea pendiente o fallida sin borrar su
+  evidencia ni detener las independientes. Las tareas dependientes esperan.
 - Pausar impide nuevos despachos; no mata la misión activa. Cancelar solicita su
   cancelación y conserva la comprobación de terminación antes de liberar el motor.
 - Fiber guarda el ID de misión antes de despachar. Al regresar el ejecutor, escribe
@@ -43,13 +46,27 @@ para trabajo sin interfaz debe mantenerse `weir-server` activo.
   confirma la terminación. Una misión sin ese registro válido queda bloqueada
   sin repetirse, incluso si el operador cancela el objetivo.
 
-El primer panel está en Avanzado → Trabajo persistente. Crea objetivos de una
-sola tarea con un manifiesto S0 proporcionado por el operador y un reemplazo opcional.
-La API admite varias tareas y dependencias. No interpreta lenguaje natural como
-un plan ejecutable. Los criterios escritos deben estar cubiertos por las pruebas
-y el auditor del manifiesto: el texto por sí mismo no demuestra aceptación.
-Las misiones generan candidatos y evidencia; no aplican automáticamente cambios
-al repositorio principal ni a las tareas dependientes.
+Avanzado → Trabajo persistente permite crear una tarea con un manifiesto S0 o
+cargar varias mediante JSON. La vista previa valida los manifiestos y muestra las
+pruebas, permisos, dependencias y costo de cada intento. Los criterios escritos
+deben quedar cubiertos por el contrato de pruebas y el auditor.
+
+Las ventanas UTC controlan cuándo puede iniciarse cada intento. Un vencimiento
+opcional pausa el objetivo y solicita cancelación a la misión activa. Un límite
+opcional reserva el máximo S0 de invocaciones al despachar y conserva la reserva
+tras reiniciar. Las reservas miden capacidad autorizada, no tokens ni cobros.
+
+Al aprobar una tarea de revisión manual se habilita un solo intento. Una tarea
+puede proteger archivos de aceptación excluyéndolos del alcance de escritura.
+Con el objetivo en pausa se puede cambiar el orden, respetando dependencias y
+la revisión vigente. La reordenación mantiene historial y contadores y anula
+las aprobaciones pendientes. Los reintentos reciben diagnóstico y referencia
+a la misión anterior. El historial incluye informes diarios por fecha UTC.
+
+La consulta de memoria devuelve soluciones verificadas del proyecto cuyo
+candidato está integrado en el HEAD registrado y cuyos archivos conservan el
+contenido del candidato. Así se omiten, por ejemplo, soluciones revertidas.
+Los resultados sirven como referencias revisables desde Mission Control.
 
 ### API compartida web/escritorio
 
@@ -59,9 +76,14 @@ al repositorio principal ni a las tareas dependientes.
 {"accion":"listar","datos":{}}
 ```
 
-Acciones: `crear`, `listar`, `eventos`, `continuar`, `pausar`, `cancelar`,
-`aprobar_tarea`. Las acciones de objetivo requieren `datos.id`; aprobar requiere
-además `datos.tarea`. `crear` recibe:
+`previsualizar` y `crear` reciben el mismo objeto. Las acciones sobre un objetivo
+reciben `datos.id`. `eventos` y `reporte` consultan el historial. `continuar`,
+`pausar` y `cancelar` modifican el estado. `aprobar_tarea`, `descartar_tarea`
+y `revisar_recuperacion` reciben también `tarea`. `confirmar_integracion` recibe
+`tarea` y `base_commit`. `reordenar_plan` recibe `revision` y `orden` (lista de
+identificadores). `memoria` recibe `proyecto` y `base_commit`.
+
+Ejemplo de estructura de creación:
 
 ```json
 {
@@ -72,12 +94,16 @@ además `datos.tarea`. `crear` recibe:
     "intentos_por_agente": 3,
     "intentos_totales": 6,
     "sustituciones": 1,
-    "estancamiento": 2
+    "estancamiento": 2,
+    "max_invocaciones": 18,
+    "ventanas_utc": [{"dias":[1,2,3,4,5],"inicio":480,"fin":1080}]
   },
   "tareas": [{
     "id": "principal",
     "criterio": "Criterio cubierto por las pruebas del manifiesto",
     "depende_de": [],
+    "revision_manual": true,
+    "archivos_aceptacion": ["tests/aceptacion.test.js"],
     "variantes": [{"agente":"codex","manifiesto":"OBJETO S0 válido, no string"}]
   }]
 }
@@ -106,34 +132,45 @@ configurada y `WEIR_UI_DIR` apuntando a `desktop/ui/dist`. No definir el ejecuto
 real para inspeccionar objetivos. Para habilitar trabajo real se necesitan las
 CLI autenticadas y un host que supere los controles de aislamiento de Fiber.
 
-## Pendiente: no confundir con autonomía prolongada terminada
+## Continuidad del servicio
 
-1. Resolver incompatibilidades del entorno Linux: propietario de `/usr/bin/git`
-   y confirmación de terminación de grupos. No se relajan esas comprobaciones.
-2. Reconciliar las ejecuciones cuyo proceso terminó antes de escribir el registro
-   final. Hoy requieren diagnosticar el estado del host, incluidos los procesos
-   y los cambios que pudieran quedar. Los resultados finales guardados se
-   reconcilian al reiniciar.
-3. Servicio administrado por el sistema operativo, horario, ventanas de trabajo,
-   reinicio de servicio y límites acumulados de tiempo/consumo del objetivo.
-4. Traspaso de diagnóstico al reemplazo y exigencia de nueva hipótesis por intento.
-   Actualmente se conservan referencias a evidencia; el prompt no recibe todavía
-   un paquete de traspaso adicional ni un cambio automático de estrategia.
-5. Replanificación versionada con aprobaciones ligadas al alcance; clasificación
-   de riesgo y verificación proporcional; diseño de criterios verificables.
-6. Memoria de soluciones versionadas, consulta mediante Castor y comprobación de
-   vigencia. No se almacena una respuesta del modelo como solución verificada.
-7. Integración y reversión explícitas de candidatos, concurrencia sin conflictos,
-   simulación previa del plan y edición de DAG desde la interfaz.
-8. Avisos de aplicación enriquecidos usando los adaptadores existentes, sin correo
-   ni servicios externos. Ya existe el evento durable `aviso_humano`.
-9. Prueba sostenida de varios días con reinicios, fallos y proveedores reales;
-   empaquetado y prueba de la interfaz nativa en un host compatible.
+En Linux se puede usar la unidad [weir-server.service](../../infra/oracle/weir-server.service)
+en un host compatible. La unidad detiene el grupo de procesos al apagar el
+servicio y conserva el directorio de datos. La disponibilidad de un servicio
+Linux no habilita el aislamiento Seatbelt requerido por las misiones actuales.
 
-La primera implementación no programa sprints diarios, publica cambios, despliega,
-modifica pruebas para obtener verde ni concede permisos nuevos a los agentes.
+En macOS, compile la interfaz y el binario `weir-server`. Copie la plantilla
+[com.weir.server.plist](../../infra/macos/com.weir.server.plist) en
+`~/Library/LaunchAgents/`. Ajuste las rutas absolutas y el `PATH` para que
+incluya las CLI autenticadas de la cuenta que ejecutará Fiber. Cree el
+directorio de datos y un token privado de 64 caracteres hexadecimales
+(por ejemplo, con `umask 077` y `openssl rand -hex 32` redirigido al archivo).
+Valide el archivo con `plutil -lint` y cárguelo con
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.weir.server.plist`.
+El agente de usuario arranca al iniciar sesión y el motor escucha solo en
+loopback según la plantilla. Use un solo trabajador por directorio de datos.
 
-## Evidencia de esta entrega
+Tras un reinicio de sistema, el operador puede revisar explícitamente una
+ejecución sin resultado final si el registro contiene un identificador de
+arranque anterior y Fiber confirma el HEAD original limpio. Revise además
+los cambios que hubieran quedado en worktrees aislados antes de aprobar otro
+intento. En sistemas sin identificador de arranque compatible, y en reservas
+antiguas que carecen de él, el bloqueo requiere diagnóstico fuera de este flujo.
+
+## Alcance pendiente de validación o ampliación
+
+La prueba sostenida de varios días, el servicio nativo y las misiones con
+proveedores requieren un host compatible con el aislamiento actual y las CLI
+autenticadas. El entorno Linux de desarrollo falla los controles previos de
+propiedad de Git y terminación de procesos. Se conservan esos controles.
+
+El plan se puede reordenar con revisión y los candidatos se integran o retiran
+por decisión del operador. Quedan fuera de esta implementación la división
+automática de tareas por IA, el rollback automático de commits ya integrados,
+la ejecución concurrente de misiones y la indexación semántica de la memoria
+en Castor Search. Las alertas aparecen como eventos duraderos en Mission Control.
+
+## Evidencia de la primera entrega
 
 - Pruebas de políticas/persistencia: 15 pasan, incluido cierre forzado de un proceso.
 - API/auth del servidor: 7 pasan.

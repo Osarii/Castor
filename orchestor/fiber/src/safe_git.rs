@@ -83,6 +83,7 @@ pub const ALLOWED_SUBCOMMANDS: &[&str] = &[
     "log",
     "ls-files",
     "ls-tree",
+    "merge-base",
     "remote",
     "rev-parse",
     "show",
@@ -831,6 +832,13 @@ fn check_args(
         && (kind != IdentityKind::Repository || args.get(1).copied() != Some("add"))
     {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("worktree"))));
+    }
+    if subcommand == "merge-base"
+        && (kind != IdentityKind::Repository
+            || args.len() != 3
+            || !args[1..].iter().all(|sha| crate::contracts::is_git_sha(sha)))
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("merge-base"))));
     }
     if subcommand == "remote" && args.len() != 1 {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("remote"))));

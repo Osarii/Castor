@@ -65,6 +65,10 @@ impl ObjetivosStore {
             "recuperacion_bloqueada",
             "despacho_rechazado",
             "mision_no_localizable",
+            "resultado_recuperado",
+            "integracion_pendiente",
+            "preflight_requiere_atencion",
+            "presupuesto_agotado",
         ]
         .contains(&evento)
             && o.tareas.iter().any(|t| {
@@ -88,6 +92,54 @@ impl ObjetivosStore {
         tx.commit().map_err(|e| e.to_string())?;
         Ok(o)
     }
+    /// Daily UTC deltas between durable states. Reserved calls are reported
+    /// separately from attempts and from model-provider consumption.
+    pub fn reporte(&self, id: &str) -> Result<serde_json::Value, String> {
+        use std::collections::BTreeMap;
+
+        #[derive(Default, serde::Serialize)]
+        struct Dia {
+            intentos: u64,
+            invocaciones_reservadas: u64,
+            tareas_verificadas: u64,
+            avisos: u64,
+        }
+
+        let mut query = self.0.prepare(
+            "SELECT fecha,tipo,documento FROM objetivo_eventos WHERE objetivo=?1 ORDER BY secuencia",
+        ).map_err(|e| e.to_string())?;
+        let mut rows = query.query([id]).map_err(|e| e.to_string())?;
+        let mut dias = BTreeMap::<String, Dia>::new();
+        let mut anterior = (0_u64, 0_u64, 0_u64);
+        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            let fecha: String = row.get(0).map_err(|e| e.to_string())?;
+            let fecha = chrono::DateTime::parse_from_rfc3339(&fecha).map_err(|e| e.to_string())?;
+            let tipo: String = row.get(1).map_err(|e| e.to_string())?;
+            let documento: String = row.get(2).map_err(|e| e.to_string())?;
+            let o: Objetivo = serde_json::from_str(&documento).map_err(|e| e.to_string())?;
+            let actual = (
+                o.tareas.iter().map(|t| u64::from(t.intentos)).sum::<u64>(),
+                o.invocaciones_reservadas,
+                o.tareas
+                    .iter()
+                    .filter(|t| t.estado == EstadoTarea::Verificada)
+                    .count() as u64,
+            );
+            let dia = dias
+                .entry(fecha.with_timezone(&chrono::Utc).date_naive().to_string())
+                .or_default();
+            dia.intentos += actual.0.saturating_sub(anterior.0);
+            dia.invocaciones_reservadas += actual.1.saturating_sub(anterior.1);
+            dia.tareas_verificadas += actual.2.saturating_sub(anterior.2);
+            dia.avisos += u64::from(tipo == "aviso_humano");
+            anterior = actual;
+        }
+        if dias.is_empty() {
+            return Err("Objetivo desconocido".into());
+        }
+        serde_json::to_value(dias).map_err(|e| e.to_string())
+    }
+
     pub fn eventos(&self, id: &str) -> Result<serde_json::Value, String> {
         let mut q=self.0.prepare("SELECT secuencia,fecha,tipo,documento FROM objetivo_eventos WHERE objetivo=?1 ORDER BY secuencia").map_err(|e|e.to_string())?;
         let rows=q.query_map([id],|r| {

@@ -1,3 +1,5 @@
+mod objetivo_reinicio;
+pub mod objetivo_horario;
 mod objetivo_resultado;
 pub mod autonomia;
 pub mod objetivos;

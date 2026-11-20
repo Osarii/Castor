@@ -349,7 +349,11 @@ pub trait FiberBackend: Send + Sync {
         false
     }
 
-    fn despachar_objetivo(&self, _id: &str, _manifiesto: &Value) -> Result<(), BackendError> {
+    fn preflight_objetivo(&self, _manifiesto: &Value, _agente: &str) -> Result<bool, BackendError> {
+        Ok(true)
+    }
+
+    fn despachar_objetivo(&self, _id: &str, _manifiesto: &Value, _traspaso: Option<crate::objetivos::Traspaso>) -> Result<(), BackendError> {
         Err(BackendError::ConfiguracionInvalida("Despacho persistente no disponible".into()))
     }
 
@@ -360,6 +364,18 @@ pub trait FiberBackend: Send + Sync {
         _recuperar: bool,
     ) -> Result<Option<DetalleMision>, BackendError> {
         Ok(None)
+    }
+
+    fn verificar_base_integrada(&self, _proyecto: &str, _base: &str, _candidatos: &[String])
+        -> Result<(), BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Verificación de integración no disponible".into()))
+    }
+
+    fn verificar_solucion_vigente(&self, _proyecto: &str, _base: &str, _candidato: &str)
+        -> Result<(), BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Verificación de vigencia no disponible".into()))
     }
 
     fn objetivos(&self, _accion: &str, _datos: Value) -> Result<Value, BackendError> {

@@ -118,6 +118,10 @@ struct Motor {
     ambiguo: bool,
     autoridad: bool,
     resultado_guardado: Option<String>,
+    integracion: bool,
+    vigente: bool,
+    preflight: bool,
+    cancelaciones: AtomicUsize,
 }
 impl Motor {
     fn nuevo(ambiguo: bool) -> Self {
@@ -127,6 +131,10 @@ impl Motor {
             ambiguo,
             autoridad: true,
             resultado_guardado: None,
+            integracion: false,
+            vigente: false,
+            preflight: true,
+            cancelaciones: AtomicUsize::new(0),
         }
     }
 }
@@ -137,15 +145,59 @@ impl FiberBackend for Motor {
         _: &serde_json::Value,
         recuperar: bool,
     ) -> Result<Option<DetalleMision>, BackendError> {
-        if (recuperar && self.resultado_guardado.as_deref() != Some(id))
-            || !self.autoridad
-        {
+        if (recuperar && self.resultado_guardado.as_deref() != Some(id)) || !self.autoridad {
             return Ok(None);
         }
         self.detalle_mision(id).map(Some)
     }
     fn ejecutor_objetivos_habilitado(&self) -> bool {
         true
+    }
+    fn preflight_objetivo(
+        &self,
+        _: &serde_json::Value,
+        agente: &str,
+    ) -> Result<bool, BackendError> {
+        if self.preflight || agente != "codex" {
+            Ok(true)
+        } else {
+            Err(BackendError::ConfiguracionInvalida(
+                "Proveedor no disponible".into(),
+            ))
+        }
+    }
+    fn verificar_base_integrada(
+        &self,
+        proyecto: &str,
+        base: &str,
+        candidatos: &[String],
+    ) -> Result<(), BackendError> {
+        if self.integracion
+            && proyecto == "p"
+            && base == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            && (candidatos.is_empty() || candidatos == ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"])
+        {
+            Ok(())
+        } else {
+            Err(BackendError::ConfiguracionInvalida(
+                "Candidato ausente del historial".into(),
+            ))
+        }
+    }
+    fn verificar_solucion_vigente(
+        &self,
+        proyecto: &str,
+        base: &str,
+        candidato: &str,
+    ) -> Result<(), BackendError> {
+        self.verificar_base_integrada(proyecto, base, &[candidato.to_owned()])?;
+        if self.vigente {
+            Ok(())
+        } else {
+            Err(BackendError::ConfiguracionInvalida(
+                "Los archivos de la solución ya cambiaron".into(),
+            ))
+        }
     }
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
         self.mock.estado_servicios()
@@ -159,7 +211,12 @@ impl FiberBackend for Motor {
     fn validar_manifiesto(&self, m: &str) -> Result<ResultadoValidacionManifiesto, BackendError> {
         self.mock.validar_manifiesto(m)
     }
-    fn despachar_objetivo(&self, _: &str, _: &serde_json::Value) -> Result<(), BackendError> {
+    fn despachar_objetivo(
+        &self,
+        _: &str,
+        _: &serde_json::Value,
+        _: Option<Traspaso>,
+    ) -> Result<(), BackendError> {
         self.llamadas.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
@@ -168,6 +225,7 @@ impl FiberBackend for Motor {
         self.detalle_mision("fake")
     }
     fn cancelar_mision(&self, id: &str) -> Result<DetalleMision, BackendError> {
+        self.cancelaciones.fetch_add(1, Ordering::SeqCst);
         self.detalle_mision(id)
     }
     fn configurar_puente_castor(&self, b: bool) -> Result<EstadoServicios, BackendError> {
@@ -183,6 +241,7 @@ impl FiberBackend for Motor {
             .id;
         let mut d = self.mock.detalle_mision(&id)?;
         d.resumen.id = mision.into();
+        d.resumen.candidato_sha = Some("b".repeat(40));
         for r in &mut d.recibos {
             r.terminacion = if self.ambiguo {
                 "UNCONFIRMED"
@@ -425,4 +484,191 @@ fn recupera_resultado_de_reserva_sin_confirmacion_de_despacho() {
             .count(),
         1
     );
+}
+
+#[test]
+fn ventana_cruza_medianoche_y_presupuesto_persiste_tras_reabrir() {
+    use fiber::{autonomia::paso_en, objetivo_horario::VentanaUtc};
+    let dir = tempfile::tempdir().unwrap();
+    let motor = Motor::nuevo(false);
+    let mut input = entrada();
+    let mut segunda = input.tareas[0].clone();
+    segunda.id = "b".into();
+    input.tareas.push(segunda);
+    input.politica.ventanas_utc = vec![VentanaUtc {
+        dias: vec![1],
+        inicio: 1320,
+        fin: 120,
+    }];
+    input.politica.max_invocaciones = Some(3);
+    let mut o = input.construir();
+    o.pausado = false;
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    paso_en(&mut db, &motor, "2026-11-23T21:59:00Z".parse().unwrap()).unwrap();
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 0);
+    let martes = "2026-11-24T01:59:00Z".parse().unwrap();
+    paso_en(&mut db, &motor, martes).unwrap();
+    paso_en(&mut db, &motor, martes).unwrap();
+    drop(db);
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    paso_en(&mut db, &motor, martes).unwrap();
+    let o = db.listar().unwrap().remove(0);
+    assert_eq!(o.invocaciones_reservadas, 3);
+    assert_eq!(o.tareas[1].intentos, 0);
+    assert_eq!(o.tareas[1].estado, EstadoTarea::EsperandoHumano);
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn revision_manual_y_vencimiento_se_aplican_en_el_motor() {
+    use fiber::autonomia::{comando, paso_en};
+    let dir = tempfile::tempdir().unwrap();
+    let mut motor = Motor::nuevo(false);
+    motor.autoridad = false;
+    let mut input = entrada();
+    input.tareas[0].revision_manual = true;
+    let ahora = chrono::Utc::now();
+    let vence = ahora + chrono::Duration::minutes(1);
+    input.politica.vence_en = Some(vence);
+    let mut o = input.construir();
+    o.pausado = false;
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    paso_en(&mut db, &motor, ahora).unwrap();
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 0);
+    comando(
+        dir.path(),
+        &motor,
+        "aprobar_tarea",
+        json!({"id":o.id,"tarea":"a"}),
+    )
+    .unwrap();
+    paso_en(&mut db, &motor, ahora).unwrap();
+    paso_en(&mut db, &motor, vence).unwrap();
+    let o = db.listar().unwrap().remove(0);
+    assert!(o.pausado && o.vencido);
+    assert!(!o.tareas[0].intento_aprobado);
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 1);
+    assert_eq!(motor.cancelaciones.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn integracion_exige_evidencia_y_conserva_el_alcance_de_la_tarea() {
+    use fiber::autonomia::comando;
+    let dir = tempfile::tempdir().unwrap();
+    let mut motor = Motor::nuevo(false);
+    let mut input = entrada();
+    for variante in &mut input.tareas[0].variantes {
+        variante.manifiesto["project"] = json!({"id":"p", "base_commit":"c".repeat(40)});
+        variante.manifiesto["authorized_files"] = json!(["src/main.js"]);
+    }
+    let mut segunda = input.tareas[0].clone();
+    segunda.id = "b".into();
+    segunda.depende_de = vec!["a".into()];
+    input.tareas.push(segunda);
+    let mut o = input.construir();
+    let mision = uuid::Uuid::new_v4().to_string();
+    o.tareas[0].mision = Some(mision.clone());
+    o.tareas[0].estado = EstadoTarea::Verificada;
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    let args = json!({"id":o.id,"tarea":"b","base_commit":"a".repeat(40)});
+    assert!(comando(dir.path(), &motor, "confirmar_integracion", args.clone()).is_err());
+    motor.resultado_guardado = Some(mision);
+    assert!(comando(dir.path(), &motor, "confirmar_integracion", args.clone()).is_err());
+    motor.integracion = true;
+    comando(dir.path(), &motor, "confirmar_integracion", args.clone()).unwrap();
+    assert!(comando(dir.path(), &motor, "confirmar_integracion", args).is_err());
+    let o = db.listar().unwrap().remove(0);
+    let t = &o.tareas[1];
+    assert_eq!(t.base_integrada, Some("a".repeat(40)));
+    assert_eq!(
+        t.entrada.variantes[0].manifiesto["authorized_files"],
+        json!(["src/main.js"])
+    );
+    assert_eq!(t.intentos, 0);
+
+    let consulta = json!({"proyecto":"p","base_commit":"a".repeat(40)});
+    assert_eq!(
+        comando(dir.path(), &motor, "memoria", consulta.clone()).unwrap(),
+        json!([])
+    );
+    motor.vigente = true;
+    let memoria = comando(dir.path(), &motor, "memoria", consulta).unwrap();
+    assert_eq!(memoria.as_array().unwrap().len(), 1);
+    assert_eq!(memoria[0]["tarea"], "a");
+}
+
+#[test]
+fn reordenar_rechaza_dependencias_fuera_de_orden_y_revision_obsoleta() {
+    use fiber::autonomia::comando;
+    let dir = tempfile::tempdir().unwrap();
+    let motor = Motor::nuevo(false);
+    let mut input = entrada();
+    let mut segunda = input.tareas[0].clone();
+    segunda.id = "b".into();
+    segunda.depende_de = vec!["a".into()];
+    input.tareas.push(segunda);
+    let mut tercera = input.tareas[0].clone();
+    tercera.id = "c".into();
+    input.tareas.push(tercera);
+    let o = input.construir();
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    let mal = json!({"id":o.id,"revision":0,"orden":["b","a","c"]});
+    assert!(comando(dir.path(), &motor, "reordenar_plan", mal).is_err());
+    let bien = json!({"id":o.id,"revision":0,"orden":["c","a","b"]});
+    comando(dir.path(), &motor, "reordenar_plan", bien.clone()).unwrap();
+    assert!(comando(dir.path(), &motor, "reordenar_plan", bien).is_err());
+    let o = db.listar().unwrap().remove(0);
+    assert_eq!(o.revision_plan, 1);
+    assert_eq!(o.tareas[0].entrada.id, "c");
+}
+
+#[test]
+fn proveedor_ausente_no_gasta_intentos_ni_despacha() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut motor = Motor::nuevo(false);
+    motor.preflight = false;
+    let mut o = entrada().construir();
+    o.pausado = false;
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    paso(&mut db, &motor).unwrap();
+    paso(&mut db, &motor).unwrap();
+    let o = db.listar().unwrap().remove(0);
+    assert_eq!(o.tareas[0].intentos, 0);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoHumano);
+    assert_eq!(o.invocaciones_reservadas, 0);
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn descartar_fallo_no_gasta_nuevo_intento_ni_detiene_tarea_independiente() {
+    use fiber::autonomia::comando;
+    let dir = tempfile::tempdir().unwrap();
+    let motor = Motor::nuevo(false);
+    let mut input = entrada();
+    let mut otra = input.tareas[0].clone();
+    otra.id = "b".into();
+    input.tareas.push(otra);
+    let mut o = input.construir();
+    o.pausado = false;
+    o.tareas[0].intentos = 1;
+    o.tareas[0].estado = EstadoTarea::EsperandoHumano;
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    db.crear(&o).unwrap();
+    comando(
+        dir.path(),
+        &motor,
+        "descartar_tarea",
+        json!({"id":o.id,"tarea":"a"}),
+    )
+    .unwrap();
+    paso(&mut db, &motor).unwrap();
+    let o = db.listar().unwrap().remove(0);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::Cancelada);
+    assert_eq!(o.tareas[0].intentos, 1);
+    assert_eq!(o.tareas[1].estado, EstadoTarea::Ejecutando);
 }

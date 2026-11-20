@@ -430,6 +430,8 @@ pub struct RepairReceipt {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunEvidence {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traspaso: Option<crate::objetivos::Traspaso>,
     pub id: String,
     pub mode: String,
     pub supervisor_backend: String,
@@ -476,6 +478,7 @@ pub struct RunEvidence {
 
 #[derive(Debug, Clone, Default)]
 pub struct StartRunInput {
+    pub traspaso: Option<crate::objetivos::Traspaso>,
     pub run_id: Option<String>,
     pub mode: Option<String>,
     pub project_id: Option<String>,
@@ -1357,6 +1360,7 @@ impl LiveRunner {
         };
 
         let run = RunEvidence {
+            traspaso: input.traspaso,
             id: run_id.clone(),
             mode: mode.clone(),
             supervisor_backend,
@@ -3207,7 +3211,7 @@ impl LiveRunner {
             for entry in &s0_list {
                 let wt = worktrees.get(&entry.agent).unwrap();
                 let task = parsed_plan.tasks_by_agent.get(&entry.agent).unwrap();
-                let prompt = implementer_prompt(
+                let mut prompt = implementer_prompt(
                     &objective,
                     task,
                     &wt.path.to_string_lossy(),
@@ -3215,6 +3219,9 @@ impl LiveRunner {
                     &context_contents,
                 )
                 .map_err(RunnerRefusal::from_contract)?;
+                if let Some(traspaso) = self.read_run(run_id, |r| r.traspaso.clone()) {
+                    prompt.push_str(&traspaso.instruccion());
+                }
                 let res = self.run_implementer(
                     run_id,
                     &entry.agent,

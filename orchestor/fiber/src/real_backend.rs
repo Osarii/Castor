@@ -285,11 +285,11 @@ impl RealFiberBackend {
     }
 
     pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
-        self.iniciar_mision_real(manifiesto_json, None)
+        self.iniciar_mision_real(manifiesto_json, None, None)
     }
 
     fn iniciar_mision_real(
-        &self, manifiesto_json: &str, reserva: Option<&str>
+        &self, manifiesto_json: &str, reserva: Option<&str>, traspaso: Option<crate::objetivos::Traspaso>
     ) -> Result<DetalleMision, BackendError> {
         let validacion = validar_manifiesto_s0(manifiesto_json);
         let s0 = validacion
@@ -422,6 +422,7 @@ impl RealFiberBackend {
             mode: Some("mission".to_string()),
             project_id: Some(s0.proyecto_id.clone()),
             manifest: Some(manifest_val),
+            traspaso,
             ..Default::default()
         };
 
@@ -1854,11 +1855,26 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 
 impl FiberBackend for RealFiberBackend {
     fn ejecutor_objetivos_habilitado(&self) -> bool { self.is_real_executor() }
-    fn despachar_objetivo(&self, id: &str, manifiesto: &Value) -> Result<(), BackendError> {
+    fn preflight_objetivo(&self, manifiesto: &Value, agente: &str) -> Result<bool, BackendError> {
+        if self.live_runner.active_run_id().is_some() {
+            return Ok(false);
+        }
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        self.live_runner.mission_preflight(&[agente.to_owned()])
+            .map_err(|e| error(e.code))?;
+        let proyecto = manifiesto.pointer("/project/id").and_then(Value::as_str)
+            .ok_or_else(|| error("Falta proyecto en el manifiesto".into()))?;
+        let base = manifiesto.pointer("/project/base_commit").and_then(Value::as_str)
+            .ok_or_else(|| error("Falta base en el manifiesto".into()))?;
+        self.verificar_base_integrada(proyecto, base, &[])?;
+        Ok(true)
+    }
+
+    fn despachar_objetivo(&self, id: &str, manifiesto: &Value, traspaso: Option<crate::objetivos::Traspaso>) -> Result<(), BackendError> {
         if !self.is_real_executor() || uuid::Uuid::parse_str(id).is_err() {
             return Err(BackendError::ConfiguracionInvalida("Ejecutor o identificador de objetivo inválido".into()));
         }
-        self.iniciar_mision_real(&manifiesto.to_string(), Some(id)).map(|_| ())
+        self.iniciar_mision_real(&manifiesto.to_string(), Some(id), traspaso).map(|_| ())
     }
 
     fn resultado_objetivo(&self, id: &str, manifiesto: &Value, recuperar: bool)
@@ -1876,8 +1892,68 @@ impl FiberBackend for RealFiberBackend {
         Ok(None)
     }
 
+    fn verificar_base_integrada(&self, proyecto: &str, base: &str, candidatos: &[String])
+        -> Result<(), BackendError>
+    {
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock()
+            .map_err(|_| error("No se pudo leer el registro de proyectos".into()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        if proyecto.head != base {
+            return Err(error("La base debe ser el HEAD del proyecto registrado".into()));
+        }
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad)
+            .map_err(|e| error(e.to_string()))?;
+        for candidato in candidatos {
+            let ancestro = git.run(&["merge-base", base, candidato])
+                .map_err(|e| error(format!("No se pudo comprobar el candidato: {e}")))?;
+            if ancestro.trim() != candidato {
+                return Err(error(format!("El candidato {candidato} no está en el historial de la base")));
+            }
+        }
+        Ok(())
+    }
+
+    fn verificar_solucion_vigente(&self, proyecto: &str, base: &str, candidato: &str)
+        -> Result<(), BackendError>
+    {
+        self.verificar_base_integrada(proyecto, base, &[candidato.to_owned()])?;
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock().map_err(|e| error(e.to_string()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        if proyecto.head != base {
+            return Err(error("El HEAD cambió durante la comprobación".into()));
+        }
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad).map_err(|e| error(e.to_string()))?;
+        let padre = format!("{candidato}^");
+        let rutas = git.run_bytes(
+            &["diff", "--no-renames", "--name-only", "-z", &padre, candidato, "--"],
+            &crate::safe_git::GitRunOptions::default(),
+        ).map_err(|e| error(e.to_string()))?;
+        let rutas = std::str::from_utf8(&rutas).map_err(|e| error(e.to_string()))?;
+        let rutas: Vec<_> = rutas.split_terminator('\0')
+            .map(|ruta| format!(":(literal){ruta}")).collect();
+        if rutas.is_empty() {
+            return Err(error("No hay cambios verificables para este candidato".into()));
+        }
+        for lote in rutas.chunks(100) {
+            let mut args = vec!["diff", "--no-renames", "--name-only", "-z", candidato, base, "--"];
+            args.extend(lote.iter().map(String::as_str));
+            if !git.run(&args).map_err(|e| error(e.to_string()))?.is_empty() {
+                return Err(error("Los archivos del candidato cambiaron en la base actual".into()));
+            }
+        }
+        Ok(())
+    }
+
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
-        if !self.is_real_executor() && !["listar", "eventos", "crear", "pausar", "cancelar"].contains(&accion) {
+        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "memoria", "pausar", "cancelar"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
         }
         crate::autonomia::comando(&self.data_dir, self, accion, datos)

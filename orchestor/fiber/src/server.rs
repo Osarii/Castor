@@ -70,6 +70,19 @@ impl ServerConfig {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .or_else(|| {
+                std::env::var_os("WEIR_AUTH_TOKEN_FILE").map(|path| {
+                    let token = fs::read_to_string(path)
+                        .unwrap_or_else(|_| panic!("No se pudo leer WEIR_AUTH_TOKEN_FILE"));
+                    let token = token.trim();
+                    assert!(
+                        (32..=128).contains(&token.len())
+                            && token.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
+                        "WEIR_AUTH_TOKEN_FILE debe contener de 32 a 128 caracteres válidos"
+                    );
+                    token.to_owned()
+                })
+            })
+            .or_else(|| {
                 if allow_anonymous {
                     None
                 } else {
