@@ -15,20 +15,31 @@ pub enum Intencion {
 }
 
 pub fn clasificar(texto: &str) -> Intencion {
-    let s = texto.trim().to_lowercase();
-    let primera = s
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(|c: char| !c.is_alphabetic());
-    match primera {
-        "estado" | "status" => Intencion::Estado,
-        "informe" | "reporte" => Intencion::Informe,
-        "pausa" | "pausar" | "detener" => Intencion::Pausar,
-        "sigue" | "continuar" | "continúa" | "reanudar" => Intencion::Continuar,
+    if texto.trim() == "?" {
+        return Intencion::Ayuda;
+    }
+    let normalizado: String = texto
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' => 'a',
+            'é' | 'è' | 'ë' => 'e',
+            'í' | 'ì' | 'ï' => 'i',
+            'ó' | 'ò' | 'ö' => 'o',
+            'ú' | 'ù' | 'ü' => 'u',
+            _ => c,
+        })
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let s = normalizado.split_whitespace().collect::<Vec<_>>().join(" ");
+    match s.as_str() {
+        "estado" | "estado actual" | "estado del objetivo" => Intencion::Estado,
+        "informe" | "informe del objetivo" | "reporte" => Intencion::Informe,
+        "pausa" | "pausar" => Intencion::Pausar,
+        "sigue" | "continuar" | "continua" | "reanudar" => Intencion::Continuar,
         "cancela" | "cancelar" => Intencion::Cancelar,
-        "ayuda" | "help" => Intencion::Ayuda,
-        _ if s == "?" => Intencion::Ayuda,
+        "ayuda" => Intencion::Ayuda,
         _ => Intencion::Construir,
     }
 }
@@ -38,6 +49,9 @@ pub struct ContextoChat {
     pub repo: String,
     pub base_commit: String,
     pub test_command: Option<String>,
+    pub archivos_codigo: Vec<String>,
+    pub archivos_pruebas: Vec<String>,
+    pub carpeta_docs: Option<String>,
     pub agente_primario: String,
     pub agente_reemplazo: String,
 }
@@ -47,51 +61,55 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
     if pedido.is_empty() || pedido.chars().count() > 600 {
         return Err("El mensaje debe tener entre 1 y 600 caracteres".into());
     }
-    // shortcut: el alcance usa rutas convencionales fijas; ajustar el plan antes de crear si el proyecto usa otras rutas.
+    if contexto.archivos_codigo.is_empty()
+        || contexto.archivos_codigo.iter().any(|s| s.trim().is_empty())
+    {
+        return Err("Indica archivos_codigo con las rutas exactas de código del proyecto".into());
+    }
+    if contexto.archivos_pruebas.is_empty()
+        || contexto
+            .archivos_pruebas
+            .iter()
+            .any(|s| s.trim().is_empty())
+    {
+        return Err("Indica archivos_pruebas con las rutas exactas de pruebas del proyecto".into());
+    }
+    let docs = contexto
+        .carpeta_docs
+        .as_deref()
+        .unwrap_or("docs/fases")
+        .trim_end_matches('/');
+    if !docs.starts_with("docs/")
+        || docs
+            .split('/')
+            .any(|s| s.is_empty() || s == ".." || s == ".")
+    {
+        return Err("carpeta_docs debe ser una carpeta relativa dentro de docs/".into());
+    }
+    let documento = |nombre: &str| format!("{docs}/{nombre}.md");
     let fases = [
-        (
-            "analisis",
-            "docs/fases/analisis.md",
-            "Requisitos y límites documentados.",
-        ),
-        (
-            "plan",
-            "docs/fases/plan.md",
-            "Diseño técnico y criterios de aceptación documentados.",
-        ),
-        (
-            "implementacion",
-            "src/main.rs",
-            "Código funcional para el alcance aprobado.",
-        ),
-        (
-            "pruebas",
-            "tests/aceptacion.rs",
-            "Pruebas de aceptación del comportamiento implementado.",
-        ),
-        (
-            "auditoria",
-            "docs/fases/auditoria.md",
-            "Hallazgos y riesgos técnicos documentados.",
-        ),
-        (
-            "entrega",
-            "docs/fases/entrega.md",
-            "Guía de uso y resultados documentados.",
-        ),
+        ("analisis", "Requisitos, usuarios, límites y supuestos. No escribas código."),
+        ("plan", "Diseño técnico, lista de archivos y criterios de aceptación medibles. No escribas código."),
+        ("implementacion", "Implementa solo lo aprobado en el plan y solo en los archivos de código autorizados. No modifiques pruebas ni documentos."),
+        ("pruebas", "Escribe pruebas de aceptación que verifiquen los criterios del plan. No modifiques código de producción ni documentos."),
+        ("auditoria", "Revisa el código contra el plan; documenta hallazgos y riesgos. No cambies código ni pruebas."),
+        ("entrega", "Redacta guía de uso, cómo ejecutar y verificar, y limitaciones conocidas. No cambies código ni pruebas."),
     ];
     let mut tareas = Vec::with_capacity(fases.len());
-    for (i, (id, archivo, resultado)) in fases.iter().enumerate() {
-        let anterior = if i == 0 {
-            "No hay fase previa.".to_string()
-        } else {
-            format!(
-                "Resultado esperado de la fase previa ({}): {}",
-                fases[i - 1].0,
-                fases[i - 1].2
-            )
+    for (i, (id, instruccion)) in fases.iter().enumerate() {
+        let archivos = match *id {
+            "implementacion" => contexto.archivos_codigo.clone(),
+            "pruebas" => contexto.archivos_pruebas.clone(),
+            _ => vec![documento(id)],
         };
-        let prompt = format!("Petición original: {pedido}\nFase {id}. {anterior}\nResultado esperado: {resultado} Guarda el resultado en {archivo}. El motor Fiber ejecuta pruebas y auditoría; entrega cambios para verificación externa.");
+        let lectura = match *id {
+            "analisis" => "Lee la petición original y el contexto del proyecto.".to_string(),
+            "auditoria" => format!("Lee {} y el código autorizado.", documento("plan")),
+            "entrega" => format!("Lee {}.", documento("auditoria")),
+            "pruebas" => format!("Lee {} y el código autorizado.", documento("plan")),
+            _ => format!("Lee {}.", documento(fases[i - 1].0)),
+        };
+        let prompt = format!("Petición original: {pedido}\nFase {id}. {lectura} {instruccion} Produce el resultado en: {}. Fiber ejecuta las pruebas y la auditoría; el agente no se autoaprueba.", archivos.join(", "));
         if prompt.chars().count() > 1200 {
             return Err(format!("El prompt de {id} excede 1200 caracteres"));
         }
@@ -103,15 +121,16 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
                     "base_commit": contexto.base_commit,
                     "test_command": contexto.test_command.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("cargo test")},
                 "objective": prompt,
-                "assignments": [{"id": format!("{id}-agente"), "agent": agente, "write_scope": [archivo]}],
-                "authorized_files": [archivo],
+                "assignments": [{"id": format!("{id}-agente"), "agent": agente, "write_scope": archivos}],
+                "authorized_files": archivos,
                 "budget": {"max_provider_invocations": 3, "max_repairs": 0, "timeout_per_invocation_ms": 60000}
             }),
         }).collect();
         tareas.push(TareaInput {
             id: (*id).into(),
             criterio: format!(
-                "{resultado} Archivo {archivo} presente; pruebas y auditoría de Fiber en PASS."
+                "Fase {id} entregada en {}; pruebas y auditoría de Fiber en PASS.",
+                archivos.join(", ")
             ),
             depende_de: if i == 0 {
                 vec![]
@@ -120,7 +139,11 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
             },
             variantes,
             revision_manual: *id == "entrega",
-            archivos_aceptacion: vec![],
+            archivos_aceptacion: if *id == "implementacion" {
+                contexto.archivos_pruebas.clone()
+            } else {
+                vec![]
+            },
         });
     }
     let plan = NuevoObjetivo {
@@ -145,6 +168,9 @@ mod tests {
             repo: "/tmp/repo".into(),
             base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
             test_command: None,
+            archivos_codigo: vec!["src/main.rs".into(), "src/lib.rs".into()],
+            archivos_pruebas: vec!["tests/aceptacion.rs".into(), "tests/flujo.rs".into()],
+            carpeta_docs: None,
             agente_primario: "codex".into(),
             agente_reemplazo: "antigravity".into(),
         }
@@ -159,6 +185,14 @@ mod tests {
             ("continúa", Intencion::Continuar),
             ("cancela", Intencion::Cancelar),
             ("ayuda", Intencion::Ayuda),
+            ("¿ESTADO DEL OBJETIVO?", Intencion::Estado),
+            ("reporte.", Intencion::Informe),
+            ("pausar", Intencion::Pausar),
+            ("reanudar", Intencion::Continuar),
+            ("cancelar", Intencion::Cancelar),
+            ("?", Intencion::Ayuda),
+            ("estado de cuenta para clientes", Intencion::Construir),
+            ("informe de ventas por mes", Intencion::Construir),
             ("Construir módulo de caja", Intencion::Construir),
         ] {
             assert_eq!(clasificar(s), esperado);
@@ -184,6 +218,15 @@ mod tests {
             ]
         );
         assert!(plan.tareas[0].depende_de.is_empty());
+        let docs = |id: &str| json!([format!("docs/fases/{id}.md")]);
+        let alcances = [
+            docs("analisis"),
+            docs("plan"),
+            json!(["src/main.rs", "src/lib.rs"]),
+            json!(["tests/aceptacion.rs", "tests/flujo.rs"]),
+            docs("auditoria"),
+            docs("entrega"),
+        ];
         for (i, tarea) in plan.tareas.iter().enumerate() {
             if i > 0 {
                 assert_eq!(tarea.depende_de, [plan.tareas[i - 1].id.clone()]);
@@ -192,13 +235,54 @@ mod tests {
                 let m = &variante.manifiesto;
                 let prompt = m["objective"].as_str().unwrap();
                 assert!(prompt.chars().count() <= 1200 && prompt.contains(pedido));
-                assert!(!prompt.contains("autoaprueb") && !prompt.contains("autoaprob"));
+                assert!(prompt.contains("el agente no se autoaprueba"));
                 assert_eq!(m["assignments"][0]["write_scope"], m["authorized_files"]);
+                assert_eq!(m["authorized_files"], alcances[i]);
+                assert!(prompt.contains("Fiber ejecuta las pruebas y la auditoría"));
+                assert!(prompt.contains(&format!(
+                    "Produce el resultado en: {}",
+                    m["authorized_files"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|v| v.as_str().unwrap())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
                 assert!(m["project"]["test_command"].as_str().is_some());
                 assert_eq!(m["budget"]["max_repairs"], 0);
             }
         }
         assert!(plan.tareas[5].revision_manual);
+        assert_eq!(
+            plan.tareas[2].archivos_aceptacion,
+            contexto().archivos_pruebas
+        );
+        assert!(
+            plan.tareas
+                .iter()
+                .map(|t| t.variantes[0].manifiesto["objective"].as_str().unwrap())
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                == 6
+        );
+        let mut sin_codigo = contexto();
+        sin_codigo.archivos_codigo.clear();
+        assert!(plan_por_fases(pedido, &sin_codigo)
+            .unwrap_err()
+            .contains("archivos_codigo"));
+        let mut sin_pruebas = contexto();
+        sin_pruebas.archivos_pruebas.clear();
+        assert!(plan_por_fases(pedido, &sin_pruebas)
+            .unwrap_err()
+            .contains("archivos_pruebas"));
+        let mut docs_propios = contexto();
+        docs_propios.carpeta_docs = Some("docs/proyecto/fases".into());
+        assert_eq!(
+            plan_por_fases(pedido, &docs_propios).unwrap().tareas[0].variantes[0].manifiesto
+                ["authorized_files"],
+            json!(["docs/proyecto/fases/analisis.md"])
+        );
         assert!(plan_por_fases("", &contexto()).is_err());
         assert!(plan_por_fases(&"x".repeat(601), &contexto()).is_err());
     }

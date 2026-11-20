@@ -57,6 +57,9 @@ fn la_segunda_fase_espera_verificacion_y_base_integrada() {
         repo: "/tmp/repo".into(),
         base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
         test_command: Some("cargo test".into()),
+        archivos_codigo: vec!["src/main.rs".into()],
+        archivos_pruebas: vec!["tests/aceptacion.rs".into()],
+        carpeta_docs: None,
         agente_primario: "codex".into(),
         agente_reemplazo: "antigravity".into(),
     };

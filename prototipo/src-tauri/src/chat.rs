@@ -1,7 +1,7 @@
 //! Comando Tauri del chat de orquestación.
-use fiber_rs::chat::{ContextoChat, Intencion, clasificar, plan_por_fases};
+use fiber_rs::chat::{clasificar, plan_por_fases, ContextoChat, Intencion};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 use tauri::Manager;
 
@@ -11,6 +11,11 @@ pub struct EntradaChat {
     repo: String,
     base_commit: String,
     test_command: Option<String>,
+    #[serde(default)]
+    archivos_codigo: Vec<String>,
+    #[serde(default)]
+    archivos_pruebas: Vec<String>,
+    carpeta_docs: Option<String>,
     objetivo_id: Option<String>,
 }
 
@@ -29,6 +34,9 @@ pub async fn chat_castor(
                 repo: contexto.repo,
                 base_commit: contexto.base_commit,
                 test_command: contexto.test_command,
+                archivos_codigo: contexto.archivos_codigo,
+                archivos_pruebas: contexto.archivos_pruebas,
+                carpeta_docs: contexto.carpeta_docs,
                 agente_primario: "codex".into(),
                 agente_reemplazo: "antigravity".into(),
             },
