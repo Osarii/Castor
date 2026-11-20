@@ -757,6 +757,22 @@ pub(crate) fn comprobar_git_del_host() -> Result<(), SafeGitError> {
     check_binary(&default_git_binary())
 }
 
+pub(crate) fn motivo_git_no_confiable() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Ok(mapa) = std::fs::read_to_string("/proc/self/uid_map") {
+        let uid_cero_visible = mapa.lines().any(|linea| {
+            let mut campos = linea.split_whitespace();
+            campos.next() == Some("0")
+                && campos.next().is_some()
+                && campos.next().and_then(|n| n.parse::<u64>().ok()).is_some_and(|n| n > 0)
+        });
+        if !uid_cero_visible {
+            return "Este espacio de usuarios no hace visible el UID 0. Compruebe Git desde el host que ejecutará Fiber.";
+        }
+    }
+    "El binario Git del sistema no cumple los requisitos de propiedad, permisos o ruta física."
+}
+
 fn default_git_binary() -> PathBuf {
     #[cfg(unix)]
     {

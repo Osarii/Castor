@@ -159,6 +159,19 @@ usa el comando `comprobar_proveedores` de la API de objetivos. No inicia
 misiones ni verifica credenciales. Las misiones requieren Claude para supervisión
 y auditoría y el implementador autorizado en cada manifiesto.
 
+En la cuenta que ejecutará el servicio, instale las CLI oficiales y verifique
+`claude --version`, `claude auth status`, `codex --version` y `agy --version`.
+Inicie sesión en cada proveedor desde esa cuenta. Use `ORCHESTOR_CLAUDE_BIN`,
+`ORCHESTOR_CODEX_BIN` y `ORCHESTOR_AGY_PATH` para rutas absolutas cuando los
+binarios no estén en el `PATH` del servicio.
+
+El espacio de usuarios del entorno de desarrollo puede ocultar el propietario
+real de Git. Compruebe la ruta y su propietario con el mismo usuario y en el
+mismo espacio de usuarios que ejecutará Fiber. El ejecutor Unix debe ver el
+UID 0 como propietario del binario Git del sistema y el archivo no puede
+permitir escritura de grupo ni de otros. En Linux, detectar Bubblewrap no
+sustituye las comprobaciones de los perfiles Seatbelt del ejecutor actual.
+
 ## Continuidad del servicio
 
 En Linux se puede usar la unidad [weir-server.service](../../infra/oracle/weir-server.service)

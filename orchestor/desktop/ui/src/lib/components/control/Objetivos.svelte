@@ -110,6 +110,8 @@
         <ul>{#each Object.entries(requisitosHost) as [id, etiqueta] (id)}
           <li>{etiqueta}: {diagnosticoHost[id] ? 'Disponible' : 'Pendiente'}</li>
         {/each}</ul>
+        {#if diagnosticoHost.motivo_aislamiento}<p>{diagnosticoHost.motivo_aislamiento}</p>{/if}
+        {#if diagnosticoHost.motivo_git}<p>{diagnosticoHost.motivo_git}</p>{/if}
         <p>La comprobación detecta ejecutables y configuración local. La autenticación y el aislamiento efectivo se verifican durante la ejecución.</p>
       </div>
     {/if}
