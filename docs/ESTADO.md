@@ -11,6 +11,7 @@ Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo
 - agy: sexta tanda en `prototipo/fiber-rs` (diff real al auditor, comando de pruebas fijado por Fiber, cancelación que mata al hijo). Prompt: carpeta de notas, `prompt-agy-sexta-tanda.md`. Lo lanzó el usuario; falta su reporte.
 - Codex (por `codex exec`, sandbox workspace-write): integración en `prototipo/src-tauri`. Informe esperado en la carpeta de notas, `codex-integracion-informe.md`; registro en `codex-integracion.log`. Puede no haber podido hacer commit por el sandbox.
 - Verificado: quinta tanda (52 pruebas, clippy limpio) y `cargo check` de fiber-rs en la PC Windows (sin residuos).
+- Verificado (sexta tanda): 54 pruebas, clippy limpio en macOS; `cargo check --all-targets` OK en la PC Windows, sin residuos. Falta probar la cancelación real (`TerminateProcess`) en Windows.
 - Pendiente después: revisar ambos reportes, correr una misión real en un repositorio desechable (gasta cuota; pedir visto bueno), repetir `cargo check` en Windows.
 
 ## En curso (máximo 2)
