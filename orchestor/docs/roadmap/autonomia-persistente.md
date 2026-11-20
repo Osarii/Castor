@@ -63,6 +63,22 @@ la revisión vigente. La reordenación mantiene historial y contadores y anula
 las aprobaciones pendientes. Los reintentos reciben diagnóstico y referencia
 a la misión anterior. El historial incluye informes diarios por fecha UTC.
 
+Con el objetivo en pausa, **Dividir por archivos** genera de dos a ocho grupos
+a partir del alcance S0 de una tarea pendiente sin intentos. Fiber ordena las
+rutas y propone etapas consecutivas con un subconjunto del alcance para cada
+una. La tarea original queda como cierre, con su criterio, manifiestos y
+alcance completos. Cada etapa conserva el proyecto, las pruebas, los agentes
+permitidos y las protecciones de aceptación. El operador debe integrar cada
+candidato y confirmar la base para habilitar la siguiente etapa.
+
+La vista previa indica qué archivos se dejan para el cierre y el mínimo de
+invocaciones adicionales. El motor exige confirmar la propuesta con su huella
+y la revisión vigente del plan. La división mantiene el objetivo en pausa y
+revoca las aprobaciones por intento que estuvieran pendientes. Funciona mejor
+cuando una entrega parcial puede superar las pruebas S0. Si todos los cambios
+ya están presentes, la misión de cierre sigue sujeta a la regla S0 que exige
+un candidato con cambios.
+
 La consulta de memoria devuelve soluciones verificadas del proyecto cuyo
 candidato está integrado en el HEAD registrado y cuyos archivos conservan el
 contenido del candidato. Así se omiten, por ejemplo, soluciones revertidas.
@@ -82,6 +98,8 @@ reciben `datos.id`. `eventos` y `reporte` consultan el historial. `continuar`,
 y `revisar_recuperacion` reciben también `tarea`. `confirmar_integracion` recibe
 `tarea` y `base_commit`. `reordenar_plan` recibe `revision` y `orden` (lista de
 identificadores). `memoria` recibe `proyecto` y `base_commit`.
+`proponer_division` recibe `id`, `tarea`, `revision` y `grupos`.
+`aplicar_division` requiere los mismos campos y la `huella` de la propuesta.
 
 Ejemplo de estructura de creación:
 
@@ -166,7 +184,7 @@ propiedad de Git y terminación de procesos. Se conservan esos controles.
 
 El plan se puede reordenar con revisión y los candidatos se integran o retiran
 por decisión del operador. Quedan fuera de esta implementación la división
-automática de tareas por IA, el rollback automático de commits ya integrados,
+semántica de tareas por IA, el rollback automático de commits ya integrados,
 la ejecución concurrente de misiones y la indexación semántica de la memoria
 en Castor Search. Las alertas aparecen como eventos duraderos en Mission Control.
 

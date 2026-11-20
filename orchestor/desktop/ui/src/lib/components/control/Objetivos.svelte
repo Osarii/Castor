@@ -15,6 +15,8 @@
   let revisionManual = $state(false);
   let archivosAceptacion = $state('');
   let ordenes = $state({});
+  let divisiones = $state({});
+  let grupos = $state({});
   let inicio = $state('');
   let fin = $state('');
   let vencimiento = $state('');
@@ -176,6 +178,34 @@
               <label>HEAD con los candidatos de las dependencias<input required pattern="[0-9a-f]{40}" bind:value={bases[o.id + t.entrada.id]} /></label>
               <button disabled={ocupado} type="submit">Verificar integración y autorizar base</button>
             </form>
+          {/if}
+          {#if o.pausado && !o.cancelado && !o.vencido && t.estado === 'PENDIENTE' && t.intentos === 0 && !t.division_aplicada && !t.base_integrada}
+            {@const clave = o.id + ':' + t.entrada.id}
+            {@const propuesta = divisiones[clave]}
+            <details>
+              <summary>Dividir por archivos</summary>
+              <form onsubmit={(e) => {
+                e.preventDefault();
+                ejecutar(async () => {
+                  divisiones[clave] = await objetivos('proponer_division', {id: o.id, tarea: t.entrada.id, revision: o.revision_plan, grupos: grupos[clave] ?? 2});
+                });
+              }}>
+                <label>Grupos, incluido el cierre<input type="number" min="2" max="8" value={grupos[clave] ?? 2} oninput={(e) => { grupos[clave] = e.currentTarget.valueAsNumber; delete divisiones[clave]; }} required /></label>
+                <button disabled={ocupado} type="submit">Proponer división</button>
+              </form>
+              {#if propuesta && propuesta.revision === o.revision_plan}
+                <ol>{#each propuesta.subtareas as parte (parte.id)}
+                  <li>{parte.id} · {parte.archivos.join(', ')}</li>
+                {/each}</ol>
+                <p>Archivos reservados para el cierre: {propuesta.archivos_para_el_cierre.join(', ')}.</p>
+                <p>Mínimo adicional: {propuesta.invocaciones_minimas_adicionales} invocaciones reservadas. Cada etapa ejecuta las pruebas originales y requiere integrar su candidato para avanzar.</p>
+                <button disabled={ocupado} onclick={() => ejecutar(async () => {
+                  await objetivos('aplicar_division', {id: o.id, tarea: t.entrada.id, revision: propuesta.revision, grupos: grupos[clave] ?? 2, huella: propuesta.huella});
+                  delete divisiones[clave];
+                  aviso = 'División guardada. El objetivo sigue en pausa.';
+                })}>Aplicar división al plan</button>
+              {/if}
+            </details>
           {/if}
           {#if t.entrada.revision_manual && t.estado === 'PENDIENTE' && !t.intento_aprobado}
             <button disabled={ocupado || o.cancelado || o.vencido} onclick={() => accion(o, 'aprobar_tarea', t.entrada.id)}>Autorizar un intento</button>

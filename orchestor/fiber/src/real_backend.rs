@@ -1953,7 +1953,7 @@ impl FiberBackend for RealFiberBackend {
     }
 
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
-        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "memoria", "pausar", "cancelar"].contains(&accion) {
+        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "pausar", "cancelar"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
         }
         crate::autonomia::comando(&self.data_dir, self, accion, datos)

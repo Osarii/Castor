@@ -88,6 +88,17 @@ pub fn comando(
         .get("id")
         .and_then(Value::as_str)
         .ok_or_else(|| error("Falta id"))?;
+    if accion == "proponer_division" {
+        let objetivo = db
+            .listar()
+            .map_err(error)?
+            .into_iter()
+            .find(|o| o.id == id)
+            .ok_or_else(|| error("Objetivo desconocido"))?;
+        let propuesta =
+            crate::objetivo_division::proponer(&objetivo, backend, &datos).map_err(error)?;
+        return serde_json::to_value(propuesta).map_err(error);
+    }
     if accion == "eventos" {
         return db.eventos(id).map_err(error);
     }
@@ -115,6 +126,10 @@ pub fn comando(
                 tarea.motivo = "Tarea descartada por el operador. Se conserva la evidencia de sus intentos".into();
             },
             "reordenar_plan" => reordenar_plan(o, &datos)?,
+            "aplicar_division" => {
+                let propuesta = crate::objetivo_division::proponer(o, backend, &datos)?;
+                crate::objetivo_division::aplicar(o, propuesta, datos["huella"].as_str())?;
+            },
 
             "aprobar_tarea" => {
                 if o.cancelado || o.vencio(chrono::Utc::now()) { return Err("Objetivo cancelado o vencido".into()); }

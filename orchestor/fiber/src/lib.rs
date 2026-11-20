@@ -1,3 +1,4 @@
+mod objetivo_division;
 mod objetivo_reinicio;
 pub mod objetivo_horario;
 mod objetivo_resultado;

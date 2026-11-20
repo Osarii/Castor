@@ -121,6 +121,8 @@ pub struct Tarea {
     #[serde(default)]
     pub base_integrada: Option<String>,
     #[serde(default)]
+    pub division_aplicada: bool,
+    #[serde(default)]
     pub intento_aprobado: bool,
     #[serde(default)]
     pub diagnostico: Option<Diagnostico>,
@@ -296,26 +298,28 @@ impl NuevoObjetivo {
             invocaciones_reservadas: 0,
             vencido: false,
             revision_plan: 0,
-            tareas: self
-                .tareas
-                .into_iter()
-                .map(|entrada| Tarea {
-                    entrada,
-                    estado: EstadoTarea::Pendiente,
-                    variante: 0,
-                    intentos: 0,
-                    intentos_agente: 0,
-                    repetidos: 0,
-                    firma_error: None,
-                    mision: None,
-                    historial_misiones: vec![],
-                    base_integrada: None,
-                    intento_aprobado: false,
-                    diagnostico: None,
-                    arranque_reserva: None,
-                    motivo: "Pendiente de autorización del operador".into(),
-                })
-                .collect(),
+            tareas: self.tareas.into_iter().map(Tarea::nueva).collect(),
+        }
+    }
+}
+impl Tarea {
+    pub(crate) fn nueva(entrada: TareaInput) -> Self {
+        Self {
+            entrada,
+            estado: EstadoTarea::Pendiente,
+            variante: 0,
+            intentos: 0,
+            intentos_agente: 0,
+            repetidos: 0,
+            firma_error: None,
+            mision: None,
+            historial_misiones: vec![],
+            base_integrada: None,
+            division_aplicada: false,
+            intento_aprobado: false,
+            diagnostico: None,
+            arranque_reserva: None,
+            motivo: "Pendiente de autorización del operador".into(),
         }
     }
 }

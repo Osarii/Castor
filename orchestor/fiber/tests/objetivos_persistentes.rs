@@ -672,3 +672,116 @@ fn descartar_fallo_no_gasta_nuevo_intento_ni_detiene_tarea_independiente() {
     assert_eq!(o.tareas[0].intentos, 1);
     assert_eq!(o.tareas[1].estado, EstadoTarea::Ejecutando);
 }
+
+fn entrada_divisible() -> NuevoObjetivo {
+    let mut input = entrada();
+    let mut manifiesto: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../evidence-mvp-real/E2E_MANIFEST_006.json"
+    ))
+    .unwrap();
+    manifiesto["implementers"] = json!(["codex"]);
+    manifiesto["assignments"] = json!([{
+        "id": "principal",
+        "agent": "codex",
+        "write_scope": manifiesto["authorized_files"],
+    }]);
+    manifiesto["budget"]["max_repairs"] = json!(0);
+    manifiesto["budget"]["max_provider_invocations"] = json!(3);
+    manifiesto["budget"]["expected_invocations"] = json!(3);
+    input.tareas[0].revision_manual = true;
+    input.tareas[0].archivos_aceptacion = vec!["tests/aceptacion.test.js".into()];
+    let mut reemplazo = manifiesto.clone();
+    reemplazo["implementers"] = json!(["antigravity"]);
+    reemplazo["assignments"][0]["agent"] = json!("antigravity");
+    input.tareas[0].variantes[0].manifiesto = manifiesto;
+    input.tareas[0].variantes[1].manifiesto = reemplazo;
+    input
+}
+
+#[test]
+fn division_previsualiza_y_aplica_sin_ampliar_alcance_ni_cambiar_el_cierre() {
+    use fiber::autonomia::comando;
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    let motor = Motor::nuevo(false);
+    let mut objetivo = entrada_divisible().construir();
+    objetivo.tareas[0].intento_aprobado = true;
+    let original = objetivo.tareas[0].entrada.clone();
+    db.crear(&objetivo).unwrap();
+    let solicitud = json!({"id": objetivo.id, "tarea": "a", "revision": 0, "grupos": 3});
+    let propuesta = comando(dir.path(), &motor, "proponer_division", solicitud.clone()).unwrap();
+    assert_eq!(db.listar().unwrap()[0].tareas.len(), 1);
+    assert_eq!(
+        db.eventos(&objetivo.id).unwrap().as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(propuesta["invocaciones_minimas_adicionales"], 6);
+    let mut aplicar = solicitud.clone();
+    aplicar["huella"] = json!("manipulada");
+    assert!(comando(dir.path(), &motor, "aplicar_division", aplicar.clone()).is_err());
+    aplicar["huella"] = propuesta["huella"].clone();
+    comando(dir.path(), &motor, "aplicar_division", aplicar.clone()).unwrap();
+    assert!(comando(dir.path(), &motor, "aplicar_division", aplicar).is_err());
+
+    let actualizado = db.listar().unwrap().remove(0);
+    assert!(actualizado.pausado);
+    assert_eq!(actualizado.revision_plan, 1);
+    assert_eq!(actualizado.invocaciones_reservadas, 0);
+    assert_eq!(actualizado.tareas.len(), 3);
+    let [primera, segunda, cierre] = actualizado.tareas.as_slice() else {
+        panic!("División inesperada")
+    };
+    assert_eq!(segunda.entrada.depende_de, [primera.entrada.id.clone()]);
+    assert_eq!(cierre.entrada.depende_de, [segunda.entrada.id.clone()]);
+    assert_eq!(cierre.entrada.id, "a");
+    assert_eq!(cierre.entrada.criterio, original.criterio);
+    assert!(!cierre.intento_aprobado);
+    assert_eq!(
+        cierre.entrada.variantes[0].manifiesto,
+        original.variantes[0].manifiesto
+    );
+    for (n, sub) in [primera, segunda].iter().enumerate() {
+        assert!(sub.entrada.revision_manual);
+        assert_eq!(
+            sub.entrada.archivos_aceptacion,
+            original.archivos_aceptacion
+        );
+        for (variante, antes) in sub.entrada.variantes.iter().zip(&original.variantes) {
+            assert_eq!(variante.manifiesto["project"], antes.manifiesto["project"]);
+            assert_eq!(variante.manifiesto["budget"], antes.manifiesto["budget"]);
+            assert_eq!(
+                variante.manifiesto["authorized_files"],
+                propuesta["subtareas"][n]["archivos"]
+            );
+            assert_eq!(
+                variante.manifiesto["assignments"][0]["write_scope"],
+                variante.manifiesto["authorized_files"]
+            );
+        }
+    }
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn division_rechaza_presupuesto_insuficiente_y_tareas_ya_intentadas() {
+    use fiber::autonomia::comando;
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    let motor = Motor::nuevo(false);
+    let mut entrada = entrada_divisible();
+    entrada.politica.max_invocaciones = Some(3);
+    let objetivo = entrada.construir();
+    db.crear(&objetivo).unwrap();
+    let args = json!({"id": objetivo.id, "tarea": "a", "revision": 0, "grupos": 2});
+    let error = comando(dir.path(), &motor, "proponer_division", args.clone()).unwrap_err();
+    assert!(error.to_string().contains("presupuesto restante"));
+    db.cambiar(&objetivo.id, "intento_previo", |o| {
+        o.tareas[0].intentos = 1;
+        o.politica.max_invocaciones = Some(9);
+        Ok(())
+    })
+    .unwrap();
+    let error = comando(dir.path(), &motor, "proponer_division", args).unwrap_err();
+    assert!(error.to_string().contains("sin intentos"));
+    assert_eq!(db.listar().unwrap()[0].tareas[0].intentos, 1);
+}
