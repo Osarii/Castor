@@ -76,3 +76,10 @@ Codex ya trae su propio aislamiento en Windows (usuarios `CodexSandboxOnline/Off
 - Revocar los ACE al terminar (`icacls /remove`) y borrar el perfil con `DeleteAppContainerProfile`.
 
 **Pendiente:** repetir en sesión interactiva para Codex, agy y token restringido; probar un arranque real con sesión iniciada (requiere cuota, no se hizo).
+
+### Repetición en sesión interactiva (misma fecha)
+Se repitió con una tarea programada temporal en la sesión de escritorio (ya borrada), sin gastar cuota.
+- **AppContainer (con red): Claude Code, Codex y agy arrancan** (`--version` y `--help`, exit 0). Confirma que los fallos anteriores eran por falta de escritorio en SSH. Codex avisa «Could not find home directory» (el contenedor no tiene `USERPROFILE`; hay que pasarle `HOME`/`USERPROFILE` y la carpeta de sesión).
+- **Token sin Administradores ni privilegios (sin restricting SIDs): los tres arrancan.**
+- **Token restringido con restricting SID `S-1-5-12`: los tres fallan** (0xC0000142); descartado salvo que se afine la lista.
+- **Decisión:** AppContainer, con las excepciones de arriba. Falta probar un arranque real con sesión (usa cuota) y que cada agente lea su `auth.json` desde la carpeta concedida.
