@@ -41,6 +41,12 @@ export function abrirDevsec(abrir: boolean) {
   if (!abrir && nav.pantalla !== 'lienzo') cambiarLuego('lienzo');
 }
 
+/** Abre el módulo «Escucha» (reportar bugs) desde cualquier pantalla, con la barra de DEVSEC visible. */
+export function abrirReportarBugs() {
+  nav.devsec = true;
+  ir('escucha');
+}
+
 export function alternarProyecto(id: string) {
   nav.abierto = nav.abierto === id ? null : id;
 }

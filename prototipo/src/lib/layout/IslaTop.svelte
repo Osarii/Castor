@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Tooltip } from 'bits-ui';
-  import { nav, tema, cambiarTema, alternarMenuMovil } from '$lib/estado';
+  import { nav, tema, cambiarTema, alternarMenuMovil, abrirReportarBugs } from '$lib/estado';
   import { tituloDe } from '$lib/modulos/registro';
   import Icono from '$lib/ui/Icono.svelte';
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
@@ -18,6 +18,9 @@
       <Icono nombre={nav.menuMovil ? 'cerrar' : 'menu'} />
     </button>
     <span class="miga">{tituloDe(nav.pantalla)}</span>
+    <button type="button" class="btn-bugs" aria-current={nav.pantalla === 'escucha' ? 'page' : undefined} onclick={abrirReportarBugs}>
+      <Icono nombre="alerta" />Reportar bugs
+    </button>
     <Tooltip.Root>
       <Tooltip.Trigger class="btn-ic" aria-label="Buscar"><Icono nombre="buscar" /></Tooltip.Trigger>
       <Tooltip.Content class="burbuja" sideOffset={8}>Buscar <kbd>⌘K</kbd></Tooltip.Content>
@@ -37,6 +40,10 @@
   @media (max-width: 720px) {
     .btn-menu { display: grid; width: 40px; height: 40px; }
   }
+  .btn-bugs { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; font: 600 12.5px var(--sans); color: var(--tx-2); transition: background-color 0.2s, color 0.2s; }
+  .btn-bugs:hover, .btn-bugs[aria-current='page'] { background: var(--hover); color: var(--tx); }
+  .btn-bugs :global(.ic) { width: 16px; height: 16px; }
+  @media (max-width: 720px) { .btn-bugs { padding: 0 8px; } }
   .miga { padding: 0 10px 0 8px; font-weight: 600; }
   .tema-ic { position: relative; width: 17px; height: 17px; display: block; }
   .tema-ic :global(.ic) { position: absolute; inset: 0; transition: transform 0.55s var(--e-res), opacity 0.3s; }
