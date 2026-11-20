@@ -224,6 +224,22 @@ software cubren el despacho, el aislamiento de reservas, el flujo de cancelació
 y los contratos. La comprobación del commit inverso se ejecutó con Git en un
 repositorio temporal.
 
+### Prueba de recuperación del servicio
+
+Ejecute `cargo test --locked -p fiber --test objetivos_servicio` desde
+`orchestor`. Abre el binario real con SQLite temporal. Comprueba que el
+trabajador sigue aplicando plazos sin cliente, y arranca el servicio dos
+veces con registros simulados de una misión terminada y una reserva incierta.
+Verifica sustitución tras el tercer fallo, conservación del presupuesto y
+despachos, y bloqueo cuando falta evidencia final.
+
+Para la aceptación con proveedores, use un host con aislamiento compatible,
+un proyecto desechable registrado y las CLI autenticadas. Compruebe la
+continuidad de una misión activa al cerrar el cliente, reinicie el servicio,
+compare los ID e intentos, y compruebe el cambio de implementador después de
+tres fallos distintos que pasen la clasificación de reintento. Mantenga
+desactivada la búsqueda opcional para Trabajo persistente.
+
 ## Evidencia de la primera entrega
 
 - Pruebas de políticas/persistencia: 15 pasan, incluido cierre forzado de un proceso.

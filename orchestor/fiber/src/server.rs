@@ -921,7 +921,12 @@ pub fn run_server_from_env(
         ))
     };
 
-    println!("[WEIR-SERVER] Escuchando en http://{}", config.listen);
+    let http_server = Server::http(&config.listen)
+        .map_err(|e| format!("Fallo al enlazar puerto {}: {e}", config.listen))?;
+    let _objetivos_worker = if !config.use_mock_backend {
+        Some(crate::autonomia::iniciar(config.data_dir.clone(), Arc::clone(&backend))?)
+    } else { None };
+    println!("[WEIR-SERVER] Escuchando en http://{}", http_server.server_addr());
     println!("[WEIR-SERVER] Directorio UI: {}", config.ui_dir.display());
     println!(
         "[WEIR-SERVER] Directorio Datos: {}",
@@ -936,11 +941,6 @@ pub fn run_server_from_env(
         println!("[WEIR-SERVER] Ollama Remoto: No configurado");
     }
 
-    let http_server = Server::http(&config.listen)
-        .map_err(|e| format!("Fallo al enlazar puerto {}: {e}", config.listen))?;
-    let _objetivos_worker = if !config.use_mock_backend {
-        Some(crate::autonomia::iniciar(config.data_dir.clone(), Arc::clone(&backend))?)
-    } else { None };
     let weir_server = Arc::new(WeirServer::new(config, backend));
     run_server(weir_server, http_server);
     Ok(())
