@@ -292,6 +292,8 @@ impl Aislamiento for AislamientoWindows {
 }
 
 impl AislamientoWindows {
+    // shortcut: las rutas Win32 leen la tubería antes de esperar al proceso;
+    // mover lectura a un hilo y usar Job Object antes de activar timeout_ms en Windows.
     fn ejecutar_con_cancelacion(
         &self,
         solicitud: &SolicitudAislada,

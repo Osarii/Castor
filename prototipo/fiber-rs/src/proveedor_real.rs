@@ -79,6 +79,7 @@ pub struct ProveedorMisionReal {
     base_commit: Option<String>,
     authorized_files: Vec<String>,
     recibos: Mutex<Vec<ReciboInvocacion>>,
+    timeout_ms: Option<u64>,
 }
 
 impl ProveedorMisionReal {
@@ -98,6 +99,7 @@ impl ProveedorMisionReal {
             base_commit: None,
             authorized_files: vec![],
             recibos: Mutex::new(Vec::new()),
+            timeout_ms: None,
         }
     }
 
@@ -115,6 +117,11 @@ impl ProveedorMisionReal {
 
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
         self.recibos.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    pub fn con_timeout(mut self, timeout_ms: Option<u64>) -> Self {
+        self.timeout_ms = timeout_ms;
+        self
     }
 
     fn verificar_no_cancelado(&self) -> Result<(), String> {
@@ -196,7 +203,8 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
-        let sol = construir_solicitud_claude(&self.config, &prompt)?;
+        let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
+        sol.timeout_ms = manifiesto.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms);
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
@@ -226,11 +234,12 @@ impl ProveedorMision for ProveedorMisionReal {
             asignacion.write_scope.join(", "),
             instrucciones
         );
-        let sol = match asignacion.agent.as_str() {
+        let mut sol = match asignacion.agent.as_str() {
             "codex" => construir_solicitud_codex(&self.config, &prompt)?,
             "antigravity" => construir_solicitud_agy(&self.config, &prompt)?,
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };
+        sol.timeout_ms = self.timeout_ms;
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo(&asignacion.agent, "implementer", &sol.programa, salida.exit_code);
 
@@ -264,6 +273,7 @@ impl ProveedorMision for ProveedorMisionReal {
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
             env: vec![("LANG".into(), "C".into())],
+            timeout_ms: self.timeout_ms,
         };
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         let texto_pruebas = if salida.stdout.is_empty() {
@@ -314,7 +324,8 @@ impl ProveedorMision for ProveedorMisionReal {
             pruebas_truncadas,
             diff_seccion
         );
-        let sol = construir_solicitud_claude(&self.config, &prompt)?;
+        let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
+        sol.timeout_ms = self.timeout_ms;
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {

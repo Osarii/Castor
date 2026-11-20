@@ -107,6 +107,7 @@ pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<S
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: false,
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
+        timeout_ms: None,
     })
 }
 
@@ -141,6 +142,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
             ("HOME".into(), cfg.home_dir.to_string_lossy().to_string()),
             ("CODEX_HOME".into(), cfg.codex_home.to_string_lossy().to_string()),
         ],
+        timeout_ms: None,
     })
 }
 
@@ -173,6 +175,7 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
         modo: ModoAislamiento::TokenRestringidoAgy,
         permitir_llavero_agy: cfg.permitir_llavero_agy,
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
+        timeout_ms: None,
     })
 }
 
@@ -236,6 +239,7 @@ impl EjecutorMision for EjecutorAgentes {
             self.exigir_canario,
             cancelado.clone(),
         )
+        .con_timeout(manifiesto.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
         .con_contexto_auditoria(
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),

@@ -31,6 +31,7 @@ pub struct SolicitudAislada {
     pub modo: ModoAislamiento,
     pub permitir_llavero_agy: bool,
     pub env: Vec<(String, String)>,
+    pub timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -39,94 +39,108 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
     lineas.join("\n")
 }
 
-impl Aislamiento for AislamientoMacOs {
-    fn nombre(&self) -> &'static str {
-        "macos-sandbox-exec"
+const OUTPUT_LIMIT: usize = 8_000_000;
+
+unsafe extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+fn grupo_vivo(pgid: i32) -> bool {
+    // EPERM también significa que todavía hay un miembro del grupo.
+    unsafe { kill(-pgid, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1) }
+}
+
+fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> Result<(), String> {
+    if timeout {
+        unsafe { kill(-pgid, 15); }
+        let inicio = std::time::Instant::now();
+        while grupo_vivo(pgid) && inicio.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
+    if grupo_vivo(pgid) { unsafe { kill(-pgid, 9); } }
+    child.wait().map_err(|e| format!("MACOS_SANDBOX_WAIT: {e}"))?;
+    let inicio = std::time::Instant::now();
+    while grupo_vivo(pgid) && inicio.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if grupo_vivo(pgid) {
+        return Err("TERMINATION_UNCONFIRMED: quedan descendientes".into());
+    }
+    Ok(())
+}
+
+fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut salida = Vec::new();
+        let mut trozo = [0; 8192];
+        while let Ok(n) = pipe.read(&mut trozo) {
+            if n == 0 { break; }
+            let previo = bytes.fetch_add(n, Ordering::SeqCst);
+            if previo + n > OUTPUT_LIMIT { excedido.store(true, Ordering::SeqCst); }
+            if salida.len() < OUTPUT_LIMIT {
+                salida.extend_from_slice(&trozo[..n.min(OUTPUT_LIMIT - salida.len())]);
+            }
+        }
+        salida
+    })
+}
+
+impl Aislamiento for AislamientoMacOs {
+    fn nombre(&self) -> &'static str { "macos-sandbox-exec" }
 
     fn ejecutar(&self, solicitud: &SolicitudAislada) -> Result<SalidaAislada, String> {
-        let perfil = construir_perfil_seatbelt(solicitud);
-        let mut cmd = Command::new("/usr/bin/sandbox-exec");
-        cmd.arg("-p")
-            .arg(&perfil)
-            .arg(&solicitud.programa)
-            .args(&solicitud.args)
-            .current_dir(&solicitud.cwd)
-            .stdin(Stdio::null());
-
-        for (k, v) in &solicitud.env {
-            cmd.env(k, v);
-        }
-
-        let salida = cmd
-            .output()
-            .map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
-
-        Ok(SalidaAislada {
-            exit_code: salida.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&salida.stdout).to_string(),
-            stderr: String::from_utf8_lossy(&salida.stderr).to_string(),
-        })
+        self.ejecutar_cancelable(solicitud, &AtomicBool::new(false))
     }
 
-    fn ejecutar_cancelable(
-        &self,
-        solicitud: &SolicitudAislada,
-        cancelado: &AtomicBool,
-    ) -> Result<SalidaAislada, String> {
-        if cancelado.load(Ordering::SeqCst) {
-            return Err("CANCELLED".into());
-        }
+    fn ejecutar_cancelable(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool) -> Result<SalidaAislada, String> {
+        if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
         let perfil = construir_perfil_seatbelt(solicitud);
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
-        cmd.arg("-p")
-            .arg(&perfil)
-            .arg(&solicitud.programa)
-            .args(&solicitud.args)
-            .current_dir(&solicitud.cwd)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0);
-
-        for (k, v) in &solicitud.env {
-            cmd.env(k, v);
+        cmd.arg("-p").arg(&perfil).arg(&solicitud.programa).args(&solicitud.args)
+            .current_dir(&solicitud.cwd).stdin(Stdio::null())
+            .stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).env_clear();
+        for clave in ["PATH", "HOME", "TMPDIR", "USER", "LOGNAME"] {
+            if let Some(valor) = std::env::var_os(clave) { cmd.env(clave, valor); }
         }
-
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
-        let pid = child.id();
-
-        loop {
-            if cancelado.load(Ordering::SeqCst) {
-                let _ = Command::new("/bin/kill")
-                    .args(["-KILL", &format!("-{pid}")])
-                    .output();
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("CANCELLED".into());
+        cmd.env("LANG", std::env::var_os("LANG").unwrap_or_else(|| "en_US.UTF-8".into()))
+            .env("TERM", "dumb").env("NO_COLOR", "1");
+        for (k, v) in &solicitud.env { cmd.env(k, v); }
+        let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
+        let pgid = child.id() as i32;
+        let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let excedido = std::sync::Arc::new(AtomicBool::new(false));
+        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone());
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone());
+        let inicio = std::time::Instant::now();
+        let estado = loop {
+            let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
+                else if excedido.load(Ordering::SeqCst) { Some("OUTPUT_LIMIT".to_string()) }
+                else if solicitud.timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) {
+                    Some(format!("TIMEOUT: {} excedió {} ms", solicitud.programa, solicitud.timeout_ms.unwrap()))
+                } else { None };
+            if let Some(motivo) = motivo {
+                terminar_grupo(pgid, &mut child, motivo.starts_with("TIMEOUT:"))?;
+                stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
+                stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+                return Err(motivo);
             }
             match child.try_wait() {
-                Ok(Some(status)) => {
-                    let mut stdout_buf = Vec::new();
-                    let mut stderr_buf = Vec::new();
-                    if let Some(mut out) = child.stdout.take() {
-                        let _ = out.read_to_end(&mut stdout_buf);
+                Ok(Some(estado)) => {
+                    if grupo_vivo(pgid) {
+                        terminar_grupo(pgid, &mut child, false)?;
+                        return Err("TERMINATION_LEAK: el hijo salió con descendientes activos".into());
                     }
-                    if let Some(mut err) = child.stderr.take() {
-                        let _ = err.read_to_end(&mut stderr_buf);
-                    }
-                    return Ok(SalidaAislada {
-                        exit_code: status.code().unwrap_or(-1),
-                        stdout: String::from_utf8_lossy(&stdout_buf).to_string(),
-                        stderr: String::from_utf8_lossy(&stderr_buf).to_string(),
-                    });
+                    break estado;
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(15)),
-                Err(e) => return Err(format!("MACOS_SANDBOX_WAIT: {e}")),
+                Err(e) => { terminar_grupo(pgid, &mut child, false)?; return Err(format!("MACOS_SANDBOX_WAIT: {e}")); }
             }
-        }
+        };
+        let stdout = stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
+        let stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+        if excedido.load(Ordering::SeqCst) { return Err("OUTPUT_LIMIT".into()); }
+        Ok(SalidaAislada { exit_code: estado.code().unwrap_or(-1), stdout: String::from_utf8_lossy(&stdout).to_string(), stderr: String::from_utf8_lossy(&stderr).to_string() })
     }
 }
 
@@ -134,6 +148,43 @@ impl Aislamiento for AislamientoMacOs {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    fn solicitud(programa: &str, args: &[&str]) -> SolicitudAislada {
+        SolicitudAislada {
+            programa: programa.into(), args: args.iter().map(|s| (*s).into()).collect(),
+            cwd: PathBuf::from("/tmp"), lectura_rx: vec![], escritura_rw: vec![],
+            permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
+            permitir_llavero_agy: false, env: vec![], timeout_ms: None,
+        }
+    }
+
+    #[test]
+    fn timeout_mata_grupo_sin_huerfanos() {
+        let mut sol = solicitud("/bin/sh", &["-c", "sleep 30 & echo $!; wait"]);
+        sol.timeout_ms = Some(1000);
+        let inicio = std::time::Instant::now();
+        let err = AislamientoMacOs.ejecutar(&sol).unwrap_err();
+        assert!(err.contains("TIMEOUT"), "{err}");
+        assert!(inicio.elapsed() < Duration::from_secs(8));
+    }
+
+    #[test]
+    fn entorno_no_hereda_secretos() {
+        // Variable de prueba única: evita interferir con el entorno normal del usuario.
+        let clave = format!("FIBER_SECRET_TEST_{}", std::process::id());
+        std::env::set_var(&clave, "secreto");
+        let salida = AislamientoMacOs.ejecutar(&solicitud("/usr/bin/env", &[])).unwrap();
+        std::env::remove_var(&clave);
+        assert!(!salida.stdout.contains(&clave));
+        assert!(salida.stdout.contains("NO_COLOR=1"));
+    }
+
+    #[test]
+    fn limita_salida_total() {
+        let mut sol = solicitud("/usr/bin/yes", &[]);
+        sol.timeout_ms = Some(5000);
+        assert_eq!(AislamientoMacOs.ejecutar(&sol).unwrap_err(), "OUTPUT_LIMIT");
+    }
 
     #[test]
     fn perfil_seatbelt_niega_escritura_global_y_permite_worktree() {
@@ -147,6 +198,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
             env: vec![],
+            timeout_ms: None,
         };
         let perfil = construir_perfil_seatbelt(&sol);
         assert!(perfil.contains("(deny file-write*)"));
@@ -166,6 +218,7 @@ mod tests {
             modo: ModoAislamiento::TokenRestringidoAgy,
             permitir_llavero_agy: false,
             env: vec![],
+            timeout_ms: None,
         };
         assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
 
@@ -185,6 +238,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
             env: vec![],
+            timeout_ms: None,
         };
         let res = AislamientoMacOs.ejecutar(&sol).expect("debe ejecutar echo");
         assert_eq!(res.exit_code, 0);
@@ -206,6 +260,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
             env: vec![],
+            timeout_ms: None,
         };
         let cancelado = Arc::new(AtomicBool::new(false));
         let c_hilo = cancelado.clone();
@@ -235,6 +290,7 @@ mod tests {
                 modo: ModoAislamiento::ContenedorEstricto,
                 permitir_llavero_agy: false,
                 env: vec![],
+            timeout_ms: None,
             };
             for resultado in [
                 AislamientoMacOs.ejecutar(&sol),
