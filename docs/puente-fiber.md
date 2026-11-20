@@ -95,3 +95,11 @@ Un prompt mínimo («responde solo OK») en sesión interactiva, con red, `HOME`
 
 ### Regla: sin Node (2026-11-19)
 Castor es solo Rust y Svelte; no se empaqueta Node (pesa demasiado). Por tanto Fiber y el puente se reescriben en Rust dentro de la app Tauri, y el aislamiento de Windows (perfil de AppContainer, ACL, lanzamiento con `CreateProcessW`) también va en Rust (crate `windows`). Corrige lo dicho antes: no basta con dejar Fiber en Node.
+
+### Módulo Rust y arranque real (2026-11-19)
+Código en `prototipo/puente-windows/` (Rust, crate `windows`; compilado en la PC, binario de 137 KB). Corrido desde la sesión interactiva:
+- `--version` de Claude Code, Codex y agy dentro del AppContainer: **funcionan** (exit 0).
+- **Codex, arranque real con la sesión guardada: funciona** («Responde solo OK» → «OK», 7.7k tokens). Requiere: `--rx` al directorio del binario, `--rw` a `~\.codex` **y** a `~\.codex\auth.json` (su DACL está protegido y no hereda), `--red`, y `HOME`/`CODEX_HOME` en el entorno.
+- Control: sin permiso, la lectura de `auth.json` da «Acceso denegado».
+- Corrige el diagnóstico anterior: lo que fallaba era el DACL protegido de `auth.json` y, en la corrida previa, el entrecomillado de `cmd`, no el contenedor.
+- **Pendiente:** Claude Code (`~\.claude.json` no se lee ni con permiso sobre el archivo, y no hay `.credentials.json`; su login está en otro sitio) y agy con prompt real. Los permisos se revocaron y no quedaron ACE ni perfiles residuales.
