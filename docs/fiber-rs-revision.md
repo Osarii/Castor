@@ -33,3 +33,10 @@ Huecos que siguen abiertos:
 3. `LiveRunner::iniciar_mision` es síncrono: la corrida nace y termina en la misma llamada, por lo que `cancelar_mision` nunca encuentra una corrida `RUNNING`. El original (874 líneas) corre en segundo plano con estado, reintentos y cancelación real. `runner.rs` tiene 307 líneas.
 4. `LiveRunner::construir_evidencia_falsa` vive en código de producción y solo la usa una prueba de `api.rs`; debe moverse a `#[cfg(test)]`.
 5. La tabla de cobertura debe seguir marcando `live-runner-reliability` como parcial hasta cerrar los puntos 1 a 3.
+
+## Resuelto, quinta tanda
+1. **`ProveedorMisionReal` (`src/proveedor_real.rs`, commit `41e3710`):** implementa `supervisar`, `implementar`, `correr_pruebas` (aislado sin red y con canario) y `auditar` (parseo real del JSON `PASS`/`REPAIR`/`BLOCK` del auditor; fallo cerrado ante error o salida inválida, nunca `PASS` por defecto).
+2. **`EjecutorAgentes::ejecutar` (`src/agents.rs`, commit `370a4f5`):** ahora llama a `ejecutar_mision_s0` con `ProveedorMisionReal` y construye `EvidenciaCorrida` con `status`, `changed_files`, `audit_verdict`, `receipts` e invocaciones reales; eliminado el `VERIFIED`/`PASS` fijo.
+3. **`LiveRunner` asíncrono (`src/runner.rs` + `src/api.rs`, commit `370a4f5`):** `iniciar_mision` devuelve inmediatamente la corrida en `RUNNING` y ejecuta en un hilo `std::thread` con estado compartido `Arc<Mutex<..>>`; `cancelar_mision` respeta propiedad por `owner`, activa el `AtomicBool` revisado entre pasos y marca `CANCELLED` (también expuesto en `POST /api/runs/<id>/cancel`).
+4. **Sin dobles en producción (`src/runner.rs`, commit `370a4f5`):** eliminada `construir_evidencia_falsa` de producción; el doble vive únicamente en `#[cfg(test)]`.
+5. **Cobertura (`docs/fiber-rs-cobertura.md`):** actualizada con las 52 pruebas en verde y manteniendo como parcial la terminación forzada de subprocesos hijos a mitad de ejecución (se revisa la bandera entre pasos; el `kill` del proceso hijo en curso queda documentado como pendiente).

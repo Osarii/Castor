@@ -39,4 +39,4 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-Verificado en macOS: **50 passed, 0 failed**, **0 warnings** en Clippy. En Windows sin `git` instalado, las pruebas de `safe_git`, `git_worktrees`, `executor` y `live_projects` fallarán por falta del binario `git` y no por fallo del código.
+Verificado en macOS: **52 passed, 0 failed**, **0 warnings** en Clippy. En Windows sin `git` instalado, las pruebas de `safe_git`, `git_worktrees`, `executor` y `live_projects` fallarán por falta del binario `git` y no por fallo del código.

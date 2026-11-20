@@ -17,8 +17,8 @@ Tabla completa de las 25 suites de `tests/` y `server/*.test.mjs` de `/Users/osa
 | `tests/generative-director.test.mjs` | Portado | `generative_director::tests::genera_y_valida_plan_con_doble_offline_y_rechaza_sin_autorizacion` |
 | `tests/provider-bridge.test.mjs` | Portado | `agents::tests::*` (3 pruebas con dobles en memoria) |
 | `tests/b3-api.test.mjs` | Portado | `api::tests::flujo_completo_api_bootstrap_sesion_proyecto_mision_y_sse`, `stores::tests::*`, `chat::tests::*` |
-| `tests/live-runner-api.test.mjs` | Portado | `api::tests::*`, `evidence::tests::*`, `runner::tests::utilidades_de_live_runner_funcionan_igual_que_node` |
-| `tests/live-runner-reliability.test.mjs` | Parcial | Cubierto con dobles en `mission_orchestration::tests::*` y `agents::tests::*`; reintentos de procesos reales y timeouts de SO quedan para la integración final en Tauri. |
+| `tests/live-runner-api.test.mjs` | Portado | `api::tests::*`, `evidence::tests::*`, `runner::tests::utilidades_de_live_runner_funcionan_igual_que_node`, `runner::tests::cancelacion_real_de_corrida_running_y_respeto_de_owner` |
+| `tests/live-runner-reliability.test.mjs` | Parcial | Cubierto con `ProveedorMisionReal` + `Aislamiento` doble en `proveedor_real::tests::*`, `agents::tests::*` y `runner::tests::cancelacion_real_de_corrida_running_y_respeto_de_owner`; pendiente el `kill` directo de un subproceso hijo en vuelo (hoy la cancelación se revisa entre pasos). |
 | `server/live-projects.test.mjs` | Portado | `live_projects::tests::crea_y_lista_proyecto_desechable_con_commit_inicial` |
 | `server/mission-orchestration.test.mjs` | Portado | `mission::tests::*` (2 pruebas), `mission_orchestration::tests::flujo_feliz_pass_en_primer_ciclo`, `reparacion_ruteada_solo_al_dueno_y_pass_en_segundo_ciclo`, `agota_max_repairs_y_bloquea`, `violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor` |
 | `server/agy-provider.test.mjs` | Portado | `isolation::macos::tests::perfil_agy_bloquea_security_sin_opt_in`, `agents::tests::construye_invocacion_agy_con_token_restringido` |
