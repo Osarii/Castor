@@ -232,13 +232,14 @@ pub fn ejecutar_mision_s0(
         let pruebas = match proveedor.correr_pruebas(&lista_archivos) {
             Ok(p) => p,
             Err(e) => {
+                let sin_diff = e.starts_with("AUDITOR_DIFF_UNAVAILABLE:");
                 return ResultadoMisionS0 {
-                    status: "FAILED".into(),
-                    reason: "TESTS_EXEC_FAILED".into(),
+                    status: if sin_diff { "BLOCKED" } else { "FAILED" }.into(),
+                    reason: if sin_diff { "AUDIT_UNPARSEABLE" } else { "TESTS_EXEC_FAILED" }.into(),
                     cycles: ciclo + 1,
                     provider_invocations: invocaciones,
                     changed_files: lista_archivos,
-                    audit_verdict: None,
+                    audit_verdict: sin_diff.then_some(VeredictoAuditoria::Block),
                     error: Some(e),
                 };
             }

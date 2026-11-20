@@ -1,10 +1,13 @@
 //! Implementación real de `ProveedorMision` sobre `ConfigAgentes` y `Aislamiento`.
 //! Nunca devuelve `PASS` ni `VERIFIED` por defecto: cualquier error o salida inválida falla cerrado.
 
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,7 +23,66 @@ use crate::mission_orchestration::{
     SalidaImplementador,
 };
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
-use crate::safe_git::{archivos_modificados, git_seguro};
+use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
+
+struct CandidatoTemporal<'a> {
+    repo: &'a Path,
+    ruta: PathBuf,
+}
+
+impl Drop for CandidatoTemporal<'_> {
+    fn drop(&mut self) {
+        let _ = git_seguro(
+            self.repo,
+            &[
+                "worktree",
+                "remove",
+                "--force",
+                self.ruta.to_str().unwrap_or(""),
+            ],
+        );
+        let _ = fs::remove_dir_all(&self.ruta);
+        let _ = git_seguro(self.repo, &["worktree", "prune"]);
+    }
+}
+
+fn ruta_segura(raiz: &Path, relativa: &str) -> Result<PathBuf, String> {
+    let ruta = Path::new(relativa);
+    if ruta.components().next().is_none()
+        || !ruta.components().all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err(format!("CANDIDATE_PATH_INVALID: {relativa}"));
+    }
+    let mut actual = raiz.to_path_buf();
+    for componente in ruta.components() {
+        actual.push(componente);
+        if let Ok(meta) = fs::symlink_metadata(&actual) {
+            if meta.file_type().is_symlink() {
+                return Err(format!("CANDIDATE_PATH_SYMLINK: {relativa}"));
+            }
+        }
+    }
+    Ok(actual)
+}
+
+fn huella_candidato(raiz: &Path, rutas: &[String]) -> Result<Vec<u8>, String> {
+    let mut hash = Sha256::new();
+    for ruta in rutas {
+        let archivo = ruta_segura(raiz, ruta)?;
+        hash.update((ruta.len() as u64).to_le_bytes());
+        hash.update(ruta.as_bytes());
+        match fs::read(&archivo) {
+            Ok(bytes) => {
+                hash.update([1]);
+                hash.update((bytes.len() as u64).to_le_bytes());
+                hash.update(bytes);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => hash.update([0]),
+            Err(e) => return Err(format!("CANDIDATE_FINGERPRINT: {e}")),
+        }
+    }
+    Ok(hash.finalize().to_vec())
+}
 
 pub const MAX_DIFF_AUDITOR_CHARS: usize = 12_000;
 pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
@@ -196,23 +258,38 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
 impl ProveedorMision for ProveedorMisionReal {
     fn supervisar(&self, manifiesto: &ManifiestoMision) -> Result<PlanSupervisor, String> {
         self.verificar_no_cancelado()?;
-        let asignaciones = manifiesto.assignments.iter().map(|a| format!(
-            "id: {}; agente: {}; write_scope: {}", a.id, a.agent, a.write_scope.join(", ")
-        )).collect::<Vec<_>>().join("\n");
+        let asignaciones = manifiesto
+            .assignments
+            .iter()
+            .map(|a| {
+                format!(
+                    "id: {}; agente: {}; write_scope: {}",
+                    a.id,
+                    a.agent,
+                    a.write_scope.join(", ")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         let prompt = format!(
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
         let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
-        sol.timeout_ms = manifiesto.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms);
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
+        sol.timeout_ms = manifiesto
+            .budget
+            .as_ref()
+            .and_then(|b| b.timeout_per_invocation_ms);
+        let salida = self
+            .aislamiento
+            .ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
             return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
         }
         let texto = claude_final_text(&salida.stdout);
-        let parsed: PlanSupervisorJson = extraer_json(&texto)
-            .map_err(|e| format!("SUPERVISOR_JSON_INVALID: {e}"))?;
+        let parsed: PlanSupervisorJson =
+            extraer_json(&texto).map_err(|e| format!("SUPERVISOR_JSON_INVALID: {e}"))?;
         Ok(PlanSupervisor {
             instrucciones_por_agente: parsed.instrucciones_por_agente,
         })
@@ -240,8 +317,15 @@ impl ProveedorMision for ProveedorMisionReal {
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };
         sol.timeout_ms = self.timeout_ms;
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo(&asignacion.agent, "implementer", &sol.programa, salida.exit_code);
+        let salida = self
+            .aislamiento
+            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        self.registrar_recibo(
+            &asignacion.agent,
+            "implementer",
+            &sol.programa,
+            salida.exit_code,
+        );
 
         let archivos = if let Some(lista) = extraer_archivos_de_salida(&salida.stdout) {
             lista
@@ -257,25 +341,88 @@ impl ProveedorMision for ProveedorMisionReal {
         })
     }
 
-    fn correr_pruebas(&self, _archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+    fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
         self.verificar_no_cancelado()?;
+        let base = self
+            .base_commit
+            .as_deref()
+            .ok_or("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión")?;
+        if !es_sha_git(base) {
+            return Err("CANDIDATE_BASE_INVALID".into());
+        }
         let (programa, args) = self
             .comando_pruebas
             .split_first()
             .ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        let repo = &self.config.worktree;
+        let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
+        git_seguro(
+            repo,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                ruta.to_str().ok_or("CANDIDATE_PATH_INVALID")?,
+                base,
+            ],
+        )?;
+        let candidato = CandidatoTemporal {
+            repo,
+            ruta: ruta
+                .canonicalize()
+                .map_err(|e| format!("CANDIDATE_CANONICALIZE: {e}"))?,
+        };
+        let rastreados = git_seguro_crudo(&candidato.ruta, &["ls-files", "-z"])?;
+        let mut rutas: Vec<String> = rastreados
+            .split_terminator('\0')
+            .map(str::to_string)
+            .collect();
+        for archivo in archivos {
+            let origen = ruta_segura(repo, archivo)?;
+            let destino = ruta_segura(&candidato.ruta, archivo)?;
+            match fs::read(&origen) {
+                Ok(bytes) => {
+                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
+                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if destino.exists() {
+                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
+                    }
+                }
+                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
+            }
+            rutas.push(archivo.clone());
+        }
+        rutas.sort();
+        rutas.dedup();
+        // Solo archivos de la base y copiados: Cargo.lock generado y target/ son artefactos.
+        let antes = huella_candidato(&candidato.ruta, &rutas)?;
+        self.verificar_no_cancelado()?;
         let sol = SolicitudAislada {
             programa: programa.clone(),
             args: args.to_vec(),
-            cwd: self.config.worktree.clone(),
-            lectura_rx: vec![self.config.worktree.clone()],
-            escritura_rw: vec![],
+            cwd: candidato.ruta.clone(),
+            lectura_rx: vec![candidato.ruta.clone()],
+            escritura_rw: vec![candidato.ruta.clone()],
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false,
-            env: vec![("LANG".into(), "C".into())],
+            env: vec![
+                ("LANG".into(), "C".into()),
+                (
+                    "CARGO_TARGET_DIR".into(),
+                    candidato.ruta.join("target").to_string_lossy().into_owned(),
+                ),
+            ],
             timeout_ms: self.timeout_ms,
         };
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        if huella_candidato(&candidato.ruta, &rutas)? != antes {
+            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+        }
+        let salida = resultado?;
         let texto_pruebas = if salida.stdout.is_empty() {
             salida.stderr
         } else {
@@ -326,14 +473,16 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
         sol.timeout_ms = self.timeout_ms;
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self
+            .aislamiento
+            .ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
         }
         let texto = claude_final_text(&salida.stdout);
-        let parsed: AuditorJson = extraer_json(&texto)
-            .map_err(|e| format!("AUDITOR_JSON_INVALID: {e}"))?;
+        let parsed: AuditorJson =
+            extraer_json(&texto).map_err(|e| format!("AUDITOR_JSON_INVALID: {e}"))?;
         let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {
             "PASS" => VeredictoAuditoria::Pass,
             "REPAIR" => VeredictoAuditoria::Repair,
@@ -369,7 +518,9 @@ mod tests {
             let parsed: AuditorJson = extraer_json(&claude_final_text(&sobre)).unwrap();
             assert_eq!(parsed.verdict, "PASS");
         }
-        let plan: PlanSupervisorJson = extraer_json("```json\n{\"instrucciones_por_agente\":{\"codex\":\"hazlo\"}}\n```").unwrap();
+        let plan: PlanSupervisorJson =
+            extraer_json("```json\n{\"instrucciones_por_agente\":{\"codex\":\"hazlo\"}}\n```")
+                .unwrap();
         assert_eq!(plan.instrucciones_por_agente["codex"], "hazlo");
         assert!(extraer_json::<AuditorJson>("basura {json inválido}").is_err());
         assert!(extraer_json::<AuditorJson>("{\"verdict\":").is_err());
@@ -488,8 +639,91 @@ mod tests {
             parsear_conteo_pruebas("test result: ok. 12 passed; 0 failed; 0 ignored;"),
             Some((12, 0))
         );
-        assert_eq!(parsear_conteo_pruebas("resumen passed=4 failed=1"), Some((4, 1)));
+        assert_eq!(
+            parsear_conteo_pruebas("resumen passed=4 failed=1"),
+            Some((4, 1))
+        );
         assert_eq!(parsear_conteo_pruebas("salida libre sin conteo"), None);
+    }
+
+    struct CargoLocal {
+        cancelar: bool,
+    }
+
+    impl Aislamiento for CargoLocal {
+        fn nombre(&self) -> &'static str {
+            "cargo-local"
+        }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            assert_ne!(sol.cwd, std::env::current_dir().unwrap());
+            assert_eq!(sol.escritura_rw, vec![sol.cwd.clone()]);
+            assert!(!sol.permitir_red);
+            if self.cancelar {
+                return Err("CANCELLED".into());
+            }
+            let output = std::process::Command::new(&sol.programa)
+                .args(&sol.args)
+                .current_dir(&sol.cwd)
+                .envs(sol.env.iter().cloned())
+                .output()
+                .map_err(|e| e.to_string())?;
+            Ok(SalidaAislada {
+                exit_code: output.status.code().unwrap_or(-1),
+                stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            })
+        }
+    }
+
+    #[test]
+    fn cargo_prueba_candidato_sin_ensuciar_implementador_y_limpia_en_fallo_y_cancelacion() {
+        let (cfg, _, dir) = cfg_con_repo();
+        fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname=\"candidato-test\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("src/lib.rs"),
+            "#[test] fn prueba() { assert!(true); }\n",
+        )
+        .unwrap();
+        git_seguro(&dir, &["add", "."]).unwrap();
+        git_seguro(&dir, &["commit", "-m", "crate base"]).unwrap();
+        let base = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
+        let lista_inicial = git_seguro(&dir, &["worktree", "list"]).unwrap();
+        for (codigo, cancelar) in [
+            ("assert!(true)", false),
+            ("assert!(false)", false),
+            ("assert!(true)", true),
+        ] {
+            fs::write(
+                dir.join("src/lib.rs"),
+                format!("#[test] fn prueba() {{ {codigo}; }}\n"),
+            )
+            .unwrap();
+            let proveedor = ProveedorMisionReal::nuevo(
+                cfg.clone(),
+                Arc::new(CargoLocal { cancelar }),
+                vec!["cargo".into(), "test".into(), "--offline".into()],
+                false,
+                Arc::new(AtomicBool::new(false)),
+            )
+            .con_contexto_auditoria(base.clone(), vec!["src/lib.rs".into()]);
+            let resultado = proveedor.correr_pruebas(&["src/lib.rs".into()]);
+            if cancelar {
+                assert!(resultado.unwrap_err().contains("CANCELLED"));
+            } else {
+                assert_eq!(resultado.unwrap().ok, codigo == "assert!(true)");
+            }
+            assert!(!dir.join("target").exists());
+            assert!(!dir.join("Cargo.lock").exists());
+            assert_eq!(
+                git_seguro(&dir, &["worktree", "list"]).unwrap(),
+                lista_inicial
+            );
+        }
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
