@@ -59,6 +59,7 @@ pub trait ProveedorMision {
     fn implementar(
         &self,
         asignacion: &AsignacionMision,
+        objetivo: &str,
         instrucciones: &str,
         ciclo: u32,
     ) -> Result<SalidaImplementador, String>;
@@ -175,7 +176,7 @@ pub fn ejecutar_mision_s0(
                 .map(String::as_str)
                 .unwrap_or(&manifiesto.objective);
 
-            let salida = match proveedor.implementar(asig, instr, ciclo) {
+            let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
                 Err(e) => {
                     return ResultadoMisionS0 {
@@ -415,6 +416,7 @@ mod tests {
         fn implementar(
             &self,
             asig: &AsignacionMision,
+            _objetivo: &str,
             _instr: &str,
             ciclo: u32,
         ) -> Result<SalidaImplementador, String> {

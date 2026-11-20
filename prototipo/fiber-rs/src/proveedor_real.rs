@@ -161,12 +161,40 @@ fn extraer_archivos_de_salida(stdout: &str) -> Option<Vec<String>> {
     None
 }
 
+fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_json::Error> {
+    let limpio = texto.trim();
+    if let Ok(valor) = serde_json::from_str(limpio) {
+        return Ok(valor);
+    }
+    if let Some(cuerpo) = limpio.strip_prefix("```") {
+        if let Some((_, resto)) = cuerpo.split_once('\n') {
+            if let Some(json) = resto.trim_end().strip_suffix("```") {
+                if let Ok(valor) = serde_json::from_str(json.trim()) {
+                    return Ok(valor);
+                }
+            }
+        }
+    }
+    for (inicio, _) in limpio.match_indices('{') {
+        let mut stream = serde_json::Deserializer::from_str(&limpio[inicio..]).into_iter::<Value>();
+        if let Some(Ok(valor)) = stream.next() {
+            if valor.is_object() {
+                return serde_json::from_value(valor);
+            }
+        }
+    }
+    serde_json::from_str(limpio)
+}
+
 impl ProveedorMision for ProveedorMisionReal {
     fn supervisar(&self, manifiesto: &ManifiestoMision) -> Result<PlanSupervisor, String> {
         self.verificar_no_cancelado()?;
+        let asignaciones = manifiesto.assignments.iter().map(|a| format!(
+            "id: {}; agente: {}; write_scope: {}", a.id, a.agent, a.write_scope.join(", ")
+        )).collect::<Vec<_>>().join("\n");
         let prompt = format!(
-            "Genera el plan JSON (instrucciones_por_agente) para el objetivo: {}",
-            manifiesto.objective
+            "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
+            manifiesto.objective, asignaciones
         );
         let sol = construir_solicitud_claude(&self.config, &prompt)?;
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
@@ -175,7 +203,7 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
         }
         let texto = claude_final_text(&salida.stdout);
-        let parsed: PlanSupervisorJson = serde_json::from_str(&texto)
+        let parsed: PlanSupervisorJson = extraer_json(&texto)
             .map_err(|e| format!("SUPERVISOR_JSON_INVALID: {e}"))?;
         Ok(PlanSupervisor {
             instrucciones_por_agente: parsed.instrucciones_por_agente,
@@ -185,12 +213,16 @@ impl ProveedorMision for ProveedorMisionReal {
     fn implementar(
         &self,
         asignacion: &AsignacionMision,
+        objetivo: &str,
         instrucciones: &str,
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
         let prompt = format!(
-            "Alcance autorizado: {}. Instrucciones: {}",
+            "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
+            objetivo,
+            asignacion.id,
+            asignacion.agent,
             asignacion.write_scope.join(", "),
             instrucciones
         );
@@ -273,7 +305,7 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
         let prompt = format!(
-            "Audita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde JSON con verdict (PASS|REPAIR|BLOCK) y findings.",
+            "Audita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\"}}]}}.",
             archivos.join(", "),
             self.authorized_files.join(", "),
             pruebas.ok,
@@ -289,7 +321,7 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
         }
         let texto = claude_final_text(&salida.stdout);
-        let parsed: AuditorJson = serde_json::from_str(&texto)
+        let parsed: AuditorJson = extraer_json(&texto)
             .map_err(|e| format!("AUDITOR_JSON_INVALID: {e}"))?;
         let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {
             "PASS" => VeredictoAuditoria::Pass,
@@ -313,6 +345,24 @@ mod tests {
     use crate::safe_git::inicializar_repo_desechable;
     use std::path::PathBuf;
     use uuid::Uuid;
+
+    #[test]
+    fn extrae_respuestas_reales_sin_aceptar_basura() {
+        let casos = [
+            r#"{"verdict":"PASS","findings":[]}"#.to_string(),
+            "```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```".into(),
+            "Informe:\n{\"verdict\":\"PASS\",\"findings\":[]}\nFin.".into(),
+        ];
+        for caso in casos {
+            let sobre = serde_json::json!({"result": caso}).to_string();
+            let parsed: AuditorJson = extraer_json(&claude_final_text(&sobre)).unwrap();
+            assert_eq!(parsed.verdict, "PASS");
+        }
+        let plan: PlanSupervisorJson = extraer_json("```json\n{\"instrucciones_por_agente\":{\"codex\":\"hazlo\"}}\n```").unwrap();
+        assert_eq!(plan.instrucciones_por_agente["codex"], "hazlo");
+        assert!(extraer_json::<AuditorJson>("basura {json inválido}").is_err());
+        assert!(extraer_json::<AuditorJson>("{\"verdict\":").is_err());
+    }
 
     fn cfg_con_repo() -> (ConfigAgentes, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("fiber-rs-pr-{}", Uuid::new_v4()));
@@ -454,7 +504,7 @@ mod tests {
         .con_contexto_auditoria(sha.clone(), manifiesto.authorized_files.clone());
 
         let res_ok = ejecutar_mision_s0(&manifiesto, &prov_ok);
-        assert_eq!(res_ok.status, "VERIFIED");
+        assert_eq!(res_ok.status, "VERIFIED", "{res_ok:?}");
         assert_eq!(res_ok.audit_verdict, Some(VeredictoAuditoria::Pass));
         assert_eq!(prov_ok.recibos().len(), 4);
         // Verifica que Fiber corrió solo su comando de confianza, no el del manifiesto
