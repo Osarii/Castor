@@ -1,0 +1,565 @@
+//! Orquestación completa de misiones S0 (port de `server/mission-orchestration.mjs`):
+//! Supervisor → Implementadores → Auditoría de alcance + Pruebas → Auditor independiente → Reparaciones.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::mission::{
+    invocation_budget, validar_manifiesto, AsignacionMision, ManifiestoMision, VeredictoAuditoria,
+    MAX_REPAIRS,
+};
+use crate::scope_audit::auditar_alcance;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanSupervisor {
+    pub instrucciones_por_agente: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SalidaImplementador {
+    pub archivos_modificados: Vec<String>,
+    pub exit_code: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResultadoPruebasAisladas {
+    pub ok: bool,
+    pub passed: u32,
+    pub failed: u32,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HallazgoAuditor {
+    pub file: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RespuestaAuditor {
+    pub verdict: VeredictoAuditoria,
+    pub findings: Vec<HallazgoAuditor>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ResultadoMisionS0 {
+    pub status: String, // "VERIFIED" | "BLOCKED" | "FAILED"
+    pub reason: String,
+    pub cycles: u32,
+    pub provider_invocations: u32,
+    pub changed_files: Vec<String>,
+    pub audit_verdict: Option<VeredictoAuditoria>,
+    pub error: Option<String>,
+}
+
+/// Contrato inyectable para los proveedores de la misión (agentes reales o dobles en pruebas).
+pub trait ProveedorMision {
+    fn supervisar(&self, manifiesto: &ManifiestoMision) -> Result<PlanSupervisor, String>;
+    fn implementar(
+        &self,
+        asignacion: &AsignacionMision,
+        instrucciones: &str,
+        ciclo: u32,
+    ) -> Result<SalidaImplementador, String>;
+    fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String>;
+    fn auditar(
+        &self,
+        archivos: &[String],
+        pruebas: &ResultadoPruebasAisladas,
+        ciclo: u32,
+    ) -> Result<RespuestaAuditor, String>;
+}
+
+fn dueno_de_archivo<'a>(manifiesto: &'a ManifiestoMision, archivo: &str) -> Option<&'a str> {
+    manifiesto
+        .assignments
+        .iter()
+        .find(|a| a.write_scope.iter().any(|p| p == archivo))
+        .map(|a| a.agent.as_str())
+}
+
+/// Ejecuta el ciclo completo de una misión S0 respetando presupuesto, alcances y límite de reparaciones.
+pub fn ejecutar_mision_s0(
+    manifiesto: &ManifiestoMision,
+    proveedor: &dyn ProveedorMision,
+) -> ResultadoMisionS0 {
+    if let Err(e) = validar_manifiesto(manifiesto) {
+        return ResultadoMisionS0 {
+            status: "FAILED".into(),
+            reason: "MANIFEST_INVALID".into(),
+            cycles: 0,
+            provider_invocations: 0,
+            changed_files: vec![],
+            audit_verdict: None,
+            error: Some(e),
+        };
+    }
+
+    let max_repairs = manifiesto
+        .budget
+        .as_ref()
+        .and_then(|b| b.max_repairs)
+        .unwrap_or(MAX_REPAIRS);
+    let agentes: Vec<&str> = manifiesto
+        .assignments
+        .iter()
+        .map(|a| a.agent.as_str())
+        .collect();
+    let presupuesto = manifiesto
+        .budget
+        .as_ref()
+        .map(|b| b.max_provider_invocations)
+        .unwrap_or_else(|| invocation_budget(&agentes, max_repairs));
+
+    let mut invocaciones: u32 = 0;
+
+    // 1. Supervisor
+    if invocaciones >= presupuesto {
+        return ResultadoMisionS0 {
+            status: "FAILED".into(),
+            reason: "BUDGET_EXHAUSTED".into(),
+            cycles: 0,
+            provider_invocations: invocaciones,
+            changed_files: vec![],
+            audit_verdict: None,
+            error: Some("Presupuesto agotado antes del Supervisor.".into()),
+        };
+    }
+    invocaciones += 1;
+    let plan = match proveedor.supervisar(manifiesto) {
+        Ok(p) => p,
+        Err(e) => {
+            return ResultadoMisionS0 {
+                status: "FAILED".into(),
+                reason: "SUPERVISOR_PLAN_FAILED".into(),
+                cycles: 0,
+                provider_invocations: invocaciones,
+                changed_files: vec![],
+                audit_verdict: None,
+                error: Some(e),
+            };
+        }
+    };
+
+    let mut objetivos_ciclo: Vec<String> = manifiesto
+        .assignments
+        .iter()
+        .map(|a| a.agent.clone())
+        .collect();
+    let mut archivos_acumulados: BTreeSet<String> = BTreeSet::new();
+
+    // 2. Ciclos de implementación + auditoría + reparaciones
+    for ciclo in 0..=max_repairs {
+        let mut violacion_alcance: Option<String> = None;
+
+        for asig in &manifiesto.assignments {
+            if !objetivos_ciclo.contains(&asig.agent) {
+                continue;
+            }
+            if invocaciones >= presupuesto {
+                return ResultadoMisionS0 {
+                    status: "FAILED".into(),
+                    reason: "BUDGET_EXHAUSTED".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: archivos_acumulados.into_iter().collect(),
+                    audit_verdict: None,
+                    error: Some("Presupuesto de invocaciones agotado.".into()),
+                };
+            }
+            invocaciones += 1;
+            let instr = plan
+                .instrucciones_por_agente
+                .get(&asig.agent)
+                .map(String::as_str)
+                .unwrap_or(&manifiesto.objective);
+
+            let salida = match proveedor.implementar(asig, instr, ciclo) {
+                Ok(s) => s,
+                Err(e) => {
+                    return ResultadoMisionS0 {
+                        status: "FAILED".into(),
+                        reason: "IMPLEMENTER_FAILED".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: archivos_acumulados.into_iter().collect(),
+                        audit_verdict: None,
+                        error: Some(e),
+                    };
+                }
+            };
+            if salida.exit_code != 0 {
+                return ResultadoMisionS0 {
+                    status: "FAILED".into(),
+                    reason: "IMPLEMENTER_NONZERO_EXIT".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: archivos_acumulados.into_iter().collect(),
+                    audit_verdict: None,
+                    error: Some(format!("Implementador {} salió con {}", asig.agent, salida.exit_code)),
+                };
+            }
+
+            let scope = auditar_alcance(&salida.archivos_modificados, &asig.write_scope);
+            if !scope.ok {
+                violacion_alcance = Some(format!(
+                    "Violación de alcance de {}: {:?}",
+                    asig.agent, scope.violations
+                ));
+            } else {
+                for f in salida.archivos_modificados {
+                    archivos_acumulados.insert(f);
+                }
+            }
+        }
+
+        let lista_archivos: Vec<String> = archivos_acumulados.iter().cloned().collect();
+        if let Some(viol) = violacion_alcance {
+            return ResultadoMisionS0 {
+                status: "BLOCKED".into(),
+                reason: "SCOPE_VIOLATION".into(),
+                cycles: ciclo + 1,
+                provider_invocations: invocaciones,
+                changed_files: lista_archivos,
+                audit_verdict: Some(VeredictoAuditoria::Block),
+                error: Some(viol),
+            };
+        }
+
+        // 3. Pruebas aisladas
+        let pruebas = match proveedor.correr_pruebas(&lista_archivos) {
+            Ok(p) => p,
+            Err(e) => {
+                return ResultadoMisionS0 {
+                    status: "FAILED".into(),
+                    reason: "TESTS_EXEC_FAILED".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: lista_archivos,
+                    audit_verdict: None,
+                    error: Some(e),
+                };
+            }
+        };
+
+        // 4. Auditor independiente
+        if invocaciones >= presupuesto {
+            return ResultadoMisionS0 {
+                status: "FAILED".into(),
+                reason: "BUDGET_EXHAUSTED".into(),
+                cycles: ciclo + 1,
+                provider_invocations: invocaciones,
+                changed_files: lista_archivos,
+                audit_verdict: None,
+                error: Some("Presupuesto agotado antes del Auditor.".into()),
+            };
+        }
+        invocaciones += 1;
+        let aud = match proveedor.auditar(&lista_archivos, &pruebas, ciclo) {
+            Ok(a) => a,
+            Err(e) => {
+                return ResultadoMisionS0 {
+                    status: "BLOCKED".into(),
+                    reason: "AUDIT_UNPARSEABLE".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: lista_archivos,
+                    audit_verdict: Some(VeredictoAuditoria::Block),
+                    error: Some(e),
+                };
+            }
+        };
+
+        match aud.verdict {
+            VeredictoAuditoria::Pass => {
+                if !pruebas.ok || pruebas.passed == 0 {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "TESTS_REQUIRED_FOR_PASS".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Block),
+                        error: Some("El auditor aprobó pero las pruebas no pasaron.".into()),
+                    };
+                }
+                return ResultadoMisionS0 {
+                    status: "VERIFIED".into(),
+                    reason: "AUDITOR_PASS".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: lista_archivos,
+                    audit_verdict: Some(VeredictoAuditoria::Pass),
+                    error: None,
+                };
+            }
+            VeredictoAuditoria::Block => {
+                return ResultadoMisionS0 {
+                    status: "BLOCKED".into(),
+                    reason: "AUDITOR_BLOCK".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: lista_archivos,
+                    audit_verdict: Some(VeredictoAuditoria::Block),
+                    error: aud.findings.first().map(|f| f.message.clone()),
+                };
+            }
+            VeredictoAuditoria::Repair => {
+                if ciclo >= max_repairs {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "MAX_REPAIRS_EXCEEDED".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Repair),
+                        error: Some("Se alcanzó el límite máximo de reparaciones.".into()),
+                    };
+                }
+                let mut duenos = BTreeSet::new();
+                for h in &aud.findings {
+                    match dueno_de_archivo(manifiesto, &h.file) {
+                        Some(d) => {
+                            duenos.insert(d.to_string());
+                        }
+                        None => {
+                            return ResultadoMisionS0 {
+                                status: "BLOCKED".into(),
+                                reason: "FINDING_OUT_OF_SCOPE".into(),
+                                cycles: ciclo + 1,
+                                provider_invocations: invocaciones,
+                                changed_files: lista_archivos,
+                                audit_verdict: Some(VeredictoAuditoria::Block),
+                                error: Some(format!("Hallazgo fuera de alcance: {}", h.file)),
+                            };
+                        }
+                    }
+                }
+                objetivos_ciclo = duenos.into_iter().collect();
+            }
+        }
+    }
+
+    ResultadoMisionS0 {
+        status: "BLOCKED".into(),
+        reason: "MAX_REPAIRS_EXCEEDED".into(),
+        cycles: max_repairs + 1,
+        provider_invocations: invocaciones,
+        changed_files: archivos_acumulados.into_iter().collect(),
+        audit_verdict: None,
+        error: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
+    use std::cell::RefCell;
+
+    fn manifiesto_s0() -> ManifiestoMision {
+        ManifiestoMision {
+            schema: "orchestor.e2e-manifest/v1".into(),
+            name: Some("S0".into()),
+            project: ProyectoManifiesto {
+                id: "p1".into(),
+                repo: "/tmp/repo".into(),
+                base_commit: "a".repeat(40),
+                test_command: Some("cargo test".into()),
+            },
+            objective: "Implementar dos módulos independientes con pruebas.".into(),
+            assignments: vec![
+                AsignacionMision {
+                    id: "codex-1".into(),
+                    agent: "codex".into(),
+                    write_scope: vec!["src/a.js".into(), "tests/a.test.js".into()],
+                },
+                AsignacionMision {
+                    id: "agy-1".into(),
+                    agent: "antigravity".into(),
+                    write_scope: vec!["src/b.js".into(), "tests/b.test.js".into()],
+                },
+            ],
+            authorized_files: vec![
+                "src/a.js".into(),
+                "tests/a.test.js".into(),
+                "src/b.js".into(),
+                "tests/b.test.js".into(),
+            ],
+            budget: Some(PresupuestoManifiesto {
+                max_provider_invocations: 10,
+                max_repairs: Some(2),
+                timeout_per_invocation_ms: Some(60_000),
+            }),
+        }
+    }
+
+    struct DobleMision {
+        veredictos: Vec<RespuestaAuditor>,
+        llamar_fuera_de_scope: bool,
+        fallar_supervisor: bool,
+        llamadas_impl: RefCell<Vec<(String, u32)>>,
+    }
+
+    impl ProveedorMision for DobleMision {
+        fn supervisar(&self, _m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            if self.fallar_supervisor {
+                return Err("plan inparseable".into());
+            }
+            Ok(PlanSupervisor {
+                instrucciones_por_agente: BTreeMap::new(),
+            })
+        }
+
+        fn implementar(
+            &self,
+            asig: &AsignacionMision,
+            _instr: &str,
+            ciclo: u32,
+        ) -> Result<SalidaImplementador, String> {
+            self.llamadas_impl
+                .borrow_mut()
+                .push((asig.agent.clone(), ciclo));
+            let archivos = if self.llamar_fuera_de_scope && asig.agent == "codex" {
+                vec!["src/b.js".into()] // pertenece a antigravity
+            } else {
+                asig.write_scope.clone()
+            };
+            Ok(SalidaImplementador {
+                archivos_modificados: archivos,
+                exit_code: 0,
+            })
+        }
+
+        fn correr_pruebas(&self, _archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            Ok(ResultadoPruebasAisladas {
+                ok: true,
+                passed: 4,
+                failed: 0,
+                output: "ok".into(),
+            })
+        }
+
+        fn auditar(
+            &self,
+            _archivos: &[String],
+            _pruebas: &ResultadoPruebasAisladas,
+            ciclo: u32,
+        ) -> Result<RespuestaAuditor, String> {
+            Ok(self
+                .veredictos
+                .get(ciclo as usize)
+                .cloned()
+                .unwrap_or(RespuestaAuditor {
+                    verdict: VeredictoAuditoria::Pass,
+                    findings: vec![],
+                }))
+        }
+    }
+
+    #[test]
+    fn flujo_feliz_pass_en_primer_ciclo() {
+        let doble = DobleMision {
+            veredictos: vec![RespuestaAuditor {
+                verdict: VeredictoAuditoria::Pass,
+                findings: vec![],
+            }],
+            llamar_fuera_de_scope: false,
+            fallar_supervisor: false,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+        assert_eq!(res.status, "VERIFIED");
+        assert_eq!(res.cycles, 1);
+        assert_eq!(res.provider_invocations, 4);
+    }
+
+    #[test]
+    fn reparacion_ruteada_solo_al_dueno_y_pass_en_segundo_ciclo() {
+        let doble = DobleMision {
+            veredictos: vec![
+                RespuestaAuditor {
+                    verdict: VeredictoAuditoria::Repair,
+                    findings: vec![HallazgoAuditor {
+                        file: "src/a.js".into(),
+                        message: "Falta validar nulo".into(),
+                    }],
+                },
+                RespuestaAuditor {
+                    verdict: VeredictoAuditoria::Pass,
+                    findings: vec![],
+                },
+            ],
+            llamar_fuera_de_scope: false,
+            fallar_supervisor: false,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+        assert_eq!(res.status, "VERIFIED");
+        assert_eq!(res.cycles, 2);
+        // Ciclo 0: codex + antigravity; Ciclo 1: SOLO codex
+        let llamadas = doble.llamadas_impl.borrow();
+        assert_eq!(
+            *llamadas,
+            vec![
+                ("codex".into(), 0),
+                ("antigravity".into(), 0),
+                ("codex".into(), 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn agota_max_repairs_y_bloquea() {
+        let rep = RespuestaAuditor {
+            verdict: VeredictoAuditoria::Repair,
+            findings: vec![HallazgoAuditor {
+                file: "src/a.js".into(),
+                message: "Sigue fallando".into(),
+            }],
+        };
+        let doble = DobleMision {
+            veredictos: vec![rep.clone(), rep.clone(), rep],
+            llamar_fuera_de_scope: false,
+            fallar_supervisor: false,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+        assert_eq!(res.status, "BLOCKED");
+        assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    }
+
+    #[test]
+    fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
+        let doble_scope = DobleMision {
+            veredictos: vec![],
+            llamar_fuera_de_scope: true,
+            fallar_supervisor: false,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_scope).reason, "SCOPE_VIOLATION");
+
+        let doble_block = DobleMision {
+            veredictos: vec![RespuestaAuditor {
+                verdict: VeredictoAuditoria::Block,
+                findings: vec![HallazgoAuditor {
+                    file: "src/a.js".into(),
+                    message: "Riesgo crítico".into(),
+                }],
+            }],
+            llamar_fuera_de_scope: false,
+            fallar_supervisor: false,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_block).reason, "AUDITOR_BLOCK");
+
+        let doble_sup = DobleMision {
+            veredictos: vec![],
+            llamar_fuera_de_scope: false,
+            fallar_supervisor: true,
+            llamadas_impl: RefCell::new(vec![]),
+        };
+        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_sup).status, "FAILED");
+    }
+}

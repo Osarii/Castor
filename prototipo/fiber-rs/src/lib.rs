@@ -18,6 +18,7 @@ pub mod git_worktrees;
 pub mod isolation;
 pub mod live_projects;
 pub mod mission;
+pub mod mission_orchestration;
 pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;
