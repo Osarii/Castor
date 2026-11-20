@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -126,18 +126,33 @@ fn escribir_json(
 }
 
 fn escribir_sse(stream: &mut TcpStream, eventos: &[crate::runner::EventoCorrida]) {
-    let mut cuerpo = String::from(": connected\n\n");
+    let (tx, rx) = mpsc::channel();
     for ev in eventos {
-        if let Ok(j) = serde_json::to_string(ev) {
-            cuerpo.push_str(&format!("data: {j}\n\n"));
+        let _ = tx.send(ev.clone());
+    }
+    drop(tx);
+    escribir_sse_desde_canal(stream, rx);
+}
+
+/// Emite eventos SSE incrementalmente desde un canal `mpsc::Receiver` hasta su cierre
+/// (apto para corridas largas asíncronas).
+pub fn escribir_sse_desde_canal(
+    stream: &mut TcpStream,
+    rx: mpsc::Receiver<crate::runner::EventoCorrida>,
+) {
+    let cab = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: close\r\n\r\n: connected\n\n";
+    if stream.write_all(cab.as_bytes()).is_err() {
+        return;
+    }
+    let _ = stream.flush();
+    for ev in rx {
+        if let Ok(j) = serde_json::to_string(&ev) {
+            if stream.write_all(format!("data: {j}\n\n").as_bytes()).is_err() {
+                break;
+            }
+            let _ = stream.flush();
         }
     }
-    let resp = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{cuerpo}",
-        cuerpo.len()
-    );
-    let _ = stream.write_all(resp.as_bytes());
-    let _ = stream.flush();
 }
 
 pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
