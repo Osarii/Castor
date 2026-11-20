@@ -38,3 +38,11 @@
 2. Proyecto base: cada trabajo parte de un repositorio desechable vacío. ¿Debe enlazarse un repositorio real del cliente?
 3. Aprobación: ¿se mantiene la autorización manual del usuario para cada misión real, o se pasa a un tope por día?
 4. Clave de servicio en la Mac vs. un usuario de Supabase dedicado para el puente.
+
+## Decisiones posteriores (2026-11-19)
+- Cada FDE usa sus propias suscripciones (Codex, Antigravity, Claude), sin APIs de pago.
+- Meta: Fiber y el puente empaquetados dentro de la app de escritorio (Tauri, sidecar); el iPhone solo lee.
+- El puente de la app usará la sesión del FDE, no la clave `service_role` (cambia el SQL de cambios-06).
+- Windows: aislamiento directo con AppContainer / token restringido, sin modo básico. Fiber hoy exige macOS (`sandbox-exec`, llavero).
+- Pendiente: probar en la PC Windows (SSH: ver memoria) que los tres agentes arrancan dentro de un AppContainer.
+- Mientras tanto, en la Mac: `puente/arrancar.sh` o `puente/instalar-servicio.sh`.
