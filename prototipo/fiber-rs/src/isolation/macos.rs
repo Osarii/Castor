@@ -21,6 +21,9 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         "(version 1)".to_string(),
         "(allow default)".to_string(),
         "(deny file-write*)".to_string(),
+        "(allow file-write* (literal \"/dev/null\"))".to_string(),
+        "(allow file-write* (literal \"/dev/tty\"))".to_string(),
+        "(allow file-write* (regex #\"^/dev/fd/\"))".to_string(),
     ];
 
     for ruta in &solicitud.escritura_rw {
@@ -95,10 +98,15 @@ impl Aislamiento for AislamientoMacOs {
 
     fn ejecutar_cancelable(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
-        let perfil = construir_perfil_seatbelt(solicitud);
-        let mut cmd = Command::new("/usr/bin/sandbox-exec");
-        cmd.arg("-p").arg(&perfil).arg(&solicitud.programa).args(&solicitud.args)
-            .current_dir(&solicitud.cwd).stdin(Stdio::null())
+        // Codex crea su sandbox; envolverlo en sandbox-exec impide aplicar Seatbelt anidado.
+        let mut cmd = if solicitud.modo == ModoAislamiento::NativoDelAgente {
+            Command::new(&solicitud.programa)
+        } else {
+            let mut cmd = Command::new("/usr/bin/sandbox-exec");
+            cmd.arg("-p").arg(construir_perfil_seatbelt(solicitud)).arg(&solicitud.programa);
+            cmd
+        };
+        cmd.args(&solicitud.args).current_dir(&solicitud.cwd).stdin(Stdio::null())
             .stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).env_clear();
         for clave in ["PATH", "HOME", "TMPDIR", "USER", "LOGNAME"] {
             if let Some(valor) = std::env::var_os(clave) { cmd.env(clave, valor); }
@@ -106,7 +114,7 @@ impl Aislamiento for AislamientoMacOs {
         cmd.env("LANG", std::env::var_os("LANG").unwrap_or_else(|| "en_US.UTF-8".into()))
             .env("TERM", "dumb").env("NO_COLOR", "1");
         for (k, v) in &solicitud.env { cmd.env(k, v); }
-        let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar sandbox-exec: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar {}: {e}", solicitud.programa))?;
         let pgid = child.id() as i32;
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
@@ -180,6 +188,21 @@ mod tests {
     }
 
     #[test]
+    fn modo_nativo_ejecuta_directamente_con_entorno_limpio_y_timeout() {
+        let clave = format!("FIBER_SECRET_NATIVE_{}", std::process::id());
+        std::env::set_var(&clave, "secreto");
+        let mut sol = solicitud("/bin/sh", &["-c", "printf '%s|' \"$0\"; /usr/bin/env", "marcador"]);
+        sol.modo = ModoAislamiento::NativoDelAgente;
+        let salida = AislamientoMacOs.ejecutar(&sol).unwrap();
+        std::env::remove_var(&clave);
+        assert!(salida.stdout.starts_with("marcador|"), "{}", salida.stdout);
+        assert!(!salida.stdout.contains(&clave));
+        sol.args = vec!["-c".into(), "sleep 30".into()];
+        sol.timeout_ms = Some(100);
+        assert!(AislamientoMacOs.ejecutar(&sol).unwrap_err().contains("TIMEOUT"));
+    }
+
+    #[test]
     fn limita_salida_total() {
         let mut sol = solicitud("/usr/bin/yes", &[]);
         sol.timeout_ms = Some(5000);
@@ -202,6 +225,9 @@ mod tests {
         };
         let perfil = construir_perfil_seatbelt(&sol);
         assert!(perfil.contains("(deny file-write*)"));
+        for dispositivo in ["(literal \"/dev/null\")", "(literal \"/dev/tty\")", "(regex #\"^/dev/fd/\")"] {
+            assert!(perfil.contains(&format!("(allow file-write* {dispositivo})")));
+        }
         assert!(perfil.contains("(allow file-write* (subpath \"/tmp/worktree-1\"))"));
         assert!(perfil.contains("(deny network*)"));
     }

@@ -210,24 +210,19 @@ impl ProveedorMisionReal {
     }
 }
 
-fn extraer_archivos_de_salida(stdout: &str) -> Option<Vec<String>> {
-    for linea in stdout.lines().rev() {
-        let trim = linea.trim();
-        if trim.is_empty() {
-            continue;
-        }
-        if let Ok(val) = serde_json::from_str::<Value>(trim) {
-            if let Some(arr) = val.get("changed_files").and_then(Value::as_array) {
-                let lista: Vec<String> = arr
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect();
-                return Some(lista);
-            }
-        }
-    }
-    None
+fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    archivos_modificados(repo)?
+        .into_iter()
+        .map(|ruta| {
+            let archivo = ruta_segura(repo, &ruta)?;
+            let huella = match fs::read(archivo) {
+                Ok(bytes) => Sha256::digest(bytes).to_vec(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(format!("IMPLEMENTER_FINGERPRINT: {e}")),
+            };
+            Ok((ruta, huella))
+        })
+        .collect()
 }
 
 fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_json::Error> {
@@ -317,6 +312,7 @@ impl ProveedorMision for ProveedorMisionReal {
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };
         sol.timeout_ms = self.timeout_ms;
+        let antes = instantanea_archivos(&self.config.worktree)?;
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
@@ -327,13 +323,11 @@ impl ProveedorMision for ProveedorMisionReal {
             salida.exit_code,
         );
 
-        let archivos = if let Some(lista) = extraer_archivos_de_salida(&salida.stdout) {
-            lista
-        } else if self.config.worktree.join(".git").exists() {
-            archivos_modificados(&self.config.worktree).unwrap_or_default()
-        } else {
-            vec![]
-        };
+        let despues = instantanea_archivos(&self.config.worktree)?;
+        let archivos = antes.keys().chain(despues.keys())
+            .filter(|ruta| antes.get(*ruta) != despues.get(*ruta))
+            .cloned().collect::<std::collections::BTreeSet<_>>()
+            .into_iter().collect();
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
@@ -502,6 +496,7 @@ mod tests {
     use crate::isolation::SalidaAislada;
     use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
     use crate::mission_orchestration::ejecutar_mision_s0;
+    use crate::scope_audit::auditar_alcance;
     use crate::safe_git::inicializar_repo_desechable;
     use std::path::PathBuf;
     use uuid::Uuid;
@@ -597,6 +592,9 @@ mod tests {
                 });
             }
             if sol.programa == "fake-codex" {
+                for archivo in &self.codex_archivos {
+                    fs::write(sol.cwd.join(archivo), "cambio codex").unwrap();
+                }
                 return Ok(SalidaAislada {
                     exit_code: 0,
                     stdout: serde_json::json!({ "changed_files": self.codex_archivos }).to_string(),
@@ -604,6 +602,7 @@ mod tests {
                 });
             }
             if sol.programa == "fake-agy" {
+                fs::write(sol.cwd.join("src/b.js"), "cambio agy").unwrap();
                 return Ok(SalidaAislada {
                     exit_code: 0,
                     stdout: r#"{"changed_files":["src/b.js"]}"#.into(),
@@ -631,6 +630,43 @@ mod tests {
             }
             Err(format!("programa inesperado: {}", sol.programa))
         }
+    }
+
+    struct EscrituraGuion(Mutex<Vec<(&'static str, &'static str)>>);
+
+    impl Aislamiento for EscrituraGuion {
+        fn nombre(&self) -> &'static str { "escritura-guion" }
+
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            let (ruta, contenido) = self.0.lock().unwrap().remove(0);
+            fs::write(sol.cwd.join(ruta), contenido).unwrap();
+            Ok(SalidaAislada { exit_code: 0, stdout: r#"{"changed_files":["src/texto.rs"]}"#.into(), stderr: String::new() })
+        }
+    }
+
+    #[test]
+    fn atribuye_solo_cambios_de_cada_implementador() {
+        let (cfg, _, dir) = cfg_con_repo();
+        let aislamiento = Arc::new(EscrituraGuion(Mutex::new(vec![
+            ("src/texto.rs", "agy"),
+            ("src/aritmetica.rs", "codex"),
+            ("src/aritmetica.rs", "codex reparado"),
+            ("src/texto.rs", "fuera de alcance"),
+        ])));
+        let proveedor = ProveedorMisionReal::nuevo(cfg, aislamiento, vec![], false, Arc::new(AtomicBool::new(false)));
+        let agy = AsignacionMision { id: "agy".into(), agent: "antigravity".into(), write_scope: vec!["src/texto.rs".into()] };
+        let codex = AsignacionMision { id: "codex".into(), agent: "codex".into(), write_scope: vec!["src/aritmetica.rs".into()] };
+        let primera = proveedor.implementar(&agy, "", "", 1).unwrap();
+        assert!(auditar_alcance(&primera.archivos_modificados, &agy.write_scope).ok);
+        let segunda = proveedor.implementar(&codex, "", "", 1).unwrap();
+        assert_eq!(segunda.archivos_modificados, vec!["src/aritmetica.rs"]);
+        assert!(auditar_alcance(&segunda.archivos_modificados, &codex.write_scope).ok);
+        let reparacion = proveedor.implementar(&codex, "", "", 2).unwrap();
+        assert_eq!(reparacion.archivos_modificados, vec!["src/aritmetica.rs"]);
+        let infraccion = proveedor.implementar(&codex, "", "", 3).unwrap();
+        assert_eq!(infraccion.archivos_modificados, vec!["src/texto.rs"]);
+        assert!(!auditar_alcance(&infraccion.archivos_modificados, &codex.write_scope).ok);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

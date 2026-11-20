@@ -111,13 +111,12 @@ pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<S
     })
 }
 
-/// Construye la solicitud aislada para Codex (AppContainer en Windows / sandbox-exec en macOS).
+/// Construye la solicitud aislada para Codex (AppContainer en Windows / sandbox nativo en macOS).
 /// Incluye `HOME`, `CODEX_HOME` y permisos de escritura en `codex_home` y `codex_home/auth.json`
 /// (necesario en Windows porque la DACL de `auth.json` no hereda).
 pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     let auth_json = cfg.codex_home.join("auth.json");
-    let mut escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
-    escritura_rw.extend(cache_darwin_rw("CODEX")?);
+    let escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
     Ok(SolicitudAislada {
         programa: cfg.codex_bin.clone(),
         args: vec![
@@ -136,7 +135,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
         lectura_rx: vec![cfg.worktree.clone()],
         escritura_rw,
         permitir_red: true,
-        modo: ModoAislamiento::ContenedorEstricto,
+        modo: if cfg!(target_os = "macos") { ModoAislamiento::NativoDelAgente } else { ModoAislamiento::ContenedorEstricto },
         permitir_llavero_agy: false,
         env: vec![
             ("HOME".into(), cfg.home_dir.to_string_lossy().to_string()),
@@ -308,14 +307,9 @@ mod tests {
     #[test]
     fn construye_invocacion_codex_con_codex_home_y_auth_json_rw() {
         let cfg = cfg_prueba();
-        let sol = match construir_solicitud_codex(&cfg, "Objetivo") {
-            Ok(sol) => sol,
-            Err(error) => {
-                assert!(error.starts_with("CODEX_CACHE_UNAVAILABLE:"));
-                return;
-            }
-        };
-        assert_eq!(sol.modo, ModoAislamiento::ContenedorEstricto);
+        let sol = construir_solicitud_codex(&cfg, "Objetivo").unwrap();
+        assert_eq!(sol.modo, if cfg!(target_os = "macos") { ModoAislamiento::NativoDelAgente } else { ModoAislamiento::ContenedorEstricto });
+        assert_eq!(sol.args[4], "workspace-write");
         assert!(sol.escritura_rw.contains(&cfg.codex_home));
         assert!(sol.escritura_rw.contains(&cfg.codex_home.join("auth.json")));
         assert!(sol.escritura_rw.contains(&cfg.worktree));
@@ -325,17 +319,10 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn codex_solo_puede_escribir_en_cache_darwin_y_rutas_autorizadas() {
+    fn codex_solicita_rutas_autorizadas_sin_cache_darwin() {
         let cfg = cfg_prueba();
-        let salida = std::process::Command::new("getconf").arg("DARWIN_USER_CACHE_DIR").output().unwrap();
-        if !salida.status.success() {
-            assert!(construir_solicitud_codex(&cfg, "Objetivo")
-                .unwrap_err().starts_with("CODEX_CACHE_UNAVAILABLE:"));
-            return;
-        }
-        let cache = std::fs::canonicalize(String::from_utf8(salida.stdout).unwrap().trim()).unwrap();
         let sol = construir_solicitud_codex(&cfg, "Objetivo").unwrap();
-        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.codex_home.clone(), cfg.codex_home.join("auth.json"), cache]);
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.codex_home.clone(), cfg.codex_home.join("auth.json")]);
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
     }
 
@@ -393,6 +380,8 @@ mod tests {
                     });
                 }
                 if sol.programa == "fake-codex" {
+                    std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
+                    std::fs::write(sol.cwd.join("src/a.js"), "cambio codex").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/a.js"]}"#.into(),
@@ -400,6 +389,8 @@ mod tests {
                     });
                 }
                 if sol.programa == "fake-agy" {
+                    std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
+                    std::fs::write(sol.cwd.join("src/b.js"), "cambio agy").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/b.js"]}"#.into(),
@@ -421,9 +412,8 @@ mod tests {
             }
         }
 
-        let mut cfg_real = cfg_prueba();
+        let cfg_real = cfg_prueba();
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
-        cfg_real.worktree = cfg_real.worktree.clone();
         let manifiesto = ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
             name: Some("Test".into()),

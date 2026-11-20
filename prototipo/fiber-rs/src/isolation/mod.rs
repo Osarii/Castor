@@ -13,6 +13,8 @@ pub mod windows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModoAislamiento {
+    /// El agente aplica su propio sandbox; macOS lo lanza sin Seatbelt externo.
+    NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).
     ContenedorEstricto,
     /// Modo específico para Antigravity (`agy`): conserva acceso a credenciales del usuario
