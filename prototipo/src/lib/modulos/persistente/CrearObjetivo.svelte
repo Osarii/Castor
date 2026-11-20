@@ -534,7 +534,6 @@
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(2px);
     display: grid;
     place-items: center;
     padding: 20px;

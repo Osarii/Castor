@@ -9,7 +9,7 @@ use tauri::Manager;
 ///
 /// Recibe `accion` y `datos`, delegando en el motor de autonomía de `fiber_rs`.
 #[tauri::command]
-pub fn objetivos(
+pub async fn objetivos(
     app: tauri::AppHandle,
     accion: String,
     datos: Value,
@@ -27,5 +27,18 @@ pub fn objetivos(
     let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
         Arc::new(fiber_rs::runner::EjecutorFailClosed);
 
-    fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos)
+    // Un comando síncrono bloquea la ventana (hilo principal): se ejecuta en un hilo aparte.
+    // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;
+    // el diagnóstico de proveedores no lo usa y corre sin esperar.
+    tauri::async_runtime::spawn_blocking(move || {
+        if accion == "comprobar_proveedores" {
+            return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
+        }
+        let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos)
+    })
+    .await
+    .map_err(|e| format!("Fallo interno del hilo de objetivos: {e}"))?
 }
+
+static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());

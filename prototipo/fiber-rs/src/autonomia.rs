@@ -30,6 +30,46 @@ pub fn comando(
     accion: &str,
     datos: Value,
 ) -> Result<Value, String> {
+    // No necesita el almacén: se atiende antes de abrirlo para no esperar su bloqueo.
+    if accion == "comprobar_proveedores" {
+        let diag = crate::objetivo_proveedores::diagnosticar_proveedores(None);
+        let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
+        let motivo_git = if !git_confiable {
+            Some(crate::safe_git::motivo_git_no_confiable().to_string())
+        } else {
+            None
+        };
+        #[cfg(target_os = "macos")]
+        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
+        #[cfg(not(target_os = "macos"))]
+        let aislamiento = false;
+        let motivo_aislamiento = if !aislamiento {
+            if cfg!(target_os = "macos") {
+                Some("Falta el ejecutable sandbox-exec de macOS.".to_string())
+            } else {
+                Some("El aislamiento nativo requiere macOS sandbox-exec.".to_string())
+            }
+        } else {
+            None
+        };
+
+        return Ok(json!({
+            "codex": diag.codex.disponible,
+            "antigravity": diag.antigravity.disponible,
+            "claude": diag.claude.disponible,
+            "aislamiento": aislamiento,
+            "git_confiable": git_confiable,
+            "sistema": std::env::consts::OS,
+            "motivo_aislamiento": motivo_aislamiento,
+            "motivo_git": motivo_git,
+            "detalles": {
+                "claude": diag.claude,
+                "codex": diag.codex,
+                "antigravity": diag.antigravity,
+            }
+        }));
+    }
+
     let mut store = JsonObjetivosStore::abrir(data)?;
 
     if accion == "listar" {
@@ -186,45 +226,6 @@ pub fn comando(
             }
         }
         return Ok(Value::Array(casos));
-    }
-
-    if accion == "comprobar_proveedores" {
-        let diag = crate::objetivo_proveedores::diagnosticar_proveedores(None);
-        let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
-        let motivo_git = if !git_confiable {
-            Some(crate::safe_git::motivo_git_no_confiable().to_string())
-        } else {
-            None
-        };
-        #[cfg(target_os = "macos")]
-        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
-        #[cfg(not(target_os = "macos"))]
-        let aislamiento = false;
-        let motivo_aislamiento = if !aislamiento {
-            if cfg!(target_os = "macos") {
-                Some("Falta el ejecutable sandbox-exec de macOS.".to_string())
-            } else {
-                Some("El aislamiento nativo requiere macOS sandbox-exec.".to_string())
-            }
-        } else {
-            None
-        };
-
-        return Ok(json!({
-            "codex": diag.codex.disponible,
-            "antigravity": diag.antigravity.disponible,
-            "claude": diag.claude.disponible,
-            "aislamiento": aislamiento,
-            "git_confiable": git_confiable,
-            "sistema": std::env::consts::OS,
-            "motivo_aislamiento": motivo_aislamiento,
-            "motivo_git": motivo_git,
-            "detalles": {
-                "claude": diag.claude,
-                "codex": diag.codex,
-                "antigravity": diag.antigravity,
-            }
-        }));
     }
 
     if accion == "comprobar_plan_host" {
