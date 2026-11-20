@@ -1,0 +1,717 @@
+<script lang="ts">
+  import Icono from '$lib/ui/Icono.svelte';
+  import {
+    servicioObjetivos,
+    validarNuevoObjetivo,
+    type ModoObjetivo,
+    type NuevoObjetivoInput,
+    type VistaPreviaObjetivo,
+  } from '$lib/servicios/objetivos';
+
+  let {
+    proyectoId = 'proyecto-demo',
+    repoPath = '/repo',
+    baseCommit = '0000000000000000000000000000000000000000',
+    alCerrar,
+    alCrear,
+  }: {
+    proyectoId?: string;
+    repoPath?: string;
+    baseCommit?: string;
+    alCerrar: () => void;
+    alCrear: () => void;
+  } = $props();
+
+  let solicitudId = $state(crypto.randomUUID());
+  let titulo = $state('');
+  let modo = $state<ModoObjetivo>('supervisado');
+  let intentosAgente = $state(3);
+  let intentosTotales = $state(6);
+  let estancamiento = $state(2);
+  let maxInvocaciones = $state<number | undefined>(undefined);
+  let venceEn = $state('');
+
+  // Ventana UTC
+  let habilitarVentana = $state(false);
+  let horaInicio = $state('08:00');
+  let horaFin = $state('18:00');
+  let diasVentana = $state<number[]>([1, 2, 3, 4, 5]);
+
+  // Modo de tareas
+  let modoAvanzadoJson = $state(false);
+  let planJson = $state('');
+
+  // Tarea asistida
+  let tareaId = $state('principal');
+  let criterio = $state('');
+  let revisionManual = $state(true);
+  let archivosAceptacionTexto = $state('tests/aceptacion.test.js');
+  let dependenciasTexto = $state('');
+  let agentePrimario = $state<'codex' | 'antigravity'>('codex');
+
+  // Manifiestos S0 por defecto
+  function generarManifiestoPorDefecto(agente: string) {
+    return JSON.stringify(
+      {
+        schema: 'orchestor.mission/v1',
+        name: 'Misión persistente Castor',
+        project: {
+          id: proyectoId || 'proyecto-demo',
+          repo: repoPath || '/repo',
+          base_commit: baseCommit || '0000000000000000000000000000000000000000',
+          test_command: 'bun test',
+        },
+        objective: 'Implementar funcionalidad persistente verificable',
+        plantilla: null,
+        authorized_files: ['src/app.js', 'src/util.js'],
+        assignments: [
+          {
+            agent: agente,
+            write_scope: ['src/app.js', 'src/util.js'],
+          },
+        ],
+        budget: {
+          max_provider_invocations: 12,
+          max_repairs: 0,
+        },
+      },
+      null,
+      2,
+    );
+  }
+
+  let manifiestoJson = $state(generarManifiestoPorDefecto('codex'));
+  let incluirReemplazo = $state(false);
+  let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity'));
+
+  // Estados de carga y validación
+  const EJEMPLO_PLAN_JSON = '[{ "id": "t1", "criterio": "...", "variantes": [...] }]';
+  let validando = $state(false);
+  let guardando = $state(false);
+  let error = $state<string | null>(null);
+  let vistaPrevia = $state<VistaPreviaObjetivo | null>(null);
+
+  function parsearMinutos(hhmm: string): number {
+    const [h, m] = hhmm.split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  }
+
+  function construirSolicitud(): NuevoObjetivoInput {
+    let tareas = [];
+
+    if (modoAvanzadoJson && planJson.trim()) {
+      try {
+        tareas = JSON.parse(planJson);
+      } catch {
+        throw new Error('El JSON del plan de tareas contiene errores de sintaxis');
+      }
+    } else {
+      let manObj;
+      try {
+        manObj = JSON.parse(manifiestoJson);
+      } catch {
+        throw new Error('El manifiesto del agente primario no es un JSON válido');
+      }
+
+      const variantes = [{ agente: agentePrimario, manifiesto: manObj }];
+
+      if (incluirReemplazo) {
+        let manReemplazo;
+        try {
+          manReemplazo = JSON.parse(manifiestoReemplazoJson);
+        } catch {
+          throw new Error('El manifiesto del implementador de reemplazo no es un JSON válido');
+        }
+        variantes.push({
+          agente: agentePrimario === 'codex' ? 'antigravity' : 'codex',
+          manifiesto: manReemplazo,
+        });
+      }
+
+      const deps = dependenciasTexto
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const archs = archivosAceptacionTexto
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      tareas = [
+        {
+          id: tareaId.trim() || 'principal',
+          criterio: criterio.trim(),
+          depende_de: deps,
+          variantes,
+          revision_manual: revisionManual,
+          archivos_aceptacion: archs,
+        },
+      ];
+    }
+
+    const ventanas_utc = habilitarVentana
+      ? [
+          {
+            dias: diasVentana,
+            inicio: parsearMinutos(horaInicio),
+            fin: parsearMinutos(horaFin),
+          },
+        ]
+      : [];
+
+    return {
+      solicitud_id: solicitudId,
+      titulo: titulo.trim(),
+      politica: {
+        modo,
+        intentos_por_agente: Number(intentosAgente),
+        intentos_totales: Number(intentosTotales),
+        sustituciones: Math.max(0, ...tareas.map((t: any) => (t.variantes?.length ?? 1) - 1)),
+        estancamiento: Number(estancamiento),
+        ...(ventanas_utc.length > 0 ? { ventanas_utc } : {}),
+        ...(venceEn ? { vence_en: new Date(venceEn).toISOString() } : {}),
+        ...(maxInvocaciones ? { max_invocaciones: Number(maxInvocaciones) } : {}),
+      },
+      tareas,
+    };
+  }
+
+  async function previsualizar() {
+    error = null;
+    validando = true;
+    vistaPrevia = null;
+    try {
+      const solicitud = construirSolicitud();
+      const res = await servicioObjetivos.previsualizar(solicitud);
+      vistaPrevia = res;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      validando = false;
+    }
+  }
+
+  async function guardar() {
+    error = null;
+    guardando = true;
+    try {
+      const solicitud = construirSolicitud();
+      await servicioObjetivos.crear(solicitud);
+      alCrear();
+      alCerrar();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      guardando = false;
+    }
+  }
+</script>
+
+<div class="modal-telon" role="dialog" aria-modal="true" aria-labelledby="crear-titulo">
+  <div class="modal-caja">
+    <div class="modal-cab">
+      <div>
+        <span class="mono">TRABAJO PERSISTENTE</span>
+        <h2 id="crear-titulo">Crear nuevo objetivo persistente</h2>
+      </div>
+      <button type="button" class="btn-ic" onclick={alCerrar} aria-label="Cerrar modal">
+        <Icono nombre="cerrar" />
+      </button>
+    </div>
+
+    <p class="modal-desc">
+      Los objetivos se guardan siempre en pausa. El operador humano debe autorizar el inicio del trabajo.
+      Las políticas y límites son inmutables por los modelos de IA.
+    </p>
+
+    {#if error}
+      <div class="alerta error" role="alert">
+        <Icono nombre="alerta" />
+        <span>{error}</span>
+      </div>
+    {/if}
+
+    <form class="form-crear" onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
+      <!-- Datos Generales -->
+      <section class="bloque-form">
+        <h3 class="sec-titulo">Definición principal</h3>
+        <label class="campo">
+          <span class="etiqueta">Título del objetivo (1–200 caracteres):</span>
+          <input
+            type="text"
+            maxlength="200"
+            bind:value={titulo}
+            placeholder="ej: Migración del módulo persistente y pruebas de integración"
+            required
+            disabled={guardando || validando}
+          />
+        </label>
+      </section>
+
+      <!-- Política de Autonomía e Intentos -->
+      <section class="bloque-form">
+        <h3 class="sec-titulo">Política de intentos y límites</h3>
+        <div class="grid-2">
+          <label class="campo">
+            <span class="etiqueta">Modo de autonomía:</span>
+            <select bind:value={modo} disabled={guardando || validando}>
+              <option value="supervisado">Supervisado: autorizar cada intento</option>
+              <option value="semiautonomo">Semiautónomo: pausa tras fallo</option>
+              <option value="autonomo_controlado">Autónomo controlado: reintentos y sustitución autorizados</option>
+            </select>
+          </label>
+
+          <label class="campo">
+            <span class="etiqueta">Intentos por agente:</span>
+            <input
+              type="number"
+              min="1"
+              max="10"
+              bind:value={intentosAgente}
+              disabled={guardando || validando}
+              required
+            />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="campo">
+            <span class="etiqueta">Intentos totales:</span>
+            <input
+              type="number"
+              min="1"
+              max="50"
+              bind:value={intentosTotales}
+              disabled={guardando || validando}
+              required
+            />
+          </label>
+
+          <label class="campo">
+            <span class="etiqueta">Pausar tras fallos idénticos (estancamiento):</span>
+            <input
+              type="number"
+              min="1"
+              max="10"
+              bind:value={estancamiento}
+              disabled={guardando || validando}
+              required
+            />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="campo">
+            <span class="etiqueta">Máximo de invocaciones reservadas (opcional):</span>
+            <input
+              type="number"
+              min="1"
+              placeholder="Ilimitado"
+              bind:value={maxInvocaciones}
+              disabled={guardando || validando}
+            />
+          </label>
+
+          <label class="campo">
+            <span class="etiqueta">Plazo límite de vencimiento UTC (opcional):</span>
+            <input
+              type="datetime-local"
+              bind:value={venceEn}
+              disabled={guardando || validando}
+            />
+          </label>
+        </div>
+
+        <!-- Ventana UTC -->
+        <label class="casilla">
+          <input
+            type="checkbox"
+            bind:checked={habilitarVentana}
+            disabled={guardando || validando}
+          />
+          <span>Restringir ejecución a ventana horaria UTC diaria</span>
+        </label>
+
+        {#if habilitarVentana}
+          <div class="grid-2 ventana-campos">
+            <label class="campo">
+              <span class="etiqueta">Hora de inicio (UTC):</span>
+              <input type="time" bind:value={horaInicio} disabled={guardando || validando} />
+            </label>
+            <label class="campo">
+              <span class="etiqueta">Hora de fin (UTC):</span>
+              <input type="time" bind:value={horaFin} disabled={guardando || validando} />
+            </label>
+          </div>
+        {/if}
+      </section>
+
+      <!-- Tareas y Manifiesto -->
+      <section class="bloque-form">
+        <div class="sec-cab">
+          <h3 class="sec-titulo">Plan de trabajo y manifiesto S0</h3>
+          <button
+            type="button"
+            class="btn-toggle-modo"
+            onclick={() => (modoAvanzadoJson = !modoAvanzadoJson)}
+          >
+            {modoAvanzadoJson ? 'Cambiar a formulario guiado' : 'Pegar JSON de tareas directamente'}
+          </button>
+        </div>
+
+        {#if modoAvanzadoJson}
+          <label class="campo">
+            <span class="etiqueta">Arreglo JSON de tareas con variantes y contratos:</span>
+            <textarea
+              rows="8"
+              class="mono-area"
+              bind:value={planJson}
+              placeholder={EJEMPLO_PLAN_JSON}
+              disabled={guardando || validando}
+            ></textarea>
+          </label>
+        {:else}
+          <div class="grid-2">
+            <label class="campo">
+              <span class="etiqueta">Identificador de tarea:</span>
+              <input
+                type="text"
+                maxlength="64"
+                bind:value={tareaId}
+                disabled={guardando || validando}
+                required
+              />
+            </label>
+
+            <label class="campo">
+              <span class="etiqueta">Depende de (IDs separados por coma):</span>
+              <input
+                type="text"
+                bind:value={dependenciasTexto}
+                placeholder="ej: tarea-previa, tarea-base"
+                disabled={guardando || validando}
+              />
+            </label>
+          </div>
+
+          <label class="campo">
+            <span class="etiqueta">Criterio de aceptación para auditoría (1–2000 chars):</span>
+            <textarea
+              rows="2"
+              bind:value={criterio}
+              placeholder="El criterio describe lo que el auditor debe verificar tras las pruebas."
+              disabled={guardando || validando}
+              required
+            ></textarea>
+          </label>
+
+          <label class="campo">
+            <span class="etiqueta">Archivos de aceptación protegidos (uno por línea, excluidos del alcance de escritura):</span>
+            <textarea
+              rows="2"
+              class="mono-area"
+              bind:value={archivosAceptacionTexto}
+              placeholder="tests/aceptacion.test.js"
+              disabled={guardando || validando}
+            ></textarea>
+          </label>
+
+          <label class="casilla">
+            <input
+              type="checkbox"
+              bind:checked={revisionManual}
+              disabled={guardando || validando}
+            />
+            <span>Exigir aprobación manual antes de cada intento</span>
+          </label>
+
+          <div class="grid-2">
+            <label class="campo">
+              <span class="etiqueta">Primer agente implementador:</span>
+              <select bind:value={agentePrimario} disabled={guardando || validando}>
+                <option value="codex">Codex</option>
+                <option value="antigravity">Antigravity</option>
+              </select>
+            </label>
+
+            <label class="casilla" style="align-self: flex-end; margin-bottom: 8px;">
+              <input
+                type="checkbox"
+                bind:checked={incluirReemplazo}
+                disabled={guardando || validando}
+              />
+              <span>Configurar variante de reemplazo ({agentePrimario === 'codex' ? 'antigravity' : 'codex'})</span>
+            </label>
+          </div>
+
+          <label class="campo">
+            <span class="etiqueta">Manifiesto S0 ({agentePrimario}):</span>
+            <textarea
+              rows="6"
+              class="mono-area"
+              bind:value={manifiestoJson}
+              disabled={guardando || validando}
+              required
+            ></textarea>
+          </label>
+
+          {#if incluirReemplazo}
+            <label class="campo">
+              <span class="etiqueta">Manifiesto S0 de reemplazo ({agentePrimario === 'codex' ? 'antigravity' : 'codex'}):</span>
+              <textarea
+                rows="6"
+                class="mono-area"
+                bind:value={manifiestoReemplazoJson}
+                disabled={guardando || validando}
+                required
+              ></textarea>
+            </label>
+          {/if}
+        {/if}
+      </section>
+
+      {#if vistaPrevia}
+        <section class="bloque-previa" aria-live="polite">
+          <div class="sec-cab">
+            <h3 class="sec-titulo">Vista previa validada por el motor</h3>
+            <span class="badge-ok">Validado OK</span>
+          </div>
+          <ul class="lista-previa">
+            {#each vistaPrevia.tareas as t (t.id)}
+              <li>
+                <strong>{t.id}</strong> · {t.agentes.join(' → ')} ·
+                <span class="mono">{t.invocaciones_por_intento} invocaciones por intento</span>
+                <p class="criterio-previa">{t.criterio}</p>
+                {#if t.contratos?.length}
+                  <div class="contratos-previa">
+                    {#each t.contratos as c (c.agente)}
+                      <span class="mono">
+                        {c.agente}: repo <code>{c.proyecto}</code> (base: <code>{c.base.slice(0, 8)}</code>)
+                      </span>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      <div class="modal-pie">
+        <button
+          type="button"
+          class="btn-sec"
+          disabled={guardando || validando}
+          onclick={previsualizar}
+        >
+          {validando ? 'Validando…' : 'Validar y previsualizar'}
+        </button>
+
+        <button
+          type="submit"
+          class="btn-pri"
+          disabled={guardando || validando || !titulo.trim()}
+        >
+          {guardando ? 'Guardando…' : 'Guardar objetivo en pausa'}
+        </button>
+
+        <button
+          type="button"
+          class="btn-sec"
+          disabled={guardando || validando}
+          onclick={alCerrar}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+  .modal-telon {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(2px);
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    z-index: 1000;
+  }
+  .modal-caja {
+    width: 100%;
+    max-width: 760px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--bloque);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sombra);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border: 1px solid var(--line-2);
+  }
+  .modal-cab {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .modal-cab h2 {
+    font-size: 20px;
+    margin: 4px 0 0;
+    color: var(--tx);
+  }
+  .modal-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--tx-2);
+    line-height: 1.45;
+  }
+  .alerta.error {
+    padding: 10px 14px;
+    border-radius: var(--r-sm);
+    background: var(--ambar-bg);
+    color: var(--ambar);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .form-crear {
+    display: grid;
+    gap: 16px;
+  }
+  .bloque-form {
+    background: var(--bloque-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .sec-cab {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sec-titulo {
+    font-size: 13.5px;
+    margin: 0;
+    color: var(--tx-2);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    font-family: var(--mono);
+  }
+  .btn-toggle-modo {
+    font-size: 12px;
+    color: var(--ac);
+    font-weight: 600;
+  }
+  .btn-toggle-modo:hover {
+    text-decoration: underline;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .campo {
+    display: grid;
+    gap: 4px;
+  }
+  .etiqueta {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--tx);
+  }
+  input[type='text'], input[type='number'], input[type='time'], input[type='datetime-local'], select, textarea {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--bg);
+    color: var(--tx);
+    font: 13.5px var(--sans);
+    padding: 8px 10px;
+  }
+  .mono-area {
+    font: 11.5px var(--mono);
+    line-height: 1.4;
+  }
+  .casilla {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--tx);
+    cursor: pointer;
+  }
+  .ventana-campos {
+    margin-top: 4px;
+  }
+  .bloque-previa {
+    background: var(--bloque-2);
+    border: 1px solid var(--lima);
+    border-radius: var(--r-md);
+    padding: 14px;
+    display: grid;
+    gap: 10px;
+  }
+  .badge-ok {
+    font: 11px var(--mono);
+    background: rgba(124, 179, 66, 0.2);
+    color: var(--lima);
+    padding: 2px 6px;
+    border-radius: 99px;
+  }
+  .lista-previa {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 8px;
+  }
+  .criterio-previa {
+    margin: 2px 0;
+    font-size: 12.5px;
+    color: var(--tx-2);
+  }
+  .contratos-previa {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--tx-3);
+  }
+  .modal-pie {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  .btn-pri {
+    height: 38px;
+    padding: 0 18px;
+    border-radius: 9px;
+    background: var(--lima);
+    color: var(--ac-on);
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .btn-sec {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 9px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line-2);
+    color: var(--tx);
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .btn-pri:disabled, .btn-sec:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+</style>

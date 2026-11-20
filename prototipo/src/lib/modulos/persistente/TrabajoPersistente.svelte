@@ -1,0 +1,842 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import {
+    etiquetaEstadoObjetivo,
+    requiereAtencionOperador,
+    servicioObjetivos,
+    type ObjetivoPersistente,
+  } from '$lib/servicios/objetivos';
+  import CrearObjetivo from './CrearObjetivo.svelte';
+  import DetalleObjetivo from './DetalleObjetivo.svelte';
+  import ModalDivision from './ModalDivision.svelte';
+  import ModalEventos from './ModalEventos.svelte';
+  import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
+  import MemoriaSemantica from './MemoriaSemantica.svelte';
+
+  let {
+    trabajoId,
+    trabajoTitulo,
+    alCerrar,
+  }: {
+    trabajoId?: string;
+    trabajoTitulo?: string;
+    alCerrar?: () => void;
+  } = $props();
+
+  // Estados principales de la vista
+  let objetivos = $state<ObjetivoPersistente[]>([]);
+  let cargando = $state(true);
+  let ocupado = $state(false);
+  let errorGeneral = $state<string | null>(null);
+  let avisoExito = $state<string | null>(null);
+
+  // Filtros y selección
+  let filtro = $state<'todos' | 'activos' | 'requiere_operador' | 'pausados' | 'verificados'>('todos');
+  let consulta = $state('');
+  let seleccionadoId = $state<string | null>(null);
+
+  // Modales
+  let modalCrear = $state(false);
+  let modalProveedores = $state(false);
+  let modalMemoria = $state(false);
+  let modalEventosId = $state<string | null>(null);
+  let modalDivisionParams = $state<{
+    objId: string;
+    tareaId: string;
+    revision: number;
+  } | null>(null);
+
+  const seleccionado = $derived(
+    objetivos.find((o) => o.id === seleccionadoId) || objetivos[0] || null,
+  );
+
+  const objetivosRequierenOperador = $derived(
+    objetivos.filter((o) => requiereAtencionOperador(o)),
+  );
+
+  const objetivosFiltrados = $derived.by(() => {
+    let lista = objetivos;
+    const q = consulta.trim().toLowerCase();
+    if (q) {
+      lista = lista.filter(
+        (o) =>
+          o.titulo.toLowerCase().includes(q) ||
+          o.id.toLowerCase().includes(q) ||
+          o.tareas.some((t) => t.id.toLowerCase().includes(q) || t.criterio.toLowerCase().includes(q)),
+      );
+    }
+    if (filtro === 'activos') {
+      lista = lista.filter((o) => o.estado === 'en_curso');
+    } else if (filtro === 'requiere_operador') {
+      lista = lista.filter((o) => requiereAtencionOperador(o));
+    } else if (filtro === 'pausados') {
+      lista = lista.filter((o) => o.estado === 'pausado');
+    } else if (filtro === 'verificados') {
+      lista = lista.filter((o) => o.estado === 'verificado');
+    }
+    return lista;
+  });
+
+  onMount(() => {
+    void cargarObjetivos();
+    const interval = setInterval(() => {
+      if (!ocupado && !modalCrear && !modalDivisionParams) {
+        void recargarSilencioso();
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  });
+
+  async function cargarObjetivos() {
+    cargando = true;
+    errorGeneral = null;
+    try {
+      objetivos = await servicioObjetivos.listar();
+      if (objetivos.length > 0 && !seleccionadoId) {
+        seleccionadoId = objetivos[0].id;
+      }
+    } catch (err) {
+      errorGeneral = err instanceof Error ? err.message : String(err);
+    } finally {
+      cargando = false;
+    }
+  }
+
+  async function recargarSilencioso() {
+    try {
+      const res = await servicioObjetivos.listar();
+      objetivos = res;
+    } catch {
+      // Ignorar errores transitorios en recarga periódica silenciosa
+    }
+  }
+
+  async function ejecutarAccion(fn: () => Promise<unknown>, mensajeExito?: string) {
+    ocupado = true;
+    errorGeneral = null;
+    avisoExito = null;
+    try {
+      await fn();
+      await recargarSilencioso();
+      if (mensajeExito) {
+        avisoExito = mensajeExito;
+      }
+    } catch (err) {
+      errorGeneral = err instanceof Error ? err.message : String(err);
+    } finally {
+      ocupado = false;
+    }
+  }
+
+  // Acciones de alto nivel sobre objetivos
+  function autorizarYContinuar(obj: ObjetivoPersistente) {
+    void ejecutarAccion(
+      () => servicioObjetivos.continuar(obj.id),
+      `Objetivo «${obj.titulo}» autorizado y en marcha.`,
+    );
+  }
+
+  function pausarObjetivo(obj: ObjetivoPersistente) {
+    void ejecutarAccion(
+      () => servicioObjetivos.pausar(obj.id),
+      `Nuevos intentos pausados para «${obj.titulo}». La misión activa continúa hasta terminar.`,
+    );
+  }
+
+  function cancelarObjetivo(obj: ObjetivoPersistente) {
+    const confirmar = window.confirm(
+      `¿Deseas cancelar el objetivo «${obj.titulo}»? Las tareas pendientes se descartarán y no se iniciarán nuevos intentos.`,
+    );
+    if (!confirmar) return;
+    void ejecutarAccion(
+      () => servicioObjetivos.cancelar(obj.id),
+      `Objetivo «${obj.titulo}» cancelado por el operador.`,
+    );
+  }
+
+  // Acciones por tarea
+  function aprobarIntentoTarea(objId: string, tareaId: string) {
+    void ejecutarAccion(
+      () => servicioObjetivos.aprobarTarea(objId, tareaId),
+      `Intento autorizado para la tarea «${tareaId}».`,
+    );
+  }
+
+  function descartarTarea(objId: string, tareaId: string) {
+    const confirmar = window.confirm(
+      `¿Deseas descartar la tarea «${tareaId}»? Se conservará su historial previo.`,
+    );
+    if (!confirmar) return;
+    void ejecutarAccion(
+      () => servicioObjetivos.descartarTarea(objId, tareaId),
+      `Tarea «${tareaId}» descartada.`,
+    );
+  }
+
+  function revisarRecuperacion(objId: string, tareaId: string) {
+    void ejecutarAccion(
+      () => servicioObjetivos.revisarRecuperacion(objId, tareaId),
+      `Tarea «${tareaId}» desbloqueada tras revisión de recuperación.`,
+    );
+  }
+
+  function confirmarIntegracionBase(objId: string, tareaId: string, base: string) {
+    void ejecutarAccion(
+      () => servicioObjetivos.confirmarIntegracion(objId, tareaId, base),
+      `Base commit integrada y autorizada para la tarea «${tareaId}».`,
+    );
+  }
+
+  function reordenarPlan(obj: ObjetivoPersistente, orden: string[]) {
+    void ejecutarAccion(
+      () => servicioObjetivos.reordenarPlan(obj.id, obj.revision_plan, orden),
+      'Orden de tareas actualizado en el plan persistente.',
+    );
+  }
+
+  function guardarComoPlantilla(obj: ObjetivoPersistente, nombre: string) {
+    void ejecutarAccion(
+      () => servicioObjetivos.guardarPlantilla(obj.id, nombre),
+      `Plantilla «${nombre}» guardada con éxito.`,
+    );
+  }
+</script>
+
+<div class="modulo-persistente tablero">
+  <!-- Cabecera principal -->
+  <header class="cabecera">
+    <div class="cab-info">
+      <div class="meta-fila">
+        <span class="mono">CASTOR · AUTONOMÍA PERSISTENTE S0</span>
+        {#if alCerrar}
+          <button type="button" class="btn-volver" onclick={alCerrar}>
+            <Icono nombre="atras" />
+            <span>Volver al trabajo</span>
+          </button>
+        {/if}
+      </div>
+      <h1 class="titulo">Trabajo persistente</h1>
+      <p class="sub">
+        Objetivos de larga duración que sobreviven a reinicios, con políticas de intentos, recuperación automática, ventanas UTC, división por archivos y auditoría.
+        {#if trabajoTitulo}
+          <strong class="contexto-trabajo">En contexto: {trabajoTitulo}</strong>
+        {/if}
+      </p>
+    </div>
+
+    <div class="cab-acciones">
+      <button
+        type="button"
+        class="btn-sec"
+        disabled={ocupado}
+        onclick={() => (modalProveedores = true)}
+      >
+        <Icono nombre="escudo" />
+        <span>Proveedores y host</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn-sec"
+        disabled={ocupado}
+        onclick={() => (modalMemoria = true)}
+      >
+        <Icono nombre="libro" />
+        <span>Memoria de soluciones</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn-pri"
+        disabled={ocupado}
+        onclick={() => (modalCrear = true)}
+      >
+        <Icono nombre="mas" />
+        <span>Nuevo objetivo</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Banner de operador humano cuando se exige intervención -->
+  {#if objetivosRequierenOperador.length > 0}
+    <div class="banner-operador" role="alert">
+      <div class="banner-icono">
+        <Icono nombre="alerta" />
+      </div>
+      <div class="banner-texto">
+        <strong>Atención del operador requerida ({objetivosRequierenOperador.length})</strong>
+        <p>
+          Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn-banner"
+        onclick={() => (filtro = 'requiere_operador')}
+      >
+        Ver tareas pendientes
+      </button>
+    </div>
+  {/if}
+
+  {#if avisoExito}
+    <div class="alerta exito" role="status">
+      <Icono nombre="check" />
+      <span>{avisoExito}</span>
+      <button type="button" class="btn-cerrar-alerta" onclick={() => (avisoExito = null)}>✕</button>
+    </div>
+  {/if}
+
+  {#if errorGeneral}
+    <div class="alerta error" role="alert">
+      <Icono nombre="alerta" />
+      <span>{errorGeneral}</span>
+      <button type="button" class="btn-cerrar-alerta" onclick={() => (errorGeneral = null)}>✕</button>
+    </div>
+  {/if}
+
+  <!-- Barra de herramientas y filtros -->
+  <div class="herramientas">
+    <div class="buscador">
+      <Icono nombre="buscar" />
+      <input
+        type="search"
+        placeholder="Buscar por título, ID de objetivo o tarea…"
+        bind:value={consulta}
+        aria-label="Buscar objetivos persistentes"
+      />
+      {#if consulta}
+        <button type="button" class="btn-limpiar" onclick={() => (consulta = '')}>✕</button>
+      {/if}
+    </div>
+
+    <div class="filtros">
+      <button
+        type="button"
+        class="btn-filtro"
+        class:activo={filtro === 'todos'}
+        onclick={() => (filtro = 'todos')}
+      >
+        Todos ({objetivos.length})
+      </button>
+      <button
+        type="button"
+        class="btn-filtro"
+        class:activo={filtro === 'activos'}
+        onclick={() => (filtro = 'activos')}
+      >
+        En ejecución ({objetivos.filter((o) => o.estado === 'en_curso').length})
+      </button>
+      <button
+        type="button"
+        class="btn-filtro urgente"
+        class:activo={filtro === 'requiere_operador'}
+        onclick={() => (filtro = 'requiere_operador')}
+      >
+        Requiere operador ({objetivosRequierenOperador.length})
+      </button>
+      <button
+        type="button"
+        class="btn-filtro"
+        class:activo={filtro === 'pausados'}
+        onclick={() => (filtro = 'pausados')}
+      >
+        En pausa ({objetivos.filter((o) => o.estado === 'pausado').length})
+      </button>
+      <button
+        type="button"
+        class="btn-filtro"
+        class:activo={filtro === 'verificados'}
+        onclick={() => (filtro = 'verificados')}
+      >
+        Verificados ({objetivos.filter((o) => o.estado === 'verificado').length})
+      </button>
+
+      <button
+        type="button"
+        class="btn-sec btn-sm"
+        disabled={cargando || ocupado}
+        onclick={cargarObjetivos}
+        title="Actualizar lista desde el motor"
+      >
+        <Icono nombre="girando" />
+      </button>
+    </div>
+  </div>
+
+  <!-- Vista Maestro-Detalle -->
+  {#if cargando}
+    <div class="estado-vacio">
+      <Icono nombre="girando" />
+      <p>Cargando objetivos persistentes…</p>
+    </div>
+  {:else if objetivos.length === 0}
+    <div class="estado-vacio blq">
+      <Icono nombre="escudo" />
+      <h2>No hay objetivos persistentes guardados</h2>
+      <p>
+        El trabajo persistente mantiene los objetivos entre reinicios y administra reintentos y sustitución de agentes según la política definida.
+      </p>
+      <button
+        type="button"
+        class="btn-pri"
+        onclick={() => (modalCrear = true)}
+      >
+        <Icono nombre="mas" />
+        <span>Crear primer objetivo</span>
+      </button>
+    </div>
+  {:else if objetivosFiltrados.length === 0}
+    <div class="estado-vacio blq">
+      <Icono nombre="buscar" />
+      <h2>Sin coincidencias con el filtro</h2>
+      <p>No se encontraron objetivos que coincidan con la búsqueda o el estado seleccionado.</p>
+      <button type="button" class="btn-sec" onclick={() => { filtro = 'todos'; consulta = ''; }}>
+        Restablecer filtros
+      </button>
+    </div>
+  {:else}
+    <div class="panel-contenido">
+      <!-- Columna izquierda: Lista de objetivos -->
+      <aside class="col-lista">
+        <ul class="lista-tarjetas">
+          {#each objetivosFiltrados as o (o.id)}
+            {@const urgente = requiereAtencionOperador(o)}
+            {@const verificadas = o.tareas.filter((t) => t.estado === 'verificada').length}
+            <li>
+              <button
+                type="button"
+                class="tarjeta-obj"
+                class:seleccionada={seleccionado?.id === o.id}
+                class:urgente
+                onclick={() => (seleccionadoId = o.id)}
+              >
+                <div class="cab-tarjeta">
+                  <span class="mono id-corto">{o.id.slice(0, 8)}</span>
+                  <span
+                    class="badge-est"
+                    class:curso={o.estado === 'en_curso'}
+                    class:espera={urgente || o.estado === 'esperando_operador' || o.estado === 'bloqueado'}
+                    class:verif={o.estado === 'verificado'}
+                  >
+                    {etiquetaEstadoObjetivo(o.estado)}
+                  </span>
+                </div>
+
+                <strong class="titulo-obj">{o.titulo}</strong>
+
+                <div class="pie-tarjeta">
+                  <span class="progreso-txt">
+                    {verificadas}/{o.tareas.length} tareas verificadas
+                  </span>
+                  <span class="modo-txt mono">{o.politica.modo}</span>
+                </div>
+
+                {#if urgente}
+                  <div class="aviso-urgente">
+                    <Icono nombre="alerta" />
+                    <span>Requiere atención del operador</span>
+                  </div>
+                {/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </aside>
+
+      <!-- Columna derecha: Detalle del objetivo seleccionado -->
+      {#if seleccionado}
+        <DetalleObjetivo
+          objetivo={seleccionado}
+          {ocupado}
+          alContinuar={autorizarYContinuar}
+          alPausar={pausarObjetivo}
+          alCancelar={cancelarObjetivo}
+          alVerEventos={(id) => (modalEventosId = id)}
+          alReordenarPlan={reordenarPlan}
+          alGuardarPlantilla={guardarComoPlantilla}
+          alAprobarTarea={aprobarIntentoTarea}
+          alDescartarTarea={descartarTarea}
+          alRevisarRecuperacion={revisarRecuperacion}
+          alConfirmarBase={confirmarIntegracionBase}
+          alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
+        />
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<!-- Modales -->
+{#if modalCrear}
+  <CrearObjetivo
+    proyectoId={trabajoId}
+    repoPath=""
+    alCerrar={() => (modalCrear = false)}
+    alCrear={() => {
+      void cargarObjetivos();
+      avisoExito = 'Objetivo creado en pausa. Revise sus reglas y autorícelo cuando esté listo.';
+    }}
+  />
+{/if}
+
+{#if modalProveedores}
+  <DiagnosticoProveedores
+    objetivoId={seleccionado?.id}
+    alCerrar={() => (modalProveedores = false)}
+  />
+{/if}
+
+{#if modalMemoria}
+  <MemoriaSemantica
+    proyectoInicial={trabajoId || ''}
+    alCerrar={() => (modalMemoria = false)}
+  />
+{/if}
+
+{#if modalEventosId && seleccionado}
+  <ModalEventos
+    objetivoId={modalEventosId}
+    titulo={seleccionado.titulo}
+    alCerrar={() => (modalEventosId = null)}
+  />
+{/if}
+
+{#if modalDivisionParams}
+  <ModalDivision
+    objetivoId={modalDivisionParams.objId}
+    tareaId={modalDivisionParams.tareaId}
+    revision={modalDivisionParams.revision}
+    alCerrar={() => (modalDivisionParams = null)}
+    alAplicar={() => {
+      void cargarObjetivos();
+      avisoExito = 'División aplicada al plan con éxito.';
+    }}
+  />
+{/if}
+
+<style>
+  .modulo-persistente {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 100vh;
+  }
+  .cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .meta-fila {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .btn-volver {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--tx-2);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .btn-volver:hover {
+    color: var(--tx);
+  }
+  .titulo {
+    font-size: 32px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.02em;
+    color: var(--tx);
+  }
+  .sub {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--tx-2);
+    line-height: 1.45;
+    max-width: 800px;
+  }
+  .contexto-trabajo {
+    display: block;
+    margin-top: 4px;
+    color: var(--ac);
+    font-weight: 600;
+  }
+  .cab-acciones {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Banner de Operador Humano */
+  .banner-operador {
+    background: var(--ambar-bg);
+    border: 1px solid rgba(185, 121, 30, 0.35);
+    border-radius: var(--r-md);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--tx);
+  }
+  .banner-icono {
+    color: var(--ambar);
+    flex: none;
+  }
+  .banner-texto {
+    flex: 1;
+    font-size: 13.5px;
+  }
+  .banner-texto strong {
+    color: var(--ambar);
+  }
+  .banner-texto p {
+    margin: 2px 0 0;
+    color: var(--tx-2);
+    font-size: 12.5px;
+  }
+  .btn-banner {
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--ambar);
+    color: var(--ac-on);
+    font-weight: 600;
+    font-size: 12.5px;
+    flex: none;
+  }
+
+  .alerta {
+    padding: 10px 14px;
+    border-radius: var(--r-sm);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .alerta.exito {
+    background: rgba(124, 179, 66, 0.15);
+    color: var(--lima);
+    border: 1px solid rgba(124, 179, 66, 0.3);
+  }
+  .alerta.error {
+    background: var(--ambar-bg);
+    color: var(--ambar);
+    border: 1px solid rgba(185, 121, 30, 0.25);
+  }
+  .btn-cerrar-alerta {
+    margin-left: auto;
+    font-size: 14px;
+    color: inherit;
+    opacity: 0.7;
+  }
+
+  /* Herramientas y Filtros */
+  .herramientas {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .buscador {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bloque);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    padding: 0 12px;
+    height: 38px;
+    min-width: 280px;
+    flex: 1;
+    max-width: 480px;
+  }
+  .buscador input {
+    border: none;
+    background: transparent;
+    width: 100%;
+    outline: none;
+    font-size: 13.5px;
+    color: var(--tx);
+  }
+  .btn-limpiar {
+    color: var(--tx-3);
+    font-size: 12px;
+  }
+  .filtros {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .btn-filtro {
+    padding: 6px 12px;
+    border-radius: 9px;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    color: var(--tx-2);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .btn-filtro.activo {
+    background: var(--bloque-2);
+    color: var(--tx);
+    border-color: var(--line-2);
+  }
+  .btn-filtro.urgente {
+    color: var(--ambar);
+  }
+  .btn-filtro.urgente.activo {
+    background: var(--ambar-bg);
+  }
+
+  /* Maestro Detalle */
+  .panel-contenido {
+    display: grid;
+    grid-template-columns: minmax(320px, 380px) 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .col-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lista-tarjetas {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .tarjeta-obj {
+    width: 100%;
+    background: var(--bloque);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: 14px;
+    display: grid;
+    gap: 8px;
+    text-align: left;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+  .tarjeta-obj:hover {
+    border-color: var(--line-2);
+    background: var(--bloque-2);
+  }
+  .tarjeta-obj.seleccionada {
+    border-color: var(--lima);
+    box-shadow: 0 0 0 1px var(--lima);
+  }
+  .tarjeta-obj.urgente {
+    border-left: 3px solid var(--ambar);
+  }
+  .cab-tarjeta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .id-corto {
+    font-size: 11px;
+    color: var(--tx-3);
+  }
+  .titulo-obj {
+    font-size: 14.5px;
+    color: var(--tx);
+    line-height: 1.35;
+  }
+  .pie-tarjeta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--tx-2);
+  }
+  .aviso-urgente {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--ambar);
+    font-weight: 600;
+  }
+
+  .badge-est {
+    padding: 3px 8px;
+    border-radius: 99px;
+    font: 600 11px var(--mono);
+    background: var(--bloque-2);
+    color: var(--tx-2);
+  }
+  .badge-est.curso {
+    background: rgba(124, 179, 66, 0.18);
+    color: var(--lima);
+  }
+  .badge-est.espera {
+    background: var(--ambar-bg);
+    color: var(--ambar);
+  }
+  .badge-est.verif {
+    background: rgba(30, 107, 67, 0.2);
+    color: var(--medio);
+  }
+
+  .btn-pri {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9px;
+    background: var(--lima);
+    color: var(--ac-on);
+    font-weight: 600;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-sec {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 9px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line-2);
+    color: var(--tx);
+    font-weight: 600;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-sm {
+    height: 32px;
+    padding: 0 10px;
+  }
+
+  .estado-vacio {
+    padding: 48px 24px;
+    text-align: center;
+    display: grid;
+    place-items: center;
+    gap: 12px;
+    color: var(--tx-2);
+  }
+  .estado-vacio h2 {
+    margin: 0;
+    font-size: 18px;
+    color: var(--tx);
+  }
+  .estado-vacio p {
+    margin: 0;
+    max-width: 440px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 860px) {
+    .panel-contenido {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

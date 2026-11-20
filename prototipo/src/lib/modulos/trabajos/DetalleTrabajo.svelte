@@ -27,6 +27,7 @@
   import { onMount } from 'svelte';
   import TrazaAgente from '$lib/modulos/lienzo/TrazaAgente.svelte';
   import { crearTraza } from '$lib/modulos/lienzo/trazaModelo';
+  import TrabajoPersistente from '$lib/modulos/persistente/TrabajoPersistente.svelte';
 
   onMount(() => { iniciarSeguimiento(); void cargarCorridas(); return detenerSeguimiento; });
   const activa = $derived(fiber.activa?.project_id === trabajoSeleccionado()?.id ? fiber.activa : null);
@@ -54,6 +55,7 @@
   let plantillaElegida = $state<string | null>(null);
   let datosExtra = $state<DatosPlanos>({});
   let plantillaLista = $state(true);
+  let viendoPersistente = $state(false);
 
   $effect(() => {
     const id = trabajo?.id;
@@ -168,7 +170,13 @@
   }
 </script>
 
-{#if trabajo}
+{#if viendoPersistente}
+  <TrabajoPersistente
+    trabajoId={trabajo?.id}
+    trabajoTitulo={trabajo?.titulo}
+    alCerrar={() => (viendoPersistente = false)}
+  />
+{:else if trabajo}
   <div class="trab-hoja">
     <button type="button" class="volver-btn" onclick={() => irVistaTrabajos('tablero')}>
       <Icono nombre="atras" />Volver a trabajos
@@ -176,9 +184,19 @@
 
     <div class="meta-top">
       <span class="mono">{etiquetaEmpresario(trabajo.empresario.nombre, trabajo.empresario.negocio)}</span>
-      <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde || trabajo.estado === 'pausado'}>
-        {etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)}
-      </span>
+      <div class="meta-der">
+        <button
+          type="button"
+          class="btn-persistente"
+          onclick={() => (viendoPersistente = true)}
+        >
+          <Icono nombre="escudo" />
+          <span>Trabajo persistente</span>
+        </button>
+        <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde || trabajo.estado === 'pausado'}>
+          {etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)}
+        </span>
+      </div>
     </div>
 
     {#if editandoTitulo}
@@ -383,6 +401,29 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+  }
+  .meta-der {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-persistente {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: var(--bloque-2);
+    border: 1px solid var(--line-2);
+    color: var(--tx);
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .btn-persistente:hover {
+    background: var(--hover);
+    border-color: var(--lima);
   }
   .badge-est {
     padding: 4px 10px;
