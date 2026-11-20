@@ -1,7 +1,7 @@
 <script lang="ts">
   // Segundo lienzo: al abrir un proyecto se ve su orquestación (agentes reales de Fiber) y sus detalles.
   import type { Proyecto } from '$lib/tipos';
-  import { cerrarProyecto, fiber, seleccion, cargarCorridas, trabajos, cargarTrabajos, enlazarProyectoConTrabajo } from '$lib/estado';
+  import { cerrarProyecto, fiber, seleccion, cargarCorridas, trabajos, cargarTrabajos, enlazarProyectoConTrabajo, dispositivos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import PanelAgente from './PanelAgente.svelte';
   import IconoClaude from './IconoClaude.svelte';
@@ -29,6 +29,9 @@
     if (!trabajoId) return;
     errorEnlace = await enlazarProyectoConTrabajo(proyecto.id, trabajoId);
   }
+
+  // El proyecto guarda el id del equipo; se muestra su nombre si está registrado y, si no, el id tal cual.
+  const nombreEquipo = $derived(dispositivos.lista.find((d) => d.id === (proyecto.dispositivo_id ?? proyecto.dispositivo))?.nombre ?? proyecto.dispositivo);
 
   const corridas = $derived(corridasDeProyecto($state.snapshot(fiber.corridas) as Evidencia[], proyecto));
   const corrida = $derived(corridas.find((c) => c.run_id === seleccion.corrida) ?? corridas[0]);
@@ -146,7 +149,7 @@
         </div>
         <div class="bloque">
           <h3>Equipo</h3>
-          <p class="mono peq">{proyecto.dispositivo}</p>
+          <p class="mono peq">{nombreEquipo}</p>
           <p class="pista">Toca un agente del diagrama para ver su historial en este proyecto.</p>
         </div>
       {/if}
@@ -168,7 +171,8 @@
   .e-curso i { background: var(--ambar); } .e-ent i { background: var(--azul); } .e-borr i { background: none; box-shadow: inset 0 0 0 1.5px var(--tx-3); }
   .run { margin-left: auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--tx-3); }
   .err-enlace { color: var(--rojo, #d9534f); margin-left: 8px; }
-  select { background: var(--bloque-2); color: var(--tx-2); border: 0; border-radius: 999px; padding: 3px 9px; font: 500 11px var(--mono); }
+  select { appearance: none; -webkit-appearance: none; max-width: 240px; background: var(--bloque-2); color: var(--tx-2); border: 0; border-radius: 999px; padding: 3px 9px; font: 500 11px var(--mono); text-overflow: ellipsis; cursor: pointer; }
+  select:disabled { opacity: 0.6; cursor: default; }
   .cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
   .escena { display: grid; place-items: center; min-width: 0; min-height: 0; }
   .marco { position: relative; }
