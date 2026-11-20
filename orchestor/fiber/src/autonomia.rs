@@ -120,7 +120,7 @@ pub fn iniciar(data: PathBuf, backend: Arc<dyn FiberBackend>) -> Result<Trabajad
     fs2::FileExt::try_lock_exclusive(&lock)
         .map_err(|_| "Ya hay un trabajador de objetivos en este directorio".to_string())?;
     let mut db = ObjetivosStore::abrir(&data)?;
-    recuperar(&mut db)?;
+    recuperar(&mut db, backend.as_ref())?;
     let parar = Arc::new(AtomicBool::new(false));
     let stop = parar.clone();
     let hilo = std::thread::spawn(move || {
@@ -138,23 +138,58 @@ pub fn iniciar(data: PathBuf, backend: Arc<dyn FiberBackend>) -> Result<Trabajad
     })
 }
 /// A lost acknowledgement is not evidence that a mission never started.
-pub fn recuperar(db: &mut ObjetivosStore) -> Result<(), String> {
+pub fn recuperar(db: &mut ObjetivosStore, backend: &dyn FiberBackend) -> Result<(), String> {
     for o in db.listar()? {
-        if o.tareas
-            .iter()
-            .any(|t| matches!(t.estado, EstadoTarea::Preparando | EstadoTarea::Ejecutando))
-        {
-            db.cambiar(&o.id,"recuperacion_bloqueada",|o| {
-                for t in &mut o.tareas { if matches!(t.estado,EstadoTarea::Preparando|EstadoTarea::Ejecutando) {
-                    t.estado=EstadoTarea::BloqueadaRecuperacion;
-                    t.motivo="Reinicio con ejecución incierta. Confirmar procesos, cambios y evidencia antes de una nueva misión".into();
-                }}
-                Ok(())
-            })?;
+        for (i, tarea) in o.tareas.iter().enumerate() {
+            if !matches!(
+                tarea.estado,
+                EstadoTarea::Preparando
+                    | EstadoTarea::Ejecutando
+                    | EstadoTarea::BloqueadaRecuperacion
+            ) {
+                continue;
+            }
+            let resultado = tarea.mision.as_deref().and_then(|id| {
+                let manifiesto = &tarea.entrada.variantes[tarea.variante].manifiesto;
+                backend
+                    .resultado_objetivo(id, manifiesto, true)
+                    .ok()
+                    .flatten()
+                    .filter(|detalle| {
+                        detalle.resumen.id == id && termino(detalle) && parada_confirmada(detalle)
+                    })
+            });
+            if let Some(detalle) = resultado {
+                guardar_resultado(db, &o.id, i, &detalle, "resultado_recuperado")?;
+            } else if tarea.estado != EstadoTarea::BloqueadaRecuperacion {
+                bloquear(
+                    db,
+                    &o.id,
+                    i,
+                    "recuperacion_bloqueada",
+                    "Reinicio sin resultado final confirmado. La misión no se repetirá",
+                )?;
+            }
         }
     }
     Ok(())
 }
+
+fn bloquear(
+    db: &mut ObjetivosStore,
+    id: &str,
+    i: usize,
+    evento: &str,
+    motivo: &str,
+) -> Result<(), String> {
+    db.cambiar(id, evento, |o| {
+        o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
+        o.tareas[i].motivo = motivo.into();
+        Ok(())
+    })
+    .map(|_| ())
+}
+
 fn termino(d: &crate::backend::DetalleMision) -> bool {
     d.resumen.finalizado_en.is_some()
 }
@@ -167,6 +202,60 @@ fn parada_confirmada(d: &crate::backend::DetalleMision) -> bool {
             .iter()
             .all(|c| c.pruebas.terminacion_confirmada && !c.pruebas.procesos_huerfanos)
 }
+fn guardar_resultado(
+    db: &mut ObjetivosStore,
+    id: &str,
+    i: usize,
+    d: &crate::backend::DetalleMision,
+    evento: &str,
+) -> Result<(), String> {
+    db.cambiar(id, evento, |o| {
+        let seguro = parada_confirmada(d);
+        if !seguro {
+            o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
+            o.tareas[i].motivo = "BLOQUEO: terminación de procesos sin confirmar".into();
+        } else if o.cancelado {
+            o.tareas[i].estado = EstadoTarea::Cancelada;
+        } else if d.veredicto.verificado
+            && d.resumen.veredicto == "VERIFIED"
+            && !d.ciclos.is_empty()
+            && d.ciclos.iter().all(|c| c.candidato.alcance_limpio)
+            && d.ciclos.last().is_some_and(|c| {
+                c.pruebas.exit_code == 0
+                    && c.pruebas.total > 0
+                    && c.auditoria.as_ref().is_some_and(|a| a.veredicto == "PASS")
+            })
+        {
+            o.tareas[i].estado = EstadoTarea::Verificada;
+            o.tareas[i].motivo = "Pruebas y auditoría independientes verificadas por Fiber".into();
+            if o.politica.modo == Modo::Supervisado {
+                o.pausado = true;
+            }
+        } else {
+            let reason = d.veredicto.motivo.clone();
+            // Only implementation failures can consume automatic repair attempts.
+            let reparable = ["TESTS_FAILED", "AUDIT_REPAIR", "AUDIT_REPAIR_REQUIRED"]
+                .contains(&reason.as_str());
+            let output = d
+                .ciclos
+                .last()
+                .map(|c| c.pruebas.cola_salida.as_str())
+                .unwrap_or("");
+            let firma = if reparable {
+                format!(
+                    "{reason}:{}",
+                    crate::contracts::sha256_hex(output.as_bytes())
+                )
+            } else {
+                format!("BLOQUEO: {reason}")
+            };
+            o.fallo(i, firma, !reparable);
+        }
+        Ok(())
+    })
+    .map(|_| ())
+}
+
 /// One serialized step, independently testable with a fake mission backend.
 pub fn paso(db: &mut ObjetivosStore, backend: &dyn FiberBackend) -> Result<(), String> {
     if !backend.ejecutor_objetivos_habilitado() {
@@ -175,72 +264,18 @@ pub fn paso(db: &mut ObjetivosStore, backend: &dyn FiberBackend) -> Result<(), S
     for o in db.listar()? {
         for (i, t) in o.tareas.iter().enumerate() {
             if t.estado == EstadoTarea::Ejecutando {
-                let id = t.mision.as_ref().ok_or("Misión activa sin id")?;
+                let id = t.mision.as_deref().ok_or("Misión activa sin id")?;
                 if o.cancelado {
                     let _ = backend.cancelar_mision(id);
                 }
-                match backend.detalle_mision(id) {
-                    Ok(d) if termino(&d) && backend.objetivo_mision_finalizada(id) => {
-                        db.cambiar(&o.id, "resultado_verificado", |o| {
-                            let seguro = parada_confirmada(&d);
-                            if !seguro {
-                                o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
-                                o.tareas[i].motivo =
-                                    "BLOQUEO: terminación de procesos sin confirmar".into();
-                            } else if o.cancelado {
-                                o.tareas[i].estado = EstadoTarea::Cancelada;
-                            } else if d.veredicto.verificado
-                                && d.resumen.veredicto == "VERIFIED"
-                                && !d.ciclos.is_empty()
-                                && d.ciclos.iter().all(|c| c.candidato.alcance_limpio)
-                                && d.ciclos.last().is_some_and(|c| {
-                                    c.pruebas.exit_code == 0
-                                        && c.pruebas.total > 0
-                                        && c.auditoria
-                                            .as_ref()
-                                            .is_some_and(|a| a.veredicto == "PASS")
-                                })
-                            {
-                                o.tareas[i].estado = EstadoTarea::Verificada;
-                                o.tareas[i].motivo =
-                                    "Pruebas y auditoría independientes verificadas por Fiber"
-                                        .into();
-                                if o.politica.modo == Modo::Supervisado {
-                                    o.pausado = true;
-                                }
-                            } else {
-                                let reason = d.veredicto.motivo.clone();
-                                // Only implementation failures can consume automatic repair attempts.
-                                let reparable =
-                                    ["TESTS_FAILED", "AUDIT_REPAIR", "AUDIT_REPAIR_REQUIRED"]
-                                        .contains(&reason.as_str());
-                                let output = d
-                                    .ciclos
-                                    .last()
-                                    .map(|c| c.pruebas.cola_salida.as_str())
-                                    .unwrap_or("");
-                                let firma = if reparable {
-                                    format!(
-                                        "{reason}:{}",
-                                        crate::contracts::sha256_hex(output.as_bytes())
-                                    )
-                                } else {
-                                    format!("BLOQUEO: {reason}")
-                                };
-                                o.fallo(i, firma, !reparable);
-                            }
-                            Ok(())
-                        })?;
+                let manifiesto = &t.entrada.variantes[t.variante].manifiesto;
+                match backend.resultado_objetivo(id, manifiesto, false) {
+                    Ok(Some(d)) if d.resumen.id == id && termino(&d) => {
+                        guardar_resultado(db, &o.id, i, &d, "resultado_verificado")?;
                     }
-                    Err(_) => {
-                        db.cambiar(&o.id, "mision_no_localizable", |o| {
-                            o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
-                            o.tareas[i].motivo =
-                                "No se pudo consultar la misión; no se repetirá".into();
-                            Ok(())
-                        })?;
-                    }
-                    _ => {}
+                    Ok(None) => {}
+                    Ok(Some(_)) | Err(_) => bloquear(db, &o.id, i, "mision_no_localizable",
+                        "No se pudo confirmar el resultado de la misión. El despacho queda bloqueado")?,
                 }
                 // Do not dispatch another mission until this one is terminal.
                 return Ok(());
@@ -249,10 +284,12 @@ pub fn paso(db: &mut ObjetivosStore, backend: &dyn FiberBackend) -> Result<(), S
     }
     // Existing LiveRunner permits only one active mission. Serialize dispatch.
     for o in db.listar()? {
-        if o.tareas
-            .iter()
-            .any(|t| t.estado == EstadoTarea::BloqueadaRecuperacion)
-        {
+        if o.tareas.iter().any(|t| {
+            matches!(
+                t.estado,
+                EstadoTarea::BloqueadaRecuperacion | EstadoTarea::Preparando
+            )
+        }) {
             return Ok(());
         }
     }
@@ -283,32 +320,32 @@ pub fn paso(db: &mut ObjetivosStore, backend: &dyn FiberBackend) -> Result<(), S
                 }
                 t.intentos += 1;
                 t.intentos_agente += 1;
+                let id = uuid::Uuid::new_v4().to_string();
+                t.historial_misiones.push(id.clone());
+                t.mision = Some(id);
                 t.estado = EstadoTarea::Preparando;
                 t.motivo = "Preparando ejecución autorizada".into();
                 Ok(())
             })?;
-            let manifest = reserved.tareas[i].entrada.variantes[reserved.tareas[i].variante]
-                .manifiesto
-                .to_string();
-            // The reservation is durable BEFORE calling a side-effecting executor.
-            match backend.crear_mision(&manifest) {
-                Ok(d) => {
+            let tarea = &reserved.tareas[i];
+            let manifest = &tarea.entrada.variantes[tarea.variante].manifiesto;
+            let id = tarea.mision.as_deref().ok_or("Reserva sin identificador")?;
+            // Persist the ID before invoking the executor so a lost acknowledgement
+            // can be reconciled without dispatching the same mission again.
+            match backend.despachar_objetivo(id, manifest) {
+                Ok(()) => {
                     db.cambiar(&o.id, "mision_asignada", |o| {
-                        let t = &mut o.tareas[i];
-                        t.mision = Some(d.resumen.id.clone());
-                        t.historial_misiones.push(d.resumen.id);
-                        t.estado = EstadoTarea::Ejecutando;
+                        o.tareas[i].estado = EstadoTarea::Ejecutando;
                         Ok(())
                     })?;
                 }
-                Err(e) => {
-                    db.cambiar(&o.id, "despacho_rechazado", |o| {
-                        o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
-                        o.tareas[i].motivo =
-                            format!("BLOQUEO: despacho sin resultado confirmado: {e}");
-                        Ok(())
-                    })?;
-                }
+                Err(e) => bloquear(
+                    db,
+                    &o.id,
+                    i,
+                    "despacho_rechazado",
+                    &format!("BLOQUEO: despacho sin resultado confirmado: {e}"),
+                )?,
             }
             return Ok(());
         }

@@ -81,6 +81,7 @@ impl CastorBridge for BackendCastorBridge {
 }
 
 pub struct RealFiberBackend {
+    objetivos_despachos_sin_resultado: Arc<Mutex<HashSet<String>>>,
     pub data_dir: PathBuf,
     pub evidence_dirs: Vec<PathBuf>,
     pub castor_url: String,
@@ -256,6 +257,7 @@ impl RealFiberBackend {
         }));
 
         Self {
+            objetivos_despachos_sin_resultado: Arc::new(Mutex::new(HashSet::new())),
             data_dir,
             evidence_dirs,
             castor_url,
@@ -283,6 +285,12 @@ impl RealFiberBackend {
     }
 
     pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
+        self.iniciar_mision_real(manifiesto_json, None)
+    }
+
+    fn iniciar_mision_real(
+        &self, manifiesto_json: &str, reserva: Option<&str>
+    ) -> Result<DetalleMision, BackendError> {
         let validacion = validar_manifiesto_s0(manifiesto_json);
         let s0 = validacion
             .resumen
@@ -305,7 +313,7 @@ impl RealFiberBackend {
             lp.clone()
         };
 
-        let run_id = Uuid::new_v4().to_string();
+        let run_id = reserva.map(str::to_owned).unwrap_or_else(|| Uuid::new_v4().to_string());
         let timestamp = chrono::Utc::now().to_rfc3339();
         let cancel_flag = Arc::new(AtomicBool::new(false));
 
@@ -417,8 +425,21 @@ impl RealFiberBackend {
             ..Default::default()
         };
 
+        let despachos_sin_resultado = Arc::clone(&self.objetivos_despachos_sin_resultado);
+        let persistente = reserva.is_some();
+        let directorio_resultados = reserva.map(|_| self.data_dir.join("objetivos-resultados"));
         thread::spawn(move || {
-            let _outcome = runner.start(&lp_clone, input);
+            let outcome = runner.start(&lp_clone, input);
+            if let Some(dir) = directorio_resultados {
+                let guardado = match outcome {
+                    Ok(ref evidence) => crate::objetivo_resultado::guardar(&dir, evidence),
+                    Err(ref e) => Err(e.code.clone()),
+                };
+                if let Err(e) = guardado {
+                    eprintln!("[OBJETIVOS] No hay resultado durable para {run_id_bg}: {e}");
+                    despachos_sin_resultado.lock().unwrap().insert(run_id_bg.clone());
+                }
+            }
 
             if let Some(evidence) = runner.get(&run_id_bg) {
                 let updated =
@@ -428,9 +449,11 @@ impl RealFiberBackend {
                         ar.detalle = updated.clone();
                     }
                 }
-                let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
-                if let Ok(json_str) = serde_json::to_string_pretty(&updated) {
-                    let _ = fs::write(evidence_path, json_str);
+                if !persistente {
+                    let evidence_path = primary_evidence_dir.join(format!("{run_id_bg}.json"));
+                    if let Ok(json_str) = serde_json::to_string_pretty(&updated) {
+                        let _ = fs::write(evidence_path, json_str);
+                    }
                 }
             }
         });
@@ -1831,10 +1854,28 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 
 impl FiberBackend for RealFiberBackend {
     fn ejecutor_objetivos_habilitado(&self) -> bool { self.is_real_executor() }
-    fn objetivo_mision_finalizada(&self, id: &str) -> bool {
-        self.live_runner.active_run_id().as_deref() != Some(id)
-            && self.live_runner.get(id).is_some_and(|r| r.finished_at.is_some())
+    fn despachar_objetivo(&self, id: &str, manifiesto: &Value) -> Result<(), BackendError> {
+        if !self.is_real_executor() || uuid::Uuid::parse_str(id).is_err() {
+            return Err(BackendError::ConfiguracionInvalida("Ejecutor o identificador de objetivo inválido".into()));
+        }
+        self.iniciar_mision_real(&manifiesto.to_string(), Some(id)).map(|_| ())
     }
+
+    fn resultado_objetivo(&self, id: &str, manifiesto: &Value, recuperar: bool)
+        -> Result<Option<DetalleMision>, BackendError>
+    {
+        let dir = self.data_dir.join("objetivos-resultados");
+        let result = crate::objetivo_resultado::leer(&dir, id, manifiesto)
+            .map_err(BackendError::EstadoInterno)?;
+        if let Some(evidence) = result {
+            return Ok(Some(detalle_from_run_evidence(&evidence, self.puente_castor.load(Ordering::SeqCst))));
+        }
+        if !recuperar && self.objetivos_despachos_sin_resultado.lock().unwrap().remove(id) {
+            return Err(BackendError::EstadoInterno("El ejecutor terminó sin un resultado durable confirmado".into()));
+        }
+        Ok(None)
+    }
+
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
         if !self.is_real_executor() && !["listar", "eventos", "crear", "pausar", "cancelar"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));

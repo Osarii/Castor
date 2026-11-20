@@ -37,8 +37,11 @@ para trabajo sin interfaz debe mantenerse `weir-server` activo.
   generan sustituciones ciegas. La lista de fallos reparables es cerrada.
 - Pausar impide nuevos despachos; no mata la misión activa. Cancelar solicita su
   cancelación y conserva la comprobación de terminación antes de liberar el motor.
-- Un reinicio con PREPARANDO/EJECUTANDO bloquea recuperación. No se reintenta.
-  Cancelar ese objetivo tampoco elimina una incertidumbre sobre procesos activos.
+- Fiber guarda el ID de misión antes de despachar. Al regresar el ejecutor, escribe
+  el resultado final en `WEIR_DATA_DIR/objetivos-resultados/`. Tras reiniciar,
+  Fiber reconcilia la reserva si el registro coincide con el ID y manifiesto y
+  confirma la terminación. Una misión sin ese registro válido queda bloqueada
+  sin repetirse, incluso si el operador cancela el objetivo.
 
 El primer panel está en Avanzado → Trabajo persistente. Crea objetivos de una
 sola tarea con un manifiesto S0 proporcionado por el operador y un reemplazo opcional.
@@ -107,8 +110,10 @@ CLI autenticadas y un host que supere los controles de aislamiento de Fiber.
 
 1. Resolver incompatibilidades del entorno Linux: propietario de `/usr/bin/git`
    y confirmación de terminación de grupos. No se relajan esas comprobaciones.
-2. Reconciliar ejecuciones interrumpidas mediante evidencia y procesos reales;
-   actualmente se bloquean deliberadamente. No hay botón para omitir esa revisión.
+2. Reconciliar las ejecuciones cuyo proceso terminó antes de escribir el registro
+   final. Hoy requieren diagnosticar el estado del host, incluidos los procesos
+   y los cambios que pudieran quedar. Los resultados finales guardados se
+   reconcilian al reiniciar.
 3. Servicio administrado por el sistema operativo, horario, ventanas de trabajo,
    reinicio de servicio y límites acumulados de tiempo/consumo del objetivo.
 4. Traspaso de diagnóstico al reemplazo y exigencia de nueva hipótesis por intento.

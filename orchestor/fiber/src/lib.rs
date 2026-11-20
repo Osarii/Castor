@@ -1,3 +1,4 @@
+mod objetivo_resultado;
 pub mod autonomia;
 pub mod objetivos;
 pub mod objetivos_store;

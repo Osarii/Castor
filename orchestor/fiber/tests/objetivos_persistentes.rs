@@ -104,8 +104,8 @@ fn transaccion_fallida_no_cambia_estado_ni_diario_y_reapertura_conserva_contador
     .unwrap();
     drop(db);
     let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
-    recuperar(&mut db).unwrap();
-    recuperar(&mut db).unwrap();
+    recuperar(&mut db, &Motor::nuevo(false)).unwrap();
+    recuperar(&mut db, &Motor::nuevo(false)).unwrap();
     let o = db.listar().unwrap().remove(0);
     assert_eq!(o.tareas[0].intentos, 1);
     assert_eq!(o.tareas[0].estado, EstadoTarea::BloqueadaRecuperacion);
@@ -117,6 +117,7 @@ struct Motor {
     llamadas: AtomicUsize,
     ambiguo: bool,
     autoridad: bool,
+    resultado_guardado: Option<String>,
 }
 impl Motor {
     fn nuevo(ambiguo: bool) -> Self {
@@ -125,12 +126,23 @@ impl Motor {
             llamadas: AtomicUsize::new(0),
             ambiguo,
             autoridad: true,
+            resultado_guardado: None,
         }
     }
 }
 impl FiberBackend for Motor {
-    fn objetivo_mision_finalizada(&self, _id: &str) -> bool {
-        self.autoridad
+    fn resultado_objetivo(
+        &self,
+        id: &str,
+        _: &serde_json::Value,
+        recuperar: bool,
+    ) -> Result<Option<DetalleMision>, BackendError> {
+        if (recuperar && self.resultado_guardado.as_deref() != Some(id))
+            || !self.autoridad
+        {
+            return Ok(None);
+        }
+        self.detalle_mision(id).map(Some)
     }
     fn ejecutor_objetivos_habilitado(&self) -> bool {
         true
@@ -147,6 +159,10 @@ impl FiberBackend for Motor {
     fn validar_manifiesto(&self, m: &str) -> Result<ResultadoValidacionManifiesto, BackendError> {
         self.mock.validar_manifiesto(m)
     }
+    fn despachar_objetivo(&self, _: &str, _: &serde_json::Value) -> Result<(), BackendError> {
+        self.llamadas.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
     fn crear_mision(&self, _: &str) -> Result<DetalleMision, BackendError> {
         self.llamadas.fetch_add(1, Ordering::SeqCst);
         self.detalle_mision("fake")
@@ -157,7 +173,7 @@ impl FiberBackend for Motor {
     fn configurar_puente_castor(&self, b: bool) -> Result<EstadoServicios, BackendError> {
         self.mock.configurar_puente_castor(b)
     }
-    fn detalle_mision(&self, _: &str) -> Result<DetalleMision, BackendError> {
+    fn detalle_mision(&self, mision: &str) -> Result<DetalleMision, BackendError> {
         let id = self
             .mock
             .listar_misiones(None)?
@@ -166,7 +182,7 @@ impl FiberBackend for Motor {
             .unwrap()
             .id;
         let mut d = self.mock.detalle_mision(&id)?;
-        d.resumen.id = "fake".into();
+        d.resumen.id = mision.into();
         for r in &mut d.recibos {
             r.terminacion = if self.ambiguo {
                 "UNCONFIRMED"
@@ -249,7 +265,7 @@ fn matar_proceso_y_reabrir_no_duplica_reserva() {
     child.wait().unwrap();
     assert!(ready);
     let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
-    recuperar(&mut db).unwrap();
+    recuperar(&mut db, &Motor::nuevo(false)).unwrap();
     let m = Motor::nuevo(false);
     paso(&mut db, &m).unwrap();
     assert_eq!(m.llamadas.load(Ordering::SeqCst), 0);
@@ -367,4 +383,46 @@ fn resumen_final_no_sustituye_confirmacion_del_ejecutor() {
         EstadoTarea::Ejecutando
     );
     assert_eq!(m.llamadas.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn recupera_resultado_de_reserva_sin_confirmacion_de_despacho() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut motor = Motor::nuevo(false);
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    let mut objetivo = entrada().construir();
+    objetivo.pausado = false;
+    db.crear(&objetivo).unwrap();
+    paso(&mut db, &motor).unwrap();
+    let reservado = db.listar().unwrap().remove(0);
+    let id = reservado.tareas[0].mision.clone().unwrap();
+    uuid::Uuid::parse_str(&id).unwrap();
+    motor.resultado_guardado = Some(id.clone());
+    db.cambiar(&objetivo.id, "simular_ack_perdido", |o| {
+        o.tareas[0].estado = EstadoTarea::Preparando;
+        Ok(())
+    })
+    .unwrap();
+    drop(db);
+
+    let mut db = ObjetivosStore::abrir(dir.path()).unwrap();
+    recuperar(&mut db, &motor).unwrap();
+    recuperar(&mut db, &motor).unwrap();
+    paso(&mut db, &motor).unwrap();
+
+    let tarea = db.listar().unwrap().remove(0).tareas.remove(0);
+    assert_eq!(tarea.estado, EstadoTarea::Verificada);
+    assert_eq!(tarea.intentos, 1);
+    assert_eq!(tarea.historial_misiones, vec![id]);
+    assert_eq!(motor.llamadas.load(Ordering::SeqCst), 1);
+    let eventos = db.eventos(&objetivo.id).unwrap();
+    assert_eq!(
+        eventos
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["tipo"] == "resultado_recuperado")
+            .count(),
+        1
+    );
 }

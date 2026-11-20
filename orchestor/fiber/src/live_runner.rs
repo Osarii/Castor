@@ -517,6 +517,7 @@ pub struct LiveRunner {
     config: LiveRunnerConfig,
     pinned_agy: Mutex<Option<PinnedBinary>>,
     runs: Mutex<BTreeMap<String, RunEvidence>>,
+    start_guard: Mutex<()>,
     active_run_id: Mutex<Option<String>>,
     active_cancel: Mutex<Option<Arc<AtomicBool>>>,
     run_counter: Mutex<u64>,
@@ -542,6 +543,7 @@ impl LiveRunner {
             config,
             pinned_agy: Mutex::new(None),
             runs: Mutex::new(BTreeMap::new()),
+            start_guard: Mutex::new(()),
             active_run_id: Mutex::new(None),
             active_cancel: Mutex::new(None),
             run_counter: Mutex::new(0),
@@ -1137,15 +1139,18 @@ impl LiveRunner {
         projects: &LiveProjects,
         input: StartRunInput,
     ) -> Result<RunEvidence, RunnerRefusal> {
-        {
-            let active = self.active_run_id.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(id) = &*active {
+        let _start_guard = match self.start_guard.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::WouldBlock) => {
                 return Err(RunnerRefusal::new(
                     "RUN_ALREADY_ACTIVE",
-                    Some(json!({ "active_run_id": id })),
+                    Some(json!({ "active_run_id": self.active_run_id() })),
                 ));
             }
-        }
+            Err(std::sync::TryLockError::Poisoned(_)) => {
+                return Err(RunnerRefusal::new("RUNNER_RECOVERY_REQUIRED", None));
+            }
+        };
 
         let mode = input.mode.as_deref().unwrap_or("single").to_string();
         if !matches!(mode.as_str(), "single" | "mission" | "gravity_codex") {

@@ -345,8 +345,23 @@ pub struct ResultadoValidacionManifiesto {
 }
 
 pub trait FiberBackend: Send + Sync {
-    fn ejecutor_objetivos_habilitado(&self) -> bool { false }
-    fn objetivo_mision_finalizada(&self, _id: &str) -> bool { false }
+    fn ejecutor_objetivos_habilitado(&self) -> bool {
+        false
+    }
+
+    fn despachar_objetivo(&self, _id: &str, _manifiesto: &Value) -> Result<(), BackendError> {
+        Err(BackendError::ConfiguracionInvalida("Despacho persistente no disponible".into()))
+    }
+
+    fn resultado_objetivo(
+        &self,
+        _id: &str,
+        _manifiesto: &Value,
+        _recuperar: bool,
+    ) -> Result<Option<DetalleMision>, BackendError> {
+        Ok(None)
+    }
+
     fn objetivos(&self, _accion: &str, _datos: Value) -> Result<Value, BackendError> {
         Err(BackendError::ConfiguracionInvalida("Objetivos persistentes no disponibles en este backend".into()))
     }
