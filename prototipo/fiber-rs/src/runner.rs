@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::evidence::{guardar_evidencia, EvidenciaCorrida};
+use crate::mission::{ManifiestoMision, validar_manifiesto};
 
 /// Extrae el texto final de la salida JSON o JSONL de Claude Code.
 pub fn claude_final_text(output: &str) -> String {
@@ -187,6 +188,16 @@ impl LiveRunner {
         project_id: &str,
         objetivo: &str,
     ) -> Result<CorridaActiva, String> {
+        self.iniciar_mision_con_ejecutor(owner, project_id, objetivo, self.ejecutor.clone())
+    }
+
+    pub fn iniciar_mision_con_ejecutor(
+        &self,
+        owner: &str,
+        project_id: &str,
+        objetivo: &str,
+        ejecutor: Arc<dyn EjecutorMision>,
+    ) -> Result<CorridaActiva, String> {
         let run_id = Uuid::new_v4().to_string();
         let inicial = CorridaActiva {
             id: run_id.clone(),
@@ -211,7 +222,7 @@ impl LiveRunner {
 
         let runs_bg = self.runs.clone();
         let inv_bg = self.provider_invocations.clone();
-        let ejecutor_bg = self.ejecutor.clone();
+        let ejecutor_bg = ejecutor;
         let data_dir_bg = self.data_dir.clone();
         let run_id_bg = run_id.clone();
         let project_id_bg = project_id.to_string();
@@ -306,6 +317,21 @@ impl LiveRunner {
         Ok(inicial)
     }
 
+    pub fn iniciar_mision_con_manifiesto(
+        &self,
+        owner: &str,
+        manifiesto: &ManifiestoMision,
+        ejecutor: Arc<dyn EjecutorMision>,
+    ) -> Result<CorridaActiva, String> {
+        validar_manifiesto(manifiesto)?;
+        self.iniciar_mision_con_ejecutor(
+            owner,
+            &manifiesto.project.id,
+            &manifiesto.objective,
+            ejecutor,
+        )
+    }
+
     pub fn cancelar_mision(&self, run_id: &str, owner: &str) -> bool {
         let mut cancelada = false;
         if let Ok(mut mapa) = self.runs.lock() {
@@ -336,6 +362,26 @@ impl LiveRunner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mission::{AsignacionMision, ProyectoManifiesto};
+
+    #[test]
+    fn cada_lanzamiento_valida_su_manifiesto() {
+        let runner = LiveRunner::nuevo(std::env::temp_dir(), Arc::new(EjecutorFailClosed));
+        let mut manifiesto = ManifiestoMision {
+            schema: "orchestor.mission/v1".into(),
+            name: None,
+            project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
+            objective: "Implementar".into(),
+            assignments: vec![AsignacionMision { id: "uno".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()] }],
+            authorized_files: vec!["src/main.rs".into()],
+            budget: None,
+        };
+        manifiesto.authorized_files.clear();
+        assert!(runner.iniciar_mision_con_manifiesto("fde", &manifiesto, Arc::new(EjecutorFailClosed)).is_err());
+        manifiesto.authorized_files.push("src/main.rs".into());
+        let corrida = runner.iniciar_mision_con_manifiesto("fde", &manifiesto, Arc::new(EjecutorFailClosed)).unwrap();
+        assert_eq!(corrida.project_id, "trabajo-1");
+    }
 
     #[test]
     fn utilidades_de_live_runner_funcionan_igual_que_node() {

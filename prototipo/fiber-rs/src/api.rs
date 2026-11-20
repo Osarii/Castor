@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, atomic::{AtomicBool, Ordering}};
+use std::{thread, time::Duration};
 
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -413,6 +414,44 @@ pub fn enlazar_loopback(puerto: u16) -> Result<(SocketAddr, TcpListener), String
         .local_addr()
         .map_err(|e| format!("API_LOCAL_ADDR: {e}"))?;
     Ok((addr, listener))
+}
+
+pub struct ServidorFiber {
+    parar: Arc<AtomicBool>,
+    hilo: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for ServidorFiber {
+    fn drop(&mut self) {
+        self.parar.store(true, Ordering::SeqCst);
+        if let Some(hilo) = self.hilo.take() {
+            let _ = hilo.join();
+        }
+    }
+}
+
+pub fn servir_hasta_parar(
+    listener: TcpListener,
+    estado: Arc<Mutex<EstadoApi>>,
+) -> Result<ServidorFiber, String> {
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let parar = Arc::new(AtomicBool::new(false));
+    let senal = parar.clone();
+    let hilo = thread::spawn(move || {
+        while !senal.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let estado = estado.clone();
+                    thread::spawn(move || atender_conexion(stream, estado));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    Ok(ServidorFiber { parar, hilo: Some(hilo) })
 }
 
 /// Helper para crear un `EstadoApi` listo para pruebas o servidor.
