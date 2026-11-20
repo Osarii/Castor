@@ -146,9 +146,15 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
 
 /// Construye la solicitud aislada para Antigravity (`agy`).
 /// En Windows usa token restringido (`ModoAislamiento::TokenRestringidoAgy`) para conservar
-/// acceso al Administrador de credenciales; en macOS usa `sandbox-exec` con llavero opt-in.
-pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> SolicitudAislada {
-    SolicitudAislada {
+/// acceso al Administrador de credenciales; en macOS usa `sandbox-exec` y el llavero sigue siendo opt-in.
+pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+    let mut escritura_rw = vec![cfg.worktree.clone()];
+    #[cfg(target_os = "macos")]
+    {
+        escritura_rw.push(cfg.home_dir.join(".gemini"));
+        escritura_rw.extend(cache_darwin_rw("AGY")?);
+    }
+    Ok(SolicitudAislada {
         programa: cfg.agy_bin.clone(),
         args: vec![
             "-p".into(),
@@ -162,12 +168,12 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> SolicitudAi
         ],
         cwd: cfg.worktree.clone(),
         lectura_rx: vec![cfg.worktree.clone()],
-        escritura_rw: vec![cfg.worktree.clone()],
+        escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::TokenRestringidoAgy,
         permitir_llavero_agy: cfg.permitir_llavero_agy,
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
-    }
+    })
 }
 
 pub struct EjecutorAgentes {
@@ -332,10 +338,34 @@ mod tests {
     #[test]
     fn construye_invocacion_agy_con_token_restringido() {
         let cfg = cfg_prueba();
-        let sol = construir_solicitud_agy(&cfg, "Objetivo");
+        let sol = match construir_solicitud_agy(&cfg, "Objetivo") {
+            Ok(sol) => sol,
+            Err(error) => {
+                assert!(error.starts_with("AGY_CACHE_UNAVAILABLE:"));
+                return;
+            }
+        };
         assert_eq!(sol.modo, ModoAislamiento::TokenRestringidoAgy);
         assert!(sol.args.contains(&"--mode".to_string()));
         assert!(sol.args.contains(&"accept-edits".to_string()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn agy_solo_puede_escribir_en_worktree_gemini_y_cache_darwin() {
+        let cfg = cfg_prueba();
+        let cache = match cache_darwin_rw("AGY") {
+            Ok(cache) => cache,
+            Err(error) => {
+                assert!(construir_solicitud_agy(&cfg, "Objetivo").unwrap_err().starts_with("AGY_CACHE_UNAVAILABLE:"));
+                assert!(error.starts_with("AGY_CACHE_UNAVAILABLE:"));
+                return;
+            }
+        };
+        let sol = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone()]);
+        assert!(!sol.escritura_rw.contains(&cfg.home_dir));
+        assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".ssh")));
     }
 
     #[test]

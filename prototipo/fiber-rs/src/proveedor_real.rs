@@ -228,7 +228,7 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let sol = match asignacion.agent.as_str() {
             "codex" => construir_solicitud_codex(&self.config, &prompt)?,
-            "antigravity" => construir_solicitud_agy(&self.config, &prompt),
+            "antigravity" => construir_solicitud_agy(&self.config, &prompt)?,
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
