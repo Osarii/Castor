@@ -107,6 +107,12 @@ Intento {} del objetivo. Misión anterior: {}. {} El alcance, los permisos y las
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CandidatoReversion {
+    pub commit: String,
+    pub referencia: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tarea {
     pub entrada: TareaInput,
     pub estado: EstadoTarea,
@@ -122,6 +128,8 @@ pub struct Tarea {
     pub base_integrada: Option<String>,
     #[serde(default)]
     pub division_aplicada: bool,
+    #[serde(default)]
+    pub candidato_reversion: Option<CandidatoReversion>,
     #[serde(default)]
     pub intento_aprobado: bool,
     #[serde(default)]
@@ -316,6 +324,7 @@ impl Tarea {
             historial_misiones: vec![],
             base_integrada: None,
             division_aplicada: false,
+            candidato_reversion: None,
             intento_aprobado: false,
             diagnostico: None,
             arranque_reserva: None,

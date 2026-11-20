@@ -13,6 +13,7 @@ pub(crate) struct Division {
     pub subtareas: Vec<Parte>,
     pub archivos_para_el_cierre: Vec<String>,
     pub invocaciones_minimas_adicionales: u64,
+    pub orden_archivos: Vec<String>,
     pub huella: String,
     #[serde(skip)]
     indice: usize,
@@ -89,6 +90,41 @@ pub(crate) fn proponer(
     if grupos > archivos.len() {
         return Err("Cada grupo necesita al menos un archivo autorizado".into());
     }
+    if datos["semantica"].as_bool() == Some(true) {
+        if archivos.len() > 20 {
+            return Err("La división semántica admite hasta 20 archivos. Use la división por ruta para un alcance mayor".into());
+        }
+        if let Some(orden) = datos.get("orden_archivos").and_then(Value::as_array) {
+            let orden: Vec<_> = orden
+                .iter()
+                .map(|ruta| ruta.as_str().ok_or("Archivo inválido"))
+                .collect::<Result<_, _>>()?;
+            if orden.len() != archivos.len()
+                || orden.iter().copied().collect::<BTreeSet<_>>()
+                    != archivos.iter().map(String::as_str).collect()
+            {
+                return Err("El orden debe conservar exactamente los archivos autorizados".into());
+            }
+            archivos = orden.into_iter().map(str::to_owned).collect();
+        } else {
+            let consulta: String = origen.entrada.criterio.chars().take(2000).collect();
+            let orden = backend
+                .agrupar_alcance(&consulta, &archivos)
+                .map_err(|e| e.to_string())?;
+            if orden.len() != archivos.len()
+                || !orden
+                    .iter()
+                    .copied()
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .eq(0..archivos.len())
+            {
+                return Err("Castor Search devolvió un orden de archivos inválido".into());
+            }
+            archivos = orden.into_iter().map(|i| archivos[i].clone()).collect();
+        }
+    }
+    let orden_archivos = archivos.clone();
     // Lexical ordering keeps paths from each directory together whenever possible.
     let por_grupo = archivos.len() / grupos;
     let extras = archivos.len() % grupos;
@@ -173,6 +209,7 @@ pub(crate) fn proponer(
         subtareas,
         archivos_para_el_cierre: archivos,
         invocaciones_minimas_adicionales: adicionales,
+        orden_archivos,
         huella,
         indice,
         entradas,

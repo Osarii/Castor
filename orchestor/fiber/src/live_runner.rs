@@ -520,9 +520,7 @@ pub struct LiveRunner {
     config: LiveRunnerConfig,
     pinned_agy: Mutex<Option<PinnedBinary>>,
     runs: Mutex<BTreeMap<String, RunEvidence>>,
-    start_guard: Mutex<()>,
-    active_run_id: Mutex<Option<String>>,
-    active_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    misiones: crate::misiones_activas::MisionesActivas,
     run_counter: Mutex<u64>,
     event_listener: Mutex<Option<RunEventListener>>,
 }
@@ -542,13 +540,13 @@ impl LiveRunner {
                 config.fiber_castor_config = Some(cfg);
             }
         }
+        let limite_misiones = std::env::var("WEIR_MAX_MISIONES").ok()
+            .and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=4).contains(n)).unwrap_or(1);
         Ok(Self {
             config,
             pinned_agy: Mutex::new(None),
             runs: Mutex::new(BTreeMap::new()),
-            start_guard: Mutex::new(()),
-            active_run_id: Mutex::new(None),
-            active_cancel: Mutex::new(None),
+            misiones: crate::misiones_activas::MisionesActivas::nueva(limite_misiones),
             run_counter: Mutex::new(0),
             event_listener: Mutex::new(None),
         })
@@ -562,10 +560,17 @@ impl LiveRunner {
     }
 
     pub fn active_run_id(&self) -> Option<String> {
-        self.active_run_id
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.misiones.id_activo()
+    }
+
+    pub(crate) fn concurrencia(&self) -> usize { self.misiones.limite() }
+
+    pub(crate) fn proyecto_disponible(&self, id: &str) -> bool { self.misiones.disponible(id) }
+
+    pub(crate) fn reservar_git(&self, proyecto: &str, raiz: &Path, id: &str)
+        -> Result<crate::misiones_activas::Reserva<'_>, &'static str>
+    {
+        self.misiones.reservar(proyecto, raiz, id)
     }
 
     pub fn config(&self) -> &LiveRunnerConfig {
@@ -603,15 +608,12 @@ impl LiveRunner {
         };
         let agy_path = PathBuf::from(agy_path_str);
 
-        {
-            let guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(pinned) = &*guard {
-                if pinned.source_path == agy_path && pinned.pinned_path.exists() {
-                    return Ok(pinned.clone());
-                }
+        let mut guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(pinned) = &*guard {
+            if pinned.source_path == agy_path && pinned.pinned_path.exists() {
+                return Ok(pinned.clone());
             }
         }
-
         let pin_dir = self
             .config
             .evidence_dir
@@ -619,7 +621,7 @@ impl LiveRunner {
             .join(format!("pid-{}", std::process::id()));
         let pinned = pin_agy_binary(&agy_path, &pin_dir)
             .map_err(|e| RunnerRefusal::new(e.code(), Some(json!({ "message": e.to_string() }))))?;
-        *self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner()) = Some(pinned.clone());
+        *guard = Some(pinned.clone());
         Ok(pinned)
     }
 
@@ -1142,19 +1144,6 @@ impl LiveRunner {
         projects: &LiveProjects,
         input: StartRunInput,
     ) -> Result<RunEvidence, RunnerRefusal> {
-        let _start_guard = match self.start_guard.try_lock() {
-            Ok(guard) => guard,
-            Err(std::sync::TryLockError::WouldBlock) => {
-                return Err(RunnerRefusal::new(
-                    "RUN_ALREADY_ACTIVE",
-                    Some(json!({ "active_run_id": self.active_run_id() })),
-                ));
-            }
-            Err(std::sync::TryLockError::Poisoned(_)) => {
-                return Err(RunnerRefusal::new("RUNNER_RECOVERY_REQUIRED", None));
-            }
-        };
-
         let mode = input.mode.as_deref().unwrap_or("single").to_string();
         if !matches!(mode.as_str(), "single" | "mission" | "gravity_codex") {
             return Err(RunnerRefusal::new("INVALID_MODE", None));
@@ -1306,6 +1295,9 @@ impl LiveRunner {
             format!("run-{:x}-{:x}", now_epoch_ms(), *c)
         };
 
+        let reserva = self.misiones.reservar(&resolved_project_id, &project.root, &run_id)
+            .map_err(|code| RunnerRefusal::new(code, None))?;
+
         let now = now_iso8601();
         let max_repairs = s0_contract
             .as_ref()
@@ -1408,10 +1400,7 @@ impl LiveRunner {
             context_file_paths: context_paths_opt,
         };
 
-        let cancel_flag = Arc::new(AtomicBool::new(false));
-        *self.active_run_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(run_id.clone());
-        *self.active_cancel.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some(Arc::clone(&cancel_flag));
+        let cancel_flag = reserva.cancelar.clone();
         self.runs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1451,9 +1440,6 @@ impl LiveRunner {
             let _ = self.write_evidence(&run_id);
         }
 
-        *self.active_run_id.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *self.active_cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
-
         self.get(&run_id)
             .ok_or_else(|| RunnerRefusal::new("RUN_MISSING", None))
     }
@@ -1479,22 +1465,8 @@ impl LiveRunner {
     }
 
     pub fn cancel(&self, id: &str) -> Result<RunEvidence, RunnerRefusal> {
-        let is_active = self
-            .active_run_id
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_deref()
-            == Some(id);
-        if !is_active {
+        if !self.misiones.cancelar(id) {
             return Err(RunnerRefusal::new("RUN_NOT_ACTIVE", None));
-        }
-        if let Some(cancel) = self
-            .active_cancel
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            cancel.store(true, Ordering::SeqCst);
         }
         self.emit_event(id, "cancel_requested", json!({}));
         self.get(id)
@@ -1502,13 +1474,8 @@ impl LiveRunner {
     }
 
     pub fn shutdown(&self) {
-        if let Some(cancel) = self
-            .active_cancel
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            cancel.store(true, Ordering::SeqCst);
+        if !self.misiones.cerrar() {
+            return;
         }
         let mut guard = self.pinned_agy.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(pinned) = guard.take() {
@@ -2711,7 +2678,13 @@ impl LiveRunner {
         let _ = fs::create_dir_all(&tmp_dir);
 
         let home_dir = std::env::var("HOME").ok().map(PathBuf::from);
-        let cache_dir = user_cache_dir(home_dir.as_deref());
+        let cache_dir = if self.misiones.limite() > 1 {
+            let cache = state_root.join("cache");
+            let _ = fs::create_dir_all(&cache);
+            Some(cache)
+        } else {
+            user_cache_dir(home_dir.as_deref())
+        };
         let profile_text = build_test_sandbox_profile(&TestSandboxOptions {
             worktree_path: candidate_path.to_path_buf(),
             tmp_dir: tmp_dir.clone(),
@@ -2774,7 +2747,12 @@ impl LiveRunner {
         ];
         args.extend(contract.args.iter().cloned());
 
-        let env = test_sandbox_env(Some(&base_env(&self.config.extra_env)), &tmp_dir);
+        let mut env = test_sandbox_env(Some(&base_env(&self.config.extra_env)), &tmp_dir);
+        if self.misiones.limite() > 1 {
+            if let Some(cache_dir) = &cache_dir {
+                env.insert("XDG_CACHE_HOME".into(), cache_dir.to_string_lossy().into_owned());
+            }
+        }
         let timeout_ms = self.timeout_for(run_id, "test");
 
         let result = spawn_group(SpawnGroupOptions {

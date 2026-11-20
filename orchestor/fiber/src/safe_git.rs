@@ -78,6 +78,8 @@ pub const ALLOWED_SUBCOMMANDS: &[&str] = &[
     "cat-file",
     "check-ignore",
     "commit",
+    "commit-tree",
+    "update-ref",
     "diff",
     "hash-object",
     "log",
@@ -840,6 +842,28 @@ fn check_args(
     {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("merge-base"))));
     }
+    if subcommand == "commit-tree"
+        && (kind != IdentityKind::Repository
+            || args.len() != 6
+            || !crate::contracts::is_git_sha(args[1])
+            || args[2] != "-p"
+            || !crate::contracts::is_git_sha(args[3])
+            || args[4] != "-m"
+            || args[5] != "Weir: revertir candidato verificado")
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("commit-tree"))));
+    }
+    if subcommand == "update-ref"
+        && (kind != IdentityKind::Repository
+            || args.len() != 4
+            || args[1].strip_prefix("refs/weir/reversiones/")
+                .and_then(|id| uuid::Uuid::parse_str(id).ok())
+                .is_none_or(|id| args[1] != format!("refs/weir/reversiones/{id}"))
+            || !crate::contracts::is_git_sha(args[2])
+            || args[3] != "0000000000000000000000000000000000000000")
+    {
+        return Err(SafeGitError::new("GIT_ARGS", Some(json!("update-ref"))));
+    }
     if subcommand == "remote" && args.len() != 1 {
         return Err(SafeGitError::new("GIT_ARGS", Some(json!("remote"))));
     }
@@ -1323,6 +1347,20 @@ mod tests {
     use super::test_support::{create_git_fixture, RunnerSpy};
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn comandos_de_reversion_no_permiten_mover_ramas_existentes() {
+        let sha = "a".repeat(40);
+        let zeros = "0".repeat(40);
+        let referencia = format!("refs/weir/reversiones/{}", uuid::Uuid::new_v4());
+        let validar = |args: &[&str]| check_args(args, &BTreeMap::new(), IdentityKind::Repository);
+        assert!(validar(&["update-ref", &referencia, &sha, &zeros]).is_ok());
+        assert!(validar(&["update-ref", "refs/heads/main", &sha, &zeros]).is_err());
+        assert!(validar(&["update-ref", &referencia, &sha, &sha]).is_err());
+        assert!(validar(&["update-ref", "-d", &referencia]).is_err());
+        assert!(validar(&["commit-tree", &sha, "-p", &sha, "-m", "Weir: revertir candidato verificado"]).is_ok());
+        assert!(validar(&["commit-tree", &sha, "-p", "HEAD", "-m", "Weir: revertir candidato verificado"]).is_err());
+    }
 
     #[test]
     fn sg_01_capturing_an_identity_and_constructing_a_client_run_no_git() {

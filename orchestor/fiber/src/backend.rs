@@ -349,6 +349,10 @@ pub trait FiberBackend: Send + Sync {
         false
     }
 
+    fn concurrencia_objetivos(&self) -> usize {
+        1
+    }
+
     fn preflight_objetivo(&self, _manifiesto: &Value, _agente: &str) -> Result<bool, BackendError> {
         Ok(true)
     }
@@ -370,6 +374,20 @@ pub trait FiberBackend: Send + Sync {
         -> Result<(), BackendError>
     {
         Err(BackendError::ConfiguracionInvalida("Verificación de integración no disponible".into()))
+    }
+
+    fn ordenar_memoria(&self, _consulta: &str, _documentos: &[String]) -> Result<Vec<usize>, BackendError> {
+        Err(BackendError::EstadoInterno("Motor semántico no disponible".into()))
+    }
+
+    fn agrupar_alcance(&self, _consulta: &str, _archivos: &[String]) -> Result<Vec<usize>, BackendError> {
+        Err(BackendError::EstadoInterno("Motor semántico no disponible".into()))
+    }
+
+    fn preparar_reversion(&self, _proyecto: &str, _base: &str, _candidato: &str, _mision: &str)
+        -> Result<crate::objetivos::CandidatoReversion, BackendError>
+    {
+        Err(BackendError::ConfiguracionInvalida("Preparación de reversión no disponible".into()))
     }
 
     fn verificar_solucion_vigente(&self, _proyecto: &str, _base: &str, _candidato: &str)

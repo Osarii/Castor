@@ -284,6 +284,33 @@ impl RealFiberBackend {
         self.ejecutor_real_forzado = Some(real);
     }
 
+    fn orden_castor(&self, consulta: &str, documentos: &[String], agrupar: bool)
+        -> Result<Vec<usize>, BackendError>
+    {
+        use std::io::Read;
+        let error = || BackendError::EstadoInterno("Motor semántico no disponible".into());
+        let (url, _) = crate::config::resolver_castor_url(Some(&self.data_dir));
+        let cliente = reqwest::blocking::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(6))
+            .build().map_err(|_| error())?;
+        let mut request = cliente.post(format!("{}/memoria/ordenar", url.trim_end_matches('/')))
+            .json(&serde_json::json!({"consulta": consulta, "documentos": documentos, "agrupar": agrupar}));
+        if let Some(token) = crate::config::resolver_castor_token(Some(&self.data_dir)).0 {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().and_then(reqwest::blocking::Response::error_for_status)
+            .map_err(|_| error())?;
+        let mut body = Vec::new();
+        response.take(4097).read_to_end(&mut body).map_err(|_| error())?;
+        if body.len() > 4096 {
+            return Err(error());
+        }
+        #[derive(serde::Deserialize)]
+        struct Orden { orden: Vec<usize> }
+        serde_json::from_slice::<Orden>(&body).map(|r| r.orden).map_err(|_| error())
+    }
+
     pub fn crear_mision_real(&self, manifiesto_json: &str) -> Result<DetalleMision, BackendError> {
         self.iniciar_mision_real(manifiesto_json, None, None)
     }
@@ -1855,17 +1882,21 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 
 impl FiberBackend for RealFiberBackend {
     fn ejecutor_objetivos_habilitado(&self) -> bool { self.is_real_executor() }
+    fn concurrencia_objetivos(&self) -> usize {
+        self.live_runner.concurrencia()
+    }
+
     fn preflight_objetivo(&self, manifiesto: &Value, agente: &str) -> Result<bool, BackendError> {
-        if self.live_runner.active_run_id().is_some() {
-            return Ok(false);
-        }
         let error = |e: String| BackendError::ConfiguracionInvalida(e);
-        self.live_runner.mission_preflight(&[agente.to_owned()])
-            .map_err(|e| error(e.code))?;
         let proyecto = manifiesto.pointer("/project/id").and_then(Value::as_str)
             .ok_or_else(|| error("Falta proyecto en el manifiesto".into()))?;
         let base = manifiesto.pointer("/project/base_commit").and_then(Value::as_str)
             .ok_or_else(|| error("Falta base en el manifiesto".into()))?;
+        if !self.live_runner.proyecto_disponible(proyecto) {
+            return Ok(false);
+        }
+        self.live_runner.mission_preflight(&[agente.to_owned()])
+            .map_err(|e| error(e.code))?;
         self.verificar_base_integrada(proyecto, base, &[])?;
         Ok(true)
     }
@@ -1917,6 +1948,29 @@ impl FiberBackend for RealFiberBackend {
         Ok(())
     }
 
+    fn ordenar_memoria(&self, consulta: &str, documentos: &[String]) -> Result<Vec<usize>, BackendError> {
+        self.orden_castor(consulta, documentos, false)
+    }
+
+    fn agrupar_alcance(&self, consulta: &str, archivos: &[String]) -> Result<Vec<usize>, BackendError> {
+        self.orden_castor(consulta, archivos, true)
+    }
+
+    fn preparar_reversion(&self, proyecto: &str, base: &str, candidato: &str, mision: &str)
+        -> Result<crate::objetivos::CandidatoReversion, BackendError>
+    {
+        let error = |e: String| BackendError::ConfiguracionInvalida(e);
+        let guard = self.live_projects.lock().map_err(|e| error(e.to_string()))?;
+        let proyecto = guard.as_ref().ok_or_else(|| error("Registro no disponible".into()))?
+            .get(proyecto).map_err(error)?;
+        let _reserva = self.live_runner.reservar_git(&proyecto.id, &proyecto.root, mision)
+            .map_err(|e| error(e.into()))?;
+        let identidad = crate::safe_git::repository_identity(&proyecto.repo_path)
+            .map_err(|e| error(e.to_string()))?;
+        let git = crate::safe_git::create_safe_git(identidad).map_err(|e| error(e.to_string()))?;
+        crate::objetivo_reversion::preparar(&git, base, candidato, mision).map_err(error)
+    }
+
     fn verificar_solucion_vigente(&self, proyecto: &str, base: &str, candidato: &str)
         -> Result<(), BackendError>
     {
@@ -1953,7 +2007,7 @@ impl FiberBackend for RealFiberBackend {
     }
 
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
-        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "pausar", "cancelar"].contains(&accion) {
+        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "buscar_memoria", "pausar", "cancelar"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
         }
         crate::autonomia::comando(&self.data_dir, self, accion, datos)

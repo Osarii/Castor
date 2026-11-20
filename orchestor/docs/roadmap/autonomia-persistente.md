@@ -175,18 +175,49 @@ los cambios que hubieran quedado en worktrees aislados antes de aprobar otro
 intento. En sistemas sin identificador de arranque compatible, y en reservas
 antiguas que carecen de él, el bloqueo requiere diagnóstico fuera de este flujo.
 
-## Alcance pendiente de validación o ampliación
+## Concurrencia, búsqueda semántica y reversión
 
-La prueba sostenida de varios días, el servicio nativo y las misiones con
-proveedores requieren un host compatible con el aislamiento actual y las CLI
-autenticadas. El entorno Linux de desarrollo falla los controles previos de
-propiedad de Git y terminación de procesos. Se conservan esos controles.
+`WEIR_MAX_MISIONES` permite entre 1 y 4 misiones simultáneas por proceso Fiber.
+El valor predeterminado es 1. Un bloqueo de archivo impide que dos misiones
+cooperantes usen el mismo proyecto, incluso si están en procesos distintos.
+Cada misión conserva su cancelación, sus pruebas y su espacio de trabajo. El
+modo supervisado sigue avanzando una tarea por objetivo antes de volver a pedir
+autorización. Una ejecución incierta conserva el bloqueo de nuevos despachos.
 
-El plan se puede reordenar con revisión y los candidatos se integran o retiran
-por decisión del operador. Quedan fuera de esta implementación la división
-semántica de tareas por IA, el rollback automático de commits ya integrados,
-la ejecución concurrente de misiones y la indexación semántica de la memoria
-en Castor Search. Las alertas aparecen como eventos duraderos en Mission Control.
+La consulta semántica de Mission Control envía títulos y criterios de las
+soluciones que Fiber comprobó como vigentes para el proyecto y HEAD solicitados.
+Castor Search usa los embeddings del modelo Ollama configurado y devuelve
+posiciones ordenadas. Si el servicio falla, la interfaz indica el orden léxico
+alternativo. Los registros permanecen en SQLite de Fiber. Los vectores se
+calculan por consulta y no se agregan al corpus compartido de errores.
+
+La división semántica opcional usa similitud entre nombres de hasta 20 archivos
+autorizados y el criterio de la tarea. Fiber valida que el orden propuesto por
+Castor incluya exactamente esos archivos y verifica de nuevo la huella al
+aplicar la propuesta. El agrupamiento no inspecciona el contenido de los archivos.
+La división por ruta sigue disponible cuando el modelo no está configurado.
+
+Para preparar una reversión, pause el objetivo e indique el SHA del candidato
+verificado. Fiber exige un proyecto limpio, el candidato exactamente en HEAD y
+un único padre que coincida con la base registrada. Crea un commit hijo con el
+árbol de esa base y lo conserva en `refs/weir/reversiones/<id-de-misión>`.
+Revise el diff y ejecute sus comprobaciones antes de integrar esa referencia.
+La operación no mueve HEAD ni modifica los archivos abiertos.
+
+`buscar_memoria` admite los mismos filtros de `memoria` y una `consulta`.
+Para `proponer_division`, añada `semantica: true` si desea similitud entre
+archivos. `aplicar_division` recibe el `orden_archivos` de esa propuesta.
+`preparar_reversion` recibe `id`, `tarea` y `candidato`.
+
+## Validación pendiente en un host compatible
+
+La prueba sostenida de varios días, el servicio nativo y la concurrencia con
+proveedores reales requieren un host compatible con el aislamiento actual y las
+CLI autenticadas. El entorno Linux de desarrollo falla los controles previos
+de propiedad de Git y confirmación de terminación de procesos. Las pruebas de
+software cubren el despacho, el aislamiento de reservas, el flujo de cancelación
+y los contratos. La comprobación del commit inverso se ejecutó con Git en un
+repositorio temporal.
 
 ## Evidencia de la primera entrega
 

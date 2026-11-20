@@ -81,14 +81,28 @@ pub fn comando(
         db.crear(&o).map_err(error)?;
         return serde_json::to_value(o).map_err(error);
     }
-    if accion == "memoria" {
-        return memoria(&db, backend, &datos).map_err(error);
+    if matches!(accion, "memoria" | "buscar_memoria") {
+        if accion == "buscar_memoria" {
+            let consulta = datos["consulta"]
+                .as_str()
+                .map(str::trim)
+                .filter(|q| !q.is_empty() && q.chars().count() <= 2000)
+                .ok_or_else(|| error("La consulta debe tener entre 1 y 2000 caracteres"))?;
+            let casos = memoria(&db, backend, &datos).map_err(error)?;
+            return Ok(ordenar_memoria(backend, consulta, casos));
+        }
+        return memoria(&db, backend, &datos)
+            .map(Value::Array)
+            .map_err(error);
     }
     let id = datos
         .get("id")
         .and_then(Value::as_str)
         .ok_or_else(|| error("Falta id"))?;
     if accion == "proponer_division" {
+        if datos.get("orden_archivos").is_some() {
+            return Err(error("El orden de archivos se genera en la vista previa"));
+        }
         let objetivo = db
             .listar()
             .map_err(error)?
@@ -114,6 +128,7 @@ pub fn comando(
             },
             // Explicit operator decision, preserving total attempts and all evidence.
             "confirmar_integracion" => confirmar_integracion(o, backend, &datos)?,
+            "preparar_reversion" => preparar_reversion(o, backend, &datos)?,
             "revisar_recuperacion" => revisar_recuperacion(o, backend, &datos)?,
             "descartar_tarea" => {
                 let id = datos.get("tarea").and_then(Value::as_str).ok_or("Falta tarea")?;
@@ -127,6 +142,9 @@ pub fn comando(
             },
             "reordenar_plan" => reordenar_plan(o, &datos)?,
             "aplicar_division" => {
+                if datos["semantica"].as_bool() == Some(true) && !datos["orden_archivos"].is_array() {
+                    return Err("Falta el orden de la propuesta semántica".into());
+                }
                 let propuesta = crate::objetivo_division::proponer(o, backend, &datos)?;
                 crate::objetivo_division::aplicar(o, propuesta, datos["huella"].as_str())?;
             },
@@ -163,7 +181,7 @@ fn memoria(
     db: &ObjetivosStore,
     backend: &dyn FiberBackend,
     datos: &Value,
-) -> Result<Value, String> {
+) -> Result<Vec<Value>, String> {
     let proyecto = datos
         .get("proyecto")
         .and_then(Value::as_str)
@@ -211,11 +229,46 @@ fn memoria(
                 "pruebas": resultado.comando_pruebas
             }));
             if casos.len() == 20 {
-                return Ok(Value::Array(casos));
+                return Ok(casos);
             }
         }
     }
-    Ok(Value::Array(casos))
+    Ok(casos)
+}
+
+fn ordenar_memoria(backend: &dyn FiberBackend, consulta: &str, casos: Vec<Value>) -> Value {
+    let documentos: Vec<String> = casos
+        .iter()
+        .map(|caso| {
+            let titulo = caso["objetivo"].as_str().unwrap_or_default();
+            let criterio = caso["criterio"].as_str().unwrap_or_default();
+            format!("{titulo}\n{criterio}").chars().take(1400).collect()
+        })
+        .collect();
+    if casos.is_empty() {
+        return serde_json::json!({"modo": "sin_casos", "casos": []});
+    }
+    if let Ok(orden) = backend.ordenar_memoria(consulta, &documentos) {
+        let indices: std::collections::BTreeSet<_> = orden.iter().copied().collect();
+        if orden.len() == casos.len() && indices.into_iter().eq(0..casos.len()) {
+            let casos: Vec<_> = orden.into_iter().map(|i| &casos[i]).collect();
+            return serde_json::json!({"modo": "semantico", "casos": casos});
+        }
+    }
+    let palabras = |texto: &str| -> std::collections::BTreeSet<String> {
+        texto
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|p| !p.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let consulta = palabras(consulta);
+    let mut orden: Vec<_> = (0..casos.len()).collect();
+    orden.sort_by_cached_key(|&i| {
+        std::cmp::Reverse(palabras(&documentos[i]).intersection(&consulta).count())
+    });
+    let casos: Vec<_> = orden.into_iter().map(|i| &casos[i]).collect();
+    serde_json::json!({"modo": "lexico", "casos": casos})
 }
 
 fn revisar_recuperacion(
@@ -323,6 +376,61 @@ fn reordenar_plan(o: &mut Objetivo, datos: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn preparar_reversion(
+    o: &mut Objetivo,
+    backend: &dyn FiberBackend,
+    datos: &Value,
+) -> Result<(), String> {
+    if !o.pausado
+        || o.tareas.iter().any(|t| {
+            matches!(
+                t.estado,
+                EstadoTarea::Preparando
+                    | EstadoTarea::Ejecutando
+                    | EstadoTarea::BloqueadaRecuperacion
+            )
+        })
+    {
+        return Err(
+            "Pause el objetivo y cierre cualquier ejecución incierta para preparar una reversión"
+                .into(),
+        );
+    }
+    let id = datos["tarea"].as_str().ok_or("Falta tarea")?;
+    let t = o
+        .tareas
+        .iter_mut()
+        .find(|t| t.entrada.id == id && t.estado == EstadoTarea::Verificada)
+        .ok_or("La tarea debe estar verificada")?;
+    let mision = t.mision.as_deref().ok_or("Falta la misión verificada")?;
+    let manifiesto = &t.entrada.variantes[t.variante].manifiesto;
+    let resultado = backend
+        .resultado_objetivo(mision, manifiesto, true)
+        .map_err(|e| e.to_string())?
+        .filter(|d| d.veredicto.verificado && d.resumen.id == mision)
+        .ok_or("No hay evidencia final verificable de la misión")?;
+    let candidato = resultado
+        .resumen
+        .candidato_sha
+        .as_deref()
+        .ok_or("Falta el candidato verificado")?;
+    if datos["candidato"].as_str() != Some(candidato) {
+        return Err(
+            "El commit de la confirmación debe coincidir con el candidato verificado".into(),
+        );
+    }
+    let rollback = backend
+        .preparar_reversion(
+            proyecto_manifest(manifiesto)?,
+            &resultado.base_commit,
+            candidato,
+            mision,
+        )
+        .map_err(|e| e.to_string())?;
+    t.candidato_reversion = Some(rollback);
+    Ok(())
+}
+
 fn confirmar_integracion(
     o: &mut Objetivo,
     backend: &dyn FiberBackend,
@@ -364,6 +472,14 @@ fn confirmar_integracion(
             .find(|t| &t.entrada.id == dependencia)
             .filter(|t| t.estado == EstadoTarea::Verificada)
             .ok_or("Falta verificar una dependencia")?;
+        if let Some(reversion) = &previa.candidato_reversion {
+            if backend
+                .verificar_base_integrada(proyecto, base, std::slice::from_ref(&reversion.commit))
+                .is_ok()
+            {
+                return Err("La nueva base incluye la reversión de una dependencia".into());
+            }
+        }
         let manifiesto = &previa.entrada.variantes[previa.variante].manifiesto;
         if proyecto_manifest(manifiesto)? != proyecto {
             return Err(
@@ -576,6 +692,9 @@ fn guardar_resultado(
                 format!("BLOQUEO: {reason}")
             };
             o.fallo(i, firma, !reparable);
+            if o.politica.modo == Modo::Supervisado {
+                o.pausado = true;
+            }
         }
         Ok(())
     })
@@ -604,6 +723,7 @@ pub fn paso_en(
             })?;
         }
     }
+    let concurrencia = backend.concurrencia_objetivos().clamp(1, 4);
     for o in db.listar()? {
         for (i, t) in o.tareas.iter().enumerate() {
             if t.estado == EstadoTarea::Ejecutando {
@@ -620,13 +740,18 @@ pub fn paso_en(
                     Ok(Some(_)) | Err(_) => bloquear(db, &o.id, i, "mision_no_localizable",
                         "No se pudo confirmar el resultado de la misión. El despacho queda bloqueado")?,
                 }
-                // Do not dispatch another mission until this one is terminal.
-                return Ok(());
+                if concurrencia == 1 {
+                    return Ok(());
+                }
             }
         }
     }
-    // Existing LiveRunner permits only one active mission. Serialize dispatch.
-    for o in db.listar()? {
+    // Unknown execution state still prevents new dispatch. With known active
+    // runs, keep processing their results and cancel requests independently.
+    let objetivos = db.listar()?;
+    let mut proyectos_activos = std::collections::BTreeSet::new();
+    let mut activas = 0;
+    for o in &objetivos {
         if o.tareas.iter().any(|t| {
             matches!(
                 t.estado,
@@ -635,8 +760,25 @@ pub fn paso_en(
         }) {
             return Ok(());
         }
+        for tarea in o
+            .tareas
+            .iter()
+            .filter(|t| t.estado == EstadoTarea::Ejecutando)
+        {
+            let manifiesto = &tarea.entrada.variantes[tarea.variante].manifiesto;
+            proyectos_activos.insert(proyecto_manifest(manifiesto)?);
+            activas += 1;
+        }
     }
-    for o in db.listar()? {
+    if activas >= concurrencia {
+        return Ok(());
+    }
+    for o in &objetivos {
+        if o.politica.modo == Modo::Supervisado
+            && o.tareas.iter().any(|t| t.estado == EstadoTarea::Ejecutando)
+        {
+            continue;
+        }
         for i in 0..o.tareas.len() {
             if !o.lista(i) || !o.en_horario(ahora) {
                 continue;
@@ -671,9 +813,13 @@ pub fn paso_en(
             let tarea = &o.tareas[i];
             let tarea_planificada = &tarea.entrada.id;
             let variante = &tarea.entrada.variantes[tarea.variante];
+            if proyecto_manifest(&variante.manifiesto).is_ok_and(|p| proyectos_activos.contains(p))
+            {
+                continue;
+            }
             match backend.preflight_objetivo(&variante.manifiesto, &variante.agente) {
                 Ok(true) => {}
-                Ok(false) => return Ok(()),
+                Ok(false) => continue,
                 Err(e) => {
                     db.cambiar(&o.id, "preflight_requiere_atencion", |o| {
                         if o.tareas[i].entrada.id != *tarea_planificada || !o.lista(i) {

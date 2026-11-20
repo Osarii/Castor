@@ -158,6 +158,7 @@ Contrato completo: [api/openapi.yaml](api/openapi.yaml).
 |---|---|
 | `GET /` | Interfaz web embebida al compilar |
 | `POST /search` | JSON `{texto, k?}`; máximo 16 KiB y 2000 caracteres; timeout de 5 s |
+| `POST /memoria/ordenar` | JSON `{consulta, documentos, agrupar?}`. Ordena hasta 20 textos con el modelo semántico configurado. Devuelve posiciones y no agrega textos al corpus. |
 | `POST /imagen/texto` | Un solo campo multipart `imagen`; PNG/JPEG/WebP por bytes, hasta 5 MiB y 4096×4096; timeout de 75 s por defecto |
 | `POST /feedback` | JSON `{solucion_id, fingerprint, funciono}`; voto anónimo con cookie, hasta 16 KiB |
 | `GET /health` | Estado de la base, versión, Ollama, reranker y visión opcionales; siempre `feedback.disponible` |
