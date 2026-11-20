@@ -32,6 +32,14 @@ Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo
 - Corregido después (Codex, verificado aquí: fiber-rs 89 pruebas, clippy limpio en ambos crates, src-tauri 6): la plantilla ahora escribe en un worktree candidato temporal, prueba y audita el diff real ahí, y no toca el repositorio hasta el veredicto; el proveedor real implementa `redactar` con Claude aislado (exige un objeto JSON). Sin probar con agentes reales.
 - Pendiente: los datos que extrae Castor de la entrevista aún no llegan al trabajo (solo negocio, sector y nombre); pedir los datos al crear el trabajo exige columnas nuevas en Supabase.
 
+## Cierre del día 2026-11-20 (plantillas, Escucha, instalador)
+- Subido a `https://github.com/Osarii/Castor`, rama `castor-v0.0.1` (privado). Guía: `docs/EMPEZAR.md` (Supabase compartido de Osarii, login de FDE con rol dado a mano en `perfiles`).
+- **Panel sin simulación** (commit 261c337): fecha, sesiones, última llamada y casos salen del servidor Castor; sin datos escritos a mano. Reuniones y Transcripciones con estados vacíos.
+- **Instalador de Windows:** `.github/workflows/windows.yml` compila NSIS en GitHub Actions al subir a `castor-v0.0.1`; necesita los secretos `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (se incrustan). Corrida #1: éxito en 11 min; no probado instalándolo en Windows.
+- **Escucha (portal de reportes, «Reportar bugs»):** recreación en Rust y Svelte del CRM de tu compañero (`crm/` en `amigo/feat-crm`), hecha por Gravity y verificada aquí: módulo Svelte, `src-tauri/src/escucha.rs`, `supabase/cambios-08.sql` (RLS por FDE; el seguimiento público recibe la clave y calcula el hash en la base). Reporte → trabajo de Supabase → «Lanzar». Botón «Reportar bugs» en la barra superior. Cambios-08 ya aplicado por Osarii. No probado de punta a punta con un reporte real.
+- **Pendiente:** formulario público de reportes (función de borde), pruebas de los comandos Rust de Escucha, probar el instalador en Windows, dar rol de FDE al compañero (hecho por Osarii).
+- **`feat-yubran` (Fiber de Weir, carpeta `orchestor/fiber` en `amigo/feat-yubran`):** objetivos persistentes con políticas e intentos, recuperación tras reinicio, programación de objetivos largos, división de tareas por alcance, concurrencia por proyecto, memoria semántica, reversión, comprobación de proveedores, validación del host y uso por intento. Es otro código que `prototipo/fiber-rs`; portarlo a `fiber-rs` es una decisión aparte. El PDF `Informe-Castor-Trabajo-Persistente-Inventario.pdf` no se pudo leer aquí (sin herramientas de PDF).
+
 ## Siguiente (en este orden)
 - Recorrido mínimo de punta a punta en macOS con una misión simple.
 - Repetir en Windows con `prototipo/puente-windows` (AppContainer para Codex y Claude, token restringido para agy). Instalar git en la PC para las pruebas.
