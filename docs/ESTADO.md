@@ -85,3 +85,17 @@ Con Git instalado (winget) `cargo test` de fiber-rs en Windows: 105 unitarias + 
 
 ### Revisión de la interfaz del trabajo persistente (2026-11-20)
 Probada en `tauri dev` por el usuario. Corregido: relleno lateral duplicado (la vista llevaba `tablero` dentro de otro `tablero`), comando `objetivos` síncrono en el hilo principal (ahora `spawn_blocking` con cerrojo para las acciones del almacén), diagnóstico de proveedores en paralelo (~0,8 s), iconos de carga sin animación (`.gira` en `app.css`) y desenfoque de fondo quitado de los modales. Nota: `tauri dev` con `vite.config.ts` deja colgada la ruta `/` por el plugin de Cloudflare; se arranca con `tauri dev --config '{"build":{"beforeDevCommand":"bun --bun vite --config vite.tauri.config.ts"}}'`. Pendiente: verificación completa previa al push (`bun test`, `svelte-check`, clippy de src-tauri) y push solo con permiso del usuario.
+
+## PENDIENTE ESENCIAL: chat de orquestación (definido por el usuario 2026-11-20)
+La idea original de Castor, que se perdió al borrar el frontend React (`b215abd`; el chat era `orchestor/frontend/src/pages/chat-workspace.tsx`). En Castor solo queda `fiber-rs/src/chat.rs` (clasificador mínimo, sin interfaz ni comando Tauri).
+
+**Qué debe hacer:** el usuario escribe un mensaje corto («crm para tienda de empanadas»); el chat lo expande a un plan **por fases** y lo entrega al orquestador del proyecto (motor Fiber). También debe poder controlar el orquestador y pedir informes desde el chat (estado, informe de un objetivo, pausar, continuar, cancelar).
+
+**Reglas de diseño acordadas:**
+1. **Por fases con compuerta:** análisis, plan, implementación, pruebas, auditoría, entrega. Entre fase y fase se revisa el código; si una fase no queda correcta, **no se continúa** con la siguiente.
+2. **Las pruebas y la revisión las hace el propio motor Fiber** (`test_command` del manifiesto, auditoría de alcance y auditor Claude con PASS), nunca la palabra del agente. Una fase solo es `Verificada` con evidencia `VERIFIED` + auditoría `PASS`.
+3. **Encaje con lo ya hecho:** cada fase = una tarea de un objetivo persistente encadenada con `depende_de` (la siguiente exige la anterior verificada y la base Git confirmada con `confirmar_integracion`). Política: `max_repairs = 0`, reintentos y sustitución de agente por la política del objetivo.
+4. **Antes de gastar cuota:** el chat muestra el plan con fases, el usuario lo ajusta y pulsa «Enviar al orquestador»; solo entonces se crea el objetivo (nace pausado) y se continúa. Nunca lanza directo.
+5. **Dónde vive:** pestaña Chat dentro del detalle de cada trabajo (el proyecto, la plantilla y la sesión FDE ya están definidos; reutiliza la validación de «Lanzar»).
+
+**Piezas por hacer:** (a) `fiber-rs/src/chat.rs`: compilador determinista de plan por fases (mensaje → `NuevoObjetivo` con tareas encadenadas y criterios por fase), con pruebas; (b) comando Tauri `chat_castor` (intención + plan o respuesta de estado/informe); (c) módulo Svelte `chat` con historial; (d) conectar con `servicioObjetivos` (crear/continuar/pausar/reporte). Reutilizar el armado de manifiestos de `modulos/persistente/CrearObjetivo.svelte`.
