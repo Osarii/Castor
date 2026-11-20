@@ -55,3 +55,12 @@ Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo
 
 ## Regla de cierre
 Un frente se marca cerrado cuando alguien lo verifica ejecutando algo, no cuando un agente informa que terminó.
+
+## Cierre: trabajo persistente y Escucha (2026-11-20)
+
+Integrado y verificado en `fiber-rust` (fiber-rs 89+10 pruebas, src-tauri 17, bun 129, svelte-check 0 errores, clippy sin avisos):
+- **Núcleo del trabajo persistente** (`pers-nucleo`): objetivos, almacén JSON atómico con bloqueo, intentos y reinicio, concurrencia por proyecto, comando Tauri `objetivos`. Informe: `docs/pers-nucleo-informe.md`.
+- **Pruebas y endurecimiento de Escucha** (Codex): clave de seguimiento y análisis de adjuntos. Límite conocido: no se decodifican las imágenes.
+- **Formulario público de Escucha**: servicio, interfaz, función de borde `recibir-reporte` y `cambios-09.sql`. Pendiente: aplicar la migración y desplegar la función en Supabase (no probado contra servicios reales).
+
+No integrado (los agentes fallaron por permisos en modo sin supervisión y no dejaron código): reglas (horario, división, reversión), proveedores/git y la interfaz del trabajo persistente. El núcleo aún no los enchufa.
