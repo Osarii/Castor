@@ -41,4 +41,4 @@ Estado verificado al escribir esto: ver la sección «Verificación» de [despli
 
 ## Comentarios de usuarios y CRM
 
-El portal [Castor · Escucha](crm/README.md) permite reportar errores, enviar recomendaciones y comentar la experiencia de uso. Incluye una bandeja privada con estados, prioridades y notas, con persistencia SQLite. Se ejecuta de forma independiente con Node 22, sin dependencias externas.
+El portal [Castor · Escucha](crm/README.md) recibe errores, ideas y experiencias. El servicio Rust y la interfaz Svelte incluyen seguimiento privado, adjuntos revisados, cuentas y roles, auditoría, búsqueda global y propuestas de misión importables en Fiber. Conserva los reportes JSON existentes; Node no es necesario en producción.

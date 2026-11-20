@@ -1,5 +1,19 @@
 <script>
   import { onMount } from 'svelte';
+  import { parseCrmDraft } from '../../crm-draft.js';
+  let propuestaCrm = $state(null);
+  async function importarCrm(event) {
+    error=''; aviso='';
+    try {
+      const file=event.target.files?.[0];
+      if(!file) return;
+      if(file.size>24000) throw new Error('El archivo es demasiado grande.');
+      const draft=parseCrmDraft(await file.text());
+      propuestaCrm=draft; titulo=draft.title; criterio=draft.criteria; planJson=''; manifiesto=''; reemplazo=''; modo='supervisado'; revisionManual=true; vistaPrevia=null;
+      aviso='Propuesta importada. Revise el objetivo y prepare el manifiesto S0 antes de guardar. No se ejecutó ninguna misión.';
+    } catch(e) { error=e.message; }
+    event.target.value='';
+  }
   import { objetivos } from '../../api.js';
   import PreparacionObjetivo from './PreparacionObjetivo.svelte';
   let lista = $state([]);
@@ -143,6 +157,8 @@
   </details>
   <details>
     <summary>Crear objetivo</summary>
+    <label>Importar propuesta del CRM (JSON)<input type="file" accept="application/json,.json" onchange={importarCrm} disabled={ocupado} /></label>
+    {#if propuestaCrm}<article aria-label="Contexto del reporte CRM"><h3>Reporte {propuestaCrm.reportId}</h3><p style="white-space:pre-wrap">{propuestaCrm.objective}</p><p>Incorpore este objetivo al manifiesto S0 y revise sus permisos. La importación vacía el plan y los manifiestos del formulario para preparar una misión nueva; no autoriza ejecución.</p><button type="button" onclick={() => propuestaCrm = null}>Cerrar contexto del reporte</button></article>{/if}
     <form oninput={() => vistaPrevia = null} onsubmit={(e) => { e.preventDefault(); crear(); }}>
       <label>Objetivo<input bind:value={titulo} required maxlength="500" /></label>
       <label>Plan de varias tareas (JSON opcional)<textarea class="codigo" bind:value={planJson} rows="3" spellcheck="false"></textarea></label>

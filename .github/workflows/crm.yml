@@ -1,0 +1,32 @@
+name: CRM Rust and Svelte
+on:
+  push:
+    paths: ['crm/**', '.github/workflows/crm.yml', 'orchestor/desktop/ui/src/lib/crm-draft*', 'orchestor/desktop/ui/src/lib/components/control/Objetivos.svelte']
+  pull_request:
+    paths: ['crm/**', '.github/workflows/crm.yml', 'orchestor/desktop/ui/src/lib/crm-draft*', 'orchestor/desktop/ui/src/lib/components/control/Objetivos.svelte']
+jobs:
+  crm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: bun install --frozen-lockfile && bun run format:check && bun run test && bun run build
+        working-directory: crm/ui
+      - run: bunx playwright install --with-deps chromium
+        working-directory: crm/ui
+      - run: bunx playwright test
+        working-directory: crm/ui
+      - run: bun install --frozen-lockfile && bun test && bun run build
+        working-directory: orchestor/desktop/ui

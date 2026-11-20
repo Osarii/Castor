@@ -1,2 +1,6 @@
-.data/
-.env
+/target/
+/ui/node_modules/
+/ui/dist/
+/.data/
+/ui/test-results/
+/ui/playwright-report/
