@@ -35,6 +35,7 @@ pub fn run() {
       fiber::eventos_fiber,
       fiber::evidencia_fiber,
       fiber::corridas_fiber,
+      fiber::progreso_fiber,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

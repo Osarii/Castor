@@ -21,6 +21,7 @@ pub struct Fiber {
     puerto: u16,
     _servidor: ServidorFiber,
     activo: Mutex<Option<String>>,
+    ejecutor_activo: Mutex<Option<Arc<dyn EjecutorMision>>>,
 }
 
 fn manifiesto_base() -> Result<ManifiestoMision, String> {
@@ -56,6 +57,7 @@ pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {
         puerto: addr.port(),
         _servidor: servidor,
         activo: Mutex::new(None),
+        ejecutor_activo: Mutex::new(None),
     })
 }
 
@@ -78,6 +80,7 @@ pub async fn iniciar_mision_fiber(
     manifiesto.objective = objetivo;
     validar_manifiesto(&manifiesto)?;
     let ejecutor = ejecutor(manifiesto.clone())?;
+    let ejecutor_vivo = ejecutor.clone();
     tomar_lanzamiento(&access_token, &lanzamiento_id).await?;
     let mut activo = fiber.activo.lock().map_err(|e| e.to_string())?;
     let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
@@ -89,6 +92,9 @@ pub async fn iniciar_mision_fiber(
         .runner
         .iniciar_mision_con_manifiesto("tauri", &manifiesto, ejecutor)?;
     *activo = Some(corrida.id.clone());
+    if let Ok(mut vivo) = fiber.ejecutor_activo.lock() {
+        *vivo = Some(ejecutor_vivo);
+    }
     Ok(json!({"run_id": corrida.id, "status": corrida.status, "project_id": corrida.project_id}))
 }
 
@@ -183,6 +189,24 @@ pub fn eventos_fiber(fiber: tauri::State<Fiber>, run_id: String) -> Result<Value
     Ok(json!({"status": corrida.status, "events": corrida.events}))
 }
 
+/// Progreso real de la corrida activa: invocaciones terminadas con sus tiempos y la que corre ahora.
+#[tauri::command]
+pub fn progreso_fiber(fiber: tauri::State<Fiber>) -> Result<Value, String> {
+    let Some(run_id) = fiber.activo.lock().map_err(|e| e.to_string())?.clone() else {
+        return Ok(Value::Null);
+    };
+    let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
+    let Some(corrida) = estado.runner.obtener_corrida(&run_id) else { return Ok(Value::Null) };
+    let progreso = fiber.ejecutor_activo.lock().map_err(|e| e.to_string())?
+        .as_ref().and_then(|e| e.progreso(&run_id));
+    Ok(json!({
+        "run_id": run_id,
+        "project_id": corrida.project_id,
+        "status": corrida.status,
+        "progreso": progreso,
+    }))
+}
+
 #[tauri::command]
 pub fn evidencia_fiber(fiber: tauri::State<Fiber>, run_id: String) -> Result<Value, String> {
     let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
@@ -211,7 +235,7 @@ pub fn listar_evidencias(data_dir: &std::path::Path) -> Vec<fiber_rs::evidence::
             leer_evidencia(data_dir, &run_id).ok().map(|ev| (fecha, ev))
         })
         .collect();
-    con_fecha.sort_by(|a, b| b.0.cmp(&a.0));
+    con_fecha.sort_by_key(|a| std::cmp::Reverse(a.0));
     con_fecha.into_iter().map(|(_, ev)| ev).collect()
 }
 

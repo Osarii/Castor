@@ -8,7 +8,9 @@ use std::path::{Component, Path, PathBuf};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::Mutex;
 use uuid::Uuid;
 
 use serde::Deserialize;
@@ -17,7 +19,7 @@ use serde_json::Value;
 use crate::agents::{
     construir_solicitud_agy, construir_solicitud_claude, construir_solicitud_codex, ConfigAgentes,
 };
-use crate::evidence::ReciboInvocacion;
+use crate::evidence::{InvocacionActiva, ReciboInvocacion, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
 use crate::mission::{AsignacionMision, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
@@ -142,7 +144,7 @@ pub struct ProveedorMisionReal {
     cancelado: Arc<AtomicBool>,
     base_commit: Option<String>,
     authorized_files: Vec<String>,
-    recibos: Mutex<Vec<ReciboInvocacion>>,
+    vivo: VivoCorrida,
     timeout_ms: Option<u64>,
 }
 
@@ -203,7 +205,7 @@ echo ORCHESTOR_CANARY_V1
             cancelado,
             base_commit: None,
             authorized_files: vec![],
-            recibos: Mutex::new(Vec::new()),
+            vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
         }
     }
@@ -221,7 +223,22 @@ echo ORCHESTOR_CANARY_V1
     }
 
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
-        self.recibos.lock().map(|g| g.clone()).unwrap_or_default()
+        self.vivo.recibos.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    /// Comparte el estado en vivo con quien necesite ver el progreso mientras la corrida avanza.
+    pub fn con_vivo(mut self, vivo: VivoCorrida) -> Self {
+        self.vivo = vivo;
+        self
+    }
+
+    /// Marca el inicio de una invocación y devuelve su desplazamiento en ms desde el inicio de la corrida.
+    fn iniciar_invocacion(&self, agent: &str, role: &str) -> u64 {
+        let inicio = self.vivo.t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = self.vivo.activa.lock() {
+            *g = Some(InvocacionActiva { agent: agent.into(), role: role.into(), start_ms: inicio });
+        }
+        inicio
     }
 
     pub fn con_timeout(mut self, timeout_ms: Option<u64>) -> Self {
@@ -236,18 +253,22 @@ echo ORCHESTOR_CANARY_V1
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32) {
+    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64) {
         let exe = Path::new(programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| programa.to_string());
-        if let Ok(mut g) = self.recibos.lock() {
+        let fin = self.vivo.t0.elapsed().as_millis() as u64;
+        if let Ok(mut a) = self.vivo.activa.lock() { *a = None; }
+        if let Ok(mut g) = self.vivo.recibos.lock() {
             g.push(ReciboInvocacion {
                 agent: agent.into(),
                 role: role.into(),
                 executable: exe,
                 exit_code,
                 termination: "CONFIRMED".into(),
+                start_ms: Some(start_ms),
+                end_ms: Some(fin),
             });
         }
     }
@@ -318,10 +339,11 @@ impl ProveedorMision for ProveedorMisionReal {
             .budget
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
+        let t_ini = self.iniciar_invocacion("claude", "supervisor");
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code);
+        self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
         }
@@ -356,6 +378,7 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         sol.timeout_ms = self.timeout_ms;
         let antes = instantanea_archivos(&self.config.worktree)?;
+        let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
@@ -364,6 +387,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "implementer",
             &sol.programa,
             salida.exit_code,
+            t_ini,
         );
 
         let despues = instantanea_archivos(&self.config.worktree)?;
@@ -513,10 +537,11 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
         sol.timeout_ms = self.timeout_ms;
+        let t_ini = self.iniciar_invocacion("claude", "auditor");
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code);
+        self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
         }

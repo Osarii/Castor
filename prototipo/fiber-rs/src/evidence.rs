@@ -12,6 +12,45 @@ pub struct ReciboInvocacion {
     pub executable: String,
     pub exit_code: i32,
     pub termination: String,
+    /// Inicio y fin de la invocación, en milisegundos desde que empezó la corrida (evidencia nueva).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
+}
+
+/// Invocación que está corriendo en este momento.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct InvocacionActiva {
+    pub agent: String,
+    pub role: String,
+    pub start_ms: u64,
+}
+
+/// Estado en vivo de una corrida, compartido entre el proveedor que ejecuta y quien lo consulta.
+#[derive(Clone)]
+pub struct VivoCorrida {
+    pub t0: std::time::Instant,
+    pub recibos: std::sync::Arc<std::sync::Mutex<Vec<ReciboInvocacion>>>,
+    pub activa: std::sync::Arc<std::sync::Mutex<Option<InvocacionActiva>>>,
+}
+
+impl VivoCorrida {
+    pub fn nuevo() -> Self {
+        Self { t0: std::time::Instant::now(), recibos: Default::default(), activa: Default::default() }
+    }
+
+    pub fn instantanea(&self) -> Value {
+        serde_json::json!({
+            "elapsed_ms": self.t0.elapsed().as_millis() as u64,
+            "receipts": self.recibos.lock().map(|g| g.clone()).unwrap_or_default(),
+            "active": self.activa.lock().ok().and_then(|g| g.clone()),
+        })
+    }
+}
+
+impl Default for VivoCorrida {
+    fn default() -> Self { Self::nuevo() }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -63,6 +102,20 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
+    fn vivo_corrida_expone_recibos_y_la_invocacion_activa() {
+        let vivo = VivoCorrida::nuevo();
+        assert!(vivo.instantanea()["active"].is_null());
+        *vivo.activa.lock().unwrap() = Some(InvocacionActiva { agent: "codex".into(), role: "implementer".into(), start_ms: 5 });
+        vivo.recibos.lock().unwrap().push(ReciboInvocacion {
+            agent: "claude".into(), role: "supervisor".into(), executable: "claude".into(),
+            exit_code: 0, termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(4),
+        });
+        let v = vivo.instantanea();
+        assert_eq!(v["active"]["agent"], "codex");
+        assert_eq!(v["receipts"][0]["end_ms"], 4);
+    }
+
+    #[test]
     fn guarda_y_lee_evidencia_json_con_mismo_formato() {
         let dir = std::env::temp_dir().join(format!("fiber-rs-ev-{}", Uuid::new_v4()));
         let ev = EvidenciaCorrida {
@@ -79,6 +132,8 @@ mod tests {
                 executable: "fake-codex".into(),
                 exit_code: 0,
                 termination: "CONFIRMED".into(),
+                start_ms: None,
+                end_ms: None,
             }],
             audit_verdict: Some("PASS".into()),
             error: None,

@@ -136,6 +136,11 @@ pub trait EjecutorMision: Send + Sync {
         objetivo: &str,
         cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String>;
+
+    /// Progreso real de la corrida en curso (invocaciones hechas y la activa), si el ejecutor lo lleva.
+    fn progreso(&self, _run_id: &str) -> Option<Value> {
+        None
+    }
 }
 
 /// Ejecutor fail-closed por defecto cuando no hay agentes reales autorizados.

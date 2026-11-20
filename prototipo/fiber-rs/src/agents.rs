@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::evidence::EvidenciaCorrida;
+use crate::evidence::{EvidenciaCorrida, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
 use crate::mission::ManifiestoMision;
 use crate::mission_orchestration::ejecutar_mision_s0;
@@ -184,6 +184,7 @@ pub struct EjecutorAgentes {
     pub comando_pruebas: Vec<String>,
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
+    vivos: std::sync::Mutex<HashMap<String, VivoCorrida>>,
 }
 
 impl EjecutorAgentes {
@@ -200,6 +201,7 @@ impl EjecutorAgentes {
             comando_pruebas,
             exigir_canario,
             aislamiento,
+            vivos: Default::default(),
         }
     }
 }
@@ -220,6 +222,10 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
 }
 
 impl EjecutorMision for EjecutorAgentes {
+    fn progreso(&self, run_id: &str) -> Option<serde_json::Value> {
+        self.vivos.lock().ok()?.get(run_id).map(VivoCorrida::instantanea)
+    }
+
     fn ejecutar(
         &self,
         run_id: &str,
@@ -231,6 +237,10 @@ impl EjecutorMision for EjecutorAgentes {
         if !objetivo.trim().is_empty() {
             manifiesto.objective = objetivo.to_string();
         }
+        let vivo = VivoCorrida::nuevo();
+        if let Ok(mut m) = self.vivos.lock() {
+            m.insert(run_id.to_string(), vivo.clone());
+        }
         let proveedor = ProveedorMisionReal::nuevo(
             self.config.clone(),
             self.aislamiento.clone(),
@@ -239,6 +249,7 @@ impl EjecutorMision for EjecutorAgentes {
             cancelado.clone(),
         )
         .con_timeout(manifiesto.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
+        .con_vivo(vivo)
         .con_contexto_auditoria(
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),

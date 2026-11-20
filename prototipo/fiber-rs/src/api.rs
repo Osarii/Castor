@@ -500,6 +500,8 @@ mod tests {
                     executable: "fake-codex".into(),
                     exit_code: 0,
                     termination: "CONFIRMED".into(),
+                    start_ms: None,
+                    end_ms: None,
                 }],
                 audit_verdict: Some("PASS".into()),
                 error: None,
