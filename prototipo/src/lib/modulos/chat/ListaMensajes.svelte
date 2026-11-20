@@ -1,0 +1,266 @@
+<script lang="ts">
+  // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
+  import Icono from '$lib/ui/Icono.svelte';
+  import type { MensajeChat } from '$lib/estado/chats.svelte';
+  import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
+  import TarjetaPlan from './TarjetaPlan.svelte';
+
+  let {
+    mensajes,
+    enviando = false,
+    onEnviarPlan,
+    onConfirmarAccion,
+    onDescartarAccion,
+  }: {
+    mensajes: MensajeChat[];
+    enviando?: boolean;
+    onEnviarPlan: (mensajeId: string, planEditado: NuevoObjetivoInput) => Promise<void>;
+    onConfirmarAccion: (mensajeId: string, objetivoId: string) => Promise<void>;
+    onDescartarAccion: (mensajeId: string) => void;
+  } = $props();
+
+  let contenedor: HTMLDivElement | undefined = $state();
+  let confirmandoId = $state<string | null>(null);
+
+  $effect(() => {
+    void mensajes.length;
+    void enviando;
+    if (!contenedor) return;
+    requestAnimationFrame(() => {
+      if (contenedor) contenedor.scrollTop = contenedor.scrollHeight;
+    });
+  });
+
+  function horaCorta(iso: string): string {
+    try {
+      return new Date(iso).toLocaleTimeString('es-CR', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  async function ejecutarConfirmacion(mensajeId: string, objetivoId: string) {
+    confirmandoId = mensajeId;
+    try {
+      await onConfirmarAccion(mensajeId, objetivoId);
+    } finally {
+      confirmandoId = null;
+    }
+  }
+</script>
+
+<div
+  class="lista-mensajes"
+  bind:this={contenedor}
+  role="log"
+  aria-live="polite"
+  aria-relevant="additions text"
+  aria-label="Historial de conversación"
+>
+  {#if mensajes.length === 0}
+    <div class="vacio">
+      <span class="icono-vacio"><Icono nombre="chat" /></span>
+      <h3>Chat de orquestación</h3>
+      <p>
+        Describe lo que necesitas construir (por ejemplo, «crm para tienda de empanadas») o consulta el estado, pide un informe o controla el objetivo del proyecto.
+      </p>
+    </div>
+  {:else}
+    {#each mensajes as m (m.id)}
+      <article class="msg rol-{m.rol}">
+        <header class="msg-cab">
+          <span class="autor">
+            {m.rol === 'usuario' ? 'Tú' : m.rol === 'asistente' ? 'Castor' : 'Sistema'}
+          </span>
+          {#if m.intencion}
+            <span class="etiqueta-intencion mono">{m.intencion}</span>
+          {/if}
+          <span class="hora mono">{horaCorta(m.creadoEn)}</span>
+        </header>
+
+        <p class="texto">{m.texto}</p>
+
+        {#if m.plan}
+          <TarjetaPlan
+            plan={m.plan}
+            enviado={Boolean(m.planEnviado)}
+            objetivoCreadoId={m.planObjetivoCreadoId ?? null}
+            onEnviar={(planEditado) => onEnviarPlan(m.id, planEditado)}
+          />
+        {/if}
+
+        {#if m.accionPendiente && m.accionPendiente.estado === 'pendiente'}
+          <div class="confirmacion" role="region" aria-label="Confirmar acción">
+            <p>
+              <Icono nombre="alerta" />
+              Esta acción detendrá el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>. ¿Deseas cancelar?
+            </p>
+            <div class="confirmacion-btns">
+              <button
+                type="button"
+                class="btn btn-peligro"
+                disabled={confirmandoId === m.id}
+                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId)}
+              >
+                {#if confirmandoId === m.id}
+                  <Icono nombre="girando" clase="gira" />
+                  Cancelando…
+                {:else}
+                  Confirmar cancelación
+                {/if}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                disabled={confirmandoId === m.id}
+                onclick={() => onDescartarAccion(m.id)}
+              >
+                No cancelar
+              </button>
+            </div>
+          </div>
+        {:else if m.accionPendiente && m.accionPendiente.estado === 'confirmada'}
+          <p class="estado-accion mono">Cancelación confirmada y enviada al orquestador.</p>
+        {:else if m.accionPendiente && m.accionPendiente.estado === 'descartada'}
+          <p class="estado-accion mono">Acción descartada. El objetivo sigue sin cambios.</p>
+        {/if}
+      </article>
+    {/each}
+  {/if}
+
+  {#if enviando}
+    <div class="msg rol-asistente escribiendo" role="status">
+      <Icono nombre="girando" clase="gira" />
+      <span>Consultando a Castor…</span>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .lista-mensajes {
+    flex: 1;
+    min-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 2px;
+  }
+  .vacio {
+    margin: auto;
+    max-width: 440px;
+    text-align: center;
+    padding: 28px 16px;
+    color: var(--tx-2);
+  }
+  .icono-vacio {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto 10px;
+    border-radius: 12px;
+    background: var(--bloque-2);
+    color: var(--ac);
+    display: grid;
+    place-items: center;
+  }
+  .vacio h3 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    color: var(--tx);
+  }
+  .vacio p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .msg {
+    max-width: 88%;
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    background: var(--bloque);
+    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+    align-self: flex-start;
+  }
+  .msg.rol-usuario {
+    align-self: flex-end;
+    background: var(--destacado);
+    color: var(--destacado-tx);
+    box-shadow: none;
+  }
+  .msg.rol-sistema {
+    align-self: stretch;
+    max-width: 100%;
+    background: var(--bloque-2);
+    color: var(--tx-2);
+  }
+  .msg-cab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    font-size: 12px;
+  }
+  .autor {
+    font-weight: 600;
+  }
+  .etiqueta-intencion {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--bloque-2);
+    color: var(--tx-2);
+  }
+  .rol-usuario .etiqueta-intencion {
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--destacado-tx);
+  }
+  .hora {
+    margin-left: auto;
+    opacity: 0.7;
+  }
+  .texto {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.5;
+  }
+  .escribiendo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--tx-2);
+    font-size: 13px;
+  }
+  .confirmacion {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(217, 119, 111, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(217, 119, 111, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .confirmacion p {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  .confirmacion-btns {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-peligro {
+    background: #c84b41;
+    color: #fff;
+  }
+  .btn-peligro:hover {
+    background: #b03d34;
+  }
+  .estado-accion {
+    margin: 8px 0 0;
+    color: var(--tx-3);
+  }
+</style>

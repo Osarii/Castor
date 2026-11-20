@@ -42,6 +42,7 @@ export const iconos = {
   ordenar: '<path d="M4 7h10M4 12h7M4 17h4M17 6v12m0 0-3-3m3 3 3-3"/>',
   wifi: '<path d="M5 10a10 10 0 0 1 14 0M8.2 13.3a5.5 5.5 0 0 1 7.6 0M12 17.5h.01"/>',
   usuario: '<circle cx="12" cy="8.2" r="3.6"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>',
+  chat: '<path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H10l-4.5 3.5V15H7.5A2.5 2.5 0 0 1 5 12.5z"/>',
 } as const;
 
 export type NombreIcono = keyof typeof iconos;

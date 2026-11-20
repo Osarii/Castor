@@ -1,0 +1,237 @@
+<script lang="ts">
+  // Avance real del objetivo del proyecto leído desde servicioObjetivos.listar() cada 5 s (sin bloquear).
+  import { onMount } from 'svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import {
+    etiquetaEstadoObjetivo,
+    etiquetaEstadoTarea,
+    servicioObjetivos,
+    type ObjetivoPersistente,
+  } from '$lib/servicios/objetivos';
+
+  let {
+    trabajoId,
+    objetivoActivoId = null,
+    refrescarClave = 0,
+  }: {
+    trabajoId?: string;
+    objetivoActivoId?: string | null;
+    refrescarClave?: number;
+  } = $props();
+
+  let objetivos = $state<ObjetivoPersistente[]>([]);
+  let cargando = $state(false);
+  let error = $state<string | null>(null);
+
+  const objetivoActual = $derived.by(() => {
+    if (objetivoActivoId) {
+      const directo = objetivos.find((o) => o.id === objetivoActivoId);
+      if (directo) return directo;
+    }
+    if (!trabajoId) return null;
+    // Busca objetivos vinculados al proyecto o al trabajo (si el id aparece en el título o en las tareas)
+    return objetivos.find((o) => o.id === trabajoId) ?? objetivos[0] ?? null;
+  });
+
+  const faseActual = $derived.by(() => {
+    if (!objetivoActual) return null;
+    return (
+      objetivoActual.tareas.find((t) => t.estado === 'en_curso') ??
+      objetivoActual.tareas.find((t) => t.estado === 'esperando_aprobacion') ??
+      objetivoActual.tareas.find((t) => t.estado === 'pendiente') ??
+      objetivoActual.tareas[objetivoActual.tareas.length - 1] ??
+      null
+    );
+  });
+
+  async function cargar(silencioso: boolean) {
+    if (!silencioso) {
+      cargando = true;
+      error = null;
+    }
+    try {
+      objetivos = await servicioObjetivos.listar();
+      if (!silencioso) error = null;
+    } catch (err) {
+      if (!silencioso) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+    } finally {
+      if (!silencioso) cargando = false;
+    }
+  }
+
+  onMount(() => {
+    void cargar(false);
+    const interval = setInterval(() => {
+      void cargar(true);
+    }, 5000);
+    return () => clearInterval(interval);
+  });
+
+  $effect(() => {
+    void refrescarClave;
+    if (refrescarClave > 0) void cargar(true);
+  });
+
+  function tonoDeEstado(estado: string): 'ok' | 'vivo' | 'alerta' | 'neutro' {
+    if (estado === 'verificado' || estado === 'verificada') return 'ok';
+    if (estado === 'en_curso' || estado === 'esperando_operador' || estado === 'esperando_aprobacion') return 'vivo';
+    if (estado === 'bloqueado' || estado === 'bloqueada' || estado === 'fallida' || estado === 'cancelado') return 'alerta';
+    return 'neutro';
+  }
+</script>
+
+<section class="avance blq" aria-label="Avance real del objetivo">
+  <header class="blq-cab avance-cab">
+    <div>
+      <h2>Avance del objetivo</h2>
+      <span class="mono sub-avance">Actualización automática cada 5 s</span>
+    </div>
+    <button
+      type="button"
+      class="btn-ic"
+      aria-label="Actualizar avance"
+      onclick={() => void cargar(false)}
+    >
+      <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
+    </button>
+  </header>
+
+  {#if error}
+    <p class="estado-nota" role="alert">
+      No se pudo leer el estado de objetivos: {error}
+    </p>
+  {:else if !objetivoActual}
+    <p class="estado-nota">
+      Aún no hay un objetivo activo en el orquestador para este proyecto.
+    </p>
+  {:else}
+    <div class="resumen-obj">
+      <div class="resumen-titulo">
+        <strong>{objetivoActual.titulo}</strong>
+        <span class="pildora tono-{tonoDeEstado(objetivoActual.estado)} mono">{etiquetaEstadoObjetivo(objetivoActual.estado)}</span>
+      </div>
+      {#if faseActual}
+        <p class="fase-actual">
+          Fase actual: <strong class="mono">{faseActual.id}</strong> — {etiquetaEstadoTarea(faseActual.estado)}
+        </p>
+      {/if}
+    </div>
+
+    <ol class="fases-estado">
+      {#each objetivoActual.tareas as tarea, idx (tarea.id)}
+        <li class="fase-item">
+          <span class="idx mono">{idx + 1}</span>
+          <div class="fase-info">
+            <span class="fase-nombre mono">{tarea.id}</span>
+            <small>{tarea.criterio}</small>
+          </div>
+          <span class="pildora tono-{tonoDeEstado(tarea.estado)} mono">{etiquetaEstadoTarea(tarea.estado)}</span>
+        </li>
+      {/each}
+    </ol>
+  {/if}
+</section>
+
+<style>
+  .avance {
+    margin-top: 12px;
+    padding: 14px 16px;
+  }
+  .avance-cab {
+    margin-bottom: 10px;
+  }
+  .sub-avance {
+    color: var(--tx-3);
+  }
+  .estado-nota {
+    margin: 0;
+    color: var(--tx-2);
+    font-size: 13px;
+  }
+  .resumen-obj {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .resumen-titulo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fase-actual {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--tx-2);
+  }
+  .fases-estado {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+  }
+  .fase-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--bloque-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    min-width: 0;
+  }
+  .idx {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: var(--bloque);
+    display: grid;
+    place-items: center;
+    color: var(--tx-3);
+    flex: none;
+  }
+  .fase-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .fase-nombre {
+    color: var(--tx);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fase-info small {
+    color: var(--tx-3);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pildora {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--bloque);
+    color: var(--tx-2);
+    flex: none;
+  }
+  .pildora.tono-ok {
+    background: rgba(124, 179, 66, 0.16);
+    color: var(--ac);
+  }
+  .pildora.tono-vivo {
+    background: var(--ambar-bg);
+    color: var(--ambar);
+  }
+  .pildora.tono-alerta {
+    background: rgba(217, 119, 111, 0.16);
+    color: #c84b41;
+  }
+</style>

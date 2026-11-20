@@ -1,0 +1,397 @@
+<script lang="ts">
+  // Vista principal del chat de orquestación por proyecto.
+  import Icono from '$lib/ui/Icono.svelte';
+  import {
+    abrirEnLienzo,
+    actualizarMensajeChat,
+    agregarMensajeChat,
+    asegurarConversacion,
+    chats,
+    guardarContextoLocal,
+    obtenerContextoLocal,
+    proyectos,
+    seleccionarChatProyecto,
+  } from '$lib/estado';
+  import {
+    esRespuestaConPlan,
+    requiereConfirmacionAccion,
+    servicioChatCastor,
+    validarContextoChat,
+  } from '$lib/servicios/chatCastor';
+  import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
+  import ListaMensajes from './ListaMensajes.svelte';
+  import CompositorChat from './CompositorChat.svelte';
+  import AvanceObjetivo from './AvanceObjetivo.svelte';
+
+  const proyecto = $derived(
+    proyectos.lista.find((p) => p.id === chats.activoProyectoId) ?? proyectos.lista[0] ?? null,
+  );
+
+  const conversacion = $derived(
+    proyecto ? (chats.porProyecto[proyecto.id] ?? null) : null,
+  );
+
+  let repo = $state('');
+  let baseCommit = $state('');
+  let testCommand = $state('');
+  let editandoContexto = $state(false);
+  let enviando = $state(false);
+  let refrescarAvance = $state(0);
+
+  $effect(() => {
+    if (!proyecto) return;
+    if (chats.activoProyectoId !== proyecto.id) {
+      seleccionarChatProyecto(proyecto.id);
+    } else {
+      asegurarConversacion(proyecto.id);
+    }
+    const ctx = obtenerContextoLocal(proyecto.id);
+    repo = ctx.repo;
+    baseCommit = ctx.base_commit;
+    testCommand = ctx.test_command ?? '';
+    editandoContexto = !ctx.repo || !ctx.base_commit;
+  });
+
+  const validacionContexto = $derived(
+    validarContextoChat({
+      proyecto_id: proyecto?.trabajo_id ?? '',
+      repo,
+      base_commit: baseCommit,
+      test_command: testCommand,
+      objetivo_id: conversacion?.objetivoActivoId ?? undefined,
+    }),
+  );
+
+  function guardarContexto() {
+    if (!proyecto) return;
+    guardarContextoLocal(proyecto.id, {
+      repo,
+      base_commit: baseCommit,
+      test_command: testCommand,
+    });
+    if (repo.trim() && baseCommit.trim()) {
+      editandoContexto = false;
+    }
+  }
+
+  async function manejarEnvioMensaje(texto: string) {
+    if (!proyecto || !validacionContexto.ok || enviando) return;
+    enviando = true;
+    agregarMensajeChat(proyecto.id, { rol: 'usuario', texto });
+
+    try {
+      const res = await servicioChatCastor.enviar(texto, validacionContexto.contexto);
+      const objetivoDestino = res.objetivo_id ?? conversacion?.objetivoActivoId ?? null;
+      const necesitaConfirmacion = requiereConfirmacionAccion(res.intencion) && Boolean(objetivoDestino);
+
+      agregarMensajeChat(proyecto.id, {
+        rol: 'asistente',
+        texto: res.respuesta || 'Respuesta recibida de Castor.',
+        intencion: res.intencion,
+        plan: esRespuestaConPlan(res) ? res.plan : null,
+        objetivoId: objetivoDestino,
+        accionPendiente: necesitaConfirmacion && objetivoDestino
+          ? { intencion: 'cancelar', objetivoId: objetivoDestino, estado: 'pendiente' }
+          : null,
+      });
+      refrescarAvance += 1;
+    } catch (err) {
+      agregarMensajeChat(proyecto.id, {
+        rol: 'sistema',
+        texto: `No se pudo completar la consulta: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      enviando = false;
+    }
+  }
+
+  async function manejarEnviarPlan(mensajeId: string, planEditado: NuevoObjetivoInput) {
+    if (!proyecto) return;
+    const creado = await servicioObjetivos.crear(planEditado);
+    await servicioObjetivos.continuar(creado.id);
+    actualizarMensajeChat(proyecto.id, mensajeId, {
+      plan: planEditado,
+      planEnviado: true,
+      planObjetivoCreadoId: creado.id,
+    });
+    agregarMensajeChat(proyecto.id, {
+      rol: 'sistema',
+      texto: `Objetivo creado (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber.`,
+      objetivoId: creado.id,
+    });
+    refrescarAvance += 1;
+  }
+
+  async function manejarConfirmarCancelacion(mensajeId: string, objetivoId: string) {
+    if (!proyecto) return;
+    try {
+      await servicioObjetivos.cancelar(objetivoId);
+      actualizarMensajeChat(proyecto.id, mensajeId, {
+        accionPendiente: { intencion: 'cancelar', objetivoId, estado: 'confirmada' },
+      });
+      agregarMensajeChat(proyecto.id, {
+        rol: 'sistema',
+        texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
+      });
+      refrescarAvance += 1;
+    } catch (err) {
+      agregarMensajeChat(proyecto.id, {
+        rol: 'sistema',
+        texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  function manejarDescartarAccion(mensajeId: string) {
+    if (!proyecto || !conversacion) return;
+    const msg = conversacion.mensajes.find((m) => m.id === mensajeId);
+    if (!msg?.accionPendiente) return;
+    actualizarMensajeChat(proyecto.id, mensajeId, {
+      accionPendiente: { ...msg.accionPendiente, estado: 'descartada' },
+    });
+  }
+</script>
+
+<main class="tablero chat-tablero">
+  {#if !proyecto}
+    <section class="blq sin-proyecto">
+      <h1>Chats de orquestación</h1>
+      <p class="sub">No hay proyectos cargados todavía. Crea o abre un proyecto para iniciar su chat.</p>
+    </section>
+  {:else}
+    <header class="chat-cab">
+      <div class="chat-identidad">
+        <span class="mini" style:background={proyecto.color}>{proyecto.iniciales}</span>
+        <div>
+          <h1>{proyecto.nombre}</h1>
+          <p class="sub-chat">
+            {#if proyecto.trabajo_id}
+              Trabajo vinculado: <code class="mono">{proyecto.trabajo_id}</code>
+            {:else}
+              Sin trabajo vinculado
+            {/if}
+          </p>
+        </div>
+      </div>
+
+      <div class="chat-acciones-cab">
+        {#if proyecto.trabajo_id}
+          <button
+            type="button"
+            class="btn"
+            aria-expanded={editandoContexto}
+            onclick={() => { editandoContexto = !editandoContexto; }}
+          >
+            {editandoContexto ? 'Ocultar contexto' : 'Contexto Git'}
+          </button>
+        {/if}
+        <button type="button" class="btn" onclick={() => abrirEnLienzo(proyecto.id)}>
+          <Icono nombre="nodo" />
+          Ver proyecto
+        </button>
+      </div>
+    </header>
+
+    {#if !proyecto.trabajo_id}
+      <section class="blq aviso-vinculo" role="alert">
+        <div class="aviso-icono"><Icono nombre="alerta" /></div>
+        <div class="aviso-cuerpo">
+          <h2>Este proyecto aún no está vinculado a un trabajo</h2>
+          <p>
+            Para usar el chat de orquestación, abre la vista del proyecto y elige un trabajo en el selector
+            <strong>«Vincular a un trabajo»</strong>. Mientras no esté vinculado, no se enviará nada al orquestador.
+          </p>
+          <button type="button" class="btn btn-pri" onclick={() => abrirEnLienzo(proyecto.id)}>
+            Ir a la vista del proyecto
+          </button>
+        </div>
+      </section>
+    {:else}
+      {#if editandoContexto || !validacionContexto.ok}
+        <section class="blq contexto-panel" aria-label="Contexto del repositorio">
+          <div class="ctx-grid">
+            <label>
+              <span class="mono">REPOSITORIO (repo)</span>
+              <input
+                type="text"
+                bind:value={repo}
+                placeholder="/ruta/al/repositorio"
+                onchange={guardarContexto}
+              />
+            </label>
+            <label>
+              <span class="mono">COMMIT BASE (base_commit)</span>
+              <input
+                type="text"
+                bind:value={baseCommit}
+                placeholder="SHA-1 de 40 caracteres"
+                onchange={guardarContexto}
+              />
+            </label>
+            <label>
+              <span class="mono">COMANDO DE PRUEBAS (opcional)</span>
+              <input
+                type="text"
+                bind:value={testCommand}
+                placeholder="bun test"
+                onchange={guardarContexto}
+              />
+            </label>
+          </div>
+          <div class="ctx-pie">
+            {#if !validacionContexto.ok}
+              <span class="ctx-falta" role="alert">
+                <Icono nombre="alerta" />
+                {validacionContexto.mensaje}
+              </span>
+            {:else}
+              <span class="ctx-ok mono">Contexto listo para enviar a Castor.</span>
+            {/if}
+            <button type="button" class="btn" onclick={guardarContexto}>Guardar contexto</button>
+          </div>
+        </section>
+      {/if}
+    {/if}
+
+    <section class="blq chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
+      <ListaMensajes
+        mensajes={conversacion?.mensajes ?? []}
+        {enviando}
+        onEnviarPlan={manejarEnviarPlan}
+        onConfirmarAccion={manejarConfirmarCancelacion}
+        onDescartarAccion={manejarDescartarAccion}
+      />
+
+      <CompositorChat
+        deshabilitado={!proyecto.trabajo_id || !validacionContexto.ok}
+        {enviando}
+        mostrarSugerencias={(conversacion?.mensajes.length ?? 0) === 0}
+        onEnviar={manejarEnvioMensaje}
+      />
+    </section>
+
+    <AvanceObjetivo
+      trabajoId={proyecto.trabajo_id}
+      objetivoActivoId={conversacion?.objetivoActivoId ?? null}
+      refrescarClave={refrescarAvance}
+    />
+  {/if}
+</main>
+
+<style>
+  .chat-tablero {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .chat-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .chat-identidad {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .chat-identidad h1 {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+  .mini {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    font: 700 14px var(--sans);
+    color: #0b2414;
+    flex: none;
+  }
+  .sub-chat {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--tx-2);
+  }
+  .chat-acciones-cab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .aviso-vinculo {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: var(--ambar-bg);
+  }
+  .aviso-icono {
+    color: var(--ambar);
+    margin-top: 2px;
+  }
+  .aviso-cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .aviso-cuerpo p {
+    margin: 0;
+    color: var(--tx-2);
+    line-height: 1.45;
+  }
+  .contexto-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+  .ctx-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+  }
+  .ctx-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctx-grid label span {
+    color: var(--tx-3);
+  }
+  .ctx-grid input {
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--line-2);
+    background: var(--bloque-2);
+  }
+  .ctx-pie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ctx-falta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ambar);
+    font-size: 12.5px;
+  }
+  .ctx-ok {
+    color: var(--ac);
+  }
+  .chat-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 360px;
+    max-height: 62vh;
+  }
+  .sin-proyecto {
+    padding: 28px;
+  }
+</style>

@@ -5,6 +5,7 @@
   import Logo from '$lib/ui/Logo.svelte';
   import Nav from '$lib/ui/Nav.svelte';
   import ListaProyectos from './ListaProyectos.svelte';
+  import ListaChats from './ListaChats.svelte';
   import { authFde, cerrarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
 
   // Las opciones de DEVSEC salen del registro de módulos
@@ -37,8 +38,11 @@
 <div class="sb-wrap isla" class:menu-abierto={nav.menuMovil}>
   <aside class="sb sb-proyectos" aria-label="Proyectos" inert={nav.devsec}>
     <div class="marca"><span class="logo"><Logo /></span><b>Castor</b></div>
-    <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><Icono nombre="mas" /></button></div>
-    <ListaProyectos />
+    <div class="sb-cuerpo">
+      <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><Icono nombre="mas" /></button></div>
+      <ListaProyectos />
+      <ListaChats />
+    </div>
     <div class="pie">
       <button class="devsec-btn" bind:this={botonDevsec} aria-expanded={nav.devsec} onclick={(e) => devsec(true, e)}>
         <Icono nombre="escudo" />
@@ -92,6 +96,7 @@
   :global(.devsec) .sb-fde::before { opacity: 1; }
 
   .marca { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
+  .sb-cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
   .logo { width: 30px; height: 30px; color: var(--ac); }
   .marca b { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
   .sec { display: flex; justify-content: space-between; align-items: center; padding: 0 8px 8px; font: 500 11px var(--mono); letter-spacing: 0.06em; color: var(--tx-3); }

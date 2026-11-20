@@ -1,7 +1,7 @@
 // Navegación: qué pantalla se ve, si DEVSEC está abierto y qué proyecto está desplegado.
 // Vive mientras la ventana está abierta: nada se recarga al cambiar de sección.
 
-export type Pantalla = 'lienzo' | 'panel' | 'reuniones' | 'transcripciones' | 'castor' | 'trabajos' | 'escucha';
+export type Pantalla = 'lienzo' | 'chat' | 'panel' | 'reuniones' | 'transcripciones' | 'castor' | 'trabajos' | 'escucha';
 
 export const nav = $state({
   pantalla: 'lienzo' as Pantalla,
@@ -37,8 +37,16 @@ function cambiarLuego(destino: Pantalla) {
 
 export function abrirDevsec(abrir: boolean) {
   nav.devsec = abrir;
-  if (abrir && nav.pantalla === 'lienzo') cambiarLuego('panel');
-  if (!abrir && nav.pantalla !== 'lienzo') cambiarLuego('lienzo');
+  if (abrir && (nav.pantalla === 'lienzo' || nav.pantalla === 'chat')) cambiarLuego('panel');
+  if (!abrir && nav.pantalla !== 'lienzo' && nav.pantalla !== 'chat') cambiarLuego('lienzo');
+}
+
+/** Abre el chat de orquestación de un proyecto en el área principal. */
+export function abrirChat() {
+  pedidoPantalla++;
+  nav.devsec = false;
+  nav.pantalla = 'chat';
+  nav.menuMovil = false;
 }
 
 /** Abre el módulo «Escucha» (reportar bugs) desde cualquier pantalla, con la barra de DEVSEC visible. */

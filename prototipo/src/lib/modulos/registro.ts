@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import type { Pantalla } from '$lib/estado';
 import type { NombreIcono } from '$lib/iconos';
 import Lienzo from './lienzo/Lienzo.svelte';
+import VistaChat from './chat/VistaChat.svelte';
 import Panel from './panel/Panel.svelte';
 import Reuniones from './reuniones/Reuniones.svelte';
 import Transcripciones from './transcripciones/Transcripciones.svelte';
@@ -25,6 +26,7 @@ export type Modulo = {
 
 export const modulos: Modulo[] = [
   { id: 'lienzo', titulo: 'Lienzo', componente: Lienzo, persistente: true },
+  { id: 'chat', titulo: 'Chats', componente: VistaChat },
   // El Panel es la entrada de DEVSEC: queda montado (dormido) para que abrir DEVSEC no tenga que construirlo.
   { id: 'panel', titulo: 'Panel', componente: Panel, persistente: true, enDevsec: { icono: 'panel' } },
   { id: 'reuniones', titulo: 'Reuniones', componente: Reuniones, enDevsec: { icono: 'cal', extra: '3 hoy' } },
