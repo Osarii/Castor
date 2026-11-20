@@ -19,6 +19,7 @@ pub mod isolation;
 pub mod live_projects;
 pub mod mission;
 pub mod mission_orchestration;
+pub mod plantillas;
 pub mod proveedor_real;
 pub mod provider_usage;
 pub mod runner;

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::contracts::{es_ruta_protegida, sha256_hex};
 
@@ -54,6 +55,10 @@ pub struct ManifiestoMision {
     pub name: Option<String>,
     pub project: ProyectoManifiesto,
     pub objective: String,
+    #[serde(default)]
+    pub plantilla: Option<String>,
+    #[serde(default)]
+    pub datos_proyecto: Option<Value>,
     pub assignments: Vec<AsignacionMision>,
     pub authorized_files: Vec<String>,
     #[serde(default)]
@@ -72,8 +77,8 @@ pub fn cargar_y_validar_manifiesto(ruta: &Path) -> Result<(ManifiestoMision, Str
     let texto = std::fs::read_to_string(ruta)
         .map_err(|e| format!("MANIFEST_READ_FAILED: no se pudo leer manifiesto: {e}"))?;
     let sha = sha256_hex(&texto);
-    let manifiesto: ManifiestoMision = serde_json::from_str(&texto)
-        .map_err(|e| format!("MANIFEST_INVALID_JSON: {e}"))?;
+    let manifiesto: ManifiestoMision =
+        serde_json::from_str(&texto).map_err(|e| format!("MANIFEST_INVALID_JSON: {e}"))?;
     validar_manifiesto(&manifiesto)?;
     Ok((manifiesto, sha))
 }
@@ -87,7 +92,9 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
         ));
     }
     if m.project.id.trim().is_empty() || m.project.base_commit.trim().is_empty() {
-        return Err("MANIFEST_PROJECT_INVALID: project.id y project.base_commit son obligatorios".into());
+        return Err(
+            "MANIFEST_PROJECT_INVALID: project.id y project.base_commit son obligatorios".into(),
+        );
     }
     if m.assignments.is_empty() {
         return Err("MANIFEST_ASSIGNMENTS_EMPTY: se requiere al menos una asignación".into());
@@ -95,20 +102,30 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
     let mut archivos_asignados = HashSet::new();
     for a in &m.assignments {
         if !MISSION_IMPLEMENTERS.contains(&a.agent.as_str()) {
-            return Err(format!("MANIFEST_AGENT_INVALID: agente no soportado '{}'", a.agent));
+            return Err(format!(
+                "MANIFEST_AGENT_INVALID: agente no soportado '{}'",
+                a.agent
+            ));
         }
         if a.write_scope.is_empty() {
-            return Err(format!("MANIFEST_SCOPE_EMPTY: asignación '{}' sin write_scope", a.id));
+            return Err(format!(
+                "MANIFEST_SCOPE_EMPTY: asignación '{}' sin write_scope",
+                a.id
+            ));
         }
         for archivo in &a.write_scope {
             if es_ruta_protegida(archivo) || archivo.contains("..") {
                 return Err(format!("MANIFEST_PROTECTED_FILE: '{archivo}'"));
             }
             if !MISSION_ROOTS.iter().any(|r| archivo.starts_with(r)) {
-                return Err(format!("MANIFEST_ROOT_INVALID: '{archivo}' fuera de raíces permitidas"));
+                return Err(format!(
+                    "MANIFEST_ROOT_INVALID: '{archivo}' fuera de raíces permitidas"
+                ));
             }
             if !archivos_asignados.insert(archivo.clone()) {
-                return Err(format!("MANIFEST_SCOPE_OVERLAP: archivo '{archivo}' duplicado entre agentes"));
+                return Err(format!(
+                    "MANIFEST_SCOPE_OVERLAP: archivo '{archivo}' duplicado entre agentes"
+                ));
             }
         }
     }
@@ -134,6 +151,8 @@ mod tests {
                 test_command: Some("cargo test".into()),
             },
             objective: "Construir módulo de pruebas con alcance acotado.".into(),
+            plantilla: None,
+            datos_proyecto: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),
@@ -162,7 +181,10 @@ mod tests {
 
     #[test]
     fn calcula_presupuesto_de_invocaciones() {
-        assert_eq!(invocation_budget(&["codex", "antigravity"], MAX_REPAIRS), 10);
+        assert_eq!(
+            invocation_budget(&["codex", "antigravity"], MAX_REPAIRS),
+            10
+        );
         assert_eq!(invocation_budget(&["codex"], 1), 5);
     }
 
@@ -172,10 +194,14 @@ mod tests {
         assert!(validar_manifiesto(&m).is_ok());
 
         m.objective = "a".repeat(MAX_OBJECTIVE_CHARS + 1);
-        assert!(validar_manifiesto(&m).unwrap_err().contains("OBJECTIVE_LIMIT"));
+        assert!(validar_manifiesto(&m)
+            .unwrap_err()
+            .contains("OBJECTIVE_LIMIT"));
 
         let mut m2 = manifiesto_valido();
         m2.assignments[1].write_scope.push("src/a.js".into());
-        assert!(validar_manifiesto(&m2).unwrap_err().contains("SCOPE_OVERLAP"));
+        assert!(validar_manifiesto(&m2)
+            .unwrap_err()
+            .contains("SCOPE_OVERLAP"));
     }
 }

@@ -374,6 +374,8 @@ mod tests {
         let runner = LiveRunner::nuevo(std::env::temp_dir(), Arc::new(EjecutorFailClosed));
         let mut manifiesto = ManifiestoMision {
             schema: "orchestor.mission/v1".into(),
+            plantilla: None,
+            datos_proyecto: None,
             name: None,
             project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
             objective: "Implementar".into(),

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::mission::{
     invocation_budget, validar_manifiesto, AsignacionMision, ManifiestoMision, VeredictoAuditoria,
@@ -55,6 +56,9 @@ pub struct ResultadoMisionS0 {
 
 /// Contrato inyectable para los proveedores de la misión (agentes reales o dobles en pruebas).
 pub trait ProveedorMision {
+    fn redactar(&self, _prompt: &str) -> Result<Value, String> {
+        Err("PROVIDER_REDACTAR_UNAVAILABLE".into())
+    }
     fn supervisar(&self, manifiesto: &ManifiestoMision) -> Result<PlanSupervisor, String>;
     fn implementar(
         &self,
@@ -70,6 +74,160 @@ pub trait ProveedorMision {
         pruebas: &ResultadoPruebasAisladas,
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String>;
+}
+
+pub fn ejecutar_mision_plantilla(
+    manifiesto: &ManifiestoMision,
+    proveedor: &dyn ProveedorMision,
+    directorio: &std::path::Path,
+) -> ResultadoMisionS0 {
+    use crate::plantillas::{
+        cargar_plantilla_local, rendered_template_files, resolver_valores, template_prompt,
+    };
+    let failed = |reason: &str, error: String, calls| ResultadoMisionS0 {
+        status: "FAILED".into(),
+        reason: reason.into(),
+        cycles: 0,
+        provider_invocations: calls,
+        changed_files: vec![],
+        audit_verdict: None,
+        error: Some(error),
+    };
+    if let Err(e) = validar_manifiesto(manifiesto) {
+        return failed("MANIFEST_INVALID", e, 0);
+    }
+    let Some(nombre) = &manifiesto.plantilla else {
+        return failed("MANIFEST_INVALID", "falta plantilla".into(), 0);
+    };
+    let plantilla = match cargar_plantilla_local(directorio, nombre) {
+        Ok(v) => v,
+        Err(e) => return failed("TEMPLATE_INVALID", e, 0),
+    };
+    let datos = manifiesto.datos_proyecto.as_ref().unwrap_or(&Value::Null);
+    if let Err(e) = resolver_valores_directos(&plantilla, datos) {
+        return failed("TEMPLATE_DATA_MISSING", e, 0);
+    }
+    let necesita_redaccion = plantilla
+        .fields
+        .values()
+        .any(|f| f.fuente.as_deref().is_none_or(|s| s == "redactar"));
+    let calls = u32::from(necesita_redaccion);
+    let redactados = if necesita_redaccion {
+        let prompt = format!(
+            "{}\nDatos del proyecto: {}",
+            template_prompt(&plantilla),
+            datos
+        );
+        match proveedor.redactar(&prompt) {
+            Ok(v) => v,
+            Err(e) => return failed("TEMPLATE_DRAFT_FAILED", e, calls),
+        }
+    } else {
+        serde_json::json!({})
+    };
+    let values = match resolver_valores(&plantilla, datos, &redactados) {
+        Ok(v) => v,
+        Err(e) => return failed("TEMPLATE_VALUES_INVALID", e, calls),
+    };
+    let files = match rendered_template_files(&plantilla, &values) {
+        Ok(v) => v,
+        Err(e) => return failed("TEMPLATE_RENDER_FAILED", e, calls),
+    };
+    let root = match std::path::Path::new(&manifiesto.project.repo).canonicalize() {
+        Ok(path) => path,
+        Err(e) => return failed("TEMPLATE_PATH_INVALID", e.to_string(), calls),
+    };
+    let mut pending = Vec::new();
+    for (path, bytes) in files {
+        let dest = if let Some(prefix) = &plantilla.salida {
+            format!("{prefix}/{path}")
+        } else {
+            path
+        };
+        if !manifiesto.authorized_files.contains(&dest) {
+            return failed("TEMPLATE_SCOPE_INVALID", dest, calls);
+        }
+        let target = root.join(&dest);
+        if target
+            .strip_prefix(&root)
+            .unwrap()
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+            || target
+                .ancestors()
+                .take_while(|p| p != &root)
+                .any(|p| p.is_symlink())
+        {
+            return failed("TEMPLATE_PATH_INVALID", dest, calls);
+        }
+        pending.push((dest, target, bytes));
+    }
+    let mut changed = Vec::new();
+    for (dest, target, bytes) in pending {
+        if let Some(parent) = target.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                return failed("TEMPLATE_WRITE_FAILED", e.to_string(), calls);
+            }
+        }
+        if let Err(e) = std::fs::write(&target, bytes) {
+            return failed("TEMPLATE_WRITE_FAILED", e.to_string(), calls);
+        }
+        changed.push(dest);
+    }
+    let tests = match proveedor.correr_pruebas(&changed) {
+        Ok(v) => v,
+        Err(e) => return failed("TESTS_EXEC_FAILED", e, calls),
+    };
+    let audit = match proveedor.auditar(&changed, &tests, 0) {
+        Ok(v) => v,
+        Err(e) => return failed("AUDIT_UNPARSEABLE", e, calls + 1),
+    };
+    ResultadoMisionS0 {
+        status: if tests.ok && audit.verdict == VeredictoAuditoria::Pass {
+            "VERIFIED"
+        } else {
+            "BLOCKED"
+        }
+        .into(),
+        reason: "TEMPLATE_AUDIT".into(),
+        cycles: 1,
+        provider_invocations: calls + 1,
+        changed_files: changed,
+        audit_verdict: Some(audit.verdict),
+        error: None,
+    }
+}
+
+fn resolver_valores_directos(
+    template: &crate::plantillas::Template,
+    datos: &Value,
+) -> Result<(), String> {
+    let mut provisional = template.clone();
+    provisional.fields.retain(|_, f| {
+        f.fuente
+            .as_deref()
+            .is_some_and(|s| s.starts_with("proyecto."))
+    });
+    let mut faltantes = Vec::new();
+    for field in provisional.fields.values() {
+        let source = field
+            .fuente
+            .as_deref()
+            .unwrap()
+            .trim_start_matches("proyecto.");
+        let value = datos
+            .get(source)
+            .or_else(|| source.split('.').try_fold(datos, |v, part| v.get(part)))
+            .and_then(Value::as_str);
+        if value.is_none_or(str::is_empty) && !field.opcional {
+            faltantes.push(format!("dato faltante: proyecto.{source}"));
+        }
+    }
+    if faltantes.is_empty() {
+        Ok(())
+    } else {
+        Err(faltantes.join("\n"))
+    }
 }
 
 fn dueno_de_archivo<'a>(manifiesto: &'a ManifiestoMision, archivo: &str) -> Option<&'a str> {
@@ -198,7 +356,10 @@ pub fn ejecutar_mision_s0(
                     provider_invocations: invocaciones,
                     changed_files: archivos_acumulados.into_iter().collect(),
                     audit_verdict: None,
-                    error: Some(format!("Implementador {} salió con {}", asig.agent, salida.exit_code)),
+                    error: Some(format!(
+                        "Implementador {} salió con {}",
+                        asig.agent, salida.exit_code
+                    )),
                 };
             }
 
@@ -235,7 +396,12 @@ pub fn ejecutar_mision_s0(
                 let sin_diff = e.starts_with("AUDITOR_DIFF_UNAVAILABLE:");
                 return ResultadoMisionS0 {
                     status: if sin_diff { "BLOCKED" } else { "FAILED" }.into(),
-                    reason: if sin_diff { "AUDIT_UNPARSEABLE" } else { "TESTS_EXEC_FAILED" }.into(),
+                    reason: if sin_diff {
+                        "AUDIT_UNPARSEABLE"
+                    } else {
+                        "TESTS_EXEC_FAILED"
+                    }
+                    .into(),
                     cycles: ciclo + 1,
                     provider_invocations: invocaciones,
                     changed_files: lista_archivos,
@@ -360,6 +526,138 @@ mod tests {
     use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
     use std::cell::RefCell;
 
+    #[test]
+    fn plantilla_directa_no_invoca_redactor_y_creativa_solo_pide_su_clave() {
+        use crate::plantillas::load_template_zip;
+        let _ = load_template_zip;
+        let dir =
+            std::env::temp_dir().join(format!("fiber-plantillas-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        fn zip(manifest: &[u8], html: &[u8]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let mut central = Vec::new();
+            for (name, data) in [("plantilla.json", manifest), ("index.html", html)] {
+                let offset = out.len() as u32;
+                out.extend(b"PK\x03\x04\x14\0\0\0\0\0\0\0\0\0");
+                let mut crc = 0xffff_ffffu32;
+                for &byte in data {
+                    let mut x = (crc ^ byte as u32) & 0xff;
+                    for _ in 0..8 {
+                        x = if x & 1 != 0 {
+                            0xedb8_8320 ^ (x >> 1)
+                        } else {
+                            x >> 1
+                        };
+                    }
+                    crc = (crc >> 8) ^ x;
+                }
+                let crc = !crc;
+                out.extend(crc.to_le_bytes());
+                out.extend((data.len() as u32).to_le_bytes());
+                out.extend((data.len() as u32).to_le_bytes());
+                out.extend((name.len() as u16).to_le_bytes());
+                out.extend(0u16.to_le_bytes());
+                out.extend(name.as_bytes());
+                out.extend(data);
+                central.extend(b"PK\x01\x02\x14\0\x14\0\0\0\0\0\0\0\0\0");
+                central.extend(crc.to_le_bytes());
+                central.extend((data.len() as u32).to_le_bytes());
+                central.extend((data.len() as u32).to_le_bytes());
+                central.extend((name.len() as u16).to_le_bytes());
+                central.extend([0; 12]);
+                central.extend(offset.to_le_bytes());
+                central.extend(name.as_bytes());
+            }
+            let start = out.len() as u32;
+            out.extend(&central);
+            out.extend(b"PK\x05\x06\0\0\0\0");
+            out.extend(2u16.to_le_bytes());
+            out.extend(2u16.to_le_bytes());
+            out.extend((central.len() as u32).to_le_bytes());
+            out.extend(start.to_le_bytes());
+            out.extend(0u16.to_le_bytes());
+            out
+        }
+        struct Doble(std::cell::Cell<u32>);
+        impl ProveedorMision for Doble {
+            fn redactar(&self, prompt: &str) -> Result<Value, String> {
+                self.0.set(self.0.get() + 1);
+                assert!(prompt.contains("hero.titulo"));
+                assert!(!prompt.contains("\"empresa.nombre\""));
+                Ok(serde_json::json!({"hero.titulo":"Hola"}))
+            }
+            fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+                panic!()
+            }
+            fn implementar(
+                &self,
+                _: &AsignacionMision,
+                _: &str,
+                _: &str,
+                _: u32,
+            ) -> Result<SalidaImplementador, String> {
+                panic!()
+            }
+            fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+                Ok(ResultadoPruebasAisladas {
+                    ok: true,
+                    passed: 1,
+                    failed: 0,
+                    output: String::new(),
+                })
+            }
+            fn auditar(
+                &self,
+                _: &[String],
+                _: &ResultadoPruebasAisladas,
+                _: u32,
+            ) -> Result<RespuestaAuditor, String> {
+                Ok(RespuestaAuditor {
+                    verdict: VeredictoAuditoria::Pass,
+                    findings: vec![],
+                })
+            }
+        }
+        let mut m = manifiesto_s0();
+        m.project.repo = dir.to_string_lossy().into();
+        m.assignments = vec![AsignacionMision {
+            id: "codex-1".into(),
+            agent: "codex".into(),
+            write_scope: vec!["src/index.html".into()],
+        }];
+        m.authorized_files = vec!["src/index.html".into()];
+        m.plantilla = Some("crm-basico".into());
+        m.datos_proyecto = Some(serde_json::json!({"empresa":{"nombre":"ACME"}}));
+        let direct = br#"{"version":1,"salida":"src","campos":{"empresa.nombre":{"fuente":"proyecto.empresa.nombre"}}}"#;
+        let creative = br#"{"version":1,"salida":"src","campos":{"empresa.nombre":{"fuente":"proyecto.empresa.nombre"},"hero.titulo":{"fuente":"redactar","descripcion":"Titular","max":20}}}"#;
+        let doble = Doble(std::cell::Cell::new(0));
+        std::fs::write(
+            dir.join("crm-basico.zip"),
+            zip(direct, b"<h1>{{empresa.nombre}}</h1>"),
+        )
+        .unwrap();
+        let result = ejecutar_mision_plantilla(&m, &doble, &dir);
+        assert_eq!(result.status, "VERIFIED", "{result:?}");
+        assert_eq!(doble.0.get(), 0);
+        std::fs::write(
+            dir.join("crm-basico.zip"),
+            zip(
+                creative,
+                b"<h1>{{empresa.nombre}}</h1><p>{{hero.titulo}}</p>",
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            ejecutar_mision_plantilla(&m, &doble, &dir).status,
+            "VERIFIED"
+        );
+        assert_eq!(doble.0.get(), 1);
+        assert!(std::fs::read_to_string(dir.join("src/index.html"))
+            .unwrap()
+            .contains("Hola"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     fn manifiesto_s0() -> ManifiestoMision {
         ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
@@ -371,6 +669,8 @@ mod tests {
                 test_command: Some("cargo test".into()),
             },
             objective: "Implementar dos módulos independientes con pruebas.".into(),
+            plantilla: None,
+            datos_proyecto: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),
@@ -541,7 +841,10 @@ mod tests {
             fallar_supervisor: false,
             llamadas_impl: RefCell::new(vec![]),
         };
-        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_scope).reason, "SCOPE_VIOLATION");
+        assert_eq!(
+            ejecutar_mision_s0(&manifiesto_s0(), &doble_scope).reason,
+            "SCOPE_VIOLATION"
+        );
 
         let doble_block = DobleMision {
             veredictos: vec![RespuestaAuditor {
@@ -555,7 +858,10 @@ mod tests {
             fallar_supervisor: false,
             llamadas_impl: RefCell::new(vec![]),
         };
-        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_block).reason, "AUDITOR_BLOCK");
+        assert_eq!(
+            ejecutar_mision_s0(&manifiesto_s0(), &doble_block).reason,
+            "AUDITOR_BLOCK"
+        );
 
         let doble_sup = DobleMision {
             veredictos: vec![],
@@ -563,6 +869,9 @@ mod tests {
             fallar_supervisor: true,
             llamadas_impl: RefCell::new(vec![]),
         };
-        assert_eq!(ejecutar_mision_s0(&manifiesto_s0(), &doble_sup).status, "FAILED");
+        assert_eq!(
+            ejecutar_mision_s0(&manifiesto_s0(), &doble_sup).status,
+            "FAILED"
+        );
     }
 }

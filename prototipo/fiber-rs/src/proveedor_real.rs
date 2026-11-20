@@ -612,6 +612,8 @@ mod tests {
     fn manifiesto_prueba(base_commit: String) -> ManifiestoMision {
         ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
+            plantilla: None,
+            datos_proyecto: None,
             name: Some("Prueba real".into()),
             project: ProyectoManifiesto {
                 id: "p1".into(),

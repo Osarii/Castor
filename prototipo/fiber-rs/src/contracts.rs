@@ -93,7 +93,10 @@ pub fn approval_hash(plan_sha: &str, base_sha: &str) -> String {
 
 /// Calcula el hash determinista de un recibo del puente (idéntico a `receiptHash` en Node).
 pub fn receipt_hash(receipt: &Value) -> String {
-    sha256_hex(&format!("orchestor.bridge-receipt/v1\n{}\n", canonical_json(receipt)))
+    sha256_hex(&format!(
+        "orchestor.bridge-receipt/v1\n{}\n",
+        canonical_json(receipt)
+    ))
 }
 
 /// Indica si una ruta relativa toca alguna ruta protegida del repositorio.
@@ -125,7 +128,10 @@ pub fn validate_plan(plan: &PlanV2) -> Result<(), String> {
             return Err("ORCH_TASK_ID_EMPTY: toda tarea requiere id".into());
         }
         if t.write_scope.is_empty() {
-            return Err(format!("ORCH_WRITE_SCOPE_EMPTY: tarea {} sin write_scope", t.id));
+            return Err(format!(
+                "ORCH_WRITE_SCOPE_EMPTY: tarea {} sin write_scope",
+                t.id
+            ));
         }
         for s in &t.write_scope {
             if es_ruta_protegida(s) || s.contains("..") {

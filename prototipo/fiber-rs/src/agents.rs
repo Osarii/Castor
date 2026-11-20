@@ -434,6 +434,8 @@ mod tests {
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
         let manifiesto = ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
+            plantilla: None,
+            datos_proyecto: None,
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),
