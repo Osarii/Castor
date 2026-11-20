@@ -540,7 +540,7 @@ export const servicioEscucha = {
     return { trabajoId: trabajo.id, titulo: trabajo.titulo };
   },
 
-  /** Consulta el estado público mediante RPC con el ID y el hash de la clave. */
+  /** Consulta el estado público mediante RPC con el ID y la clave privada; el hash se calcula en la base de datos. */
   async consultarSeguimientoPublico(
     id: string,
     token: string,
@@ -554,11 +554,9 @@ export const servicioEscucha = {
     actualizado: string;
   }> {
     const db = obtenerCliente();
-    const hash = await calcularSha256(token.trim());
-
     const { data, error } = await db.rpc('consultar_seguimiento_escucha', {
       p_reporte_id: id,
-      p_hash: hash,
+      p_clave: token.trim(),
     });
 
     if (error) throw new Error(error.message || 'No se pudo consultar el seguimiento.');

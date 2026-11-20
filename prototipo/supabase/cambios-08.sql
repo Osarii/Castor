@@ -154,11 +154,12 @@ create policy escucha_auditoria_fde_inserta on public.escucha_auditoria
     public.mi_rol() = 'fde' and fde_id = auth.uid()
   );
 
--- 5. Consulta de seguimiento público (solo con id y hash de la clave privada)
+-- 5. Consulta de seguimiento público (con el id y la CLAVE privada; el hash se calcula aquí).
+-- Así el hash guardado no sirve por sí solo para consultar: hace falta la clave original.
 -- Nunca expone datos de contacto, notas privadas ni adjuntos internos.
 create or replace function public.consultar_seguimiento_escucha(
   p_reporte_id uuid,
-  p_hash text
+  p_clave text
 )
 returns table (
   id uuid,
@@ -174,6 +175,9 @@ security definer
 set search_path = public
 as $$
 begin
+  if p_clave is null or char_length(btrim(p_clave)) not between 1 and 128 then
+    return;
+  end if;
   return query
   select
     r.id,
@@ -185,6 +189,10 @@ begin
     r.actualizado
   from public.escucha_reportes r
   where r.id = p_reporte_id
-    and r.tracking_hash = p_hash;
+    and r.tracking_hash = encode(sha256(convert_to(btrim(p_clave), 'UTF8')), 'hex');
 end;
 $$;
+
+-- Solo esta función es pública: quien consulta no necesita cuenta.
+revoke all on function public.consultar_seguimiento_escucha(uuid, text) from public;
+grant execute on function public.consultar_seguimiento_escucha(uuid, text) to anon, authenticated;
