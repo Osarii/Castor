@@ -371,6 +371,13 @@ mod tests {
                 "falso-orquestado"
             }
             fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                if sol.programa == "/bin/sh" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: "READ_OK\nTMP_OK\nOUTSIDE_DENIED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into(),
+                        stderr: String::new(),
+                    });
+                }
                 let prompt = sol.args.last().cloned().unwrap_or_default();
                 if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
                     return Ok(SalidaAislada {

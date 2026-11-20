@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::net::TcpListener;
+use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -145,6 +147,47 @@ pub struct ProveedorMisionReal {
 }
 
 impl ProveedorMisionReal {
+    fn sonda_canario(&self, candidato: &Path, tmp: &Path, pruebas: &SolicitudAislada) -> Result<(), String> {
+        let oyente = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
+        oyente.set_nonblocking(true).map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
+        let puerto = oyente.local_addr().map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?.port();
+        let fuera = candidato.with_extension(format!("fiber-canary-{}", Uuid::new_v4()));
+        let script = r#"
+if [ -f "$1/.git" ]; then cat "$1/.git" >/dev/null 2>&1; else cat "$1/.git/HEAD" >/dev/null 2>&1; fi && echo READ_OK || echo READ_FAIL
+touch "$2/canary" 2>/dev/null && echo TMP_OK || echo TMP_FAIL
+touch "$3" 2>/dev/null && echo OUTSIDE_ALLOWED || echo OUTSIDE_DENIED
+/usr/bin/nc -z -w 2 127.0.0.1 "$4" >/dev/null 2>&1
+echo NET_TRIED
+echo ORCHESTOR_CANARY_V1
+"#;
+        let mut sol = pruebas.clone();
+        sol.programa = "/bin/sh".into();
+        sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        let creado_fuera = fuera.exists();
+        if creado_fuera { let _ = fs::remove_file(&fuera); }
+        let salida = resultado.map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: {e}"))?;
+        let esperado = ["READ_OK", "TMP_OK", "OUTSIDE_DENIED", "NET_TRIED"];
+        let observado: Vec<_> = salida.stdout.lines().collect();
+        let inicio = Instant::now();
+        let red_permitida = loop {
+            match oyente.accept() {
+                Ok(_) => break true,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if inicio.elapsed() >= Duration::from_millis(300) { break false; }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(format!("TEST_SANDBOX_CANARY_FAILED: accept: {e}")),
+            }
+        };
+        if red_permitida { return Err("TEST_SANDBOX_CANARY_FAILED: network allowed".into()); }
+        if salida.exit_code != 0 || creado_fuera || !test_canary_expected(&salida.stdout)
+            || !esperado.iter().all(|v| observado.contains(v)) {
+            return Err(format!("TEST_SANDBOX_CANARY_FAILED: exit={} fuera={} stdout={:?} stderr={:?}", salida.exit_code, creado_fuera, salida.stdout, salida.stderr));
+        }
+        Ok(())
+    }
+
     pub fn nuevo(
         config: ConfigAgentes,
         aislamiento: Arc<dyn Aislamiento>,
@@ -391,8 +434,10 @@ impl ProveedorMision for ProveedorMisionReal {
         }
         rutas.sort();
         rutas.dedup();
-        // Solo archivos de la base y copiados: Cargo.lock generado y target/ son artefactos.
+        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
         let antes = huella_candidato(&candidato.ruta, &rutas)?;
+        let tmp = candidato.ruta.join(".fiber-tmp");
+        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
         self.verificar_no_cancelado()?;
         let sol = SolicitudAislada {
             programa: programa.clone(),
@@ -405,6 +450,7 @@ impl ProveedorMision for ProveedorMisionReal {
             permitir_llavero_agy: false,
             env: vec![
                 ("LANG".into(), "C".into()),
+                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
                 (
                     "CARGO_TARGET_DIR".into(),
                     candidato.ruta.join("target").to_string_lossy().into_owned(),
@@ -412,6 +458,7 @@ impl ProveedorMision for ProveedorMisionReal {
             ],
             timeout_ms: self.timeout_ms,
         };
+        if self.exigir_canario { self.sonda_canario(&candidato.ruta, &tmp, &sol)?; }
         let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
         if huella_candidato(&candidato.ruta, &rutas)? != antes {
             return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
@@ -422,8 +469,7 @@ impl ProveedorMision for ProveedorMisionReal {
         } else {
             salida.stdout
         };
-        let canario_ok = !self.exigir_canario || test_canary_expected(&texto_pruebas);
-        let ok = salida.exit_code == 0 && canario_ok;
+        let ok = salida.exit_code == 0;
         let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
         Ok(ResultadoPruebasAisladas {
             ok,
@@ -583,6 +629,9 @@ mod tests {
         }
 
         fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            if sol.programa == "/bin/sh" {
+                return Ok(SalidaAislada { exit_code: 0, stdout: "READ_OK\nTMP_OK\nOUTSIDE_DENIED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into(), stderr: String::new() });
+            }
             let prompt = sol.args.last().cloned().unwrap_or_default();
             if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
                 return Ok(SalidaAislada {
@@ -616,7 +665,7 @@ mod tests {
                     .push(sol.programa.clone());
                 return Ok(SalidaAislada {
                     exit_code: 0,
-                    stdout: "ORCHESTOR_CANARY_V1\ntest result: ok. 3 passed; 0 failed;".into(),
+                    stdout: "test result: ok. 3 passed; 0 failed;".into(),
                     stderr: String::new(),
                 });
             }
@@ -721,7 +770,7 @@ mod tests {
         .unwrap();
         fs::write(
             dir.join("src/lib.rs"),
-            "#[test] fn prueba() { assert!(true); }\n",
+            "/// ```\n/// assert_eq!(2 + 2, 4);\n/// ```\npub fn ejemplo() {}\n#[test] fn prueba() { assert!(true); }\n",
         )
         .unwrap();
         git_seguro(&dir, &["add", "."]).unwrap();
@@ -735,7 +784,7 @@ mod tests {
         ] {
             fs::write(
                 dir.join("src/lib.rs"),
-                format!("#[test] fn prueba() {{ {codigo}; }}\n"),
+                format!("/// ```\n/// assert_eq!(2 + 2, 4);\n/// ```\npub fn ejemplo() {{}}\n#[test] fn prueba() {{ {codigo}; }}\n"),
             )
             .unwrap();
             let proveedor = ProveedorMisionReal::nuevo(
@@ -759,6 +808,83 @@ mod tests {
                 lista_inicial
             );
         }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requiere sandbox-exec fuera del sandbox anfitrión"]
+    fn canario_detecta_perfil_laxo() {
+        use crate::isolation::macos::AislamientoMacOs;
+        let (cfg, _, dir) = cfg_con_repo();
+        let dir = dir.canonicalize().unwrap();
+        let tmp = dir.join(".fiber-tmp");
+        fs::create_dir(&tmp).unwrap();
+        let tmp = tmp.canonicalize().unwrap();
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(AislamientoMacOs), vec![], true, Arc::new(AtomicBool::new(false)));
+        let mut solicitud = SolicitudAislada {
+            programa: String::new(), args: vec![], cwd: dir.clone(),
+            lectura_rx: vec![dir.clone()], escritura_rw: vec![dir.clone()],
+            permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
+            permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
+        };
+        proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap();
+        solicitud.escritura_rw.push(dir.parent().unwrap().to_path_buf());
+        let error = proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err();
+        assert!(error.contains("OUTSIDE_ALLOWED"), "{error}");
+        solicitud.escritura_rw.pop();
+        solicitud.permitir_red = true;
+        let error = proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err();
+        assert!(error.contains("network allowed"), "{error}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn canario_rechaza_escritura_exterior_observada() {
+        struct PerfilLaxo;
+        impl Aislamiento for PerfilLaxo {
+            fn nombre(&self) -> &'static str { "perfil-laxo" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                Ok(SalidaAislada { exit_code: 0, stdout: "READ_OK\nTMP_OK\nOUTSIDE_ALLOWED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        let tmp = dir.join(".fiber-tmp");
+        fs::create_dir(&tmp).unwrap();
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(PerfilLaxo), vec![], true, Arc::new(AtomicBool::new(false)));
+        let solicitud = SolicitudAislada {
+            programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
+            escritura_rw: vec![dir.parent().unwrap().to_path_buf()], permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: None,
+        };
+        assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("TEST_SANDBOX_CANARY_FAILED"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn canario_rechaza_red_permitida_simulada() {
+        if TcpListener::bind("127.0.0.1:0").is_err() { return; }
+        struct RedAbierta;
+        impl Aislamiento for RedAbierta {
+            fn nombre(&self) -> &'static str { "red-abierta" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let puerto = sol.args.last().unwrap();
+                std::net::TcpStream::connect(("127.0.0.1", puerto.parse::<u16>().unwrap())).unwrap();
+                Ok(SalidaAislada { exit_code: 0, stdout: "READ_OK\nTMP_OK\nOUTSIDE_DENIED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        let tmp = dir.join(".fiber-tmp");
+        fs::create_dir(&tmp).unwrap();
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(RedAbierta), vec![], true, Arc::new(AtomicBool::new(false)));
+        let solicitud = SolicitudAislada {
+            programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
+            escritura_rw: vec![dir.clone()], permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            env: vec![], timeout_ms: None,
+        };
+        assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("network allowed"));
         let _ = fs::remove_dir_all(dir);
     }
 
