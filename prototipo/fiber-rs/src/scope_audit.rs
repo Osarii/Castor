@@ -104,4 +104,11 @@ mod tests {
         assert_eq!(res.violations[1].reason, "PROTECTED_PATH");
         assert_eq!(res.violations[2].reason, "PATH_ESCAPE");
     }
+
+    #[test]
+    fn bloquea_glob_nivel_unico_en_subdirectorios() {
+        let scope = vec!["src/*".into()];
+        assert!(auditar_alcance(&["src/ok.js".into()], &scope).ok);
+        assert!(!auditar_alcance(&["src/sub/no.js".into()], &scope).ok);
+    }
 }

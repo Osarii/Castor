@@ -2,6 +2,7 @@
 //! Allowlist de Host y Origin, cookie `orch_cid`, token CSRF HMAC-SHA256 y código de operador.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -103,6 +104,8 @@ pub struct Guard {
     pairing_code: String,
     operator_bypass: bool,
     paired: HashSet<String>,
+    attempts: HashMap<String, Vec<Instant>>,
+    failures: Vec<Instant>,
 }
 
 impl Guard {
@@ -135,6 +138,8 @@ impl Guard {
             pairing_code,
             operator_bypass,
             paired: HashSet::new(),
+            attempts: HashMap::new(),
+            failures: Vec::new(),
         })
     }
 
@@ -243,7 +248,23 @@ impl Guard {
     }
 
     pub fn pair(&mut self, cid: &str, code: &str) -> Result<(), ApiError> {
+        let ahora = Instant::now();
+        let ventana = Duration::from_secs(60);
+        self.failures.retain(|t| ahora.duration_since(*t) < ventana);
+        let intentos = self.attempts.entry(cid.to_string()).or_default();
+        intentos.retain(|t| ahora.duration_since(*t) < ventana);
+
+        if intentos.len() >= 5 || self.failures.len() >= 20 {
+            return Err(ApiError::new(
+                429,
+                "PAIRING_RATE_LIMIT",
+                "Demasiados intentos. Espera un minuto.",
+            ));
+        }
+        intentos.push(ahora);
+
         if code.trim().to_ascii_uppercase() != self.pairing_code {
+            self.failures.push(ahora);
             return Err(ApiError::new(
                 403,
                 "PAIRING_INVALID",
@@ -251,6 +272,7 @@ impl Guard {
             ));
         }
         self.paired.insert(cid.to_string());
+        self.attempts.remove(cid);
         Ok(())
     }
 }
@@ -298,5 +320,27 @@ mod tests {
 
         g.pair(&cid, "ABCD-EFGH").unwrap();
         assert!(g.require_operator(&cid).is_ok());
+    }
+
+    #[test]
+    fn rechaza_host_y_origen_no_permitidos() {
+        let g = Guard::nuevo(vec!["http://127.0.0.1:4327".into()], "ABCD-EFGH".into(), false).unwrap();
+        assert_eq!(g.check_request(Some("evil.example"), None).unwrap_err().status, 421);
+        assert_eq!(
+            g.check_request(Some("127.0.0.1:4327"), Some("https://evil.example"))
+                .unwrap_err()
+                .status,
+            403
+        );
+    }
+
+    #[test]
+    fn rate_limit_pairing_bloquea_tras_cinco_intentos() {
+        let mut g = Guard::nuevo(vec!["http://127.0.0.1:4327".into()], "ABCD-EFGH".into(), false).unwrap();
+        let (cid, _, _, _) = g.bootstrap(None);
+        for _ in 0..5 {
+            assert_eq!(g.pair(&cid, "XXXX-YYYY").unwrap_err().status, 403);
+        }
+        assert_eq!(g.pair(&cid, "ABCD-EFGH").unwrap_err().status, 429);
     }
 }

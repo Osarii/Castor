@@ -11,3 +11,4 @@ pub mod runner;
 pub mod safe_git;
 pub mod scope_audit;
 pub mod security;
+pub mod trusted_runner;

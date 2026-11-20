@@ -141,4 +141,15 @@ mod tests {
         estados.insert("a".into(), EstadoTareaDag::Completada);
         assert_eq!(next_ready(&plan, &estados), vec!["b", "c"]);
     }
+
+    #[test]
+    fn rechaza_ids_duplicados() {
+        let plan = PlanV2 {
+            schema: PLAN_SCHEMA.into(),
+            objective: "Duplicado".into(),
+            disposable_only: true,
+            tasks: vec![tarea("a", &[]), tarea("a", &[])],
+        };
+        assert!(validate_dag(&plan).unwrap_err().contains("DUPLICATE_TASK"));
+    }
 }

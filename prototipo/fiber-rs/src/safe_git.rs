@@ -83,4 +83,10 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn rechaza_sha_invalido() {
+        assert!(!es_sha_git("corto"));
+        assert!(!es_sha_git("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));
+    }
 }

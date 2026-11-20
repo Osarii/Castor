@@ -91,6 +91,11 @@ pub fn approval_hash(plan_sha: &str, base_sha: &str) -> String {
     sha256_hex(&format!("orchestor.approval/v2\n{plan_sha}\n{base_sha}\n"))
 }
 
+/// Calcula el hash determinista de un recibo del puente (idéntico a `receiptHash` en Node).
+pub fn receipt_hash(receipt: &Value) -> String {
+    sha256_hex(&format!("orchestor.bridge-receipt/v1\n{}\n", canonical_json(receipt)))
+}
+
 /// Indica si una ruta relativa toca alguna ruta protegida del repositorio.
 pub fn es_ruta_protegida(ruta: &str) -> bool {
     let norm = ruta.trim().replace('\\', "/").to_lowercase();
@@ -180,5 +185,17 @@ mod tests {
 
         plan.tasks[0].write_scope = vec![".git/hooks".into()];
         assert!(validate_plan(&plan).is_err());
+    }
+
+    #[test]
+    fn approval_hash_y_receipt_hash_son_deterministas() {
+        let a = approval_hash("abc", "def");
+        let b = approval_hash("abc", "def");
+        assert_eq!(a, b);
+        assert_eq!(a.len(), 64);
+
+        let r1 = receipt_hash(&json!({"b": 2, "a": 1}));
+        let r2 = receipt_hash(&json!({"a": 1, "b": 2}));
+        assert_eq!(r1, r2);
     }
 }
