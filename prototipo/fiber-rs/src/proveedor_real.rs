@@ -227,7 +227,7 @@ impl ProveedorMision for ProveedorMisionReal {
             instrucciones
         );
         let sol = match asignacion.agent.as_str() {
-            "codex" => construir_solicitud_codex(&self.config, &prompt),
+            "codex" => construir_solicitud_codex(&self.config, &prompt)?,
             "antigravity" => construir_solicitud_agy(&self.config, &prompt),
             otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
         };

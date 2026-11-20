@@ -57,28 +57,35 @@ impl ConfigAgentes {
     }
 }
 
-/// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
-pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+fn cache_darwin_rw(prefijo: &str) -> Result<Vec<PathBuf>, String> {
     #[cfg(target_os = "macos")]
-    let escritura_rw = {
+    {
         let salida = std::process::Command::new("getconf")
             .arg("DARWIN_USER_CACHE_DIR")
             .output()
-            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: no se pudo ejecutar getconf: {e}"))?;
+            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo ejecutar getconf: {e}"))?;
         if !salida.status.success() {
-            return Err(format!("CLAUDE_CACHE_UNAVAILABLE: getconf falló: {}", String::from_utf8_lossy(&salida.stderr).trim()));
+            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf falló: {}", String::from_utf8_lossy(&salida.stderr).trim()));
         }
         let ruta = String::from_utf8(salida.stdout)
-            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: ruta de caché inválida: {e}"))?;
+            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: ruta de caché inválida: {e}"))?;
         let ruta = ruta.trim();
         if ruta.is_empty() {
-            return Err("CLAUDE_CACHE_UNAVAILABLE: getconf devolvió una ruta vacía".into());
+            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf devolvió una ruta vacía"));
         }
-        vec![std::fs::canonicalize(ruta)
-            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?]
-    };
+        Ok(vec![std::fs::canonicalize(ruta)
+            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
+    }
     #[cfg(not(target_os = "macos"))]
-    let escritura_rw = vec![];
+    {
+        let _ = prefijo;
+        Ok(vec![])
+    }
+}
+
+/// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
+pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+    let escritura_rw = cache_darwin_rw("CLAUDE")?;
     Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
@@ -106,9 +113,11 @@ pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<S
 /// Construye la solicitud aislada para Codex (AppContainer en Windows / sandbox-exec en macOS).
 /// Incluye `HOME`, `CODEX_HOME` y permisos de escritura en `codex_home` y `codex_home/auth.json`
 /// (necesario en Windows porque la DACL de `auth.json` no hereda).
-pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> SolicitudAislada {
+pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     let auth_json = cfg.codex_home.join("auth.json");
-    SolicitudAislada {
+    let mut escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
+    escritura_rw.extend(cache_darwin_rw("CODEX")?);
+    Ok(SolicitudAislada {
         programa: cfg.codex_bin.clone(),
         args: vec![
             "exec".into(),
@@ -124,7 +133,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Solicitud
         ],
         cwd: cfg.worktree.clone(),
         lectura_rx: vec![cfg.worktree.clone()],
-        escritura_rw: vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json],
+        escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: false,
@@ -132,7 +141,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Solicitud
             ("HOME".into(), cfg.home_dir.to_string_lossy().to_string()),
             ("CODEX_HOME".into(), cfg.codex_home.to_string_lossy().to_string()),
         ],
-    }
+    })
 }
 
 /// Construye la solicitud aislada para Antigravity (`agy`).
@@ -289,12 +298,35 @@ mod tests {
     #[test]
     fn construye_invocacion_codex_con_codex_home_y_auth_json_rw() {
         let cfg = cfg_prueba();
-        let sol = construir_solicitud_codex(&cfg, "Objetivo");
+        let sol = match construir_solicitud_codex(&cfg, "Objetivo") {
+            Ok(sol) => sol,
+            Err(error) => {
+                assert!(error.starts_with("CODEX_CACHE_UNAVAILABLE:"));
+                return;
+            }
+        };
         assert_eq!(sol.modo, ModoAislamiento::ContenedorEstricto);
         assert!(sol.escritura_rw.contains(&cfg.codex_home));
         assert!(sol.escritura_rw.contains(&cfg.codex_home.join("auth.json")));
+        assert!(sol.escritura_rw.contains(&cfg.worktree));
         assert!(sol.env.iter().any(|(k, _)| k == "CODEX_HOME"));
         assert!(sol.env.iter().any(|(k, _)| k == "HOME"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn codex_solo_puede_escribir_en_cache_darwin_y_rutas_autorizadas() {
+        let cfg = cfg_prueba();
+        let salida = std::process::Command::new("getconf").arg("DARWIN_USER_CACHE_DIR").output().unwrap();
+        if !salida.status.success() {
+            assert!(construir_solicitud_codex(&cfg, "Objetivo")
+                .unwrap_err().starts_with("CODEX_CACHE_UNAVAILABLE:"));
+            return;
+        }
+        let cache = std::fs::canonicalize(String::from_utf8(salida.stdout).unwrap().trim()).unwrap();
+        let sol = construir_solicitud_codex(&cfg, "Objetivo").unwrap();
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.codex_home.clone(), cfg.codex_home.join("auth.json"), cache]);
+        assert!(!sol.escritura_rw.contains(&cfg.home_dir));
     }
 
     #[test]
