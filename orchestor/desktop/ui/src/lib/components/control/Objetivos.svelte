@@ -31,6 +31,15 @@
   let consultaMemoria = $state('');
   let modoMemoria = $state('');
   let casos = $state(null);
+  let diagnosticoHost = $state(null);
+  const requisitosHost = {
+    ejecutor_real: 'Modo de ejecución real',
+    claude: 'Claude (supervisión y auditoría)',
+    codex: 'Codex (implementación)',
+    antigravity: 'Antigravity (implementación)',
+    aislamiento: 'Ejecutable de aislamiento',
+    git_confiable: 'Binario Git de confianza',
+  };
   let ocupado = $state(false);
   let error = $state('');
   let aviso = $state('');
@@ -93,6 +102,20 @@
   <p>El servicio debe permanecer encendido. Tras un reinicio, las ejecuciones inciertas se bloquean para revisión. Las misiones producen candidatos; no integran sus cambios automáticamente.</p>
   {#if error}<p role="alert" class="mensaje">{error}</p>{/if}
   {#if aviso}<p role="status" class="mensaje">{aviso}</p>{/if}
+  <details>
+    <summary>Preparación del host</summary>
+    <button type="button" disabled={ocupado} onclick={() => ejecutar(async () => {
+      diagnosticoHost = await objetivos('comprobar_proveedores');
+    })}>Comprobar proveedores y requisitos</button>
+    {#if diagnosticoHost}
+      <div aria-live="polite">
+        <ul>{#each Object.entries(requisitosHost) as [id, etiqueta] (id)}
+          <li>{etiqueta}: {diagnosticoHost[id] ? 'Disponible' : 'Pendiente'}</li>
+        {/each}</ul>
+        <p>La comprobación detecta ejecutables y configuración local. La autenticación y el aislamiento efectivo se verifican durante la ejecución.</p>
+      </div>
+    {/if}
+  </details>
   <details>
     <summary>Crear objetivo</summary>
     <form oninput={() => vistaPrevia = null} onsubmit={(e) => { e.preventDefault(); crear(); }}>

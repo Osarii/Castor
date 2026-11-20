@@ -2007,6 +2007,18 @@ impl FiberBackend for RealFiberBackend {
     }
 
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
+        if accion == "comprobar_proveedores" {
+            let proveedores = self.live_runner.providers_status();
+            let disponible = |id: &str| proveedores.get(id).is_some_and(|p| p.available);
+            return Ok(serde_json::json!({
+                "ejecutor_real": self.is_real_executor(),
+                "claude": disponible("claude"),
+                "codex": disponible("codex"),
+                "antigravity": disponible("antigravity"),
+                "aislamiento": crate::providers::is_executable_file(&self.live_runner.config().sandbox_exec_path),
+                "git_confiable": crate::safe_git::comprobar_git_del_host().is_ok(),
+            }));
+        }
         if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "buscar_memoria", "pausar", "cancelar"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
         }

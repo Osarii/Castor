@@ -150,6 +150,15 @@ configurada y `WEIR_UI_DIR` apuntando a `desktop/ui/dist`. No definir el ejecuto
 real para inspeccionar objetivos. Para habilitar trabajo real se necesitan las
 CLI autenticadas y un host que supere los controles de aislamiento de Fiber.
 
+## Comprobar los proveedores del proyecto
+
+En Avanzado → Trabajo persistente → Preparación del host puede consultar la
+disponibilidad local de Claude, Codex y Antigravity, el modo de ejecución, el
+ejecutable de aislamiento y la comprobación del binario Git. El diagnóstico
+usa el comando `comprobar_proveedores` de la API de objetivos. No inicia
+misiones ni verifica credenciales. Las misiones requieren Claude para supervisión
+y auditoría y el implementador autorizado en cada manifiesto.
+
 ## Continuidad del servicio
 
 En Linux se puede usar la unidad [weir-server.service](../../infra/oracle/weir-server.service)

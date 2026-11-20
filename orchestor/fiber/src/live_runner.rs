@@ -592,7 +592,7 @@ impl LiveRunner {
             .config
             .agy_path
             .as_deref()
-            .or(Some(agy_default.as_path()));
+            .or_else(|| is_executable_file(&agy_default).then_some(agy_default.as_path()));
         map.insert(
             "antigravity".to_string(),
             resolve_executable("agy", agy_explicit, &[]),

@@ -753,6 +753,10 @@ fn check_binary(binary: &Path) -> Result<(), SafeGitError> {
     Ok(())
 }
 
+pub(crate) fn comprobar_git_del_host() -> Result<(), SafeGitError> {
+    check_binary(&default_git_binary())
+}
+
 fn default_git_binary() -> PathBuf {
     #[cfg(unix)]
     {
