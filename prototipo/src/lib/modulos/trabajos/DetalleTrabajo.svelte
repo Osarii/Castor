@@ -17,6 +17,7 @@
   } from '$lib/util/estadosTrabajo';
   import { MAX_TITULO_TRABAJO } from '$lib/util/tituloSolicitud';
   import { tituloCorto } from '$lib/util/tituloCorto';
+  import { lanzarTrabajoFiber, seguirLanzamientoFiber } from '$lib/servicios/fiberLanzamiento';
   import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
   import type { LanzamientoDb } from '../../../movil/datos/tipos';
   import CajaInstruccion from './CajaInstruccion.svelte';
@@ -47,7 +48,14 @@
     void servicioSupabaseMovil
       .obtenerUltimoLanzamiento(id)
       .then((res) => {
-        if (trabajo?.id === id) ultimoLanzamiento = res;
+        if (trabajo?.id === id) {
+          ultimoLanzamiento = res;
+          if (res?.estado === 'en_curso' && res.run_id) {
+            seguirLanzamientoFiber(res, (actualizado) => {
+              if (trabajo?.id === id) ultimoLanzamiento = actualizado;
+            });
+          }
+        }
       })
       .catch(() => {
         if (trabajo?.id === id) ultimoLanzamiento = null;
@@ -73,11 +81,12 @@
     errorLanzar = null;
     try {
       const origen = trabajo.empresario.id === trabajo.fdeId ? 'proyecto_propio' : 'trabajo';
-      const creado = await servicioSupabaseMovil.crearLanzamiento(
+      const creado = await lanzarTrabajoFiber(
         trabajo.id,
         trabajos.perfil.id,
         limpio,
-        origen
+        origen,
+        (actualizado) => { if (trabajo?.id === actualizado.trabajo_id) ultimoLanzamiento = actualizado; }
       );
       ultimoLanzamiento = creado;
       abriendoLanzar = false;

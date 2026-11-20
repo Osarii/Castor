@@ -29,10 +29,14 @@ create policy lanzamiento_fde_crea on public.lanzamientos for insert with check 
   and estado = 'pendiente'
   and exists (select 1 from public.trabajos t where t.id = trabajo_id and t.fde_id = auth.uid())
 );
--- El FDE puede cancelar un lanzamiento que aún no fue tomado por el puente.
-create policy lanzamiento_fde_cancela on public.lanzamientos for update
-  using (fde_id = auth.uid() and estado = 'pendiente')
-  with check (fde_id = auth.uid() and estado = 'cancelado');
+-- El escritorio del FDE asignado publica el progreso de su propia misión.
+create policy lanzamiento_fde_actualiza on public.lanzamientos for update
+  using (fde_id = auth.uid() and exists (
+    select 1 from public.trabajos t where t.id = trabajo_id and t.fde_id = auth.uid()
+  ))
+  with check (fde_id = auth.uid() and exists (
+    select 1 from public.trabajos t where t.id = trabajo_id and t.fde_id = auth.uid()
+  ));
 
 create or replace function public.tocar_lanzamiento() returns trigger
 language plpgsql as $$

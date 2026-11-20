@@ -1,0 +1,73 @@
+import { invoke } from '@tauri-apps/api/core';
+import { supabase } from '$lib/supabase';
+import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import type { LanzamientoDb, OrigenLanzamientoDb } from '../../movil/datos/tipos';
+
+type Corrida = { run_id: string; status: string };
+type Eventos = { status: string; events: unknown[] };
+
+const siguiendo = new Set<string>();
+
+export function seguirLanzamientoFiber(
+  lanzamiento: LanzamientoDb,
+  alCambiar?: (lanzamiento: LanzamientoDb) => void
+) {
+  if (!supabase || !lanzamiento.run_id || siguiendo.has(lanzamiento.run_id)) return;
+  const runId = lanzamiento.run_id;
+  siguiendo.add(runId);
+  let ocupado = false;
+  const timer = setInterval(async () => {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      const eventos = await invoke<Eventos>('eventos_fiber', { runId });
+      if (eventos.status === 'RUNNING') return;
+      const evidencia = await invoke<Record<string, unknown>>('evidencia_fiber', { runId });
+      const estado = eventos.status === 'VERIFIED' ? 'verificado' : 'fallido';
+      const { error } = await supabase!.from('lanzamientos').update({
+        estado, resultado: { eventos: eventos.events, evidencia }, error: evidencia.error ?? null,
+      }).eq('id', lanzamiento.id);
+      if (error) throw error;
+      clearInterval(timer);
+      siguiendo.delete(runId);
+      alCambiar?.({ ...lanzamiento, estado });
+      await servicioSupabaseMovil.crearEvento(lanzamiento.trabajo_id, 'evento_fiber',
+        `Fiber finalizó: ${eventos.status}.`);
+    } catch (err) {
+      console.error('No se pudo publicar el resultado de Fiber', err);
+    } finally {
+      ocupado = false;
+    }
+  }, 2000);
+}
+
+export async function lanzarTrabajoFiber(
+  trabajoId: string,
+  fdeId: string,
+  objetivo: string,
+  origen: OrigenLanzamientoDb,
+  alCambiar?: (lanzamiento: LanzamientoDb) => void
+): Promise<LanzamientoDb> {
+  if (!supabase) throw new Error('Falta configurar Supabase.');
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session || data.session.user.id !== fdeId) {
+    throw new Error('Inicia sesión como el FDE asignado.');
+  }
+  const lanzamiento = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
+  const actualizar = async (cambios: Record<string, unknown>) => {
+    const { error: err } = await supabase.from('lanzamientos').update(cambios).eq('id', lanzamiento.id);
+    if (err) throw err;
+  };
+  try {
+    const corrida = await invoke<Corrida>('iniciar_mision_fiber', {
+      trabajoId, lanzamientoId: lanzamiento.id, objetivo, accessToken: data.session.access_token,
+    });
+    await actualizar({ estado: 'en_curso', run_id: corrida.run_id });
+    const actual = { ...lanzamiento, estado: 'en_curso' as const, run_id: corrida.run_id };
+    seguirLanzamientoFiber(actual, alCambiar);
+    return actual;
+  } catch (err) {
+    await actualizar({ estado: 'fallido', error: String(err) });
+    throw err;
+  }
+}
