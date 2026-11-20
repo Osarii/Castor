@@ -9,6 +9,16 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Pantalla from '$lib/ui/Pantalla.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
+  import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
+
+  let verPortalPublico = $state(
+    typeof window !== 'undefined' &&
+      (window.location.search.includes('escucha') ||
+        window.location.search.includes('publico') ||
+        window.location.search.includes('reportar') ||
+        window.location.hash.includes('reportar') ||
+        window.location.hash.includes('seguimiento')),
+  );
   // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
   const diag = import.meta.env.VITE_DIAG === '1';
 
@@ -38,7 +48,11 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') retroceder(); }} />
 
-{#if !authFde.configurado}
+{#if verPortalPublico}
+  <main class="puerta puerta-escucha-publico">
+    <EscuchaPublico onCerrar={() => { verPortalPublico = false; }} />
+  </main>
+{:else if !authFde.configurado}
   <main class="puerta">
     <section class="puerta-card" role="alert">
       <span class="mono">Configuración pendiente</span>
@@ -65,6 +79,15 @@
     </button>
     <section class="puerta-card">
       <LoginFdeEscritorio />
+      <div class="puerta-pie-publico">
+        <button
+          type="button"
+          class="enlace-publico"
+          onclick={() => { verPortalPublico = true; }}
+        >
+          Portal público de reportes y seguimiento →
+        </button>
+      </div>
     </section>
   </main>
 {:else}
@@ -118,5 +141,25 @@
   .puerta-card code {
     font-family: var(--mono);
     font-size: 12px;
+  }
+  .puerta-pie-publico {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+    text-align: center;
+  }
+  .enlace-publico {
+    font-size: 13px;
+    color: var(--tx-2);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .enlace-publico:hover {
+    color: var(--lima);
+  }
+  .puerta-escucha-publico {
+    display: block;
+    padding: 24px 16px;
   }
 </style>
