@@ -33,6 +33,10 @@ pub struct SnapshotEstado {
     pub base_sha: String,
     pub current_sha: String,
     pub repo: String,
+    #[serde(default)]
+    pub disposable_root: String,
+    #[serde(default)]
+    pub worktree_root: String,
     pub approved: bool,
     pub revision: u64,
     pub tasks: BTreeMap<String, EstadoTareaStore>,
@@ -90,6 +94,17 @@ impl StateStore {
     }
 
     pub fn create(&mut self, plan: PlanV2, base_sha: &str, repo: &str) -> Result<ReciboStore, String> {
+        self.create_con_frontera(plan, base_sha, repo, "", "")
+    }
+
+    pub fn create_con_frontera(
+        &mut self,
+        plan: PlanV2,
+        base_sha: &str,
+        repo: &str,
+        disposable_root: &str,
+        worktree_root: &str,
+    ) -> Result<ReciboStore, String> {
         if self.estado.is_some() {
             return Err("ORCH_M05B1_ALREADY_EXISTS".into());
         }
@@ -117,6 +132,8 @@ impl StateStore {
             base_sha: base_sha.into(),
             current_sha: base_sha.into(),
             repo: repo.into(),
+            disposable_root: disposable_root.into(),
+            worktree_root: worktree_root.into(),
             approved: false,
             revision: 0,
             tasks,
@@ -194,6 +211,35 @@ impl StateStore {
         t.status = "PROVISIONING".into();
         s.revision += 1;
         let rec = Self::agregar_recibo(s, "EXECUTION_STARTED", json!({ "task_id": task_id }));
+        escribir_json_atomico(&self.archivo, s)?;
+        Ok(rec)
+    }
+
+    pub fn await_inference(
+        &mut self,
+        task_id: &str,
+        worktree_path: &str,
+        branch: &str,
+        worktree_payload: Value,
+    ) -> Result<ReciboStore, String> {
+        self.verify_integrity()?;
+        let s = self.estado.as_mut().unwrap();
+        let t = s
+            .tasks
+            .get_mut(task_id)
+            .ok_or_else(|| "ORCH_M05B1_TASK_NOT_PROVISIONING".to_string())?;
+        if t.status != "PROVISIONING" {
+            return Err("ORCH_M05B1_TASK_NOT_PROVISIONING".into());
+        }
+        t.status = "AWAITING_INFERENCE_APPROVAL".into();
+        t.worktree_path = Some(worktree_path.into());
+        t.branch = Some(branch.into());
+        s.revision += 1;
+        let rec = Self::agregar_recibo(
+            s,
+            "EXECUTION_AWAITING_INFERENCE_APPROVAL",
+            json!({ "task_id": task_id, "worktree": worktree_payload }),
+        );
         escribir_json_atomico(&self.archivo, s)?;
         Ok(rec)
     }

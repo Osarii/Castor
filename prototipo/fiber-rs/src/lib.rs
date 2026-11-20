@@ -13,6 +13,7 @@ pub mod execution_coordinator;
 pub mod experiment_replay;
 pub mod fiber_castor;
 pub mod generative_director;
+pub mod git_worktrees;
 pub mod isolation;
 pub mod live_projects;
 pub mod mission;
