@@ -27,6 +27,41 @@ pub fn comando(
     datos: Value,
 ) -> Result<Value, BackendError> {
     let mut db = ObjetivosStore::abrir(data).map_err(error)?;
+    if accion == "listar_plantillas" {
+        return db.listar_plantillas().map_err(error);
+    }
+    if accion == "guardar_plantilla" {
+        let id = datos["id"].as_str().ok_or_else(|| error("Falta id"))?;
+        let nombre = datos["nombre"]
+            .as_str()
+            .ok_or_else(|| error("Falta nombre"))?;
+        let objetivo = db.obtener(id).map_err(error)?;
+        return db.guardar_plantilla(nombre, &objetivo).map_err(error);
+    }
+    if matches!(accion, "previsualizar_plantilla" | "crear_desde_plantilla") {
+        let id = datos["plantilla"]
+            .as_str()
+            .ok_or_else(|| error("Falta plantilla"))?;
+        let mut entrada = db.obtener_plantilla(id).map_err(error)?;
+        entrada.solicitud_id = datos["solicitud_id"]
+            .as_str()
+            .ok_or_else(|| error("Falta solicitud_id"))?
+            .to_owned();
+        if let Some(titulo) = datos["titulo"].as_str() {
+            entrada.titulo = titulo.to_owned();
+        }
+        let accion = if accion == "previsualizar_plantilla" {
+            "previsualizar"
+        } else {
+            "crear"
+        };
+        return comando(
+            data,
+            backend,
+            accion,
+            serde_json::to_value(entrada).map_err(error)?,
+        );
+    }
     if accion == "listar" {
         return serde_json::to_value(db.listar().map_err(error)?).map_err(error);
     }
@@ -125,6 +160,15 @@ pub fn comando(
                 for t in &mut o.tareas { if !matches!(t.estado,EstadoTarea::Ejecutando|EstadoTarea::Preparando|EstadoTarea::Verificada|EstadoTarea::BloqueadaRecuperacion) { t.estado=EstadoTarea::Cancelada; } }
             },
             // Explicit operator decision, preserving total attempts and all evidence.
+            "registrar_validacion_host" => {
+                let entrada = serde_json::from_value::<crate::objetivo_validacion::ObservacionInput>(
+                    datos["observacion"].clone()
+                ).map_err(|e| e.to_string())?;
+                if o.observaciones_host.len() >= 100 {
+                    return Err("El objetivo alcanzó el límite de observaciones".into());
+                }
+                o.observaciones_host.push(entrada.registrar()?);
+            },
             "confirmar_integracion" => confirmar_integracion(o, backend, &datos)?,
             "preparar_reversion" => preparar_reversion(o, backend, &datos)?,
             "revisar_recuperacion" => revisar_recuperacion(o, backend, &datos)?,
@@ -637,6 +681,32 @@ fn guardar_resultado(
 ) -> Result<(), String> {
     db.cambiar(id, evento, |o| {
         let seguro = parada_confirmada(d);
+        if seguro {
+            if let Some(uso) = o.tareas[i]
+                .uso_intentos
+                .iter_mut()
+                .find(|u| u.mision == d.resumen.id)
+            {
+                let mut invocaciones_por_proveedor = std::collections::BTreeMap::new();
+                for recibo in &d.recibos {
+                    *invocaciones_por_proveedor
+                        .entry(recibo.proveedor.clone())
+                        .or_default() += 1;
+                }
+                uso.uso_observado = Some(UsoObservado {
+                    invocaciones_por_proveedor,
+                    duracion_ms: d.resumen.duracion_ms.or_else(|| {
+                        let inicio =
+                            chrono::DateTime::parse_from_rfc3339(&d.resumen.iniciado_en).ok()?;
+                        let fin = chrono::DateTime::parse_from_rfc3339(
+                            d.resumen.finalizado_en.as_deref()?,
+                        )
+                        .ok()?;
+                        u64::try_from((fin - inicio).num_milliseconds()).ok()
+                    }),
+                });
+            }
+        }
         if !seguro {
             o.tareas[i].estado = EstadoTarea::BloqueadaRecuperacion;
             o.tareas[i].motivo = "BLOQUEO: terminación de procesos sin confirmar".into();
@@ -838,9 +908,10 @@ pub fn paso_en(
                 {
                     return Err("El objetivo cambió antes de reservar".into());
                 }
+                let reservadas = o.costo_intento(i);
                 o.invocaciones_reservadas = o
                     .invocaciones_reservadas
-                    .checked_add(o.costo_intento(i))
+                    .checked_add(reservadas)
                     .ok_or("Contador de invocaciones agotado")?;
                 let t = &mut o.tareas[i];
                 if t.intentos >= o.politica.intentos_totales
@@ -854,6 +925,20 @@ pub fn paso_en(
                 t.intentos_agente += 1;
                 let id = uuid::Uuid::new_v4().to_string();
                 t.historial_misiones.push(id.clone());
+                let agente = t.entrada.variantes[t.variante].agente.clone();
+                // Objective S0 reserves one supervisor, one implementer and one auditor.
+                let reservadas_por_proveedor = if reservadas == 3 {
+                    [("claude".to_owned(), 2), (agente.clone(), 1)].into()
+                } else {
+                    Default::default()
+                };
+                t.uso_intentos.push(UsoIntento {
+                    mision: id.clone(),
+                    agente,
+                    reservadas,
+                    reservadas_por_proveedor,
+                    uso_observado: None,
+                });
                 t.mision = Some(id);
                 t.estado = EstadoTarea::Preparando;
                 t.motivo = "Preparando ejecución autorizada".into();

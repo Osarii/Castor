@@ -1,7 +1,14 @@
 <script>
   import { onMount } from 'svelte';
   import { objetivos } from '../../api.js';
+  import PreparacionObjetivo from './PreparacionObjetivo.svelte';
   let lista = $state([]);
+  let plantillas = $state([]);
+  let nombresPlantilla = $state({});
+  let plantillaElegida = $state('');
+  let tituloPlantilla = $state('');
+  let plantillaPrevia = $state(null);
+
   let solicitudId = crypto.randomUUID();
   let titulo = $state('');
   let criterio = $state('');
@@ -82,6 +89,24 @@
       aviso = 'Objetivo guardado en pausa. Revise sus reglas antes de autorizar el trabajo.';
     });
   }
+  async function verPlantillas() { plantillas = await objetivos('listar_plantillas'); }
+  async function previsualizarPlantilla() {
+    await ejecutar(async () => {
+      const datos = { plantilla: plantillaElegida, solicitud_id: crypto.randomUUID(), ...(tituloPlantilla.trim() ? { titulo: tituloPlantilla.trim() } : {}) };
+      const plan = await objetivos('previsualizar_plantilla', datos);
+      plantillaPrevia = { datos, plan };
+    });
+  }
+  function siguientePaso(t, limite) {
+    if (t.estado === 'BLOQUEADA_RECUPERACION') return 'Pause el objetivo y use la comprobación de recuperación.';
+    if (t.estado !== 'ESPERANDO_HUMANO') return '';
+    if (t.entrada.depende_de.length && t.intentos === 0 && !t.base_integrada) return 'Compruebe que la base incluya los candidatos de las dependencias.';
+    if (t.motivo.startsWith('Requisito de ejecución')) return 'Compruebe los proveedores del plan antes de autorizar otro intento.';
+    if (t.motivo.startsWith('BLOQUEO:') || t.intentos >= limite) return '';
+    if (t.diagnostico === 'pruebas') return 'Revise las pruebas fallidas antes de autorizar otro intento.';
+    if (t.diagnostico === 'auditoria') return 'Revise los hallazgos de auditoría antes de autorizar otro intento.';
+    return '';
+  }
   async function accion(o, nombre, tarea) {
     await ejecutar(async () => {
       await objetivos(nombre, { id: o.id, ...(tarea ? { tarea } : {}) });
@@ -161,6 +186,35 @@
 
     </form>
   </details>
+  <details>
+    <summary>Reutilizar una plantilla</summary>
+    <button disabled={ocupado} onclick={() => ejecutar(verPlantillas)}>Cargar plantillas guardadas</button>
+    {#if plantillas.length}
+      <form oninput={() => plantillaPrevia = null} onsubmit={(event) => { event.preventDefault(); previsualizarPlantilla(); }}>
+        <label>Plantilla<select required bind:value={plantillaElegida}>
+          <option value="">Seleccione una plantilla</option>
+          {#each plantillas as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+        </select></label>
+        <label>Título del nuevo objetivo (opcional)<input maxlength="500" bind:value={tituloPlantilla} /></label>
+        <button disabled={ocupado} type="submit">Previsualizar plantilla</button>
+      </form>
+      {#if plantillaPrevia}
+        <p>Se heredarán las ventanas, los límites y los manifiestos S0. Verifique que sus commits base sigan vigentes.</p>
+        <ul>{#each plantillaPrevia.plan.tareas as t (t.id)}
+          <li>{t.id} · {t.agentes.join(' → ')} · {t.criterio}
+            {#each t.contratos as c (c.agente)}
+              <p>{c.proyecto} · Base <code>{c.base.slice(0, 12)}</code> · {c.comando_pruebas}</p>
+            {/each}
+          </li>
+        {/each}</ul>
+        <button disabled={ocupado} onclick={() => ejecutar(async () => {
+          await objetivos('crear_desde_plantilla', plantillaPrevia.datos);
+          plantillaPrevia = null;
+          aviso = 'Nuevo objetivo creado en pausa.';
+        })}>Crear objetivo en pausa</button>
+      {/if}
+    {/if}
+  </details>
   <button disabled={ocupado} onclick={() => ejecutar(cargar)}>Actualizar objetivos</button>
   {#if !lista.length}<p>No hay objetivos persistentes guardados.</p>{/if}
   {#each lista as o (o.id)}
@@ -176,6 +230,21 @@
         <button disabled={ocupado || o.cancelado} onclick={() => accion(o, 'cancelar')}>Cancelar objetivo</button>
         <button disabled={ocupado} onclick={() => ejecutar(async () => { [eventos, reporte] = await Promise.all([objetivos('eventos', {id:o.id}), objetivos('reporte', {id:o.id})]); tituloEventos = o.titulo; })}>Ver historial y avance diario</button>
       </div>
+      <PreparacionObjetivo objetivo={o} {ocupado} {ejecutar} />
+      <details>
+        <summary>Guardar configuración como plantilla</summary>
+        <form onsubmit={(e) => {
+          e.preventDefault();
+          ejecutar(async () => {
+            await objetivos('guardar_plantilla', { id: o.id, nombre: nombresPlantilla[o.id] });
+            await verPlantillas();
+            aviso = 'Plantilla guardada.';
+          });
+        }}>
+          <label>Nombre<input required maxlength="100" bind:value={nombresPlantilla[o.id]} /></label>
+          <button disabled={ocupado} type="submit">Guardar plantilla</button>
+        </form>
+      </details>
       {#if o.pausado && !o.cancelado && !o.vencido && o.tareas.length > 1 && !o.tareas.some(t => ['EJECUTANDO', 'PREPARANDO', 'BLOQUEADA_RECUPERACION'].includes(t.estado))}
         <form onsubmit={(e) => {
           e.preventDefault();
@@ -193,6 +262,26 @@
           <p>{t.entrada.criterio}</p>
           <p>Agente: {t.entrada.variantes[t.variante].agente} · Intentos: {t.intentos_agente}/{o.politica.intentos_por_agente} del agente; {t.intentos}/{o.politica.intentos_totales} totales.</p>
           <p>{t.motivo}</p>
+          {#if siguientePaso(t, o.politica.intentos_totales)}<p>{siguientePaso(t, o.politica.intentos_totales)}</p>{/if}
+          {#if t.uso_intentos?.length}
+            <details>
+              <summary>Uso por intento</summary>
+              <ul>{#each t.uso_intentos as uso (uso.mision)}
+                <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
+                  {#each Object.entries(uso.reservadas_por_proveedor ?? {}) as [proveedor, cantidad] (proveedor)}
+                    · {proveedor}: {cantidad} reservadas
+                  {/each}
+                  {#if uso.uso_observado}
+                    · {#each Object.entries(uso.uso_observado.invocaciones_por_proveedor) as [proveedor, cantidad] (proveedor)}
+                      {proveedor}: {cantidad} ejecutadas.
+                    {/each}
+                    {#if uso.uso_observado.duracion_ms != null}{(uso.uso_observado.duracion_ms / 1000).toFixed(1)} s.{/if}
+                  {:else}· Sin resultado confirmado.{/if}
+                </li>
+              {/each}</ul>
+            </details>
+          {/if}
+
           {#if t.estado === 'PENDIENTE' && t.entrada.depende_de.some(id => o.tareas.some(tarea => tarea.entrada.id === id && tarea.estado === 'CANCELADA'))}
             <p>En espera: se descartó una dependencia.</p>
           {/if}

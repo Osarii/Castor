@@ -113,6 +113,22 @@ pub struct CandidatoReversion {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UsoIntento {
+    pub mision: String,
+    pub agente: String,
+    pub reservadas: u64,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reservadas_por_proveedor: std::collections::BTreeMap<String, u64>,
+    pub uso_observado: Option<UsoObservado>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UsoObservado {
+    pub invocaciones_por_proveedor: std::collections::BTreeMap<String, u64>,
+    pub duracion_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tarea {
     pub entrada: TareaInput,
     pub estado: EstadoTarea,
@@ -123,6 +139,8 @@ pub struct Tarea {
     pub firma_error: Option<String>,
     pub mision: Option<String>,
     pub historial_misiones: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uso_intentos: Vec<UsoIntento>,
     pub motivo: String,
     #[serde(default)]
     pub base_integrada: Option<String>,
@@ -153,6 +171,8 @@ pub struct Objetivo {
     pub vencido: bool,
     #[serde(default)]
     pub revision_plan: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub observaciones_host: Vec<crate::objetivo_validacion::ObservacionHost>,
 }
 pub(crate) fn archivos_escritura(manifiesto: &Value) -> impl Iterator<Item = &str> {
     let autorizados = manifiesto
@@ -306,6 +326,7 @@ impl NuevoObjetivo {
             invocaciones_reservadas: 0,
             vencido: false,
             revision_plan: 0,
+            observaciones_host: vec![],
             tareas: self.tareas.into_iter().map(Tarea::nueva).collect(),
         }
     }
@@ -322,6 +343,7 @@ impl Tarea {
             firma_error: None,
             mision: None,
             historial_misiones: vec![],
+            uso_intentos: vec![],
             base_integrada: None,
             division_aplicada: false,
             candidato_reversion: None,

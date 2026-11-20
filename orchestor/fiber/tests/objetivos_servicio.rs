@@ -1,5 +1,5 @@
 //! Exercise the real server and SQLite worker. Provider evidence is synthetic.
-use fiber::objetivos::{EstadoTarea, NuevoObjetivo};
+use fiber::objetivos::{EstadoTarea, NuevoObjetivo, UsoIntento};
 use fiber::objetivos_store::ObjetivosStore;
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
@@ -183,6 +183,13 @@ fn servicio_reabre_resultado_y_cambia_de_agente_sin_duplicar_intentos() {
             t.estado = EstadoTarea::Preparando;
             t.mision = Some(mision.clone());
             t.historial_misiones.push(mision.clone());
+            t.uso_intentos.push(UsoIntento {
+                mision: mision.clone(),
+                agente: "codex".into(),
+                reservadas: 3,
+                reservadas_por_proveedor: [("claude".into(), 2), ("codex".into(), 1)].into(),
+                uso_observado: None,
+            });
             t.intentos = if i == 0 { 3 } else { 1 };
             t.intentos_agente = t.intentos;
         }
@@ -211,6 +218,19 @@ fn servicio_reabre_resultado_y_cambia_de_agente_sin_duplicar_intentos() {
         assert_eq!(tareas[0]["intentos"], 3);
         assert_eq!(tareas[0]["intentos_agente"], 0);
         assert_eq!(tareas[0]["historial_misiones"], json!([cerrada]));
+        assert_eq!(tareas[0]["uso_intentos"][0]["reservadas"], 3);
+        assert_eq!(
+            tareas[0]["uso_intentos"][0]["reservadas_por_proveedor"]["claude"],
+            2
+        );
+        assert_eq!(
+            tareas[0]["uso_intentos"][0]["uso_observado"]["invocaciones_por_proveedor"]["codex"],
+            1
+        );
+        assert_eq!(
+            tareas[0]["uso_intentos"][0]["uso_observado"]["duracion_ms"],
+            1000
+        );
         assert_eq!(tareas[1]["estado"], "BLOQUEADA_RECUPERACION");
         assert_eq!(tareas[1]["intentos"], 1);
         assert_eq!(tareas[1]["historial_misiones"], json!([incierta]));
@@ -225,4 +245,68 @@ fn servicio_reabre_resultado_y_cambia_de_agente_sin_duplicar_intentos() {
             1
         );
     }
+}
+
+#[test]
+fn plantilla_crea_objetivo_nuevo_y_las_observaciones_quedan_en_el_original() {
+    let data = tempfile::tempdir().unwrap();
+    let (servicio, url) = iniciar(data.path());
+    let cliente = cliente();
+    let mut entrada = entrada();
+    entrada.politica.vence_en = Some(chrono::Utc::now() + chrono::Duration::days(1));
+    let id = entrada.solicitud_id.clone();
+    api(
+        &cliente,
+        &url,
+        "crear",
+        &serde_json::to_value(entrada).unwrap(),
+    );
+
+    let host = api(&cliente, &url, "comprobar_plan_host", &json!({"id":id}));
+    let claude = host["proveedores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["proveedor"] == "claude")
+        .unwrap();
+    assert_eq!(claude["estado"], "no_instalado");
+
+    api(
+        &cliente,
+        &url,
+        "registrar_validacion_host",
+        &json!({
+            "id":id,
+            "observacion":{"comprobacion":"recuperacion","aprobada":false,"notas":"Falta comprobar con proveedores"}
+        }),
+    );
+    let plantilla = api(
+        &cliente,
+        &url,
+        "guardar_plantilla",
+        &json!({"id":id,"nombre":"Plan reutilizable"}),
+    );
+    drop(servicio);
+
+    let (_servicio, url) = iniciar(data.path());
+    let plantillas = api(&cliente, &url, "listar_plantillas", &json!({}));
+    assert_eq!(plantillas, json!([plantilla]));
+    let nueva = json!({"plantilla":plantilla["id"], "solicitud_id":Uuid::new_v4(), "titulo":"Otro objetivo"});
+    let vista = api(&cliente, &url, "previsualizar_plantilla", &nueva);
+    assert!(vista["politica"].get("vence_en").is_none());
+    assert_eq!(
+        api(&cliente, &url, "listar", &json!({}))
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let copia = api(&cliente, &url, "crear_desde_plantilla", &nueva);
+    assert!(copia.get("observaciones_host").is_none());
+    assert_eq!(copia["titulo"], "Otro objetivo");
+    assert_eq!(copia["pausado"], true);
+    assert_eq!(copia["invocaciones_reservadas"], 0);
+    let lista = api(&cliente, &url, "listar", &json!({}));
+    assert_eq!(lista[0]["observaciones_host"][0]["aprobada"], false);
+    assert_eq!(lista[1]["id"], nueva["solicitud_id"]);
 }

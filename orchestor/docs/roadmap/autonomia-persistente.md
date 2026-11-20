@@ -172,6 +172,26 @@ UID 0 como propietario del binario Git del sistema y el archivo no puede
 permitir escritura de grupo ni de otros. En Linux, detectar Bubblewrap no
 sustituye las comprobaciones de los perfiles Seatbelt del ejecutor actual.
 
+### Asistente en Mission Control
+
+Abra **Validar objetivo en el host** dentro del objetivo. En macOS,
+`comprobar_plan_host` consulta el estado de sesión de las CLI de Claude y
+Codex y señala si el motor tiene ocupado un proyecto del plan. Antigravity
+requiere comprobar su sesión manualmente. El resultado del diagnóstico se
+distingue de las observaciones que guarda el operador con
+`registrar_validacion_host`. Las observaciones son un informe del host y no
+cambian el veredicto de ninguna misión.
+
+Desde **Guardar configuración como plantilla** se reutilizan los manifiestos,
+criterios, agentes, límites y ventanas. Las plantillas no copian el vencimiento
+absoluto, las aprobaciones, el historial de uso ni el informe de validación.
+**Reutilizar una plantilla** previsualiza los contratos y crea un objetivo nuevo
+en pausa. Los commits base conservados deben seguir vigentes en Git.
+
+**Uso por intento** muestra las invocaciones reservadas por proveedor y las
+contadas en los recibos finales, además de la duración del intento. Un intento
+sin resultado confirmado muestra su reserva y deja el uso real sin confirmar.
+
 ## Continuidad del servicio
 
 En Linux se puede usar la unidad [weir-server.service](../../infra/oracle/weir-server.service)

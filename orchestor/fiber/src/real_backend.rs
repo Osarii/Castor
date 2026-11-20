@@ -1973,6 +1973,23 @@ impl FiberBackend for RealFiberBackend {
     }
 
     fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
+        if accion == "comprobar_plan_host" {
+            let id = datos["id"].as_str().ok_or_else(|| BackendError::ConfiguracionInvalida("Falta id".into()))?;
+            let objetivo = crate::objetivos_store::ObjetivosStore::abrir(&self.data_dir)
+                .and_then(|db| db.obtener(id)).map_err(BackendError::ConfiguracionInvalida)?;
+            let proveedores = self.live_runner.providers_status();
+            let mut requeridos = std::collections::BTreeSet::from(["claude"]);
+            for variante in objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes) {
+                requeridos.insert(variante.agente.as_str());
+            }
+            let sesiones: Vec<_> = requeridos.iter().map(|&id| serde_json::json!({
+                "proveedor": id, "estado": crate::objetivo_proveedores::sesion(id, proveedores.get(id)),
+            })).collect();
+            let proyectos: std::collections::BTreeSet<_> = objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes)
+                .filter_map(|v| v.manifiesto.pointer("/project/id").and_then(Value::as_str)).collect();
+            let espera = proyectos.iter().any(|proyecto| !self.live_runner.proyecto_disponible(proyecto));
+            return Ok(serde_json::json!({"proveedores":sesiones,"espera_turno":espera,"sistema":std::env::consts::OS}));
+        }
         if accion == "comprobar_proveedores" {
             let proveedores = self.live_runner.providers_status();
             let disponible = |id: &str| proveedores.get(id).is_some_and(|p| p.available);
@@ -1997,7 +2014,7 @@ impl FiberBackend for RealFiberBackend {
                 "motivo_git": (!git_confiable).then(crate::safe_git::motivo_git_no_confiable),
             }));
         }
-        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "buscar_memoria", "pausar", "cancelar"].contains(&accion) {
+        if !self.is_real_executor() && !["listar", "eventos", "reporte", "crear", "previsualizar", "proponer_division", "aplicar_division", "memoria", "buscar_memoria", "pausar", "cancelar", "guardar_plantilla", "listar_plantillas", "previsualizar_plantilla", "crear_desde_plantilla", "registrar_validacion_host"].contains(&accion) {
             return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
         }
         crate::autonomia::comando(&self.data_dir, self, accion, datos)

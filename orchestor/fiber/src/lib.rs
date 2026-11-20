@@ -1,3 +1,5 @@
+mod objetivo_proveedores;
+pub mod objetivo_validacion;
 mod objetivo_reversion;
 mod misiones_activas;
 mod objetivo_division;

@@ -1,5 +1,5 @@
 //! One transaction stores both state and append-only events. No credentials here.
-use crate::objetivos::{EstadoTarea, Objetivo};
+use crate::objetivos::{EstadoTarea, NuevoObjetivo, Objetivo};
 use rusqlite::{params, Connection, TransactionBehavior};
 use std::{path::Path, time::Duration};
 
@@ -13,7 +13,8 @@ impl ObjetivosStore {
         c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS objetivos(id TEXT PRIMARY KEY, documento TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS objetivo_eventos(secuencia INTEGER PRIMARY KEY AUTOINCREMENT,
-            objetivo TEXT NOT NULL, fecha TEXT NOT NULL, tipo TEXT NOT NULL, documento TEXT NOT NULL);")
+            objetivo TEXT NOT NULL, fecha TEXT NOT NULL, tipo TEXT NOT NULL, documento TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS plantillas_objetivo(id TEXT PRIMARY KEY, nombre TEXT NOT NULL, documento TEXT NOT NULL);")
             .map_err(|e| e.to_string())?;
         Ok(Self(c))
     }
@@ -30,6 +31,74 @@ impl ObjetivosStore {
         })
         .collect()
     }
+    pub fn obtener(&self, id: &str) -> Result<Objetivo, String> {
+        let doc: String = self
+            .0
+            .query_row("SELECT documento FROM objetivos WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())?;
+        serde_json::from_str(&doc).map_err(|e| e.to_string())
+    }
+
+    pub fn guardar_plantilla(
+        &self,
+        nombre: &str,
+        objetivo: &Objetivo,
+    ) -> Result<serde_json::Value, String> {
+        let nombre = nombre.trim();
+        if nombre.is_empty() || nombre.chars().count() > 100 {
+            return Err("Indique un nombre de plantilla de 1 a 100 caracteres".into());
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut politica = objetivo.politica.clone();
+        politica.vence_en = None;
+        let entrada = NuevoObjetivo {
+            solicitud_id: id.clone(),
+            titulo: objetivo.titulo.clone(),
+            politica,
+            tareas: objetivo.tareas.iter().map(|t| t.entrada.clone()).collect(),
+        };
+        let doc = serde_json::to_string(&entrada).map_err(|e| e.to_string())?;
+        self.0
+            .execute(
+                "INSERT INTO plantillas_objetivo VALUES(?1,?2,?3)",
+                params![id, nombre, doc],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({"id":id,"nombre":nombre}))
+    }
+
+    pub fn listar_plantillas(&self) -> Result<serde_json::Value, String> {
+        let mut q = self
+            .0
+            .prepare("SELECT id,nombre FROM plantillas_objetivo ORDER BY nombre,id")
+            .map_err(|e| e.to_string())?;
+        let rows = q
+            .query_map([], |row| {
+                Ok(serde_json::json!({
+                    "id":row.get::<_,String>(0)?, "nombre":row.get::<_,String>(1)?
+                }))
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(serde_json::Value::Array(
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?,
+        ))
+    }
+
+    pub fn obtener_plantilla(&self, id: &str) -> Result<NuevoObjetivo, String> {
+        let doc: String = self
+            .0
+            .query_row(
+                "SELECT documento FROM plantillas_objetivo WHERE id=?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_str(&doc).map_err(|e| e.to_string())
+    }
+
     pub fn crear(&mut self, o: &Objetivo) -> Result<(), String> {
         let tx = self
             .0
