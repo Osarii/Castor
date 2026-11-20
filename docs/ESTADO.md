@@ -12,6 +12,10 @@ Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo
 - Codex (por `codex exec`, sandbox workspace-write): integración en `prototipo/src-tauri`. Informe esperado en la carpeta de notas, `codex-integracion-informe.md`; registro en `codex-integracion.log`. Puede no haber podido hacer commit por el sandbox.
 - Verificado: quinta tanda (52 pruebas, clippy limpio) y `cargo check` de fiber-rs en la PC Windows (sin residuos).
 - Verificado (sexta tanda): 54 pruebas, clippy limpio en macOS; `cargo check --all-targets` OK en la PC Windows, sin residuos. Falta probar la cancelación real (`TerminateProcess`) en Windows.
+- Misión real mínima (CLI `fiber-rs mision <manifiesto>`, repo desechable en la carpeta temporal de la sesión; manifiesto y notas en `mision-real-minima.md`): 4 corridas, cada una destapó un hueco real. Arreglados y commiteados: caché Darwin para Claude (536f38f), prompts con esquema y JSON tolerante (9ec9ce0). La 4.ª llegó al implementador: supervisor OK, Codex falla en sandbox.
+- Hueco abierto 1: Codex necesita escritura en `DARWIN_USER_CACHE_DIR` en `construir_solicitud_codex` (probado a mano). Falta prompt a Codex.
+- Hueco abierto 2: agy en sandbox: con `/usr/bin/security` negado da "authentication failed"; permitido se cuelga (¿diálogo del llavero?). Pide decisión del usuario sobre `ORCHESTOR_AGY_KEYCHAIN_CLI=1`.
+- Después: repetir la misión (7 invocaciones máx.), `cargo check` de src-tauri en Windows, probar `TerminateProcess`.
 - Pendiente después: revisar ambos reportes, correr una misión real en un repositorio desechable (gasta cuota; pedir visto bueno), repetir `cargo check` en Windows.
 
 ## En curso (máximo 2)
