@@ -22,7 +22,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
-      - run: bun install --frozen-lockfile && bun run build
+      - run: bun install --frozen-lockfile && bun run format:check && bun run test && bun run build
         working-directory: crm/ui
       - run: bunx playwright install --with-deps chromium
         working-directory: crm/ui

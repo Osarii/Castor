@@ -36,7 +36,7 @@ Para desarrollo con Vite, configure `CRM_ORIGIN=http://127.0.0.1:4332` al arranc
 
 - **Reportar:** errores, ideas y experiencias, con pasos, resultado esperado y contacto opcional con consentimiento.
 - **Adjuntos:** hasta tres PNG, JPEG, WebP o registros UTF-8; 3 MiB sumados. Se revisan y previsualizan antes de enviar. El servidor decodifica imágenes con límites de 4096 × 4096 y 64 MiB de memoria. Los archivos se guardan dentro del JSON privado y solo los consulta el equipo autenticado. Se descargan como archivos, nunca se interpretan como HTML.
-- **Seguimiento:** el comprobante contiene referencia y clave aleatoria privada, mostrada una sola vez. Solo se almacena su hash. La consulta usa POST para evitar claves en URL o historial. Expone título, estado e historial de estados; nunca contacto, notas o adjuntos. El equipo puede reemplazar una clave perdida, revocando la anterior.
+- **Seguimiento:** el comprobante contiene referencia y clave aleatoria privada, mostrada una sola vez. Solo se almacena su hash. Puede cargarse el comprobante JSON desde la pantalla de seguimiento sin copiar la clave a mano. La consulta usa POST para evitar claves en URL o historial. Expone título, estado e historial de estados; nunca contacto, notas o adjuntos. El equipo puede reemplazar una clave perdida, revocando la anterior.
 - **Avisos:** la página de seguimiento consulta cambios cada 15 segundos. El usuario puede activar notificaciones del navegador; requieren permiso y que la página siga abierta. No se envían correos automáticos ni notificaciones con el navegador cerrado.
 - **Equipo:** roles `admin` (cuentas, auditoría y gestión), `agent` (gestión) y `viewer` (consulta). Sesiones de ocho horas en cookie HttpOnly/SameSite=Strict; Secure cuando el origen es HTTPS. Restablecer contraseña, desactivar o cambiar un rol revoca las sesiones de esa cuenta. Las sesiones no sobreviven a reinicios.
 - **Búsqueda global:** texto en referencia, título, descripción, pasos y resultado esperado; filtros de tipo, estado y prioridad aplicados antes de paginar, 50 resultados por página.
@@ -61,6 +61,8 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
 cd ui
+bun run test
+bun run format:check
 bun run build
 bunx playwright test
 ```
@@ -85,3 +87,5 @@ Todas las escrituras requieren `Origin` exacto y JSON. Las rutas de equipo exige
 | `GET /api/admin/audit` | Últimas 200 acciones |
 
 Las cuentas y sesiones reemplazan el contrato de autenticación Bearer del CRM Node anterior.
+
+La interfaz avisa antes de descartar cambios de clasificación, conserva las propuestas guardadas al reabrir reportes, permite limpiar filtros y presenta errores de conexión o sesión con instrucciones para continuar. Incluye acceso directo al contenido con teclado, foco visible y navegación activa.
