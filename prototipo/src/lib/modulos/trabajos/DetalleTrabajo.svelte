@@ -21,6 +21,17 @@
   import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
   import type { LanzamientoDb } from '../../../movil/datos/tipos';
   import CajaInstruccion from './CajaInstruccion.svelte';
+  import { fiber, cargarCorridas, iniciarSeguimiento, detenerSeguimiento, actualizarSeguimiento } from '$lib/estado';
+  import { onMount } from 'svelte';
+  import TrazaAgente from '$lib/modulos/lienzo/TrazaAgente.svelte';
+  import { crearTraza } from '$lib/modulos/lienzo/trazaModelo';
+
+  onMount(() => { iniciarSeguimiento(); void cargarCorridas(); return detenerSeguimiento; });
+  const activa = $derived(fiber.activa?.project_id === trabajoSeleccionado()?.id ? fiber.activa : null);
+  const guardada = $derived(fiber.corridas.find((c) => c.project_id === trabajoSeleccionado()?.id));
+  const origenTraza = $derived(activa?.progreso ?? (!activa && guardada ? { receipts: guardada.receipts } : null));
+  const traza = $derived(origenTraza ? crearTraza(origenTraza) : null);
+  const corridaTraza = $derived(activa?.run_id ?? guardada?.run_id ?? '');
 
   const trabajo = $derived(trabajoSeleccionado());
   const enLinea = $derived(estaEnLinea());
@@ -89,6 +100,7 @@
         (actualizado) => { if (trabajo?.id === actualizado.trabajo_id) ultimoLanzamiento = actualizado; }
       );
       ultimoLanzamiento = creado;
+      actualizarSeguimiento();
       abriendoLanzar = false;
     } catch (err) {
       errorLanzar = err instanceof Error ? err.message : String(err);
@@ -242,6 +254,12 @@
           <p class="renombrar-err">{ultimoLanzamiento.error}</p>
         {/if}
       </div>
+    {/if}
+
+    {#if traza?.spans.length}
+      <TrazaAgente spans={traza.spans} duracion={traza.duracion} enVivo={activa?.status === 'RUNNING'} corridaId={corridaTraza} rotulo="Progreso de Fiber" />
+    {:else if !activa && guardada && guardada.receipts.length}
+      <p>Sin tiempos registrados en esta corrida</p>
     {/if}
 
     {#if esFdeAsignado && enLinea}

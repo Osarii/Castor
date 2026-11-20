@@ -3,7 +3,7 @@
 // Nada se inventa: sin corridas, cada nodo queda «sin corridas» y el historial vacío.
 import type { Proyecto } from '$lib/tipos';
 
-export type Recibo = { agent: string; role: string; executable: string; exit_code: number; termination: string };
+export type Recibo = { agent: string; role: string; executable: string; exit_code: number; termination: string; start_ms?: number; end_ms?: number };
 
 export type Evidencia = {
   run_id: string;
