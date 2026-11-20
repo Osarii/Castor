@@ -75,3 +75,10 @@ Sin verificar: interfaz en la ventana gráfica; `cambios-09.sql` y `recibir-repo
 
 ### Pruebas en Windows (PC Osari, 2026-11-20)
 Con Git instalado (winget) `cargo test` de fiber-rs en Windows: 105 unitarias + 16 de integración del trabajo persistente + `main`, todo en verde (4 pruebas con script `sh` solo corren en Unix). Corregido: Git rechazaba rutas `\\?\` al crear worktrees (`git_worktrees::canonica`); las pruebas de `broker` y `trusted_runner` usan `git` en Windows en vez de `echo`.
+
+### Pruebas de dominio y punta a punta del trabajo persistente (2026-11-20)
+- `fiber-rs/tests/objetivos_dominio.rs` (7): portadas de la rama original y adaptadas al modelo de Castor (sustitución a los 3 fallos y tope de 6, estancamiento y bloqueo, semiautónomo y dependencias, contratos, transacción fallida con reapertura, reordenar plan, objetivo pausado no despacha).
+- `fiber-rs/tests/objetivos_extremo.rs` (1): flujo completo con ejecutor de prueba (sin misión real): crear, continuar, fallos, sustitución de agente, verificación, diario de eventos, reporte y reapertura sin repetir despachos.
+- Corrección: la validación de objetivos ahora rechaza `max_repairs > 0` en las variantes (los reintentos los gobierna la política; la interfaz ya enviaba 0).
+- No portadas (la arquitectura de Castor no tiene `FiberBackend` ni SQLite): `objetivos_servicio.rs` y las pruebas de `Motor` simulado (procesos hijos, preflight, base integrada); sus reglas ya las cubren las 16 de `objetivos_persistentes.rs` y las unitarias de cada módulo.
+- fiber-rs: 121 unitarias + 24 de integración, clippy limpio. Pendiente: que el usuario revise la interfaz tras reiniciar `tauri dev`; push solo con su permiso.

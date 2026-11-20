@@ -280,6 +280,12 @@ impl NuevoObjetivo {
                     .map_err(|e| format!("Manifiesto inválido en tarea '{}': {e}", t.id))?;
                 validar_manifiesto(&m)
                     .map_err(|e| format!("Error en manifiesto de tarea '{}': {e}", t.id))?;
+                if m.budget.as_ref().and_then(|b| b.max_repairs).unwrap_or(0) > 0 {
+                    return Err(format!(
+                        "La tarea '{}' no admite reparaciones internas: los reintentos los gobierna la política del objetivo (max_repairs debe ser 0)",
+                        t.id
+                    ));
+                }
                 manifiestos_validados.push(m);
             }
 
