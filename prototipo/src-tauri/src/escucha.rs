@@ -54,7 +54,8 @@ pub fn generar_clave_seguimiento() -> ClaveSeguimiento {
 /// Devuelve el hash SHA-256 de una clave de seguimiento provista por el usuario.
 #[tauri::command]
 pub fn hashear_clave_seguimiento(token: String) -> Result<String, String> {
-    let t = token.trim();
+    // PostgreSQL btrim(text) elimina espacios ASCII, no todo el espacio Unicode.
+    let t = token.trim_matches(' ');
     if t.is_empty() {
         return Err("La clave de seguimiento no puede estar vacía.".into());
     }
@@ -66,53 +67,65 @@ pub fn hashear_clave_seguimiento(token: String) -> Result<String, String> {
 
 /// Inspecciona las dimensiones de una imagen PNG a partir de su cabecera IHDR.
 fn dimensiones_png(bytes: &[u8]) -> Result<(u32, u32), String> {
-    if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if bytes.len() < 33 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("Cabecera PNG no reconocida.".into());
     }
     // El chunk IHDR comienza en offset 12 con tipo b"IHDR"
-    if &bytes[12..16] != b"IHDR" {
+    if bytes[8..12] != 13u32.to_be_bytes() || &bytes[12..16] != b"IHDR" {
         return Err("Chunk IHDR no encontrado en la imagen PNG.".into());
     }
     let ancho = u32::from_be_bytes(bytes[16..20].try_into().map_err(|_| "Error al leer ancho PNG")?);
     let alto = u32::from_be_bytes(bytes[20..24].try_into().map_err(|_| "Error al leer alto PNG")?);
+    let mut pos = 8usize;
+    let mut datos = false;
+    let mut fin = false;
+    while pos < bytes.len() {
+        let cabecera = bytes.get(pos..pos + 8).ok_or("Chunk PNG truncado.")?;
+        let longitud = u32::from_be_bytes(cabecera[..4].try_into().unwrap()) as usize;
+        let siguiente = pos.checked_add(12).and_then(|n| n.checked_add(longitud)).ok_or("Longitud PNG inválida.")?;
+        if siguiente > bytes.len() { return Err("Chunk PNG truncado.".into()); }
+        if &cabecera[4..] == b"IDAT" { datos = true; }
+        if &cabecera[4..] == b"IEND" {
+            fin = longitud == 0 && siguiente == bytes.len();
+            break;
+        }
+        pos = siguiente;
+    }
+    if !datos || !fin { return Err("Imagen PNG incompleta.".into()); }
     Ok((ancho, alto))
 }
 
 /// Inspecciona las dimensiones de una imagen JPEG parseando sus marcadores SOF.
 fn dimensiones_jpeg(bytes: &[u8]) -> Result<(u32, u32), String> {
-    if bytes.len() < 4 || !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+    if bytes.len() < 4 || !bytes.starts_with(&[0xff, 0xd8, 0xff]) || !bytes.ends_with(&[0xff, 0xd9]) {
         return Err("Cabecera JPEG no reconocida.".into());
     }
-    let mut i = 2;
-    while i + 8 < bytes.len() {
-        if bytes[i] != 0xff {
-            i += 1;
-            continue;
-        }
-        let marker = bytes[i + 1];
-        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
-        if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
-            let alto = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
-            let ancho = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
+    for (i, par) in bytes.windows(2).enumerate() {
+        if par[0] == 0xff && matches!(par[1], 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            let segmento = bytes.get(i + 2..i + 11).ok_or("SOF JPEG truncado.")?;
+            let longitud = u16::from_be_bytes([segmento[0], segmento[1]]) as usize;
+            if longitud < 7 || i + 2 + longitud > bytes.len() { return Err("SOF JPEG truncado.".into()); }
+            let alto = u16::from_be_bytes([segmento[3], segmento[4]]) as u32;
+            let ancho = u16::from_be_bytes([segmento[5], segmento[6]]) as u32;
             return Ok((ancho, alto));
         }
-        let longitud = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
-        if longitud < 2 {
-            break;
-        }
-        i += 2 + longitud;
     }
     Err("No se pudieron determinar las dimensiones del archivo JPEG.".into())
 }
 
 /// Inspecciona las dimensiones de una imagen WebP (VP8, VP8L o VP8X).
 fn dimensiones_webp(bytes: &[u8]) -> Result<(u32, u32), String> {
-    if bytes.len() < 16 || !bytes.starts_with(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
+    if bytes.len() < 20 || !bytes.starts_with(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
         return Err("Cabecera WebP no reconocida.".into());
+    }
+    let riff = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+    let chunk = u32::from_le_bytes(bytes[16..20].try_into().unwrap()) as usize;
+    if riff.checked_add(8) != Some(bytes.len()) || chunk.checked_add(20).and_then(|n| n.checked_add(chunk % 2)).is_none_or(|n| n > bytes.len()) {
+        return Err("Longitud WebP inválida.".into());
     }
     let chunk_type = &bytes[12..16];
     if chunk_type == b"VP8 " {
-        if bytes.len() < 30 || bytes.get(23..26) != Some(&[0x9d, 0x01, 0x2a]) {
+        if chunk < 10 || bytes.get(23..26) != Some(&[0x9d, 0x01, 0x2a]) {
             return Err("Cabecera VP8 lossy inválida.".into());
         }
         let ancho = (u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3fff) as u32;
@@ -120,7 +133,7 @@ fn dimensiones_webp(bytes: &[u8]) -> Result<(u32, u32), String> {
         return Ok((ancho, alto));
     }
     if chunk_type == b"VP8L" {
-        if bytes.len() < 25 || bytes[20] != 0x2f {
+        if chunk < 5 || bytes[20] != 0x2f {
             return Err("Cabecera VP8L lossless inválida.".into());
         }
         let b1 = bytes[21] as u32;
@@ -132,7 +145,7 @@ fn dimensiones_webp(bytes: &[u8]) -> Result<(u32, u32), String> {
         return Ok((ancho, alto));
     }
     if chunk_type == b"VP8X" {
-        if bytes.len() < 30 {
+        if chunk < 10 {
             return Err("Cabecera VP8X extendida truncada.".into());
         }
         let ancho = 1 + (bytes[24] as u32 | ((bytes[25] as u32) << 8) | ((bytes[26] as u32) << 16));
@@ -182,7 +195,7 @@ pub fn validar_adjuntos_escucha(
             return Err(format!("El archivo {nombre} está vacío."));
         }
 
-        total_bytes += bytes.len();
+        total_bytes = total_bytes.checked_add(bytes.len()).ok_or("Tamaño de adjuntos inválido.")?;
         if total_bytes > MAX_BYTES_TOTAL {
             return Err("El tamaño sumado de los adjuntos excede el límite de 3 MiB.".into());
         }
@@ -319,16 +332,7 @@ mod pruebas {
 
     #[test]
     fn adjuntos_png_validos_y_limite_dimensiones() {
-        // PNG mínimo 1x1 píxel
-        let mut png_1x1 = vec![
-            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, // firma
-            0x00, 0x00, 0x00, 0x0d, // longitud IHDR
-            b'I', b'H', b'D', b'R', // tipo
-            0x00, 0x00, 0x00, 0x01, // ancho = 1
-            0x00, 0x00, 0x00, 0x01, // alto = 1
-            0x08, 0x06, 0x00, 0x00, 0x00, // bit depth, color type, etc.
-            0x1f, 0x15, 0xc4, 0x89, // CRC
-        ];
+        let mut png_1x1 = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=").unwrap();
         let entrada_ok = vec![AdjuntoEntrada {
             id: Uuid::new_v4().to_string(),
             nombre: "captura.png".into(),
@@ -390,5 +394,59 @@ mod pruebas {
         assert_eq!(p["report_id"], rep_id);
         assert_eq!(p["title"], "Error en pantalla");
         assert_eq!(p["requires_review"], true);
+    }
+
+    #[test]
+    fn hash_postgres_y_vectores_conocidos() {
+        assert_eq!(calcular_hash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(hashear_clave_seguimiento(" abc ".into()).unwrap(), calcular_hash("abc"));
+        assert_eq!(hashear_clave_seguimiento("\tabc\t".into()).unwrap(), calcular_hash("\tabc\t"));
+        let a = generar_clave_seguimiento();
+        let b = generar_clave_seguimiento();
+        assert_ne!(a.token, b.token);
+        assert!(a.token.bytes().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn rechaza_adjuntos_hostiles() {
+        let png = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=").unwrap();
+        for (mime, datos) in [
+            ("image/png", png[..24].to_vec()),
+            ("image/jpeg", png.clone()),
+            ("image/webp", b"RIFFxxxxWEBPVP8 ".to_vec()),
+            ("text/plain", b"hola\0mundo".to_vec()),
+        ] {
+            assert!(validar_adjuntos_escucha(vec![AdjuntoEntrada {
+                id: Uuid::new_v4().to_string(), nombre: "archivo".into(), mime: mime.into(), datos: STANDARD.encode(datos),
+            }]).is_err());
+        }
+    }
+
+    #[test]
+    fn webp_real_y_cabecera_falsa() {
+        let webp = STANDARD.decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v02aAA=").unwrap();
+        let entrada = |datos: Vec<u8>| vec![AdjuntoEntrada {
+            id: Uuid::new_v4().to_string(), nombre: "pixel.webp".into(), mime: "image/webp".into(), datos: STANDARD.encode(datos),
+        }];
+        assert_eq!(validar_adjuntos_escucha(entrada(webp.clone())).unwrap()[0].ancho, Some(1));
+        let mut falso = webp;
+        falso[4..8].copy_from_slice(&0u32.to_le_bytes());
+        assert!(validar_adjuntos_escucha(entrada(falso)).is_err());
+    }
+
+    #[test]
+    fn jpeg_real_y_truncado() {
+        let jpeg = STANDARD.decode(concat!(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/",
+            "2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/",
+            "8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/",
+            "8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/",
+            "9oADAMBAAIRAxEAPwD5/ooooA//2Q=="
+        )).unwrap();
+        let entrada = |datos: Vec<u8>| vec![AdjuntoEntrada {
+            id: Uuid::new_v4().to_string(), nombre: "pixel.jpg".into(), mime: "image/jpeg".into(), datos: STANDARD.encode(datos),
+        }];
+        assert_eq!(validar_adjuntos_escucha(entrada(jpeg.clone())).unwrap()[0].alto, Some(1));
+        assert!(validar_adjuntos_escucha(entrada(jpeg[..24].to_vec())).is_err());
     }
 }
