@@ -158,15 +158,15 @@
   .vista { position: absolute; inset: 0; z-index: 8; background: var(--bg); display: flex; flex-direction: column; padding: 14px 14px 14px 300px;
     background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.4px); background-size: 24px 24px; animation: entra 0.35s var(--e-res); }
   @keyframes entra { from { opacity: 0; transform: scale(0.985); } }
-  .cab { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+  .cab { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; padding-right: 200px; /* deja libre la isla «Lienzo» fija arriba a la derecha */ min-width: 0; }
   .volver { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px 8px 8px; border-radius: 12px; border: 0; color: var(--tx); font: 600 13px var(--sans); cursor: pointer; }
   .volver :global(.ic) { width: 18px; height: 18px; }
-  .titulo { display: flex; align-items: center; gap: 12px; }
+  .titulo { display: flex; align-items: center; gap: 12px; flex: none; }
   h2 { margin: 0; font-size: 20px; letter-spacing: -0.03em; }
   .estado { display: inline-flex; align-items: center; gap: 7px; font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--tx-2); }
   .estado i { width: 8px; height: 8px; border-radius: 50%; background: var(--lima); }
   .e-curso i { background: var(--ambar); } .e-ent i { background: var(--azul); } .e-borr i { background: none; box-shadow: inset 0 0 0 1.5px var(--tx-3); }
-  .run { margin-left: auto; font-size: 11.5px; color: var(--tx-3); }
+  .run { margin-left: auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--tx-3); }
   .err-enlace { color: var(--rojo, #d9534f); margin-left: 8px; }
   select { background: var(--bloque-2); color: var(--tx-2); border: 0; border-radius: 999px; padding: 3px 9px; font: 500 11px var(--mono); }
   .cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
