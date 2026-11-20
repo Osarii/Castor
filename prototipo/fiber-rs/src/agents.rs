@@ -58,8 +58,28 @@ impl ConfigAgentes {
 }
 
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
-pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> SolicitudAislada {
-    SolicitudAislada {
+pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+    #[cfg(target_os = "macos")]
+    let escritura_rw = {
+        let salida = std::process::Command::new("getconf")
+            .arg("DARWIN_USER_CACHE_DIR")
+            .output()
+            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: no se pudo ejecutar getconf: {e}"))?;
+        if !salida.status.success() {
+            return Err(format!("CLAUDE_CACHE_UNAVAILABLE: getconf falló: {}", String::from_utf8_lossy(&salida.stderr).trim()));
+        }
+        let ruta = String::from_utf8(salida.stdout)
+            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: ruta de caché inválida: {e}"))?;
+        let ruta = ruta.trim();
+        if ruta.is_empty() {
+            return Err("CLAUDE_CACHE_UNAVAILABLE: getconf devolvió una ruta vacía".into());
+        }
+        vec![std::fs::canonicalize(ruta)
+            .map_err(|e| format!("CLAUDE_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?]
+    };
+    #[cfg(not(target_os = "macos"))]
+    let escritura_rw = vec![];
+    Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
             "--permission-mode".into(),
@@ -75,17 +95,12 @@ pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Solicitu
         ],
         cwd: cfg.worktree.clone(),
         lectura_rx: vec![cfg.worktree.clone()],
-        escritura_rw: if cfg!(target_os = "macos") {
-            vec![std::fs::canonicalize(std::env::temp_dir())
-                .expect("TMPDIR debe existir para aislar Claude")]
-        } else {
-            vec![]
-        },
+        escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: false,
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
-    }
+    })
 }
 
 /// Construye la solicitud aislada para Codex (AppContainer en Windows / sandbox-exec en macOS).
@@ -254,12 +269,18 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn claude_solo_puede_escribir_en_temporal_real() {
+    fn claude_solo_puede_escribir_en_cache_darwin() {
         let cfg = cfg_prueba();
-        let sol = construir_solicitud_claude(&cfg, "Objetivo");
+        let salida = std::process::Command::new("getconf").arg("DARWIN_USER_CACHE_DIR").output().unwrap();
+        if !salida.status.success() {
+            assert!(construir_solicitud_claude(&cfg, "Objetivo")
+                .unwrap_err().starts_with("CLAUDE_CACHE_UNAVAILABLE:"));
+            return;
+        }
+        let sol = construir_solicitud_claude(&cfg, "Objetivo").unwrap();
         assert_eq!(
             sol.escritura_rw,
-            vec![std::fs::canonicalize(std::env::temp_dir()).unwrap()]
+            vec![std::fs::canonicalize(String::from_utf8(salida.stdout).unwrap().trim()).unwrap()]
         );
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));

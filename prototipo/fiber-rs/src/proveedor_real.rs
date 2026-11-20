@@ -168,7 +168,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan JSON (instrucciones_por_agente) para el objetivo: {}",
             manifiesto.objective
         );
-        let sol = construir_solicitud_claude(&self.config, &prompt);
+        let sol = construir_solicitud_claude(&self.config, &prompt)?;
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
@@ -282,7 +282,7 @@ impl ProveedorMision for ProveedorMisionReal {
             pruebas_truncadas,
             diff_seccion
         );
-        let sol = construir_solicitud_claude(&self.config, &prompt);
+        let sol = construir_solicitud_claude(&self.config, &prompt)?;
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code);
         if salida.exit_code != 0 {
