@@ -459,7 +459,7 @@
   }
 </script>
 
-<div class="escucha-modulo">
+<div class="escucha-modulo tablero">
   <!-- Cabecera principal -->
   <header class="escucha-cab">
     <div class="cab-info">
@@ -1080,7 +1080,8 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    padding: 20px 24px;
+    box-sizing: border-box;
+    padding-bottom: 24px; /* el resto del relleno (barra lateral y barra superior) viene de .tablero */
     gap: 16px;
     overflow: hidden;
     background: var(--bg);
