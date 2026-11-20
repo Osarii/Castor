@@ -1,84 +1,87 @@
-# Castor · Escucha
+# Castor · Escucha — Rust y Svelte
 
-Portal web para recibir **errores, recomendaciones y experiencias negativas** de los usuarios de Castor. Incluye una bandeja privada de gestión. Es un servicio independiente del motor de agentes: no ejecuta misiones ni necesita Ollama, Git, Tauri o claves de proveedores.
+CRM independiente de Castor: servidor Rust (Axum) y cliente Svelte 5, compilado a archivos estáticos. No necesita Node en producción ni ejecuta agentes. Conserva el almacenamiento JSON de `feat-crm`.
 
-## Ejecutar
+## Preparar y ejecutar
 
-Requiere **Node.js 22.13 o superior** (verificado con Node 22.23.5). No tiene dependencias externas ni necesita instalar paquetes.
+Requisitos: Rust estable (probado con 1.100), compilador C y Bun 1.4.5 para compilar el cliente. Desde la raíz:
 
-Desde la raíz del repositorio, en Bash:
+```sh
+cd crm/ui
+bun install --frozen-lockfile
+bun run build
+cd ..
+cargo build --locked --release
+# Inyectar CRM_BOOTSTRAP_USER y CRM_BOOTSTRAP_PASSWORD mediante el gestor de secretos.
+./target/release/castor-crm
+```
+
+La primera ejecución exige un nombre y una contraseña de 12–128 bytes para crear un administrador. No hay cuentas predeterminadas. Después se usan las cuentas persistidas; retire las variables iniciales. La contraseña anterior compartida `CRM_ADMIN_TOKEN` no se convierte en una cuenta. Los administradores crean usuarios, cambian roles, restablecen contraseñas y desactivan cuentas desde Equipo. No se permite modificar la propia cuenta desde este panel, para conservar un administrador activo. Contraseñas con Argon2id y sal individual; no se registran valores ni cuerpos HTTP.
+
+Abra el formulario, `/admin` para gestión o `/seguimiento` para consulta privada. `GET /health` devuelve el estado del proceso.
+
+| Variable | Predeterminado | Uso |
+| --- | --- | --- |
+| `CRM_HOST` | `127.0.0.1` | Interfaz de escucha |
+| `CRM_PORT` | `4330` | Puerto |
+| `CRM_ORIGIN` | `http://127.0.0.1:<puerto>` | Origen exacto autorizado para escrituras |
+| `CRM_DATA_FILE` | `crm/.data/reports.json` | JSON privado persistente |
+| `CRM_UI_DIR` | `crm/ui/dist` | Interfaz compilada |
+| `CRM_BOOTSTRAP_USER` | Sin valor | Administrador inicial, solo si no hay cuentas |
+| `CRM_BOOTSTRAP_PASSWORD` | Sin valor | Contraseña inicial, introdúzcala de forma segura |
+
+Para desarrollo con Vite, configure `CRM_ORIGIN=http://127.0.0.1:4332` al arrancar Rust y ejecute `bun run dev` en `crm/ui`. Vite reenvía `/api` al puerto 4330. No configure este origen para la interfaz servida directamente desde otro puerto.
+
+## Flujos
+
+- **Reportar:** errores, ideas y experiencias, con pasos, resultado esperado y contacto opcional con consentimiento.
+- **Adjuntos:** hasta tres PNG, JPEG, WebP o registros UTF-8; 3 MiB sumados. Se revisan y previsualizan antes de enviar. El servidor decodifica imágenes con límites de 4096 × 4096 y 64 MiB de memoria. Los archivos se guardan dentro del JSON privado y solo los consulta el equipo autenticado. Se descargan como archivos, nunca se interpretan como HTML.
+- **Seguimiento:** el comprobante contiene referencia y clave aleatoria privada, mostrada una sola vez. Solo se almacena su hash. La consulta usa POST para evitar claves en URL o historial. Expone título, estado e historial de estados; nunca contacto, notas o adjuntos. El equipo puede reemplazar una clave perdida, revocando la anterior.
+- **Avisos:** la página de seguimiento consulta cambios cada 15 segundos. El usuario puede activar notificaciones del navegador; requieren permiso y que la página siga abierta. No se envían correos automáticos ni notificaciones con el navegador cerrado.
+- **Equipo:** roles `admin` (cuentas, auditoría y gestión), `agent` (gestión) y `viewer` (consulta). Sesiones de ocho horas en cookie HttpOnly/SameSite=Strict; Secure cuando el origen es HTTPS. Restablecer contraseña, desactivar o cambiar un rol revoca las sesiones de esa cuenta. Las sesiones no sobreviven a reinicios.
+- **Búsqueda global:** texto en referencia, título, descripción, pasos y resultado esperado; filtros de tipo, estado y prioridad aplicados antes de paginar, 50 resultados por página.
+- **Auditoría:** registro persistente del actor, acción, referencia y fecha, incluida preparación de propuestas y cambios de cuentas. El panel presenta las últimas 200 acciones. No se incluyen contraseñas, claves privadas ni cuerpos de reportes.
+- **Reporte → Fiber:** el operador revisa objetivo y criterios, guarda y exporta una propuesta JSON. En Weir, Trabajo persistente → Crear objetivo → Importar propuesta del CRM carga contexto y criterios. El operador prepara el manifiesto S0, revisa alcance y proveedores y guarda el objetivo en pausa. La importación selecciona modo supervisado y revisión manual; vacía el plan y los manifiestos anteriores del formulario, no inicia agentes ni importa permisos del reporte.
+
+## Migración y persistencia
+
+Detenga el servidor Node anterior antes de migrar. El Rust abre el mismo `CRM_DATA_FILE`, valida todos los reportes, crea una copia `reports.v1.backup.json` si es versión 1 y escribe versión 2 con cuentas y auditoría. Conserva los campos de cada reporte. Un JSON corrupto o una versión desconocida bloquea el arranque sin sobrescribir datos. No migra SQLite: esta rama usa JSON; conserve cualquier base SQLite histórica y trátela como una importación separada.
+
+Los reportes anteriores no tienen clave privada; un gestor puede generar el primer comprobante desde el detalle. Las escrituras usan un archivo temporal en la misma carpeta, sincronización y reemplazo atómico. Un bloqueo exclusivo impide dos instancias Rust sobre el mismo archivo; el Node antiguo no respeta ese bloqueo, por eso debe detenerse. El JSON incluye adjuntos y puede crecer: esta entrega está diseñada para un equipo pequeño y una sola instancia. Los datos y respaldos se protegen con permisos 0600 en Unix. Monte almacenamiento durable, proteja el directorio y haga respaldos con el servicio detenido. La auditoría local no es un registro externo inmutable.
+
+## Publicación
+
+Sirva el binario detrás de HTTPS y configure `CRM_ORIGIN` con el dominio público exacto. No publique datos ni respaldos junto a los archivos estáticos. Solo active `CRM_HOST=0.0.0.0` con esa infraestructura preparada. No se confía en `X-Forwarded-For`; los límites locales son por conexión: diez intentos de reporte, veinte de acceso y 120 consultas privadas por diez minutos. Para un proxy público, añada límites por cliente en el proxy. Los contadores se reinician con el proceso. El tamaño máximo del cuerpo es 5 MiB; configure además tiempos de espera y límites de conexiones en el proxy.
+
+## Verificar
 
 ```sh
 cd crm
-export CRM_ADMIN_TOKEN="$(openssl rand -hex 32)"
-npm start
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --check
+cd ui
+bun run build
+bunx playwright test
 ```
 
-Conserva la clave en un gestor de secretos si quieres reutilizarla; cambiarla revoca la anterior. No la compartas con usuarios ni la agregues al repositorio. El servidor se niega a iniciar con una clave de menos de 32 caracteres y nunca la imprime.
-
-- Formulario de usuarios: `http://127.0.0.1:4330/`
-- Gestión: `http://127.0.0.1:4330/admin` (introduce el valor de `CRM_ADMIN_TOKEN`).
-- Salud del servicio y lectura del archivo de reportes: `GET /health`.
-- Pruebas: `npm test` desde `crm/`.
-
-En PowerShell puedes configurar `$env:CRM_ADMIN_TOKEN` mediante tu gestor de secretos y ejecutar `npm start` en la misma carpeta.
-
-## Flujo
-
-El usuario elige **Un error**, **Una idea** o **Mi experiencia**, escribe título y descripción, y puede indicar versión y sistema. Los errores permiten añadir pasos de reproducción y resultado esperado. Nombre y correo son opcionales; si incluye correo debe autorizar su uso para seguimiento. Al enviar recibe una referencia única.
-
-El equipo accede a `/admin`, consulta los detalles y clasifica cada reporte por:
-
-- Estado: nuevo, en revisión, planificado, resuelto o cerrado.
-- Prioridad: baja, media o alta.
-- Notas internas de seguimiento.
-
-La bandeja tiene páginas de 50 reportes, búsqueda y filtros de estado y tipo **sobre la página actual**. Los reportes y las notas persisten en un archivo JSON. Los datos de contacto y las notas nunca se exponen en el portal público. La clave de gestión solo permanece en memoria del navegador: se elimina al salir o recargar. No se guarda en cookies ni en localStorage.
-
-No hay correo automático, subida de archivos, cuentas individuales ni seguimiento público de referencias. El equipo puede contactar manualmente a quienes hayan dejado su correo. Es una primera versión de gestión compartida con una clave de equipo, no un sistema de permisos individuales o un registro de auditoría.
-
-## Configuración
-
-| Variable          | Predeterminado              | Uso                                                                                                |
-| ----------------- | --------------------------- | -------------------------------------------------------------------------------------------------- |
-| `CRM_ADMIN_TOKEN` | obligatorio                 | Clave aleatoria de al menos 32 caracteres para gestión.                                            |
-| `CRM_HOST`        | `127.0.0.1`                 | Interfaz de escucha; usa `0.0.0.0` únicamente detrás de la infraestructura de publicación elegida. |
-| `CRM_PORT`        | `4330`                      | Puerto HTTP.                                                                                       |
-| `CRM_ORIGIN`      | `http://127.0.0.1:<puerto>` | Origen exacto del portal público, por ejemplo `https://comentarios.example.com`.                   |
-| `CRM_DATA_FILE`   | `crm/.data/reports.json`    | Ruta al archivo JSON persistente; usa un volumen durable en producción.                            |
-
-El servidor comprueba el origen de las escrituras. Un origen incorrecto devuelve 403: configura `CRM_ORIGIN` con la dirección que verán los usuarios, sin rutas. No permite CORS entre dominios.
-
-## Publicarlo para los usuarios de Castor
-
-1. Ejecuta este servicio con Node bajo un supervisor de procesos o tu plataforma de despliegue.
-2. Configura la clave por el gestor de secretos de esa plataforma y monta un volumen para `CRM_DATA_FILE`.
-3. Publica detrás de un proxy HTTPS y ajusta `CRM_ORIGIN` al dominio real. La clave viaja en un encabezado Bearer; HTTPS es necesario fuera de localhost.
-4. Verifica `/health`, envía un reporte y comprueba que aparece en `/admin` y que sigue allí al reiniciar.
-5. Comparte la dirección del formulario con los usuarios o añádela al menú de ayuda de tu distribución de Castor. Esta implementación no modifica ni publica una nueva distribución del escritorio.
-
-El formulario permite diez intentos por dirección de conexión cada diez minutos; el límite vive en memoria. Detrás de un proxy, las conexiones pueden compartir ese límite. No se confía en `X-Forwarded-For`: configura límites por cliente en el proxy para un portal público. Las direcciones se usan solo para ese límite temporal, no se guardan en el archivo de reportes. Un despliegue con múltiples instancias necesita límites compartidos y almacenamiento adecuado; esta versión está pensada para una instancia.
-
-No solicites contraseñas, claves API ni datos sensibles en los reportes. Define una política de privacidad y retención acorde al despliegue. Para una copia consistente, detén el servicio antes de copiar su carpeta de datos; protege los respaldos igual que los datos originales. El administrador del almacenamiento puede aplicar su política de borrado; no se incluye una operación de borrado desde la interfaz.
+Playwright usa `/usr/bin/chromium` (o `CRM_CHROMIUM`), el binario debug creado por `cargo build --locked`, puerto 4336 y datos temporales. Recorre envío con registro adjunto, seguimiento, acceso, clasificación, propuesta Fiber, rol de consulta y vista móvil. Las pruebas Rust verifican además persistencia, privacidad, revocación, búsqueda global, filtros, paginación, límites, validación, bloqueo de archivo y migración.
 
 ## API
 
-- `POST /api/reports`: crea un reporte. JSON: `kind` (`bug`, `recomendacion`, `experiencia`), `title`, `description`, y opcionalmente `steps`, `expected`, `version`, `platform`, `name`, `email`, `consent`. Devuelve solo `id` y `status`.
-- `GET /api/admin/reports?page=1`: listado privado paginado. Requiere `Authorization: Bearer <clave>`.
-- `PATCH /api/admin/reports/:id`: seguimiento privado con JSON `status`, `priority`, `notes`. Requiere el mismo encabezado y un `Origin` válido.
+Todas las escrituras requieren `Origin` exacto y JSON. Las rutas de equipo exigen la cookie de sesión.
 
-El almacenamiento se escribe mediante reemplazo atómico de un archivo JSON; el navegador presenta el contenido como texto, sin interpretar HTML. El servidor limita tamaño de solicitudes, longitudes y valores admitidos, aplica CSP y no registra cuerpos ni claves.
+| Ruta | Operación |
+| --- | --- |
+| `POST /api/reports` | Crear reporte y devolver comprobante privado |
+| `POST /api/track` | Consultar `{id, token}` sin exponer datos internos |
+| `POST /api/login`, `POST /api/logout`, `GET /api/me` | Sesión individual |
+| `GET /api/admin/reports?q=&status=&kind=&priority=&page=1` | Buscar y filtrar globalmente |
+| `PATCH /api/admin/reports/:id` | Estado, prioridad y notas |
+| `GET /api/admin/reports/:id/attachments/:file` | Descargar contenido del adjunto como JSON/base64 |
+| `POST /api/admin/reports/:id/tracking` | Reemplazar clave privada |
+| `POST /api/admin/reports/:id/mission` | Guardar propuesta `{objective, criteria}` revisable |
+| `GET/POST /api/admin/users`, `PATCH /api/admin/users/:id` | Cuentas, roles, contraseña y activación |
+| `GET /api/admin/audit` | Últimas 200 acciones |
 
-## Validación realizada
-
-La suite de integración cubre creación anónima y con correo, permisos de lectura y actualización, persistencia tras reinicio, estados y notas, validación, consentimiento, origen, límites, paginación y publicación de activos con CSP. Además se verificó con Chromium el envío completo, confirmación, acceso de gestión, guardado y recarga del seguimiento, cierre de sesión y el formulario a 390 px de ancho.
-
-### Repetir la comprobación en navegador
-
-La comprobación opcional usa Playwright del proyecto de escritorio y un Chromium instalado. Desde `orchestor/desktop/ui`, ejecuta `bun install --frozen-lockfile` para preparar Playwright. Luego, desde `crm/`, ejecuta `npm run test:browser`. Por defecto utiliza `/usr/bin/chromium`; puedes cambiarlo con `CRM_CHROMIUM`. Necesita el puerto local 4331 libre, utiliza un archivo JSON temporal y una clave aleatoria temporal, y guarda capturas de comprobación en `/tmp/castor-crm-admin.png` y `/tmp/castor-crm-mobile.png`. No modifica datos reales.
-
-### Almacenamiento en archivos
-
-Ejecuta **un solo proceso del CRM por archivo de datos**, en un disco local o volumen con reemplazo atómico de archivos. Esta versión carga y reescribe el documento completo en cada cambio; está destinada a un volumen moderado de comentarios. Las escrituras de un mismo proceso se serializan y se guarda primero un archivo temporal antes de reemplazar el documento completo. Si el JSON está dañado o tiene un formato desconocido, el servicio rechaza su lectura y no lo sobrescribe. Restaura una copia verificada antes de reiniciar.
-
-Configura `CRM_DATA_FILE` al actualizar un despliegue anterior. Los archivos de almacenamiento de versiones anteriores se conservan intactos, pero no se importan automáticamente al nuevo formato.
+Las cuentas y sesiones reemplazan el contrato de autenticación Bearer del CRM Node anterior.

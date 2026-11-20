@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 
 function compilarServidor(file) {
   const { js } = compile(readFileSync(file, 'utf8'), { generate: 'server', filename: file.pathname });
-  const code = js.code.replace(/(['"])(\.\.?\/[^'"]+\.svelte|\.\.\/\.\.\/api\.js)\1/g, (_, __, ruta) => {
+  const code = js.code.replace(/(['"])(\.\.?\/[^'"]+\.(?:svelte|js))\1/g, (_, __, ruta) => {
     const dependencia = new URL(ruta, file);
     return JSON.stringify(ruta.endsWith('.svelte') ? compilarServidor(dependencia) : dependencia.href);
   });
