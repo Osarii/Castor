@@ -109,3 +109,8 @@ Código en `prototipo/puente-windows/` (Rust, crate `windows`; compilado en la P
 - **Claude Code, arranque real: funciona** (prompt mínimo → «OK»). Requiere `--rx ~\.local`, `--rw ~\.claude`, `--rw ~\.claude\.credentials.json`, `--rw ~\.claude.json`, `--red` y `HOME`.
 - **agy, arranque real: no concluyente.** Dentro del contenedor pide autenticación (OAuth de Google) y vence a los 60 s. Falta confirmar si el CLI `agy` tiene sesión iniciada en esta PC y dónde la guarda (se concedió `~\.gemini` y `%APPDATA%\Antigravity`).
 - Resumen: Codex y Claude Code validados de punta a punta; agy solo `--version`/`--help`.
+
+### agy: la sesión vive en el Administrador de credenciales (2026-11-19)
+- Fuera del contenedor, `agy -p` responde «OK» con la sesión iniciada. Dentro del AppContainer pide login de nuevo, aunque se concedan `~\.gemini` y `%APPDATA%\Antigravity`.
+- Causa: su token está en el Administrador de credenciales de Windows (entrada `gemini:antigravity`), y un AppContainer no puede leer el almacén de credenciales del usuario. Claude Code y Codex guardan la sesión en archivos, por eso sí funcionan.
+- **Decisión para agy:** no usar AppContainer. Opciones: token restringido sin Administradores (en la prueba sí arrancó, falta el prompt real) con permisos de carpeta, o que Fiber lo lance con el token del usuario y limite solo la carpeta de trabajo.
