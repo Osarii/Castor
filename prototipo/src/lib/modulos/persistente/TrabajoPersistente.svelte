@@ -210,7 +210,7 @@
   }
 </script>
 
-<div class="modulo-persistente tablero">
+<div class="modulo-persistente">
   <!-- Cabecera principal -->
   <header class="cabecera">
     <div class="cab-info">
