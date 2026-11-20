@@ -118,6 +118,8 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> WinResult<SalidaAisl
     let mut si = STARTUPINFOW::default();
     si.cb = size_of::<STARTUPINFOW>() as u32;
     si.dwFlags = STARTF_USESTDHANDLES;
+    let stdin_nulo = CreateFileW(PCWSTR(w("NUL").as_ptr()), FILE_GENERIC_READ.0, FILE_SHARE_READ | FILE_SHARE_WRITE, Some(&sa), OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)?;
+    si.hStdInput = stdin_nulo;
     si.hStdOutput = escribe;
     si.hStdError = escribe;
     let mut pi = PROCESS_INFORMATION::default();
@@ -136,6 +138,7 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> WinResult<SalidaAisl
         &si,
         &mut pi,
     )?;
+    CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
     let mut salida = Vec::new();
     let mut trozo = [0u8; 4096];
@@ -207,6 +210,8 @@ unsafe fn lanzar_appcontainer(
     let mut si = STARTUPINFOEXW::default();
     si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    let stdin_nulo = CreateFileW(PCWSTR(w("NUL").as_ptr()), FILE_GENERIC_READ.0, FILE_SHARE_READ | FILE_SHARE_WRITE, Some(&sa), OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)?;
+    si.StartupInfo.hStdInput = stdin_nulo;
     si.StartupInfo.hStdOutput = escribe;
     si.StartupInfo.hStdError = escribe;
     si.lpAttributeList = lista;
@@ -225,6 +230,7 @@ unsafe fn lanzar_appcontainer(
         &si.StartupInfo,
         &mut pi,
     )?;
+    CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
     let mut salida = Vec::new();
     let mut trozo = [0u8; 4096];

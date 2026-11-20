@@ -51,7 +51,8 @@ impl Aislamiento for AislamientoMacOs {
             .arg(&perfil)
             .arg(&solicitud.programa)
             .args(&solicitud.args)
-            .current_dir(&solicitud.cwd);
+            .current_dir(&solicitud.cwd)
+            .stdin(Stdio::null());
 
         for (k, v) in &solicitud.env {
             cmd.env(k, v);
@@ -83,6 +84,7 @@ impl Aislamiento for AislamientoMacOs {
             .arg(&solicitud.programa)
             .args(&solicitud.args)
             .current_dir(&solicitud.cwd)
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
@@ -216,5 +218,54 @@ mod tests {
         let err = AislamientoMacOs.ejecutar_cancelable(&sol, &cancelado).unwrap_err();
         assert_eq!(err, "CANCELLED");
         assert!(inicio.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn stdin_abierto_del_padre_no_bloquea_al_agente() {
+        use std::time::Instant;
+
+        if std::env::var_os("FIBER_TEST_STDIN_ABIERTO").is_some() {
+            let sol = SolicitudAislada {
+                programa: "/bin/cat".into(),
+                args: vec![],
+                cwd: PathBuf::from("/tmp"),
+                lectura_rx: vec![],
+                escritura_rw: vec![],
+                permitir_red: false,
+                modo: ModoAislamiento::ContenedorEstricto,
+                permitir_llavero_agy: false,
+                env: vec![],
+            };
+            for resultado in [
+                AislamientoMacOs.ejecutar(&sol),
+                AislamientoMacOs.ejecutar_cancelable(&sol, &AtomicBool::new(false)),
+            ] {
+                let salida = resultado.expect("cat debe terminar al leer EOF");
+                assert_eq!(salida.exit_code, 0);
+                assert!(salida.stdout.is_empty());
+            }
+            return;
+        }
+
+        let mut hijo = Command::new(std::env::current_exe().unwrap())
+            .arg("stdin_abierto_del_padre_no_bloquea_al_agente")
+            .env("FIBER_TEST_STDIN_ABIERTO", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let inicio = Instant::now();
+        loop {
+            if let Some(estado) = hijo.try_wait().unwrap() {
+                assert!(estado.success());
+                break;
+            }
+            if inicio.elapsed() > Duration::from_secs(3) {
+                hijo.kill().unwrap();
+                hijo.wait().unwrap();
+                panic!("el agente quedó bloqueado por stdin abierto");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
