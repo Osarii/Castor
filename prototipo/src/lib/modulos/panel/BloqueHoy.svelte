@@ -13,8 +13,10 @@
       <div class="r" class:ahora={r.ahora}>
         <span class="mono">{r.hora}</span>
         <div><b>{r.cliente}</b><span>{r.detalle.split(' · ')[0]}</span></div>
-        {#if r.ahora}<span class="mono pronto">PRONTO</span>{:else}<button class="btn">Preparar</button>{/if}
+        {#if r.ahora}<span class="mono pronto">AHORA</span>{:else}<span></span>{/if}
       </div>
+    {:else}
+      <p class="vacio-h">No hay sesiones de hoy.</p>
     {/each}
   </div>
 </div>
@@ -28,4 +30,5 @@
   b { font-weight: 600; display: block; }
   .r span:not(.mono) { color: var(--tx-3); font-size: 12.5px; }
   .pronto { color: var(--ac); }
+.vacio-h { margin: 0; padding: 10px; color: var(--tx-3); }
 </style>

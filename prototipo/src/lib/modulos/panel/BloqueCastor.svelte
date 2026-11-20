@@ -1,12 +1,19 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { ir } from '$lib/estado';
+  import { servicios } from '$lib/servicios';
   import Icono from '$lib/ui/Icono.svelte';
 
-  const recientes = [
-    { q: 'inventario en Excel por sucursal', sim: '0,78' },
-    { q: 'pedidos por WhatsApp sin pago', sim: '0,71' },
-    { q: 'facturación electrónica con Hacienda', sim: null },
-  ];
+  let recientes = $state<{ q: string; sim: string }[]>([]);
+  let cargado = $state(false);
+  // Casos reales de tu biblioteca privada (búsqueda del servidor Castor).
+  onMount(async () => {
+    try {
+      const casos = await servicios.recientesCastor();
+      recientes = casos.map((c) => ({ q: c.titulo, sim: c.sim.toFixed(2).replace('.', ',') }));
+    } catch { /* sin servidor: queda vacío */ }
+    cargado = true;
+  });
 </script>
 
 <div class="blq castor">
@@ -14,7 +21,9 @@
   <button class="bus" onclick={() => ir('castor')}><Icono nombre="buscar" />Describe el problema del cliente…</button>
   <div class="lista">
     {#each recientes as r (r.q)}
-      <div class="r"><span>{r.q}</span><span class="mono" class:no={!r.sim}>{r.sim ?? 'SIN CASO'}</span></div>
+      <div class="r"><span>{r.q}</span><span class="mono">{r.sim}</span></div>
+    {:else}
+      {#if cargado}<p class="vacio-c">Sin búsquedas recientes en tu biblioteca.</p>{/if}
     {/each}
   </div>
 </div>
@@ -27,5 +36,5 @@
   .r { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--line); }
   .r:last-child { border: 0; }
   .r .mono { color: var(--ac); }
-  .r .mono.no { color: var(--tx-3); }
+.vacio-c { margin: 8px 0 0; color: var(--tx-3); }
 </style>

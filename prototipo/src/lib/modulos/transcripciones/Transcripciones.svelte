@@ -4,16 +4,16 @@
   import { propuesta, proyectos, nav, buscarProyecto, cargarProyectos } from '$lib/estado';
   import type { Turno } from '$lib/tipos';
   import Propuesta from '$lib/modulos/propuesta/Propuesta.svelte';
-  import Ondas from '$lib/ui/Ondas.svelte';
   import Conversacion from './Conversacion.svelte';
 
   let turnos = $state<Turno[]>([]);
+  const choques = $derived(turnos.filter((t) => t.choque));
   let sesionInfo = $state<{ cliente: string; meta: string } | null>(null);
 
   async function cargarTranscripcion() {
     let id: string | null = null;
-    let cliente = 'Ferretería El Roble';
-    let meta = '16 NOV · 42 MIN · 2 CONTRADICCIONES';
+    let cliente = '';
+    let meta = '';
 
     if (nav.abierto) {
       const p = buscarProyecto(nav.abierto);
@@ -64,10 +64,14 @@
       }
     }
 
-    const idFinal = id || 'ferreteria-16nov';
+    if (!id) {
+      sesionInfo = null;
+      turnos = [];
+      return;
+    }
     sesionInfo = { cliente, meta };
     try {
-      turnos = await servicios.obtenerTranscripcion(idFinal);
+      turnos = await servicios.obtenerTranscripcion(id);
     } catch {
       turnos = [];
     }
@@ -88,22 +92,24 @@
   <p class="sub">Cuando llega una entrevista, Castor prepara el proyecto por ti.</p>
   <div class="nueva"><Propuesta /></div>
 
-  <h2 class="tit">Sesión inicial · {sesionInfo?.cliente ?? 'Ferretería El Roble'} <span class="mono">{sesionInfo?.meta ?? '16 NOV · 42 MIN · 2 CONTRADICCIONES'}</span></h2>
-  <div class="tr">
-    <Conversacion {turnos} />
-    <div class="lado">
-      <div class="blq">
-        <div class="blq-cab"><h2>Pistas</h2></div>
-        <div class="p"><span class="mono">FDE</span><Ondas pista="fde" semilla={7} n={40} /></div>
-        <div class="p"><span class="mono">EMPRESARIO</span><Ondas pista="emp" semilla={13} n={40} /></div>
-      </div>
-      <div class="blq">
-        <div class="blq-cab"><h2>Contradicción</h2><span class="mono abierta">ABIERTA</span></div>
-        <p class="pregunta">¿El Excel se actualiza el viernes (03:12) o el miércoles (14:40)?</p>
-        <div class="acc"><button class="btn">Vale viernes</button><button class="btn">Vale miércoles</button><button class="btn btn-pri">Preguntar hoy</button></div>
+  {#if sesionInfo}
+    <h2 class="tit">Sesión · {sesionInfo.cliente} <span class="mono">{sesionInfo.meta}</span></h2>
+    <div class="tr">
+      <Conversacion {turnos} />
+      <div class="lado">
+        <div class="blq">
+          <div class="blq-cab"><h2>Contradicciones</h2><span class="mono" class:abierta={choques.length}>{choques.length ? `${choques.length} TURNOS` : 'NINGUNA'}</span></div>
+          {#each choques as t, i (i)}
+            <p class="pregunta"><span class="mono">{t.t}</span> «{t.texto}»</p>
+          {:else}
+            <p class="pregunta">El servidor no marcó contradicciones en esta sesión.</p>
+          {/each}
+        </div>
       </div>
     </div>
-  </div>
+  {:else}
+    <p class="sub">Aún no hay transcripciones. Aparecen cuando llega una sesión.</p>
+  {/if}
 </div>
 
 <style>
@@ -112,9 +118,6 @@
   .tit .mono { color: var(--tx-3); font-weight: 400; }
   .tr { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
   .lado { display: flex; flex-direction: column; gap: 12px; }
-  .p { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; margin-bottom: 8px; }
-  .p .mono { color: var(--tx-3); letter-spacing: 0.04em; }
   .abierta { color: var(--ambar) !important; }
   .pregunta { margin: 0 0 12px; color: var(--tx-2); }
-  .acc { display: flex; gap: 6px; flex-wrap: wrap; }
 </style>
