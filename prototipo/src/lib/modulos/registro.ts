@@ -11,6 +11,7 @@ import Reuniones from './reuniones/Reuniones.svelte';
 import Transcripciones from './transcripciones/Transcripciones.svelte';
 import Castor from './castor/Castor.svelte';
 import Trabajos from './trabajos/Trabajos.svelte';
+import Escucha from './escucha/Escucha.svelte';
 
 export type Modulo = {
   id: Pantalla;
@@ -28,6 +29,7 @@ export const modulos: Modulo[] = [
   { id: 'panel', titulo: 'Panel', componente: Panel, persistente: true, enDevsec: { icono: 'panel' } },
   { id: 'reuniones', titulo: 'Reuniones', componente: Reuniones, enDevsec: { icono: 'cal', extra: '3 hoy' } },
   { id: 'trabajos', titulo: 'Trabajos', componente: Trabajos, enDevsec: { icono: 'maletin', extra: '3' } },
+  { id: 'escucha', titulo: 'Escucha', componente: Escucha, enDevsec: { icono: 'campana' } },
   { id: 'transcripciones', titulo: 'Transcripciones', componente: Transcripciones, enDevsec: { icono: 'onda' } },
   { id: 'castor', titulo: 'Castor', componente: Castor, enDevsec: { icono: 'libro' } },
 ];

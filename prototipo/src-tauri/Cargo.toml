@@ -27,6 +27,9 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
 tokio = { version = "1", features = ["time"] }
 fiber-rs = { path = "../fiber-rs" }
+sha2 = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +

@@ -1,4 +1,5 @@
 mod castor;
+pub mod escucha;
 mod fiber;
 use tauri::Manager;
 
@@ -37,6 +38,10 @@ pub fn run() {
       fiber::evidencia_fiber,
       fiber::corridas_fiber,
       fiber::progreso_fiber,
+      escucha::generar_clave_seguimiento,
+      escucha::hashear_clave_seguimiento,
+      escucha::validar_adjuntos_escucha,
+      escucha::preparar_propuesta_mision,
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
