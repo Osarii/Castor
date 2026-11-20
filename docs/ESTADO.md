@@ -1,6 +1,6 @@
 # Estado de Castor
 
-Actualizado: 2026-11-19 (noche). Se revisa al abrir cada sesión. Máximo dos frentes en curso.
+Actualizado: 2026-11-20. Se revisa al abrir cada sesión. Máximo dos frentes en curso.
 
 ## Objetivo de "terminado"
 Una misión real corre de punta a punta, con agentes reales (Claude Code, Codex, agy) y veredicto del auditor, dentro de la app Castor (Tauri), todo conectado y funcionando, en macOS y Windows.
@@ -12,10 +12,9 @@ Se comprueba así: desde la app se lanza una misión, se ven los eventos en vivo
 - Codex (por `codex exec`, sandbox workspace-write): integración en `prototipo/src-tauri`. Informe esperado en la carpeta de notas, `codex-integracion-informe.md`; registro en `codex-integracion.log`. Puede no haber podido hacer commit por el sandbox.
 - Verificado: quinta tanda (52 pruebas, clippy limpio) y `cargo check` de fiber-rs en la PC Windows (sin residuos).
 - Verificado (sexta tanda): 54 pruebas, clippy limpio en macOS; `cargo check --all-targets` OK en la PC Windows, sin residuos. Falta probar la cancelación real (`TerminateProcess`) en Windows.
-- Misión real mínima (CLI `fiber-rs mision <manifiesto>`, repo desechable en la carpeta temporal de la sesión; manifiesto y notas en `mision-real-minima.md`): 4 corridas, cada una destapó un hueco real. Arreglados y commiteados: caché Darwin para Claude (536f38f), prompts con esquema y JSON tolerante (9ec9ce0). La 4.ª llegó al implementador: supervisor OK, Codex falla en sandbox.
-- Hueco abierto 1: Codex necesita escritura en `DARWIN_USER_CACHE_DIR` en `construir_solicitud_codex` (probado a mano). Falta prompt a Codex.
-- Hueco abierto 2: agy en sandbox: con `/usr/bin/security` negado da "authentication failed"; permitido se cuelga (¿diálogo del llavero?). Pide decisión del usuario sobre `ORCHESTOR_AGY_KEYCHAIN_CLI=1`.
-- Después: repetir la misión (7 invocaciones máx.), `cargo check` de src-tauri en Windows, probar `TerminateProcess`.
+- **Misión real mínima en macOS: PASS real (corrida 11, 2026-11-20).** `fiber-rs mision` corrió de punta a punta: Claude supervisor, Codex y agy implementadores, pruebas en candidato aislado, Claude auditor con PASS (4 invocaciones). Verificado fuera de Castor: `cargo test` en el repo desechable pasa 2/2. Comandos: `ORCHESTOR_AGY_KEYCHAIN_CLI=1` (aceptado por el usuario) y stdin cerrado.
+- Huecos que destapó el camino (todos arreglados y commiteados, 67–70 pruebas en fiber-rs, clippy limpio en fiber-rs y src-tauri): caché Darwin para Claude, Codex y agy (agy además `~/.gemini` y llavero opt-in); stdin nulo en los hijos; `git status -z` sin perder el primer carácter; timeout real (SIGTERM, 5 s, SIGKILL al grupo), límite de salida 8 MB y entorno mínimo; pruebas en worktree candidato con TMPDIR propio; sonda de canario previa (red con oyente local); alcance auditado por delta de cada invocación; Codex con su sandbox nativo en macOS (decisión del usuario: sandbox-exec anidado lo rompe).
+- Pendiente: (1) `cargo check` de `src-tauri` y `fiber-rs` en la PC Windows (cambios nuevos en isolation/windows.rs: stdin NUL, timeout; la sonda de red usa `nc -G`, solo macOS, en Windows falla cerrado); (2) probar `TerminateProcess` real; (3) lanzar una misión desde la app Tauri; (4) el timeout en Windows aún no está probado.
 - Pendiente después: revisar ambos reportes, correr una misión real en un repositorio desechable (gasta cuota; pedir visto bueno), repetir `cargo check` en Windows.
 
 ## En curso (máximo 2)
