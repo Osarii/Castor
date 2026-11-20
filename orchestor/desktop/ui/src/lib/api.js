@@ -154,3 +154,7 @@ export function escucharEventos(callback) {
 
   return () => {};
 }
+
+export function objetivos(accion, datos = {}) {
+  return llamarComando('objetivos', { accion, datos });
+}

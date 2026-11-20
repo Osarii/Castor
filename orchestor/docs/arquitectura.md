@@ -44,3 +44,12 @@ Tres canales (exacto por códigos y huella, léxico FTS5 con stopwords y AND pri
 ## Dirección: plantillas en lugar de generar páginas
 
 La prueba del formato `.sp` mostró que no ahorra tokens (US$0,126 frente a 0,063 con guía en prosa). La ruta elegida es una plantilla empaquetada en zip, con marcadores (`{{nombre}}`), que el agente solo rellena con un JSON pequeño; el validador de la rama `claude/castor-estilos` (`pack.js`, `validarHtmlLibre`) se conserva como candado de seguridad. Pendiente de implementar.
+
+## Objetivos persistentes
+
+Fiber incorpora una capa opcional de objetivos sobre el ejecutor de misiones:
+`objetivos.rs` define contratos y políticas, `objetivos_store.rs` conserva estado
+más diario transaccional en SQLite y `autonomia.rs` despacha y observa misiones.
+Web y Tauri comparten los mismos comandos de backend. El alcance implementado,
+los controles y las fases pendientes están en
+[Trabajo persistente](roadmap/autonomia-persistente.md).

@@ -1,3 +1,6 @@
+pub mod autonomia;
+pub mod objetivos;
+pub mod objetivos_store;
 pub mod avisos;
 pub mod backend;
 pub mod castor;

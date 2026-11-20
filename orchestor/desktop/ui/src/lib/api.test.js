@@ -105,3 +105,18 @@ describe('Adaptador UI (Tauri + Web HTTP)', () => {
     ]);
   });
 });
+
+test('objetivos envía acción y datos al motor sin decidir resultados en el cliente', async () => {
+  const { objetivos } = await import('./api.js');
+  const anterior = globalThis.fetch;
+  try {
+    globalThis.fetch = mock(async (url, opts) => {
+      expect(url).toBe('/api/objetivos');
+      expect(opts.method).toBe('POST');
+      expect(opts.credentials).toBe('same-origin');
+      expect(JSON.parse(opts.body)).toEqual({ accion: 'aprobar_tarea', datos: { id: 'objetivo', tarea: 'a' } });
+      return { ok: true, json: async () => ({ id: 'objetivo', pausado: true }) };
+    });
+    expect((await objetivos('aprobar_tarea', { id: 'objetivo', tarea: 'a' })).pausado).toBe(true);
+  } finally { globalThis.fetch = anterior; }
+});

@@ -50,6 +50,11 @@ where
 }
 
 #[tauri::command]
+async fn objetivos(state: State<'_, AppState>, accion: String, datos: serde_json::Value) -> Result<serde_json::Value, BackendError> {
+    bloqueante(&state.backend, move |b| b.objetivos(&accion, datos)).await
+}
+
+#[tauri::command]
 async fn estado_servicios(state: State<'_, AppState>) -> Result<EstadoServicios, BackendError> {
     bloqueante(&state.backend, |b| b.estado_servicios()).await
 }
@@ -184,6 +189,12 @@ async fn guardar_token_castor(
 pub fn run() {
     let state = AppState::default();
     let backend = Arc::clone(&state.backend);
+    let _objetivos_worker = if backend.ejecutor_objetivos_habilitado() {
+        match fiber::autonomia::iniciar(fiber::config::default_data_dir(), Arc::clone(&backend)) {
+            Ok(worker) => Some(worker),
+            Err(e) => { eprintln!("[OBJETIVOS] {e}"); None }
+        }
+    } else { None };
 
     tauri::Builder::default()
         .setup(move |app| {
@@ -196,6 +207,7 @@ pub fn run() {
         })
         .manage(state)
         .invoke_handler(tauri::generate_handler![
+            objetivos,
             estado_servicios,
             listar_proyectos,
             listar_misiones,

@@ -1830,6 +1830,18 @@ pub fn parse_evidence_to_detalle(val: &Value) -> Option<DetalleMision> {
 }
 
 impl FiberBackend for RealFiberBackend {
+    fn ejecutor_objetivos_habilitado(&self) -> bool { self.is_real_executor() }
+    fn objetivo_mision_finalizada(&self, id: &str) -> bool {
+        self.live_runner.active_run_id().as_deref() != Some(id)
+            && self.live_runner.get(id).is_some_and(|r| r.finished_at.is_some())
+    }
+    fn objetivos(&self, accion: &str, datos: Value) -> Result<Value, BackendError> {
+        if !self.is_real_executor() && !["listar", "eventos", "crear", "pausar", "cancelar"].contains(&accion) {
+            return Err(BackendError::ConfiguracionInvalida("Para ejecutar objetivos configure WEIR_EJECUTOR=real; no se aceptan resultados simulados".into()));
+        }
+        crate::autonomia::comando(&self.data_dir, self, accion, datos)
+    }
+
     fn estado_servicios(&self) -> Result<EstadoServicios, BackendError> {
         let castor_url = crate::config::resolver_castor_url(Some(&self.data_dir)).0;
         let (mut castor, mut pc) = consultar_salud_castor(&castor_url, self.timeout);
