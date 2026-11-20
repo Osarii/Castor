@@ -1,48 +1,36 @@
-# Informe del port de Fiber (ORCHESTOR) a Rust (`prototipo/fiber-rs`)
+# Informe final del port de Fiber (ORCHESTOR) a Rust (`prototipo/fiber-rs`)
 
-Rama: `fiber-rust` (commits locales pequeños por módulo, sin push y sin tocar archivos ajenos).
+Rama: `fiber-rust` (commits locales pequeños por módulo, sin push, sin tocar `prototipo/src-tauri` ni cambios ajenos).
 
-## 1. Qué se portó
+## 1. Resumen del motor portado
 
-Crate `prototipo/fiber-rs` (librería `fiber_rs` + binario `fiber-rs`, cero Node y cero sidecars):
+Crate `prototipo/fiber-rs` (librería `fiber_rs` + binario `fiber-rs`, cero Node, cero sidecars, sin SQLite):
 
-### Primera tanda
-- **`src/contracts.rs`**: esquema `orchestor.plan/v2`, JSON canónico determinista, `plan_hash`, `approval_hash`, `receipt_hash`, validación de plan y rutas protegidas.
-- **`src/dag.rs`**: validación de DAG (ciclos, ids duplicados, dependencias desconocidas) y `next_ready`.
-- **`src/scope_audit.rs`**: auditoría de alcance contra `write_scope` (exacto, `/*`, `/**`), rutas protegidas y escapes.
-- **`src/safe_git.rs`**: ejecución de `git` con entorno limpio, validación de SHA, `head_sha`, listado de cambios e inicialización de repositorios desechables.
-- **`src/mission.rs` y `src/evidence.rs`**: manifiestos S0, preflight, límite de 1200 caracteres, `invocation_budget`, veredictos (`PASS`/`REPAIR`/`BLOCK`) y persistencia de `evidence/<run_id>.json`.
-- **`src/isolation/` (`mod.rs`, `macos.rs`, `windows.rs`)**: `trait Aislamiento` por `#[cfg(target_os)]` (macOS: `sandbox-exec` + llavero opt-in; Windows: AppContainer para Codex/Claude y token restringido `--token` para `agy` reutilizando `prototipo/puente-windows`).
-- **`src/security.rs`, `src/live_projects.rs`, `src/runner.rs`, `src/api.rs`, `src/main.rs`**: guardia loopback (`Host`, `Origin`, `orch_cid`, CSRF HMAC-SHA256, `XXXX-XXXX`, opt-in `ORCHESTOR_LOCAL_NO_OPERATOR_CODE=1`), proyectos desechables, motor de corridas con dobles y servidor HTTP loopback + SSE.
+- **Núcleo de contratos y ejecución:** `contracts`, `dag`, `scope_audit`, `safe_git`, `broker`, `trusted_runner`, `state_store`, `execution_coordinator`.
+- **Orquestación de misiones y agentes:** `mission`, `evidence`, `agents` (`EjecutorAgentes` para Claude Code, Codex con `HOME`/`CODEX_HOME`/`auth.json` rw, y `agy` con token restringido), `runner`.
+- **Aislamiento por sistema operativo:** `isolation` (`trait Aislamiento` con `macos::AislamientoMacOs` sobre `sandbox-exec` y `windows::AislamientoWindows` sobre AppContainer + token restringido reutilizando `prototipo/puente-windows`).
+- **Directores y herramientas de soporte:** `director` (Markdown → PlanV2), `generative_director` (límite B5-A detrás de `trait ProveedorPlanificacion`), `provider_usage`, `experiment_replay`.
+- **Puente con Castor y servidor local:** `bridge_inbox`, `fiber_castor`, `live_projects`, `security` (loopback, `Host`/`Origin`, `orch_cid`, CSRF HMAC-SHA256, rate limit 60 s en `/api/pair`), `stores` (`DraftStore`, `SupervisedStore`, `WorkspaceStore`), `chat` y `api` (HTTP loopback `std::net::TcpListener` + SSE por canal `mpsc`).
 
-### Segunda tanda
-- **Cobertura y seguridad (`docs/fiber-rs-cobertura.md`, `src/trusted_runner.rs`, `src/security.rs`)**:
-  - Tabla completa de correspondencia entre las 25 suites de `tests/` + `server/*.test.mjs` y `fiber-rs`.
-  - Port de `trusted_runner.rs` (lista blanca de comandos + verificación canónica de `cwd` dentro de la raíz permitida).
-  - Límite de intentos de `/api/pair` con ventana deslizante de 60 s (5 intentos por cliente, 20 fallos globales → HTTP 429), verificado con prueba de mutación (al relajar el límite, la prueba falló y volvió a pasar al revertir).
-- **Piezas del puente con Castor (`src/bridge_inbox.rs`, `src/fiber_castor.rs`)**:
-  - `bridge_inbox.rs`: lectura segura de `bridge/receipts/*.json` (`orchestor.bridge-receipt/v1`, sin symlinks, claves exactas para `PING` y `TASK_PROPOSAL`, `receipt_hash`).
-  - `fiber_castor.rs`: extracción de firma de error (`tool` / `logic` / `none`), enmascarado de comillas, evaluación por umbral/margen/identidad y generación de `castor_guide`.
-  - *Nota de contrato*: ni `bridge-inbox.mjs` ni `fiber-castor.mjs` en el original hablan con Supabase ni usan `service_role`; `bridge-inbox` lee archivos locales y `fiber-castor` consulta el buscador HTTP local de Castor (`http://127.0.0.1:8080/search`). El puente de la app con Supabase queda separado y listo para operar con sesión del FDE.
-- **Ejecutor de agentes (`src/agents.rs`)**:
-  - Implementa `EjecutorMision` usando `Box<dyn Aislamiento>` para Claude Code, Codex y Antigravity (`agy`).
-  - Rutas configurables vía entorno (`ORCHESTOR_CLAUDE_BIN`, `ORCHESTOR_CODEX_BIN`, `ORCHESTOR_AGY_BIN`, `ORCHESTOR_MISSION_CODEX_HOME`, `ORCHESTOR_AGY_KEYCHAIN_CLI`), sin rutas fijadas en código.
-  - Codex recibe `HOME`, `CODEX_HOME` y permisos `escritura_rw` sobre `codex_home` y `codex_home/auth.json` (necesario en Windows porque su DACL no hereda). `agy` usa `ModoAislamiento::TokenRestringidoAgy`.
-  - Probado exclusivamente con dobles en memoria; nunca se invocaron agentes reales.
+## 2. Decisión de persistencia (sin SQLite)
 
-## 2. Qué sigue pendiente
+En Node, `src/state-store.mjs` usa `node:sqlite`. Para mantener `fiber-rs` ligero y sin dependencias nativas C (`rusqlite`/`libsqlite3-sys`) al empaquetar en Tauri (macOS y Windows), `state_store.rs` y `stores.rs` usan **archivos JSON atómicos** (escritura en `*.json.next` + `rename`, el mismo patrón que ya usaba `execution-coordinator.mjs`), conservando los recibos encadenados con `receipt_hash` y `verify_integrity()`. Si se prefiere SQLite más adelante, puede añadirse detrás de la misma interfaz pública de `StateStore`.
 
-- Almacenes secundarios de la interfaz web legacy (`draft-store`, `supervised-store`, `workspace-store`), `experiment-replay`, `director`/`generative-director` y parseo de `provider-usage`.
-- SSE con canal `mpsc` para corridas largas asíncronas en tiempo real (hoy emite eventos acumulados y cierra).
-- `infra/lima/` (VM Linux Lima): fuera de alcance; no hace falta para la app Tauri local en macOS/Windows.
-- Integración directa como dependencia en `prototipo/src-tauri`.
+## 3. API pública estable para integración futura en `prototipo/src-tauri`
 
-## 3. Diferencias respecto a Node
+- `fiber_rs::api::{enlazar_loopback, crear_estado_api, atender_conexion, escribir_sse_desde_canal}`
+- `fiber_rs::agents::{ConfigAgentes, EjecutorAgentes}`
+- `fiber_rs::isolation::{aislamiento_nativo, Aislamiento, ModoAislamiento, SolicitudAislada}`
+- `fiber_rs::mission::{cargar_y_validar_manifiesto, validar_manifiesto, invocation_budget}`
+- `fiber_rs::evidence::{guardar_evidencia, leer_evidencia, EvidenciaCorrida}`
+- `fiber_rs::fiber_castor::{extract_error_signature, evaluar_casos_castor, castor_guide}`
+- `fiber_rs::bridge_inbox::{read_bridge_inbox, read_bridge_receipt}`
 
-- Servidor HTTP en `std::net::TcpListener` puro (un hilo por conexión, sin runtime async).
-- En Windows sin `git` instalado, las pruebas de `safe_git` y `live_projects` fallarán por ausencia del binario `git` en el sistema, no por fallo del código.
+## 4. Qué quedó fuera de alcance (documentado en `docs/fiber-rs-cobertura.md`)
 
-## 4. Cómo correr las pruebas
+- `bin/orchestor.mjs` (CLI legacy de Node), `p5-p6-p7-reproduction.test.mjs` (regresiones históricas de SQLite en Node) e `infra/lima/` (VM Linux Lima).
+
+## 5. Cómo correr las pruebas
 
 Desde `prototipo/fiber-rs/`:
 
@@ -51,4 +39,4 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-En la Mac: **34 passed, 0 failed** y **0 warnings** en Clippy.
+Verificado en macOS: **43 passed, 0 failed**, **0 warnings** en Clippy. En Windows sin `git` instalado, las pruebas de `safe_git` y `live_projects` fallarán por falta del binario `git` y no por fallo del código.
