@@ -26,6 +26,7 @@ tauri-plugin-log = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
 tokio = { version = "1", features = ["time"] }
+fiber-rs = { path = "../fiber-rs" }
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +
