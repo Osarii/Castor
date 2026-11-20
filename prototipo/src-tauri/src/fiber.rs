@@ -1,18 +1,15 @@
 use std::{
-    collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
 
 use fiber_rs::{
-    agents::{ConfigAgentes, EjecutorAgentes},
+    agents::ejecutor_desde_env,
     api::{EstadoApi, ServidorFiber, crear_estado_api, enlazar_loopback, servir_hasta_parar},
     evidence::leer_evidencia,
-    isolation::aislamiento_nativo,
     mission::{ManifiestoMision, cargar_y_validar_manifiesto, validar_manifiesto},
     runner::EjecutorMision,
     security::generar_codigo_operador,
-    safe_git::head_sha,
 };
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -33,29 +30,7 @@ fn manifiesto_base() -> Result<ManifiestoMision, String> {
 }
 
 fn ejecutor(manifiesto: ManifiestoMision) -> Result<Arc<dyn EjecutorMision>, String> {
-    if head_sha(PathBuf::from(&manifiesto.project.repo).as_path())? != manifiesto.project.base_commit {
-        return Err("El repositorio cambió desde el commit base del manifiesto".into());
-    }
-    let config = ConfigAgentes::desde_env(
-        &std::env::vars().collect::<HashMap<_, _>>(),
-        PathBuf::from(&manifiesto.project.repo),
-    )?;
-    let pruebas = manifiesto
-        .project
-        .test_command
-        .as_deref()
-        .ok_or("Falta test_command en el manifiesto")?;
-    #[cfg(windows)]
-    let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
-    #[cfg(not(windows))]
-    let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
-    Ok(Arc::new(EjecutorAgentes::nuevo(
-            config,
-            manifiesto,
-            comando,
-            true,
-            Arc::from(aislamiento_nativo()),
-        )))
+    ejecutor_desde_env(manifiesto, &std::env::vars().collect::<HashMap<_, _>>())
 }
 
 pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {

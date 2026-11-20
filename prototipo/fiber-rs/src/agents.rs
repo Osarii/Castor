@@ -15,6 +15,8 @@ use crate::mission::ManifiestoMision;
 use crate::mission_orchestration::ejecutar_mision_s0;
 use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
+use crate::isolation::aislamiento_nativo;
+use crate::safe_git::head_sha;
 
 #[derive(Debug, Clone)]
 pub struct ConfigAgentes {
@@ -163,6 +165,21 @@ impl EjecutorAgentes {
             aislamiento,
         }
     }
+}
+
+/// Preflight y construcción compartidos por Tauri y el CLI.
+pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<Arc<dyn EjecutorMision>, String> {
+    let repo = PathBuf::from(&manifiesto.project.repo);
+    if head_sha(&repo)? != manifiesto.project.base_commit {
+        return Err("El repositorio cambió desde el commit base del manifiesto".into());
+    }
+    let config = ConfigAgentes::desde_env(env, repo)?;
+    let pruebas = manifiesto.project.test_command.as_deref().ok_or("Falta test_command en el manifiesto")?;
+    #[cfg(windows)]
+    let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
+    #[cfg(not(windows))]
+    let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
+    Ok(Arc::new(EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))))
 }
 
 impl EjecutorMision for EjecutorAgentes {
