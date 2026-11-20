@@ -108,6 +108,20 @@ describe('Menú contextual del lienzo', () => {
       expect(opCrear.nota).toBe('Sin sesión pendiente');
     });
 
+    test('sin sesión pendiente explica qué falta y ofrece ir a Reuniones; un error de creación se muestra', () => {
+      const ir = mock(() => {});
+      const sin = construirOpcionesMenu({
+        blanco: { tipo: 'fondo' }, propuesta: { datos: null, fase: 'lista' }, proyectoAbiertoId: null, acciones: { irReuniones: ir },
+      });
+      expect(sin.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('sesión grabada');
+      sin.find((o) => o.id === 'ir-reuniones')!.ejecutar();
+      expect(ir).toHaveBeenCalledTimes(1);
+      const err = construirOpcionesMenu({
+        blanco: { tipo: 'fondo' }, propuesta: { datos: null, fase: 'lista', error: 'Sesión descartada' }, proyectoAbiertoId: null, acciones: {},
+      });
+      expect(err.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('Sesión descartada');
+    });
+
     test('en fase creando, muestra «Creando proyecto…» deshabilitado', () => {
       const opciones = construirOpcionesMenu({
         blanco: { tipo: 'fondo' },
@@ -182,38 +196,6 @@ describe('Menú contextual del lienzo', () => {
       const opReq = opciones.find((o) => o.id === 'ver-requisitos')!;
       expect(opReq.deshabilitado).toBe(true);
       expect(opReq.nota).toBe('Pendiente');
-    });
-  });
-
-  describe('Opciones sobre una etapa', () => {
-    test('etapa de un proyecto despliega centrado de etapa y cierre de proyecto', () => {
-      const mockCentrarEtapa = mock(() => {});
-      const mockAjustar = mock(() => {});
-      const mockAlternar = mock((id: string) => {});
-
-      const etapa = proyFerreteria.etapas[0]; // f1 ENTREVISTA
-      const opciones = construirOpcionesMenu({
-        blanco: { tipo: 'etapa', etapa, proyecto: proyFerreteria },
-        propuesta: { datos: null, fase: 'lista' },
-        proyectoAbiertoId: 'ferreteria',
-        acciones: {
-          centrarEtapa: mockCentrarEtapa,
-          ajustarVista: mockAjustar,
-          alternarProyecto: mockAlternar,
-        },
-      });
-
-      expect(opciones).toHaveLength(3);
-
-      const opCentrar = opciones.find((o) => o.id === 'centrar-etapa')!;
-      expect(opCentrar.etiqueta).toBe('Ver entrevista');
-      opCentrar.ejecutar();
-      expect(mockCentrarEtapa).toHaveBeenCalledWith(etapa);
-
-      const opCerrar = opciones.find((o) => o.id === 'cerrar-proyecto')!;
-      expect(opCerrar.etiqueta).toBe('Cerrar proyecto');
-      opCerrar.ejecutar();
-      expect(mockAlternar).toHaveBeenCalledWith('ferreteria');
     });
   });
 

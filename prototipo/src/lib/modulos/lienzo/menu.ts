@@ -1,11 +1,10 @@
 // Lógica pura del menú contextual del lienzo (acciones, opciones según el blanco y cálculo de posición).
-import type { Proyecto, Etapa, Propuesta } from '$lib/tipos';
+import type { Proyecto, Propuesta } from '$lib/tipos';
 import type { NombreIcono } from '$lib/iconos';
 
 export type ContextoBlanco =
   | { tipo: 'fondo' }
-  | { tipo: 'proyecto'; proyecto: Proyecto }
-  | { tipo: 'etapa'; etapa: Etapa; proyecto?: Proyecto };
+  | { tipo: 'proyecto'; proyecto: Proyecto };
 
 export interface OpcionMenu {
   id: string;
@@ -13,6 +12,8 @@ export interface OpcionMenu {
   icono?: NombreIcono;
   atajo?: string;
   nota?: string;
+  /** Explicación visible cuando la opción no se puede usar (qué falta). */
+  ayuda?: string;
   deshabilitado?: boolean;
   separadorDespues?: boolean;
   ejecutar: () => void | Promise<void>;
@@ -22,15 +23,16 @@ export interface AccionesMenuContexto {
   crearProyecto?: () => void | Promise<void>;
   ajustarVista?: () => void;
   centrar?: () => void;
+  irReuniones?: () => void;
   alternarProyecto?: (id: string) => void;
   verEntrevista?: (proyecto: Proyecto) => void;
   verRequisitos?: (proyecto: Proyecto) => void;
-  centrarEtapa?: (etapa: Etapa) => void;
 }
 
 export interface EstadoMenuPropuesta {
   datos: Propuesta | null;
   fase: 'lista' | 'creando' | 'creada';
+  error?: string | null;
 }
 
 export interface OpcionesMenuParams {
@@ -41,7 +43,7 @@ export interface OpcionesMenuParams {
 }
 
 /**
- * Devuelve la lista de opciones contextuales según el blanco del clic (fondo, proyecto o etapa).
+ * Devuelve la lista de opciones contextuales según el blanco del clic (fondo o proyecto).
  */
 export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] {
   const { blanco, propuesta, proyectoAbiertoId, acciones } = params;
@@ -61,9 +63,23 @@ export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] 
           : propuesta.datos
             ? propuesta.datos.proyecto.nombre
             : 'Sin sesión pendiente',
-        separadorDespues: true,
+        ayuda: puedeCrear || creando
+          ? undefined
+          : propuesta.error
+            ? `No se pudo crear el proyecto: ${propuesta.error}`
+            : 'Un proyecto nace al aceptar una sesión grabada, y no hay ninguna pendiente. Graba o importa una reunión y aparecerá aquí lista para crear.',
+        separadorDespues: puedeCrear || creando,
         ejecutar: () => acciones.crearProyecto?.(),
       },
+      ...(puedeCrear || creando
+        ? []
+        : [{
+            id: 'ir-reuniones',
+            etiqueta: 'Ir a Reuniones',
+            icono: 'cal' as const,
+            separadorDespues: true,
+            ejecutar: () => acciones.irReuniones?.(),
+          }]),
       {
         id: 'ajustar-vista',
         etiqueta: 'Ajustar vista',
@@ -79,55 +95,35 @@ export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] 
     ];
   }
 
-  if (blanco.tipo === 'proyecto') {
-    const p = blanco.proyecto;
-    const estaAbierto = proyectoAbiertoId === p.id;
-    const entrevista = p.etapas.find((e) => e.tipo === 'ENTREVISTA');
-    const requisitos = p.etapas.find((e) => e.tipo === 'REQUISITOS');
-
-    return [
-      {
-        id: 'abrir-proyecto',
-        etiqueta: estaAbierto ? 'Cerrar proyecto' : 'Abrir',
-        icono: estaAbierto ? 'atras' : 'sig',
-        ejecutar: () => acciones.alternarProyecto?.(p.id),
-      },
-      {
-        id: 'ver-entrevista',
-        etiqueta: 'Ver entrevista',
-        icono: 'onda',
-        deshabilitado: !entrevista,
-        nota: entrevista ? (entrevista.mono ?? '1 de 4') : 'Sin entrevista',
-        ejecutar: () => acciones.verEntrevista?.(p),
-      },
-      {
-        id: 'ver-requisitos',
-        etiqueta: 'Ver requisitos',
-        icono: 'libro',
-        deshabilitado: !requisitos,
-        nota: requisitos ? (requisitos.mono ?? '2 de 4') : 'Pendiente',
-        separadorDespues: true,
-        ejecutar: () => acciones.verRequisitos?.(p),
-      },
-      {
-        id: 'ajustar-vista',
-        etiqueta: 'Ajustar vista',
-        icono: 'ajustar',
-        ejecutar: () => acciones.ajustarVista?.(),
-      },
-    ];
-  }
-
-  // blanco.tipo === 'etapa'
-  const e = blanco.etapa;
+  // blanco.tipo === 'proyecto'
   const p = blanco.proyecto;
-  const opciones: OpcionMenu[] = [
+  const estaAbierto = proyectoAbiertoId === p.id;
+  const entrevista = p.etapas.find((e) => e.tipo === 'ENTREVISTA');
+  const requisitos = p.etapas.find((e) => e.tipo === 'REQUISITOS');
+
+  return [
     {
-      id: 'centrar-etapa',
-      etiqueta: `Ver ${e.tipo.toLowerCase()}`,
-      icono: 'cursor',
-      nota: e.mono,
-      ejecutar: () => acciones.centrarEtapa?.(e),
+      id: 'abrir-proyecto',
+      etiqueta: estaAbierto ? 'Cerrar proyecto' : 'Abrir',
+      icono: estaAbierto ? 'atras' : 'sig',
+      ejecutar: () => acciones.alternarProyecto?.(p.id),
+    },
+    {
+      id: 'ver-entrevista',
+      etiqueta: 'Ver entrevista',
+      icono: 'onda',
+      deshabilitado: !entrevista,
+      nota: entrevista ? (entrevista.mono ?? '1 de 4') : 'Sin entrevista',
+      ejecutar: () => acciones.verEntrevista?.(p),
+    },
+    {
+      id: 'ver-requisitos',
+      etiqueta: 'Ver requisitos',
+      icono: 'libro',
+      deshabilitado: !requisitos,
+      nota: requisitos ? (requisitos.mono ?? '2 de 4') : 'Pendiente',
+      separadorDespues: true,
+      ejecutar: () => acciones.verRequisitos?.(p),
     },
     {
       id: 'ajustar-vista',
@@ -136,17 +132,6 @@ export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] 
       ejecutar: () => acciones.ajustarVista?.(),
     },
   ];
-
-  if (p) {
-    opciones.push({
-      id: 'cerrar-proyecto',
-      etiqueta: 'Cerrar proyecto',
-      icono: 'atras',
-      ejecutar: () => acciones.alternarProyecto?.(p.id),
-    });
-  }
-
-  return opciones;
 }
 
 /**

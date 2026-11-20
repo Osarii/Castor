@@ -196,3 +196,53 @@ pub fn evidencia_fiber(fiber: tauri::State<Fiber>, run_id: String) -> Result<Val
     serde_json::to_value(leer_evidencia(&fiber.data_dir, &run_id)?).map_err(|e| e.to_string())
 }
 
+
+/// Evidencia de todas las corridas guardadas en disco (la más reciente primero).
+/// Solo lee `evidence/*.json` del directorio de datos de Fiber; no inventa nada.
+pub fn listar_evidencias(data_dir: &std::path::Path) -> Vec<fiber_rs::evidence::EvidenciaCorrida> {
+    let Ok(entradas) = std::fs::read_dir(data_dir.join("evidence")) else { return Vec::new() };
+    let mut con_fecha: Vec<(std::time::SystemTime, fiber_rs::evidence::EvidenciaCorrida)> = entradas
+        .flatten()
+        .filter_map(|e| {
+            let ruta = e.path();
+            if ruta.extension()? != "json" { return None; }
+            let run_id = ruta.file_stem()?.to_str()?.to_string();
+            let fecha = e.metadata().ok()?.modified().ok()?;
+            leer_evidencia(data_dir, &run_id).ok().map(|ev| (fecha, ev))
+        })
+        .collect();
+    con_fecha.sort_by(|a, b| b.0.cmp(&a.0));
+    con_fecha.into_iter().map(|(_, ev)| ev).collect()
+}
+
+#[tauri::command]
+pub fn corridas_fiber(fiber: tauri::State<Fiber>) -> Result<Value, String> {
+    serde_json::to_value(listar_evidencias(&fiber.data_dir)).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use fiber_rs::evidence::{guardar_evidencia, EvidenciaCorrida};
+
+    fn evidencia(id: &str) -> EvidenciaCorrida {
+        EvidenciaCorrida {
+            run_id: id.into(), project_id: "p1".into(), mode: "mission".into(), status: "VERIFIED".into(),
+            objective: "o".into(), changed_files: vec![], provider_invocations: 0, receipts: vec![],
+            audit_verdict: Some("PASS".into()), error: None, extra: json!({}),
+        }
+    }
+
+    #[test]
+    fn lista_evidencias_reales_y_vacio_si_no_hay_carpeta() {
+        let dir = std::env::temp_dir().join(format!("castor-ev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(listar_evidencias(&dir).is_empty());
+        guardar_evidencia(&dir, &evidencia("a")).unwrap();
+        std::fs::write(dir.join("evidence").join("roto.json"), "no es json").unwrap();
+        let lista = listar_evidencias(&dir);
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].run_id, "a");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

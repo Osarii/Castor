@@ -144,12 +144,6 @@
       </div>
     </div>
     <div class="sep" role="separator"></div>
-  {:else if blanco.tipo === 'etapa'}
-    <div class="cab-etapa" role="none">
-      <span class="tag-etapa mono">{blanco.etapa.tipo}</span>
-      <span class="nombre-etapa">{blanco.etapa.titulo}</span>
-    </div>
-    <div class="sep" role="separator"></div>
   {:else}
     <div class="cab-lienzo mono" role="none">
       <span>LIENZO</span>
@@ -181,6 +175,7 @@
           <kbd class="atajo mono">{op.atajo}</kbd>
         {/if}
       </button>
+      {#if op.ayuda}<p class="ayuda">{op.ayuda}</p>{/if}
 
       {#if op.separadorDespues && i < opciones.length - 1}
         <div class="sep" role="separator"></div>
@@ -190,6 +185,7 @@
 </div>
 
 <style>
+  .ayuda { margin: 0 10px 8px; font-size: 11.5px; line-height: 1.4; color: var(--tx-3); }
   .menu-contexto {
     position: fixed;
     z-index: 50;
@@ -242,26 +238,6 @@
   .cab-info .sub {
     font-size: 10.5px;
     color: var(--tx-3);
-  }
-
-  .cab-etapa {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 5px 8px 7px;
-  }
-  .tag-etapa {
-    font-size: 10px;
-    color: var(--ac);
-    letter-spacing: 0.05em;
-  }
-  .nombre-etapa {
-    font-weight: 600;
-    font-size: 12.5px;
-    color: var(--tx);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .cab-lienzo {

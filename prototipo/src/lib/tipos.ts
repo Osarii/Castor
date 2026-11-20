@@ -40,6 +40,8 @@ export type Proyecto = {
   dispositivo: string;
   dispositivo_id?: string;
   sesion_id?: string;
+  /** Id del trabajo de Supabase: es el `project_id` con el que Fiber guarda sus corridas (iniciar_mision_fiber). */
+  trabajo_id?: string;
   /** Tareas recientes o en marcha (se ven bajo el proyecto en la barra). */
   tareas: Tarea[];
 };
