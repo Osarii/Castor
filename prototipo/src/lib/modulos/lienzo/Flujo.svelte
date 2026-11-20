@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import {
     nav, ir, tema, proyectos, propuesta, alternarProyecto,
-    buscarProyecto, moverProyecto, crearDesdePropuesta, abrirEnLienzo,
+    buscarProyecto, moverProyecto, crearDesdePropuesta, abrirEnLienzo, abrirHojaNuevo,
   } from '$lib/estado';
   import type { Proyecto } from '$lib/tipos';
   import {
@@ -95,6 +95,7 @@
             crearProyecto: alCrearProyecto,
             ajustarVista: alAjustarVista,
             centrar: alCentrar,
+            nuevoTrabajo: () => { cerrarMenu(); ir('trabajos'); abrirHojaNuevo(); },
             irReuniones: () => { cerrarMenu(); ir('reuniones'); },
             alternarProyecto: alAlternarProyecto,
             verEntrevista: alVerEntrevista,

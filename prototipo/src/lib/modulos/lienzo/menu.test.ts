@@ -92,7 +92,8 @@ describe('Menú contextual del lienzo', () => {
       expect(mockCentrar).toHaveBeenCalledTimes(1);
     });
 
-    test('sin propuesta pendiente, «Crear proyecto» está deshabilitado', () => {
+    test('sin propuesta pendiente, «Crear proyecto» sigue activo y abre un trabajo propio', () => {
+      const nuevo = mock(() => {});
       const opciones = construirOpcionesMenu({
         blanco: { tipo: 'fondo' },
         propuesta: {
@@ -100,12 +101,14 @@ describe('Menú contextual del lienzo', () => {
           fase: 'lista',
         },
         proyectoAbiertoId: null,
-        acciones: {},
+        acciones: { nuevoTrabajo: nuevo },
       });
 
       const opCrear = opciones.find((o) => o.id === 'crear-proyecto')!;
-      expect(opCrear.deshabilitado).toBe(true);
-      expect(opCrear.nota).toBe('Sin sesión pendiente');
+      expect(opCrear.deshabilitado).toBe(false);
+      expect(opCrear.nota).toBe('Nuevo trabajo propio');
+      opCrear.ejecutar();
+      expect(nuevo).toHaveBeenCalledTimes(1);
     });
 
     test('sin sesión pendiente explica qué falta y ofrece ir a Reuniones; un error de creación se muestra', () => {
@@ -113,7 +116,7 @@ describe('Menú contextual del lienzo', () => {
       const sin = construirOpcionesMenu({
         blanco: { tipo: 'fondo' }, propuesta: { datos: null, fase: 'lista' }, proyectoAbiertoId: null, acciones: { irReuniones: ir },
       });
-      expect(sin.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('sesión grabada');
+      expect(sin.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('trabajo propio');
       sin.find((o) => o.id === 'ir-reuniones')!.ejecutar();
       expect(ir).toHaveBeenCalledTimes(1);
       const err = construirOpcionesMenu({

@@ -21,6 +21,7 @@ export interface OpcionMenu {
 
 export interface AccionesMenuContexto {
   crearProyecto?: () => void | Promise<void>;
+  nuevoTrabajo?: () => void;
   ajustarVista?: () => void;
   centrar?: () => void;
   irReuniones?: () => void;
@@ -57,19 +58,19 @@ export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] 
         id: 'crear-proyecto',
         etiqueta: creando ? 'Creando proyecto…' : 'Crear proyecto',
         icono: 'mas',
-        deshabilitado: !puedeCrear,
+        deshabilitado: creando,
         nota: creando
           ? 'En proceso'
-          : propuesta.datos
-            ? propuesta.datos.proyecto.nombre
-            : 'Sin sesión pendiente',
-        ayuda: puedeCrear || creando
+          : puedeCrear
+            ? propuesta.datos!.proyecto.nombre
+            : 'Nuevo trabajo propio',
+        ayuda: creando || puedeCrear
           ? undefined
           : propuesta.error
             ? `No se pudo crear el proyecto: ${propuesta.error}`
-            : 'Un proyecto nace al aceptar una sesión grabada, y no hay ninguna pendiente. Graba o importa una reunión y aparecerá aquí lista para crear.',
+            : 'No hay sesión grabada pendiente: se abre el formulario de un trabajo propio, que también se puede lanzar con Fiber. Para partir de una reunión, ve a Reuniones.',
         separadorDespues: puedeCrear || creando,
-        ejecutar: () => acciones.crearProyecto?.(),
+        ejecutar: () => (puedeCrear ? acciones.crearProyecto?.() : acciones.nuevoTrabajo?.()),
       },
       ...(puedeCrear || creando
         ? []
