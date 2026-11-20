@@ -375,6 +375,8 @@ mod tests {
         script
     }
 
+    // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.
+    #[cfg(unix)]
     #[test]
     fn sesion_claude_activa_y_sin_sesion_sin_exponer_datos_de_cuenta() {
         // Claude con sesión activa devolviendo datos sensibles de cuenta
@@ -420,6 +422,8 @@ exit 1
         let _ = fs::remove_dir_all(script_inactivo.parent().unwrap());
     }
 
+    // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.
+    #[cfg(unix)]
     #[test]
     fn sesion_codex_activa_y_sin_sesion_sin_exponer_datos_de_cuenta() {
         let script_activo = crear_script_falso(r#"
@@ -462,6 +466,8 @@ exit 1
         let _ = fs::remove_dir_all(script_inactivo.parent().unwrap());
     }
 
+    // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.
+    #[cfg(unix)]
     #[test]
     fn agy_reporta_version_y_sesion_no_comprobable() {
         let script = crear_script_falso(r#"
@@ -480,6 +486,8 @@ exit 1
         let _ = fs::remove_dir_all(script.parent().unwrap());
     }
 
+    // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.
+    #[cfg(unix)]
     #[test]
     fn inyeccion_por_variable_de_entorno() {
         let script = crear_script_falso(r#"

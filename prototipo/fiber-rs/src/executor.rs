@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn ciclo_completo_create_plan_approve_next_inspect_y_verify() {
-        let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let tmp = crate::git_worktrees::canonica(std::env::temp_dir()).unwrap();
         let root = tmp.join(format!("fiber-rs-ex-{}", Uuid::new_v4()));
         let repo = root.join("repo");
         let wts = root.join("worktrees");

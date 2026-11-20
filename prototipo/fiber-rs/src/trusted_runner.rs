@@ -69,15 +69,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fiber-rs-tr-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
 
+        #[cfg(unix)]
+        let (orden, esperado): (&[&str], &str) = (&["echo", "verificacion-ok"], "verificacion-ok");
+        // En Windows `echo` no es un ejecutable: se usa git, que sí lo es.
+        #[cfg(windows)]
+        let (orden, esperado): (&[&str], &str) = (&["git", "--version"], "git version");
         let ok = ejecutar_verificacion(
-            &["echo", "verificacion-ok"],
+            orden,
             &dir,
             &dir,
             COMANDOS_PERMITIDOS_DEFECTO,
         )
         .unwrap();
         assert_eq!(ok.exit_code, 0);
-        assert_eq!(ok.stdout.trim(), "verificacion-ok");
+        assert!(ok.stdout.trim().starts_with(esperado));
 
         let denegado = ejecutar_verificacion(
             &["rm", "-rf", "/"],

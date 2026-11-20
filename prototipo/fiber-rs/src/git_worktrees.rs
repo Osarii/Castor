@@ -8,6 +8,22 @@ use serde::{Deserialize, Serialize};
 use crate::safe_git::{es_sha_git, git_seguro, head_sha as safe_head_sha};
 use crate::state_store::StateStore;
 
+/// Como `std::fs::canonicalize`, pero sin el prefijo `\\?\` que Windows añade y que
+/// Git no acepta al crear worktrees. En otros sistemas es idéntica.
+pub fn canonica(ruta: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let real = std::fs::canonicalize(ruta)?;
+    #[cfg(windows)]
+    {
+        let texto = real.to_string_lossy();
+        if let Some(resto) = texto.strip_prefix(r"\\?\") {
+            if !resto.starts_with("UNC\\") {
+                return Ok(PathBuf::from(resto));
+            }
+        }
+    }
+    Ok(real)
+}
+
 pub const DISPOSABLE_MARKER: &str = "orchestor-disposable-v1\n";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -69,7 +85,7 @@ fn ruta_fisica(ruta: &Path, debe_existir: bool) -> Result<PathBuf, String> {
         return Err("ORCH_M05B1_DISPOSABLE_BOUNDARY".into());
     }
     sin_symlinks_en_cadena(&existente)?;
-    let canon = std::fs::canonicalize(&existente)
+    let canon = canonica(&existente)
         .map_err(|_| "ORCH_M05B1_DISPOSABLE_BOUNDARY".to_string())?;
     if debe_existir || ruta.exists() {
         Ok(canon)
@@ -114,7 +130,7 @@ pub fn assert_disposable_repository(
     }
 
     let toplevel = git_seguro(&repository, &["rev-parse", "--show-toplevel"])?;
-    let toplevel_canon = std::fs::canonicalize(&toplevel)
+    let toplevel_canon = canonica(&toplevel)
         .map_err(|_| "ORCH_M05B1_DISPOSABLE_BOUNDARY".to_string())?;
     let head = git_seguro(&repository, &["rev-parse", "HEAD"])?;
     let status = git_seguro(&repository, &["status", "--porcelain"])?;
@@ -286,7 +302,7 @@ mod tests {
 
     #[test]
     fn valida_repo_desechable_y_provisiona_worktree_real() {
-        let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let tmp = canonica(std::env::temp_dir()).unwrap();
         let root = tmp.join(format!("fiber-rs-gw-{}", Uuid::new_v4()));
         let repo = root.join("repo");
         let wts = root.join("worktrees");

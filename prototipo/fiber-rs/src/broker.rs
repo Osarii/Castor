@@ -86,8 +86,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fiber-rs-brk-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
 
+        #[cfg(unix)]
+        let orden: [String; 2] = ["echo".into(), "0123456789abcdef".into()];
+        // En Windows `echo` no es un ejecutable: se usa git, que sí lo es.
+        #[cfg(windows)]
+        let orden: [String; 2] = ["git".into(), "--version".into()];
         let res = run_command(
-            &["echo".into(), "0123456789abcdef".into()],
+            &orden,
             &dir,
             &dir,
             5,

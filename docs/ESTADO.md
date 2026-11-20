@@ -72,3 +72,6 @@ Pendiente: enchufar horario, división, reversión y proveedores al núcleo (`au
 ### Empalme del trabajo persistente (`pers-empalme`)
 Integrado: división, horario, reversión, proveedores y validación del host enchufados en `autonomia.rs` (sin valores fijos), y la interfaz con todas las acciones del comando `objetivos`. Pruebas: fiber-rs 121 + 16, src-tauri 17, bun 151, svelte-check 0 errores.
 Sin verificar: interfaz en la ventana gráfica; `cambios-09.sql` y `recibir-reporte` en Supabase.
+
+### Pruebas en Windows (PC Osari, 2026-11-20)
+Con Git instalado (winget) `cargo test` de fiber-rs en Windows: 105 unitarias + 16 de integración del trabajo persistente + `main`, todo en verde (4 pruebas con script `sh` solo corren en Unix). Corregido: Git rechazaba rutas `\\?\` al crear worktrees (`git_worktrees::canonica`); las pruebas de `broker` y `trusted_runner` usan `git` en Windows en vez de `echo`.
