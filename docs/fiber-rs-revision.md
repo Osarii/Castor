@@ -15,3 +15,10 @@ Contratos, DAG, auditoría de alcance, git seguro, manifiestos S0, evidencia, tr
 ## Qué sigue
 - Cuarta tanda: portar (1), (2), (3) y (4) con sus pruebas, y corregir la tabla de cobertura. Es el núcleo; sin él Fiber en Rust no puede ejecutar una misión real.
 - Después, integrar en `prototipo/src-tauri` y probar en la PC con los agentes reales (ya validado el aislamiento por separado).
+
+## Resuelto (cuarta tanda)
+1. **`src/git-worktrees.mjs` → `src/git_worktrees.rs`** (commit `7608dcf`): `assert_disposable_repository`, `assert_state_file`, `head_sha`, `provision_worktree`, `pinned_worktree_identity`, `pinned_repository_identity`, probado con repos temporales reales en macOS.
+2. **`src/executor.mjs` → `src/executor.rs`** (commit `2f27809`): `create_plan`, `inspect`, `approve`, `next`, `verify` sobre `StateStore` y `git_worktrees` con los mismos códigos de error.
+3. **`server/mission-orchestration.mjs` → `src/mission_orchestration.rs`** (commit `175a28a`): ciclo completo Supervisor → Implementadores → Auditoría de alcance + Pruebas aisladas → Auditor independiente (`PASS`/`REPAIR`/`BLOCK`) → reparaciones ruteadas solo al dueño del archivo y presupuesto de invocaciones.
+4. **`server/live-runner.mjs` → `src/runner.rs`** (commit `47c1d3f`): `claude_final_text`, `diagnostic_text`, `resolve_executable`, `build_test_sandbox_profile`, `build_claude_read_only_profile`, `credential_probe`, `test_canary_expected`, `runtime_identity` y `cancelar_mision`.
+5. **Tabla de cobertura e informe** actualizados sin sobreestimar (50 pruebas en verde, clippy limpio).
