@@ -16,22 +16,32 @@
     reducido = media.matches;
     const cambio = () => (reducido = media.matches);
     media.addEventListener('change', cambio);
+    return () => media.removeEventListener('change', cambio);
+  });
+
+  // El bucle de animación corre solo mientras algo avanza (en vivo o reproduciendo), y a ~20 cuadros por segundo:
+  // actualizar estilos de layout a 60 fps en cada cuadro hacía parpadear el panel y trababa toda la página.
+  const PASO_MS = 50;
+  $effect(() => {
+    if (!enVivo && !reproduciendo) return;
     let cuadro = 0;
     let ultimo = performance.now();
     const avanzar = (t: number) => {
       const delta = t - ultimo;
-      ultimo = t;
-      if (enVivo) {
-        ahora = Math.max(ahora, duracion) + Math.max(0, delta);
-        tiempo = ahora;
-      } else if (reproduciendo) {
-        tiempo = Math.min(duracion, tiempo + delta);
-        if (tiempo >= duracion) reproduciendo = false;
+      if (delta >= PASO_MS) {
+        ultimo = t;
+        if (enVivo) {
+          ahora = Math.max(ahora, duracion) + delta;
+          tiempo = ahora;
+        } else {
+          tiempo = Math.min(duracion, tiempo + delta);
+          if (tiempo >= duracion) { reproduciendo = false; return; }
+        }
       }
       cuadro = requestAnimationFrame(avanzar);
     };
     cuadro = requestAnimationFrame(avanzar);
-    return () => { cancelAnimationFrame(cuadro); media.removeEventListener('change', cambio); };
+    return () => cancelAnimationFrame(cuadro);
   });
 
   $effect(() => {
@@ -67,7 +77,7 @@
 </section>
 
 <style>
-  .traza{background:var(--bloque);color:var(--tx);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--sombra);overflow:hidden;font:12px var(--sans)}
+  .traza{contain:layout paint;background:var(--bloque);color:var(--tx);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--sombra);overflow:hidden;font:12px var(--sans)}
   header,footer{display:flex;align-items:center;gap:9px;padding:12px;border-bottom:1px solid var(--line-2)}header{flex-wrap:wrap}
   header strong{font-size:13px} code,.regla{font-family:var(--mono)} header code,header small{color:var(--tx-3)} header small{margin-left:auto;white-space:nowrap}
   .punto{height:8px;width:8px;border-radius:50%;background:var(--lima)} .punto.vivo{background:var(--ambar)} .chip{border:1px solid var(--line-2);border-radius:20px;padding:3px 7px;white-space:nowrap;color:var(--tx-2)}
