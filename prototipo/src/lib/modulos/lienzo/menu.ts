@@ -58,17 +58,9 @@ export function construirOpcionesMenu(params: OpcionesMenuParams): OpcionMenu[] 
         id: 'crear-proyecto',
         etiqueta: creando ? 'Creando proyecto…' : 'Crear proyecto',
         icono: 'mas',
-        deshabilitado: creando,
-        nota: creando
-          ? 'En proceso'
-          : puedeCrear
-            ? propuesta.datos!.proyecto.nombre
-            : 'Nuevo trabajo propio',
-        ayuda: creando || puedeCrear
-          ? undefined
-          : propuesta.error
-            ? `No se pudo crear el proyecto: ${propuesta.error}`
-            : 'No hay sesión grabada pendiente: se abre el formulario de un trabajo propio, que también se puede lanzar con Fiber. Para partir de una reunión, ve a Reuniones.',
+        deshabilitado: true,
+        nota: 'Desactivado por ahora',
+        ayuda: 'Crear proyectos está desactivado por ahora; se rehace después.',
         separadorDespues: puedeCrear || creando,
         ejecutar: () => (puedeCrear ? acciones.crearProyecto?.() : acciones.nuevoTrabajo?.()),
       },

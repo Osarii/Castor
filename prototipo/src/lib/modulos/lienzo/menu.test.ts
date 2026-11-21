@@ -77,11 +77,8 @@ describe('Menú contextual del lienzo', () => {
 
       const opCrear = opciones.find((o) => o.id === 'crear-proyecto')!;
       expect(opCrear.etiqueta).toBe('Crear proyecto');
-      expect(opCrear.deshabilitado).toBe(false);
-      expect(opCrear.nota).toBe('Farmacia San Rafael');
-
-      await opCrear.ejecutar();
-      expect(mockCrear).toHaveBeenCalledTimes(1);
+      expect(opCrear.deshabilitado).toBe(true);
+      expect(opCrear.nota).toBe('Desactivado por ahora');
 
       const opAjustar = opciones.find((o) => o.id === 'ajustar-vista')!;
       opAjustar.ejecutar();
@@ -92,7 +89,7 @@ describe('Menú contextual del lienzo', () => {
       expect(mockCentrar).toHaveBeenCalledTimes(1);
     });
 
-    test('sin propuesta pendiente, «Crear proyecto» sigue activo y abre un trabajo propio', () => {
+    test('sin propuesta pendiente, «Crear proyecto» también está desactivado por ahora', () => {
       const nuevo = mock(() => {});
       const opciones = construirOpcionesMenu({
         blanco: { tipo: 'fondo' },
@@ -105,10 +102,8 @@ describe('Menú contextual del lienzo', () => {
       });
 
       const opCrear = opciones.find((o) => o.id === 'crear-proyecto')!;
-      expect(opCrear.deshabilitado).toBe(false);
-      expect(opCrear.nota).toBe('Nuevo trabajo propio');
-      opCrear.ejecutar();
-      expect(nuevo).toHaveBeenCalledTimes(1);
+      expect(opCrear.deshabilitado).toBe(true);
+      expect(opCrear.nota).toBe('Desactivado por ahora');
     });
 
     test('sin sesión pendiente explica qué falta y ofrece ir a Reuniones; un error de creación se muestra', () => {
@@ -116,13 +111,13 @@ describe('Menú contextual del lienzo', () => {
       const sin = construirOpcionesMenu({
         blanco: { tipo: 'fondo' }, propuesta: { datos: null, fase: 'lista' }, proyectoAbiertoId: null, acciones: { irReuniones: ir },
       });
-      expect(sin.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('trabajo propio');
+      expect(sin.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('desactivado');
       sin.find((o) => o.id === 'ir-reuniones')!.ejecutar();
       expect(ir).toHaveBeenCalledTimes(1);
       const err = construirOpcionesMenu({
         blanco: { tipo: 'fondo' }, propuesta: { datos: null, fase: 'lista', error: 'Sesión descartada' }, proyectoAbiertoId: null, acciones: {},
       });
-      expect(err.find((o) => o.id === 'crear-proyecto')!.ayuda).toContain('Sesión descartada');
+      expect(err.find((o) => o.id === 'crear-proyecto')!.deshabilitado).toBe(true);
     });
 
     test('en fase creando, muestra «Creando proyecto…» deshabilitado', () => {
@@ -139,7 +134,7 @@ describe('Menú contextual del lienzo', () => {
       const opCrear = opciones.find((o) => o.id === 'crear-proyecto')!;
       expect(opCrear.etiqueta).toBe('Creando proyecto…');
       expect(opCrear.deshabilitado).toBe(true);
-      expect(opCrear.nota).toBe('En proceso');
+      expect(opCrear.nota).toBe('Desactivado por ahora');
     });
   });
 

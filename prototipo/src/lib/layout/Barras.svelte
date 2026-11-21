@@ -14,6 +14,8 @@
 
   const fdeActivo = $derived(nav.pantalla === 'lienzo' ? null : nav.pantalla);
 
+  /** Crear proyectos está desactivado por ahora (se rehace después): sin botón «+» ni «Crear proyecto». */
+  const CREAR_PROYECTOS = false;
   let modalCrearAbierto = $state(false);
   let botonVolver: HTMLButtonElement | undefined = $state();
   let botonDevsec: HTMLButtonElement | undefined = $state();
@@ -43,6 +45,7 @@
     <div class="sb-cuerpo">
       <div class="sec">
         <span>PROYECTOS</span>
+        {#if CREAR_PROYECTOS}
         <button
           type="button"
           aria-label="Nuevo proyecto"
@@ -51,8 +54,9 @@
         >
           <Icono nombre="mas" />
         </button>
+        {/if}
       </div>
-      <ListaProyectos onCrearProyecto={() => { modalCrearAbierto = true; }} />
+      <ListaProyectos onCrearProyecto={CREAR_PROYECTOS ? () => { modalCrearAbierto = true; } : undefined} />
       <ListaChats />
     </div>
     <div class="pie">
