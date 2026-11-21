@@ -55,7 +55,13 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
       password: contrasena,
     });
     if (error || !data.user) {
-      throw new Error('Correo o contraseña incorrectos.');
+      // Un fallo de red o de política de seguridad no es una contraseña mala: se dice tal cual.
+      const sinRespuesta = Boolean(error) && (error?.name === 'AuthRetryableFetchError' || !error?.status);
+      throw new Error(
+        sinRespuesta
+          ? `No se pudo conectar con Supabase (${error?.message ?? 'sin respuesta'}). Revisa la conexión.`
+          : 'Correo o contraseña incorrectos.',
+      );
     }
     const { data: perfil, error: errPerfil } = await supabase
       .from('perfiles')
