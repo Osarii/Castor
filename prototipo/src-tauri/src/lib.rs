@@ -7,46 +7,48 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
-    .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
-      castor::comandos::iniciar_latido(app.handle().clone());
-      app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
-      Ok(())
-    })
-    .invoke_handler(tauri::generate_handler![
-      castor::comandos::listar_dispositivos,
-      castor::comandos::listar_proyectos,
-      castor::comandos::propuesta_pendiente,
-      castor::comandos::listar_reuniones,
-      castor::comandos::obtener_transcripcion,
-      castor::comandos::buscar_casos,
-      castor::comandos::recientes_castor,
-      castor::comandos::guardar_token,
-      castor::comandos::borrar_token,
-      castor::comandos::estado_conexion,
-      castor::comandos::aceptar_sesion,
-      fiber::estado_fiber,
-      fiber::iniciar_mision_fiber,
-      fiber::listar_plantillas_fiber,
-      fiber::cancelar_mision_fiber,
-      fiber::eventos_fiber,
-      fiber::evidencia_fiber,
-      fiber::corridas_fiber,
-      fiber::progreso_fiber,
-      escucha::generar_clave_seguimiento,
-      escucha::hashear_clave_seguimiento,
-      escucha::validar_adjuntos_escucha,
-      escucha::preparar_propuesta_mision,
-      objetivos::objetivos,
-      chat::chat_castor,
-    ])
-    .run(tauri::generate_context!())
-    .expect("error while building tauri application");
+    tauri::Builder::default()
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            castor::comandos::iniciar_latido(app.handle().clone());
+            castor::servidor::iniciar(app.handle().clone());
+            app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            castor::comandos::listar_dispositivos,
+            castor::comandos::listar_proyectos,
+            castor::comandos::crear_proyecto,
+            castor::comandos::propuesta_pendiente,
+            castor::comandos::listar_reuniones,
+            castor::comandos::obtener_transcripcion,
+            castor::comandos::buscar_casos,
+            castor::comandos::recientes_castor,
+            castor::comandos::guardar_token,
+            castor::comandos::borrar_token,
+            castor::comandos::estado_conexion,
+            castor::comandos::aceptar_sesion,
+            fiber::estado_fiber,
+            fiber::iniciar_mision_fiber,
+            fiber::listar_plantillas_fiber,
+            fiber::cancelar_mision_fiber,
+            fiber::eventos_fiber,
+            fiber::evidencia_fiber,
+            fiber::corridas_fiber,
+            fiber::progreso_fiber,
+            escucha::generar_clave_seguimiento,
+            escucha::hashear_clave_seguimiento,
+            escucha::validar_adjuntos_escucha,
+            escucha::preparar_propuesta_mision,
+            objetivos::objetivos,
+            chat::chat_castor,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while building tauri application");
 }
