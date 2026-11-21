@@ -24,7 +24,7 @@ Sin ellas la app arranca pero sin conexión a Supabase.
 Al abrir Castor, la pantalla «Castor de escritorio · FDE» pide el correo y la contraseña de la cuenta que te dio Osarii. Con la sesión iniciada se activan trabajos, «Lanzar» y el QR para vincular el celular. Como es una base compartida, no borres ni edites trabajos de otras personas, y no lances misiones reales sin avisar (gastan cuota).
 
 ## 3. Solo si usas tu propio Supabase
-En el SQL Editor, desde `prototipo/supabase/`: `esquema.sql`, `cambios-01.sql`, `cambios-03.sql`, `cambios-04.sql`, `cambios-05.sql` (puede faltar en la rama: pídelo), `cambios-06.sql`, `cambios-07.sql`, y la función `functions/canjear-codigo`. Regístrate y vuélvete FDE a mano: `update public.perfiles set rol = 'fde' where id = '<uuid>';`
+En el SQL Editor, desde `prototipo/supabase/`: `esquema.sql`, `cambios-01.sql`, `cambios-03.sql`, `cambios-04.sql`, `cambios-05.sql`, `cambios-06.sql`, `cambios-07.sql`, y la función `functions/canjear-codigo`. Regístrate y vuélvete FDE a mano: `update public.perfiles set rol = 'fde' where id = '<uuid>';`
 
 ## Instalador de Windows (sin compilar)
 Osarii lo genera en GitHub: pestaña **Actions → «Instalador de Windows» → Run workflow** (rama `castor-v0.0.2`). Al terminar, el archivo `castor-windows` se descarga desde esa corrida (es un zip con el `.exe`). Se instala y se abre «Castor»; la llave de Supabase ya va incrustada, así que solo hay que iniciar sesión con la cuenta de FDE. Windows puede avisar de «editor desconocido» porque el instalador no está firmado: «Más información → Ejecutar de todos modos».
@@ -45,3 +45,6 @@ cargo tauri dev           # app de escritorio completa (compila src-tauri y fibe
 
 ## Qué no está verificado en esta guía
 Arranque en Windows, la interfaz de plantillas dentro de la app (pide sesión de FDE) y cualquier misión real con plantilla.
+
+## Arrancar la app en desarrollo
+`bunx tauri dev --config '{"build":{"beforeDevCommand":"bun --bun vite --config vite.tauri.config.ts"}}'` (desde `prototipo/`). `vite.tauri.config.ts` existe porque el plugin de Cloudflare de la configuración de despliegue deja colgada la ruta `/` dentro de Tauri; esta rama no lo incluye, pero conserva la configuración por si Osarii lo añade al desplegar.
