@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { nav, tema, cambiarTema, cargarProyectos, retroceder } from '$lib/estado';
+  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
   import { modulos } from '$lib/modulos/registro';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -32,6 +32,7 @@
     if (authFde.usuario && !proyectosCargados) {
       proyectosCargados = true;
       void cargarProyectos();
+      void cargarReuniones();
     }
     if (!authFde.usuario) {
       proyectosCargados = false;
