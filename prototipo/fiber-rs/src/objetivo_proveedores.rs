@@ -223,7 +223,56 @@ pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Opti
         }
     }
 
-    None
+    // 4. Ubicaciones de instalación habituales que no siempre están en el PATH
+    //    (una app de escritorio hereda un PATH reducido, y en Windows los
+    //    instaladores de Claude, Codex y Antigravity no lo modifican).
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    candidatos_instalacion(nombre_defecto, home.as_deref(), local.as_deref())
+        .into_iter()
+        .find(|c| es_archivo_ejecutable(c))
+}
+
+/// Rutas donde cada proveedor suele instalarse fuera del PATH, en orden de preferencia.
+pub fn candidatos_instalacion(
+    nombre: &str,
+    home: Option<&Path>,
+    local_appdata: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(h) = home {
+        dirs.push(h.join(".local").join("bin"));
+        if nombre == "agy" {
+            dirs.push(h.join(".gemini").join("bin"));
+        }
+    }
+    if cfg!(target_os = "macos") {
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    if nombre == "codex" {
+        if let Some(l) = local_appdata {
+            // %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe
+            let base = l.join("OpenAI").join("Codex").join("bin");
+            if let Ok(entradas) = std::fs::read_dir(&base) {
+                let mut subs: Vec<PathBuf> = entradas
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                subs.sort();
+                dirs.extend(subs);
+            }
+        }
+    }
+    let mut cands = Vec::new();
+    for d in dirs {
+        cands.push(d.join(nombre));
+        cands.push(d.join(format!("{nombre}.exe")));
+    }
+    cands
 }
 
 /// Comprueba la versión del ejecutable invocando `--version` con un tiempo límite.
@@ -369,6 +418,22 @@ pub fn comprobar_proveedores_json(env: Option<&HashMap<String, String>>) -> Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn candidatos_incluyen_rutas_de_instalacion_fuera_del_path() {
+        let dir = std::env::temp_dir().join(format!("fiber-rs-cand-{}", Uuid::new_v4()));
+        let hash = dir.join("OpenAI").join("Codex").join("bin").join("abc123");
+        fs::create_dir_all(&hash).unwrap();
+        let home = dir.join("home");
+        let c_codex = candidatos_instalacion("codex", Some(&home), Some(&dir));
+        assert!(c_codex.contains(&hash.join("codex.exe")));
+        assert!(c_codex.contains(&home.join(".local").join("bin").join("codex")));
+        let c_agy = candidatos_instalacion("agy", Some(&home), Some(&dir));
+        assert!(c_agy.contains(&home.join(".gemini").join("bin").join("agy.exe")));
+        let c_claude = candidatos_instalacion("claude", Some(&home), Some(&dir));
+        assert!(c_claude.contains(&home.join(".local").join("bin").join("claude.exe")));
+        let _ = fs::remove_dir_all(&dir);
+    }
     use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
