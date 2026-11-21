@@ -1,0 +1,24 @@
+[package]
+name = "castor-host-native"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "castor-host-native"
+path = "src/main.rs"
+
+[dependencies]
+castor-browser-core = { path = "../browser-core", optional = true }
+slint = { version = "=1.16.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2"] }
+tokio = { version = "1", features = ["rt", "time"], optional = true }
+tokio-util = { version = "0.7", features = ["rt"], optional = true }
+url = { version = "2", optional = true }
+
+[features]
+default = []
+navegador = ["dep:castor-browser-core", "dep:tokio", "dep:tokio-util", "dep:url"]

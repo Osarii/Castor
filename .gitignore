@@ -3,5 +3,11 @@ prototipo/node_modules/
 prototipo/dist/
 prototipo/src-tauri/target/
 prototipo/src-tauri/gen/
+navegador/target/
+navegador/target-*/
+navegador/prototipos/servo-lodge/target/
+navegador/__pycache__/
+*.py[cod]
+work/
 .DS_Store
 *.log

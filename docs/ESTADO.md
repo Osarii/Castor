@@ -1,5 +1,49 @@
 # Estado de Castor
 
+## Navegador propio — P01 (rama `experimentos/servo-lodge`)
+
+La línea base de `d22897f` y la migración obligatoria del host se documentan
+en `docs/navegador/memory-budget.md` y `docs/navegador/adr-0001-host-nativo.md`.
+El desglose revisable de P01N está en `docs/navegador/p01n-entregas.md`.
+**Hecho y verificado:** 17 pruebas de `src-tauri`, 133 de `fiber-rs`, 168 de Bun, svelte-check,
+build frontend/release, cinco mediciones Windows del árbol aislado (mediana
+152.89 MiB Private Bytes a 60 s) y controles del workspace Rust de reserva. **Abierto:**
+línea base macOS.
+P01 no incorpora motor, bloqueo
+ni UI del navegador. El plan preexistente en `plans/` se conserva intacto.
+
+## Navegador propio — avance P01N/P02/P03/P04 experimental (2026-11-20)
+
+- P01N-1: Slint y winit+AccessKit medidos cinco veces en Windows. Slint elegido
+  provisionalmente para el shell por entrada de texto y UI Automation; informe
+  en `docs/navegador/p01n-1-comparacion.md`. NVDA, IME real, DPI y macOS siguen
+  pendientes.
+- P01N-2: `host-native` abre ventana Slint sin WebView, con tema y campo de
+  texto. La versión anterior a la regla de «solo terminal» se inspeccionó en
+  claro/oscuro y aceptó texto Unicode por UI Automation.
+- P02/P03: `browser-core` tiene HTTP(S) acotado, cancelación, redirects
+  revisados, TLS, GPC, gzip/Brotli/deflate y extracción HTML básica. Prueba
+  HTTPS real hasta título y texto pasó; ver `docs/navegador/p02-p03-motor.md`.
+- P04 parcial: feature `navegador` apagada por defecto, vista de hasta cinco
+  pestañas con URL, historial, recarga y parar; texto/enlaces como datos. Pruebas
+  locales y Clippy pasan. Falta la inspección visual de esta versión, y el
+  Castor real sigue sin migrar al host. Ver `docs/navegador/p04-vista-basica.md`.
+- P05 parcial: lista MIT fijada de 2 893 dominios para documentos y redirects,
+  contador acumulado y excepciones reversibles en Rust. Almacén por hash con
+  recuperación y descarga oficial probados por separado; faltan enlace con perfil,
+  control de excepciones en UI y subrecursos. Ver
+  `docs/navegador/p05-bloqueo-inicial.md`.
+- P06 parcial: DOM, CSS y layout acotados conectados a la vista estática de
+  Lodge en Slint, con cajas de texto y fondos por pestaña. Compila; falta
+  inspección visual de esta versión y numerosas funciones web. Ver
+  `docs/navegador/p06-vista-estatica.md`.
+- Servo 0.8 se integró como prueba separada: el botón de Lodge le pasa la URL y
+  abre una ventana Winit propia. `example.org` llegó a renderizarse. La ventana
+  no se incrusta en Slint ni comparte pestañas/perfil. Se midieron ~242 MiB de
+  Working Set en una sola observación debug; no es una comparación de RAM.
+- P05–P13 y P01N-3…8 no están terminados. No distribuir ni describir como
+  navegador privado/completo.
+
 > **Rama `castor-v0.0.2` = base limpia (2026-11-20).** Es la línea de trabajo de Osarii y su compañero para las mejoras del producto final. Parte de `fiber-rust` (incluye trabajo persistente, Escucha, plantillas, chat de orquestación y la corrección de Windows) sin maquetas ni informes de agentes. Contexto del código: `docs/ARQUITECTURA.md`; cómo correr: `docs/EMPEZAR.md`. Lo que sigue más abajo es el historial de cierre de `fiber-rust`; trátalo como referencia, no como lista de tareas.
 > Pendientes reales al abrir esta base: probar el chat de punta a punta en la app; autocompletar `repo`/`base_commit` en el chat; API de control local + servidor MCP; espejo de objetivos a Supabase (opcional); corregir/diagnosticar el arranque en Windows; dividir `Escucha.svelte` y `EscuchaPublico.svelte` (>950 líneas).
 

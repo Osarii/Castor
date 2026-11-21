@@ -1,0 +1,225 @@
+{
+  "exe": "C:\\Users\\lolol\\Documents\\Codex\\2026-11-20\\bu\\work\\castor\\navegador\\target\\release\\castor-prototipo-winit.exe",
+  "sha256": "A6B8C4D5825C3C38E7B9A6D4F683E247FDDC94DEA5DDA3E1D057A8D4FB0DF04D",
+  "commit": "d22897f742528dfe947bf13c967641f27139d98f",
+  "so": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "OSArchitecture": "64 bits"
+  },
+  "cpu": [
+    {
+      "Name": "11th Gen Intel(R) Core(TM) i5-11400 @ 2.60GHz",
+      "NumberOfCores": 6,
+      "NumberOfLogicalProcessors": 12
+    }
+  ],
+  "ram_bytes": 17179869184,
+  "repeticiones": [
+    {
+      "repeticion": 1,
+      "arranque_ventana_ms": 145.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:27:49.9191302Z",
+        "partes": [
+          {
+            "pid": 1536,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8200192,
+            "working_set_bytes": 24563712,
+            "cpu_segundos": 0.125,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8200192,
+        "working_set_bytes_suma": 24563712,
+        "cpu_segundos_suma": 0.125,
+        "hilos_suma": 7
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:28:00.0767812Z",
+        "partes": [
+          {
+            "pid": 1536,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8171520,
+            "working_set_bytes": 24547328,
+            "cpu_segundos": 0.125,
+            "hilos": 6
+          }
+        ],
+        "private_bytes_suma": 8171520,
+        "working_set_bytes_suma": 24547328,
+        "cpu_segundos_suma": 0.125,
+        "hilos_suma": 6
+      }
+    },
+    {
+      "repeticion": 2,
+      "arranque_ventana_ms": 123.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:29:02.3836235Z",
+        "partes": [
+          {
+            "pid": 3792,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8392704,
+            "working_set_bytes": 25247744,
+            "cpu_segundos": 0.078125,
+            "hilos": 9
+          }
+        ],
+        "private_bytes_suma": 8392704,
+        "working_set_bytes_suma": 25247744,
+        "cpu_segundos_suma": 0.078125,
+        "hilos_suma": 9
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:29:12.5179992Z",
+        "partes": [
+          {
+            "pid": 3792,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8335360,
+            "working_set_bytes": 25214976,
+            "cpu_segundos": 0.078125,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8335360,
+        "working_set_bytes_suma": 25214976,
+        "cpu_segundos_suma": 0.078125,
+        "hilos_suma": 7
+      }
+    },
+    {
+      "repeticion": 3,
+      "arranque_ventana_ms": 115.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:30:14.7565345Z",
+        "partes": [
+          {
+            "pid": 22840,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8212480,
+            "working_set_bytes": 24592384,
+            "cpu_segundos": 0.0625,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8212480,
+        "working_set_bytes_suma": 24592384,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 7
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:30:24.8885039Z",
+        "partes": [
+          {
+            "pid": 22840,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8183808,
+            "working_set_bytes": 24576000,
+            "cpu_segundos": 0.0625,
+            "hilos": 6
+          }
+        ],
+        "private_bytes_suma": 8183808,
+        "working_set_bytes_suma": 24576000,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 6
+      }
+    },
+    {
+      "repeticion": 4,
+      "arranque_ventana_ms": 118.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:31:27.1208993Z",
+        "partes": [
+          {
+            "pid": 22764,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8200192,
+            "working_set_bytes": 24576000,
+            "cpu_segundos": 0.0625,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8200192,
+        "working_set_bytes_suma": 24576000,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 7
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:31:37.2523426Z",
+        "partes": [
+          {
+            "pid": 22764,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8171520,
+            "working_set_bytes": 24559616,
+            "cpu_segundos": 0.0625,
+            "hilos": 6
+          }
+        ],
+        "private_bytes_suma": 8171520,
+        "working_set_bytes_suma": 24559616,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 6
+      }
+    },
+    {
+      "repeticion": 5,
+      "arranque_ventana_ms": 111.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:32:39.4950529Z",
+        "partes": [
+          {
+            "pid": 23980,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8339456,
+            "working_set_bytes": 25206784,
+            "cpu_segundos": 0.09375,
+            "hilos": 9
+          }
+        ],
+        "private_bytes_suma": 8339456,
+        "working_set_bytes_suma": 25206784,
+        "cpu_segundos_suma": 0.09375,
+        "hilos_suma": 9
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:32:49.6664280Z",
+        "partes": [
+          {
+            "pid": 23980,
+            "padre": 8016,
+            "nombre": "castor-prototipo-winit",
+            "private_bytes": 8286208,
+            "working_set_bytes": 25178112,
+            "cpu_segundos": 0.09375,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8286208,
+        "working_set_bytes_suma": 25178112,
+        "cpu_segundos_suma": 0.09375,
+        "hilos_suma": 7
+      }
+    }
+  ]
+}

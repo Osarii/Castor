@@ -1,0 +1,27 @@
+name: Host nativo (estructura)
+
+on:
+  pull_request:
+    paths:
+      - 'navegador/**'
+      - '.github/workflows/navegador-host.yml'
+  workflow_dispatch:
+
+jobs:
+  estructura:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: navegador
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: navegador
+      - run: cargo fmt --all --check
+      - run: pwsh -NoProfile -File ../docs/navegador/verificar-modulacion.ps1
+      - run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+      - run: cargo test --workspace --all-features
