@@ -136,3 +136,7 @@ Limitación: por SSH no se ve ni se maneja la ventana de la PC; lo que sigue dis
 ### Estado de la base `castor-v0.0.2` (2026-11-20, cierre de la prueba en la PC Windows)
 - Probado en la PC de Osari: login FDE, detección de Claude/Codex/Antigravity (fuera del PATH), servidor Castor embebido en Rust, creación de proyecto, chat de orquestación con plan de seis fases y objetivo **en pausa** (tras corregir que «Enviar al orquestador» lo continuaba solo).
 - Pendiente: probar «Proveedores y host» y «Continuar» con una misión real (gasta cuota, solo con permiso); validación de sesiones del servidor Rust no es idéntica a la del Go (ver `docs/codex-servidor-rust-informe.md`); `buscar_casos` sin servidor propio; el proyecto se asigna a un dispositivo «Fuera de línea» distinto del propio (revisar).
+
+## Informe: dispositivo del proyecto y pendientes en la PC (2026-11-20)
+- **Causa del «Fuera de línea»:** `crear_proyecto` no enviaba el id del equipo y el servidor guardaba `dispositivo_id:""`; la barra lateral (`agrupar.ts`) crea entonces un dispositivo ficticio fuera de línea. Corrección: el cliente manda `dispositivo_id` (misma identidad que el latido, `identidad_dispositivo`) y `servidor-rs` lo guarda. Compila y pasan las pruebas de `servidor-rs`; **no probado aún en la PC** (hay que recompilar allí). Los proyectos ya creados con id vacío siguen fuera de línea.
+- **Pendiente:** que el usuario abra «Proveedores y host» y reporte qué muestra; misión real con «Continuar» solo con permiso explícito (cuota semanal ~5 %).

@@ -557,7 +557,7 @@ async fn crear_proyecto(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Re
                 "nombre es requerido y no puede ser solo espacios",
             ));
         }
-        for k in ["repo", "base_commit"] {
+        for k in ["repo", "base_commit", "dispositivo_id"] {
             if v.get(k).is_some() && !v[k].is_string() {
                 return Err(fallo(
                     StatusCode::BAD_REQUEST,
@@ -574,7 +574,8 @@ async fn crear_proyecto(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Re
             .take(2)
             .flat_map(char::to_uppercase)
             .collect();
-        let p = json!({"id":id,"sesion_id":"","nombre":nombre,"cliente":{"nombre":nombre},"dispositivo_id":"","dispositivo":"","iniciales":iniciales,"color":"#7CB342","estado":"nuevo","estado_texto":"Proyecto creado","subtitulo":"Proyecto creado","creado":creado,"resumen":{"texto":"Proyecto creado","pasos":0,"filas":[]},"etapas":[],"tareas":[],"repo":v.get("repo").and_then(Value::as_str),"base_commit":v.get("base_commit").and_then(Value::as_str)});
+        let disp_id = texto(&v, "dispositivo_id").trim().to_string();
+        let p = json!({"id":id,"sesion_id":"","nombre":nombre,"cliente":{"nombre":nombre},"dispositivo_id":disp_id,"dispositivo":disp_id,"iniciales":iniciales,"color":"#7CB342","estado":"nuevo","estado_texto":"Proyecto creado","subtitulo":"Proyecto creado","creado":creado,"resumen":{"texto":"Proyecto creado","pasos":0,"filas":[]},"etapas":[],"tareas":[],"repo":v.get("repo").and_then(Value::as_str),"base_commit":v.get("base_commit").and_then(Value::as_str)});
         let db = s.db.lock().map_err(|_| interno())?;
         db.execute("INSERT INTO proyectos(usuario_id,id,sesion_id,datos_json,creado) VALUES(?1,?2,NULL,?3,?4)",params![uid,id,p.to_string(),creado]).map_err(|_|interno())?;
         Ok((StatusCode::CREATED, Json(p)))

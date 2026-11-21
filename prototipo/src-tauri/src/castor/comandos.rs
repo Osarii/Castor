@@ -35,7 +35,8 @@ pub async fn crear_proyecto(
     repo: Option<String>,
     base_commit: Option<String>,
 ) -> Result<Value, ErrorServicio> {
-    let mut cuerpo = json!({ "nombre": nombre });
+    let (disp_id, _, _) = identidad_dispositivo();
+    let mut cuerpo = json!({ "nombre": nombre, "dispositivo_id": disp_id });
     if let Some(repo) = repo {
         cuerpo["repo"] = json!(repo);
     }
@@ -136,9 +137,9 @@ pub async fn aceptar_sesion(app: AppHandle, id: String) -> Result<Value, ErrorSe
     .await
 }
 
-pub fn iniciar_latido(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let sistema = if cfg!(target_os = "windows") {
+/// Identidad del equipo: (id, nombre, sistema). La usan el latido y la asignación de proyectos.
+fn identidad_dispositivo() -> (String, String, &'static str) {
+    let sistema = if cfg!(target_os = "windows") {
             "windows"
         } else {
             "mac"
@@ -149,7 +150,13 @@ pub fn iniciar_latido(app: AppHandle) {
             "HOSTNAME"
         })
         .unwrap_or_else(|_| "Equipo Castor".into());
-        let id = format!("{sistema}-{}", nombre.to_lowercase());
+    let id = format!("{sistema}-{}", nombre.to_lowercase());
+    (id, nombre, sistema)
+}
+
+pub fn iniciar_latido(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let (id, nombre, sistema) = identidad_dispositivo();
         loop {
             if token::leer().ok().flatten().is_some() {
                 let _ = cliente::pedir(
