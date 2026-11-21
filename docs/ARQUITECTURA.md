@@ -1,0 +1,51 @@
+# Castor: arquitectura y componentes (contexto para el agente)
+
+Léelo antes de tocar código. Estado vivo y pendientes: `docs/ESTADO.md`. Cómo correr: `docs/EMPEZAR.md`. Reglas del equipo: **todo Rust y Svelte (sin Node)**, español neutro, sin simulación (datos y pruebas reales), un commit pequeño por cambio.
+
+## Qué es Castor
+App de escritorio (**Tauri 2 + Svelte 5**, bun) para un **FDE** (consultor) que atiende a empresarios: recibe reuniones y reportes, los convierte en **trabajos** y orquesta **agentes de código** (Claude, Codex, Antigravity) que construyen el producto por **fases verificadas**. El motor que ejecuta las misiones se llama **Fiber** y está en Rust.
+
+```
+Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (motor)  ──▶  agentes (CLIs) en worktrees aislados
+      │                          │
+      └────── Supabase (auth, trabajos, reportes, lanzamientos) ◀────┘
+```
+
+## Carpetas (todo bajo `prototipo/` salvo `docs/`)
+| Ruta | Qué contiene |
+|---|---|
+| `src/` | Interfaz Svelte 5. `main.ts`/`App.svelte` arrancan; `app.css` estilos globales. |
+| `src/lib/modulos/` | Una carpeta por pantalla: `lienzo` (proyectos como canvas y traza de agentes), `trabajos` (lista y detalle, botón «Lanzar»), `persistente` (objetivos de largo plazo), `chat` (chat de orquestación), `escucha` (portal de reportes) y `escucha-publico` (formulario público), `panel`, `reuniones`, `transcripciones`, `propuesta`, `castor` (biblioteca de casos). `registro.ts` mapea pantallas. |
+| `src/lib/estado/` | Estado global con runas de Svelte 5 (`*.svelte.ts`): navegación, proyectos, trabajos, chats, auth, tema, Fiber. |
+| `src/lib/servicios/` | Capa de acceso: `invoke` a Tauri o Supabase. `objetivos.ts` (trabajo persistente), `chatCastor.ts`, `fiberLanzamiento.ts`, `escucha.ts`, `plantillas.ts`. Cada servicio tiene su `.test.ts`. |
+| `src/lib/layout/` | Barra lateral (`Barras.svelte`, `ListaProyectos`, `ListaChats`) y barra superior. |
+| `src/movil/` | App móvil (empresarios) en el mismo proyecto: `movil.html`, `AppMovil.svelte`. |
+| `src-tauri/` | Capa nativa (Rust). `src/lib.rs` registra los comandos; `fiber.rs` (misiones, corridas, evidencias), `objetivos.rs` (comando de objetivos persistentes), `chat.rs` (`chat_castor`), `escucha.rs`, `castor/` (cliente y token de Supabase). |
+| `fiber-rs/` | **Motor Fiber** (crate de Rust). Ver abajo. |
+| `supabase/` | SQL del esquema (`esquema.sql`, `cambios-NN.sql`) y funciones (`functions/`, p. ej. `recibir-reporte`). El Supabase real es el de Osarii. |
+| `plantillas/` | Plantillas de proyecto (zip + fuentes): `crm-basico.zip` y `construir.sh`. |
+| `puente/` | Servicio Bun/TypeScript **heredado** (puente Castor→Fiber por Supabase). Se está reemplazando por Rust; no ampliar. |
+| `puente-windows/` | Prueba en Rust del aislamiento de agentes con AppContainer (Windows). |
+| `scripts/lineas.ts` | Límite de 950 líneas por archivo (`bun run lineas`). |
+
+## Fiber (`fiber-rs/src`)
+- **Misiones:** `mission.rs` (manifiesto), `mission_orchestration.rs` (Supervisor → implementadores → Auditor), `runner.rs`, `executor.rs`, `execution_coordinator.rs`, `proveedor_real.rs` (CLIs reales), `agents.rs`, `broker.rs`.
+- **Seguridad y aislamiento:** `isolation/` (macOS `sandbox-exec`, Windows AppContainer), `git_worktrees.rs` (candidato aislado), `safe_git.rs`, `scope_audit.rs` (alcance de archivos por invocación), `security.rs`, `trusted_runner.rs`.
+- **Evidencia:** `evidence.rs`, `state_store.rs`, `stores.rs`: cada corrida deja evidencia en disco (`VERIFIED` solo con pruebas + auditor `PASS`).
+- **Trabajo persistente (objetivos de largo plazo):** `objetivos.rs` (modelo, política de intentos, sustitución de agente), `objetivos_store.rs` (almacén JSON atómico con bloqueo), `autonomia.rs` (acciones y bucle del trabajador), `objetivo_horario.rs`, `objetivo_division.rs`, `objetivo_reversion.rs`, `objetivo_validacion.rs`, `objetivo_proveedores.rs`, `objetivo_reinicio.rs`, `objetivo_resultado.rs`, `misiones_activas.rs`. Contrato: `docs/objetivos-contrato.md`.
+- **Chat de orquestación:** `chat.rs` clasifica el mensaje (frases de control exactas: estado, informe, pausa, sigue, cancela, ayuda) y, si es una petición, genera un **plan de seis fases encadenadas** (análisis, plan, implementación, pruebas, auditoría, entrega). Cada fase es una tarea del objetivo persistente que depende de la anterior: **no avanza si Fiber no la verifica**. Las pruebas las ejecuta Fiber (`test_command`), nunca el agente. El chat solo propone: el usuario confirma antes de crear el objetivo, y «Continuar» es lo que gasta cuota.
+- **Otros:** `director.rs`/`generative_director.rs` (compilar briefs a planes), `plantillas.rs`, `dag.rs`, `contracts.rs`, `api.rs`, `live_projects.rs`.
+
+## Flujos principales
+1. **Lanzar una misión:** detalle del trabajo → «Lanzar» → `iniciar_mision_fiber` (valida sesión FDE y el lanzamiento en Supabase) → misión en worktree aislado → traza en vivo (`progreso_fiber`) → evidencia.
+2. **Trabajo persistente:** `persistente/` → comando `objetivos` (`crear`, `continuar`, `pausar`, `reporte`, …). Nace pausado. Cada comando abre el almacén con bloqueo exclusivo: se ejecuta en `spawn_blocking` con cerrojo.
+3. **Chat:** barra lateral «Chats» (uno por proyecto) → `chat_castor` → plan por fases → «Enviar al orquestador» crea el objetivo (pausado). Exige rutas **exactas** de archivos de código y pruebas (Fiber compara por igualdad).
+4. **Escucha:** formulario público → función `recibir-reporte` (Supabase) → reporte → trabajo → «Lanzar».
+
+## Convenciones y trampas conocidas
+- Verifica siempre: `cargo test` y `cargo clippy --all-targets` en `fiber-rs` y `src-tauri`; `bun test`; `bunx --bun svelte-check --tsconfig ./tsconfig.json`.
+- `bun run check` falla por el límite de 950 líneas en `Escucha.svelte` y `EscuchaPublico.svelte` (deuda conocida).
+- `tauri dev` con el plugin de Cloudflare de `vite.config.ts` deja colgada la ruta `/`: usa `vite.tauri.config.ts` (`--config '{"build":{"beforeDevCommand":"bun --bun vite --config vite.tauri.config.ts"}}'`).
+- Un comando Tauri síncrono bloquea la ventana: los que lanzan procesos o tocan disco deben ser `async` con `spawn_blocking`.
+- Windows: el aislamiento (AppContainer) está portado, pero falta probarlo de punta a punta con misiones reales. Las pruebas de `fiber-rs` pasan en Windows con Git instalado.
+- No subas secretos: la llave `anon` de Supabase va en `.env.local` y nunca al repositorio.

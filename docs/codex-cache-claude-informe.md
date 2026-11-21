@@ -1,5 +1,0 @@
-# Caché de Claude en macOS
-
-La solicitud aislada de Claude concede escritura únicamente al directorio de caché de usuario de Darwin, obtenido con `getconf DARWIN_USER_CACHE_DIR` y canonicalizado. Si `getconf` falla, devuelve una ruta vacía o la ruta no se puede resolver, supervisor y auditor fallan cerrado con `CLAUDE_CACHE_UNAVAILABLE`; ya no hay pánico. No se concede escritura a `HOME`, `.claude` ni al temporal.
-
-Comprobación local: `cargo clippy --all-targets -- -D warnings` pasó en `fiber-rs` y `src-tauri`; `cargo test` pasó en `src-tauri` (2 pruebas) y pasó la prueba específica de caché en `fiber-rs`. La suite completa de `fiber-rs` quedó en 51 aprobadas y 5 fallidas: este entorno restringido impide `getconf DARWIN_USER_CACHE_DIR` (error de E/S), enlazar `127.0.0.1:0` y aplicar `sandbox-exec` (Operation not permitted). Las dos pruebas de misión que esperan `VERIFIED` fallan porque la resolución de caché se cierra correctamente ante ese error. Falta repetir la suite completa en un macOS con esas capacidades disponibles.
