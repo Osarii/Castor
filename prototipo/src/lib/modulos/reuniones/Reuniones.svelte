@@ -1,30 +1,52 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ir } from '$lib/estado';
-  import { servicios } from '$lib/servicios';
-  import type { Reunion } from '$lib/tipos';
+  import { ir, reuniones, cargarReuniones } from '$lib/estado';
+  import Icono from '$lib/ui/Icono.svelte';
 
-  let reuniones = $state<Reunion[]>([]);
-  onMount(async () => { reuniones = await servicios.listarReuniones().catch(() => []); });
+  onMount(async () => {
+    if (!reuniones.cargado) {
+      await cargarReuniones();
+    }
+  });
 </script>
 
 <div class="tablero">
   <h1>Reuniones</h1>
   <p class="sub">El bot graba cada llamada en dos pistas: la tuya y la del empresario.</p>
-  <div class="reus">
-    {#each reuniones as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
-      <div class="reu" class:ahora={r.ahora}>
-        <span class="d mono">{r.cuando}</span>
-        <span class="h">{r.hora}</span>
-        <b>{r.cliente}</b>
-        <span class="det">{r.detalle}</span>
-        <button class="btn" onclick={() => ir('transcripciones')}>Ver transcripción</button>
+
+  {#if reuniones.error}
+    <div class="aviso-error-reu" role="alert">
+      <Icono nombre="alerta" />
+      <div class="info-error">
+        <b>No se pudo conectar con el servidor de Castor</b>
+        <p>{reuniones.error.mensaje || 'No fue posible obtener el listado de reuniones.'}</p>
       </div>
-    {/each}
-    {#if !reuniones.length}
-      <p class="vacio-r">Aún no hay sesiones. Aparecen cuando el bot envía una llamada transcrita.</p>
-    {/if}
-  </div>
+      <button
+        type="button"
+        class="btn-reintentar"
+        onclick={() => void cargarReuniones()}
+        disabled={reuniones.cargando}
+      >
+        <Icono nombre="girando" />
+        <span>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</span>
+      </button>
+    </div>
+  {:else}
+    <div class="reus">
+      {#each reuniones.lista as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
+        <div class="reu" class:ahora={r.ahora}>
+          <span class="d mono">{r.cuando}</span>
+          <span class="h">{r.hora}</span>
+          <b>{r.cliente}</b>
+          <span class="det">{r.detalle}</span>
+          <button class="btn" onclick={() => ir('transcripciones')}>Ver transcripción</button>
+        </div>
+      {/each}
+      {#if reuniones.cargado && !reuniones.lista.length}
+        <p class="vacio-r">Aún no hay sesiones. Aparecen cuando el bot envía una llamada transcrita.</p>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -37,5 +59,62 @@
   .btn { margin-top: 12px; align-self: flex-start; }
   .reu.ahora { background: var(--destacado); color: var(--destacado-tx); }
   .reu.ahora .d, .reu.ahora .det { color: var(--destacado-2); }
-.vacio-r { color: var(--tx-3); grid-column: 1 / -1; }
+  .vacio-r { color: var(--tx-3); grid-column: 1 / -1; }
+
+  .aviso-error-reu {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 28px;
+    padding: 16px 20px;
+    border-radius: var(--r-lg, 16px);
+    background: var(--bloque);
+    border: 1px solid rgba(217, 119, 111, 0.4);
+    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+  }
+  .aviso-error-reu :global(.ic) {
+    width: 24px;
+    height: 24px;
+    color: #d9776f;
+    flex: none;
+  }
+  .info-error {
+    flex: 1;
+    min-width: 0;
+  }
+  .info-error b {
+    display: block;
+    font-size: 14px;
+    color: var(--tx);
+    margin: 0 0 4px;
+  }
+  .info-error p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--tx-3);
+  }
+  .btn-reintentar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--bloque-2);
+    color: var(--tx);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .btn-reintentar:hover:not(:disabled) {
+    background: var(--line-2);
+  }
+  .btn-reintentar:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .btn-reintentar :global(.ic) {
+    width: 14px;
+    height: 14px;
+  }
 </style>

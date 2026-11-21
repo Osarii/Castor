@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import sesion from './__fixtures__/sesion.json';
 import busqueda from './__fixtures__/busqueda.json';
 import listados from './__fixtures__/listados.json';
-import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyectos, mapearReuniones, mapearTurnos } from './mapeo';
+import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyecto, mapearProyectos, mapearReuniones, mapearTurnos } from './mapeo';
 
 const detalle = { sesion, estado: 'pendiente', recibida: sesion.creada, proyecto_id: null };
 
@@ -33,5 +33,19 @@ describe('respuestas del contrato', () => {
     const r = mapearReuniones({ sesiones: [{ id: sesion.id, creada: sesion.creada, cliente: sesion.cliente, estado: 'pendiente', hallazgos: 7, contradicciones: 1 }] }).at(0);
     expect(r?.id).toBe(sesion.id);
     expect(r?.cliente).toBe('Panadería La Espiga');
+
+    const nuevo = mapearProyecto({
+      id: 'proy-creado',
+      nombre: 'Proyecto Nuevo',
+      estado_texto: 'Proyecto creado',
+      repo: '/home/user/repo',
+      base_commit: 'abc1234',
+    });
+    expect(nuevo.id).toBe('proy-creado');
+    expect(nuevo.nombre).toBe('Proyecto Nuevo');
+    expect(nuevo.estadoTexto).toBe('Proyecto creado');
+    expect(nuevo.iniciales).toBe('PN');
+    expect(nuevo.repo).toBe('/home/user/repo');
+    expect(nuevo.base_commit).toBe('abc1234');
   });
 });

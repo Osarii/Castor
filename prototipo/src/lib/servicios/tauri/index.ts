@@ -1,10 +1,18 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Servicios } from '../tipos';
-import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyectos, mapearReuniones, mapearTurnos } from './mapeo';
+import { mapearCasos, mapearDispositivos, mapearPropuesta, mapearProyecto, mapearProyectos, mapearReuniones, mapearTurnos } from './mapeo';
 
 export const serviciosTauri: Servicios = {
   async listarDispositivos() { return mapearDispositivos(await invoke('listar_dispositivos')); },
   async listarProyectos() { return mapearProyectos(await invoke('listar_proyectos')); },
+  async crearProyecto(datos) {
+    const res = await invoke('crear_proyecto', {
+      nombre: datos.nombre,
+      repo: datos.repo ?? null,
+      base_commit: datos.base_commit ?? null,
+    });
+    return mapearProyecto(res);
+  },
   async propuestaPendiente() { return mapearPropuesta(await invoke('propuesta_pendiente')); },
   async listarReuniones() { return mapearReuniones(await invoke('listar_reuniones')); },
   async obtenerTranscripcion(id) { return mapearTurnos(await invoke('obtener_transcripcion', { id })); },
