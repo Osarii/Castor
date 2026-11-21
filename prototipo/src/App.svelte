@@ -47,7 +47,7 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') retroceder(); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) retroceder(); }} />
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">

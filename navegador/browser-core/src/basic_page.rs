@@ -27,6 +27,7 @@ pub struct StaticPage {
     pub basic: BasicPage,
     pub layout: Layout,
     pub document: crate::dom::Document,
+    pub styles: Vec<crate::style::ComputedStyle>,
 }
 
 #[derive(Debug, Error)]
@@ -95,6 +96,7 @@ pub async fn load_static_page(
         basic,
         layout,
         document,
+        styles,
     })
 }
 

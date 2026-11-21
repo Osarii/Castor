@@ -293,15 +293,23 @@ struct InlineLayoutContext<'a> {
 #[derive(Default)]
 struct InlineFlow {
     line: String,
+    fragments: Vec<(NodeId, String, ComputedStyle)>,
     x: f32,
     y: f32,
     line_height: f32,
 }
 
 impl InlineFlow {
+    fn append(&mut self, id:NodeId, style:&ComputedStyle, value:&str) {
+        self.line.push_str(value);
+        if let Some((last,text,s))=self.fragments.last_mut() {
+            if *last==id && s==style {text.push_str(value);return;}
+        }
+        self.fragments.push((id,value.to_owned(),style.clone()));
+    }
     fn flush(
         &mut self,
-        id: NodeId,
+        _id: NodeId,
         style: &ComputedStyle,
         region: Region,
         limits: &LayoutLimits,
@@ -311,22 +319,13 @@ impl InlineFlow {
             return Ok(());
         }
         let height = self.line_height.max(style.font_size_px.max(1) as f32 * 1.4);
-        push(
-            output,
-            limits,
-            PaintBox {
-                node: id,
-                x: region.x,
-                y: self.y,
-                width: region.width,
-                height,
-                kind: PaintKind::Text {
-                    content: std::mem::take(&mut self.line),
-                    color: style.color,
-                    font_size_px: style.font_size_px,
-                },
-            },
-        )?;
+        let mut offset=0.0;
+        for (node,content,fragment_style) in self.fragments.drain(..) {
+            let width=(content.chars().count() as f32 * fragment_style.font_size_px as f32 * 0.55).min((region.width-offset).max(0.));
+            push(output, limits, PaintBox{node,x:region.x+offset,y:self.y,width,height,kind:PaintKind::Text{content,color:fragment_style.color,font_size_px:fragment_style.font_size_px}})?;
+            offset+=width;
+        }
+        self.line.clear();
         self.y += height;
         self.x = 0.0;
         self.line_height = 0.0;
@@ -560,7 +559,7 @@ fn append_text(
             flow.flush(id, style, region, limits, output)?;
         }
         if !flow.line.is_empty() {
-            flow.line.push(' ');
+            flow.append(id, style, " ");
         }
         let mut remaining = word;
         while remaining.chars().count() > capacity.saturating_sub(flow.line.chars().count()).max(1)
@@ -571,12 +570,12 @@ fn append_text(
                 .nth(room)
                 .map(|(i, _)| i)
                 .unwrap_or(remaining.len());
-            flow.line.push_str(&remaining[..split]);
+            flow.append(id, style, &remaining[..split]);
             flow.line_height = flow.line_height.max(line_height);
             flow.flush(id, style, region, limits, output)?;
             remaining = &remaining[split..];
         }
-        flow.line.push_str(remaining);
+        flow.append(id, style, remaining);
         flow.line_height = flow.line_height.max(line_height);
     }
     Ok(())

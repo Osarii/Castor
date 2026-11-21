@@ -1,0 +1,32 @@
+name: Design Mode Lodge
+on:
+  push:
+    branches: [feat/design-mode-lodge]
+  pull_request:
+    paths: ['navegador/**', 'prototipo/**', '.github/workflows/design-mode.yml']
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - run: cargo test --locked -p castor-browser-core -p castor-design-mode
+        working-directory: navegador
+  frontend-and-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+        working-directory: prototipo
+      - run: bun test
+        working-directory: prototipo
+      - run: bun --bun svelte-check --tsconfig tsconfig.json
+        working-directory: prototipo
+      - run: bun run build
+        working-directory: prototipo
+      - run: cargo check --tests --locked
+        working-directory: prototipo/src-tauri

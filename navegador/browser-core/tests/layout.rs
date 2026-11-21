@@ -142,11 +142,11 @@ fn layout_inline_y_resize_estable() {
             _ => None,
         })
         .collect();
-    assert!(
-        wide_text
-            .iter()
-            .any(|(line, ..)| line.contains("Antes") && line.contains("texto inline"))
-    );
+    // Inline fragments retain DOM ownership for Design Mode while sharing a line.
+    let before=wide_text.iter().find(|(text,..)|text.contains("Antes")).unwrap();
+    let inline=wide_text.iter().find(|(text,..)|text.contains("texto inline")).unwrap();
+    assert_eq!(before.2,inline.2);
+    assert!(inline.1 >= before.1 + before.3);
     assert!(wide_text.iter().any(|(line, ..)| line.contains("después")));
     assert!(narrow_text.len() > wide_text.len());
     assert!(narrow.height > wide.height);

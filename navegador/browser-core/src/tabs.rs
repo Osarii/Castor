@@ -175,6 +175,7 @@ impl Tab {
             basic,
             layout,
             document,
+            ..
         } = page;
         if !self.commit(id, action, basic) {
             return false;
@@ -370,6 +371,7 @@ mod tests {
         let (old, _) = tabs.active_mut().begin();
         let (current, _) = tabs.active_mut().begin();
         let static_page = |url| StaticPage {
+            styles: vec![],
             basic: page(url),
             layout: Layout {
                 boxes: Vec::new(),

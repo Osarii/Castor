@@ -6,6 +6,8 @@
 //! 2. Si falta la evidencia o su estado es incierto, la tarea queda en estado `Bloqueada` y
 //!    NUNCA se reintenta automáticamente, requiriendo intervención humana explícita.
 
+#[cfg(target_os = "linux")]
+use std::fs;
 use std::path::Path;
 
 use crate::mission::ManifiestoMision;

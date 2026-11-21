@@ -66,6 +66,7 @@ fn dom_reemplazo_libera_arbol() {
         nav,
         HistoryAction::New,
         StaticPage {
+            styles: vec![],
             basic: page,
             layout: Layout {
                 boxes: vec![],
@@ -90,6 +91,7 @@ fn dom_reemplazo_libera_arbol() {
         nav,
         HistoryAction::Reload,
         StaticPage {
+            styles: vec![],
             basic: page,
             layout: Layout {
                 boxes: vec![],
