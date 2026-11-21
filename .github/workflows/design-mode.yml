@@ -10,6 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+        working-directory: prototipo
+      - run: bun --bun playwright install chromium
+        working-directory: prototipo
+      - name: Dynamic browser and development process fixtures
+        working-directory: prototipo
+        run: |
+          export CASTOR_CHROMIUM_BIN="$(bun -e 'import { chromium } from "@playwright/test"; console.log(chromium.executablePath())')"
+          cd ../navegador
+          cargo test --locked -p castor-design-mode -- --include-ignored
       - run: cargo test --locked -p castor-browser-core -p castor-design-mode
         working-directory: navegador
   frontend-and-desktop:
@@ -28,5 +41,9 @@ jobs:
         working-directory: prototipo
       - run: bun run build
         working-directory: prototipo
-      - run: cargo check --tests --locked
+      - run: bun --bun playwright install chromium
+        working-directory: prototipo
+      - run: bun run test:design
+        working-directory: prototipo
+      - run: cargo test --lib --locked
         working-directory: prototipo/src-tauri

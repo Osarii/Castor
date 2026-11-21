@@ -17,7 +17,7 @@ pub struct Annotation {
     pub created_at: u64,
     pub updated_at: u64,
 }
-pub struct Store(Connection);
+pub struct Store(pub(crate) Connection);
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         let c = Connection::open(path).map_err(|e| e.to_string())?;
@@ -98,6 +98,28 @@ impl Store {
                 params![id, project],
             )
             .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+impl Store {
+    pub fn set_status(&self, project: &str, ids: &[String], status: &str) -> Result<(), String> {
+        if !["pending", "running", "completed", "failed", "cancelled"].contains(&status) {
+            return Err("Estado de anotación inválido".into());
+        }
+        let mut annotations = self.list(project)?;
+        if ids
+            .iter()
+            .any(|id| !annotations.iter().any(|a| &a.id == id))
+        {
+            return Err("Anotación ajena al proyecto".into());
+        }
+        let transaction = self.0.unchecked_transaction().map_err(|e| e.to_string())?;
+        for a in annotations.iter_mut().filter(|a| ids.contains(&a.id)) {
+            a.status = status.into();
+            self.save(a)?;
+        }
+        transaction.commit().map_err(|e| e.to_string())?;
         Ok(())
     }
 }

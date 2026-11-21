@@ -1,51 +1,105 @@
-# Design Mode conectado a Lodge
+# Castor Design Mode — Svelte 5 y Rust
 
-Rama de implementación: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge` (`7c7b332`). Esta entrega es una primera integración funcional del motor estático; no completa todavía la especificación de Design Mode.
+Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor usa el motor estático existente de Lodge y un adaptador CDP escrito en Rust para ejecutar proyectos que necesitan JavaScript. El prototipo Servo conserva su ventana experimental; no se afirma que Servo exponga CDP ni que esté embebido en Tauri.
 
-## Arquitectura implementada
+## Funciones implementadas
 
-- `navegador/design-mode`: biblioteca Rust independiente de Tauri. Inspecciona el `Document`, los estilos y las cajas reales de `browser-core`. Serializa contratos tipados, almacena anotaciones en SQLite y localiza coincidencias candidatas en archivos fuente.
-- `prototipo/src-tauri/src/design.rs`: comando `design_mode`, con sesiones por proyecto, navegación cancelable, rechazo de respuestas obsoletas y eventos `browser:navigated`. Usa directamente `load_static_page` de Lodge; no crea un navegador paralelo ni utiliza iframes.
-- `prototipo/src/lib/modulos/design`: pantalla Svelte accesible desde DEVSEC → Design Mode. Representa las instrucciones de pintura de Lodge mediante SVG, permite seleccionar elementos, consultar HTML saneado y estilos computados, seleccionar el padre, localizar candidatos y crear/editar/eliminar anotaciones persistentes. Permite volver a un elemento por selector tras navegar.
-- El texto inline de Lodge conserva ahora la identidad de su nodo y su estilo en cada fragmento pintado. Fragmentos contiguos permanecen en la misma línea; esto permite seleccionar elementos inline sin atribuir toda la línea al contenedor.
-- `Enviar al agente` utiliza `servicioChatCastor`, conserva la relación anotación/elemento/instrucción en JSON y añade la respuesta y el plan al chat existente. Requiere configurar en ese chat el commit, los archivos de código/pruebas y el comando de pruebas. No ejecuta automáticamente misiones ni borra anotaciones al fallar.
+| Área | Implementación |
+| --- | --- |
+| Workspace | Pantalla Svelte dentro de DEVSEC, proyecto/repositorio activo, exploración de archivos fuente, lectura de código, paneles redimensionables y estilos que reutilizan las variables de Castor. |
+| Navegador | Adaptador Lodge para documentos estáticos y adaptador CDP para Chromium/Chrome/Edge. Navegación, historial, recarga, hasta cinco pestañas, clics, escritura, teclas, desplazamiento y viewports de escritorio/tableta/móvil. |
+| Servidor de desarrollo | Rust inicia únicamente el script `dev` de `package.json` con Bun, guarda un log y detiene el proceso que inició. La navegación confirma si el servidor responde. |
+| Selección | Hover con etiqueta y dimensiones, selección por posición o selector, selección del padre y Escape. Las coordenadas se transforman al viewport real. El modo de diseño no envía los clics al proyecto. |
+| Inspector | HTML acotado y saneado, texto visible, atributos permitidos, accesibilidad, selector, rectángulo, contexto padre/hijos y copia del elemento. CDP obtiene estilos computados, inline, valores del padre y reglas CSS accesibles con su procedencia. |
+| Anotaciones | SQLite por proyecto: creación, edición, eliminación, regreso por selector, selección individual/múltiple y estados de ejecución. No se borran por un error de envío ni al ejecutar Fiber. |
+| Capturas | PNG real del navegador dinámico, recorte de elementos, exportación y capturas de la vista estática. Los controles privados se ocultan durante el PNG y se restauran después. |
+| Editor gráfico | Svelte: selección, rectángulo, flecha, línea, lápiz, texto, resaltado, borrar, deshacer y rehacer. Original y trazos se guardan por separado en SQLite. Un error conserva la instrucción y los dibujos. |
+| Código fuente | Búsqueda de archivos reales de HTML/CSS/JS/TS/Svelte/React/Vue. Combina atributos/texto y referencias de source maps a archivos existentes. Las coincidencias permanecen identificadas como candidatas. |
+| Contexto de agentes | Rust prepara JSON estructurado con anotaciones, candidatos, capturas originales y dibujos en `docs/design-context/<uuid>/`. El objetivo enviado a Fiber apunta a ese contexto y respeta su límite de longitud. |
+| Agentes | El plan se prepara mediante el chat existente. La ejecución directa usa `fiber_rs::agents::ejecutor_desde_env`, el manifiesto y los límites de Fiber; incluye confirmación de cuota, cancelación y progreso real. No se añadió otro proveedor de IA. |
+| Edición e historial | Antes de ejecutar, Rust registra los archivos autorizados. Al terminar conserva sus versiones finales, la evidencia de Fiber y las diferencias. La reversión rechaza la operación completa si un archivo tiene cambios posteriores. |
+| Actualización y verificación | El navegador mantiene el HMR de Vite. Un contador de mutaciones permite refrescar la captura cuando cambia la página. Después de una misión, la UI actualiza el preview, guarda una captura posterior y vuelve a inspeccionar los selectores de las anotaciones. |
+| Comparación | Galería antes/después. Solo compara capturas con igual URL, viewport, desplazamiento y región. Registra si cambiaron los píxeles y conserva la evidencia de pruebas/auditoría de Fiber. La revisión de diseño sigue siendo del operador. |
 
-## Uso
+## Arquitectura
 
-1. Instalar con `bun install --frozen-lockfile` en `prototipo` y arrancar Castor con `bun run tauri dev` en una plataforma con requisitos Tauri.
-2. Abrir DEVSEC → Design Mode. Seleccionar un proyecto de Castor e indicar su repositorio Git local.
-3. Abrir el proyecto y cargar la URL de su servidor local. El servidor debe estar iniciado por el desarrollador.
-4. Activar Design Mode, seleccionar con el ratón o con la lista de elementos y escribir una instrucción.
-5. Crear anotaciones. Se conservan en `app_data_dir/design-mode/annotations.sqlite`.
-6. Configurar el contexto de código/pruebas en el chat del proyecto. Enviar las anotaciones al agente para preparar el plan y revisarlo desde el chat.
+- `navegador/browser-core`: motor Rust existente de Lodge. Conserva DOM, CSS y layout. Los fragmentos inline mantienen su identidad de nodo para el hit testing.
+- `navegador/design-mode`: inspección estática, navegador CDP, política de destinos, capturas/trazos, SQLite, localización de fuentes, contexto de agentes, historial y gestión del servidor de desarrollo.
+- `prototipo/src-tauri/src/design.rs`: comandos privilegiados, sesiones/generaciones, eventos y validación del proyecto.
+- `prototipo/src-tauri/src/design_agent.rs`: adaptador al ejecutor real de Fiber, cancelación, progreso, evidencia y cierre del historial.
+- `prototipo/src/lib/modulos/design`: componentes Svelte del workspace, navegador, editor de capturas, galería e historial.
 
-La captura exportable es un SVG de la vista estática de Lodge, sin el resaltado. No es una captura de Servo ni de Chromium.
+Los comandos siguen `invoke('design_mode', { action, data: { project_id, ... } })`. Rust emite `browser:navigated`, `agent:started` y `agent:completed`; la UI consulta el progreso y elimina listeners/timers al desmontarse. El contenido inspeccionado no recibe IPC de Tauri.
 
-## Seguridad y límites
+## Ejecutar
 
-Las páginas no se ejecutan en un WebView con permisos de Castor. El puente solo acepta la ventana principal. La política de red permite únicamente localhost/loopback y se aplica a documentos, redirecciones y subrecursos a través del cliente existente. No se acepta autenticación dentro de la URL. No se recopilan valores de input, textarea, contenteditable, script o style; el HTML se reconstruye con una lista acotada de atributos. La búsqueda no sigue symlinks ni lee `.env`, binarios, dependencias o compilados. Las coincidencias son candidatos explícitos, no ubicaciones garantizadas.
+Requiere Rust 1.90+, Bun 1.4.5 y los requisitos nativos de Tauri 2 para el sistema operativo. En Linux hacen falta GTK 3, WebKitGTK 4.1, libsoup 3 y sus paquetes de desarrollo. En Windows se usa WebView2, como en Castor existente.
 
-Cada anotación se vincula al proyecto y a la generación de navegación. Rust recupera el elemento de su sesión, sin confiar en HTML enviado desde Svelte. Los comentarios vacíos o mayores de 8 KB son rechazados. La cancelación invalida respuestas tardías. Las anotaciones de otro proyecto no pueden modificarse mediante su identificador.
+```bash
+cd prototipo
+bun install --frozen-lockfile
+bun run tauri dev
+```
 
-## Validación local
+1. Iniciar sesión en Castor y abrir DEVSEC → Design Mode.
+2. Elegir el proyecto y su repositorio Git local.
+3. Elegir **Lodge Rust estático** para HTML estático o **Dinámico (CDP / Chromium)** para aplicaciones Svelte/React/Vue.
+4. Para CDP, instalar Chromium, Chrome o Edge. `CASTOR_CHROMIUM_BIN` permite indicar su ejecutable. El lanzador de producción conserva el sandbox del navegador y utiliza un perfil propio temporal.
+5. Iniciar el servidor con el botón o desde una terminal y navegar a su dirección local.
+6. Activar Design Mode, seleccionar un elemento y crear anotaciones. Para un recorte, usar **Grab Element**. Para dibujar sobre el viewport completo, usar **Dibujar sobre captura**.
+7. Configurar en el chat del proyecto el commit base, archivos exactos de código/pruebas y comando de pruebas. Seleccionar las anotaciones/capturas que se incluirán.
+8. **Enviar al agente** prepara el plan en el chat. **Ejecutar cambios con Fiber** pide confirmar el consumo de cuota y utiliza los proveedores ya configurados en Castor.
+9. Revisar progreso, resultado y diferencias en Historial. Comparar las capturas y, si corresponde, confirmar una reversión.
 
-- Bun: 171 pruebas pasan (incluye hit testing y contrato de contexto).
+Para una ejecución real se necesitan los CLI, sesiones y variables que ya exige Fiber (`ORCHESTOR_CLAUDE_BIN`, `ORCHESTOR_CODEX_BIN`, `ORCHESTOR_AGY_BIN`, `ORCHESTOR_MISSION_CODEX_HOME` y la configuración de aislamiento de la plataforma). Si faltan, la app devuelve el error real antes de iniciar la misión. No se utilizan agentes simulados como alternativa en producción.
+
+## Persistencia y protección
+
+- Anotaciones, capturas y operaciones: `app_data_dir/design-mode/annotations.sqlite`.
+- Capturas y trazos permanecen separados. Las versiones de archivos se conservan en el historial local.
+- Los artefactos de contexto se guardan en `docs/design-context/` para que el sandbox lector de Fiber pueda acceder a ellos. Se añade ese directorio a `.git/info/exclude` sin sobrescribir las exclusiones existentes. No se modifican `.gitignore` ni archivos de aplicación para preparar el contexto.
+- La preparación de contexto requiere un checkout con `.git` local como directorio; los linked worktrees requieren una adaptación adicional del almacenamiento de artefactos.
+- La red de los proyectos inspeccionados se limita a HTTP(S) de loopback. Rust valida las redirecciones/subrecursos y el navegador usa un proxy local sin reenvío para impedir salidas de otras pestañas. Los CDN externos no forman parte de la política actual.
+- No se recopilan valores de inputs, textarea, contenteditable, scripts o cookies. Los controles privados se ocultan al capturar. HTML/CSS/textos se tratan como datos no confiables.
+- Las lecturas/escrituras se restringen al repositorio autorizado. La búsqueda no sigue enlaces fuera del proyecto, no lee `.env` y limita tamaños/número de archivos.
+- Los registros interrumpidos se conservan para inspección; cerrarlos manualmente no habilita una reversión de cambios cuya autoría no se pudo establecer.
+- Las respuestas obsoletas de navegación/inspección se descartan. Las anotaciones pendientes sobreviven a los fallos de comunicación.
+
+## Comprobaciones
+
+```bash
+cd prototipo
+bun test
+bun --bun svelte-check --tsconfig tsconfig.json
+bun run build
+bun --bun playwright install chromium
+bun run test:design
+cd ../navegador
+cargo test --locked -p castor-browser-core -p castor-design-mode
+cargo test --locked -p castor-design-mode -- --include-ignored
+cd ../prototipo/src-tauri
+cargo test --lib --locked
+```
+
+Las pruebas opt-in de Design Mode necesitan Bun, dependencias frontend y Chromium. `CASTOR_CHROMIUM_BIN` selecciona el ejecutable para Rust; `CASTOR_TEST_CHROMIUM_BIN` selecciona el ejecutable para Playwright. En este entorno se usó `/usr/bin/chromium`. Solo el fixture Rust de navegador, compilado con `cfg(test)`, permite ejecutar Chromium sin sandbox dentro del contenedor de pruebas; esa opción no está expuesta por el lanzador de producción.
+
+Validación local de esta entrega:
+
+- 173 pruebas Bun pasan.
 - Svelte: 0 errores y 0 advertencias.
-- Compilación Vite: pasa.
-- Rust `cargo test -p castor-browser-core -p castor-design-mode`: pasa; las pruebas nuevas incluyen navegación HTTP real a un servidor local y cubren inspección real, eliminación de campos privados, serialización, reinicio SQLite, aislamiento entre proyectos y symlinks fuera del repositorio. Las pruebas preexistentes ignoradas siguen ignoradas.
-- Fiber: 137 pruebas pasan tras corregir el import `std::fs` usado exclusivamente en Linux.
-- `cargo check --tests` de Tauri: bloqueado en esta máquina por ausencia de `gio-2.0`/GTK/WebKit y falta de permisos para instalar paquetes del sistema. El nuevo workflow comprueba el puente en Windows. Su resultado remoto debe revisarse antes de afirmar compilación de escritorio verificada.
+- Build Vite: pasa.
+- 3 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
+- 19 pruebas de Design Mode, incluyendo las opt-in, pasan. Cubren navegación real, JavaScript/CSS, PNG, recortes, pestañas, viewport, mutaciones, SQLite/reinicio, rutas/symlinks, source maps, diferencias, reversión, contexto y gestión de un proceso Bun real.
+- Una prueba levanta Vite con un componente Svelte real, modifica su archivo fuente y comprueba que HMR cambia el DOM, el CSS y los píxeles de la captura sin recargar manualmente.
+- Las pruebas de `browser-core` pasan; sus pruebas ignoradas preexistentes permanecen separadas de las ejecutadas.
+- Las 17 pruebas de la biblioteca Tauri pasan. La compilación nativa y el enlace se comprobaron usando bibliotecas Debian verificadas extraídas dentro del workspace, sin modificar el sistema.
 
-No se ejecutaron misiones con proveedores reales ni se validó visualmente la aplicación Tauri en esta máquina.
+El workflow `Design Mode Lodge` valida Rust en Linux y frontend/Tauri en Windows. Su resultado remoto es independiente de estas comprobaciones locales.
 
-## Trabajo pendiente de la especificación
+## Límites de verificación
 
-- Integrar inspección y captura con el prototipo Servo real, que actualmente abre una ventana separada y no expone CDP. El motor estático de Lodge no ejecuta las aplicaciones Svelte/React/Vue completas; no se debe confundir el SVG con un motor web completo.
-- Modo de interacción normal con formularios/enlaces, pestañas completas y gestor de servidores de desarrollo.
-- Inspector CSS completo, procedencia de reglas, source maps, estilos inline/heredados y localización específica por framework.
-- Editor gráfico sobre capturas, capturas de elementos y almacenamiento de originales y trazos por separado.
-- Seguimiento persistente del envío y progreso de agentes, edición real verificada de archivos, HMR observado, pruebas y verificación visual automática tras editar.
-- Comparación antes/después con dimensiones y navegación equivalentes; historial dedicado de operaciones y reversión protegida frente a cambios independientes.
-- Pruebas de interfaz con Tauri y prueba integral con el navegador/los proveedores reales en una plataforma compatible.
+No se ejecutaron misiones con Claude/Codex/Antigravity reales ni se consumió su cuota. La ruta está conectada al ejecutor existente, pero la comprobación integral con proveedores autenticados requiere la configuración del operador y su confirmación en la app.
 
-El flujo actual prepara contexto real y planes en la infraestructura existente. No afirma que un clic en «Enviar al agente» haya modificado ni verificado los archivos del proyecto.
+Las coincidencias de código fuente son candidatas verificables en archivos reales; no se promete identificar de forma inequívoca todos los componentes de cualquier framework. Las reglas CSS de hojas inaccesibles por las políticas del navegador no se inventan. La inspección dinámica se realiza sobre el documento principal; no se afirma soporte completo de todos los documentos internos de iframes.
+
+La integración dinámica usa el adaptador CDP. El prototipo Servo continúa separado y su inspección/embebido nativos siguen pendientes. El SVG estático de Lodge no se presenta como un navegador JavaScript completo. No se certifica el cumplimiento de la instrucción de diseño por el mero hecho de que cambien los píxeles: el historial separa pruebas/auditoría, presencia del elemento y revisión visual del operador.

@@ -25,6 +25,8 @@ pub struct Element {
     pub rect: Rect,
     pub computed: BTreeMap<String, String>,
     pub inline: String,
+    #[serde(default)]
+    pub details: serde_json::Value,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Paint {
@@ -44,6 +46,14 @@ pub struct Snapshot {
     pub elements: Vec<Element>,
     pub paint: Vec<Paint>,
     pub capabilities: Vec<String>,
+    #[serde(default)]
+    pub screenshot: Option<String>,
+    #[serde(default)]
+    pub scroll_x: f32,
+    #[serde(default)]
+    pub scroll_y: f32,
+    #[serde(default)]
+    pub region: Option<Rect>,
 }
 fn bounded(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
@@ -239,6 +249,7 @@ pub fn snapshot(page: &StaticPage, width: f32, session_id: String) -> Snapshot {
             rect,
             computed,
             inline: String::new(),
+            details: serde_json::Value::Null,
         });
     }
     let paint = page
@@ -277,6 +288,10 @@ pub fn snapshot(page: &StaticPage, width: f32, session_id: String) -> Snapshot {
         height: page.layout.height,
         elements,
         paint,
+        screenshot: None,
+        scroll_x: 0.,
+        scroll_y: 0.,
+        region: None,
         capabilities: vec![
             "static-dom".into(),
             "lodge-css-subset".into(),

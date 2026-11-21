@@ -1,0 +1,124 @@
+//! Runs the existing Fiber executor, preserving its isolation and verification rules.
+use castor_design_mode::{history::scoped_file, source::project_root, store::Store};
+use fiber_rs::{
+    agents::ejecutor_desde_env,
+    mission::{ManifiestoMision, validar_manifiesto},
+    runner::EjecutorMision,
+};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use tauri::Emitter;
+pub struct AgentRun {
+    pub id: String,
+    pub operation_id: String,
+    pub cancel: Arc<AtomicBool>,
+    pub result: Arc<Mutex<Value>>,
+    executor: Arc<dyn EjecutorMision>,
+}
+impl AgentRun {
+    pub fn status(&self) -> Value {
+        let mut value = self
+            .result
+            .lock()
+            .map(|v| v.clone())
+            .unwrap_or(json!({"status":"unknown"}));
+        value["run_id"] = json!(self.id);
+        value["operation_id"] = json!(self.operation_id);
+        value["progress"] = self.executor.progreso(&self.id).unwrap_or(Value::Null);
+        value
+    }
+    pub fn stop(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+}
+impl Drop for AgentRun {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+pub fn start(
+    app: tauri::AppHandle,
+    project: &str,
+    root: &Path,
+    directory: PathBuf,
+    mut manifest: ManifiestoMision,
+    annotations: Vec<String>,
+    before_capture: Option<String>,
+) -> Result<AgentRun, String> {
+    if project_root(Path::new(&manifest.project.repo))? != project_root(root)? {
+        return Err("El manifiesto apunta a otro repositorio".into());
+    }
+    for file in &manifest.authorized_files {
+        scoped_file(root, file)?;
+    }
+    manifest.project.id = project.into();
+    validar_manifiesto(&manifest)?;
+    let environment: HashMap<String, String> = std::env::vars().collect();
+    let executor = ejecutor_desde_env(manifest.clone(), &environment)?;
+    let store = Store::open(&directory.join("annotations.sqlite"))?;
+    let operation = store.begin_operation(
+        project,
+        root,
+        &manifest.authorized_files,
+        annotations.clone(),
+    )?;
+    if let Some(before) = before_capture {
+        store.link_before_capture(project, &operation.id, &before)?;
+    }
+    store.set_status(project, &annotations, "running")?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let result = Arc::new(Mutex::new(json!({"status":"running"})));
+    let run = AgentRun {
+        id: id.clone(),
+        operation_id: operation.id.clone(),
+        cancel: cancel.clone(),
+        result: result.clone(),
+        executor: executor.clone(),
+    };
+    let project = project.to_owned();
+    std::thread::spawn(move || {
+        let _ = app.emit(
+            "agent:started",
+            json!({"project_id":project,"run_id":id,"operation_id":operation.id}),
+        );
+        let evidence = executor.ejecutar(&id, &project, &manifest.objective, &cancel);
+        let value = match evidence {
+            Ok(e) => serde_json::to_value(e)
+                .unwrap_or(json!({"status":"failed","error":"No se pudo serializar la evidencia"})),
+            Err(e) => {
+                json!({"status":if cancel.load(Ordering::SeqCst){"cancelled"}else{"failed"},"error":e})
+            }
+        };
+        let annotation_status = if cancel.load(Ordering::SeqCst) {
+            "cancelled"
+        } else if value["status"] == "VERIFIED" {
+            "completed"
+        } else {
+            "failed"
+        };
+        let _ = Store::open(&directory.join("annotations.sqlite"))
+            .and_then(|store| store.set_status(&project, &annotations, annotation_status));
+        let persist = Store::open(&directory.join("annotations.sqlite"))
+            .and_then(|s| s.finish_operation(&project, &operation.id, value.clone()));
+        let mut value = value;
+        if let Err(e) = persist {
+            value["persistence_error"] = json!(e);
+        }
+        if let Ok(mut r) = result.lock() {
+            *r = value.clone();
+        }
+        let _ = app.emit(
+            "agent:completed",
+            json!({"project_id":project,"run_id":id,"result":value}),
+        );
+    });
+    Ok(run)
+}

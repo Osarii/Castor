@@ -9,9 +9,11 @@
     "preview": "bun --bun vite preview",
     "check": "bun scripts/lineas.ts && bunx --bun svelte-check --tsconfig ./tsconfig.json",
     "lineas": "bun scripts/lineas.ts",
-    "puente": "bun puente/main.ts"
+    "puente": "bun puente/main.ts",
+    "test:design": "bun --bun playwright test --config playwright.design.config.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/cli": "^2",
     "@tsconfig/svelte": "^5.0.9",

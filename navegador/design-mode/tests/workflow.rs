@@ -181,3 +181,36 @@ async fn real_local_navigation_to_persistent_annotation_and_source() {
         "Increase padding"
     );
 }
+
+#[test]
+fn source_maps_point_only_to_existing_authorized_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".git")).unwrap();
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    std::fs::write(
+        dir.path().join("src/Card.svelte"),
+        "<button id='save'>Save project</button>",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("src/App.js.map"),
+        r#"{"version":3,"sources":["Card.svelte","../../outside.svelte"]}"#,
+    )
+    .unwrap();
+    let element = fixture()
+        .elements
+        .into_iter()
+        .find(|e| e.tag == "button")
+        .unwrap();
+    let candidates = source::locate(dir.path(), &element).unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].file, "src/Card.svelte");
+    assert_eq!(candidates[0].confidence, "source-map-candidate");
+    let files = source::explore(dir.path()).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        source::read_source(dir.path(), "src/Card.svelte").unwrap(),
+        "<button id='save'>Save project</button>"
+    );
+    assert!(source::read_source(dir.path(), "../outside.svelte").is_err());
+}
