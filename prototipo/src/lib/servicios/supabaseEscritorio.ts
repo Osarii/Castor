@@ -113,6 +113,11 @@ export const serviciosReales: Servicios = {
     return [];
   },
 
+  async crearProyecto(datos) {
+    if (enTauri()) return serviciosTauri.crearProyecto(datos);
+    throw new Error('Disponible en la app de escritorio de Castor.');
+  },
+
   async propuestaPendiente() {
     if (enTauri()) return serviciosTauri.propuestaPendiente();
     return null;
