@@ -1,4 +1,4 @@
-# Compila el instalador de Castor para Windows. Se lanza solo al subir cambios a la rama castor-v0.0.1 (salvo docs).
+# Compila el instalador de Castor para Windows. Se lanza solo al subir cambios a las ramas castor-v0.0.1 y castor-v0.0.2 (salvo docs).
 # El botón «Run workflow» no aparece mientras este archivo no esté en la rama principal del repositorio.
 # Requiere dos secretos del repositorio: VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (se incrustan en la app al compilar).
 name: Instalador de Windows
@@ -6,7 +6,7 @@ name: Instalador de Windows
 on:
   workflow_dispatch:
   push:
-    branches: [castor-v0.0.1]
+    branches: [castor-v0.0.1, castor-v0.0.2]
     paths-ignore: ['docs/**', '**.md']
 
 jobs:

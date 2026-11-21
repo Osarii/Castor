@@ -1,5 +1,8 @@
 # Estado de Castor
 
+> **Rama `castor-v0.0.2` = base limpia (2026-11-20).** Es la línea de trabajo de Osarii y su compañero para las mejoras del producto final. Parte de `fiber-rust` (incluye trabajo persistente, Escucha, plantillas, chat de orquestación y la corrección de Windows) sin maquetas ni informes de agentes. Contexto del código: `docs/ARQUITECTURA.md`; cómo correr: `docs/EMPEZAR.md`. Lo que sigue más abajo es el historial de cierre de `fiber-rust`; trátalo como referencia, no como lista de tareas.
+> Pendientes reales al abrir esta base: probar el chat de punta a punta en la app; autocompletar `repo`/`base_commit` en el chat; API de control local + servidor MCP; espejo de objetivos a Supabase (opcional); corregir/diagnosticar el arranque en Windows; dividir `Escucha.svelte` y `EscuchaPublico.svelte` (>950 líneas).
+
 Actualizado: 2026-11-20. Se revisa al abrir cada sesión. Máximo dos frentes en curso.
 
 ## Objetivo de "terminado"

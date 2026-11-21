@@ -27,7 +27,7 @@ Al abrir Castor, la pantalla «Castor de escritorio · FDE» pide el correo y la
 En el SQL Editor, desde `prototipo/supabase/`: `esquema.sql`, `cambios-01.sql`, `cambios-03.sql`, `cambios-04.sql`, `cambios-05.sql` (puede faltar en la rama: pídelo), `cambios-06.sql`, `cambios-07.sql`, y la función `functions/canjear-codigo`. Regístrate y vuélvete FDE a mano: `update public.perfiles set rol = 'fde' where id = '<uuid>';`
 
 ## Instalador de Windows (sin compilar)
-Osarii lo genera en GitHub: pestaña **Actions → «Instalador de Windows» → Run workflow** (rama `castor-v0.0.1`). Al terminar, el archivo `castor-windows` se descarga desde esa corrida (es un zip con el `.exe`). Se instala y se abre «Castor»; la llave de Supabase ya va incrustada, así que solo hay que iniciar sesión con la cuenta de FDE. Windows puede avisar de «editor desconocido» porque el instalador no está firmado: «Más información → Ejecutar de todos modos».
+Osarii lo genera en GitHub: pestaña **Actions → «Instalador de Windows» → Run workflow** (rama `castor-v0.0.2`). Al terminar, el archivo `castor-windows` se descarga desde esa corrida (es un zip con el `.exe`). Se instala y se abre «Castor»; la llave de Supabase ya va incrustada, así que solo hay que iniciar sesión con la cuenta de FDE. Windows puede avisar de «editor desconocido» porque el instalador no está firmado: «Más información → Ejecutar de todos modos».
 
 ## 4. Arrancar la app desde el código
 ```bash
