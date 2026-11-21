@@ -1,0 +1,135 @@
+{
+  "formato": "castor.sesion/v1",
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "creada": "2026-11-17T08:27:00Z",
+  "cliente": {
+    "nombre": "Panadería La Espiga",
+    "rubro": "Panadería y pastelería"
+  },
+  "dispositivo": {
+    "id": "pc",
+    "nombre": "PC Windows",
+    "sistema": "windows"
+  },
+  "transcripcion": {
+    "turnos": [
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "Necesitamos que cada pedido quede registrado con el nombre del cliente y la fecha de entrega."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "Hoy anotamos los encargos en un cuaderno junto a la caja."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "A veces el cuaderno queda en la cocina y perdemos el tiempo buscando la hora de entrega."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "Supongo que podemos consultar los encargos cuando se cae el internet."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "Todavía no acordamos quién autoriza cancelar un pedido ya pagado."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "En este primer mes no queremos recibir pagos desde la página."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "Todos los pedidos especiales se confirman con la mitad del pago por adelantado."
+      },
+      {
+        "quien": "sin_pista",
+        "t": null,
+        "texto": "A los clientes de cafeterías les confirmamos sin pedir adelanto."
+      }
+    ],
+    "descartados_eco": 0
+  },
+  "requisitos": {
+    "formato": "weir.requirements/v1",
+    "items": [
+      {
+        "tipo": "requisito",
+        "texto": "Registrar el cliente y la fecha de entrega de cada pedido.",
+        "cita": "Necesitamos que cada pedido quede registrado con el nombre del cliente y la fecha de entrega.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": "",
+        "criterio_aceptacion": "El pedido guardado muestra un cliente y una fecha de entrega.",
+        "medible_por_motor": "si"
+      },
+      {
+        "tipo": "proceso",
+        "texto": "El equipo anota los encargos en un cuaderno.",
+        "cita": "Hoy anotamos los encargos en un cuaderno junto a la caja.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": ""
+      },
+      {
+        "tipo": "dolor",
+        "texto": "Buscar la hora de entrega puede demorar si el cuaderno se mueve.",
+        "cita": "A veces el cuaderno queda en la cocina y perdemos el tiempo buscando la hora de entrega.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": ""
+      },
+      {
+        "tipo": "supuesto",
+        "texto": "El personal espera poder consultar los pedidos sin conexión.",
+        "cita": "Supongo que podemos consultar los encargos cuando se cae el internet.",
+        "estado": "supuesto",
+        "confirmado": false,
+        "pregunta": "¿Qué datos deben poder consultarse sin conexión?"
+      },
+      {
+        "tipo": "pregunta_pendiente",
+        "texto": "Falta definir quién autoriza la cancelación de un pedido pagado.",
+        "cita": "Todavía no acordamos quién autoriza cancelar un pedido ya pagado.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": "¿Quién puede aprobar una cancelación después del pago?"
+      },
+      {
+        "tipo": "fuera_de_alcance",
+        "texto": "Dejar los pagos web fuera del primer mes.",
+        "cita": "En este primer mes no queremos recibir pagos desde la página.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": ""
+      },
+      {
+        "tipo": "contradiccion",
+        "texto": "La regla de adelanto general tiene una excepción para clientes de cafeterías.",
+        "cita": "Todos los pedidos especiales se confirman con la mitad del pago por adelantado.",
+        "estado": "dicho",
+        "confirmado": false,
+        "pregunta": "¿Qué clientes o tipos de pedido quedan exentos del adelanto?",
+        "cita2": "A los clientes de cafeterías les confirmamos sin pedir adelanto."
+      }
+    ]
+  },
+  "borrador_s0": {
+    "resumen": "Implementar 1 requisito: Registrar el cliente y la fecha de entrega de cada pedido",
+    "preguntas": [
+      "¿Qué datos deben poder consultarse sin conexión?",
+      "¿Quién puede aprobar una cancelación después del pago?",
+      "¿Qué clientes o tipos de pedido quedan exentos del adelanto?"
+    ]
+  },
+  "origen": {
+    "bot_version": "0.1.0",
+    "modo": "demo"
+  }
+}

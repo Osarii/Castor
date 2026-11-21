@@ -1,12 +1,20 @@
 // Proyectos del FDE y la propuesta que Castor prepara a partir de una transcripción.
 import { servicios } from '$lib/servicios';
-import type { Propuesta, Proyecto } from '$lib/tipos';
+import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
 import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
-import { cargarDispositivos } from './dispositivos.svelte';
+import { cargarDispositivos, dispositivos } from './dispositivos.svelte';
+import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
+import { abrirChat, nav } from './navegacion.svelte';
+import { reuniones, cargarReuniones } from './reuniones.svelte';
+import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
+
+export { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
 
 export const proyectos = $state({
   lista: [] as Proyecto[],
   cargado: false,
+  cargando: false,
+  error: null as ErrorServidorCastor | null,
 });
 
 export const propuesta = $state({
@@ -40,16 +48,88 @@ export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: s
   }
 }
 
-export async function cargarProyectos() {
-  await cargarDispositivos();
-  const [lista, prop] = await Promise.all([servicios.listarProyectos(), servicios.propuestaPendiente()]);
-  // El enlace con el trabajo de Supabase (corridas de Fiber) es opcional: sin sesión simplemente no hay enlaces.
-  const enlaces = await cargarEnlacesProyecto().catch(() => ({}) as Record<string, string>);
-  proyectos.lista = aplicarEnlaces(lista, enlaces);
-  if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
-    propuesta.datos = prop;
+export async function cargarProyectos(): Promise<boolean> {
+  proyectos.cargando = true;
+  proyectos.error = null;
+  let falloPrevio = false;
+
+  try {
+    await cargarDispositivos();
+  } catch (err) {
+    proyectos.error = normalizarErrorServidor(err);
+    falloPrevio = true;
   }
-  proyectos.cargado = true;
+
+  if (dispositivos.error) {
+    proyectos.error = normalizarErrorServidor(dispositivos.error);
+    falloPrevio = true;
+  }
+
+  try {
+    const [lista, prop] = await Promise.all([
+      servicios.listarProyectos(),
+      servicios.propuestaPendiente().catch(() => null),
+    ]);
+    const enlaces = await cargarEnlacesProyecto().catch(() => ({}) as Record<string, string>);
+    proyectos.lista = aplicarEnlaces(lista, enlaces);
+    if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
+      propuesta.datos = prop;
+    }
+    if (!falloPrevio) {
+      proyectos.error = null;
+    }
+    return !falloPrevio;
+  } catch (err) {
+    proyectos.error = normalizarErrorServidor(err);
+    proyectos.lista = [];
+    return false;
+  } finally {
+    proyectos.cargado = true;
+    proyectos.cargando = false;
+  }
+}
+
+/**
+ * Crea un proyecto propio invocando servicios.crearProyecto.
+ * Al completarse, recarga los proyectos y abre el chat y lienzo de ese proyecto.
+ */
+export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Proyecto> {
+  proyectos.error = null;
+  const creado = await servicios.crearProyecto(datos);
+  if (datos.repo || datos.base_commit) {
+    guardarContextoLocal(creado.id, {
+      repo: datos.repo ?? '',
+      base_commit: datos.base_commit ?? '',
+      archivos_codigo: [],
+      archivos_pruebas: [],
+    });
+  }
+  await cargarProyectos();
+  seleccionarChatProyecto(creado.id);
+  abrirChat();
+  nav.abierto = creado.id;
+  return creado;
+}
+
+/**
+ * Reintenta la carga completa de recursos del servidor Castor (proyectos, dispositivos y reuniones).
+ */
+export async function reintentarCargaServidor(): Promise<void> {
+  proyectos.error = null;
+  reuniones.error = null;
+  dispositivos.error = null;
+  await Promise.all([cargarProyectos(), cargarReuniones()]);
+}
+
+/**
+ * Devuelve el primer error activo del servidor Castor para mostrar en la barra lateral,
+ * proveniente de listarProyectos, listarDispositivos o listarReuniones.
+ */
+export function obtenerErrorServidorBarra(): ErrorServidorCastor | null {
+  if (proyectos.error) return proyectos.error;
+  if (reuniones.error) return reuniones.error;
+  if (dispositivos.error) return normalizarErrorServidor(dispositivos.error);
+  return null;
 }
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));

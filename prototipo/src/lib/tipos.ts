@@ -44,7 +44,17 @@ export type Proyecto = {
   trabajo_id?: string;
   /** Tareas recientes o en marcha (se ven bajo el proyecto en la barra). */
   tareas: Tarea[];
+  /** Ruta local del repositorio git en el equipo. */
+  repo?: string;
+  /** Commit base o rama git de partida. */
+  base_commit?: string;
 };
+
+export interface DatosNuevoProyecto {
+  nombre: string;
+  repo?: string;
+  base_commit?: string;
+}
 
 export type EstadoTarea = 'corriendo' | 'hecha' | 'pendiente' | 'error';
 export type Tarea = { id: string; texto: string; estado: EstadoTarea; cuando: string };

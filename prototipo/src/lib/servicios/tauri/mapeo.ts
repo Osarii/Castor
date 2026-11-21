@@ -16,6 +16,41 @@ export function mapearProyectos(respuesta: { proyectos: (Omit<Proyecto, 'estadoT
   return respuesta.proyectos.map((p, i) => ({ ...p, estadoTexto: p.estado_texto, x: p.x ?? (i % 2) * 56, y: p.y ?? i * 180 }));
 }
 
+export function mapearProyecto(crudo: unknown): Proyecto {
+  const p = (crudo && typeof crudo === 'object' && 'proyecto' in crudo && (crudo as Record<string, unknown>).proyecto)
+    ? ((crudo as Record<string, unknown>).proyecto as Record<string, unknown>)
+    : (crudo as Record<string, unknown>);
+  const nombre = typeof p?.nombre === 'string' ? p.nombre : '';
+  const iniciales = typeof p?.iniciales === 'string' && p.iniciales
+    ? p.iniciales
+    : nombre.split(/\s+/).slice(0, 2).map((x: string) => x[0] || '').join('').toUpperCase() || 'PR';
+  const estadoTexto = typeof p?.estado_texto === 'string'
+    ? p.estado_texto
+    : (typeof p?.estadoTexto === 'string' ? p.estadoTexto : 'Proyecto creado');
+
+  return {
+    id: typeof p?.id === 'string' ? p.id : `proy-${Date.now()}`,
+    nombre,
+    iniciales,
+    color: typeof p?.color === 'string' ? p.color : '#7CB342',
+    estado: (p?.estado as Proyecto['estado']) ?? 'nuevo',
+    estadoTexto,
+    subtitulo: typeof p?.subtitulo === 'string' ? p.subtitulo : estadoTexto,
+    x: typeof p?.x === 'number' ? p.x : 0,
+    y: typeof p?.y === 'number' ? p.y : 0,
+    resumen: (p?.resumen as Proyecto['resumen']) ?? { texto: estadoTexto, pasos: 0, filas: [] },
+    etapas: Array.isArray(p?.etapas) ? (p.etapas as Proyecto['etapas']) : [],
+    dispositivo: typeof p?.dispositivo === 'string' ? p.dispositivo : (typeof p?.dispositivo_id === 'string' ? p.dispositivo_id : ''),
+    dispositivo_id: typeof p?.dispositivo_id === 'string' ? p.dispositivo_id : (typeof p?.dispositivo === 'string' ? p.dispositivo : undefined),
+    sesion_id: typeof p?.sesion_id === 'string' && p.sesion_id ? p.sesion_id : undefined,
+    trabajo_id: typeof p?.trabajo_id === 'string' ? p.trabajo_id : undefined,
+    tareas: Array.isArray(p?.tareas) ? (p.tareas as Proyecto['tareas']) : [],
+    nuevo: typeof p?.nuevo === 'boolean' ? p.nuevo : true,
+    repo: typeof p?.repo === 'string' ? p.repo : undefined,
+    base_commit: typeof p?.base_commit === 'string' ? p.base_commit : undefined,
+  };
+}
+
 export function mapearTurnos(detalle: Detalle): Turno[] {
   const citas = new Set(detalle.sesion.requisitos.items.filter((i) => i.tipo === 'contradiccion').flatMap((i) => [i.cita, i.cita2].filter((c): c is string => !!c)));
   return detalle.sesion.transcripcion.turnos.map((t) => ({ quien: t.quien === 'fde' ? 'fde' : t.quien === 'sin_pista' ? 'sin' : 'emp', t: t.t ?? '', texto: t.texto, ...(citas.has(t.texto) ? { choque: true } : {}) }));

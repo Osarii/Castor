@@ -26,6 +26,7 @@ function crearDobleDispositivos(): Servicios {
   return {
     async listarDispositivos() { return structuredClone(lista); },
     async listarProyectos() { return []; },
+    async crearProyecto() { throw new Error('no usado'); },
     async propuestaPendiente() { return null; },
     async listarReuniones() { return []; },
     async obtenerTranscripcion() { return []; },

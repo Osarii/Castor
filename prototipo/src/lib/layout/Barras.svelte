@@ -6,6 +6,7 @@
   import Nav from '$lib/ui/Nav.svelte';
   import ListaProyectos from './ListaProyectos.svelte';
   import ListaChats from './ListaChats.svelte';
+  import ModalCrearProyecto from './ModalCrearProyecto.svelte';
   import { authFde, cerrarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
 
   // Las opciones de DEVSEC salen del registro de módulos
@@ -13,6 +14,7 @@
 
   const fdeActivo = $derived(nav.pantalla === 'lienzo' ? null : nav.pantalla);
 
+  let modalCrearAbierto = $state(false);
   let botonVolver: HTMLButtonElement | undefined = $state();
   let botonDevsec: HTMLButtonElement | undefined = $state();
   function devsec(abrir: boolean, e: MouseEvent) {
@@ -39,8 +41,18 @@
   <aside class="sb sb-proyectos" aria-label="Proyectos" inert={nav.devsec}>
     <div class="marca"><span class="logo"><Logo /></span><b>Castor</b></div>
     <div class="sb-cuerpo">
-      <div class="sec"><span>PROYECTOS</span><button aria-label="Nuevo proyecto"><Icono nombre="mas" /></button></div>
-      <ListaProyectos />
+      <div class="sec">
+        <span>PROYECTOS</span>
+        <button
+          type="button"
+          aria-label="Nuevo proyecto"
+          title="Crear nuevo proyecto"
+          onclick={() => { modalCrearAbierto = true; }}
+        >
+          <Icono nombre="mas" />
+        </button>
+      </div>
+      <ListaProyectos onCrearProyecto={() => { modalCrearAbierto = true; }} />
       <ListaChats />
     </div>
     <div class="pie">
@@ -67,6 +79,11 @@
     </div>
   </aside>
 </div>
+
+<ModalCrearProyecto
+  abierto={modalCrearAbierto}
+  alCerrar={() => { modalCrearAbierto = false; }}
+/>
 
 <style>
   .sb-wrap { position: fixed; left: 10px; top: 10px; bottom: 10px; width: 252px; z-index: 20; border-radius: 18px; overflow: hidden; transition: transform 0.28s var(--e-cajon); }

@@ -7,10 +7,13 @@
     proyectos,
     seleccionarChatProyecto,
     ultimoMensajeDe,
+    obtenerErrorServidorBarra,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
 
   let mostrarSelector = $state(false);
+
+  const errorActivo = $derived(obtenerErrorServidorBarra());
 
   const conConversacion = $derived(
     proyectos.lista.filter((p) => Boolean(chats.porProyecto[p.id])),
@@ -49,7 +52,9 @@
 
   {#if mostrarSelector}
     <div class="selector-nuevo" role="region" aria-label="Elegir proyecto para chatear">
-      {#if sinConversacion.length > 0}
+      {#if errorActivo}
+        <p class="nota-selector error">No disponible mientras el servidor no responda.</p>
+      {:else if sinConversacion.length > 0}
         {#each sinConversacion as p (p.id)}
           <button type="button" class="opcion-nuevo" onclick={() => abrirProyectoEnChat(p.id)}>
             <span class="mini" style:background={p.color}>{p.iniciales}</span>
@@ -64,17 +69,23 @@
     </div>
   {/if}
 
-  {#if conConversacion.length === 0}
+  {#if errorActivo}
+    <div class="chats-vacio">
+      <p class="nota-vacio error">Chats no disponibles sin conexión con el servidor.</p>
+    </div>
+  {:else if conConversacion.length === 0}
     <div class="chats-vacio">
       {#if proyectos.lista.length > 0}
-        <button
-          type="button"
-          class="btn-abrir-primero"
-          onclick={() => abrirProyectoEnChat(proyectos.lista[0].id)}
-        >
-          <Icono nombre="chat" />
-          <span>Abrir chat de {proyectos.lista[0].nombre}</span>
-        </button>
+        {#each proyectos.lista as p (p.id)}
+          <button
+            type="button"
+            class="btn-abrir-primero"
+            onclick={() => abrirProyectoEnChat(p.id)}
+          >
+            <Icono nombre="chat" />
+            <span>Abrir chat de {p.nombre}</span>
+          </button>
+        {/each}
       {:else}
         <p class="nota-vacio">Sin conversaciones activas.</p>
       {/if}
@@ -101,6 +112,20 @@
         </li>
       {/each}
     </ul>
+    {#if sinConversacion.length > 0}
+      <div class="chats-pendientes">
+        {#each sinConversacion as p (p.id)}
+          <button
+            type="button"
+            class="btn-abrir-pendiente"
+            onclick={() => abrirProyectoEnChat(p.id)}
+          >
+            <Icono nombre="mas" />
+            <span>Abrir chat de {p.nombre}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -167,8 +192,15 @@
     font-size: 12px;
     color: var(--tx-3);
   }
+  .nota-selector.error,
+  .nota-vacio.error {
+    color: #d9776f;
+  }
   .chats-vacio {
     padding: 0 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .btn-abrir-primero {
     width: 100%;
@@ -190,6 +222,36 @@
   .btn-abrir-primero :global(.ic) {
     width: 15px;
     height: 15px;
+  }
+  .chats-pendientes {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 4px;
+    padding: 4px 2px 0;
+    border-top: 1px dashed var(--line);
+  }
+  .btn-abrir-pendiente {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--tx-2);
+    font-size: 12px;
+    text-align: left;
+    transition: background-color 0.2s, color 0.2s;
+  }
+  .btn-abrir-pendiente:hover {
+    background: var(--hover);
+    color: var(--tx);
+  }
+  .btn-abrir-pendiente :global(.ic) {
+    width: 13px;
+    height: 13px;
+    color: var(--lima);
   }
   .lista-chats {
     list-style: none;
