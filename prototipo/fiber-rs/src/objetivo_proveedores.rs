@@ -22,6 +22,23 @@ pub const ENV_CLAUDE_BIN: &str = "ORCHESTOR_CLAUDE_BIN";
 pub const ENV_CODEX_BIN: &str = "ORCHESTOR_CODEX_BIN";
 pub const ENV_AGY_BIN: &str = "ORCHESTOR_AGY_BIN";
 
+/// Variables del entorno que se pasan a los CLI aunque se limpie el resto.
+const VARS_HEREDADAS: &[&str] = &[
+    "HOME",
+    "USERPROFILE",
+    "SystemRoot",
+    "SYSTEMROOT",
+    "windir",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "TEMP",
+    "TMP",
+    "COMSPEC",
+    "PATHEXT",
+];
+
 pub const TIMEOUT_MS_DEFECTO: u64 = 5000;
 pub const MAX_BYTES_SALIDA: usize = 8192;
 
@@ -78,10 +95,15 @@ fn ejecutar_acotado(
         .stderr(Stdio::piped())
         .env_clear()
         .env("PATH", path_val)
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("USERPROFILE", std::env::var("USERPROFILE").unwrap_or_default())
         .env("LANG", "C")
         .env("LC_ALL", "C");
+    // Solo se heredan variables de sistema imprescindibles: sin `SystemRoot`,
+    // `APPDATA` y similares, los CLI de Windows (Bun) abortan antes de responder.
+    for clave in VARS_HEREDADAS {
+        if let Some(valor) = std::env::var_os(clave) {
+            cmd.env(clave, valor);
+        }
+    }
 
     if let Some(extra_env) = env_vars {
         for (k, v) in extra_env {
