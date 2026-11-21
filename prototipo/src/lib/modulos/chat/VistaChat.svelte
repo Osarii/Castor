@@ -139,7 +139,6 @@
   async function manejarEnviarPlan(mensajeId: string, planEditado: NuevoObjetivoInput) {
     if (!proyecto) return;
     const creado = await servicioObjetivos.crear(planEditado);
-    await servicioObjetivos.continuar(creado.id);
     actualizarMensajeChat(proyecto.id, mensajeId, {
       plan: planEditado,
       planEnviado: true,
@@ -147,7 +146,7 @@
     });
     agregarMensajeChat(proyecto.id, {
       rol: 'sistema',
-      texto: `Objetivo creado (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber.`,
+      texto: `Objetivo creado en pausa (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber. No se ejecuta nada hasta que lo continúes.`,
       objetivoId: creado.id,
     });
     refrescarAvance += 1;
