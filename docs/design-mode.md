@@ -25,11 +25,13 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 
 La interfaz mantiene Svelte 5, Rust y Tauri. La configuración del proyecto se pliega después de abrirlo, las pestañas y la dirección tienen su propia barra y «Solo navegador» permite ampliar la página. La vista se ajusta al ancho **y al alto** disponibles, sin deformar la imagen ni recortar controles inferiores. Conserva los temas de Castor y admite pantallas pequeñas y movimiento reducido.
 
+El botón Cancelar interrumpe las cargas CDP sin esperar el bloqueo del navegador y descarta la captura anterior para evitar inspeccionar una página desactualizada. Atrás y adelante esperan una navegación real y el documento cargado antes de generar la captura. Los tiempos agotados se comunican como errores.
+
 La escritura y la rueda se agrupan antes de solicitar una captura; los clics y las teclas de edición conservan su orden. El pegado se divide por el límite UTF-8 de Rust sin perder caracteres y se admite composición de texto. Los comandos del navegador se serializan por proyecto para que un refresco de fondo no invalide una entrada en curso; la cancelación y otros proyectos permanecen independientes.
 
 Reabrir el mismo proyecto reutiliza su navegador, página, servidor y estado de Fiber. Cambiar su repositorio o motor se rechaza mientras tiene una misión activa. Los procesos de desarrollo que terminaron pueden volver a iniciarse. El tamaño del viewport se mantiene al cambiar de pestaña y los observadores de actualización se instalan de forma idempotente por documento.
 
-Las pruebas de interfaz incluyen el workspace completo con un transporte de prueba: configuración, escritura agrupada, modo sin paneles, ajuste de la página y restauración de una sesión. Las pruebas Rust usan Chromium y Vite reales para comprobar navegación, viewport entre pestañas, recarga, observación del DOM y HMR. No se interpreta el transporte de prueba como una validación del IPC de una aplicación Tauri abierta.
+Las pruebas de interfaz incluyen el workspace completo con un transporte de prueba: configuración, escritura agrupada, modo sin paneles, ajuste de la página y restauración de una sesión. Las pruebas Rust usan Chromium y Vite reales para comprobar cancelación de cargas lentas y recuperación posterior, historial entre documentos y anclas, navegación, viewport entre pestañas, recarga, observación del DOM y HMR. No se interpreta el transporte de prueba como una validación del IPC de una aplicación Tauri abierta.
 
 ## Panel de estilos visuales
 
@@ -109,7 +111,7 @@ Validación local de esta entrega:
 - Svelte: 0 errores y 0 advertencias.
 - Build Vite: pasa.
 - 5 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
-- 19 pruebas de Design Mode, incluyendo las opt-in, pasan. Cubren navegación real, JavaScript/CSS, PNG, recortes, pestañas, viewport, mutaciones, SQLite/reinicio, rutas/symlinks, source maps, diferencias, reversión, contexto y gestión de un proceso Bun real.
+- 20 pruebas de Design Mode, incluyendo las opt-in, pasan. Cubren navegación real, JavaScript/CSS, PNG, recortes, pestañas, viewport, mutaciones, SQLite/reinicio, rutas/symlinks, source maps, diferencias, reversión, contexto y gestión de un proceso Bun real.
 - Una prueba levanta Vite con un componente Svelte real, modifica su archivo fuente y comprueba que HMR cambia el DOM, el CSS y los píxeles de la captura sin recargar manualmente.
 - Las pruebas de `browser-core` pasan; sus pruebas ignoradas preexistentes permanecen separadas de las ejecutadas.
 - Las 17 pruebas de la biblioteca Tauri pasan. La compilación nativa y el enlace se comprobaron usando bibliotecas Debian verificadas extraídas dentro del workspace, sin modificar el sistema.
