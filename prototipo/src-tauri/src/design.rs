@@ -59,6 +59,41 @@ pub async fn design_mode(
         let root = source::project_root(&PathBuf::from(
             data["repo"].as_str().ok_or("Repositorio requerido")?,
         ))?;
+        {
+            let sessions = state.0.lock().map_err(|e| e.to_string())?;
+            if let Some(existing) = sessions.get(&project)
+                && existing.root == root
+                && existing.browser.is_some() == (data["engine"] == "cdp")
+            {
+                let mut server = existing.server.lock().map_err(|e| e.to_string())?;
+                let running = match server.as_mut() {
+                    Some(server) => server.running()?,
+                    None => false,
+                };
+                let agent = existing
+                    .agent
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .as_ref()
+                    .map(|r| r.status())
+                    .unwrap_or(json!({"status":"idle"}));
+                return Ok(
+                    json!({"ready":true,"page":existing.page,"server_running":running,"agent":agent,"reused":true}),
+                );
+            }
+        }
+        if let Some(existing) = state.0.lock().map_err(|e| e.to_string())?.get(&project)
+            && existing
+                .agent
+                .lock()
+                .map_err(|e| e.to_string())?
+                .as_ref()
+                .is_some_and(|run| run.status()["status"] == "running")
+        {
+            return Err(
+                "Cancela o termina la misión antes de cambiar el repositorio o el motor".into(),
+            );
+        }
         let browser = if data["engine"] == "cdp" {
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
@@ -353,12 +388,23 @@ pub async fn design_mode(
             }
             "server_start" => {
                 let mut server = session.server.lock().map_err(|e| e.to_string())?;
-                if server.is_some() {
+                if let Some(process) = server.as_mut()
+                    && process.running()?
+                {
                     return Err("El servidor ya está iniciado".into());
                 }
+                server.take();
                 let log = directory.join(format!("dev-{}.log", uuid::Uuid::new_v4()));
                 *server = Some(DevServer::start(&session.root, &log)?);
                 Ok(json!({"started":true,"log":log}))
+            }
+            "server_status" => {
+                let mut server = session.server.lock().map_err(|e| e.to_string())?;
+                let running = match server.as_mut() {
+                    Some(process) => process.running()?,
+                    None => false,
+                };
+                Ok(json!({"running":running}))
             }
             "server_stop" => {
                 let mut server = session.server.lock().map_err(|e| e.to_string())?;

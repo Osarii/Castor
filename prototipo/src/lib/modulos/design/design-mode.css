@@ -193,6 +193,372 @@
   outline-offset: 2px;
 }
 
-.design-workspace .toolbar{flex-wrap:wrap;}
-.design-workspace .toolbar form{min-width:240px;}
-@media(max-width:640px){.design-workspace .panels{flex-direction:column;overflow:auto;}.design-workspace main{min-height:300px;flex:none;}.design-workspace .inspector{width:auto;min-width:0;resize:none;border-left:0;border-top:1px solid var(--line);}}
+.design-workspace .toolbar {
+  flex-wrap: wrap;
+}
+.design-workspace .toolbar form {
+  min-width: 240px;
+}
+@media (max-width: 640px) {
+  .design-workspace .panels {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .design-workspace main {
+    min-height: 300px;
+    flex: none;
+  }
+  .design-workspace .inspector {
+    width: auto;
+    min-width: 0;
+    resize: none;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* Browser shell: compact chrome, generous canvas, quiet project controls. */
+.design-workspace {
+  padding: 20px 24px 12px;
+  gap: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.design-workspace .workspace-heading {
+  padding: 0 0 18px;
+}
+.design-workspace .eyebrow {
+  font: 10px/1.5 var(--mono, monospace);
+  letter-spacing: 0.14em;
+  color: var(--tx-2);
+}
+.design-workspace h1 {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  margin: 3px 0 0;
+}
+.design-workspace h1 span {
+  font-weight: 400;
+  color: var(--tx-2);
+}
+.design-workspace .workspace-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.design-workspace .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tx-2);
+}
+.design-workspace .status-dot.connected {
+  background: #35956d;
+  box-shadow: 0 0 0 3px #35956d14;
+}
+.design-workspace .status-dot.loading {
+  background: #c69140;
+  animation: browser-pulse 1s ease-in-out infinite alternate;
+}
+.design-workspace .project-setup {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bloque);
+  margin-bottom: 12px;
+}
+.design-workspace .project-setup summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  list-style: none;
+}
+.design-workspace .project-setup summary::-webkit-details-marker {
+  display: none;
+}
+.design-workspace .project-mark {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+}
+.design-workspace .setup-caption {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--tx-2);
+}
+.design-workspace .project-setup .project-bar {
+  padding: 6px 12px 14px;
+  align-items: end;
+}
+.design-workspace .project-setup label {
+  gap: 7px;
+  color: var(--tx-2);
+  font-size: 11px;
+}
+.design-workspace .project-setup input,
+.design-workspace .project-setup select {
+  background: var(--bg);
+  color: var(--tx);
+}
+.design-workspace button {
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+  font-size: 12px;
+}
+.design-workspace button:not(:disabled):hover {
+  border-color: var(--tx-2);
+  background: var(--bg);
+}
+.design-workspace button[aria-pressed="true"],
+.design-workspace .active {
+  outline: none;
+  color: var(--tx);
+  background: #35956d18;
+  border-color: #35956d70;
+}
+.design-workspace .server-controls {
+  margin-bottom: 10px;
+}
+.design-workspace .server-controls button {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+.design-workspace .server-controls small {
+  margin: 0;
+}
+.design-workspace .browser-tabs {
+  gap: 2px;
+  padding: 6px 8px 0;
+  background: var(--bloque);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.design-workspace .browser-tabs button {
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 8px 10px;
+  border-color: transparent;
+  border-radius: 7px 7px 0 0;
+}
+.design-workspace .browser-tabs button[aria-pressed="true"] {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--bg);
+}
+.design-workspace .browser-navigation {
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--bloque);
+}
+.design-workspace .browser-navigation button {
+  padding: 7px 9px;
+}
+.design-workspace .browser-navigation form {
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.design-workspace .browser-navigation form input {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 9px 12px;
+  font-size: 12px;
+  min-width: 0;
+}
+.design-workspace .browser-navigation form button {
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.design-workspace .browser-navigation label {
+  flex-direction: row;
+  align-items: center;
+  font-size: 0;
+}
+.design-workspace .browser-navigation label select {
+  font-size: 11px;
+  padding: 7px;
+}
+.design-workspace .browser-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 3px;
+  color: var(--tx-2);
+  font-size: 11px;
+}
+.design-workspace .browser-context > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.design-workspace .browser-context > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.design-workspace .quiet-button {
+  background: transparent;
+  border-color: transparent;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.design-workspace .panels {
+  border-radius: 9px;
+}
+.design-workspace main {
+  background: var(--bloque);
+}
+.design-workspace .inspector {
+  width: 300px;
+}
+.design-workspace .inspector > nav {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.design-workspace .inspector > nav button {
+  padding: 7px 8px;
+  flex: 1;
+}
+.design-workspace .explorer {
+  width: 190px;
+  border-right: 1px solid var(--line);
+}
+.design-workspace .explorer button {
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 5px;
+}
+.design-workspace .explorer nav {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 12px;
+}
+.design-workspace .empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  box-sizing: border-box;
+}
+.design-workspace .empty h2 {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  font-weight: 550;
+  margin: 8px 0;
+}
+.design-workspace .empty p {
+  max-width: 360px;
+  color: var(--tx-2);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0;
+}
+.design-workspace .empty-hint {
+  color: var(--tx-2);
+  font-size: 11px;
+  margin-top: 24px;
+}
+.design-workspace .empty-window {
+  width: 110px;
+  height: 75px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 9px;
+  margin-bottom: 24px;
+  text-align: left;
+  box-shadow: 0 8px 20px #00000004;
+}
+.design-workspace .empty-window i {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line);
+  margin-right: 4px;
+}
+.design-workspace .empty-window > div {
+  margin: 8px auto 0;
+  text-align: center;
+  color: #35956d;
+  font-size: 25px;
+}
+.design-workspace.focus-browser .explorer,
+.design-workspace.focus-browser .inspector {
+  display: none;
+}
+.design-workspace .error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  border-radius: 8px;
+  margin: 0 0 10px;
+}
+@keyframes browser-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .design-workspace .status-dot.loading {
+    animation: none;
+  }
+  .design-workspace button {
+    transition: none;
+  }
+}
+@media (max-width: 760px) {
+  .design-workspace {
+    padding: 12px;
+  }
+  .design-workspace .workspace-heading {
+    padding-bottom: 12px;
+  }
+  .design-workspace h1 span {
+    display: none;
+  }
+  .design-workspace .setup-caption {
+    display: none;
+  }
+  .design-workspace .project-setup .project-bar {
+    align-items: stretch;
+  }
+  .design-workspace .browser-context {
+    padding: 7px 0;
+  }
+}
+.design-workspace .inspector > p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tx-2);
+}
