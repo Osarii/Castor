@@ -180,7 +180,7 @@ fn context_uses_real_saved_capture_and_keeps_objective_under_fiber_limit() {
         .save_capture("p", page(), vec![], "Improve spacing".into())
         .unwrap();
     let prepared = store
-        .prepare_context("p", dir.path(), &[], &[capture.id.clone()])
+        .prepare_context("p", dir.path(), &[], std::slice::from_ref(&capture.id))
         .unwrap();
     let path = prepared["path"].as_str().unwrap();
     assert!(dir.path().join(path).is_file());

@@ -69,14 +69,13 @@ fn sensitive(doc: &Document, mut id: NodeId) -> bool {
         let Some(n) = doc.node(id) else {
             return true;
         };
-        if let NodeKind::Element { name, attributes } = &n.kind {
-            if ["input", "textarea", "script", "style", "noscript"].contains(&name.as_str())
+        if let NodeKind::Element { name, attributes } = &n.kind
+            && (["input", "textarea", "script", "style", "noscript"].contains(&name.as_str())
                 || attributes
                     .iter()
-                    .any(|(k, v)| k == "contenteditable" && v != "false")
-            {
-                return true;
-            }
+                    .any(|(k, v)| k == "contenteditable" && v != "false"))
+        {
+            return true;
         }
         match n.parent {
             Some(p) => id = p,

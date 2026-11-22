@@ -135,8 +135,18 @@ async fn real_local_navigation_to_persistent_annotation_and_source() {
         socket
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
-        let mut request = [0u8; 4096];
-        socket.read(&mut request).unwrap();
+        let mut request = Vec::new();
+        let mut chunk = [0u8; 1024];
+        loop {
+            let received = socket.read(&mut chunk).unwrap();
+            assert!(received > 0, "Connection closed before HTTP headers");
+            request.extend_from_slice(&chunk[..received]);
+            assert!(request.len() <= 8192, "HTTP headers exceed fixture limit");
+            if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+        assert!(request.starts_with(b"GET / HTTP/1."));
         let html = "<html><body><button id='save'>Save project</button></body></html>";
         write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",html.len(),html).unwrap();
     });

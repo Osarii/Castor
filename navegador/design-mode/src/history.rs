@@ -58,10 +58,10 @@ pub fn scoped_file(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let mut full = root.to_path_buf();
     for c in p.components() {
         full.push(c);
-        if let Ok(meta) = fs::symlink_metadata(&full) {
-            if meta.file_type().is_symlink() {
-                return Err("No se permiten enlaces simbólicos".into());
-            }
+        if let Ok(meta) = fs::symlink_metadata(&full)
+            && meta.file_type().is_symlink()
+        {
+            return Err("No se permiten enlaces simbólicos".into());
         }
     }
     let parent = full

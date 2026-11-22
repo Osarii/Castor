@@ -20,7 +20,7 @@ pub struct Browser {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     next_id: u64,
     pub generation: String,
-    signature: String,
+    signature: Value,
     endpoint: String,
     target: String,
     _network_guard: std::net::TcpListener,
@@ -203,7 +203,7 @@ impl Browser {
             socket,
             next_id: 0,
             generation: uuid::Uuid::new_v4().to_string(),
-            signature: String::new(),
+            signature: Value::Null,
             endpoint,
             target,
             _network_guard: network_guard,
@@ -427,7 +427,7 @@ impl Browser {
         let meta = self.evaluate(
             "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__castorRevision||0})".into(),
         )?;
-        self.signature = meta.to_string();
+        self.signature = meta.clone();
         validate_url(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
         // Mask private controls for the capture and restore exactly their previous inline styles.
         self.evaluate("(()=>{window.__castorMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__castorMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;
@@ -512,7 +512,7 @@ impl Browser {
     }
     pub fn poll(&mut self) -> Result<Option<Snapshot>, String> {
         let meta=self.evaluate("({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__castorRevision||0})".into())?;
-        if meta.to_string() == self.signature {
+        if meta == self.signature {
             return Ok(None);
         }
         self.capture().map(Some)

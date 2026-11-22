@@ -242,9 +242,7 @@ impl SiteStorage {
             }
             return;
         }
-        if (!replaced && count >= MAX_ITEMS_PER_PARTITION)
-            || (!replaced && count_total(&all) >= MAX_TOTAL_ITEMS)
-        {
+        if !replaced && (count >= MAX_ITEMS_PER_PARTITION || count_total(&all) >= MAX_TOTAL_ITEMS) {
             return;
         }
         let size = cookie.name.len() + cookie.value.len() + cookie.domain.len() + cookie.path.len();

@@ -75,65 +75,54 @@ pub fn locate(root: &Path, element: &Element) -> Result<Vec<Candidate>, String> 
             if p.extension().and_then(|e| e.to_str()) == Some("map")
                 && e.metadata().map_err(|e| e.to_string())?.len() <= 512_000
             {
-                if let Ok(bytes) = fs::read(&p) {
-                    if let Ok(map) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                        if let Some(sources) = map["sources"].as_array() {
-                            for source in sources.iter().take(200).filter_map(|s| s.as_str()) {
-                                let parent = p.parent().unwrap_or(&root);
-                                let mapped =
-                                    if let Some(relative) = source.strip_prefix("webpack:///./") {
-                                        root.join(relative)
-                                    } else {
-                                        parent
-                                            .join(map["sourceRoot"].as_str().unwrap_or(""))
-                                            .join(source)
-                                    };
-                                let Ok(mapped) = mapped.canonicalize() else {
-                                    continue;
-                                };
-                                if mapped.strip_prefix(&root).ok().is_none_or(|relative| {
-                                    relative
-                                        .components()
-                                        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
-                                }) || !matches!(
-                                    mapped.extension().and_then(|e| e.to_str()),
-                                    Some(
-                                        "svelte"
-                                            | "html"
-                                            | "css"
-                                            | "js"
-                                            | "ts"
-                                            | "tsx"
-                                            | "jsx"
-                                            | "vue"
-                                    )
-                                ) {
-                                    continue;
-                                }
-                                if !mapped.starts_with(&root)
-                                    || fs::metadata(&mapped)
-                                        .map(|m| m.len() > 512_000)
-                                        .unwrap_or(true)
-                                {
-                                    continue;
-                                }
-                                let Ok(text) = fs::read_to_string(&mapped) else {
-                                    continue;
-                                };
-                                if let Some((line, _)) =
-                                    text.lines().enumerate().find(|(_, line)| {
-                                        needles.iter().any(|n| line.contains(n.as_str()))
-                                    })
-                                {
-                                    let file = mapped
-                                        .strip_prefix(&root)
-                                        .map_err(|e| e.to_string())?
-                                        .to_string_lossy()
-                                        .replace('\\', "/");
-                                    found.retain(|c: &Candidate| c.file != file);
-                                    found.push(Candidate{file,line:line+1,confidence:"source-map-candidate".into(),evidence:"Source map apunta a un archivo existente que coincide con el elemento".into()});
-                                }
-                            }
+                if let Ok(bytes) = fs::read(&p)
+                    && let Ok(map) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    && let Some(sources) = map["sources"].as_array()
+                {
+                    for source in sources.iter().take(200).filter_map(|s| s.as_str()) {
+                        let parent = p.parent().unwrap_or(&root);
+                        let mapped = if let Some(relative) = source.strip_prefix("webpack:///./") {
+                            root.join(relative)
+                        } else {
+                            parent
+                                .join(map["sourceRoot"].as_str().unwrap_or(""))
+                                .join(source)
+                        };
+                        let Ok(mapped) = mapped.canonicalize() else {
+                            continue;
+                        };
+                        if mapped.strip_prefix(&root).ok().is_none_or(|relative| {
+                            relative
+                                .components()
+                                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+                        }) || !matches!(
+                            mapped.extension().and_then(|e| e.to_str()),
+                            Some("svelte" | "html" | "css" | "js" | "ts" | "tsx" | "jsx" | "vue")
+                        ) {
+                            continue;
+                        }
+                        if !mapped.starts_with(&root)
+                            || fs::metadata(&mapped)
+                                .map(|m| m.len() > 512_000)
+                                .unwrap_or(true)
+                        {
+                            continue;
+                        }
+                        let Ok(text) = fs::read_to_string(&mapped) else {
+                            continue;
+                        };
+                        if let Some((line, _)) = text
+                            .lines()
+                            .enumerate()
+                            .find(|(_, line)| needles.iter().any(|n| line.contains(n.as_str())))
+                        {
+                            let file = mapped
+                                .strip_prefix(&root)
+                                .map_err(|e| e.to_string())?
+                                .to_string_lossy()
+                                .replace('\\', "/");
+                            found.retain(|c: &Candidate| c.file != file);
+                            found.push(Candidate{file,line:line+1,confidence:"source-map-candidate".into(),evidence:"Source map apunta a un archivo existente que coincide con el elemento".into()});
                         }
                     }
                 }
