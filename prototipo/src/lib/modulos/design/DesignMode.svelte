@@ -577,8 +577,9 @@
     >
     {#if busy}<button
         onclick={() =>
-          command(project, "cancel").catch((e) => (error = String(e)))}
-        >Cancelar</button
+          command(project, "cancel")
+            .then(() => (page = selected = null))
+            .catch((e) => (error = String(e)))}>Cancelar</button
       >{/if}
   </div>
   <div class="browser-context">

@@ -4,7 +4,7 @@ use castor_browser_core::{
     network::{NetworkClient, NetworkLimits},
 };
 use castor_design_mode::{
-    browser::Browser,
+    browser::{Browser, NavigationControl},
     development::DevServer,
     inspection::{Snapshot, snapshot},
     policy::LocalProject,
@@ -27,6 +27,7 @@ struct Session {
     page: Option<Snapshot>,
     pending_capture: Option<Snapshot>,
     browser: Option<Arc<Mutex<Browser>>>,
+    navigation: Option<Arc<NavigationControl>>,
     server: Arc<Mutex<Option<DevServer>>>,
     agent: Arc<Mutex<Option<super::design_agent::AgentRun>>>,
 }
@@ -104,6 +105,11 @@ pub async fn design_mode(
         } else {
             None
         };
+        let navigation = browser
+            .as_ref()
+            .map(|b| b.lock().map(|b| b.navigation.clone()))
+            .transpose()
+            .map_err(|e| e.to_string())?;
         let dynamic = browser.is_some();
         let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
         if let Some(old) = sessions.remove(&project) {
@@ -118,6 +124,7 @@ pub async fn design_mode(
                 page: None,
                 pending_capture: None,
                 browser,
+                navigation,
                 server: Arc::new(Mutex::new(None)),
                 agent: Arc::new(Mutex::new(None)),
             },
@@ -127,8 +134,14 @@ pub async fn design_mode(
         );
     }
     if action == "cancel" {
-        if let Some(s) = state.0.lock().map_err(|e| e.to_string())?.get(&project) {
+        if let Some(s) = state.0.lock().map_err(|e| e.to_string())?.get_mut(&project) {
             s.cancel.cancel();
+            s.page = None;
+            s.pending_capture = None;
+            s.generation = uuid::Uuid::new_v4().to_string();
+            if let Some(navigation) = &s.navigation {
+                navigation.cancel();
+            }
         }
         return Ok(json!({"cancelled":true}));
     }

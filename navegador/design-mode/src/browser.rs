@@ -9,12 +9,32 @@ use std::{
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 use url::Url;
 
+#[derive(Default)]
+pub struct NavigationControl {
+    active: AtomicBool,
+    cancelled: AtomicBool,
+}
+impl NavigationControl {
+    pub fn cancel(&self) {
+        if self.active.load(Ordering::SeqCst) {
+            self.cancelled.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
 pub struct Browser {
+    pub navigation: Arc<NavigationControl>,
+    navigation_revision: u64,
+    main_frame: String,
     child: Child,
     profile: PathBuf,
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
@@ -182,7 +202,7 @@ impl Browser {
             let (mut socket, _) = tungstenite::connect(ws).map_err(|e| e.to_string())?;
             if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
                 stream
-                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .set_read_timeout(Some(Duration::from_millis(200)))
                     .map_err(|e| e.to_string())?;
                 stream
                     .set_write_timeout(Some(Duration::from_secs(5)))
@@ -199,6 +219,9 @@ impl Browser {
             }
         };
         let mut browser = Self {
+            navigation: Arc::default(),
+            navigation_revision: 0,
+            main_frame: String::new(),
             child,
             profile,
             socket,
@@ -254,7 +277,7 @@ impl Browser {
         let (mut socket, _) = tungstenite::connect(ws).map_err(|e| e.to_string())?;
         if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
             stream
-                .set_read_timeout(Some(Duration::from_secs(10)))
+                .set_read_timeout(Some(Duration::from_millis(200)))
                 .map_err(|e| e.to_string())?;
         }
         self.socket = socket;
@@ -313,6 +336,10 @@ impl Browser {
         }
     }
     pub fn go(&mut self, delta: i64) -> Result<Snapshot, String> {
+        self.with_navigation(|browser| browser.go_inner(delta))
+    }
+    fn go_inner(&mut self, delta: i64) -> Result<Snapshot, String> {
+        let revision = self.prepare_navigation()?;
         let history = self.call("Page.getNavigationHistory", json!({}))?;
         let index = history["currentIndex"].as_i64().unwrap_or(0) + delta;
         let entry = history["entries"]
@@ -330,6 +357,7 @@ impl Browser {
             "Page.navigateToHistoryEntry",
             json!({"entryId":entry["id"]}),
         )?;
+        self.wait_for_navigation(revision)?;
         self.generation = uuid::Uuid::new_v4().to_string();
         self.capture()
     }
@@ -351,7 +379,21 @@ impl Browser {
             if Instant::now() > deadline {
                 return Err(format!("Tiempo agotado en {method}"));
             }
-            let message = self.socket.read().map_err(|e| e.to_string())?;
+            if self.navigation.cancelled.load(Ordering::SeqCst) {
+                return Err("Navegación cancelada".into());
+            }
+            let message = match self.socket.read() {
+                Ok(message) => message,
+                Err(tungstenite::Error::Io(e))
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    continue;
+                }
+                Err(e) => return Err(e.to_string()),
+            };
             let Message::Text(text) = message else {
                 continue;
             };
@@ -359,6 +401,13 @@ impl Browser {
                 return Err("Respuesta del navegador demasiado grande".into());
             }
             let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            if (value["method"] == "Page.frameNavigated"
+                && value["params"]["frame"]["parentId"].is_null())
+                || (value["method"] == "Page.navigatedWithinDocument"
+                    && value["params"]["frameId"] == self.main_frame)
+            {
+                self.navigation_revision += 1;
+            }
             if value["method"] == "Fetch.requestPaused" {
                 let p = &value["params"];
                 let raw = p["request"]["url"].as_str().unwrap_or("");
@@ -394,22 +443,54 @@ impl Browser {
         }
         Ok(r["result"]["value"].clone())
     }
-    pub fn navigate(&mut self, url: &str) -> Result<Snapshot, String> {
-        validate_url(url)?;
-        self.generation = uuid::Uuid::new_v4().to_string();
-        let result = self.call("Page.navigate", json!({"url":url}))?;
-        if let Some(e) = result["errorText"].as_str() {
-            return Err(e.into());
+    fn with_navigation(
+        &mut self,
+        operation: impl FnOnce(&mut Self) -> Result<Snapshot, String>,
+    ) -> Result<Snapshot, String> {
+        self.navigation.cancelled.store(false, Ordering::SeqCst);
+        self.navigation.active.store(true, Ordering::SeqCst);
+        let result = operation(self);
+        self.navigation.active.store(false, Ordering::SeqCst);
+        self.navigation.cancelled.store(false, Ordering::SeqCst);
+        if result.is_err() {
+            // CDP responses carry unique IDs, so an interrupted reply can be skipped safely.
+            let _ = self.send("Page.stopLoading", json!({}));
         }
+        result
+    }
+    fn prepare_navigation(&mut self) -> Result<u64, String> {
+        let tree = self.call("Page.getFrameTree", json!({}))?;
+        self.main_frame = tree["frameTree"]["frame"]["id"]
+            .as_str()
+            .ok_or("Marco principal ausente")?
+            .to_owned();
+        Ok(self.navigation_revision)
+    }
+    fn wait_for_navigation(&mut self, revision: u64) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let state = self.evaluate("document.readyState".into())?;
-            if state == "complete" || Instant::now() > deadline {
-                break;
+            if self.navigation_revision != revision && state == "complete" {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err("Tiempo agotado al cargar la página".into());
             }
             std::thread::sleep(Duration::from_millis(25));
         }
-        self.capture()
+    }
+    pub fn navigate(&mut self, url: &str) -> Result<Snapshot, String> {
+        validate_url(url)?;
+        self.with_navigation(|browser| {
+            let revision = browser.prepare_navigation()?;
+            browser.generation = uuid::Uuid::new_v4().to_string();
+            let result = browser.call("Page.navigate", json!({"url":url}))?;
+            if let Some(e) = result["errorText"].as_str() {
+                return Err(e.into());
+            }
+            browser.wait_for_navigation(revision)?;
+            browser.capture()
+        })
     }
     pub fn inspect(&mut self, point: Value) -> Result<Value, String> {
         if point.to_string().len() > 4000 {
@@ -608,196 +689,4 @@ impl Drop for Browser {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    #[ignore = "Requires local Chromium. Uses a controlled fixture inside an isolated test container."]
-    fn real_dynamic_dom_css_screenshot_and_input() {
-        use std::io::{Read, Write};
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", server.local_addr().unwrap());
-        server.set_nonblocking(true).unwrap();
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let thread_stop = stop.clone();
-        let worker = std::thread::spawn(move || {
-            while !thread_stop.load(std::sync::atomic::Ordering::SeqCst) {
-                let Ok((mut stream, _)) = server.accept() else {
-                    std::thread::sleep(Duration::from_millis(10));
-                    continue;
-                };
-                stream
-                    .set_read_timeout(Some(Duration::from_millis(500)))
-                    .unwrap();
-                let mut buf = [0; 4096];
-                let _ = stream.read(&mut buf);
-                let html = "<html><style>button{padding:20px;color:rgb(255,0,0)}</style><body><button id='save' onclick=\"this.textContent='Saved'\">Save</button><input value='PRIVATE'><div style='display:none'><span>HIDDEN_PRIVATE</span></div><script>document.querySelector('button').dataset.testid='dynamic-button'</script></body></html>";
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    html.len(),
-                    html
-                );
-            }
-        });
-        let dir = tempfile::tempdir().unwrap();
-        // The production launcher always retains Chromium's sandbox. This fixture-only
-        // switch is compiled exclusively into unit tests for containerized CI.
-        let mut b = Browser::launch_inner(dir.path(), true).unwrap();
-        let page = b.navigate(&url).unwrap();
-        assert!(page.screenshot.as_ref().unwrap().len() > 100);
-        let data = b.inspect(json!({"selector":"#save"})).unwrap();
-        assert_eq!(data["element"]["computed"]["padding"], "20px");
-        assert_eq!(
-            data["element"]["attributes"]["data-testid"],
-            "dynamic-button"
-        );
-        assert!(!data.to_string().contains("PRIVATE"));
-        let body = b.inspect(json!({"selector":"body"})).unwrap().to_string();
-        assert!(!body.contains("PRIVATE"));
-        let e: Element = serde_json::from_value(data["element"].clone()).unwrap();
-        b.input("click", json!({"x":e.rect.x+5.,"y":e.rect.y+5.}))
-            .unwrap();
-        assert_eq!(
-            b.inspect(json!({"selector":"#save"})).unwrap()["element"]["text"],
-            "Saved"
-        );
-        assert!(b.poll().unwrap().is_none());
-        let cropped = b.capture_element("#save").unwrap();
-        assert!(cropped.region.is_some());
-        assert!(cropped.width < page.width);
-        assert!(cropped.height < page.height);
-        let mobile = b.resize(390, 844).unwrap();
-        assert_eq!(mobile.width, 390.);
-        assert_eq!(mobile.height, 844.);
-        let original = b.target.clone();
-        let next_tab = b.new_tab(&format!("{url}second")).unwrap();
-        assert_eq!(next_tab.width, 390.);
-        assert_eq!(next_tab.height, 844.);
-        assert_eq!(b.tabs().unwrap().as_array().unwrap().len(), 2);
-        assert_eq!(
-            b.inspect(json!({"selector":"#save"})).unwrap()["element"]["text"],
-            "Save"
-        );
-        let restored = b.switch_tab(&original).unwrap();
-        assert_eq!(restored.width, 390.);
-        assert_eq!(
-            b.inspect(json!({"selector":"#save"})).unwrap()["element"]["text"],
-            "Saved"
-        );
-        b.navigate(&url).unwrap();
-        let revision = b
-            .evaluate("window.__castorRevision".into())
-            .unwrap()
-            .as_u64()
-            .unwrap();
-        b.evaluate("document.querySelector('#save').textContent='Updated';true".into())
-            .unwrap();
-        assert!(b.poll().unwrap().is_some());
-        assert_eq!(
-            b.evaluate("window.__castorRevision".into())
-                .unwrap()
-                .as_u64()
-                .unwrap(),
-            revision + 1
-        );
-        let other = b
-            .tabs()
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["id"] != original)
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        b.close_tab(&other).unwrap();
-        assert_eq!(b.tabs().unwrap().as_array().unwrap().len(), 1);
-        assert!(b.navigate("https://example.org/").is_err());
-        drop(b);
-        stop.store(true, std::sync::atomic::Ordering::SeqCst);
-        worker.join().unwrap();
-    }
-    #[cfg(unix)]
-    #[test]
-    #[ignore = "Requires Bun, installed frontend dependencies and local Chromium"]
-    fn real_svelte_source_edit_updates_dom_css_and_pixels_via_hmr() {
-        use crate::development::DevServer;
-        let directory = tempfile::tempdir().unwrap();
-        let root = directory.path();
-        std::fs::create_dir(root.join(".git")).unwrap();
-        std::fs::create_dir(root.join("src")).unwrap();
-        let dependencies = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../prototipo/node_modules")
-            .canonicalize()
-            .unwrap();
-        std::os::unix::fs::symlink(dependencies, root.join("node_modules")).unwrap();
-        let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
-        std::fs::write(root.join("package.json"),json!({"type":"module","scripts":{"dev":format!("bun --bun vite --host 127.0.0.1 --port {port} --strictPort")}}).to_string()).unwrap();
-        std::fs::write(root.join("vite.config.ts"),"import {defineConfig} from 'vite';import {svelte} from '@sveltejs/vite-plugin-svelte';export default defineConfig({plugins:[svelte()]});").unwrap();
-        std::fs::write(root.join("index.html"),"<html><body><div id='app'></div><script type='module' src='/src/main.ts'></script></body></html>").unwrap();
-        std::fs::write(root.join("src/main.ts"),"import {mount} from 'svelte';import App from './App.svelte';mount(App,{target:document.querySelector('#app')!});").unwrap();
-        let source = root.join("src/App.svelte");
-        std::fs::write(
-            &source,
-            "<button id='target' style='padding:12px'>Before</button>",
-        )
-        .unwrap();
-        let mut server = DevServer::start(root, &root.join("vite.log")).unwrap();
-        let client = reqwest::blocking::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_millis(500))
-            .build()
-            .unwrap();
-        let url = format!("http://127.0.0.1:{port}/");
-        let deadline = Instant::now() + Duration::from_secs(15);
-        loop {
-            if client.get(&url).send().is_ok() {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "Vite failed: {}",
-                std::fs::read_to_string(root.join("vite.log")).unwrap_or_default()
-            );
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let mut browser = Browser::launch_inner(root, true).unwrap();
-        let before = browser.navigate(&url).unwrap();
-        assert_eq!(
-            browser.inspect(json!({"selector":"#target"})).unwrap()["element"]["text"],
-            "Before"
-        );
-        std::fs::write(
-            &source,
-            "<button id='target' style='padding:24px'>After real source edit</button>",
-        )
-        .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let element = browser.inspect(json!({"selector":"#target"})).unwrap();
-            if element["element"]["text"] == "After real source edit" {
-                assert_eq!(element["element"]["computed"]["padding"], "24px");
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "Svelte HMR did not update the document"
-            );
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let after = browser
-            .poll()
-            .unwrap()
-            .expect("Source edit should invalidate preview");
-        assert_ne!(before.screenshot, after.screenshot);
-        assert_eq!(
-            std::fs::read_to_string(source).unwrap(),
-            "<button id='target' style='padding:24px'>After real source edit</button>"
-        );
-        drop(browser);
-        server.stop().unwrap();
-    }
-}
+mod tests;
