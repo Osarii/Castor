@@ -2,12 +2,17 @@
   import { onMount } from 'svelte';
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
-  import { modulos } from '$lib/modulos/registro';
+  import Hoy from '$lib/modulos/hoy/Hoy.svelte';
+  import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
+  import Escucha from '$lib/modulos/escucha/Escucha.svelte';
+  import Castor from '$lib/modulos/castor/Castor.svelte';
+  import Lienzo from '$lib/modulos/lienzo/Lienzo.svelte';
+  import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
+  import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Barras from '$lib/layout/Barras.svelte';
   import IslaTop from '$lib/layout/IslaTop.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Pantalla from '$lib/ui/Pantalla.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
 
@@ -25,8 +30,6 @@
   let proyectosCargados = false;
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
 
-  // La clase .devsec vive en <html> para que cualquier componente reaccione a ella.
-  $effect(() => { document.documentElement.classList.toggle('devsec', nav.devsec); });
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {
@@ -92,9 +95,12 @@
     </section>
   </main>
 {:else}
-  {#each modulos as m (m.id)}
-    <Pantalla id={m.id} persistente={m.persistente}><m.componente /></Pantalla>
-  {/each}
+  {#if nav.proyecto}<Proyecto />
+  {:else if nav.seccion === 'hoy'}<Hoy />
+  {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
+  {:else if nav.seccion === 'biblioteca'}<Castor />
+  {:else if nav.vistaProyectos === 'lienzo'}<Lienzo />
+  {:else}<Lista />{/if}
 
   <Barras />
   <IslaTop />

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
-  import { proyectos, abrirEnLienzo, abrirDevsec } from '$lib/estado';
+  import { proyectos, abrirEnLienzo, irSeccion, nav } from '$lib/estado';
 
   const ETAPAS = ['ENTREVISTA', 'REQUISITOS', 'SOLUCIÓN', 'LANZAMIENTO'];
   // Estado de cada columna a partir de cuántas etapas lleva el proyecto
@@ -10,7 +10,7 @@
 </script>
 
 <div class="blq proyectos">
-  <div class="blq-cab"><h2>Proyectos</h2><button class="mono" onclick={() => abrirDevsec(false)}>ABRIR EL LIENZO</button></div>
+  <div class="blq-cab"><h2>Proyectos</h2><button class="mono" onclick={() => { irSeccion('proyectos'); nav.vistaProyectos = 'lienzo'; }}>Abrir lienzo</button></div>
   <div class="carril cab"><span></span>{#each ETAPAS as e (e)}<span class="mono">{e}</span>{/each}</div>
   {#each proyectos.lista as p (p.id)}
     <div class="carril" animate:flip={{ duration: 450 }} in:fly={{ y: -8, duration: 500 }}>

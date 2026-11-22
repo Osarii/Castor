@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { irPestana } from '$lib/estado';
   // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
   import Icono from '$lib/ui/Icono.svelte';
   import type { MensajeChat } from '$lib/estado/chats.svelte';
@@ -105,13 +106,13 @@
                 type="button"
                 class={m.accionPendiente.intencion === 'continuar' ? 'btn btn-pri' : 'btn btn-peligro'}
                 disabled={confirmandoId === m.id}
-                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
+                onclick={() => m.accionPendiente!.intencion === 'continuar' ? irPestana('fases') : void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
                 {#if confirmandoId === m.id}
                   <Icono nombre="girando" clase="gira" />
                   {m.accionPendiente.intencion === 'continuar' ? 'Continuando…' : 'Cancelando…'}
                 {:else}
-                  {m.accionPendiente.intencion === 'continuar' ? 'Autorizar y continuar' : 'Confirmar cancelación'}
+                  {m.accionPendiente.intencion === 'continuar' ? 'Revisar en Fases' : 'Confirmar cancelación'}
                 {/if}
               </button>
               <button

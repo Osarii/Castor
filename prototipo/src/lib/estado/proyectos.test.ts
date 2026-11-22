@@ -143,8 +143,9 @@ describe('aceptar sesión y crear proyecto (con doble en memoria)', () => {
     expect(creado.repo).toBe('/home/user/taller');
     expect(creado.base_commit).toBe('main');
     expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(true);
-    expect(nav.pantalla).toBe('chat');
-    expect(nav.abierto).toBe(creado.id);
+    expect(nav.seccion).toBe('proyectos');
+    expect(nav.proyecto).toBe(creado.id);
+    expect(nav.pestana).toBe('chat');
     expect(chats.activoProyectoId).toBe(creado.id);
     expect(chats.porProyecto[creado.id]).toBeDefined();
   });

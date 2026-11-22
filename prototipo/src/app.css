@@ -132,6 +132,10 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
   padding: 72px calc(var(--margen) + var(--sobra)) 48px calc(272px + var(--margen) + var(--sobra));
 }
 .tablero h1 { font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -0.035em; margin: 0; }
+@media (max-width: 720px) {
+  .tablero { padding: 74px 16px 32px; }
+  .tablero h1 { font-size: clamp(28px, 8vw, 44px); }
+}
 .tablero h1 span { color: var(--tx-3); font-weight: 500; }
 .sub { color: var(--tx-2); margin: 10px 0 0; font-size: 15px; }
 h2 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: -0.01em; }

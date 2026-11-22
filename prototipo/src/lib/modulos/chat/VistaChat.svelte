@@ -11,6 +11,7 @@
     obtenerContextoLocal,
     proyectos,
     seleccionarChatProyecto,
+    irPestana,
   } from '$lib/estado';
   import {
     esMensajeControl,
@@ -154,9 +155,9 @@
 
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     if (!proyecto) return;
+    if (intencion === 'continuar') { irPestana('fases'); return; }
     try {
-      if (intencion === 'continuar') await servicioObjetivos.continuar(objetivoId, true);
-      else await servicioObjetivos.cancelar(objetivoId);
+      await servicioObjetivos.cancelar(objetivoId);
       actualizarMensajeChat(proyecto.id, mensajeId, {
         accionPendiente: { intencion, objetivoId, estado: 'confirmada' },
       });

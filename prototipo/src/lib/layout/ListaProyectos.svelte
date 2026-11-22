@@ -6,7 +6,7 @@
     proyectos,
     dispositivos,
     reuniones,
-    ir,
+    irProyecto,
     alternarPlegado,
     obtenerErrorServidorBarra,
     reintentarCargaServidor,
@@ -21,7 +21,7 @@
 
   const errorActivo = $derived(obtenerErrorServidorBarra());
   const filas = $derived(agruparPorDispositivo(dispositivos.lista, proyectos.lista, dispositivos.plegados));
-  const activo = $derived(nav.pantalla === 'lienzo' ? nav.abierto : null);
+  const activo = $derived(nav.proyecto);
   const iconoTarea: Record<EstadoTarea, NombreIcono> = { corriendo: 'girando', hecha: 'hecho', pendiente: 'reloj', error: 'alerta' };
 
   function textoDetalleError(tipo: string | undefined): string {
@@ -68,7 +68,7 @@
     {/if}
   </div>
 {:else}
-  <Nav items={filas} {activo} esCabecera={(f) => f.tipo === 'disp'} onelegir={(f) => ir('lienzo', f.id)}>
+  <Nav items={filas} {activo} esCabecera={(f) => f.tipo === 'disp'} onelegir={(f) => irProyecto(f.id)}>
     {#snippet item(f)}
       {#if f.tipo === 'disp'}
         <button class="disp" aria-expanded={!f.plegado} onclick={() => alternarPlegado(f.d.id)}
@@ -84,7 +84,7 @@
           <span class="fila1">
             <span class="mini" style:background={f.p.color}>{f.p.iniciales}</span>
             <span class="t">{f.p.nombre}<small>{f.p.subtitulo}</small></span>
-            {#if f.p.nuevo}<span class="n nuevo">NUEVO</span>{/if}
+            <span class="estado-punto" class:corriendo={f.p.tareas.some((t) => t.estado === 'corriendo')} class:error={f.p.tareas.some((t) => t.estado === 'error')} class:hecha={f.p.estado === 'ok'} aria-label={f.p.estadoTexto} title={f.p.estadoTexto}></span>
           </span>
           {#if f.p.tareas.length}
             <span class="tareas">
@@ -238,6 +238,7 @@
   .t { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
   .t small { color: var(--tx-3); font-size: 12px; }
   .n.nuevo { font: 500 10.5px var(--mono); color: #0b2414; background: var(--lima); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
+  .estado-punto{width:8px;height:8px;border-radius:50%;background:var(--ambar);flex:none}.estado-punto.corriendo{background:var(--lima)}.estado-punto.error{background:#c75a50}.estado-punto.hecha{background:var(--ac)}
   .tareas { display: flex; flex-direction: column; gap: 3px; padding-left: 38px; }
   .tarea { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx-2); min-width: 0; }
   .tarea :global(.ic) { width: 13px; height: 13px; flex: none; }

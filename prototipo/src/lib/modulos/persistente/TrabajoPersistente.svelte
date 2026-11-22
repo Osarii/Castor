@@ -17,10 +17,12 @@
   let {
     trabajoId,
     trabajoTitulo,
+    objetivoId,
     alCerrar,
   }: {
     trabajoId?: string;
     trabajoTitulo?: string;
+    objetivoId?: string | null;
     alCerrar?: () => void;
   } = $props();
 
@@ -47,16 +49,17 @@
     revision: number;
   } | null>(null);
 
+  const objetivosDelProyecto = $derived(objetivoId ? objetivos.filter((o) => o.id === objetivoId) : trabajoId ? [] : objetivos);
   const seleccionado = $derived(
-    objetivos.find((o) => o.id === seleccionadoId) || objetivos[0] || null,
+    objetivosDelProyecto.find((o) => o.id === seleccionadoId) || objetivosDelProyecto[0] || null,
   );
 
   const objetivosRequierenOperador = $derived(
-    objetivos.filter((o) => requiereAtencionOperador(o)),
+    objetivosDelProyecto.filter((o) => requiereAtencionOperador(o)),
   );
 
   const objetivosFiltrados = $derived.by(() => {
-    let lista = objetivos;
+    let lista = objetivosDelProyecto;
     const q = consulta.trim().toLowerCase();
     if (q) {
       lista = lista.filter(
@@ -257,7 +260,7 @@
         <span>Memoria de soluciones</span>
       </button>
 
-      <button
+      {#if !objetivoId}<button
         type="button"
         class="btn-pri"
         disabled={ocupado}
@@ -265,7 +268,7 @@
       >
         <Icono nombre="mas" />
         <span>Nuevo objetivo</span>
-      </button>
+      </button>{/if}
     </div>
   </header>
 
@@ -329,7 +332,7 @@
         class:activo={filtro === 'todos'}
         onclick={() => (filtro = 'todos')}
       >
-        Todos ({objetivos.length})
+        Todos ({objetivosDelProyecto.length})
       </button>
       <button
         type="button"
@@ -337,7 +340,7 @@
         class:activo={filtro === 'activos'}
         onclick={() => (filtro = 'activos')}
       >
-        En ejecución ({objetivos.filter((o) => o.estado === 'en_curso').length})
+        En ejecución ({objetivosDelProyecto.filter((o) => o.estado === 'en_curso').length})
       </button>
       <button
         type="button"
@@ -353,7 +356,7 @@
         class:activo={filtro === 'pausados'}
         onclick={() => (filtro = 'pausados')}
       >
-        En pausa ({objetivos.filter((o) => o.estado === 'pausado').length})
+        En pausa ({objetivosDelProyecto.filter((o) => o.estado === 'pausado').length})
       </button>
       <button
         type="button"
@@ -361,7 +364,7 @@
         class:activo={filtro === 'verificados'}
         onclick={() => (filtro = 'verificados')}
       >
-        Verificados ({objetivos.filter((o) => o.estado === 'verificado').length})
+        Verificados ({objetivosDelProyecto.filter((o) => o.estado === 'verificado').length})
       </button>
 
       <button
@@ -382,7 +385,7 @@
       <Icono nombre="girando" clase="gira" />
       <p>Cargando objetivos persistentes…</p>
     </div>
-  {:else if objetivos.length === 0}
+  {:else if objetivosDelProyecto.length === 0}
     <div class="estado-vacio blq">
       <Icono nombre="escudo" />
       <h2>No hay objetivos persistentes guardados</h2>

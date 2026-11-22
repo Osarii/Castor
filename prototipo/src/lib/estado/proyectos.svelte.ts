@@ -106,8 +106,8 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
   }
   await cargarProyectos();
   seleccionarChatProyecto(creado.id);
-  abrirChat();
   nav.abierto = creado.id;
+  abrirChat();
   return creado;
 }
 

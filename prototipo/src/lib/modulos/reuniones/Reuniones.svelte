@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ir, reuniones, cargarReuniones } from '$lib/estado';
+  import { reuniones, cargarReuniones } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import Transcripciones from '../transcripciones/Transcripciones.svelte';
+  let sesionAbierta = $state<string | null>(null);
 
   onMount(async () => {
     if (!reuniones.cargado) {
@@ -39,7 +41,8 @@
           <span class="h">{r.hora}</span>
           <b>{r.cliente}</b>
           <span class="det">{r.detalle}</span>
-          <button class="btn" onclick={() => ir('transcripciones')}>Ver transcripción</button>
+          {#if r.id}<button class="btn" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : r.id}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
+          {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
         </div>
       {/each}
       {#if reuniones.cargado && !reuniones.lista.length}
@@ -60,6 +63,8 @@
   .reu.ahora { background: var(--destacado); color: var(--destacado-tx); }
   .reu.ahora .d, .reu.ahora .det { color: var(--destacado-2); }
   .vacio-r { color: var(--tx-3); grid-column: 1 / -1; }
+  .transcripcion{grid-column:1/-1;min-width:0;padding-top:16px}
+  @media(max-width:900px){.reus{grid-template-columns:1fr}}
 
   .aviso-error-reu {
     display: flex;

@@ -1,0 +1,50 @@
+# Rediseño de navegación de Castor
+
+## Modelo
+
+Entra → se convierte en proyecto → se construye por fases → se entrega. La barra izquierda es la única navegación principal. Los proyectos conservan la agrupación por equipo y muestran su estado. La página de cada proyecto tiene Resumen, Chat, Fases, Lienzo y Diseño.
+
+## Mapa antiguo → nuevo
+
+| Antes | Ahora |
+| --- | --- |
+| Panel | Hoy: decisiones, avisos y reuniones reales |
+| Reuniones y Transcripciones | Entradas → Reuniones; la transcripción se abre dentro de la reunión |
+| Escucha y botón «Reportar bugs» | Entradas → Reportes |
+| Barra de Proyectos y Lienzo general | Proyectos; lista agrupada y vista alternativa de lienzo |
+| ListaChats y VistaChat | Proyecto → Chat |
+| Trabajos, DetalleTrabajo y TrabajoPersistente | Proyecto → Fases; el detalle del trabajo se muestra si aún no hay objetivo del Chat |
+| VistaProyecto y TrazaAgente | Proyecto → Lienzo; la traza del trabajo también aparece en Fases |
+| Design Mode | Proyecto → Diseño |
+| Castor | Biblioteca → Casos parecidos |
+| Cajón DEVSEC | Eliminado |
+
+## Decisiones
+
+- La ruta vive en `nav.seccion`, `nav.proyecto` y `nav.pestana`; `nav.pantalla` solo mantiene compatibilidad con el código antiguo de Diseño. Esc vuelve del proyecto a la lista y después a Hoy.
+- Se conservó el contrato real de Chat: «Enviar al orquestador» crea el objetivo pausado. «Continuar» desde el Chat lleva a Fases; la autorización y el aviso de gasto de cuota siguen en el componente de objetivos.
+- La lista de objetivos de Rust no incluye `proyecto_id`. Fases muestra únicamente el ID del objetivo que guardó el Chat del proyecto. Si no existe, muestra el detalle del trabajo vinculado, incluido su lanzamiento. No se mezclan objetivos de otros proyectos.
+- Los trabajos de reportes sin proyecto vinculado aparecen al final de Proyectos. «Crear proyecto de este trabajo» crea el proyecto real, guarda el enlace y abre Fases. Si el enlace falla, la vista informa el error y el proyecto creado permanece disponible para recuperarlo.
+- Si un proyecto y un único trabajo tienen el mismo título, se guarda automáticamente el vínculo existente. Si hay varios títulos iguales, se conserva la selección manual en Lienzo.
+- La pantalla Hoy usa trabajos, avisos y reuniones del estado real. No agrega datos de demostración.
+- La jerarquía visual mantiene Bricolage Grotesque, JetBrains Mono, crema, verde oscuro y lima. El menú móvil usa el mismo panel lateral; el deslizamiento se suprime con movimiento reducido.
+
+## Sin verificar
+
+- La copia no tiene `node_modules`. `bun install --frozen-lockfile` falló por DNS y la caché de Bun fuera de la carpeta no admite escritura. Por esto no se pudo completar `svelte-check`, la suite completa ni el build.
+- La app exige login Supabase. No se inspeccionó visualmente una sesión real ni se tomaron capturas.
+- No se ejecutó misión ni «Continuar» con agentes reales; ambas acciones consumen cuota.
+- La carpeta Git del worktree está fuera del espacio escribible; `git add` falló al crear `index.lock`. Los cambios quedaron sin commits y no se hizo push.
+
+## Capturas para revisar con sesión FDE
+
+1. Hoy con decisiones y sin decisiones, en claro y oscuro.
+2. Barra de Proyectos con equipos en línea y desconectados, estados de trabajo, y menú a 720 px y 320 px.
+3. Entradas → Reuniones con transcripción abierta y Entradas → Reportes.
+4. Proyecto → Resumen, Chat con plan de seis fases y Fases antes y después de «Enviar al orquestador».
+5. Diálogo «Continuar» y traza en vivo, solo con autorización de gasto.
+6. Proyecto → Lienzo y Diseño; navegación por teclado, Esc y búsqueda ⌘K.
+
+## Autoevaluación de diseño
+
+La nueva barra hace visible la secuencia de trabajo y elimina los accesos con nombres engañosos. Queda por comprobar en pantalla si el contenido heredado de Fases y Diseño encaja dentro de la página del proyecto, especialmente a 320 px y con texto ampliado. Esa evaluación visual no puede sustituirse con la revisión del código.

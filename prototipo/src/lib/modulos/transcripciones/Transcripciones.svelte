@@ -5,17 +5,18 @@
   import type { Turno } from '$lib/tipos';
   import Propuesta from '$lib/modulos/propuesta/Propuesta.svelte';
   import Conversacion from './Conversacion.svelte';
+  let { sesionId, embebida = false }: { sesionId?: string; embebida?: boolean } = $props();
 
   let turnos = $state<Turno[]>([]);
   const choques = $derived(turnos.filter((t) => t.choque));
   let sesionInfo = $state<{ cliente: string; meta: string } | null>(null);
 
   async function cargarTranscripcion() {
-    let id: string | null = null;
+    let id: string | null = sesionId ?? null;
     let cliente = '';
     let meta = '';
 
-    if (nav.abierto) {
+    if (!id && nav.abierto) {
       const p = buscarProyecto(nav.abierto);
       if (p) {
         id = p.sesion_id ?? (p.id.startsWith('proy-') ? p.id.slice(5) : p.id);
@@ -82,12 +83,13 @@
   $effect(() => {
     // Si cambia el proyecto abierto o la propuesta activa, refrescar transcripción
     const _abierto = nav.abierto;
+    const _sesion = sesionId;
     const _prop = propuesta.datos?.proyecto.id;
     cargarTranscripcion();
   });
 </script>
 
-<div class="tablero">
+<div class:tablero={!embebida}>
   <h1>Transcripciones</h1>
   <p class="sub">Cuando llega una entrevista, Castor prepara el proyecto por ti.</p>
   <div class="nueva"><Propuesta /></div>
