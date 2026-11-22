@@ -272,8 +272,12 @@ impl EjecutorMision for EjecutorAgentes {
             (None, _) => ejecutar_mision_s0(&manifiesto, &proveedor),
         };
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
+        let file_diffs = crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit)?;
 
         Ok(EvidenciaCorrida {
+            file_diffs,
+            before_capture_id: None,
+            after_capture_id: None,
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),

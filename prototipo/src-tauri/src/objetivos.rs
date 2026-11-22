@@ -4,6 +4,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::Manager;
+use fiber_rs::evidence::EvidenciaCorrida;
+use castor_design_mode::store::Store;
 
 pub(crate) mod despacho;
 
@@ -80,6 +82,25 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn ruta_fase_rechaza_traversal() {
+        let dir = std::env::temp_dir().join(format!("fase-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("objetivos-resultados")).unwrap();
+        assert!(ruta_fase(&dir, "../../secreto").is_err());
+        let id = "00000000-0000-4000-8000-000000000000";
+        std::fs::write(dir.join("objetivos-resultados").join(format!("{id}.json")), "{}").unwrap();
+        assert!(ruta_fase(&dir, id).unwrap().starts_with(std::fs::canonicalize(&dir).unwrap()));
+        #[cfg(unix)] {
+            let fuera = std::env::temp_dir().join(format!("fuera-{}.json", uuid::Uuid::new_v4()));
+            std::fs::write(&fuera, "{}").unwrap();
+            let enlace = dir.join("objetivos-resultados").join("11111111-1111-4111-8111-111111111111.json");
+            std::os::unix::fs::symlink(&fuera, &enlace).unwrap();
+            assert!(ruta_fase(&dir, "11111111-1111-4111-8111-111111111111").is_err());
+            let _ = std::fs::remove_file(fuera);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn continuar_requiere_confirmacion_explicita() {
         assert!(validar_confirmacion("continuar", &json!({"id":"uno"})).is_err());
         assert!(validar_confirmacion("continuar", &json!({"id":"uno","confirmado":false})).is_err());
@@ -88,3 +109,42 @@ mod tests {
 }
 
 pub(crate) static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn ruta_fase(dir: &std::path::Path, run_id: &str) -> Result<PathBuf, String> {
+    uuid::Uuid::parse_str(run_id).map_err(|_| "ID de corrida inválido".to_string())?;
+    let root = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
+    let store = std::fs::canonicalize(dir.join("objetivos-resultados")).map_err(|e| e.to_string())?;
+    if !store.starts_with(&root) { return Err("Almacén de evidencia fuera del directorio de datos".into()); }
+    let path = std::fs::canonicalize(store.join(format!("{run_id}.json"))).map_err(|e| e.to_string())?;
+    if path.parent() != Some(store.as_path()) { return Err("Evidencia fuera del almacén".into()); }
+    Ok(path)
+}
+
+#[tauri::command]
+pub async fn fase_evidencia(app: tauri::AppHandle, run_id: String, project_id: String, capture_id: Option<String>, momento: Option<String>) -> Result<Value, String> {
+    let dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
+        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
+        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let design_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("design-mode");
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let path = ruta_fase(&dir, &run_id)?;
+        let mut ev: EvidenciaCorrida = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&design_dir).map_err(|e| e.to_string())?;
+        let store = Store::open(&design_dir.join("annotations.sqlite"))?;
+        let captures = store.captures(&project_id)?;
+        if let Some(id) = capture_id {
+            let capture = captures.iter().find(|c| c.id == id).ok_or("Captura no encontrada en este proyecto")?;
+            if capture.original.screenshot.is_none() && capture.original.paint.is_empty() { return Err("La captura no contiene una vista visible".into()); }
+            match momento.as_deref() {
+                Some("antes") => ev.before_capture_id = Some(id),
+                Some("despues") => ev.after_capture_id = Some(id),
+                _ => return Err("Momento de captura inválido".into()),
+            }
+            fiber_rs::objetivo_resultado::guardar_resultado(&dir, &ev)?;
+        }
+        let before = captures.iter().find(|c| Some(c.id.as_str()) == ev.before_capture_id.as_deref());
+        let after = captures.iter().find(|c| Some(c.id.as_str()) == ev.after_capture_id.as_deref());
+        Ok(serde_json::json!({"evidence":ev,"captures":captures,"before":before,"after":after}))
+    }).await.map_err(|e| e.to_string())?
+}

@@ -344,6 +344,9 @@ mod pruebas {
 
     fn evidencia(id: &str) -> EvidenciaCorrida {
         EvidenciaCorrida {
+            file_diffs: vec![],
+            before_capture_id: None,
+            after_capture_id: None,
             run_id: id.into(), project_id: "p1".into(), mode: "mission".into(), status: "VERIFIED".into(),
             objective: "o".into(), changed_files: vec![], provider_invocations: 0, receipts: vec![],
             audit_verdict: Some("PASS".into()), error: None, extra: json!({}),

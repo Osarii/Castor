@@ -57,3 +57,10 @@ La nueva barra hace visible la secuencia de trabajo y elimina los accesos con no
 - `corridas_fiber` solo devuelve `changed_files`, no un diff de líneas por `run_id`. El comando `design_mode` → `operation_diff` corresponde a operaciones de Diseño, sin vínculo con la fase. Para mostrar un diff real de fase falta exponer el diff o conteos `added_lines`/`removed_lines` por misión en la evidencia o en un comando de lectura. La UI declara la limitación junto a la lista real de archivos.
 - Verificación de código: `bun test` 184 pruebas correctas; `svelte-check` 560 archivos, 0 errores y 0 avisos; `bun run lineas` 189 archivos, máximo 949 líneas; `bun --bun vite build` correcto.
 - Sigue sin verificarse visualmente con login Supabase, a 720/320 px ni con una misión real. Ninguna acción de esta ronda ejecuta agentes ni consume cuota.
+
+## Ronda 3: evidencia antes y después
+
+- Cada resultado nuevo de una misión persistente registra `file_diffs`: ruta, líneas añadidas y quitadas, parche limitado a 32 KiB por archivo y `truncated`. El cálculo compara el repositorio de la misión con su `base_commit`; los resultados anteriores se leen con la lista vacía.
+- `before_capture_id` y `after_capture_id` son referencias opcionales a capturas reales del almacén de Diseño. No se guardan imágenes en el JSON de Fiber. La captura automática queda pendiente: Fiber no dispone de una sesión visible de Lodge al inicio y cierre de cada tarea.
+- Fases lee el resultado de cada corrida persistente con `fase_evidencia`. Muestra las capturas en dos columnas, apiladas hasta 720 px, y el parche por archivo en secciones desplegables. Permite adjuntar una captura existente de Diseño; sin capturas ofrece abrir Diseño para tomar una. Una fase sin interfaz visible puede carecer de capturas, pero conserva el diff.
+- No se ejecutó una misión real ni se comprobó la vista con una sesión Supabase autenticada.

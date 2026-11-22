@@ -178,6 +178,9 @@ fn paso_filtrado(
             let evidencia = match resultado_ejecucion {
                 Ok(ev) => ev,
                 Err(err) => EvidenciaCorrida {
+                    file_diffs: vec![],
+                    before_capture_id: None,
+                    after_capture_id: None,
                     run_id: mision_id_para_ejecutar.clone(),
                     project_id: manifiesto.project.id.clone(),
                     mode: "mission".into(),

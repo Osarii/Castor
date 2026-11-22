@@ -58,6 +58,7 @@ impl EjecutorMision for EjecutorPrueba {
         let err = self.error_personalizado.lock().unwrap().clone();
 
         Ok(EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
@@ -191,6 +192,7 @@ impl EjecutorMision for EjecutorEnEspera {
         self.liberar.lock().unwrap().recv_timeout(std::time::Duration::from_secs(3)).unwrap();
         self.vio_cancelacion.store(cancelar.load(Ordering::SeqCst), Ordering::SeqCst);
         Ok(EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: run_id.into(), project_id: project_id.into(), mode: "mission".into(),
             status: "FAILED".into(), objective: objetivo.into(), changed_files: vec![],
             provider_invocations: 0, receipts: vec![], audit_verdict: None,
@@ -444,6 +446,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
     // Guardar evidencia válida en objetivos-resultados/
     let m = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
     let ev = EvidenciaCorrida {
+        file_diffs: vec![], before_capture_id: None, after_capture_id: None,
         run_id: run_id.clone(),
         project_id: m.project.id.clone(),
         mode: "mission".into(),

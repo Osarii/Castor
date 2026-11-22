@@ -263,6 +263,9 @@ impl LiveRunner {
                         result: None,
                     },
                     EvidenciaCorrida {
+                        file_diffs: vec![],
+                        before_capture_id: None,
+                        after_capture_id: None,
                         run_id: run_id_bg.clone(),
                         project_id: project_id_bg,
                         mode: "mission".into(),
@@ -302,6 +305,9 @@ impl LiveRunner {
                             result: Some(json!({ "error": err })),
                         },
                         EvidenciaCorrida {
+                            file_diffs: vec![],
+                            before_capture_id: None,
+                            after_capture_id: None,
                             run_id: run_id_bg.clone(),
                             project_id: project_id_bg,
                             mode: "mission".into(),
@@ -447,6 +453,9 @@ mod tests {
                     thread::sleep(Duration::from_millis(10));
                 }
                 Ok(EvidenciaCorrida {
+                    file_diffs: vec![],
+                    before_capture_id: None,
+                    after_capture_id: None,
                     run_id: run_id.into(),
                     project_id: project_id.into(),
                     mode: "mission".into(),

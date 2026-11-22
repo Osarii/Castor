@@ -6,7 +6,7 @@ export function evidenciaDeFase(tarea: TareaObjetivo, corridas: Evidencia[]): Ev
   return corridas.filter((corrida) => ids.has(corrida.run_id));
 }
 
-export function duracionCorrida(corrida: Evidencia): number | null {
+export function duracionCorrida(corrida: { receipts: Array<{ start_ms?: number; end_ms?: number }> }): number | null {
   const completos = corrida.receipts.filter((r) => typeof r.start_ms === 'number' && typeof r.end_ms === 'number');
   return completos.length ? Math.max(...completos.map((r) => r.end_ms!)) - Math.min(...completos.map((r) => r.start_ms!)) : null;
 }

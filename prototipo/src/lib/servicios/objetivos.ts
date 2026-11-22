@@ -2,6 +2,7 @@
 // Conexión exclusiva con el comando Tauri invoke('objetivos', { accion, datos })
 
 import { invoke } from '@tauri-apps/api/core';
+import type { Capture } from '$lib/modulos/design/service';
 
 export type ModoObjetivo = 'supervisado' | 'semiautonomo' | 'autonomo_controlado';
 
@@ -181,6 +182,26 @@ export interface TareaPrevia {
 export interface VistaPreviaObjetivo {
   politica: PoliticaObjetivo;
   tareas: TareaPrevia[];
+}
+
+export interface DiffArchivoFase { path: string; added_lines: number; removed_lines: number; patch: string; truncated: boolean }
+export interface EvidenciaFase {
+  run_id: string;
+  status: string;
+  receipts: Array<{ agent: string; role: string; exit_code: number; start_ms?: number; end_ms?: number }>;
+  audit_verdict?: string | null;
+  changed_files: string[];
+  file_diffs?: DiffArchivoFase[];
+  before_capture_id?: string | null;
+  after_capture_id?: string | null;
+}
+export interface VistaEvidenciaFase { evidence: EvidenciaFase; captures: Capture[]; before: Capture | null; after: Capture | null }
+
+export async function leerFase(runId: string, projectId: string): Promise<VistaEvidenciaFase> {
+  return invoke('fase_evidencia', { runId, projectId });
+}
+export async function adjuntarCapturaFase(runId: string, projectId: string, captureId: string, momento: 'antes' | 'despues'): Promise<VistaEvidenciaFase> {
+  return invoke('fase_evidencia', { runId, projectId, captureId, momento });
 }
 
 // -------------------------------------------------------------

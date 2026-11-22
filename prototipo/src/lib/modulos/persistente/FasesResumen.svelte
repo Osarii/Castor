@@ -1,38 +1,74 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { fiber, cargarCorridas } from '$lib/estado/fiber.svelte';
-  import { etiquetaEstadoTarea, type ObjetivoPersistente } from '$lib/servicios/objetivos';
-  import { duracionCorrida, evidenciaDeFase } from './faseModelo';
+  import { nav, irPestana } from '$lib/estado/navegacion.svelte';
+  import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
+  import CaptureView from '$lib/modulos/design/CaptureView.svelte';
+  import { comparable } from '$lib/modulos/design/service';
+  import { duracionCorrida } from './faseModelo';
 
   let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
   let abierta = $state<string | null>(null);
-  onMount(() => { void cargarCorridas(); });
+  let vistas = $state<Record<string, VistaEvidenciaFase>>({});
+  let errores = $state<Record<string, string>>({});
+  let seleccion = $state<Record<string, string>>({});
+  const proyecto = $derived(nav.proyecto ?? '');
+
+  async function cargar(id: string) {
+    try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
+    catch (e) { errores[id] = String(e); }
+  }
+  async function abrir(id: string) {
+    abierta = abierta === id ? null : id;
+    if (abierta) for (const run of objetivo.tareas.find((t) => t.id === id)?.historial_misiones ?? []) await cargar(run);
+    const actual = objetivo.tareas.find((t) => t.id === id)?.mision;
+    if (abierta && actual && !vistas[actual]) await cargar(actual);
+  }
+  async function adjuntar(run: string, momento: 'antes' | 'despues') {
+    try { vistas[run] = await adjuntarCapturaFase(run, proyecto, seleccion[run], momento); delete errores[run]; }
+    catch (e) { errores[run] = String(e); }
+  }
 </script>
 
 <section class="fases" aria-label="Línea de tiempo de fases">
   <h2>Fases del plan</h2>
   <ol>
     {#each objetivo.tareas as tarea, i (tarea.id)}
-      {@const corridas = evidenciaDeFase(tarea, fiber.corridas)}
+      {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
       <li>
-        <button type="button" class="fase" aria-expanded={abierta === tarea.id} onclick={() => abierta = abierta === tarea.id ? null : tarea.id}>
+        <button type="button" class="fase" aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="numero">{i + 1}</span><span><strong>{tarea.id}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
         </button>
         {#if abierta === tarea.id}
           <div class="detalle">
             <p><strong>Se pidió:</strong> {tarea.criterio}</p>
             <p><strong>Agentes:</strong> {tarea.agentes.length ? tarea.agentes.join(', ') : 'Sin agente asignado'}</p>
-            {#if fiber.error}<p role="alert">No se pudo leer la evidencia: {fiber.error}</p>{/if}
-            {#each corridas as corrida (corrida.run_id)}
-              <div class="corrida">
-                <p><strong>Corrida:</strong> <code>{corrida.run_id}</code> · <strong>Auditoría:</strong> {corrida.audit_verdict ?? 'Sin veredicto'} · <strong>Duración registrada:</strong> {duracionCorrida(corrida) === null ? 'No disponible' : `${(duracionCorrida(corrida)! / 1000).toFixed(1)} s`}</p>
-                <p><strong>Invocaciones:</strong> {corrida.receipts.length}</p>
-                {#if corrida.receipts.length}<ul>{#each corrida.receipts as recibo, j (j)}<li>{recibo.agent} · {recibo.role} · salida {recibo.exit_code}</li>{/each}</ul>{/if}
-                <p><strong>Archivos cambiados:</strong> {corrida.changed_files.length ? corrida.changed_files.join(', ') : 'Sin archivos registrados'}</p>
-              </div>
+            {#each ids as id (id)}
+              {@const vista = vistas[id]}
+              <article class="corrida">
+                <h3>Corrida <code>{id}</code></h3>
+                {#if errores[id]}<p role="alert">No se pudo leer la evidencia: {errores[id]}</p>{/if}
+                {#if vista}
+                  <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
+                  <h4>Antes / Después</h4>
+                  {#if vista.before || vista.after}
+                    <div class="comparacion">
+                      <figure>{#if vista.before}<CaptureView capture={vista.before} />{:else}<p>Sin captura anterior</p>{/if}<figcaption>Antes</figcaption></figure>
+                      <figure>{#if vista.after}<CaptureView capture={vista.after} />{:else}<p>Sin captura posterior</p>{/if}<figcaption>Después</figcaption></figure>
+                    </div>
+                    {#if vista.before && vista.after && !comparable(vista.before.original, vista.after.original)}<p>Las capturas tienen distintas dimensiones o URL; se muestran por separado.</p>{/if}
+                  {:else}<p>Esta fase no tiene capturas de una interfaz visible vinculadas.</p>{/if}
+                  {#if vista.captures.length}
+                    <div class="capturar"><label>Captura de Diseño <select aria-label={`Captura para ${tarea.id}`} bind:value={seleccion[id]}><option value="">Elegir captura</option>{#each vista.captures as c}<option value={c.id}>{c.comment || c.original.title}</option>{/each}</select></label>
+                      <button disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'antes')}>Adjuntar como antes</button>
+                      <button disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'despues')}>Adjuntar como después</button>
+                    </div>
+                  {:else}<button type="button" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
+                  <h4>Cambios por archivo</h4>
+                  {#each vista.evidence.file_diffs ?? [] as diff (diff.path)}
+                    <details><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
+                  {:else}<p>Esta corrida no registró cambios de líneas.</p>{/each}
+                {/if}
+              </article>
             {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
-            <div class="sin-foto"><strong>Antes / Después</strong><p>No hay capturas vinculadas a esta fase. Design Mode conserva capturas por operación, pero la evidencia de esta fase no registra sus identificadores.</p></div>
-            <p>El registro de la fase enumera archivos, pero no contiene un diff de líneas añadidas y quitadas.</p>
           </div>
         {/if}
       </li>
@@ -41,5 +77,5 @@
 </section>
 
 <style>
-  .fases{margin:18px 0;padding:18px;background:var(--bloque);border:1px solid var(--line);border-radius:var(--r-lg)}h2{font-size:20px;margin:0 0 14px}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line-2)}ol>li{margin-left:12px;padding:0 0 12px}.fase{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;background:var(--bloque-2);border-radius:10px;color:var(--tx)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase small{color:var(--tx-2);margin-top:3px}.numero{width:28px;height:28px;display:grid;place-items:center;background:var(--lima);color:#0b2414;border-radius:50%;font-weight:700;flex:none}.detalle{padding:14px;overflow-wrap:anywhere}.detalle p{line-height:1.5}.corrida{border-top:1px solid var(--line);padding-top:8px}.corrida ul{padding-left:22px}.sin-foto{border:1px dashed var(--line-2);border-radius:10px;padding:14px;background:var(--bloque-2)}.sin-foto p{margin-bottom:0}.fase:focus-visible{outline:2px solid var(--ac);outline-offset:3px}@media(max-width:720px){.fases{padding:12px}.detalle{padding:10px}.fase{padding:10px}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
+  .fases{margin:18px 0;padding:18px;background:var(--bloque);border:1px solid var(--line);border-radius:var(--r-lg)}h2{font-size:20px;margin:0 0 14px}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line-2)}ol>li{margin-left:12px;padding:0 0 12px}.fase{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;background:var(--bloque-2);border-radius:10px;color:var(--tx)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase small{color:var(--tx-2);margin-top:3px}.numero{width:28px;height:28px;display:grid;place-items:center;background:var(--lima);color:#0b2414;border-radius:50%;font-weight:700;flex:none}.detalle{padding:14px;overflow-wrap:anywhere}.corrida{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.corrida h3{font-size:15px}.corrida h4{margin:20px 0 8px}.comparacion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparacion figure{margin:0;min-width:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bloque-2)}figcaption{padding:8px;font-weight:700}.capturar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.capturar label{display:grid;gap:4px}.capturar select,.capturar button{padding:8px;border:1px solid var(--line-2);border-radius:7px;color:var(--tx);background:var(--bloque-2)}button:disabled{opacity:.5}details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;overflow-wrap:anywhere}.sumas{color:var(--ac);margin-left:8px}pre{overflow:auto;max-height:360px;padding:12px;background:var(--bloque-2);font-size:12px;line-height:1.5}.fase:focus-visible,summary:focus-visible,select:focus-visible,.capturar button:focus-visible{outline:2px solid var(--ac);outline-offset:3px}@media(max-width:720px){.fases{padding:12px}.detalle{padding:10px}.comparacion{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
 </style>

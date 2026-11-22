@@ -3,7 +3,7 @@
 //! Implementación atómica basada en JSON con versión de esquema, protección
 //! estricta contra sobreescritura de archivos corruptos y bloqueo de archivo exclusivo.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 

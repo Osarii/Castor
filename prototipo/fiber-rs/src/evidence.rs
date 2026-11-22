@@ -53,8 +53,54 @@ impl Default for VivoCorrida {
     fn default() -> Self { Self::nuevo() }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DiffArchivo {
+    pub path: String,
+    pub added_lines: u64,
+    pub removed_lines: u64,
+    pub patch: String,
+    pub truncated: bool,
+}
+
+/// Compara el candidato de la misión con su commit inicial; los archivos nuevos
+/// se marcan intent-to-add para que aparezcan en el diff sin crear un commit.
+pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
+    use crate::safe_git::{es_sha_git, git_seguro_crudo};
+    if !es_sha_git(base) { return Err("Base Git inválida".into()); }
+    for path in git_seguro_crudo(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?.split_terminator('\0') {
+        git_seguro_crudo(repo, &["add", "-N", "--", path])?;
+    }
+    let stats = git_seguro_crudo(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"])?;
+    let mut diffs = Vec::new();
+    for row in stats.split_terminator('\0') {
+        let mut parts = row.splitn(3, '\t');
+        let added = parts.next().unwrap_or_default();
+        let removed = parts.next().unwrap_or_default();
+        let path = parts.next().ok_or("Diff Git inválido")?;
+        if path.is_empty() { return Err("Ruta de diff vacía".into()); }
+        let patch = git_seguro_crudo(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path])?;
+        let limit = 32 * 1024;
+        let truncated = patch.len() > limit;
+        let cut = if truncated { patch.floor_char_boundary(limit) } else { patch.len() };
+        diffs.push(DiffArchivo {
+            path: path.into(),
+            added_lines: added.parse().unwrap_or(0),
+            removed_lines: removed.parse().unwrap_or(0),
+            patch: patch[..cut].into(),
+            truncated,
+        });
+    }
+    Ok(diffs)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EvidenciaCorrida {
+    #[serde(default)]
+    pub file_diffs: Vec<DiffArchivo>,
+    #[serde(default)]
+    pub before_capture_id: Option<String>,
+    #[serde(default)]
+    pub after_capture_id: Option<String>,
     pub run_id: String,
     pub project_id: String,
     pub mode: String,
@@ -102,6 +148,30 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
+    fn diff_real_y_limite_con_repo_temporal() {
+        let dir = std::env::temp_dir().join(format!("fiber-diff-{}", Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
+        std::fs::write(dir.join("nuevo.txt"), "uno\ndos\n").unwrap();
+        let diff = diff_fase(&dir, &base).unwrap();
+        assert_eq!(diff[0].path, "nuevo.txt");
+        assert_eq!((diff[0].added_lines, diff[0].removed_lines), (2, 0));
+        assert!(diff[0].patch.contains("+uno"));
+        std::fs::write(dir.join("nuevo.txt"), "x\n".repeat(12000)).unwrap();
+        let grande = diff_fase(&dir, &base).unwrap();
+        assert!(grande[0].truncated);
+        assert!(grande[0].patch.len() <= 32 * 1024);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn evidencia_antigua_lee_campos_nuevos_vacios() {
+        let mut old = serde_json::json!({"run_id":"x","project_id":"p","mode":"mission","status":"FAILED","objective":"o","changed_files":[],"provider_invocations":0,"receipts":[]});
+        let ev: EvidenciaCorrida = serde_json::from_value(old.take()).unwrap();
+        assert!(ev.file_diffs.is_empty());
+        assert!(ev.before_capture_id.is_none());
+    }
+
+    #[test]
     fn vivo_corrida_expone_recibos_y_la_invocacion_activa() {
         let vivo = VivoCorrida::nuevo();
         assert!(vivo.instantanea()["active"].is_null());
@@ -119,6 +189,7 @@ mod tests {
     fn guarda_y_lee_evidencia_json_con_mismo_formato() {
         let dir = std::env::temp_dir().join(format!("fiber-rs-ev-{}", Uuid::new_v4()));
         let ev = EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: "run-prueba-1".into(),
             project_id: "project-1".into(),
             mode: "mission".into(),

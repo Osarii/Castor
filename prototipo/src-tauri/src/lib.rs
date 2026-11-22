@@ -50,6 +50,7 @@ pub fn run() {
             escucha::validar_adjuntos_escucha,
             escucha::preparar_propuesta_mision,
             objetivos::objetivos,
+            objetivos::fase_evidencia,
             chat::chat_castor,
             design::design_mode,
         ])
