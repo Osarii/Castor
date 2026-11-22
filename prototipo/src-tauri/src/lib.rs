@@ -1,3 +1,5 @@
+mod design;
+mod design_agent;
 mod castor;
 mod chat;
 pub mod escucha;
@@ -8,6 +10,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(design::DesignState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -48,6 +51,7 @@ pub fn run() {
             escucha::preparar_propuesta_mision,
             objetivos::objetivos,
             chat::chat_castor,
+            design::design_mode,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

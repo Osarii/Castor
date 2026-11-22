@@ -1,7 +1,7 @@
 // Navegación: qué pantalla se ve, si DEVSEC está abierto y qué proyecto está desplegado.
 // Vive mientras la ventana está abierta: nada se recarga al cambiar de sección.
 
-export type Pantalla = 'lienzo' | 'chat' | 'panel' | 'reuniones' | 'transcripciones' | 'castor' | 'trabajos' | 'escucha';
+export type Pantalla = 'design' | 'lienzo' | 'chat' | 'panel' | 'reuniones' | 'transcripciones' | 'castor' | 'trabajos' | 'escucha';
 
 export const nav = $state({
   pantalla: 'lienzo' as Pantalla,

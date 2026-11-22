@@ -1,0 +1,9 @@
+[package]
+name = "castor-prototipo-slint"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[dependencies]
+slint = { version = "=1.16.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2"] }

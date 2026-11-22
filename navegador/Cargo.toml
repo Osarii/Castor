@@ -1,0 +1,8 @@
+[workspace]
+members = ["design-mode", "host-native", "browser-core", "prototipos/slint", "prototipos/winit-accesskit"]
+resolver = "3"
+
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = true

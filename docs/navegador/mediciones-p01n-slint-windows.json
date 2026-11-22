@@ -1,0 +1,225 @@
+{
+  "exe": "C:\\Users\\lolol\\Documents\\Codex\\2026-11-20\\bu\\work\\castor\\navegador\\target\\release\\castor-prototipo-slint.exe",
+  "sha256": "E4F91482FA790DAA059C4F8FB1FF86EF8DD07465BD9FA38CAF0E6CA14253EC89",
+  "commit": "d22897f742528dfe947bf13c967641f27139d98f",
+  "so": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "OSArchitecture": "64 bits"
+  },
+  "cpu": [
+    {
+      "Name": "11th Gen Intel(R) Core(TM) i5-11400 @ 2.60GHz",
+      "NumberOfCores": 6,
+      "NumberOfLogicalProcessors": 12
+    }
+  ],
+  "ram_bytes": 17179869184,
+  "repeticiones": [
+    {
+      "repeticion": 1,
+      "arranque_ventana_ms": 176.0,
+      "cpu_reposo_porcentaje_total_10s": 0.013,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:21:45.0768902Z",
+        "partes": [
+          {
+            "pid": 16112,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8556544,
+            "working_set_bytes": 26083328,
+            "cpu_segundos": 0.03125,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8556544,
+        "working_set_bytes_suma": 26083328,
+        "cpu_segundos_suma": 0.03125,
+        "hilos_suma": 7
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:21:55.2370518Z",
+        "partes": [
+          {
+            "pid": 16112,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8527872,
+            "working_set_bytes": 26066944,
+            "cpu_segundos": 0.046875,
+            "hilos": 6
+          }
+        ],
+        "private_bytes_suma": 8527872,
+        "working_set_bytes_suma": 26066944,
+        "cpu_segundos_suma": 0.046875,
+        "hilos_suma": 6
+      }
+    },
+    {
+      "repeticion": 2,
+      "arranque_ventana_ms": 110.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:22:57.5121024Z",
+        "partes": [
+          {
+            "pid": 16092,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8728576,
+            "working_set_bytes": 26738688,
+            "cpu_segundos": 0.046875,
+            "hilos": 9
+          }
+        ],
+        "private_bytes_suma": 8728576,
+        "working_set_bytes_suma": 26738688,
+        "cpu_segundos_suma": 0.046875,
+        "hilos_suma": 9
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:23:07.6553411Z",
+        "partes": [
+          {
+            "pid": 16092,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8675328,
+            "working_set_bytes": 26710016,
+            "cpu_segundos": 0.046875,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8675328,
+        "working_set_bytes_suma": 26710016,
+        "cpu_segundos_suma": 0.046875,
+        "hilos_suma": 7
+      }
+    },
+    {
+      "repeticion": 3,
+      "arranque_ventana_ms": 111.0,
+      "cpu_reposo_porcentaje_total_10s": 0.0,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:24:09.9169454Z",
+        "partes": [
+          {
+            "pid": 6780,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8679424,
+            "working_set_bytes": 26710016,
+            "cpu_segundos": 0.0625,
+            "hilos": 9
+          }
+        ],
+        "private_bytes_suma": 8679424,
+        "working_set_bytes_suma": 26710016,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 9
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:24:20.0519222Z",
+        "partes": [
+          {
+            "pid": 6780,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8617984,
+            "working_set_bytes": 26677248,
+            "cpu_segundos": 0.0625,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8617984,
+        "working_set_bytes_suma": 26677248,
+        "cpu_segundos_suma": 0.0625,
+        "hilos_suma": 7
+      }
+    },
+    {
+      "repeticion": 4,
+      "arranque_ventana_ms": 111.0,
+      "cpu_reposo_porcentaje_total_10s": 0.013,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:25:22.2938984Z",
+        "partes": [
+          {
+            "pid": 11644,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8683520,
+            "working_set_bytes": 26726400,
+            "cpu_segundos": 0.09375,
+            "hilos": 9
+          }
+        ],
+        "private_bytes_suma": 8683520,
+        "working_set_bytes_suma": 26726400,
+        "cpu_segundos_suma": 0.09375,
+        "hilos_suma": 9
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:25:32.4182873Z",
+        "partes": [
+          {
+            "pid": 11644,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8622080,
+            "working_set_bytes": 26693632,
+            "cpu_segundos": 0.109375,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8622080,
+        "working_set_bytes_suma": 26693632,
+        "cpu_segundos_suma": 0.109375,
+        "hilos_suma": 7
+      }
+    },
+    {
+      "repeticion": 5,
+      "arranque_ventana_ms": 124.0,
+      "cpu_reposo_porcentaje_total_10s": 0.026,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:26:34.6684661Z",
+        "partes": [
+          {
+            "pid": 19900,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8564736,
+            "working_set_bytes": 26103808,
+            "cpu_segundos": 0.046875,
+            "hilos": 7
+          }
+        ],
+        "private_bytes_suma": 8564736,
+        "working_set_bytes_suma": 26103808,
+        "cpu_segundos_suma": 0.046875,
+        "hilos_suma": 7
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:26:44.7981182Z",
+        "partes": [
+          {
+            "pid": 19900,
+            "padre": 13612,
+            "nombre": "castor-prototipo-slint",
+            "private_bytes": 8531968,
+            "working_set_bytes": 26087424,
+            "cpu_segundos": 0.078125,
+            "hilos": 6
+          }
+        ],
+        "private_bytes_suma": 8531968,
+        "working_set_bytes_suma": 26087424,
+        "cpu_segundos_suma": 0.078125,
+        "hilos_suma": 6
+      }
+    }
+  ]
+}

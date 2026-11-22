@@ -1,0 +1,765 @@
+{
+  "exe": "C:\\Users\\lolol\\Documents\\Codex\\2026-11-20\\bu\\work\\castor\\prototipo\\src-tauri\\target\\release\\castor.exe",
+  "sha256": "49D01BCCA73F15FDB75D2045B4023B60AA486E1491C1377D390F65E9C3D92F09",
+  "commit": "d22897f742528dfe947bf13c967641f27139d98f",
+  "so": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "OSArchitecture": "64 bits"
+  },
+  "cpu": [
+    {
+      "Name": "11th Gen Intel(R) Core(TM) i5-11400 @ 2.60GHz",
+      "NumberOfCores": 6,
+      "NumberOfLogicalProcessors": 12
+    }
+  ],
+  "ram_bytes": 17179869184,
+  "repeticiones": [
+    {
+      "repeticion": 1,
+      "arranque_ventana_ms": 163.0,
+      "cpu_reposo_porcentaje_total_10s": 0.091,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T03:56:33.1247876Z",
+        "partes": [
+          {
+            "pid": 16204,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5582848,
+            "working_set_bytes": 28508160,
+            "cpu_segundos": 0.171875,
+            "hilos": 21
+          },
+          {
+            "pid": 22472,
+            "padre": 16204,
+            "nombre": "msedgewebview2",
+            "private_bytes": 35315712,
+            "working_set_bytes": 115978240,
+            "cpu_segundos": 0.953125,
+            "hilos": 49
+          },
+          {
+            "pid": 19312,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3268608,
+            "working_set_bytes": 13434880,
+            "cpu_segundos": 0.046875,
+            "hilos": 12
+          },
+          {
+            "pid": 24948,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70565888,
+            "working_set_bytes": 67162112,
+            "cpu_segundos": 0.34375,
+            "hilos": 42
+          },
+          {
+            "pid": 16476,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11972608,
+            "working_set_bytes": 41443328,
+            "cpu_segundos": 0.25,
+            "hilos": 28
+          },
+          {
+            "pid": 22576,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7364608,
+            "working_set_bytes": 19570688,
+            "cpu_segundos": 0.046875,
+            "hilos": 10
+          },
+          {
+            "pid": 9056,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 24743936,
+            "working_set_bytes": 58933248,
+            "cpu_segundos": 0.046875,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 158814208,
+        "working_set_bytes_suma": 345030656,
+        "cpu_segundos_suma": 1.859375,
+        "hilos_suma": 178
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T03:56:43.3426857Z",
+        "partes": [
+          {
+            "pid": 16204,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5603328,
+            "working_set_bytes": 28512256,
+            "cpu_segundos": 0.171875,
+            "hilos": 20
+          },
+          {
+            "pid": 22472,
+            "padre": 16204,
+            "nombre": "msedgewebview2",
+            "private_bytes": 35299328,
+            "working_set_bytes": 117587968,
+            "cpu_segundos": 1.03125,
+            "hilos": 49
+          },
+          {
+            "pid": 19312,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3203072,
+            "working_set_bytes": 13369344,
+            "cpu_segundos": 0.046875,
+            "hilos": 12
+          },
+          {
+            "pid": 24948,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70131712,
+            "working_set_bytes": 66965504,
+            "cpu_segundos": 0.34375,
+            "hilos": 42
+          },
+          {
+            "pid": 16476,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11730944,
+            "working_set_bytes": 41385984,
+            "cpu_segundos": 0.25,
+            "hilos": 28
+          },
+          {
+            "pid": 22576,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7360512,
+            "working_set_bytes": 19660800,
+            "cpu_segundos": 0.046875,
+            "hilos": 10
+          },
+          {
+            "pid": 9056,
+            "padre": 22472,
+            "nombre": "msedgewebview2",
+            "private_bytes": 25022464,
+            "working_set_bytes": 59736064,
+            "cpu_segundos": 0.078125,
+            "hilos": 17
+          }
+        ],
+        "private_bytes_suma": 158351360,
+        "working_set_bytes_suma": 347217920,
+        "cpu_segundos_suma": 1.96875,
+        "hilos_suma": 178
+      }
+    },
+    {
+      "repeticion": 2,
+      "arranque_ventana_ms": 121.0,
+      "cpu_reposo_porcentaje_total_10s": 0.078,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T03:57:45.7438585Z",
+        "partes": [
+          {
+            "pid": 10872,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5316608,
+            "working_set_bytes": 28274688,
+            "cpu_segundos": 0.1875,
+            "hilos": 21
+          },
+          {
+            "pid": 26092,
+            "padre": 10872,
+            "nombre": "msedgewebview2",
+            "private_bytes": 34304000,
+            "working_set_bytes": 116043776,
+            "cpu_segundos": 0.921875,
+            "hilos": 49
+          },
+          {
+            "pid": 13552,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3264512,
+            "working_set_bytes": 13443072,
+            "cpu_segundos": 0.03125,
+            "hilos": 12
+          },
+          {
+            "pid": 14080,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70508544,
+            "working_set_bytes": 67080192,
+            "cpu_segundos": 0.296875,
+            "hilos": 42
+          },
+          {
+            "pid": 12452,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11808768,
+            "working_set_bytes": 39682048,
+            "cpu_segundos": 0.109375,
+            "hilos": 27
+          },
+          {
+            "pid": 16984,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7393280,
+            "working_set_bytes": 19570688,
+            "cpu_segundos": 0.0625,
+            "hilos": 11
+          },
+          {
+            "pid": 11316,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 24686592,
+            "working_set_bytes": 58593280,
+            "cpu_segundos": 0.078125,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 157282304,
+        "working_set_bytes_suma": 342687744,
+        "cpu_segundos_suma": 1.6875,
+        "hilos_suma": 178
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T03:57:55.8977958Z",
+        "partes": [
+          {
+            "pid": 10872,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5468160,
+            "working_set_bytes": 28442624,
+            "cpu_segundos": 0.203125,
+            "hilos": 20
+          },
+          {
+            "pid": 26092,
+            "padre": 10872,
+            "nombre": "msedgewebview2",
+            "private_bytes": 34263040,
+            "working_set_bytes": 117624832,
+            "cpu_segundos": 0.96875,
+            "hilos": 49
+          },
+          {
+            "pid": 13552,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3198976,
+            "working_set_bytes": 13377536,
+            "cpu_segundos": 0.03125,
+            "hilos": 12
+          },
+          {
+            "pid": 14080,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70111232,
+            "working_set_bytes": 66895872,
+            "cpu_segundos": 0.296875,
+            "hilos": 42
+          },
+          {
+            "pid": 12452,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11509760,
+            "working_set_bytes": 39575552,
+            "cpu_segundos": 0.125,
+            "hilos": 27
+          },
+          {
+            "pid": 16984,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7356416,
+            "working_set_bytes": 19644416,
+            "cpu_segundos": 0.0625,
+            "hilos": 10
+          },
+          {
+            "pid": 11316,
+            "padre": 26092,
+            "nombre": "msedgewebview2",
+            "private_bytes": 24948736,
+            "working_set_bytes": 59392000,
+            "cpu_segundos": 0.09375,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 156856320,
+        "working_set_bytes_suma": 344952832,
+        "cpu_segundos_suma": 1.78125,
+        "hilos_suma": 176
+      }
+    },
+    {
+      "repeticion": 3,
+      "arranque_ventana_ms": 122.0,
+      "cpu_reposo_porcentaje_total_10s": 0.13,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T03:58:58.2577208Z",
+        "partes": [
+          {
+            "pid": 20304,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5193728,
+            "working_set_bytes": 28196864,
+            "cpu_segundos": 0.078125,
+            "hilos": 21
+          },
+          {
+            "pid": 5636,
+            "padre": 20304,
+            "nombre": "msedgewebview2",
+            "private_bytes": 36556800,
+            "working_set_bytes": 119435264,
+            "cpu_segundos": 0.78125,
+            "hilos": 49
+          },
+          {
+            "pid": 12496,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3231744,
+            "working_set_bytes": 13418496,
+            "cpu_segundos": 0.03125,
+            "hilos": 11
+          },
+          {
+            "pid": 26100,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70553600,
+            "working_set_bytes": 67084288,
+            "cpu_segundos": 0.296875,
+            "hilos": 42
+          },
+          {
+            "pid": 10284,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11771904,
+            "working_set_bytes": 39596032,
+            "cpu_segundos": 0.140625,
+            "hilos": 27
+          },
+          {
+            "pid": 23700,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7380992,
+            "working_set_bytes": 19591168,
+            "cpu_segundos": 0.046875,
+            "hilos": 11
+          },
+          {
+            "pid": 13484,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 27566080,
+            "working_set_bytes": 61935616,
+            "cpu_segundos": 0.0625,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 162254848,
+        "working_set_bytes_suma": 349257728,
+        "cpu_segundos_suma": 1.4375,
+        "hilos_suma": 177
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T03:59:08.4167104Z",
+        "partes": [
+          {
+            "pid": 20304,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5324800,
+            "working_set_bytes": 28262400,
+            "cpu_segundos": 0.09375,
+            "hilos": 20
+          },
+          {
+            "pid": 5636,
+            "padre": 20304,
+            "nombre": "msedgewebview2",
+            "private_bytes": 36515840,
+            "working_set_bytes": 121344000,
+            "cpu_segundos": 0.875,
+            "hilos": 49
+          },
+          {
+            "pid": 12496,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3153920,
+            "working_set_bytes": 13340672,
+            "cpu_segundos": 0.03125,
+            "hilos": 11
+          },
+          {
+            "pid": 26100,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70156288,
+            "working_set_bytes": 66899968,
+            "cpu_segundos": 0.296875,
+            "hilos": 42
+          },
+          {
+            "pid": 10284,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11554816,
+            "working_set_bytes": 39571456,
+            "cpu_segundos": 0.171875,
+            "hilos": 27
+          },
+          {
+            "pid": 23700,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7348224,
+            "working_set_bytes": 19668992,
+            "cpu_segundos": 0.046875,
+            "hilos": 10
+          },
+          {
+            "pid": 13484,
+            "padre": 5636,
+            "nombre": "msedgewebview2",
+            "private_bytes": 27852800,
+            "working_set_bytes": 62767104,
+            "cpu_segundos": 0.078125,
+            "hilos": 17
+          }
+        ],
+        "private_bytes_suma": 161906688,
+        "working_set_bytes_suma": 351854592,
+        "cpu_segundos_suma": 1.59375,
+        "hilos_suma": 176
+      }
+    },
+    {
+      "repeticion": 4,
+      "arranque_ventana_ms": 118.0,
+      "cpu_reposo_porcentaje_total_10s": 0.117,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:00:10.7732343Z",
+        "partes": [
+          {
+            "pid": 17180,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5296128,
+            "working_set_bytes": 28422144,
+            "cpu_segundos": 0.21875,
+            "hilos": 21
+          },
+          {
+            "pid": 25948,
+            "padre": 17180,
+            "nombre": "msedgewebview2",
+            "private_bytes": 37879808,
+            "working_set_bytes": 126672896,
+            "cpu_segundos": 1.390625,
+            "hilos": 55
+          },
+          {
+            "pid": 17964,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3215360,
+            "working_set_bytes": 13410304,
+            "cpu_segundos": 0.0625,
+            "hilos": 11
+          },
+          {
+            "pid": 10568,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70561792,
+            "working_set_bytes": 67141632,
+            "cpu_segundos": 0.328125,
+            "hilos": 42
+          },
+          {
+            "pid": 4952,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11825152,
+            "working_set_bytes": 39612416,
+            "cpu_segundos": 0.140625,
+            "hilos": 29
+          },
+          {
+            "pid": 10216,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7385088,
+            "working_set_bytes": 19591168,
+            "cpu_segundos": 0.046875,
+            "hilos": 11
+          },
+          {
+            "pid": 4664,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 28811264,
+            "working_set_bytes": 62332928,
+            "cpu_segundos": 0.109375,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 164974592,
+        "working_set_bytes_suma": 357183488,
+        "cpu_segundos_suma": 2.296875,
+        "hilos_suma": 185
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:00:20.9326564Z",
+        "partes": [
+          {
+            "pid": 17180,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5357568,
+            "working_set_bytes": 28434432,
+            "cpu_segundos": 0.21875,
+            "hilos": 20
+          },
+          {
+            "pid": 25948,
+            "padre": 17180,
+            "nombre": "msedgewebview2",
+            "private_bytes": 37933056,
+            "working_set_bytes": 128565248,
+            "cpu_segundos": 1.46875,
+            "hilos": 56
+          },
+          {
+            "pid": 17964,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3141632,
+            "working_set_bytes": 13336576,
+            "cpu_segundos": 0.0625,
+            "hilos": 11
+          },
+          {
+            "pid": 10568,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70180864,
+            "working_set_bytes": 66961408,
+            "cpu_segundos": 0.34375,
+            "hilos": 42
+          },
+          {
+            "pid": 4952,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11517952,
+            "working_set_bytes": 39526400,
+            "cpu_segundos": 0.171875,
+            "hilos": 27
+          },
+          {
+            "pid": 10216,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7352320,
+            "working_set_bytes": 19673088,
+            "cpu_segundos": 0.046875,
+            "hilos": 10
+          },
+          {
+            "pid": 4664,
+            "padre": 25948,
+            "nombre": "msedgewebview2",
+            "private_bytes": 29097984,
+            "working_set_bytes": 63139840,
+            "cpu_segundos": 0.125,
+            "hilos": 17
+          }
+        ],
+        "private_bytes_suma": 164581376,
+        "working_set_bytes_suma": 359636992,
+        "cpu_segundos_suma": 2.4375,
+        "hilos_suma": 183
+      }
+    },
+    {
+      "repeticion": 5,
+      "arranque_ventana_ms": 128.0,
+      "cpu_reposo_porcentaje_total_10s": 0.195,
+      "muestra_60s": {
+        "fecha_utc": "2026-11-21T04:01:23.2673737Z",
+        "partes": [
+          {
+            "pid": 10588,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5320704,
+            "working_set_bytes": 28450816,
+            "cpu_segundos": 0.15625,
+            "hilos": 21
+          },
+          {
+            "pid": 8068,
+            "padre": 10588,
+            "nombre": "msedgewebview2",
+            "private_bytes": 36798464,
+            "working_set_bytes": 126390272,
+            "cpu_segundos": 1.265625,
+            "hilos": 59
+          },
+          {
+            "pid": 21656,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3215360,
+            "working_set_bytes": 13410304,
+            "cpu_segundos": 0.03125,
+            "hilos": 11
+          },
+          {
+            "pid": 14616,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70434816,
+            "working_set_bytes": 67063808,
+            "cpu_segundos": 0.3125,
+            "hilos": 42
+          },
+          {
+            "pid": 21476,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11968512,
+            "working_set_bytes": 41451520,
+            "cpu_segundos": 0.125,
+            "hilos": 29
+          },
+          {
+            "pid": 22636,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7397376,
+            "working_set_bytes": 19603456,
+            "cpu_segundos": 0.0625,
+            "hilos": 11
+          },
+          {
+            "pid": 9944,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 25182208,
+            "working_set_bytes": 59719680,
+            "cpu_segundos": 0.109375,
+            "hilos": 16
+          }
+        ],
+        "private_bytes_suma": 160317440,
+        "working_set_bytes_suma": 356089856,
+        "cpu_segundos_suma": 2.0625,
+        "hilos_suma": 189
+      },
+      "muestra_70s": {
+        "fecha_utc": "2026-11-21T04:01:33.4513780Z",
+        "partes": [
+          {
+            "pid": 10588,
+            "padre": 15496,
+            "nombre": "castor",
+            "private_bytes": 5390336,
+            "working_set_bytes": 28479488,
+            "cpu_segundos": 0.203125,
+            "hilos": 20
+          },
+          {
+            "pid": 8068,
+            "padre": 10588,
+            "nombre": "msedgewebview2",
+            "private_bytes": 36749312,
+            "working_set_bytes": 128339968,
+            "cpu_segundos": 1.453125,
+            "hilos": 60
+          },
+          {
+            "pid": 21656,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 3141632,
+            "working_set_bytes": 13336576,
+            "cpu_segundos": 0.03125,
+            "hilos": 11
+          },
+          {
+            "pid": 14616,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 70049792,
+            "working_set_bytes": 66883584,
+            "cpu_segundos": 0.3125,
+            "hilos": 42
+          },
+          {
+            "pid": 21476,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 11640832,
+            "working_set_bytes": 41336832,
+            "cpu_segundos": 0.125,
+            "hilos": 27
+          },
+          {
+            "pid": 22636,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 7360512,
+            "working_set_bytes": 19677184,
+            "cpu_segundos": 0.0625,
+            "hilos": 10
+          },
+          {
+            "pid": 9944,
+            "padre": 8068,
+            "nombre": "msedgewebview2",
+            "private_bytes": 25456640,
+            "working_set_bytes": 60514304,
+            "cpu_segundos": 0.109375,
+            "hilos": 17
+          }
+        ],
+        "private_bytes_suma": 159789056,
+        "working_set_bytes_suma": 358567936,
+        "cpu_segundos_suma": 2.296875,
+        "hilos_suma": 187
+      }
+    }
+  ]
+}

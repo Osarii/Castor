@@ -1,0 +1,178 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import { command, type Snapshot, type Element } from "./service";
+  let {
+    page,
+    project,
+    enabled,
+    selected,
+    onselect,
+    onpage,
+    onerror,
+  }: {
+    page: Snapshot;
+    project: string;
+    enabled: boolean;
+    selected: Element | null;
+    onselect: (e: Element, styles: unknown) => void;
+    onpage: (p: Snapshot) => void;
+    onerror: (e: string) => void;
+  } = $props();
+  let disposed = false;
+  onDestroy(() => {
+    disposed = true;
+  });
+  let hover = $state<Element | null>(null),
+    inspecting = false,
+    lastHover = 0,
+    sequence = 0;
+  $effect(() => {
+    page.session_id;
+    hover = null;
+    sequence++;
+  });
+  function point(e: MouseEvent | PointerEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.x) * page.width) / r.width,
+      y: ((e.clientY - r.y) * page.height) / r.height,
+    };
+  }
+  async function inspect(p: { x: number; y: number }, select = false) {
+    if (inspecting && !select) return;
+    inspecting = true;
+    const ticket = ++sequence;
+    const generation = page.session_id;
+    try {
+      const r = await command<{ element: Element; styles: unknown }>(
+        project,
+        "inspect",
+        { point: p, session_id: generation },
+      );
+      if (!disposed && ticket === sequence && generation === page.session_id) {
+        hover = r.element;
+        if (select) onselect(r.element, r.styles);
+      }
+    } catch (e) {
+      if (select) onerror(String(e));
+    } finally {
+      inspecting = false;
+    }
+  }
+  let queue = Promise.resolve();
+  function input(kind: string, data: Record<string, unknown>) {
+    queue = queue
+      .then(async () => {
+        if (disposed) return;
+        const next = await command<Snapshot>(project, "input", {
+          kind,
+          ...data,
+        });
+        if (!disposed) onpage(next);
+      })
+      .catch((e) => onerror(String(e)));
+  }
+  function click(e: MouseEvent) {
+    if (enabled) void inspect(point(e), true);
+    else input("click", point(e));
+  }
+  function key(e: KeyboardEvent) {
+    if (enabled || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length === 1) {
+      e.preventDefault();
+      input("text", { text: e.key });
+    } else if (
+      [
+        "Backspace",
+        "Tab",
+        "Enter",
+        "Escape",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Delete",
+      ].includes(e.key)
+    ) {
+      e.preventDefault();
+      input("key", { key: e.key });
+    }
+  }
+  function wheel(e: WheelEvent) {
+    if (!enabled) {
+      e.preventDefault();
+      input("scroll", { delta: e.deltaY });
+    }
+  }
+</script>
+
+<div
+  class="viewport"
+  style={`aspect-ratio:${page.width}/${page.height}`}
+  role="button"
+  aria-label="Navegador del proyecto"
+  tabindex="0"
+  onpointermove={(e) => {
+    if (enabled && performance.now() - lastHover > 100) {
+      lastHover = performance.now();
+      void inspect(point(e));
+    }
+  }}
+  onpointerleave={() => (hover = null)}
+  onclick={click}
+  onkeydown={key}
+  onwheel={wheel}
+>
+  <img
+    src={`data:image/png;base64,${page.screenshot}`}
+    alt={page.title}
+    draggable="false"
+  />
+  {#if enabled && (hover || selected)}{@const element = hover ?? selected!}
+    <div
+      class="highlight"
+      style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}
+    >
+      <span
+        >{element.selector} · {Math.round(element.rect.width)} × {Math.round(
+          element.rect.height,
+        )}</span
+      >
+    </div>{/if}
+</div>
+
+<style>
+  .viewport {
+    position: relative;
+    width: 100%;
+    background: white;
+    overflow: hidden;
+    outline-offset: -2px;
+    touch-action: none;
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+  .highlight {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    border: 2px solid #2563eb;
+    background: #2563eb22;
+  }
+  .highlight span {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    background: #2563eb;
+    color: white;
+    font: 11px monospace;
+    padding: 4px;
+    white-space: nowrap;
+    max-width: 300px;
+    overflow: hidden;
+  }
+</style>

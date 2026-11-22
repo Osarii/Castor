@@ -1,0 +1,248 @@
+use crate::inspection::Element;
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+#[derive(Debug, Serialize)]
+pub struct Candidate {
+    pub file: String,
+    pub line: usize,
+    pub confidence: String,
+    pub evidence: String,
+}
+pub fn project_root(path: &Path) -> Result<PathBuf, String> {
+    let root = path.canonicalize().map_err(|e| e.to_string())?;
+    if !root.is_dir() || !root.join(".git").exists() {
+        return Err("Selecciona un repositorio Git local".into());
+    }
+    Ok(root)
+}
+pub fn locate(root: &Path, element: &Element) -> Result<Vec<Candidate>, String> {
+    let root = project_root(root)?;
+    let mut stack = vec![root.clone()];
+    let mut found = Vec::new();
+    let mut files = 0;
+    let mut needles: Vec<String> = [
+        element.attributes.get("id"),
+        element.attributes.get("data-testid"),
+        Some(&element.text),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|v| v.len() >= 3 && v.len() < 300)
+    .cloned()
+    .collect();
+    if let Some(classes) = element.attributes.get("class") {
+        needles.extend(
+            classes
+                .split_whitespace()
+                .filter(|v| v.len() >= 3 && !v.starts_with("svelte-") && !v.starts_with("css-"))
+                .take(8)
+                .map(str::to_owned),
+        );
+    }
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let e = entry.map_err(|e| e.to_string())?;
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let p = e.path();
+            let ty = e.file_type().map_err(|e| e.to_string())?;
+            if ty.is_symlink() {
+                continue;
+            }
+            if ty.is_dir() {
+                if ![
+                    ".git",
+                    "node_modules",
+                    "target",
+                    "dist",
+                    "build",
+                    ".svelte-kit",
+                ]
+                .contains(&e.file_name().to_string_lossy().as_ref())
+                {
+                    stack.push(p);
+                }
+                continue;
+            }
+            files += 1;
+            if files > 10_000 {
+                return Ok(found);
+            }
+            if p.extension().and_then(|e| e.to_str()) == Some("map")
+                && e.metadata().map_err(|e| e.to_string())?.len() <= 512_000
+            {
+                if let Ok(bytes) = fs::read(&p)
+                    && let Ok(map) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    && let Some(sources) = map["sources"].as_array()
+                {
+                    for source in sources.iter().take(200).filter_map(|s| s.as_str()) {
+                        let parent = p.parent().unwrap_or(&root);
+                        let mapped = if let Some(relative) = source.strip_prefix("webpack:///./") {
+                            root.join(relative)
+                        } else {
+                            parent
+                                .join(map["sourceRoot"].as_str().unwrap_or(""))
+                                .join(source)
+                        };
+                        let Ok(mapped) = mapped.canonicalize() else {
+                            continue;
+                        };
+                        if mapped.strip_prefix(&root).ok().is_none_or(|relative| {
+                            relative
+                                .components()
+                                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+                        }) || !matches!(
+                            mapped.extension().and_then(|e| e.to_str()),
+                            Some("svelte" | "html" | "css" | "js" | "ts" | "tsx" | "jsx" | "vue")
+                        ) {
+                            continue;
+                        }
+                        if !mapped.starts_with(&root)
+                            || fs::metadata(&mapped)
+                                .map(|m| m.len() > 512_000)
+                                .unwrap_or(true)
+                        {
+                            continue;
+                        }
+                        let Ok(text) = fs::read_to_string(&mapped) else {
+                            continue;
+                        };
+                        if let Some((line, _)) = text
+                            .lines()
+                            .enumerate()
+                            .find(|(_, line)| needles.iter().any(|n| line.contains(n.as_str())))
+                        {
+                            let file = mapped
+                                .strip_prefix(&root)
+                                .map_err(|e| e.to_string())?
+                                .to_string_lossy()
+                                .replace('\\', "/");
+                            found.retain(|c: &Candidate| c.file != file);
+                            found.push(Candidate{file,line:line+1,confidence:"source-map-candidate".into(),evidence:"Source map apunta a un archivo existente que coincide con el elemento".into()});
+                        }
+                    }
+                }
+                continue;
+            }
+            if !matches!(
+                p.extension().and_then(|e| e.to_str()),
+                Some("svelte" | "html" | "css" | "js" | "ts" | "tsx" | "jsx" | "vue")
+            ) || e.metadata().map_err(|e| e.to_string())?.len() > 512_000
+            {
+                continue;
+            }
+            let Ok(s) = fs::read_to_string(&p) else {
+                continue;
+            };
+            for (i, line) in s.lines().enumerate() {
+                if let Some(n) = needles.iter().find(|n| line.contains(n.as_str())) {
+                    if found.iter().any(|c: &Candidate| {
+                        c.file
+                            == p.strip_prefix(&root)
+                                .unwrap()
+                                .to_string_lossy()
+                                .replace('\\', "/")
+                    }) {
+                        break;
+                    }
+                    found.push(Candidate {
+                        file: p
+                            .strip_prefix(&root)
+                            .map_err(|e| e.to_string())?
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                        line: i + 1,
+                        confidence: "candidate".into(),
+                        evidence: (*n).clone(),
+                    });
+                    break;
+                }
+            }
+            if found.len() >= 40 {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(found)
+}
+
+#[derive(Serialize)]
+pub struct FileEntry {
+    pub path: String,
+    pub bytes: u64,
+}
+pub fn explore(root: &Path) -> Result<Vec<FileEntry>, String> {
+    let root = project_root(root)?;
+    let mut stack = vec![root.clone()];
+    let mut result = Vec::new();
+    let mut visited = 0;
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let ty = entry.file_type().map_err(|e| e.to_string())?;
+            if ty.is_symlink() {
+                continue;
+            }
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            visited += 1;
+            if visited > 10_000 || result.len() >= 1000 {
+                return Err("El proyecto supera el límite de exploración (10 000 entradas o 1000 archivos fuente)".into());
+            }
+            if ty.is_dir() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if !name.starts_with('.')
+                    && !matches!(
+                        name.as_ref(),
+                        "node_modules" | "target" | "dist" | "build" | "design-context"
+                    )
+                {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some(
+                    "svelte"
+                        | "html"
+                        | "css"
+                        | "scss"
+                        | "js"
+                        | "ts"
+                        | "jsx"
+                        | "tsx"
+                        | "vue"
+                        | "rs"
+                        | "md"
+                )
+            ) {
+                result.push(FileEntry {
+                    path: path
+                        .strip_prefix(&root)
+                        .map_err(|e| e.to_string())?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                    bytes: entry.metadata().map_err(|e| e.to_string())?.len(),
+                });
+            }
+        }
+    }
+    result.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(result)
+}
+pub fn read_source(root: &Path, relative: &str) -> Result<String, String> {
+    let root = project_root(root)?;
+    let path = crate::history::scoped_file(&root, relative)?;
+    if fs::metadata(&path).map_err(|e| e.to_string())?.len() > 512_000 {
+        return Err("El archivo supera 512 KB".into());
+    }
+    fs::read_to_string(path).map_err(|e| e.to_string())
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "F01",
+    "title": "Excepciones persistentes de bloqueo",
+    "task": "Añade en browser-core un perfil local para excepciones por sitio sobre HostBlocklist y BlocklistStore. Guardado atómico, formato validado, límite de tamaño y revocación tras reinicio. Si el archivo está dañado, no permitas excepciones implícitas. Prueba instalación, reinicio, revocación y corrupción.",
+    "test": "perfil_excepciones_reinicio_revocacion_corrupcion"
+  },
+  {
+    "id": "F02",
+    "title": "Ciclo de vida del DOM",
+    "task": "Haz que reemplazar o cerrar un documento libere el DOM y que sus IDs no puedan usarse accidentalmente en otro documento. Mantén límites de nodos y texto; agrega prueba de reemplazo y liberación. No implementes interfaz.",
+    "test": "dom_reemplazo_libera_arbol"
+  },
+  {
+    "id": "F03",
+    "title": "CSS acotado",
+    "task": "Amplía style.rs con bordes, anchura y altura básicos y @media de ancho de viewport, con cascada determinista. Las reglas inválidas se ignoran y las hojas conservan límites. Agrega prueba de media y geometría de estilos.",
+    "test": "css_media_bordes_y_dimensiones"
+  },
+  {
+    "id": "F04",
+    "title": "Layout de bloques e inline",
+    "task": "Mejora layout.rs para flujo inline dentro de bloques, dimensiones CSS y bordes de F03, texto largo y reflujo por ancho. Mantén límites de profundidad, altura y cajas. Agrega prueba geométrica de inline y resize.",
+    "test": "layout_inline_y_resize_estable"
+  },
+  {
+    "id": "F05",
+    "title": "Recursos remotos protegidos",
+    "task": "Añade a browser-core descarga acotada de imágenes y hojas CSS referenciadas por el DOM. Cada URL y redirect debe pasar RequestPolicy con contexto del documento superior antes de tocar red; cancelación y límites de bytes. Prueba local con servidor que cuente recursos bloqueados.",
+    "test": "subrecurso_bloqueado_no_llega_a_red"
+  },
+  {
+    "id": "F06",
+    "title": "Imágenes con límites",
+    "task": "Decodifica formatos comunes de imagen con límites de píxeles, bytes y memoria, usando recursos de F05. No cargues imágenes fuera de los límites. Conserva un error observable y prueba imagen excesiva.",
+    "test": "imagen_excesiva_se_rechaza"
+  },
+  {
+    "id": "F07",
+    "title": "Lista de pintura e interacción",
+    "task": "Define en browser-core una lista de pintura independiente de Slint para texto, fondos, bordes e imágenes y hit testing de enlaces. Usa DOM, estilo y layout existentes, con límites de elementos y coordenadas. Prueba clic en enlace y caja superpuesta.",
+    "test": "hit_test_enlace_superpuesto"
+  },
+  {
+    "id": "F08",
+    "title": "Formularios y eventos básicos",
+    "task": "Añade representación acotada de controles HTML y eventos de foco, entrada y envío GET/POST sin JavaScript. Valida método, URL y tamaño antes de red. Prueba envío local y cancelación, sin interfaz visual.",
+    "test": "formulario_envio_local_cancelable"
+  },
+  {
+    "id": "F09",
+    "title": "JavaScript opcional y limitado",
+    "task": "Integra un runtime JavaScript opcional en browser-core con feature apagada por defecto. Expón solo APIs DOM mínimas, limita tiempo/heap y permite cancelación; conserva navegación estática sin JS. Prueba script sencillo y bucle detenido por límite.",
+    "test": "script_bucle_se_detiene_por_limite"
+  },
+  {
+    "id": "F10",
+    "title": "Datos por sitio",
+    "task": "Implementa cookies y almacenamiento particionados por sitio superior en browser-core, con límites, expiración y borrado. No compartas datos entre sitios. Prueba aislamiento entre dos sitios y borrado total.",
+    "test": "almacenamiento_aislado_por_sitio"
+  },
+  {
+    "id": "F11",
+    "title": "Frontera de contenido hostil",
+    "task": "Define un protocolo acotado para separar contenido remoto del proceso principal y un worker de contenido aislable. Valida tamaño y tipo de cada mensaje, cierre por cancelación y error de worker sin tumbar el host. Prueba mensajes malformados y cierre.",
+    "test": "worker_mensaje_malformado_no_afecta_host"
+  },
+  {
+    "id": "F12",
+    "title": "Regresión del motor",
+    "task": "Añade pruebas integradas offline de navegación con redirects, bloqueo, DOM, CSS, layout, recursos, eventos, JavaScript opcional, almacenamiento y cancelación. Corrige defectos encontrados sin cambiar la interfaz. Documenta en la prueba límites de compatibilidad observados.",
+    "test": "flujo_motor_completo_offline"
+  }
+]

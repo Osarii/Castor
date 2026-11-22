@@ -1,0 +1,832 @@
+<script lang="ts">
+  import "./design-mode.css";
+  import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import DynamicPreview from "./DynamicPreview.svelte";
+  import ScreenshotEditor from "./ScreenshotEditor.svelte";
+  import CaptureGallery from "./CaptureGallery.svelte";
+  import HistoryPanel from "./HistoryPanel.svelte";
+  import type { Capture, Drawing, Operation } from "./service";
+  import { proyectos } from "$lib/estado/proyectos.svelte";
+  import {
+    chats,
+    seleccionarChatProyecto,
+    agregarMensajeChat,
+  } from "$lib/estado/chats.svelte";
+  import { abrirChat, nav } from "$lib/estado/navegacion.svelte";
+  import { servicioChatCastor } from "$lib/servicios/chatCastor";
+  import {
+    command,
+    designContext,
+    type Snapshot,
+    type Element,
+    type Annotation,
+    type Candidate,
+  } from "./service";
+  import LodgePreview from "./LodgePreview.svelte";
+  let project = $state(""),
+    repo = $state(""),
+    url = $state("http://127.0.0.1:5173"),
+    enabled = $state(false);
+  let page = $state<Snapshot | null>(null),
+    selected = $state<Element | null>(null),
+    annotations = $state<Annotation[]>([]),
+    candidates = $state<Candidate[]>([]);
+  let comment = $state(""),
+    error = $state(""),
+    busy = $state(false),
+    ready = $state(false),
+    editing = $state<string | null>(null);
+  let viewport = $state("1000x700");
+  let files = $state<{ path: string; bytes: number }[]>([]),
+    fileText = $state(""),
+    filePath = $state(""),
+    explorerTab = $state("files");
+  let excludedAnnotations = $state<string[]>([]),
+    excludedCaptures = $state<string[]>([]);
+  let browserTabs = $state<
+    { id: string; title: string; url: string; active: boolean }[]
+  >([]);
+  let selectorText = $state("");
+  let drawPage = $state<Snapshot | null>(null);
+  let engine = $state("cdp"),
+    tab = $state("inspector"),
+    draw = $state(false),
+    styles = $state<unknown>(null),
+    captures = $state<Capture[]>([]),
+    operations = $state<Operation[]>([]),
+    confirmRun = $state(false),
+    agent = $state<Record<string, unknown>>({ status: "idle" }),
+    serverStarted = $state(false);
+  let history = $state<string[]>([]),
+    index = $state(-1);
+  let source = $derived(proyectos.lista.find((p) => p.id === project));
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    error = "";
+    try {
+      await task();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+  async function open() {
+    await command(project, "open", { repo, engine });
+    annotations = await command(project, "annotations");
+    captures = await command(project, "captures");
+    operations = await command(project, "operations");
+    files = await command(project, "files");
+    fileText = "";
+    filePath = "";
+    ready = true;
+    page = null;
+    selected = null;
+    history = [];
+    index = -1;
+  }
+  async function navigate(target = url, position?: number) {
+    const next = await command<Snapshot>(project, "navigate", {
+      url: target,
+      width: 1000,
+    });
+    page = next;
+    url = next.url;
+    selected = null;
+    candidates = [];
+    if (engine === "cdp") browserTabs = await command(project, "tabs");
+    if (position !== undefined) index = position;
+    else {
+      history = [...history.slice(0, index + 1), url];
+      index = history.length - 1;
+    }
+  }
+  async function save() {
+    if (editing) await command(project, "update", { id: editing, comment });
+    else {
+      if (!selected || !page) return;
+      await command(project, "annotate", {
+        node: selected.node,
+        session_id: page.session_id,
+        comment,
+      });
+    }
+    annotations = await command(project, "annotations");
+    comment = "";
+    editing = null;
+  }
+  async function locate() {
+    if (selected && page)
+      candidates = await command(project, "locate", {
+        node: selected.node,
+        session_id: page.session_id,
+      });
+  }
+  async function send() {
+    const context = chats.contextos[project];
+    if (!context)
+      throw new Error(
+        "Configura el repositorio, el commit base y los archivos de código y pruebas en el chat del proyecto.",
+      );
+    const prepared = await command<{ objective: string }>(
+      project,
+      "prepare_context",
+      {
+        annotation_ids: annotations
+          .filter((a) => !excludedAnnotations.includes(a.id))
+          .map((a) => a.id),
+        capture_ids: captures
+          .filter((c) => !excludedCaptures.includes(c.id))
+          .map((c) => c.id),
+      },
+    );
+    const message = prepared.objective;
+    const response = await servicioChatCastor.enviar(message, {
+      ...context,
+      repo,
+      proyecto_id: source?.trabajo_id ?? project,
+    });
+    seleccionarChatProyecto(project);
+    agregarMensajeChat(project, { rol: "usuario", texto: message });
+    agregarMensajeChat(project, {
+      rol: "asistente",
+      texto: response.respuesta,
+      intencion: response.intencion,
+      plan: response.plan,
+      objetivoId: response.objetivo_id,
+    });
+    abrirChat();
+  }
+  async function browserAction(
+    action: string,
+    data: Record<string, unknown> = {},
+  ) {
+    page = await command<Snapshot>(project, action, data);
+    url = page.url;
+    selected = null;
+    browserTabs = await command(project, "tabs");
+  }
+  async function refreshData() {
+    annotations = await command(project, "annotations");
+    captures = await command(project, "captures");
+    operations = await command(project, "operations");
+  }
+  async function refresh() {
+    if (engine === "cdp") {
+      page = await command<Snapshot>(project, "refresh");
+      selected = null;
+    } else await navigate(url, index);
+  }
+  async function executeAgent() {
+    const context = chats.contextos[project];
+    if (!context?.test_command)
+      throw new Error(
+        "Configura el repositorio, commit base, archivos y comando de pruebas en el chat antes de ejecutar.",
+      );
+    const prepared = await command<{ objective: string }>(
+      project,
+      "prepare_context",
+      {
+        annotation_ids: annotations
+          .filter((a) => !excludedAnnotations.includes(a.id))
+          .map((a) => a.id),
+        capture_ids: captures
+          .filter((c) => !excludedCaptures.includes(c.id))
+          .map((c) => c.id),
+      },
+    );
+    const files = [
+      ...new Set([...context.archivos_codigo, ...context.archivos_pruebas]),
+    ];
+    const manifest = {
+      schema: "orchestor.mission/v1",
+      name: "Castor Design Mode",
+      project: {
+        id: project,
+        repo,
+        base_commit: context.base_commit,
+        test_command: context.test_command,
+      },
+      objective: prepared.objective,
+      assignments: [{ id: "design-edit", agent: "codex", write_scope: files }],
+      authorized_files: files,
+      budget: {
+        max_provider_invocations: 3,
+        max_repairs: 0,
+        timeout_per_invocation_ms: 120000,
+      },
+    };
+    let beforeCaptureId: string | undefined;
+    if (page) {
+      await refresh();
+      const before = await command<Capture>(project, "capture_save", {
+        session_id: page!.session_id,
+        drawings: [],
+        comment: "Antes de la ejecución de Fiber",
+      });
+      beforeCaptureId = before.id;
+    }
+    agent = await command(project, "agent_start", {
+      manifest,
+      annotation_ids: annotations
+        .filter((a) => !excludedAnnotations.includes(a.id))
+        .map((a) => a.id),
+      confirmed: true,
+      before_capture_id: beforeCaptureId,
+    });
+    confirmRun = false;
+    await refreshData();
+  }
+  onMount(() => {
+    let closed = false,
+      unlisten: (() => void) | undefined;
+    let completionPending = false;
+    void listen<{ project_id: string }>("agent:completed", (event) => {
+      if (event.payload.project_id === project) completionPending = true;
+    })
+      .then((fn) => {
+        if (closed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    let polling = false;
+    const previewTimer = setInterval(() => {
+      if (
+        nav.pantalla !== "design" ||
+        !ready ||
+        busy ||
+        engine !== "cdp" ||
+        !page ||
+        draw ||
+        polling
+      )
+        return;
+      polling = true;
+      const requestedProject = project,
+        requestedGeneration = page.session_id;
+      void command<Snapshot | null>(project, "poll")
+        .then((next) => {
+          if (
+            next &&
+            project === requestedProject &&
+            page?.session_id === requestedGeneration
+          ) {
+            page = next;
+            url = next.url;
+            selected = null;
+          }
+        })
+        .catch((e) => (error = String(e)))
+        .finally(() => (polling = false));
+    }, 1500);
+    const timer = setInterval(() => {
+      if (completionPending && ready && !busy) {
+        completionPending = false;
+        void run(async () => {
+          agent = await command(project, "agent_status");
+          await refreshData();
+          await refresh();
+          const operationId = String(agent.operation_id || "");
+          const previous = operations.find((o) => o.id === operationId)
+            ?.verification as Record<string, unknown> | null;
+          if (page && operationId && !previous?.after_capture_id) {
+            const after = await command<Capture>(project, "capture_save", {
+              session_id: page.session_id,
+              drawings: [],
+              comment: "Después de la ejecución de Fiber",
+            });
+            await command(project, "operation_capture_after", {
+              id: operationId,
+              capture_id: after.id,
+            });
+            await refreshData();
+          }
+        });
+        return;
+      }
+      if (ready && !busy && agent.status === "running")
+        void command<Record<string, unknown>>(project, "agent_status")
+          .then((value) => {
+            if (agent.status === "running" && value.status !== "running")
+              completionPending = true;
+            agent = value;
+          })
+          .catch((e) => (error = String(e)));
+    }, 1500);
+    return () => {
+      closed = true;
+      unlisten?.();
+      clearInterval(timer);
+      clearInterval(previewTimer);
+    };
+  });
+  function exportSnapshot() {
+    if (page?.screenshot) {
+      const link = document.createElement("a");
+      link.href = "data:image/png;base64," + page.screenshot;
+      link.download = "castor-capture.png";
+      link.click();
+      return;
+    }
+    const svg = document.querySelector(".design-workspace .preview svg");
+    if (!svg) return;
+    const copy = svg.cloneNode(true) as SVGElement;
+    copy.querySelectorAll(".selection,title").forEach((e) => e.remove());
+    const href = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(copy)], {
+        type: "image/svg+xml",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = "lodge-capture.svg";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+</script>
+
+<svelte:window
+  onkeydowncapture={(e) => {
+    if (e.key === "Escape" && draw) {
+      e.preventDefault();
+      draw = false;
+    } else if (e.key === "Escape" && (enabled || selected || editing)) {
+      e.preventDefault();
+      selected = null;
+      enabled = false;
+      editing = null;
+    }
+  }}
+/>
+<section class="design-workspace">
+  <header>
+    <div>
+      <span class="mono">CASTOR / LODGE</span>
+      <h1>Design Mode</h1>
+    </div>
+    <span class="engine"
+      >{engine === "cdp"
+        ? "Navegador dinámico · CDP/Rust"
+        : "Lodge · motor estático Rust"}</span
+    >
+  </header>
+  <div class="project-bar">
+    <label
+      >Proyecto<select
+        disabled={busy}
+        bind:value={project}
+        onchange={() => {
+          ready = false;
+          page = null;
+          annotations = [];
+          repo = source?.repo ?? chats.contextos[project]?.repo ?? "";
+        }}
+        ><option value="">Seleccionar proyecto</option
+        >{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option
+          >{/each}</select
+      ></label
+    >
+    <label class="grow"
+      >Repositorio local<input
+        disabled={busy}
+        bind:value={repo}
+        placeholder="Ruta del repositorio Git"
+        oninput={() => (ready = false)}
+      /></label
+    >
+    <label
+      >Motor<select
+        bind:value={engine}
+        disabled={busy}
+        onchange={() => {
+          ready = false;
+          page = null;
+        }}
+        ><option value="cdp">Dinámico (CDP / Chromium)</option><option
+          value="lodge">Lodge Rust estático</option
+        ></select
+      ></label
+    >
+    <button disabled={!project || !repo || busy} onclick={() => run(open)}
+      >Abrir proyecto</button
+    >
+  </div>
+  {#if ready}<div class="project-bar">
+      <button
+        disabled={busy || serverStarted}
+        onclick={() =>
+          run(async () => {
+            await command(project, "server_start");
+            serverStarted = true;
+          })}>Iniciar servidor (bun run dev)</button
+      ><button
+        disabled={busy || !serverStarted}
+        onclick={() =>
+          run(async () => {
+            await command(project, "server_stop");
+            serverStarted = false;
+          })}>Detener servidor</button
+      ><small>La navegación confirma si el servidor responde.</small>
+    </div>{/if}
+  {#if ready && engine === "cdp"}<nav
+      class="toolbar"
+      aria-label="Pestañas del navegador"
+    >
+      {#each browserTabs as browserTab}<button
+          disabled={busy}
+          aria-pressed={browserTab.active}
+          onclick={() =>
+            run(() => browserAction("tab_switch", { id: browserTab.id }))}
+          >{browserTab.title || "Proyecto"}</button
+        ><button
+          aria-label={`Cerrar ${browserTab.title || "pestaña"}`}
+          disabled={busy || browserTabs.length <= 1}
+          onclick={() =>
+            run(() => browserAction("tab_close", { id: browserTab.id }))}
+          >×</button
+        >{/each}<button
+        disabled={busy || browserTabs.length >= 5 || !page}
+        onclick={() => run(() => browserAction("tab_new", { url }))}
+        >Nueva pestaña</button
+      >
+    </nav>{/if}
+  <div class="toolbar">
+    <button
+      aria-label="Atrás"
+      disabled={busy || (engine === "cdp" ? !page : index <= 0)}
+      onclick={() =>
+        run(() =>
+          engine === "cdp"
+            ? browserAction("history_back")
+            : navigate(history[index - 1], index - 1),
+        )}>←</button
+    >
+    <button
+      aria-label="Adelante"
+      disabled={busy ||
+        (engine === "cdp" ? !page : index >= history.length - 1)}
+      onclick={() =>
+        run(() =>
+          engine === "cdp"
+            ? browserAction("history_forward")
+            : navigate(history[index + 1], index + 1),
+        )}>→</button
+    >
+    <button
+      aria-label="Recargar"
+      disabled={busy || !page}
+      onclick={() => run(() => navigate(url, index))}>↻</button
+    >
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        void run(() => navigate());
+      }}
+    >
+      <input
+        aria-label="Dirección del servidor local"
+        bind:value={url}
+      /><button disabled={!ready || busy}>Ir</button>
+    </form>
+    <button
+      disabled={!page}
+      aria-pressed={enabled}
+      onclick={() => {
+        enabled = !enabled;
+        if (!enabled) selected = null;
+      }}>Design Mode</button
+    >
+    <label
+      >Viewport<select
+        bind:value={viewport}
+        disabled={busy || !page || engine !== "cdp"}
+        onchange={() =>
+          run(async () => {
+            const [width, height] = viewport.split("x").map(Number);
+            await browserAction("viewport", { width, height });
+          })}
+        ><option value="390x844">Móvil · 390 × 844</option><option
+          value="768x1024">Tableta · 768 × 1024</option
+        ><option value="1000x700">Escritorio · 1000 × 700</option><option
+          value="1440x900">Amplio · 1440 × 900</option
+        ></select
+      ></label
+    >
+    <button disabled={!page || busy} onclick={exportSnapshot}
+      >Exportar captura</button
+    ><button
+      disabled={!page || busy}
+      onclick={() =>
+        run(async () => {
+          await refresh();
+          drawPage = page;
+          draw = true;
+        })}>Dibujar sobre captura</button
+    ><button disabled={!page || busy} onclick={() => run(refresh)}
+      >Actualizar vista</button
+    >
+    {#if busy}<button
+        onclick={() =>
+          command(project, "cancel").catch((e) => (error = String(e)))}
+        >Cancelar</button
+      >{/if}
+  </div>
+  <p class="notice">
+    Elige Lodge para HTML estático o CDP para ejecutar e inspeccionar
+    aplicaciones Svelte, React y Vue. Las páginas inspeccionadas no reciben
+    acceso a los comandos nativos de Castor.
+  </p>
+  {#if error}<p role="alert" class="error">{error}</p>{/if}
+  <div class="panels">
+    <aside class="explorer">
+      <nav aria-label="Explorador">
+        <button onclick={() => (explorerTab = "files")}>Archivos</button><button
+          onclick={() => (explorerTab = "elements")}>Elementos</button
+        >
+      </nav>
+      {#if explorerTab === "files"}{#each files as file}<button
+            onclick={() =>
+              run(async () => {
+                fileText = await command<string>(project, "read_file", {
+                  path: file.path,
+                });
+                filePath = file.path;
+              })}><code>{file.path}</code></button
+          >{/each}{:else}<h2>Elementos</h2>
+        {#if page}{#each page.elements as element}<button
+              class:active={selected?.node === element.node}
+              onclick={() => {
+                selected = element;
+                enabled = true;
+              }}><code>{element.selector}</code></button
+            >{/each}{:else}<p>
+            Abre un proyecto y carga su servidor local.
+          </p>{/if}
+      {/if}
+    </aside>
+    <main>
+      {#if filePath}<section class="source-view">
+          <header>
+            <code>{filePath}</code><button
+              onclick={() => {
+                filePath = "";
+                fileText = "";
+              }}>Volver a vista previa</button
+            >
+          </header>
+          <pre>{fileText}</pre>
+        </section>{:else if page?.screenshot}<DynamicPreview
+          {page}
+          {project}
+          {enabled}
+          {selected}
+          onselect={(e, css) => {
+            selected = e;
+            styles = css;
+            page!.elements = [
+              ...page!.elements.filter((old) => old.node !== e.node),
+              e,
+            ];
+          }}
+          onpage={(p) => {
+            page = p;
+            url = p.url;
+            selected = null;
+          }}
+          onerror={(e) => (error = e)}
+        />{:else if page}<LodgePreview
+          {page}
+          {enabled}
+          {selected}
+          onselect={(e) => (selected = e)}
+        />{:else}<div class="empty">
+          <h2>Diseña sobre tu proyecto</h2>
+          <p>El DOM y la vista previa se obtienen del motor Rust de Lodge.</p>
+        </div>{/if}
+    </main>
+    <aside class="inspector">
+      <nav aria-label="Panel de diseño">
+        <button
+          onclick={() => (tab = "inspector")}
+          aria-pressed={tab === "inspector"}>Inspector</button
+        ><button
+          onclick={() => (tab = "captures")}
+          aria-pressed={tab === "captures"}>Capturas</button
+        ><button
+          onclick={() => (tab = "history")}
+          aria-pressed={tab === "history"}>Historial</button
+        >
+      </nav>
+      {#if tab === "captures"}<CaptureGallery
+          {captures}
+          excluded={excludedCaptures}
+          onexclude={(id, exclude) => {
+            excludedCaptures = exclude
+              ? [...excludedCaptures, id]
+              : excludedCaptures.filter((value) => value !== id);
+          }}
+          ondelete={(id) =>
+            run(async () => {
+              await command(project, "capture_delete", { id });
+              await refreshData();
+            })}
+        />{:else if tab === "history"}<HistoryPanel
+          {project}
+          {operations}
+          onchange={refreshData}
+        />{:else}<h2>Inspector</h2>
+        <label
+          >Selector CSS<input
+            bind:value={selectorText}
+            placeholder="#boton o [data-testid=guardar]"
+          /></label
+        ><button
+          disabled={busy || !page || engine !== "cdp" || !selectorText.trim()}
+          onclick={() =>
+            run(async () => {
+              const result = await command<{
+                element: Element;
+                styles: unknown;
+              }>(project, "inspect", { point: { selector: selectorText } });
+              selected = result.element;
+              styles = result.styles;
+              enabled = true;
+            })}>Inspeccionar selector</button
+        >
+        {#if selected}<strong>{selected.selector}</strong>
+          <p>
+            {Math.round(selected.rect.width)} × {Math.round(
+              selected.rect.height,
+            )} px
+          </p>
+          <button
+            onclick={() =>
+              run(async () => {
+                if (engine === "cdp" && selected) {
+                  const result = await command<{
+                    element: Element;
+                    styles: unknown;
+                  }>(project, "inspect", {
+                    point: { selector: selected.selector, parent: true },
+                  });
+                  selected = result.element;
+                  styles = result.styles;
+                } else
+                  selected =
+                    page?.elements.find((e) => e.node === selected?.parent) ??
+                    null;
+              })}>Seleccionar padre</button
+          >
+          <details>
+            <summary>HTML acotado y saneado</summary>
+            <pre>{selected.html}</pre>
+          </details>
+          <details open>
+            <summary>Estilos computados</summary>
+            <dl>
+              {#each Object.entries(selected.computed) as [key, value]}<dt>
+                  {key}
+                </dt>
+                <dd>{value}</dd>{/each}
+            </dl>
+          </details>
+          <button
+            disabled={busy || engine !== "cdp"}
+            onclick={() =>
+              run(async () => {
+                drawPage = await command<Snapshot>(project, "element_capture", {
+                  node: selected!.node,
+                });
+                draw = true;
+              })}>Grab Element</button
+          >
+          <button
+            onclick={() =>
+              navigator.clipboard
+                .writeText(JSON.stringify(selected, null, 2))
+                .catch((e) => (error = String(e)))}>Copiar elemento</button
+          >
+          <details>
+            <summary>Inline, valores del padre y reglas del proyecto</summary>
+            <pre>{JSON.stringify(styles, null, 2)}</pre>
+          </details>
+          <button onclick={() => run(locate)} disabled={busy}
+            >Localizar código</button
+          >
+          {#each candidates as c}<p>
+              <code>{c.file}:{c.line}</code><small
+                >Coincidencia candidata; revisar antes de editar.</small
+              >
+            </p>{/each}
+        {:else}<p>Activa Design Mode y selecciona un elemento.</p>{/if}
+        <label
+          >Instrucción<textarea
+            bind:value={comment}
+            rows="4"
+            placeholder="Describe el cambio que necesitas"
+            maxlength="8000"
+          ></textarea></label
+        >
+        <button
+          disabled={busy || !comment.trim() || (!selected && !editing)}
+          onclick={() => run(save)}
+          >{editing ? "Guardar comentario" : "Crear anotación"}</button
+        >
+        <h2>Anotaciones · {annotations.length}</h2>
+        {#each annotations as a}<article>
+            <label
+              ><input
+                type="checkbox"
+                checked={!excludedAnnotations.includes(a.id)}
+                onchange={(e) => {
+                  excludedAnnotations = e.currentTarget.checked
+                    ? excludedAnnotations.filter((id) => id !== a.id)
+                    : [...excludedAnnotations, a.id];
+                }}
+              />Incluir en solicitud</label
+            ><strong>{a.element.selector}</strong>
+            <p>{a.comment}</p>
+            <small>{a.status} · {a.page_url}</small>
+            <div>
+              <button
+                onclick={() => {
+                  editing = a.id;
+                  comment = a.comment;
+                }}>Editar</button
+              ><button
+                onclick={() =>
+                  run(async () => {
+                    await command(project, "delete", { id: a.id });
+                    annotations = await command(project, "annotations");
+                  })}>Eliminar</button
+              ><button
+                onclick={() =>
+                  run(async () => {
+                    await navigate(a.page_url);
+                    selected =
+                      page?.elements.find(
+                        (e) => e.selector === a.element.selector,
+                      ) ?? null;
+                    if (!selected)
+                      throw new Error(
+                        "El elemento ya no coincide con la página.",
+                      );
+                    enabled = true;
+                  })}>Volver</button
+              >
+            </div>
+          </article>{/each}
+        <button
+          class="primary"
+          disabled={busy || (annotations.length === 0 && captures.length === 0)}
+          onclick={() => run(send)}>Enviar al agente</button
+        >
+        <button
+          class="primary"
+          disabled={busy ||
+            agent.status === "running" ||
+            (annotations.length === 0 && captures.length === 0)}
+          onclick={() => (confirmRun = true)}>Ejecutar cambios con Fiber</button
+        >
+        {#if confirmRun}<div role="alert">
+            <p>
+              Fiber modificará los archivos autorizados y utilizará cuota de los
+              proveedores configurados.
+            </p>
+            <button disabled={busy} onclick={() => run(executeAgent)}
+              >Confirmar ejecución</button
+            ><button onclick={() => (confirmRun = false)}>Cancelar</button>
+          </div>{/if}
+        <p role="status">Agente: {String(agent.status)}</p>
+        {#if agent.status === "running"}<button
+            onclick={() =>
+              run(async () => {
+                await command(project, "agent_cancel");
+              })}>Cancelar misión</button
+          >{/if}
+        <details>
+          <summary>Progreso y resultado</summary>
+          <pre>{JSON.stringify(agent, null, 2)}</pre>
+        </details>
+        <small
+          >Las anotaciones y capturas se conservan. El historial registra los
+          archivos anteriores y posteriores a la ejecución.</small
+        >{/if}
+    </aside>
+  </div>
+</section>
+{#if draw && drawPage}<ScreenshotEditor
+    page={drawPage}
+    onclose={() => (draw = false)}
+    onsave={async (drawings: Drawing[], comment: string) => {
+      await command(project, "capture_save", {
+        session_id: drawPage!.session_id,
+        drawings,
+        comment,
+      });
+      await refreshData();
+      tab = "captures";
+    }}
+  />{/if}
