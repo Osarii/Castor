@@ -25,3 +25,29 @@ export function contarNoLeidas<T extends { id: string; firma: string }>(tareas: 
 export function firmaTarea(objetivo: ObjetivoPersistente): string {
   return [objetivo.estado, objetivo.revision_plan, objetivo.avisos.join('|'), ...objetivo.tareas.map((t) => `${t.id}:${t.estado}:${t.intentos}:${t.motivo}`)].join(';');
 }
+
+/** Siguiente tarea que necesita al operador, en ciclo: empieza después de la actual y da la vuelta. */
+export function siguienteQueNecesita<T extends { id: string; estado: EstadoTarjeta }>(tareas: T[], actualId?: string | null): T | null {
+  if (!tareas.some((t) => t.estado === 'necesita')) return null;
+  const inicio = tareas.findIndex((t) => t.id === actualId);
+  for (let paso = 1; paso <= tareas.length; paso++) {
+    const candidata = tareas[(inicio + paso) % tareas.length];
+    if (candidata.estado === 'necesita') return candidata;
+  }
+  return null;
+}
+
+export type PasoSiguiente = { titulo: string; texto: string; accion: PestanaTarea | null; etiqueta: string | null };
+
+/** Qué debe hacer el operador ahora, según el estado real de la tarea y la pestaña que mira. Nunca inicia nada por sí solo. */
+export function pasoSiguiente(estado: EstadoTarjeta, pestana: PestanaTarea): PasoSiguiente {
+  if (estado === 'necesita') {
+    return pestana === 'fases'
+      ? { titulo: 'Esta tarea te necesita', texto: 'Revisa la fase marcada y decide en esa fase si continúa. Continuar puede iniciar agentes y gastar cuota.', accion: null, etiqueta: null }
+      : { titulo: 'Esta tarea te necesita', texto: 'Una fase espera tu decisión. Continuar puede iniciar agentes y gastar cuota; solo ocurre cuando tú lo pulsas.', accion: 'fases', etiqueta: 'Revisar fases' };
+  }
+  if (estado === 'error') return { titulo: 'La tarea tuvo un problema', texto: 'Mira qué fase falló y cuál fue el motivo antes de reintentar.', accion: pestana === 'fases' ? null : 'fases', etiqueta: pestana === 'fases' ? null : 'Ver qué falló' };
+  if (estado === 'trabajando') return { titulo: 'Un agente está trabajando', texto: 'No hace falta que hagas nada. Te avisamos cuando termine o necesite tu decisión.', accion: pestana === 'chat' ? null : 'chat', etiqueta: pestana === 'chat' ? null : 'Ver el avance' };
+  if (estado === 'hecha') return { titulo: 'Tarea terminada', texto: 'Revisa los cambios antes de darla por buena.', accion: pestana === 'diff' ? null : 'diff', etiqueta: pestana === 'diff' ? null : 'Revisar cambios' };
+  return { titulo: 'Tarea en reposo', texto: 'Está en pausa y no gasta cuota. Abre las fases para iniciarla cuando quieras.', accion: pestana === 'fases' ? null : 'fases', etiqueta: pestana === 'fases' ? null : 'Abrir fases' };
+}

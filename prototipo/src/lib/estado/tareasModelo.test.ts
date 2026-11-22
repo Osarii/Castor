@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { contarNoLeidas, estadoTarea, firmaTarea, ordenarSalto } from './tareasModelo';
+import { describe, expect, test } from 'bun:test';
+import { contarNoLeidas, estadoTarea, firmaTarea, ordenarSalto, siguienteQueNecesita, pasoSiguiente, type EstadoTarjeta } from './tareasModelo';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 
 const base = { id: 'a', titulo: 'Tarea', estado: 'pausado', revision_plan: 1, avisos: [], tareas: [], politica: {}, creado_en: '', pausado: true, cancelado: false, vencido: false, invocaciones_reservadas: 0 } as unknown as ObjetivoPersistente;
@@ -22,4 +22,33 @@ test('cuenta solo firmas no vistas y detecta nueva actividad', () => {
   const firma = firmaTarea(base);
   expect(contarNoLeidas([{ id: 'a', firma }, { id: 'b', firma: 'nueva' }], { a: firma })).toBe(1);
   expect(contarNoLeidas([{ id: 'a', firma: firmaTarea({ ...base, estado: 'verificado' }) }], { a: firma })).toBe(1);
+});
+
+describe('siguienteQueNecesita', () => {
+  const t = (id: string, estado: EstadoTarjeta) => ({ id, estado });
+  test('da la vuelta en ciclo y salta las que no necesitan', () => {
+    const lista = [t('a', 'necesita'), t('b', 'trabajando'), t('c', 'necesita')];
+    expect(siguienteQueNecesita(lista, 'a')?.id).toBe('c');
+    expect(siguienteQueNecesita(lista, 'c')?.id).toBe('a');
+    expect(siguienteQueNecesita(lista, 'b')?.id).toBe('c');
+    expect(siguienteQueNecesita(lista, null)?.id).toBe('a');
+  });
+  test('devuelve null si ninguna necesita', () => {
+    expect(siguienteQueNecesita([t('a', 'hecha')], 'a')).toBeNull();
+    expect(siguienteQueNecesita([], null)).toBeNull();
+  });
+});
+describe('pasoSiguiente', () => {
+  test('una tarea que necesita fuera de Fases ofrece abrir Fases', () => {
+    const p = pasoSiguiente('necesita', 'chat');
+    expect(p.accion).toBe('fases');
+    expect(p.texto).toContain('cuota');
+  });
+  test('dentro de Fases no repite el botón, la decisión vive en la fase', () => {
+    expect(pasoSiguiente('necesita', 'fases').accion).toBeNull();
+  });
+  test('trabajando no pide nada y hecha lleva al diff', () => {
+    expect(pasoSiguiente('trabajando', 'chat').accion).toBeNull();
+    expect(pasoSiguiente('hecha', 'chat').accion).toBe('diff');
+  });
 });

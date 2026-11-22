@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
+  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, irPestana, retroceder } from '$lib/estado';
+  import { pasoSiguiente } from '$lib/estado/tareasModelo';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
   import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
   import Escucha from '$lib/modulos/escucha/Escucha.svelte';
@@ -26,6 +27,8 @@
   const diag = import.meta.env.VITE_DIAG === '1';
 
   let proyectosCargados = false;
+  const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
+  const paso = $derived(pasoSiguiente(tareaActual?.estado ?? 'dormida', nav.pestana === 'diseno' ? 'chat' : (nav.pestana as 'chat' | 'fases' | 'diff')));
   let entradaElegida = false;
 
 
@@ -123,10 +126,10 @@
       </div>
       {#if nav.proyecto && nav.tarea}
         <div class="app-next" role="region" aria-label="Siguiente paso">
-          <div><strong>Siguiente paso</strong><p>{nav.pestana === 'diff' ? 'Revisa las líneas del cambio y deja comentarios. Envíalos al agente desde Chat cuando estés listo.' : nav.pestana === 'fases' ? 'Revisa el estado y resultado de cada fase antes de continuar. Continuar puede iniciar agentes y gastar cuota.' : 'Revisa el avance de la tarea. Abre Fases o Diff para decidir qué hacer.'}</p></div>
-          {#if nav.pestana === 'diff'}<button class="btn btn-pri" onclick={() => nav.pestana = 'chat'}>Revisar comentarios en Chat</button>
-          {:else if nav.pestana === 'fases'}<span class="next-contexto">La acción de continuar aparece en la fase que la necesita.</span>
-          {:else}<button class="btn" onclick={() => nav.pestana = 'fases'}>Ver fases</button>{/if}
+          <div><strong>{paso.titulo}</strong><p>{paso.texto}</p></div>
+          {#if paso.accion && paso.etiqueta}<button class="btn btn-pri" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button>
+          {:else if nav.pestana === 'diff'}<button class="btn" onclick={() => irPestana('chat')}>Enviar comentarios desde Chat</button>
+          {:else if nav.pestana === 'fases'}<span class="next-contexto">La decisión de continuar está en la fase marcada.</span>{/if}
         </div>
       {/if}
     </main>
