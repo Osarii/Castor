@@ -83,6 +83,23 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     ({ png }) => {
       let session = 0;
       let previous: any = null;
+      const notes: any[] = [];
+      const element = {
+        node: 1,
+        parent: null,
+        tag: "button",
+        selector: "#cta",
+        attributes: { id: "cta" },
+        text: "Explorar proyectos",
+        html: '<button id="cta">Explorar proyectos</button>',
+        rect: { x: 70, y: 240, width: 170, height: 50 },
+        computed: {
+          color: "rgb(255,255,255)",
+          "font-size": "16px",
+          padding: "16px",
+        },
+        inline: "",
+      };
       const calls: unknown[] = [];
       (window as any).__calls = calls;
       (window as any).__TAURI_INTERNALS__ = {
@@ -107,6 +124,24 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
             case "files":
               return [{ path: "src/App.svelte", bytes: 100 }];
             case "annotations":
+              return structuredClone(notes);
+            case "inspect":
+              return { element, styles: { computed: element.computed } };
+            case "annotate": {
+              const note = {
+                id: "note-" + notes.length,
+                project_id: "fixture",
+                session_id: args.data.session_id,
+                page_url: "http://127.0.0.1:5173/",
+                element,
+                comment: args.data.comment,
+                status: "pending",
+                created_at: 1,
+                updated_at: 1,
+              };
+              notes.push(note);
+              return note;
+            }
             case "captures":
             case "operations":
               return [];
@@ -181,6 +216,24 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     .getByRole("button", { name: "Abrir proyecto", exact: true })
     .click();
   await expect(preview).toBeVisible();
+  await page.getByRole("button", { name: "Design Mode", exact: true }).click();
+  await preview.click({ position: { x: 80, y: 80 } });
+  const visual = page.getByRole("region", { name: "Estilos visuales" });
+  await visual
+    .getByRole("textbox", { name: "Tamaño", exact: true })
+    .fill("22px");
+  await page.getByRole("button", { name: "Inspector", exact: true }).click();
+  await page.getByRole("button", { name: "Visual", exact: true }).click();
+  await expect(
+    visual.getByRole("textbox", { name: "Tamaño", exact: true }),
+  ).toHaveValue("22px");
+  await visual
+    .getByRole("button", { name: "Guardar cambios visuales" })
+    .click();
+  await expect(visual.getByRole("status")).toContainText("Anotación guardada");
+  await expect(page.locator(".inspector article")).toContainText(
+    "font-size: 22px;",
+  );
   await page.screenshot({ path: testInfo.outputPath("workspace.png") });
   await page.evaluate(() => {
     const style = document.documentElement.style;
@@ -195,7 +248,7 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     "rgb(20, 29, 25)",
   );
   await expect(
-    page.getByRole("button", { name: "Design Mode", exact: true }),
+    page.getByRole("button", { name: "Exportar captura", exact: true }),
   ).toHaveCSS("background-color", "rgb(28, 40, 33)");
   await page.screenshot({ path: testInfo.outputPath("workspace-dark.png") });
   await page.setViewportSize({ width: 800, height: 900 });
@@ -205,4 +258,38 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("visual styles save a source-edit instruction and retain invalid drafts", async ({
+  page,
+}) => {
+  await page.locator("#toggle").click();
+  await page
+    .getByRole("button", { name: "Vista estática Lodge: Proyecto de prueba" })
+    .click({ position: { x: 80, y: 50 } });
+  const panel = page.getByRole("region", { name: "Estilos visuales" });
+  await panel
+    .getByRole("textbox", { name: "Tamaño", exact: true })
+    .fill("20px");
+  await panel
+    .getByRole("textbox", { name: "Texto", exact: true })
+    .fill("#17493a");
+  await panel.getByRole("button", { name: "Guardar cambios visuales" }).click();
+  await expect(page.locator("#saved")).toContainText("font-size: 20px;");
+  await expect(page.locator("#saved")).toContainText("color: #17493a;");
+  await expect(panel.getByRole("status")).toContainText(
+    "Pendiente de ejecutar",
+  );
+  await panel
+    .getByRole("textbox", { name: "Tamaño", exact: true })
+    .fill("incorrecto");
+  await panel.getByRole("button", { name: "Guardar cambios visuales" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Valor no válido");
+  await expect(
+    panel.getByRole("textbox", { name: "Tamaño", exact: true }),
+  ).toHaveValue("incorrecto");
+  await panel.getByRole("button", { name: "Restablecer", exact: true }).click();
+  await expect(
+    panel.getByRole("button", { name: "Guardar cambios visuales" }),
+  ).toBeDisabled();
 });

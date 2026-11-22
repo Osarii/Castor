@@ -1,5 +1,7 @@
 <script lang="ts">
   import "./design-mode.css";
+  import VisualStyles from "./VisualStyles.svelte";
+  import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import DynamicPreview from "./DynamicPreview.svelte";
@@ -36,6 +38,7 @@
     busy = $state(false),
     ready = $state(false),
     editing = $state<string | null>(null);
+  let visualPending = $state(false);
   let previewInteracting = $state(false);
   const blocked = $derived(busy || previewInteracting);
   let focusBrowser = $state(false);
@@ -52,7 +55,7 @@
   let selectorText = $state("");
   let drawPage = $state<Snapshot | null>(null);
   let engine = $state("cdp"),
-    tab = $state("inspector"),
+    tab = $state("visual"),
     draw = $state(false),
     styles = $state<unknown>(null),
     captures = $state<Capture[]>([]),
@@ -63,7 +66,9 @@
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, rethrow = false) {
+    if (busy && rethrow)
+      throw new Error("Espera a que termine la acción actual.");
     if (busy) return;
     busy = true;
     error = "";
@@ -71,6 +76,7 @@
       await task();
     } catch (e) {
       error = String(e);
+      if (rethrow) throw e;
     } finally {
       busy = false;
     }
@@ -292,7 +298,8 @@
         !page ||
         draw ||
         polling ||
-        previewInteracting
+        previewInteracting ||
+        visualPending
       )
         return;
       polling = true;
@@ -364,29 +371,6 @@
       clearInterval(serverTimer);
     };
   });
-  function exportSnapshot() {
-    if (page?.screenshot) {
-      const link = document.createElement("a");
-      link.href = "data:image/png;base64," + page.screenshot;
-      link.download = "castor-capture.png";
-      link.click();
-      return;
-    }
-    const svg = document.querySelector(".design-workspace .preview svg");
-    if (!svg) return;
-    const copy = svg.cloneNode(true) as SVGElement;
-    copy.querySelectorAll(".selection,title").forEach((e) => e.remove());
-    const href = URL.createObjectURL(
-      new Blob([new XMLSerializer().serializeToString(copy)], {
-        type: "image/svg+xml",
-      }),
-    );
-    const link = document.createElement("a");
-    link.href = href;
-    link.download = "lodge-capture.svg";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
-  }
 </script>
 
 <svelte:window
@@ -573,8 +557,13 @@
         ></select
       ></label
     >
-    <button disabled={!page || blocked} onclick={exportSnapshot}
-      >Exportar captura</button
+    <button
+      disabled={!page || blocked}
+      onclick={() =>
+        exportPreview(
+          page,
+          document.querySelector(".design-workspace .preview svg"),
+        )}>Exportar captura</button
     ><button
       disabled={!page || blocked}
       onclick={() =>
@@ -693,6 +682,9 @@
     </main>
     <aside class="inspector">
       <nav aria-label="Panel de diseño">
+        <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
+          >Visual</button
+        >
         <button
           onclick={() => (tab = "inspector")}
           aria-pressed={tab === "inspector"}>Inspector</button
@@ -704,6 +696,24 @@
           aria-pressed={tab === "history"}>Historial</button
         >
       </nav>
+      <div hidden={tab !== "visual"}>
+        <VisualStyles
+          element={selected}
+          disabled={blocked}
+          onpending={(pending) => (visualPending = pending)}
+          onsave={(instruction) =>
+            run(async () => {
+              if (!selected || !page)
+                throw new Error("Selecciona un elemento.");
+              await command(project, "annotate", {
+                node: selected.node,
+                session_id: page.session_id,
+                comment: instruction,
+              });
+              annotations = await command(project, "annotations");
+            }, true)}
+        />
+      </div>
       {#if tab === "captures"}<CaptureGallery
           {captures}
           excluded={excludedCaptures}
@@ -721,107 +731,112 @@
           {project}
           {operations}
           onchange={refreshData}
-        />{:else}<h2>Inspector</h2>
-        <label
-          >Selector CSS<input
-            bind:value={selectorText}
-            placeholder="#boton o [data-testid=guardar]"
-          /></label
-        ><button
-          disabled={blocked ||
-            !page ||
-            engine !== "cdp" ||
-            !selectorText.trim()}
-          onclick={() =>
-            run(async () => {
-              const result = await command<{
-                element: Element;
-                styles: unknown;
-              }>(project, "inspect", { point: { selector: selectorText } });
-              selected = result.element;
-              styles = result.styles;
-              enabled = true;
-            })}>Inspeccionar selector</button
-        >
-        {#if selected}<strong>{selected.selector}</strong>
-          <p>
-            {Math.round(selected.rect.width)} × {Math.round(
-              selected.rect.height,
-            )} px
-          </p>
-          <button
+        />{:else}{#if tab !== "visual"}<h2>Inspector</h2>
+          <label
+            >Selector CSS<input
+              bind:value={selectorText}
+              placeholder="#boton o [data-testid=guardar]"
+            /></label
+          ><button
+            disabled={blocked ||
+              !page ||
+              engine !== "cdp" ||
+              !selectorText.trim()}
             onclick={() =>
               run(async () => {
-                if (engine === "cdp" && selected) {
-                  const result = await command<{
-                    element: Element;
-                    styles: unknown;
-                  }>(project, "inspect", {
-                    point: { selector: selected.selector, parent: true },
-                  });
-                  selected = result.element;
-                  styles = result.styles;
-                } else
-                  selected =
-                    page?.elements.find((e) => e.node === selected?.parent) ??
-                    null;
-              })}>Seleccionar padre</button
+                const result = await command<{
+                  element: Element;
+                  styles: unknown;
+                }>(project, "inspect", { point: { selector: selectorText } });
+                selected = result.element;
+                styles = result.styles;
+                enabled = true;
+              })}>Inspeccionar selector</button
           >
-          <details>
-            <summary>HTML acotado y saneado</summary>
-            <pre>{selected.html}</pre>
-          </details>
-          <details open>
-            <summary>Estilos computados</summary>
-            <dl>
-              {#each Object.entries(selected.computed) as [key, value]}<dt>
-                  {key}
-                </dt>
-                <dd>{value}</dd>{/each}
-            </dl>
-          </details>
+          {#if selected}<strong>{selected.selector}</strong>
+            <p>
+              {Math.round(selected.rect.width)} × {Math.round(
+                selected.rect.height,
+              )} px
+            </p>
+            <button
+              onclick={() =>
+                run(async () => {
+                  if (engine === "cdp" && selected) {
+                    const result = await command<{
+                      element: Element;
+                      styles: unknown;
+                    }>(project, "inspect", {
+                      point: { selector: selected.selector, parent: true },
+                    });
+                    selected = result.element;
+                    styles = result.styles;
+                  } else
+                    selected =
+                      page?.elements.find((e) => e.node === selected?.parent) ??
+                      null;
+                })}>Seleccionar padre</button
+            >
+            <details>
+              <summary>HTML acotado y saneado</summary>
+              <pre>{selected.html}</pre>
+            </details>
+            <details open>
+              <summary>Estilos computados</summary>
+              <dl>
+                {#each Object.entries(selected.computed) as [key, value]}<dt>
+                    {key}
+                  </dt>
+                  <dd>{value}</dd>{/each}
+              </dl>
+            </details>
+            <button
+              disabled={blocked || engine !== "cdp"}
+              onclick={() =>
+                run(async () => {
+                  drawPage = await command<Snapshot>(
+                    project,
+                    "element_capture",
+                    {
+                      node: selected!.node,
+                    },
+                  );
+                  draw = true;
+                })}>Grab Element</button
+            >
+            <button
+              onclick={() =>
+                navigator.clipboard
+                  .writeText(JSON.stringify(selected, null, 2))
+                  .catch((e) => (error = String(e)))}>Copiar elemento</button
+            >
+            <details>
+              <summary>Inline, valores del padre y reglas del proyecto</summary>
+              <pre>{JSON.stringify(styles, null, 2)}</pre>
+            </details>
+            <button onclick={() => run(locate)} disabled={blocked}
+              >Localizar código</button
+            >
+            {#each candidates as c}<p>
+                <code>{c.file}:{c.line}</code><small
+                  >Coincidencia candidata; revisar antes de editar.</small
+                >
+              </p>{/each}
+          {:else}<p>Activa Design Mode y selecciona un elemento.</p>{/if}
+          <label
+            >Instrucción<textarea
+              bind:value={comment}
+              rows="4"
+              placeholder="Describe el cambio que necesitas"
+              maxlength="8000"
+            ></textarea></label
+          >
           <button
-            disabled={blocked || engine !== "cdp"}
-            onclick={() =>
-              run(async () => {
-                drawPage = await command<Snapshot>(project, "element_capture", {
-                  node: selected!.node,
-                });
-                draw = true;
-              })}>Grab Element</button
+            disabled={blocked || !comment.trim() || (!selected && !editing)}
+            onclick={() => run(save)}
+            >{editing ? "Guardar comentario" : "Crear anotación"}</button
           >
-          <button
-            onclick={() =>
-              navigator.clipboard
-                .writeText(JSON.stringify(selected, null, 2))
-                .catch((e) => (error = String(e)))}>Copiar elemento</button
-          >
-          <details>
-            <summary>Inline, valores del padre y reglas del proyecto</summary>
-            <pre>{JSON.stringify(styles, null, 2)}</pre>
-          </details>
-          <button onclick={() => run(locate)} disabled={blocked}
-            >Localizar código</button
-          >
-          {#each candidates as c}<p>
-              <code>{c.file}:{c.line}</code><small
-                >Coincidencia candidata; revisar antes de editar.</small
-              >
-            </p>{/each}
-        {:else}<p>Activa Design Mode y selecciona un elemento.</p>{/if}
-        <label
-          >Instrucción<textarea
-            bind:value={comment}
-            rows="4"
-            placeholder="Describe el cambio que necesitas"
-            maxlength="8000"
-          ></textarea></label
-        >
-        <button
-          disabled={blocked || !comment.trim() || (!selected && !editing)}
-          onclick={() => run(save)}
-          >{editing ? "Guardar comentario" : "Crear anotación"}</button
-        >
+        {/if}
         <h2>Anotaciones · {annotations.length}</h2>
         {#each annotations as a}<article>
             <label
