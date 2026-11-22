@@ -41,7 +41,7 @@
           <span class="h">{r.hora}</span>
           <b>{r.cliente}</b>
           <span class="det">{r.detalle}</span>
-          {#if r.id}<button class="btn" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : r.id}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
+          {#if r.id}<button class="btn" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : (r.id ?? null)}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
           {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
         </div>
       {/each}

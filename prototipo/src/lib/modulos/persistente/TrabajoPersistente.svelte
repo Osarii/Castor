@@ -9,6 +9,7 @@
   } from '$lib/servicios/objetivos';
   import CrearObjetivo from './CrearObjetivo.svelte';
   import DetalleObjetivo from './DetalleObjetivo.svelte';
+  import FasesResumen from './FasesResumen.svelte';
   import ModalDivision from './ModalDivision.svelte';
   import ModalEventos from './ModalEventos.svelte';
   import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
@@ -461,6 +462,7 @@
 
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
+        <FasesResumen objetivo={seleccionado} />
         <DetalleObjetivo
           objetivo={seleccionado}
           {ocupado}

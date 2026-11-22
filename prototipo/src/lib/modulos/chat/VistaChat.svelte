@@ -163,15 +163,13 @@
       });
       agregarMensajeChat(proyecto.id, {
         rol: 'sistema',
-        texto: intencion === 'continuar'
-          ? `Objetivo ${objetivoId.slice(0, 8)} autorizado para continuar.`
-          : `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
+        texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
       });
       refrescarAvance += 1;
     } catch (err) {
       agregarMensajeChat(proyecto.id, {
         rol: 'sistema',
-        texto: `No se pudo ${intencion === 'continuar' ? 'continuar' : 'cancelar'} el objetivo: ${err instanceof Error ? err.message : String(err)}`,
+        texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
   }
