@@ -67,6 +67,7 @@ export const chats = $state({
   porProyecto: leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS, {}),
   contextos: leerAlmacen<Record<string, ContextoLocalProyecto>>(CLAVE_CONTEXTOS, {}),
   activoProyectoId: null as string | null,
+  borradores: {} as Record<string, string>,
 });
 
 function persistirChats() {

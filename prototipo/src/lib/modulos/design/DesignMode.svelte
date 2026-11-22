@@ -10,20 +10,10 @@
   import HistoryPanel from "./HistoryPanel.svelte";
   import type { Capture, Drawing, Operation } from "./service";
   import { proyectos } from "$lib/estado/proyectos.svelte";
-  import {
-    chats,
-    seleccionarChatProyecto,
-    agregarMensajeChat,
-  } from "$lib/estado/chats.svelte";
+  import { chats, seleccionarChatProyecto, agregarMensajeChat } from "$lib/estado/chats.svelte";
   import { abrirChat, nav } from "$lib/estado/navegacion.svelte";
   import { servicioChatCastor } from "$lib/servicios/chatCastor";
-  import {
-    command,
-    type Snapshot,
-    type Element,
-    type Annotation,
-    type Candidate,
-  } from "./service";
+  import { command, type Snapshot, type Element, type Annotation, type Candidate } from "./service";
   import LodgePreview from "./LodgePreview.svelte";
   let project = $state(""),
     repo = $state(""),
@@ -40,6 +30,7 @@
     editing = $state<string | null>(null);
   let visualPending = $state(false);
   let previewInteracting = $state(false);
+  let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
   let focusBrowser = $state(false);
   let viewport = $state("1000x700");
@@ -66,6 +57,13 @@
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));
+  $effect(() => {
+    if (nav.proyecto && nav.proyecto !== project) {
+      project = nav.proyecto;
+      repo = proyectos.lista.find((p) => p.id === project)?.repo ?? chats.contextos[project]?.repo ?? '';
+      resetView();
+    }
+  });
   async function run(task: () => Promise<void>, rethrow = false) {
     if (busy && rethrow)
       throw new Error("Espera a que termine la acción actual.");
@@ -178,20 +176,22 @@
           .map((c) => c.id),
       },
     );
-    const message = prepared.objective;
+    const message = incluirDetallesPagina ? prepared.objective : [...annotations.filter((a) => !excludedAnnotations.includes(a.id)).map((a) => a.comment), ...captures.filter((c) => !excludedCaptures.includes(c.id)).map((c) => c.comment)].filter(Boolean).join("\n\n");
+    if (!message) throw new Error("Agrega una nota o incluye los detalles de la página antes de enviar.");
     const response = await servicioChatCastor.enviar(message, {
       ...context,
       repo,
       proyecto_id: source?.trabajo_id ?? project,
+      objetivo_id: nav.tarea ?? undefined,
     });
     seleccionarChatProyecto(project);
-    agregarMensajeChat(project, { rol: "usuario", texto: message });
+    agregarMensajeChat(project, { rol: "usuario", texto: message, objetivoId: nav.tarea });
     agregarMensajeChat(project, {
       rol: "asistente",
       texto: response.respuesta,
       intencion: response.intencion,
       plan: response.plan,
-      objetivoId: response.objetivo_id,
+      objetivoId: response.objetivo_id ?? nav.tarea,
     });
     abrirChat();
   }
@@ -241,7 +241,7 @@
       schema: "orchestor.mission/v1",
       name: "Castor Design Mode",
       project: {
-        id: project,
+        id: source?.trabajo_id ?? project,
         repo,
         base_commit: context.base_commit,
         test_command: context.test_command,
@@ -539,7 +539,7 @@
       onclick={() => {
         enabled = !enabled;
         if (!enabled) selected = null;
-      }}>Design Mode</button
+      }}>Anotar</button
     >
     <label
       >Viewport<select
@@ -882,18 +882,18 @@
               >
             </div>
           </article>{/each}
-        <button
+        <label><input type="checkbox" bind:checked={incluirDetallesPagina} />Incluir detalles de la página</label><button
           class="primary"
           disabled={blocked ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => run(send)}>Enviar al agente</button
+          onclick={() => run(send)}>Continuar · enviar anotaciones (consume cuota)</button
         >
         <button
-          class="primary"
+          class="quiet-button"
           disabled={blocked ||
             agent.status === "running" ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => (confirmRun = true)}>Ejecutar cambios con Fiber</button
+          onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
         >
         {#if confirmRun}<div role="alert">
             <p>
@@ -901,7 +901,7 @@
               proveedores configurados.
             </p>
             <button disabled={blocked} onclick={() => run(executeAgent)}
-              >Confirmar ejecución</button
+              >Continuar · ejecutar (consume cuota)</button
             ><button onclick={() => (confirmRun = false)}>Cancelar</button>
           </div>{/if}
         <p role="status">

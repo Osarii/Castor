@@ -1,66 +1,49 @@
-# Rediseño de navegación de Castor
+# Rediseño de navegación de Castor · ronda 4
 
-## Modelo
+Fecha: 2026-11-22. Esta ronda reemplaza la navegación de las rondas 1 a 3. Se conservaron los tokens, fuentes y marca de `DISENO.md`.
 
-Entra → se convierte en proyecto → se construye por fases → se entrega. La barra izquierda es la única navegación principal. Los proyectos conservan la agrupación por equipo y muestran su estado. La página de cada proyecto tiene Resumen, Chat, Fases, Lienzo y Diseño.
+## Modelo de uso
+
+**Proyecto → tarea → pestaña.** Una tarea visible corresponde a un objetivo persistente de Fiber. La barra recupera el objetivo desde `objetivos.listar` y lo vincula al proyecto por los IDs guardados en su conversación real. Cada tarea muestra estado, agente, pin y aviso de cambios sin leer. El centro abre Chat del agente, Fases, Diff o Diseño/Navegador. El proyecto abre su Tablero.
 
 ## Mapa antiguo → nuevo
 
 | Antes | Ahora |
 | --- | --- |
-| Panel | Hoy: decisiones, avisos y reuniones reales |
-| Reuniones y Transcripciones | Entradas → Reuniones; la transcripción se abre dentro de la reunión |
-| Escucha y botón «Reportar bugs» | Entradas → Reportes |
-| Barra de Proyectos y Lienzo general | Proyectos; lista agrupada y vista alternativa de lienzo |
-| ListaChats y VistaChat | Proyecto → Chat |
-| Trabajos, DetalleTrabajo y TrabajoPersistente | Proyecto → Fases; el detalle del trabajo se muestra si aún no hay objetivo del Chat |
-| VistaProyecto y TrazaAgente | Proyecto → Lienzo; la traza del trabajo también aparece en Fases |
-| Design Mode | Proyecto → Diseño |
-| Castor | Biblioteca → Casos parecidos |
-| Cajón DEVSEC | Eliminado |
+| Hoy con aprobaciones | Filtro «Te necesitan» de tareas; conteo global en el encabezado |
+| Entradas → Reuniones / Reportes | «Más» → Reuniones / Reportes |
+| Biblioteca → Casos parecidos | «Más» → Biblioteca |
+| Barra por dispositivos con proyectos | Barra de proyectos expandibles con tareas Fiber; + por proyecto |
+| Proyectos → Resumen | Proyecto → Tablero |
+| Proyecto → Chat / Fases | Tarea → Chat del agente / Fases |
+| Diff dentro de la fase | Tarea → Diff; las fases conservan capturas antes/después |
+| Proyecto → Lienzo con nodos fijos | Tablero de tareas reales con zoom, arrastre, notas, checklist y kanban |
+| Proyecto → Diseño | Tarea → Diseño/Navegador |
 
-## Decisiones
+## Qué se tomó de las referencias
 
-- La ruta vive en `nav.seccion`, `nav.proyecto` y `nav.pestana`; `nav.pantalla` solo mantiene compatibilidad con el código antiguo de Diseño. Esc vuelve del proyecto a la lista y después a Hoy.
-- Se conservó el contrato real de Chat: «Enviar al orquestador» crea el objetivo pausado. «Continuar» desde el Chat lleva a Fases; la autorización y el aviso de gasto de cuota siguen en el componente de objetivos.
-- La lista de objetivos de Rust no incluye `proyecto_id`. Fases muestra únicamente el ID del objetivo que guardó el Chat del proyecto. Si no existe, muestra el detalle del trabajo vinculado, incluido su lanzamiento. No se mezclan objetivos de otros proyectos.
-- Los trabajos de reportes sin proyecto vinculado aparecen al final de Proyectos. «Crear proyecto de este trabajo» crea el proyecto real, guarda el enlace y abre Fases. Si el enlace falla, la vista informa el error y el proyecto creado permanece disponible para recuperarlo.
-- Si un proyecto y un único trabajo tienen el mismo título, se guarda automáticamente el vínculo existente. Si hay varios títulos iguales, se conserva la selección manual en Lienzo.
-- La pantalla Hoy usa trabajos, avisos y reuniones del estado real. No agrega datos de demostración.
-- La jerarquía visual mantiene Bricolage Grotesque, JetBrains Mono, crema, verde oscuro y lima. El menú móvil usa el mismo panel lateral; el deslizamiento se suprime con movimiento reducido.
+- **Orca:** proyecto expandible, tarea como fila principal, búsqueda y salto ⌘J, prioridad de tareas que necesitan intervención, pin, estado dormida, pestañas por tarea y comentarios anclados a líneas del diff. «Enviar al agente» compone un borrador único en el chat; el operador pulsa «Continuar» para enviarlo y consumir cuota. La anotación de elementos y capturas reutiliza Design Mode.
+- **SymVibe:** tablero con tarjetas de tareas/agentes, indicadores globales de trabajo y atención, zoom y arrastre, notas, checklist, kanban y píldora Git junto al trabajo. Las tarjetas muestran la última salida disponible del objetivo y su botón «Continuar» cuando está pausado.
+- Las referencias se contrastaron con la [documentación de Orca](https://github.com/stablyai/orca), su [primer recorrido](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/first-session.mdx), la [documentación de SymVibe](https://www.symvibe.com/docs) y su [guía del tablero](https://www.symvibe.com/docs/board). La implementación adapta el comportamiento a la marca de Castor; no usa sus marcas, iconos ni textos.
 
-## Sin verificar
+## Persistencia y cuota
 
-- La copia no tiene `node_modules`. `bun install --frozen-lockfile` falló por DNS y la caché de Bun fuera de la carpeta no admite escritura. Por esto no se pudo completar `svelte-check`, la suite completa ni el build.
-- La app exige login Supabase. No se inspeccionó visualmente una sesión real ni se tomaron capturas.
-- No se ejecutó misión ni «Continuar» con agentes reales; ambas acciones consumen cuota.
-- La carpeta Git del worktree está fuera del espacio escribible; `git add` falló al crear `index.lock`. Los cambios quedaron sin commits y no se hizo push.
+- Objetivos, estados, fases y parches vienen de Fiber. El diálogo «Nueva tarea» crea un objetivo **pausado** con el repositorio, base, alcance y pruebas reales que escribe el operador o ya existen en el contexto del chat; acepta solo Codex y Antigravity, los implementadores que valida Fiber. No inicia agentes al crear.
+- Pin, pestaña recordada, firma vista, comentarios de diff, notas, checklist y kanban se guardan en `localStorage` del equipo. No se presentan como datos sincronizados.
+- «Continuar» en Fases y en la tarjeta del Tablero advierte que inicia agentes y consume cuota. El compositor del chat solo envía al pulsar «Continuar»; Enter escribe en el campo. Design Mode también exige un botón «Continuar» para enviar anotaciones o ejecutar Fiber.
 
-## Capturas para revisar con sesión FDE
+## Pendiente por contrato o dato ausente
 
-1. Hoy con decisiones y sin decisiones, en claro y oscuro.
-2. Barra de Proyectos con equipos en línea y desconectados, estados de trabajo, y menú a 720 px y 320 px.
-3. Entradas → Reuniones con transcripción abierta y Entradas → Reportes.
-4. Proyecto → Resumen, Chat con plan de seis fases y Fases antes y después de «Enviar al orquestador».
-5. Diálogo «Continuar» y traza en vivo, solo con autorización de gasto.
-6. Proyecto → Lienzo y Diseño; navegación por teclado, Esc y búsqueda ⌘K.
+1. **Vinculación completa:** `objetivos.listar` no devuelve `proyecto_id`/`trabajo_id`. Los objetivos creados fuera del chat de un proyecto no pueden aparecer con seguridad en su barra. Añadir ese campo al contrato Rust y migrar la asociación, sin inferirla por título.
+2. **Handoff:** Fiber no expone una operación para transferir un objetivo con resumen a otro agente. Falta contrato y recibo de transferencia antes de habilitar el botón.
+3. **Preview junto al tablero:** Diseño tiene navegador real por proyecto, pero no comparte su sesión ni URL activa con el Tablero. Falta un contrato de sesión compartida para incrustar un preview vivo fiable.
+4. **Uso por proveedor:** no existe un dato de cuota o consumo actual por Claude, Codex y Antigravity; la píldora se omitió.
+5. **Origen:** los objetivos no incluyen vínculo tipado a reunión o reporte. La tarjeta omite ese dato hasta que el contrato lo provea.
 
-## Autoevaluación de diseño
+La píldora Git sí usa datos reales: el nuevo comando Tauri `estado_git` consulta `git --no-optional-locks status --porcelain=v1 --branch` sobre el repositorio configurado. Si no hay ruta válida o Git falla, se omite la píldora. No se ejecutó Git en el sandbox de desarrollo.
 
-La nueva barra hace visible la secuencia de trabajo y elimina los accesos con nombres engañosos. Queda por comprobar en pantalla si el contenido heredado de Fases y Diseño encaja dentro de la página del proyecto, especialmente a 320 px y con texto ampliado. Esa evaluación visual no puede sustituirse con la revisión del código.
+## Verificación
 
-## Ronda 2: detalle de fases
+En `prototipo/`, con RTK: `bun test` 189 correctas, 0 fallidas; `bunx --bun svelte-check --tsconfig ./tsconfig.json` 569 archivos, 0 errores y 0 avisos; `bun run lineas` 198 archivos, máximo 949 líneas; `bun --bun vite build` correcto. En `src-tauri`, `cargo test --offline` 22 correctas y `cargo clippy --offline -- -D warnings` sin avisos. En `fiber-rs`, Clippy sin avisos; `cargo test --offline` terminó con 113 correctas, 12 fallidas y 1 ignorada por restricciones del sandbox: `sandbox-exec` devuelve “Operation not permitted”, el bind a `127.0.0.1:0` está denegado y `getconf` falla al consultar cachés de proveedores. No se ejecutó «Continuar» ni se consumió cuota.
 
-- La pestaña Fases muestra una línea de tiempo de las tareas del objetivo vinculado. Cada botón abre el criterio, agentes asignados y corridas cuyo `run_id` aparece en `mision` o `historial_misiones` de esa tarea. De los `receipts` de Fiber se leen invocaciones y duración; de la evidencia se leen `audit_verdict` y `changed_files`. Sin corrida vinculada, el panel lo indica.
-- Se corrigieron los errores de tipo de Chat y Reuniones y el diálogo de búsqueda de la barra: cierre con botón, foco programático y entrada accesible por teclado.
-- Design Mode ya guarda capturas con `design_mode` → `capture_save` y pares en operaciones mediante `operation_begin` (`before_capture_id`) y `operation_capture_after`. Esas operaciones no tienen `tarea_id`, `mision` ni `run_id`; la evidencia Fiber tampoco incluye identificadores de capturas. Por eso Fases no puede atribuir con seguridad una foto a una tarea y muestra un estado vacío. Para habilitar Antes/Después, el contrato de evidencia de fase necesita `before_capture_id` y `after_capture_id` (o `operation_id` vinculado a `run_id`); entonces se pueden leer las capturas con `design_mode` → `captures` y presentar `CaptureView` sin inventarlas. La captura automática al inicio y fin de cada fase exigiría que el proceso de ejecución dispare `capture_save` o un comando equivalente en ambos momentos; no se cambió Rust en esta ronda.
-- `corridas_fiber` solo devuelve `changed_files`, no un diff de líneas por `run_id`. El comando `design_mode` → `operation_diff` corresponde a operaciones de Diseño, sin vínculo con la fase. Para mostrar un diff real de fase falta exponer el diff o conteos `added_lines`/`removed_lines` por misión en la evidencia o en un comando de lectura. La UI declara la limitación junto a la lista real de archivos.
-- Verificación de código: `bun test` 184 pruebas correctas; `svelte-check` 560 archivos, 0 errores y 0 avisos; `bun run lineas` 189 archivos, máximo 949 líneas; `bun --bun vite build` correcto.
-- Sigue sin verificarse visualmente con login Supabase, a 720/320 px ni con una misión real. Ninguna acción de esta ronda ejecuta agentes ni consume cuota.
-
-## Ronda 3: evidencia antes y después
-
-- Cada resultado nuevo de una misión persistente registra `file_diffs`: ruta, líneas añadidas y quitadas, parche limitado a 32 KiB por archivo y `truncated`. El cálculo compara el repositorio de la misión con su `base_commit`; los resultados anteriores se leen con la lista vacía.
-- `before_capture_id` y `after_capture_id` son referencias opcionales a capturas reales del almacén de Diseño. No se guardan imágenes en el JSON de Fiber. La captura automática queda pendiente: Fiber no dispone de una sesión visible de Lodge al inicio y cierre de cada tarea.
-- Fases lee el resultado de cada corrida persistente con `fase_evidencia`. Muestra las capturas en dos columnas, apiladas hasta 720 px, y el parche por archivo en secciones desplegables. Permite adjuntar una captura existente de Diseño; sin capturas ofrece abrir Diseño para tomar una. Una fase sin interfaz visible puede carecer de capturas, pero conserva el diff.
-- No se ejecutó una misión real ni se comprobó la vista con una sesión Supabase autenticada.
+La app exige inicio de sesión Supabase. No se vio ningún estado autenticado, ni se verificó visualmente el tablero, el diálogo o la navegación a 720 px con datos reales. Las pruebas cubren el modelo de estados, el orden de ⌘J, el conteo de no leídos y el anclaje de líneas del diff; falta una prueba manual con sesión y evidencia Fiber real.

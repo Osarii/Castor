@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, retroceder } from '$lib/estado';
+  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
-  import Hoy from '$lib/modulos/hoy/Hoy.svelte';
   import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
   import Escucha from '$lib/modulos/escucha/Escucha.svelte';
   import Castor from '$lib/modulos/castor/Castor.svelte';
-  import Lienzo from '$lib/modulos/lienzo/Lienzo.svelte';
   import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
   import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -28,18 +26,35 @@
   const diag = import.meta.env.VITE_DIAG === '1';
 
   let proyectosCargados = false;
+  let entradaElegida = false;
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
 
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {
       proyectosCargados = true;
-      void cargarProyectos();
+      void (async () => {
+        await cargarProyectos();
+        await cargarTareas();
+        if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
+          const primeras = tareasVisibles().find((t) => t.estado === 'necesita');
+          const id = primeras?.proyecto.id ?? undefined;
+          if (id) irProyecto(id);
+          entradaElegida = true;
+        }
+      })();
       void cargarReuniones();
     }
     if (!authFde.usuario) {
       proyectosCargados = false;
+      entradaElegida = false;
     }
+  });
+
+  $effect(() => {
+    if (!authFde.usuario) return;
+    const intervalo = setInterval(() => void cargarTareas(), 5000);
+    return () => clearInterval(intervalo);
   });
 
   onMount(() => {
@@ -50,7 +65,7 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) retroceder(); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"]')) retroceder(); }} />
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
@@ -95,12 +110,14 @@
     </section>
   </main>
 {:else}
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <div id="contenido" tabindex="-1">
   {#if nav.proyecto}<Proyecto />
-  {:else if nav.seccion === 'hoy'}<Hoy />
+  {:else if nav.seccion === 'hoy'}<Lista />
   {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
   {:else if nav.seccion === 'biblioteca'}<Castor />
-  {:else if nav.vistaProyectos === 'lienzo'}<Lienzo />
   {:else}<Lista />{/if}
+  </div>
 
   <Barras />
   <IslaTop />
@@ -108,6 +125,7 @@
 {#if diag}<Diagnostico />{/if}
 
 <style>
+  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--lima);color:#0b2414;border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--ac);outline-offset:2px}
   .puerta {
     position: fixed;
     inset: 0;

@@ -4,7 +4,7 @@ import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
 import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
 import { cargarDispositivos, dispositivos } from './dispositivos.svelte';
 import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
-import { abrirChat, nav } from './navegacion.svelte';
+import { irProyecto } from './navegacion.svelte';
 import { reuniones, cargarReuniones } from './reuniones.svelte';
 import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
 
@@ -106,8 +106,7 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
   }
   await cargarProyectos();
   seleccionarChatProyecto(creado.id);
-  nav.abierto = creado.id;
-  abrirChat();
+  irProyecto(creado.id);
   return creado;
 }
 

@@ -130,7 +130,7 @@
         onclick={() => alContinuar(objetivo)}
       >
         <Icono nombre="play" />
-        <span>Autorizar y continuar</span>
+        <span>Continuar · inicia agentes y consume cuota</span>
       </button>
     {:else if !objetivo.pausado && !objetivo.cancelado}
       <button
@@ -320,7 +320,7 @@
                 onclick={() => alAprobarTarea(objetivo.id, t.id)}
               >
                 <Icono nombre="check" />
-                <span>Autorizar intento</span>
+                <span>Continuar · autorizar intento (consume cuota)</span>
               </button>
             {/if}
 

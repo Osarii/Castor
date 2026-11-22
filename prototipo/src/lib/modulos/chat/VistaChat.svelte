@@ -12,6 +12,7 @@
     proyectos,
     seleccionarChatProyecto,
     irPestana,
+    nav,
   } from '$lib/estado';
   import {
     esMensajeControl,
@@ -65,14 +66,14 @@
   const archivosPruebas = $derived(parsearListaRutas(archivosPruebasTexto));
 
   const contextoActual = $derived({
-    proyecto_id: proyecto?.trabajo_id ?? '',
+    proyecto_id: proyecto?.trabajo_id ?? proyecto?.id ?? '',
     repo,
     base_commit: baseCommit,
     archivos_codigo: archivosCodigo,
     archivos_pruebas: archivosPruebas,
     carpeta_docs: carpetaDocs,
     test_command: testCommand,
-    objetivo_id: conversacion?.objetivoActivoId ?? undefined,
+    objetivo_id: nav.tarea ?? conversacion?.objetivoActivoId ?? undefined,
   });
 
   // Validación base (permite controles como estado/informe/ayuda sin exigir listas de archivos)
@@ -109,11 +110,12 @@
     }
 
     enviando = true;
-    agregarMensajeChat(proyecto.id, { rol: 'usuario', texto });
+    agregarMensajeChat(proyecto.id, { rol: 'usuario', texto, objetivoId: nav.tarea });
+    chats.borradores[proyecto.id] = '';
 
     try {
       const res = await servicioChatCastor.enviar(texto, val.contexto);
-      const objetivoDestino = res.objetivo_id ?? conversacion?.objetivoActivoId ?? null;
+      const objetivoDestino = res.objetivo_id ?? nav.tarea ?? conversacion?.objetivoActivoId ?? null;
       const accionCritica = requiereConfirmacionAccion(res.intencion) ? res.intencion : null;
 
       agregarMensajeChat(proyecto.id, {
@@ -200,14 +202,13 @@
             {#if proyecto.trabajo_id}
               Trabajo vinculado: <code class="mono">{proyecto.trabajo_id}</code>
             {:else}
-              Sin trabajo vinculado
+              Proyecto propio
             {/if}
           </p>
         </div>
       </div>
 
       <div class="chat-acciones-cab">
-        {#if proyecto.trabajo_id}
           <button
             type="button"
             class="btn"
@@ -216,7 +217,6 @@
           >
             {editandoContexto ? 'Ocultar contexto' : 'Contexto y alcance'}
           </button>
-        {/if}
         <button type="button" class="btn" onclick={() => abrirEnLienzo(proyecto.id)}>
           <Icono nombre="nodo" />
           Ver proyecto
@@ -224,21 +224,6 @@
       </div>
     </header>
 
-    {#if !proyecto.trabajo_id}
-      <section class="blq aviso-vinculo" role="alert">
-        <div class="aviso-icono"><Icono nombre="alerta" /></div>
-        <div class="aviso-cuerpo">
-          <h2>Este proyecto aún no está vinculado a un trabajo</h2>
-          <p>
-            Para usar el chat de orquestación, abre la vista del proyecto y elige un trabajo en el selector
-            <strong>«Vincular a un trabajo»</strong>. Mientras no esté vinculado, no se enviará nada al orquestador.
-          </p>
-          <button type="button" class="btn btn-pri" onclick={() => abrirEnLienzo(proyecto.id)}>
-            Ir a la vista del proyecto
-          </button>
-        </div>
-      </section>
-    {:else}
       {#if editandoContexto || !validacionBase.ok}
         <section class="blq contexto-panel" aria-label="Contexto del repositorio y alcance">
           <div class="ctx-grid">
@@ -323,11 +308,10 @@
           </div>
         </section>
       {/if}
-    {/if}
 
     <section class="blq chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
       <ListaMensajes
-        mensajes={conversacion?.mensajes ?? []}
+        mensajes={nav.tarea ? (conversacion?.mensajes ?? []).filter((m) => m.objetivoId === nav.tarea || m.planObjetivoCreadoId === nav.tarea) : conversacion?.mensajes ?? []}
         {enviando}
         onEnviarPlan={manejarEnviarPlan}
         onConfirmarAccion={manejarConfirmarAccion}
@@ -335,7 +319,8 @@
       />
 
       <CompositorChat
-        deshabilitado={!proyecto.trabajo_id || !validacionBase.ok}
+        borrador={proyecto ? chats.borradores[proyecto.id] ?? '' : ''}
+        deshabilitado={!validacionBase.ok}
         {enviando}
         mostrarSugerencias={(conversacion?.mensajes.length ?? 0) === 0}
         onEnviar={manejarEnvioMensaje}
@@ -343,8 +328,8 @@
     </section>
 
     <AvanceObjetivo
-      trabajoId={proyecto.trabajo_id}
-      objetivoActivoId={conversacion?.objetivoActivoId ?? null}
+      trabajoId={proyecto.trabajo_id ?? proyecto.id}
+      objetivoActivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null}
       refrescarClave={refrescarAvance}
     />
   {/if}
@@ -392,27 +377,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  .aviso-vinculo {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    background: var(--ambar-bg);
-  }
-  .aviso-icono {
-    color: var(--ambar);
-    margin-top: 2px;
-  }
-  .aviso-cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: flex-start;
-  }
-  .aviso-cuerpo p {
-    margin: 0;
-    color: var(--tx-2);
-    line-height: 1.45;
   }
   .contexto-panel {
     display: flex;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Compositor accesible del chat: Enter envía, Shift+Enter inserta salto de línea.
+  // El envío que consume cuota requiere pulsar el botón Continuar.
   import Icono from '$lib/ui/Icono.svelte';
 
   let {
@@ -7,17 +7,20 @@
     enviando = false,
     placeholder = 'Escribe qué quieres construir o consultar (ej. «crm para tienda de empanadas», «estado»)...',
     mostrarSugerencias = false,
+    borrador = '',
     onEnviar,
   }: {
     deshabilitado?: boolean;
     enviando?: boolean;
     placeholder?: string;
     mostrarSugerencias?: boolean;
+    borrador?: string;
     onEnviar: (texto: string) => Promise<void>;
   } = $props();
 
   let texto = $state('');
   let area: HTMLTextAreaElement | undefined = $state();
+  $effect(() => { if (borrador) texto = borrador; });
 
   const sugerencias = [
     'crm para tienda de empanadas',
@@ -32,13 +35,6 @@
     texto = '';
     await onEnviar(limpio);
     requestAnimationFrame(() => area?.focus());
-  }
-
-  function alPresionarTecla(e: KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void enviar();
-    }
   }
 
   function aplicarSugerencia(s: string) {
@@ -73,22 +69,21 @@
       rows="2"
       disabled={deshabilitado || enviando}
       {placeholder}
-      onkeydown={alPresionarTecla}
     ></textarea>
     <div class="acciones">
-      <span class="ayuda-teclado mono">Enter envía · Shift+Enter nueva línea</span>
+      <span class="ayuda-teclado mono">Continuar consulta al agente y consume cuota.</span>
       <button
         type="submit"
         class="btn btn-pri"
         disabled={deshabilitado || enviando || !texto.trim()}
-        aria-label="Enviar mensaje"
+        aria-label="Continuar y enviar mensaje al agente"
       >
         {#if enviando}
           <Icono nombre="girando" clase="gira" />
           Procesando…
         {:else}
           <Icono nombre="enviar" />
-          Enviar
+          Continuar
         {/if}
       </button>
     </div>

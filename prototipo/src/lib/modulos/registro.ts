@@ -4,9 +4,8 @@ export const secciones: Record<Seccion, string> = {
   hoy: 'Hoy', entradas: 'Entradas', proyectos: 'Proyectos', biblioteca: 'Biblioteca',
 };
 export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
-  { id: 'resumen', titulo: 'Resumen' },
-  { id: 'chat', titulo: 'Chat' },
+  { id: 'chat', titulo: 'Chat del agente' },
   { id: 'fases', titulo: 'Fases' },
-  { id: 'lienzo', titulo: 'Lienzo' },
-  { id: 'diseno', titulo: 'Diseño' },
+  { id: 'diff', titulo: 'Diff' },
+  { id: 'diseno', titulo: 'Diseño / Navegador' },
 ];

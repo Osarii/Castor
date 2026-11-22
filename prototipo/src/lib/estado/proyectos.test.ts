@@ -145,7 +145,7 @@ describe('aceptar sesión y crear proyecto (con doble en memoria)', () => {
     expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(true);
     expect(nav.seccion).toBe('proyectos');
     expect(nav.proyecto).toBe(creado.id);
-    expect(nav.pestana).toBe('chat');
+    expect(nav.pestana).toBe('lienzo');
     expect(chats.activoProyectoId).toBe(creado.id);
     expect(chats.porProyecto[creado.id]).toBeDefined();
   });

@@ -4,6 +4,7 @@ mod castor;
 mod chat;
 pub mod escucha;
 mod fiber;
+mod git_resumen;
 pub mod objetivos;
 use tauri::Manager;
 
@@ -45,6 +46,7 @@ pub fn run() {
             fiber::evidencia_fiber,
             fiber::corridas_fiber,
             fiber::progreso_fiber,
+            git_resumen::estado_git,
             escucha::generar_clave_seguimiento,
             escucha::hashear_clave_seguimiento,
             escucha::validar_adjuntos_escucha,
