@@ -1,4 +1,5 @@
 <script lang="ts">
+  import VisualStyles from "../../src/lib/modulos/design/VisualStyles.svelte";
   import ScreenshotEditor from "../../src/lib/modulos/design/ScreenshotEditor.svelte";
   import LodgePreview from "../../src/lib/modulos/design/LodgePreview.svelte";
   import CaptureGallery from "../../src/lib/modulos/design/CaptureGallery.svelte";
@@ -73,6 +74,15 @@
 </div>
 <output id="selection">{selected?.selector ?? "Sin selección"}</output>
 <pre id="saved">{saved}</pre>
+<div style="width:310px;padding:12px;background:var(--bloque)">
+  <VisualStyles
+    element={selected}
+    onsave={async (instruction) => {
+      if (fail) throw new Error("No se pudo guardar");
+      saved = instruction;
+    }}
+  />
+</div>
 <CaptureGallery {captures} ondelete={async () => {}} />
 {#if editor}<ScreenshotEditor
     {page}

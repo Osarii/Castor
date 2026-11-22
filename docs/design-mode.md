@@ -31,6 +31,16 @@ Reabrir el mismo proyecto reutiliza su navegador, página, servidor y estado de 
 
 Las pruebas de interfaz incluyen el workspace completo con un transporte de prueba: configuración, escritura agrupada, modo sin paneles, ajuste de la página y restauración de una sesión. Las pruebas Rust usan Chromium y Vite reales para comprobar navegación, viewport entre pestañas, recarga, observación del DOM y HMR. No se interpreta el transporte de prueba como una validación del IPC de una aplicación Tauri abierta.
 
+## Panel de estilos visuales
+
+Dentro de Design Mode, la pestaña **Visual** es la entrada predeterminada del panel derecho. Muestra el selector y las dimensiones del elemento seleccionado y agrupa los controles en Colores, Tipografía, Espaciado y tamaño, Bordes y sombra y Distribución. Los valores iniciales proceden de los estilos computados reales; las propiedades que Lodge no proporciona permanecen sin especificar.
+
+Los campos modificados se marcan y el resumen permite revisar únicamente los cambios. El panel valida los valores CSS, permite restablecer el borrador y conserva la entrada ante un error al guardar. Cambiar a otra pestaña no destruye el editor. Mientras hay un borrador se pausa la captura automática para evitar que una actualización de fondo quite la selección.
+
+**Guardar cambios visuales** crea una anotación mediante el comando Rust existente, vinculada al proyecto, generación y nodo seleccionado. La instrucción conserva propiedades, valores anteriores y valores deseados. La anotación aparece en la bandeja y puede enviarse al chat o ejecutarse con Fiber. Guardar la anotación no modifica temporalmente el DOM ni equivale a editar el código: la interfaz muestra que la ejecución sigue pendiente.
+
+Las pruebas cubren selección de propiedades, colores computados, validación CSS, preservación de borradores, cambio de pestañas y el recorrido del workspace hasta el comando de anotación. El flujo hacia Rust reutiliza la persistencia y las comprobaciones de sesión existentes.
+
 ## Arquitectura
 
 - `navegador/browser-core`: motor Rust existente de Lodge. Conserva DOM, CSS y layout. Los fragmentos inline mantienen su identidad de nodo para el hit testing.
@@ -95,10 +105,10 @@ Las pruebas opt-in de Design Mode necesitan Bun, dependencias frontend y Chromiu
 
 Validación local de esta entrega:
 
-- 178 pruebas Bun pasan.
+- 181 pruebas Bun pasan.
 - Svelte: 0 errores y 0 advertencias.
 - Build Vite: pasa.
-- 4 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
+- 5 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
 - 19 pruebas de Design Mode, incluyendo las opt-in, pasan. Cubren navegación real, JavaScript/CSS, PNG, recortes, pestañas, viewport, mutaciones, SQLite/reinicio, rutas/symlinks, source maps, diferencias, reversión, contexto y gestión de un proceso Bun real.
 - Una prueba levanta Vite con un componente Svelte real, modifica su archivo fuente y comprueba que HMR cambia el DOM, el CSS y los píxeles de la captura sin recargar manualmente.
 - Las pruebas de `browser-core` pasan; sus pruebas ignoradas preexistentes permanecen separadas de las ejecutadas.
