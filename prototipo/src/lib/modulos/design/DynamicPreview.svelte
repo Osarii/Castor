@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { BrowserInputQueue } from "./inputQueue";
+  import { onDestroy, onMount } from "svelte";
   import { command, type Snapshot, type Element } from "./service";
   let {
     page,
@@ -9,6 +10,7 @@
     onselect,
     onpage,
     onerror,
+    onactivity = () => {},
   }: {
     page: Snapshot;
     project: string;
@@ -17,10 +19,31 @@
     onselect: (e: Element, styles: unknown) => void;
     onpage: (p: Snapshot) => void;
     onerror: (e: string) => void;
+    onactivity?: (active: boolean) => void;
   } = $props();
+  let stage: HTMLDivElement | undefined;
+  let space = $state({ width: 0, height: 0 });
+  const fittedWidth = $derived(
+    space.width && space.height
+      ? Math.min(space.width, (space.height * page.width) / page.height)
+      : page.width,
+  );
+  onMount(() => {
+    if (!stage) return;
+    const observer = new ResizeObserver(([entry]) => {
+      space = {
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      };
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  });
+  let keyboardCapture: HTMLTextAreaElement | undefined;
   let disposed = false;
   onDestroy(() => {
     disposed = true;
+    queue.dispose();
   });
   let hover = $state<Element | null>(null),
     inspecting = false,
@@ -59,26 +82,32 @@
       inspecting = false;
     }
   }
-  let queue = Promise.resolve();
+  const queue = new BrowserInputQueue(
+    async ({ kind, data }) => {
+      const next = await command<Snapshot>(project, "input", { kind, ...data });
+      if (!disposed) onpage(next);
+    },
+    (error) => onerror(String(error)),
+    (active) => onactivity(active),
+  );
   function input(kind: string, data: Record<string, unknown>) {
-    queue = queue
-      .then(async () => {
-        if (disposed) return;
-        const next = await command<Snapshot>(project, "input", {
-          kind,
-          ...data,
-        });
-        if (!disposed) onpage(next);
-      })
-      .catch((e) => onerror(String(e)));
+    queue.push(kind, data);
   }
   function click(e: MouseEvent) {
     if (enabled) void inspect(point(e), true);
-    else input("click", point(e));
+    else {
+      input("click", point(e));
+      keyboardCapture?.focus({ preventScroll: true });
+    }
+  }
+  function composition(e: CompositionEvent) {
+    if (!enabled && e.data) input("text", { text: e.data });
+    if (keyboardCapture) keyboardCapture.value = "";
   }
   function key(e: KeyboardEvent) {
+    if (e.isComposing) return;
     if (enabled || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.length === 1) {
+    if (e.key.length === 1 && e.key !== "Dead") {
       e.preventDefault();
       input("text", { text: e.key });
     } else if (
@@ -101,47 +130,90 @@
   function wheel(e: WheelEvent) {
     if (!enabled) {
       e.preventDefault();
-      input("scroll", { delta: e.deltaY });
+      input("scroll", {
+        ...point(e),
+        delta:
+          e.deltaY *
+          (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.height : 1),
+      });
     }
   }
 </script>
 
-<div
-  class="viewport"
-  style={`aspect-ratio:${page.width}/${page.height}`}
-  role="button"
-  aria-label="Navegador del proyecto"
-  tabindex="0"
-  onpointermove={(e) => {
-    if (enabled && performance.now() - lastHover > 100) {
-      lastHover = performance.now();
-      void inspect(point(e));
-    }
-  }}
-  onpointerleave={() => (hover = null)}
-  onclick={click}
-  onkeydown={key}
-  onwheel={wheel}
->
-  <img
-    src={`data:image/png;base64,${page.screenshot}`}
-    alt={page.title}
-    draggable="false"
-  />
-  {#if enabled && (hover || selected)}{@const element = hover ?? selected!}
-    <div
-      class="highlight"
-      style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}
-    >
-      <span
-        >{element.selector} · {Math.round(element.rect.width)} × {Math.round(
-          element.rect.height,
-        )}</span
+<div class="viewport-stage" bind:this={stage}>
+  <div
+    class="viewport"
+    style={`width:min(100%,${fittedWidth}px);aspect-ratio:${page.width}/${page.height}`}
+    role="button"
+    aria-label="Navegador del proyecto"
+    tabindex="0"
+    onpointermove={(e) => {
+      if (enabled && performance.now() - lastHover > 100) {
+        lastHover = performance.now();
+        void inspect(point(e));
+      }
+    }}
+    onpointerleave={() => (hover = null)}
+    onclick={click}
+    onkeydown={key}
+    oncompositionend={composition}
+    onpaste={(e) => {
+      if (!enabled) {
+        e.preventDefault();
+        input("text", { text: e.clipboardData?.getData("text/plain") ?? "" });
+      }
+    }}
+    onwheel={wheel}
+  >
+    <textarea
+      class="keyboard-capture"
+      bind:this={keyboardCapture}
+      aria-label="Escritura en la página"
+      tabindex="-1"
+      spellcheck="false"
+    ></textarea>
+    <img
+      src={`data:image/png;base64,${page.screenshot}`}
+      alt={page.title}
+      draggable="false"
+    />
+    {#if enabled && (hover || selected)}{@const element = hover ?? selected!}
+      <div
+        class="highlight"
+        style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}
       >
-    </div>{/if}
+        <span
+          >{element.selector} · {Math.round(element.rect.width)} × {Math.round(
+            element.rect.height,
+          )}</span
+        >
+      </div>{/if}
+  </div>
 </div>
 
 <style>
+  .viewport-stage {
+    height: 100%;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .keyboard-capture {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    left: 0;
+    top: 0;
+    padding: 0;
+    border: 0;
+  }
   .viewport {
     position: relative;
     width: 100%;
@@ -174,5 +246,9 @@
     white-space: nowrap;
     max-width: 300px;
     overflow: hidden;
+  }
+  .viewport:focus-within {
+    outline: 2px solid #35956d;
+    outline-offset: -2px;
   }
 </style>

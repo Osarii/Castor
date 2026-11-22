@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { createDesignTransport } from "./transport";
 export interface Rect {
   x: number;
   y: number;
@@ -56,13 +57,7 @@ export interface Candidate {
   confidence: string;
   evidence: string;
 }
-export function command<T>(
-  project_id: string,
-  action: string,
-  data: Record<string, unknown> = {},
-): Promise<T> {
-  return invoke<T>("design_mode", { action, data: { ...data, project_id } });
-}
+export const command = createDesignTransport(invoke);
 export function hitTest(page: Snapshot, x: number, y: number): Element | null {
   const byNode = new Map(page.elements.map((e) => [e.node, e]));
   const depth = (element: Element) => {

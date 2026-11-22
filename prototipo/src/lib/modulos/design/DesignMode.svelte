@@ -17,7 +17,6 @@
   import { servicioChatCastor } from "$lib/servicios/chatCastor";
   import {
     command,
-    designContext,
     type Snapshot,
     type Element,
     type Annotation,
@@ -37,6 +36,9 @@
     busy = $state(false),
     ready = $state(false),
     editing = $state<string | null>(null);
+  let previewInteracting = $state(false);
+  const blocked = $derived(busy || previewInteracting);
+  let focusBrowser = $state(false);
   let viewport = $state("1000x700");
   let files = $state<{ path: string; bytes: number }[]>([]),
     fileText = $state(""),
@@ -73,8 +75,29 @@
       busy = false;
     }
   }
+  function resetView() {
+    ready = false;
+    page = null;
+    selected = null;
+    annotations = [];
+    captures = [];
+    operations = [];
+    files = [];
+    browserTabs = [];
+    serverStarted = false;
+    agent = { status: "idle" };
+    filePath = "";
+    fileText = "";
+    error = "";
+    excludedAnnotations = [];
+    excludedCaptures = [];
+  }
   async function open() {
-    await command(project, "open", { repo, engine });
+    const restored = await command<{
+      page?: Snapshot | null;
+      server_running?: boolean;
+      agent?: Record<string, unknown>;
+    }>(project, "open", { repo, engine });
     annotations = await command(project, "annotations");
     captures = await command(project, "captures");
     operations = await command(project, "operations");
@@ -82,7 +105,14 @@
     fileText = "";
     filePath = "";
     ready = true;
-    page = null;
+    page = restored.page ?? null;
+    serverStarted = restored.server_running ?? false;
+    agent = restored.agent ?? { status: "idle" };
+    if (page && engine === "cdp") {
+      url = page.url;
+      viewport = `${page.width}x${page.height}`;
+      browserTabs = await command(project, "tabs");
+    }
     selected = null;
     history = [];
     index = -1;
@@ -165,6 +195,7 @@
   ) {
     page = await command<Snapshot>(project, action, data);
     url = page.url;
+    viewport = `${page.width}x${page.height}`;
     selected = null;
     browserTabs = await command(project, "tabs");
   }
@@ -260,7 +291,8 @@
         engine !== "cdp" ||
         !page ||
         draw ||
-        polling
+        polling ||
+        previewInteracting
       )
         return;
       polling = true;
@@ -281,6 +313,15 @@
         .catch((e) => (error = String(e)))
         .finally(() => (polling = false));
     }, 1500);
+    const serverTimer = setInterval(() => {
+      if (!ready || busy || !serverStarted) return;
+      const current = project;
+      void command<{ running: boolean }>(project, "server_status")
+        .then((status) => {
+          if (project === current) serverStarted = status.running;
+        })
+        .catch(() => {});
+    }, 5000);
     const timer = setInterval(() => {
       if (completionPending && ready && !busy) {
         completionPending = false;
@@ -320,6 +361,7 @@
       unlisten?.();
       clearInterval(timer);
       clearInterval(previewTimer);
+      clearInterval(serverTimer);
     };
   });
   function exportSnapshot() {
@@ -360,102 +402,119 @@
     }
   }}
 />
-<section class="design-workspace">
-  <header>
+<section
+  class="design-workspace"
+  class:focus-browser={focusBrowser}
+  aria-busy={busy}
+>
+  <header class="workspace-heading">
     <div>
-      <span class="mono">CASTOR / LODGE</span>
-      <h1>Design Mode</h1>
+      <span class="eyebrow">CASTOR / WORKSPACE</span>
+      <h1>Navegador <span>de proyecto</span></h1>
     </div>
-    <span class="engine"
-      >{engine === "cdp"
-        ? "Navegador dinámico · CDP/Rust"
-        : "Lodge · motor estático Rust"}</span
-    >
+    <div class="workspace-status" role="status">
+      <span class="status-dot" class:connected={!!page} class:loading={busy}
+      ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}
+    </div>
   </header>
-  <div class="project-bar">
-    <label
-      >Proyecto<select
-        disabled={busy}
-        bind:value={project}
-        onchange={() => {
-          ready = false;
-          page = null;
-          annotations = [];
-          repo = source?.repo ?? chats.contextos[project]?.repo ?? "";
-        }}
-        ><option value="">Seleccionar proyecto</option
-        >{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option
-          >{/each}</select
-      ></label
+  <details class="project-setup" open={!ready}>
+    <summary
+      ><span class="project-mark"
+        >{(source?.nombre ?? "P").slice(0, 1).toUpperCase()}</span
+      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span
+        class="setup-caption"
+        >{ready
+          ? "Cambiar configuración"
+          : "Configura el espacio de trabajo"}</span
+      ></summary
     >
-    <label class="grow"
-      >Repositorio local<input
-        disabled={busy}
-        bind:value={repo}
-        placeholder="Ruta del repositorio Git"
-        oninput={() => (ready = false)}
-      /></label
-    >
-    <label
-      >Motor<select
-        bind:value={engine}
-        disabled={busy}
-        onchange={() => {
-          ready = false;
-          page = null;
-        }}
-        ><option value="cdp">Dinámico (CDP / Chromium)</option><option
-          value="lodge">Lodge Rust estático</option
-        ></select
-      ></label
-    >
-    <button disabled={!project || !repo || busy} onclick={() => run(open)}
-      >Abrir proyecto</button
-    >
-  </div>
-  {#if ready}<div class="project-bar">
+    <div class="project-bar">
+      <label
+        >Proyecto<select
+          disabled={blocked}
+          bind:value={project}
+          onchange={(event) => {
+            const id = event.currentTarget.value;
+            resetView();
+            repo =
+              proyectos.lista.find((p) => p.id === id)?.repo ??
+              chats.contextos[id]?.repo ??
+              "";
+          }}
+          ><option value="">Seleccionar proyecto</option
+          >{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option
+            >{/each}</select
+        ></label
+      >
+      <label class="grow"
+        >Repositorio local<input
+          disabled={blocked}
+          bind:value={repo}
+          placeholder="Ruta del repositorio Git"
+          oninput={() => (ready = false)}
+        /></label
+      >
+      <label
+        >Motor<select
+          bind:value={engine}
+          disabled={blocked}
+          onchange={() => {
+            ready = false;
+            page = null;
+          }}
+          ><option value="cdp">Dinámico (CDP / Chromium)</option><option
+            value="lodge">Lodge Rust estático</option
+          ></select
+        ></label
+      >
+      <button disabled={!project || !repo || blocked} onclick={() => run(open)}
+        >Abrir proyecto</button
+      >
+    </div>
+  </details>
+  {#if ready}<div class="project-bar server-controls">
       <button
-        disabled={busy || serverStarted}
+        disabled={blocked || serverStarted}
         onclick={() =>
           run(async () => {
             await command(project, "server_start");
             serverStarted = true;
-          })}>Iniciar servidor (bun run dev)</button
+          })}>Iniciar servidor</button
       ><button
-        disabled={busy || !serverStarted}
+        disabled={blocked || !serverStarted}
         onclick={() =>
           run(async () => {
             await command(project, "server_stop");
             serverStarted = false;
           })}>Detener servidor</button
-      ><small>La navegación confirma si el servidor responde.</small>
+      ><small>Abre la dirección local de tu proyecto.</small>
     </div>{/if}
   {#if ready && engine === "cdp"}<nav
-      class="toolbar"
+      class="toolbar browser-tabs"
       aria-label="Pestañas del navegador"
     >
       {#each browserTabs as browserTab}<button
-          disabled={busy}
+          disabled={blocked}
           aria-pressed={browserTab.active}
           onclick={() =>
             run(() => browserAction("tab_switch", { id: browserTab.id }))}
           >{browserTab.title || "Proyecto"}</button
         ><button
           aria-label={`Cerrar ${browserTab.title || "pestaña"}`}
-          disabled={busy || browserTabs.length <= 1}
+          disabled={blocked || browserTabs.length <= 1}
           onclick={() =>
             run(() => browserAction("tab_close", { id: browserTab.id }))}
           >×</button
         >{/each}<button
-        disabled={busy || browserTabs.length >= 5 || !page}
+        disabled={blocked || browserTabs.length >= 5 || !page}
         onclick={() => run(() => browserAction("tab_new", { url }))}
         >Nueva pestaña</button
       >
     </nav>{/if}
-  <div class="toolbar">
+  <div class="toolbar browser-navigation">
     <button
       aria-label="Atrás"
-      disabled={busy || (engine === "cdp" ? !page : index <= 0)}
+      disabled={blocked || (engine === "cdp" ? !page : index <= 0)}
       onclick={() =>
         run(() =>
           engine === "cdp"
@@ -465,7 +524,7 @@
     >
     <button
       aria-label="Adelante"
-      disabled={busy ||
+      disabled={blocked ||
         (engine === "cdp" ? !page : index >= history.length - 1)}
       onclick={() =>
         run(() =>
@@ -476,7 +535,7 @@
     >
     <button
       aria-label="Recargar"
-      disabled={busy || !page}
+      disabled={blocked || !page}
       onclick={() => run(() => navigate(url, index))}>↻</button
     >
     <form
@@ -488,7 +547,7 @@
       <input
         aria-label="Dirección del servidor local"
         bind:value={url}
-      /><button disabled={!ready || busy}>Ir</button>
+      /><button disabled={!ready || blocked}>Ir</button>
     </form>
     <button
       disabled={!page}
@@ -501,7 +560,7 @@
     <label
       >Viewport<select
         bind:value={viewport}
-        disabled={busy || !page || engine !== "cdp"}
+        disabled={blocked || !page || engine !== "cdp"}
         onchange={() =>
           run(async () => {
             const [width, height] = viewport.split("x").map(Number);
@@ -514,17 +573,17 @@
         ></select
       ></label
     >
-    <button disabled={!page || busy} onclick={exportSnapshot}
+    <button disabled={!page || blocked} onclick={exportSnapshot}
       >Exportar captura</button
     ><button
-      disabled={!page || busy}
+      disabled={!page || blocked}
       onclick={() =>
         run(async () => {
           await refresh();
           drawPage = page;
           draw = true;
         })}>Dibujar sobre captura</button
-    ><button disabled={!page || busy} onclick={() => run(refresh)}
+    ><button disabled={!page || blocked} onclick={() => run(refresh)}
       >Actualizar vista</button
     >
     {#if busy}<button
@@ -533,12 +592,27 @@
         >Cancelar</button
       >{/if}
   </div>
-  <p class="notice">
-    Elige Lodge para HTML estático o CDP para ejecutar e inspeccionar
-    aplicaciones Svelte, React y Vue. Las páginas inspeccionadas no reciben
-    acceso a los comandos nativos de Castor.
-  </p>
-  {#if error}<p role="alert" class="error">{error}</p>{/if}
+  <div class="browser-context">
+    <span>{page?.title || "Vista previa"}</span>
+    <div>
+      {#if page}<span class="viewport-size">{page.width} × {page.height}</span
+        >{/if}<button
+        class="quiet-button"
+        disabled={!page}
+        aria-pressed={focusBrowser}
+        onclick={() => (focusBrowser = !focusBrowser)}
+        >{focusBrowser ? "Mostrar paneles" : "Solo navegador"}</button
+      >
+    </div>
+  </div>
+  {#if error}<p role="alert" class="error">
+      <strong>No se pudo completar la acción.</strong>
+      {error}<button
+        class="quiet-button"
+        onclick={() => (error = "")}
+        aria-label="Cerrar mensaje de error">×</button
+      >
+    </p>{/if}
   <div class="panels">
     <aside class="explorer">
       <nav aria-label="Explorador">
@@ -596,14 +670,25 @@
             selected = null;
           }}
           onerror={(e) => (error = e)}
+          onactivity={(active) => (previewInteracting = active)}
         />{:else if page}<LodgePreview
           {page}
           {enabled}
           {selected}
           onselect={(e) => (selected = e)}
         />{:else}<div class="empty">
-          <h2>Diseña sobre tu proyecto</h2>
-          <p>El DOM y la vista previa se obtienen del motor Rust de Lodge.</p>
+          <div class="empty-window" aria-hidden="true">
+            <i></i><i></i><i></i>
+            <div>↗</div>
+          </div>
+          <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
+          <h2>Tu proyecto, en primer plano.</h2>
+          <p>
+            Abre un proyecto y escribe la dirección de su servidor local. Navega
+            con normalidad o activa Design Mode para seleccionar y mejorar un
+            elemento.
+          </p>
+          <span class="empty-hint">La vista previa aparecerá aquí.</span>
         </div>{/if}
     </main>
     <aside class="inspector">
@@ -643,7 +728,10 @@
             placeholder="#boton o [data-testid=guardar]"
           /></label
         ><button
-          disabled={busy || !page || engine !== "cdp" || !selectorText.trim()}
+          disabled={blocked ||
+            !page ||
+            engine !== "cdp" ||
+            !selectorText.trim()}
           onclick={() =>
             run(async () => {
               const result = await command<{
@@ -693,7 +781,7 @@
             </dl>
           </details>
           <button
-            disabled={busy || engine !== "cdp"}
+            disabled={blocked || engine !== "cdp"}
             onclick={() =>
               run(async () => {
                 drawPage = await command<Snapshot>(project, "element_capture", {
@@ -712,7 +800,7 @@
             <summary>Inline, valores del padre y reglas del proyecto</summary>
             <pre>{JSON.stringify(styles, null, 2)}</pre>
           </details>
-          <button onclick={() => run(locate)} disabled={busy}
+          <button onclick={() => run(locate)} disabled={blocked}
             >Localizar código</button
           >
           {#each candidates as c}<p>
@@ -730,7 +818,7 @@
           ></textarea></label
         >
         <button
-          disabled={busy || !comment.trim() || (!selected && !editing)}
+          disabled={blocked || !comment.trim() || (!selected && !editing)}
           onclick={() => run(save)}
           >{editing ? "Guardar comentario" : "Crear anotación"}</button
         >
@@ -780,12 +868,13 @@
           </article>{/each}
         <button
           class="primary"
-          disabled={busy || (annotations.length === 0 && captures.length === 0)}
+          disabled={blocked ||
+            (annotations.length === 0 && captures.length === 0)}
           onclick={() => run(send)}>Enviar al agente</button
         >
         <button
           class="primary"
-          disabled={busy ||
+          disabled={blocked ||
             agent.status === "running" ||
             (annotations.length === 0 && captures.length === 0)}
           onclick={() => (confirmRun = true)}>Ejecutar cambios con Fiber</button
@@ -795,11 +884,22 @@
               Fiber modificará los archivos autorizados y utilizará cuota de los
               proveedores configurados.
             </p>
-            <button disabled={busy} onclick={() => run(executeAgent)}
+            <button disabled={blocked} onclick={() => run(executeAgent)}
               >Confirmar ejecución</button
             ><button onclick={() => (confirmRun = false)}>Cancelar</button>
           </div>{/if}
-        <p role="status">Agente: {String(agent.status)}</p>
+        <p role="status">
+          Agente · {(
+            {
+              idle: "En espera",
+              running: "En ejecución",
+              VERIFIED: "Verificado",
+              FAILED: "Falló",
+              BLOCKED: "Bloqueado",
+              cancelled: "Cancelado",
+            } as Record<string, string>
+          )[String(agent.status)] ?? String(agent.status)}
+        </p>
         {#if agent.status === "running"}<button
             onclick={() =>
               run(async () => {

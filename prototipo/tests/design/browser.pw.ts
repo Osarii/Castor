@@ -66,3 +66,143 @@ test("failed saves keep drawings and comparison rejects mismatched dimensions", 
     "distintas URL o dimensiones",
   );
 });
+
+test("workspace exposes a focused browser and batches actual keyboard input", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const fixture = await browser.newPage({
+    viewport: { width: 1000, height: 700 },
+  });
+  await fixture.setContent(
+    "<style>body{font-family:Arial;background:#faf9f6;padding:70px}h1{font-size:48px;color:#263f35}button{padding:16px;background:#263f35;color:white;border:0;border-radius:8px}</style><small>ESTUDIO ROBLE / PROYECTOS</small><h1>Ideas que toman forma.</h1><p>Un espacio para construir algo propio.</p><button>Explorar proyectos</button>",
+  );
+  const png = (await fixture.screenshot()).toString("base64");
+  await fixture.close();
+  await page.addInitScript(
+    ({ png }) => {
+      let session = 0;
+      let previous: any = null;
+      const calls: unknown[] = [];
+      (window as any).__calls = calls;
+      (window as any).__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string, args: any) => {
+          if (cmd !== "design_mode") return 1;
+          calls.push(args);
+          const snapshot = () =>
+            (previous = {
+              session_id: String(++session),
+              url: "http://127.0.0.1:5173/",
+              title: "Estudio Roble",
+              width: 1000,
+              height: 700,
+              elements: [],
+              paint: [],
+              capabilities: ["cdp"],
+              screenshot: png,
+            });
+          switch (args.action) {
+            case "open":
+              return { ready: true, page: previous, reused: !!previous };
+            case "files":
+              return [{ path: "src/App.svelte", bytes: 100 }];
+            case "annotations":
+            case "captures":
+            case "operations":
+              return [];
+            case "tabs":
+              return [
+                {
+                  id: "tab",
+                  title: "Estudio Roble",
+                  url: "http://127.0.0.1:5173/",
+                  active: true,
+                },
+              ];
+            case "navigate":
+            case "input":
+              return snapshot();
+            case "poll":
+              return null;
+            default:
+              return true;
+          }
+        },
+      };
+    },
+    { png },
+  );
+  await page.goto("/tests/design/workspace.html");
+  await page
+    .getByRole("combobox", { name: "Proyecto", exact: true })
+    .selectOption("fixture");
+  await page
+    .getByRole("button", { name: "Abrir proyecto", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Ir", exact: true }).click();
+  const preview = page.getByRole("button", { name: "Navegador del proyecto" });
+  await expect(preview).toBeVisible();
+  await preview.click({ position: { x: 80, y: 80 } });
+  await page
+    .getByLabel("Escritura en la página")
+    .pressSequentially("hola mundo", { delay: 1 });
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        ((window as any).__calls as any[])
+          .filter((c) => c.action === "input" && c.data.kind === "text")
+          .map((c) => c.data.text)
+          .join(""),
+      ),
+    )
+    .toBe("hola mundo");
+  const requests = await page.evaluate(
+    () =>
+      ((window as any).__calls as any[]).filter(
+        (c) => c.action === "input" && c.data.kind === "text",
+      ).length,
+  );
+  expect(requests).toBeLessThan(11);
+  await page.getByRole("button", { name: "Solo navegador" }).click();
+  await expect(page.locator(".inspector")).not.toBeVisible();
+  await expect(page.locator(".explorer")).not.toBeVisible();
+  const frame = await preview.boundingBox();
+  const area = await page.locator(".design-workspace main").boundingBox();
+  expect(frame!.y + frame!.height).toBeLessThanOrEqual(
+    area!.y + area!.height + 1,
+  );
+  expect(frame!.x + frame!.width).toBeLessThanOrEqual(
+    area!.x + area!.width + 1,
+  );
+  await page.getByRole("button", { name: "Mostrar paneles" }).click();
+  await expect(page.locator(".inspector")).toBeVisible();
+  await page.locator(".project-setup summary").click();
+  await page
+    .getByRole("button", { name: "Abrir proyecto", exact: true })
+    .click();
+  await expect(preview).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("workspace.png") });
+  await page.evaluate(() => {
+    const style = document.documentElement.style;
+    style.setProperty("--bg", "#141d19");
+    style.setProperty("--bloque", "#1c2821");
+    style.setProperty("--tx", "#e1e9e3");
+    style.setProperty("--tx-2", "#a0b0a6");
+    style.setProperty("--line", "#34463b");
+  });
+  await expect(page.locator(".design-workspace")).toHaveCSS(
+    "background-color",
+    "rgb(20, 29, 25)",
+  );
+  await expect(
+    page.getByRole("button", { name: "Design Mode", exact: true }),
+  ).toHaveCSS("background-color", "rgb(28, 40, 33)");
+  await page.screenshot({ path: testInfo.outputPath("workspace-dark.png") });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(page.locator(".explorer")).not.toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

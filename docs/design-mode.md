@@ -21,6 +21,16 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 | Actualización y verificación | El navegador mantiene el HMR de Vite. Un contador de mutaciones permite refrescar la captura cuando cambia la página. Después de una misión, la UI actualiza el preview, guarda una captura posterior y vuelve a inspeccionar los selectores de las anotaciones. |
 | Comparación | Galería antes/después. Solo compara capturas con igual URL, viewport, desplazamiento y región. Registra si cambiaron los píxeles y conserva la evidencia de pruebas/auditoría de Fiber. La revisión de diseño sigue siendo del operador. |
 
+## Navegación y rendimiento
+
+La interfaz mantiene Svelte 5, Rust y Tauri. La configuración del proyecto se pliega después de abrirlo, las pestañas y la dirección tienen su propia barra y «Solo navegador» permite ampliar la página. La vista se ajusta al ancho **y al alto** disponibles, sin deformar la imagen ni recortar controles inferiores. Conserva los temas de Castor y admite pantallas pequeñas y movimiento reducido.
+
+La escritura y la rueda se agrupan antes de solicitar una captura; los clics y las teclas de edición conservan su orden. El pegado se divide por el límite UTF-8 de Rust sin perder caracteres y se admite composición de texto. Los comandos del navegador se serializan por proyecto para que un refresco de fondo no invalide una entrada en curso; la cancelación y otros proyectos permanecen independientes.
+
+Reabrir el mismo proyecto reutiliza su navegador, página, servidor y estado de Fiber. Cambiar su repositorio o motor se rechaza mientras tiene una misión activa. Los procesos de desarrollo que terminaron pueden volver a iniciarse. El tamaño del viewport se mantiene al cambiar de pestaña y los observadores de actualización se instalan de forma idempotente por documento.
+
+Las pruebas de interfaz incluyen el workspace completo con un transporte de prueba: configuración, escritura agrupada, modo sin paneles, ajuste de la página y restauración de una sesión. Las pruebas Rust usan Chromium y Vite reales para comprobar navegación, viewport entre pestañas, recarga, observación del DOM y HMR. No se interpreta el transporte de prueba como una validación del IPC de una aplicación Tauri abierta.
+
 ## Arquitectura
 
 - `navegador/browser-core`: motor Rust existente de Lodge. Conserva DOM, CSS y layout. Los fragmentos inline mantienen su identidad de nodo para el hit testing.
@@ -85,10 +95,10 @@ Las pruebas opt-in de Design Mode necesitan Bun, dependencias frontend y Chromiu
 
 Validación local de esta entrega:
 
-- 173 pruebas Bun pasan.
+- 178 pruebas Bun pasan.
 - Svelte: 0 errores y 0 advertencias.
 - Build Vite: pasa.
-- 3 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
+- 4 pruebas de interfaz en Chromium pasan: selección, dibujo/deshacer/rehacer, persistencia de instrucciones ante error y rechazo de comparaciones incompatibles.
 - 19 pruebas de Design Mode, incluyendo las opt-in, pasan. Cubren navegación real, JavaScript/CSS, PNG, recortes, pestañas, viewport, mutaciones, SQLite/reinicio, rutas/symlinks, source maps, diferencias, reversión, contexto y gestión de un proceso Bun real.
 - Una prueba levanta Vite con un componente Svelte real, modifica su archivo fuente y comprueba que HMR cambia el DOM, el CSS y los píxeles de la captura sin recargar manualmente.
 - Las pruebas de `browser-core` pasan; sus pruebas ignoradas preexistentes permanecen separadas de las ejecutadas.

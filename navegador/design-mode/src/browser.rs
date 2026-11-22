@@ -23,6 +23,7 @@ pub struct Browser {
     signature: Value,
     endpoint: String,
     target: String,
+    viewport: (u32, u32),
     _network_guard: std::net::TcpListener,
 }
 pub fn validate_url(raw: &str) -> Result<Url, String> {
@@ -206,6 +207,7 @@ impl Browser {
             signature: Value::Null,
             endpoint,
             target,
+            viewport: (1000, 700),
             _network_guard: network_guard,
         };
         browser.configure()?;
@@ -213,11 +215,11 @@ impl Browser {
     }
     fn configure(&mut self) -> Result<(), String> {
         self.call("Page.enable", json!({}))?;
-        self.call("Page.addScriptToEvaluateOnNewDocument",json!({"source":"window.__castorRevision=0;new MutationObserver(records=>{if(records.some(r=>!(r.type==='attributes'&&r.target.matches?.('input,textarea,[contenteditable]'))))window.__castorRevision++;}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true});"}))?;
+        self.call("Page.addScriptToEvaluateOnNewDocument",json!({"source":"if(!window.__castorObserver){window.__castorRevision=0;window.__castorObserver=new MutationObserver(records=>{if(records.some(r=>!(r.type==='attributes'&&r.target.matches?.('input,textarea,[contenteditable]'))))window.__castorRevision++;});window.__castorObserver.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});}"}))?;
         self.call("Runtime.enable", json!({}))?;
         self.call(
             "Emulation.setDeviceMetricsOverride",
-            json!({"width":1000,"height":700,"deviceScaleFactor":1,"mobile":false}),
+            json!({"width":self.viewport.0,"height":self.viewport.1,"deviceScaleFactor":1,"mobile":false}),
         )?;
         self.call(
             "Fetch.enable",
@@ -472,6 +474,7 @@ impl Browser {
             "Emulation.setDeviceMetricsOverride",
             json!({"width":width,"height":height,"deviceScaleFactor":1,"mobile":false}),
         )?;
+        self.viewport = (width, height);
         self.capture()
     }
     pub fn capture_element(&mut self, selector: &str) -> Result<Snapshot, String> {
@@ -561,7 +564,7 @@ impl Browser {
                 let dy = data["delta"].as_f64().unwrap_or(400.).clamp(-2000., 2000.);
                 self.call(
                     "Input.dispatchMouseEvent",
-                    json!({"type":"mouseWheel","x":500,"y":350,"deltaX":0,"deltaY":dy}),
+                    json!({"type":"mouseWheel","x":data["x"].as_f64().unwrap_or(self.viewport.0 as f64/2.).clamp(0.,self.viewport.0 as f64-1.),"y":data["y"].as_f64().unwrap_or(self.viewport.1 as f64/2.).clamp(0.,self.viewport.1 as f64-1.),"deltaX":0,"deltaY":dy}),
                 )?;
             }
             _ => return Err("Interacción no admitida".into()),
@@ -666,22 +669,37 @@ mod tests {
         let mobile = b.resize(390, 844).unwrap();
         assert_eq!(mobile.width, 390.);
         assert_eq!(mobile.height, 844.);
-        b.resize(1000, 700).unwrap();
         let original = b.target.clone();
-        b.new_tab(&format!("{url}second")).unwrap();
+        let next_tab = b.new_tab(&format!("{url}second")).unwrap();
+        assert_eq!(next_tab.width, 390.);
+        assert_eq!(next_tab.height, 844.);
         assert_eq!(b.tabs().unwrap().as_array().unwrap().len(), 2);
         assert_eq!(
             b.inspect(json!({"selector":"#save"})).unwrap()["element"]["text"],
             "Save"
         );
-        b.switch_tab(&original).unwrap();
+        let restored = b.switch_tab(&original).unwrap();
+        assert_eq!(restored.width, 390.);
         assert_eq!(
             b.inspect(json!({"selector":"#save"})).unwrap()["element"]["text"],
             "Saved"
         );
+        b.navigate(&url).unwrap();
+        let revision = b
+            .evaluate("window.__castorRevision".into())
+            .unwrap()
+            .as_u64()
+            .unwrap();
         b.evaluate("document.querySelector('#save').textContent='Updated';true".into())
             .unwrap();
         assert!(b.poll().unwrap().is_some());
+        assert_eq!(
+            b.evaluate("window.__castorRevision".into())
+                .unwrap()
+                .as_u64()
+                .unwrap(),
+            revision + 1
+        );
         let other = b
             .tabs()
             .unwrap()
