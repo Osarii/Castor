@@ -8,7 +8,7 @@ const CLAVE_CHATS = 'castor:chats:v1';
 const CLAVE_CONTEXTOS = 'castor:chats-contexto:v1';
 
 export interface AccionPendienteChat {
-  intencion: 'cancelar';
+  intencion: 'cancelar' | 'continuar';
   objetivoId: string;
   estado: 'pendiente' | 'confirmada' | 'descartada';
 }

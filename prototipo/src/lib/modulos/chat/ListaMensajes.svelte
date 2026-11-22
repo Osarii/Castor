@@ -15,7 +15,7 @@
     mensajes: MensajeChat[];
     enviando?: boolean;
     onEnviarPlan: (mensajeId: string, planEditado: NuevoObjetivoInput) => Promise<void>;
-    onConfirmarAccion: (mensajeId: string, objetivoId: string) => Promise<void>;
+    onConfirmarAccion: (mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') => Promise<void>;
     onDescartarAccion: (mensajeId: string) => void;
   } = $props();
 
@@ -39,10 +39,10 @@
     }
   }
 
-  async function ejecutarConfirmacion(mensajeId: string, objetivoId: string) {
+  async function ejecutarConfirmacion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     confirmandoId = mensajeId;
     try {
-      await onConfirmarAccion(mensajeId, objetivoId);
+      await onConfirmarAccion(mensajeId, objetivoId, intencion);
     } finally {
       confirmandoId = null;
     }
@@ -93,20 +93,25 @@
           <div class="confirmacion" role="region" aria-label="Confirmar acción">
             <p>
               <Icono nombre="alerta" />
-              Esta acción detendrá el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>. ¿Deseas cancelar?
+              {#if m.accionPendiente.intencion === 'continuar'}
+                Continuar puede iniciar agentes reales y consumir cuota. ¿Autorizas el objetivo
+                <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+              {:else}
+                ¿Deseas cancelar el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+              {/if}
             </p>
             <div class="confirmacion-btns">
               <button
                 type="button"
-                class="btn btn-peligro"
+                class={m.accionPendiente.intencion === 'continuar' ? 'btn btn-pri' : 'btn btn-peligro'}
                 disabled={confirmandoId === m.id}
-                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId)}
+                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
                 {#if confirmandoId === m.id}
                   <Icono nombre="girando" clase="gira" />
-                  Cancelando…
+                  {m.accionPendiente.intencion === 'continuar' ? 'Continuando…' : 'Cancelando…'}
                 {:else}
-                  Confirmar cancelación
+                  {m.accionPendiente.intencion === 'continuar' ? 'Autorizar y continuar' : 'Confirmar cancelación'}
                 {/if}
               </button>
               <button
@@ -115,12 +120,12 @@
                 disabled={confirmandoId === m.id}
                 onclick={() => onDescartarAccion(m.id)}
               >
-                No cancelar
+                {m.accionPendiente.intencion === 'continuar' ? 'Mantener en pausa' : 'No cancelar'}
               </button>
             </div>
           </div>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'confirmada'}
-          <p class="estado-accion mono">Cancelación confirmada y enviada al orquestador.</p>
+          <p class="estado-accion mono">{m.accionPendiente.intencion === 'continuar' ? 'Continuación autorizada por el operador.' : 'Cancelación confirmada y enviada al orquestador.'}</p>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'descartada'}
           <p class="estado-accion mono">Acción descartada. El objetivo sigue sin cambios.</p>
         {/if}

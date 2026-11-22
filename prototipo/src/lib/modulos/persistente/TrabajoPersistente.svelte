@@ -131,8 +131,12 @@
 
   // Acciones de alto nivel sobre objetivos
   function autorizarYContinuar(obj: ObjetivoPersistente) {
+    const confirmar = window.confirm(
+      `¿Autorizas continuar «${obj.titulo}»? Esta acción puede iniciar agentes reales y consumir cuota.`,
+    );
+    if (!confirmar) return;
     void ejecutarAccion(
-      () => servicioObjetivos.continuar(obj.id),
+      () => servicioObjetivos.continuar(obj.id, true),
       `Objetivo «${obj.titulo}» autorizado y en marcha.`,
     );
   }

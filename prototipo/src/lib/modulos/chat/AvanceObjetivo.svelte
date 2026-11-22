@@ -24,13 +24,8 @@
   let error = $state<string | null>(null);
 
   const objetivoActual = $derived.by(() => {
-    if (objetivoActivoId) {
-      const directo = objetivos.find((o) => o.id === objetivoActivoId);
-      if (directo) return directo;
-    }
-    if (!trabajoId) return null;
-    // Busca objetivos vinculados al proyecto o al trabajo (si el id aparece en el título o en las tareas)
-    return objetivos.find((o) => o.id === trabajoId) ?? objetivos[0] ?? null;
+    if (!objetivoActivoId) return null;
+    return objetivos.find((o) => o.id === objetivoActivoId) ?? null;
   });
 
   const faseActual = $derived.by(() => {
@@ -45,17 +40,19 @@
   });
 
   async function cargar(silencioso: boolean) {
+    if (!objetivoActivoId) {
+      objetivos = [];
+      error = null;
+      return;
+    }
     if (!silencioso) {
       cargando = true;
-      error = null;
     }
     try {
       objetivos = await servicioObjetivos.listar();
-      if (!silencioso) error = null;
+      error = null;
     } catch (err) {
-      if (!silencioso) {
-        error = err instanceof Error ? err.message : String(err);
-      }
+      error = err instanceof Error ? err.message : String(err);
     } finally {
       if (!silencioso) cargando = false;
     }
@@ -104,7 +101,11 @@
     </p>
   {:else if !objetivoActual}
     <p class="estado-nota">
-      Aún no hay un objetivo activo en el orquestador para este proyecto.
+      {objetivoActivoId
+        ? 'El objetivo vinculado no aparece en el orquestador. Actualiza o revisa la lista de objetivos del trabajo.'
+        : trabajoId
+          ? 'Aún no se ha enviado un plan al orquestador desde este chat.'
+          : 'Vincula un trabajo para consultar el avance de su objetivo.'}
     </p>
   {:else}
     <div class="resumen-obj">

@@ -145,6 +145,9 @@ describe('chatCastor: validación de contexto y rutas de alcance', () => {
     expect(esMensajeControl('pausar')).toBe(true);
     expect(esMensajeControl('cancelar')).toBe(true);
     expect(esMensajeControl('ayuda')).toBe(true);
+    expect(esMensajeControl('sigue')).toBe(true);
+    expect(esMensajeControl('continúa')).toBe(true);
+    expect(esMensajeControl('estado de cuenta para clientes')).toBe(false);
     expect(esMensajeControl('crm para tienda de empanadas')).toBe(false);
   });
 });
@@ -236,6 +239,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
 
   test('marca cancelar como acción que requiere confirmación explícita', () => {
     expect(requiereConfirmacionAccion('cancelar')).toBe(true);
+    expect(requiereConfirmacionAccion('continuar')).toBe(true);
     expect(requiereConfirmacionAccion('estado')).toBe(false);
     expect(requiereConfirmacionAccion('informe')).toBe(false);
     expect(requiereConfirmacionAccion('ayuda')).toBe(false);
