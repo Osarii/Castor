@@ -22,7 +22,7 @@
 
   const lista = $derived(resultados ?? recientes);
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
-  const sugerencias = ['inventario en excel', 'facturación electrónica con Hacienda'];
+  const sugerencias: string[] = [];
 </script>
 
 <div class="tablero">
@@ -61,24 +61,5 @@
 </div>
 
 <style>
-  .hero { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
-  .bus { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 20px; border-radius: var(--r-lg); background: var(--bloque); box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); transition: box-shadow 0.25s; color: var(--tx-3); }
-  .bus:focus-within { box-shadow: var(--sombra-blq), 0 0 0 2px var(--lima); }
-  .bus :global(.ic) { width: 22px; height: 22px; }
-  input { flex: 1; border: 0; background: none; outline: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: var(--tx); }
-  input::placeholder { color: var(--tx-3); }
-  .stat { border-radius: var(--r-lg); background: var(--destacado); color: var(--destacado-tx); padding: 12px 18px; display: flex; align-items: center; gap: 14px; }
-  .stat b { font: 700 34px/1 var(--sans); letter-spacing: -0.04em; }
-  .stat span { font-size: 12.5px; color: #c7d8c9; line-height: 1.3; }
-  .prueba { display: flex; gap: 6px; align-items: center; margin: 12px 0 20px; color: var(--tx-3); font-size: 12.5px; }
-  .prueba button { padding: 4px 10px; border-radius: 9px; background: var(--bloque-2); color: var(--tx-2); }
-  .prueba button:hover { color: var(--tx); }
-  .cuenta { margin-left: auto; }
-  .res { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .caso { background: var(--bloque); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 6px; animation: entra 0.35s var(--e-out); }
-  .sim { font: 700 40px/1 var(--sans); letter-spacing: -0.04em; color: var(--ac); }
-  .bar { height: 6px; border-radius: 3px; background: var(--bloque-2); overflow: hidden; margin: 4px 0 8px; }
-  .bar i { display: block; height: 100%; background: var(--lima); }
-  b { font-weight: 600; font-size: 15px; line-height: 1.3; }
-  .meta { color: var(--tx-3); font-size: 12.5px; }
+  .hero{margin-top:24px;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px}.bus{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-radius:9px;background:var(--superficie);border:1px solid var(--borde);color:var(--texto-secundario)}.bus:focus-within{border-color:var(--foco);outline:2px solid var(--foco);outline-offset:2px}.bus :global(.ic){width:20px;height:20px}.bus input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:17px;color:var(--texto)}.bus input::placeholder{color:var(--texto-terciario)}.stat{border-radius:9px;background:var(--marca-bosque);color:var(--marca-crema);padding:12px 16px;display:flex;align-items:center;gap:12px}.stat b{font:700 28px/1 var(--sans)}.stat span{font-size:13px;color:#e0ebdf;line-height:1.35}.prueba{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:12px 0 20px;color:var(--texto-secundario);font-size:13px}.prueba button{min-height:34px;padding:5px 10px;border-radius:7px;background:var(--superficie-secundaria);color:var(--texto-secundario)}.prueba button:hover{color:var(--texto)}.cuenta{margin-left:auto}.res{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}.caso{min-width:0;background:var(--superficie);border:1px solid var(--borde);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:7px}.sim{font:700 30px/1 var(--sans);color:var(--acento)}.bar{height:5px;border-radius:3px;background:var(--superficie-secundaria);overflow:hidden;margin:3px 0 6px}.bar i{display:block;height:100%;background:var(--marca-hoja)}.caso b{font-weight:650;font-size:15px;line-height:1.35}.meta{color:var(--texto-secundario);font-size:13px}@media(max-width:700px){.hero{grid-template-columns:1fr}.stat{min-height:56px}}
 </style>

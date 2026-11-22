@@ -27,7 +27,6 @@
 
   let proyectosCargados = false;
   let entradaElegida = false;
-  const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
 
 
   $effect(() => {
@@ -91,7 +90,7 @@
     <button
       type="button"
       class="puerta-tema btn-ic"
-      aria-label={textoTema}
+      aria-label={tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
     >
       <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
@@ -111,21 +110,33 @@
   </main>
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
-  <div id="contenido" tabindex="-1">
-  {#if nav.proyecto}<Proyecto />
-  {:else if nav.seccion === 'hoy'}<Lista />
-  {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
-  {:else if nav.seccion === 'biblioteca'}<Castor />
-  {:else}<Lista />{/if}
+  <div id="contenido" class="app-shell" tabindex="-1">
+    <Barras />
+    <IslaTop />
+    <main class="app-main" id="vista-principal" tabindex="-1">
+      <div class="app-content">
+        {#if nav.proyecto}<Proyecto />
+        {:else if nav.seccion === 'hoy'}<Lista />
+        {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
+        {:else if nav.seccion === 'biblioteca'}<Castor />
+        {:else}<Lista />{/if}
+      </div>
+      {#if nav.proyecto && nav.tarea}
+        <div class="app-next" role="region" aria-label="Siguiente paso">
+          <div><strong>Siguiente paso</strong><p>{nav.pestana === 'diff' ? 'Revisa las líneas del cambio y deja comentarios. Envíalos al agente desde Chat cuando estés listo.' : nav.pestana === 'fases' ? 'Revisa el estado y resultado de cada fase antes de continuar. Continuar puede iniciar agentes y gastar cuota.' : 'Revisa el avance de la tarea. Abre Fases o Diff para decidir qué hacer.'}</p></div>
+          {#if nav.pestana === 'diff'}<button class="btn btn-pri" onclick={() => nav.pestana = 'chat'}>Revisar comentarios en Chat</button>
+          {:else if nav.pestana === 'fases'}<span class="next-contexto">La acción de continuar aparece en la fase que la necesita.</span>
+          {:else}<button class="btn" onclick={() => nav.pestana = 'fases'}>Ver fases</button>{/if}
+        </div>
+      {/if}
+    </main>
   </div>
-
-  <Barras />
-  <IslaTop />
 {/if}
 {#if diag}<Diagnostico />{/if}
 
 <style>
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--lima);color:#0b2414;border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--ac);outline-offset:2px}
+  .next-contexto { color: var(--texto-secundario); font-size: 13px; }
   .puerta {
     position: fixed;
     inset: 0;
@@ -147,10 +158,11 @@
   }
   .puerta-card {
     width: min(420px, 100%);
-    padding: 26px 24px;
-    border-radius: 22px;
-    background: var(--bloque);
-    box-shadow: var(--sombra), 0 0 0 1px var(--line);
+    padding: 28px;
+    border: 1px solid var(--borde);
+    border-radius: var(--r-panel);
+    background: var(--superficie);
+    box-shadow: var(--sombra-panel);
   }
   .puerta-card h1 {
     margin: 6px 0 8px;
@@ -183,6 +195,7 @@
   .enlace-publico:hover {
     color: var(--lima);
   }
+  @media(max-width: 720px) { .saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;
     padding: 24px 16px;

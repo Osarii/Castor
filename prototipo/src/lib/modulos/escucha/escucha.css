@@ -198,7 +198,8 @@
   }
   .escucha-ambito .tarjeta-reporte.activo {
     background: var(--bloque-2);
-    border-left: 3px solid var(--lima);
+    outline: 2px solid var(--acento);
+    outline-offset: -2px;
   }
   .escucha-ambito .tarjeta-top {
     display: flex;
@@ -761,3 +762,15 @@
     gap: 4px;
     font-size: 12px;
   }
+
+/* Ronda 5: los roles semánticos reemplazan valores heredados de la dirección anterior. */
+.escucha-ambito .btn-pri { min-height: 40px; padding: 8px 14px; border-radius: 8px; background: var(--marca-lima); color: #102b1e; }
+.escucha-ambito .btn-sec { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--superficie-secundaria); color: var(--texto); border-color: var(--borde); }
+.escucha-ambito .estado-vacio { color: var(--texto-secundario); }
+.escucha-ambito .modal-caja { border-radius: 12px; box-shadow: var(--sombra-panel); }
+.escucha-ambito .bloque-seccion { border-radius: 10px; }
+.escucha-ambito .badge-tipo.bug, .escucha-ambito .badge-prioridad.alta { background: var(--error-fondo); color: var(--error); }
+.escucha-ambito .badge-tipo.recomendacion, .escucha-ambito .badge-estado.nuevo { background: var(--informacion-fondo); color: var(--informacion); }
+.escucha-ambito .badge-tipo.experiencia, .escucha-ambito .badge-estado.en_revision, .escucha-ambito .badge-cambios { background: var(--atencion-fondo); color: var(--atencion); }
+.escucha-ambito .badge-estado.planificado, .escucha-ambito .badge-estado.resuelto, .escucha-ambito .badge-fiber { background: var(--acento-fondo); color: var(--acento-texto); }
+@media(max-width:720px){.escucha-ambito .fila-campos,.escucha-ambito .dos-columnas{grid-template-columns:1fr}.escucha-ambito .col-bandeja{max-width:100%;min-width:0}}

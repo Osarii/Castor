@@ -130,7 +130,7 @@
         onclick={() => alContinuar(objetivo)}
       >
         <Icono nombre="play" />
-        <span>Continuar · inicia agentes y consume cuota</span>
+        <span>Continuar fase 1 · gastará cuota del agente</span>
       </button>
     {:else if !objetivo.pausado && !objetivo.cancelado}
       <button
@@ -320,7 +320,7 @@
                 onclick={() => alAprobarTarea(objetivo.id, t.id)}
               >
                 <Icono nombre="check" />
-                <span>Continuar · autorizar intento (consume cuota)</span>
+                <span>Continuar fase · gastará cuota del agente</span>
               </button>
             {/if}
 
@@ -461,11 +461,12 @@
     padding-bottom: 14px;
   }
   .btn-pri {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    min-height: 40px;
+    height: auto;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--marca-lima);
+    color: #102b1e;
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
@@ -473,9 +474,10 @@
     gap: 6px;
   }
   .btn-sec {
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 9px;
+    min-height: 40px;
+    height: auto;
+    padding: 8px 14px;
+    border-radius: 8px;
     background: var(--bloque-2);
     border: 1px solid var(--line-2);
     color: var(--tx);
@@ -486,19 +488,20 @@
     gap: 6px;
   }
   .btn-peligro {
-    color: #e05252;
-    border-color: rgba(224, 82, 82, 0.3);
+    color: var(--error);
+    border-color: var(--error);
   }
   .btn-peligro-sm {
-    height: 30px;
+    min-height: 36px;
+    height: auto;
     padding: 0 10px;
     font-size: 11.5px;
     color: #e05252;
   }
 
   .plegable-plan, .plegable-plantilla {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--superficie);
+    border: 1px solid var(--borde);
     border-radius: var(--r-sm);
     padding: 10px 12px;
   }
@@ -550,8 +553,8 @@
     gap: 12px;
   }
   .item-tarea {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--superficie);
+    border: 1px solid var(--borde);
     border-radius: var(--r-md);
     padding: 14px;
     display: flex;
@@ -559,7 +562,7 @@
     gap: 8px;
   }
   .item-tarea.tarea-urgente {
-    border-left: 3px solid var(--ambar);
+    border-color: var(--atencion);
   }
   .tarea-cab {
     display: flex;
@@ -654,3 +657,4 @@
     flex: 1;
   }
 </style>
+
