@@ -31,8 +31,8 @@ export const modulos: Modulo[] = [
   { id: 'chat', titulo: 'Chats', componente: VistaChat },
   // El Panel es la entrada de DEVSEC: queda montado (dormido) para que abrir DEVSEC no tenga que construirlo.
   { id: 'panel', titulo: 'Panel', componente: Panel, persistente: true, enDevsec: { icono: 'panel' } },
-  { id: 'reuniones', titulo: 'Reuniones', componente: Reuniones, enDevsec: { icono: 'cal', extra: '3 hoy' } },
-  { id: 'trabajos', titulo: 'Trabajos', componente: Trabajos, enDevsec: { icono: 'maletin', extra: '3' } },
+  { id: 'reuniones', titulo: 'Reuniones', componente: Reuniones, enDevsec: { icono: 'cal' } },
+  { id: 'trabajos', titulo: 'Trabajos', componente: Trabajos, enDevsec: { icono: 'maletin' } },
   { id: 'escucha', titulo: 'Escucha', componente: Escucha, enDevsec: { icono: 'campana' } },
   { id: 'transcripciones', titulo: 'Transcripciones', componente: Transcripciones, enDevsec: { icono: 'onda' } },
   { id: 'castor', titulo: 'Castor', componente: Castor, enDevsec: { icono: 'libro' } },

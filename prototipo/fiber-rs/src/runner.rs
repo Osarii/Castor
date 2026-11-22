@@ -137,6 +137,17 @@ pub trait EjecutorMision: Send + Sync {
         cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String>;
 
+    /// El despacho persistente suministra el manifiesto exacto de cada tarea.
+    /// Los ejecutores de prueba pueden usar la implementación compatible.
+    fn ejecutar_manifiesto(
+        &self,
+        manifiesto: &ManifiestoMision,
+        run_id: &str,
+        cancelado: &Arc<AtomicBool>,
+    ) -> Result<EvidenciaCorrida, String> {
+        self.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
+    }
+
     /// Progreso real de la corrida en curso (invocaciones hechas y la activa), si el ejecutor lo lleva.
     fn progreso(&self, _run_id: &str) -> Option<Value> {
         None

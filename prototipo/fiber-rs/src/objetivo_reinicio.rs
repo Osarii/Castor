@@ -54,9 +54,19 @@ pub fn cambio_arranque(reserva: Option<&str>, actual: Option<&str>) -> bool {
 
 /// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
 pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {
+    recuperar_filtrado(store, dir_resultados, None)
+}
+
+/// Reconcilia sólo el objetivo que el operador acaba de autorizar.
+pub fn recuperar_objetivo(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: &str) -> Result<(), String> {
+    recuperar_filtrado(store, dir_resultados, Some(objetivo_id))
+}
+
+fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: Option<&str>) -> Result<(), String> {
     let objetivos = store.listar()?;
 
     for o in objetivos {
+        if objetivo_id.is_some_and(|id| o.id != id) { continue; }
         for (i, t) in o.tareas.iter().enumerate() {
             if t.estado == EstadoTarea::EnCurso {
                 let tid = t.entrada.id.clone();

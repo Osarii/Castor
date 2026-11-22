@@ -113,7 +113,7 @@
     try {
       const res = await servicioChatCastor.enviar(texto, val.contexto);
       const objetivoDestino = res.objetivo_id ?? conversacion?.objetivoActivoId ?? null;
-      const necesitaConfirmacion = requiereConfirmacionAccion(res.intencion) && Boolean(objetivoDestino);
+      const accionCritica = requiereConfirmacionAccion(res.intencion) ? res.intencion : null;
 
       agregarMensajeChat(proyecto.id, {
         rol: 'asistente',
@@ -121,8 +121,8 @@
         intencion: res.intencion,
         plan: esRespuestaConPlan(res) ? res.plan : null,
         objetivoId: objetivoDestino,
-        accionPendiente: necesitaConfirmacion && objetivoDestino
-          ? { intencion: 'cancelar', objetivoId: objetivoDestino, estado: 'pendiente' }
+        accionPendiente: accionCritica && objetivoDestino
+          ? { intencion: accionCritica, objetivoId: objetivoDestino, estado: 'pendiente' }
           : null,
       });
       refrescarAvance += 1;
@@ -152,22 +152,25 @@
     refrescarAvance += 1;
   }
 
-  async function manejarConfirmarCancelacion(mensajeId: string, objetivoId: string) {
+  async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     if (!proyecto) return;
     try {
-      await servicioObjetivos.cancelar(objetivoId);
+      if (intencion === 'continuar') await servicioObjetivos.continuar(objetivoId, true);
+      else await servicioObjetivos.cancelar(objetivoId);
       actualizarMensajeChat(proyecto.id, mensajeId, {
-        accionPendiente: { intencion: 'cancelar', objetivoId, estado: 'confirmada' },
+        accionPendiente: { intencion, objetivoId, estado: 'confirmada' },
       });
       agregarMensajeChat(proyecto.id, {
         rol: 'sistema',
-        texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
+        texto: intencion === 'continuar'
+          ? `Objetivo ${objetivoId.slice(0, 8)} autorizado para continuar.`
+          : `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
       });
       refrescarAvance += 1;
     } catch (err) {
       agregarMensajeChat(proyecto.id, {
         rol: 'sistema',
-        texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
+        texto: `No se pudo ${intencion === 'continuar' ? 'continuar' : 'cancelar'} el objetivo: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
   }
@@ -328,7 +331,7 @@
         mensajes={conversacion?.mensajes ?? []}
         {enviando}
         onEnviarPlan={manejarEnviarPlan}
-        onConfirmarAccion={manejarConfirmarCancelacion}
+        onConfirmarAccion={manejarConfirmarAccion}
         onDescartarAccion={manejarDescartarAccion}
       />
 

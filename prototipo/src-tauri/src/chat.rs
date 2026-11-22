@@ -63,6 +63,14 @@ pub async fn chat_castor(
             json!({"intencion":nombre,"respuesta":"No hay un objetivo seleccionado.","plan":null,"objetivo_id":null}),
         );
     };
+    if requiere_confirmacion(intencion) {
+        let respuesta = if intencion == Intencion::Continuar {
+            "Confirma en la interfaz para continuar el objetivo. Esto puede ejecutar agentes y consumir cuota."
+        } else {
+            "Confirma en la interfaz para cancelar el objetivo."
+        };
+        return Ok(json!({"intencion":nombre,"respuesta":respuesta,"plan":null,"objetivo_id":id}));
+    }
     let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
@@ -74,11 +82,10 @@ pub async fn chat_castor(
         });
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = super::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(fiber_rs::runner::EjecutorFailClosed);
+        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto);
         let accion = match intencion {
             Intencion::Estado => "listar", Intencion::Informe => "reporte",
-            Intencion::Pausar => "pausar", Intencion::Continuar => "continuar",
-            Intencion::Cancelar => "cancelar", _ => unreachable!(),
+            Intencion::Pausar => "pausar", _ => unreachable!(),
         };
         let datos = if accion == "listar" { json!({}) } else { json!({"id":id}) };
         let mut resultado = fiber_rs::autonomia::comando(&data_dir, ejecutor, accion, datos)?;
@@ -95,4 +102,19 @@ pub async fn chat_castor(
         } else { format!("Objetivo {titulo}: estado {estado}.") };
         Ok(json!({"intencion":nombre,"respuesta":respuesta,"plan":null,"objetivo_id":id}))
     }).await.map_err(|e| format!("Fallo interno del hilo de chat: {e}"))?
+}
+
+fn requiere_confirmacion(intencion: Intencion) -> bool {
+    matches!(intencion, Intencion::Continuar | Intencion::Cancelar)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texto_sigue_solo_solicita_confirmacion() {
+        assert!(requiere_confirmacion(clasificar("sigue")));
+        assert!(requiere_confirmacion(clasificar("cancela")));
+    }
 }

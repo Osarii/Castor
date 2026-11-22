@@ -3,7 +3,7 @@
 //! Implementación atómica basada en JSON con versión de esquema, protección
 //! estricta contra sobreescritura de archivos corruptos y bloqueo de archivo exclusivo.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,9 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::objetivos::{tiempo_actual_rfc3339, NuevoObjetivo, Objetivo};
+
+mod transaccional;
+pub use transaccional::StorePorOperacion;
 
 pub const ESQUEMA_OBJETIVOS_JSON: &str = "castor.objetivos/v1";
 

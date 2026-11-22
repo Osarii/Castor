@@ -49,13 +49,21 @@ const INTENCIONES_VALIDAS: ReadonlySet<string> = new Set<IntencionChatCastor>([
   'ayuda',
 ]);
 
-const FRASES_CONTROL = /^(estado|informe|reporte|pausar|pausa|continuar|reanudar|cancelar|ayuda)(\b|\s|$)/i;
+const FRASES_CONTROL = new Set([
+  'estado', 'estado actual', 'estado del objetivo', 'informe', 'informe del objetivo',
+  'reporte', 'pausa', 'pausar', 'sigue', 'continuar', 'continua', 'reanudar',
+  'cancela', 'cancelar', 'ayuda',
+]);
 
 /**
  * Indica si un mensaje corresponde a una orden de control (no requiere listas de archivos de alcance).
  */
 export function esMensajeControl(mensaje: string): boolean {
-  return FRASES_CONTROL.test(mensaje.trim());
+  const normalizado = mensaje.trim().toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
+  return FRASES_CONTROL.has(normalizado);
 }
 
 /**
@@ -235,8 +243,8 @@ export function validarContextoChat(
 /**
  * Indica si una intención modifica o detiene trabajo en curso y requiere confirmación explícita.
  */
-export function requiereConfirmacionAccion(intencion: IntencionChatCastor): boolean {
-  return intencion === 'cancelar';
+export function requiereConfirmacionAccion(intencion: IntencionChatCastor): intencion is 'cancelar' | 'continuar' {
+  return intencion === 'cancelar' || intencion === 'continuar';
 }
 
 /**
