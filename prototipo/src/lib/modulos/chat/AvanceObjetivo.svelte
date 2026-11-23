@@ -22,6 +22,7 @@
   let objetivos = $state<ObjetivoPersistente[]>([]);
   let cargando = $state(false);
   let error = $state<string | null>(null);
+  let abierto = $state(false);
 
   const objetivoActual = $derived.by(() => {
     if (!objetivoActivoId) return null;
@@ -80,6 +81,8 @@
 </script>
 
 <section class="avance blq" aria-label="Avance real del objetivo">
+  <button type="button" class="resumen-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Avance del objetivo{objetivoActual ? ` · ${etiquetaEstadoObjetivo(objetivoActual.estado)}` : ''}</button>
+  {#if abierto}
   <header class="blq-cab avance-cab">
     <div>
       <h2>Avance del objetivo</h2>
@@ -133,6 +136,7 @@
       {/each}
     </ol>
   {/if}
+  {/if}
 </section>
 
 <style>
@@ -140,6 +144,7 @@
     margin-top: 12px;
     padding: 14px 16px;
   }
+  .resumen-toggle { width: 100%; text-align: left; color: var(--tx-2); font-size: 12px; }
   .avance-cab {
     margin-bottom: 10px;
   }

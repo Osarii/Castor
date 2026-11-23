@@ -14,11 +14,20 @@ export const nav = $state({
   abierto: null as string | null,
   pantalla: 'panel' as Pantalla,
 });
+type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'entrada' | 'pantalla' | 'abierto'>;
+const anteriores: Destino[] = [];
+const siguientes: Destino[] = [];
+export const historial = $state({ atras: false, adelante: false });
+function destino(): Destino { const { seccion, proyecto, tarea, pestana, entrada, pantalla, abierto } = nav; return { seccion, proyecto, tarea, pestana, entrada, pantalla, abierto }; }
+function actualizarHistorial() { historial.atras = anteriores.length > 0; historial.adelante = siguientes.length > 0; }
+function registrar() { anteriores.push(destino()); siguientes.length = 0; actualizarHistorial(); }
+function restaurar(d: Destino) { Object.assign(nav, d); nav.menuMovil = false; actualizarHistorial(); }
 
 export function alternarMenuMovil() { nav.menuMovil = !nav.menuMovil; }
 export function cerrarMenuMovil() { nav.menuMovil = false; }
 
 export function irSeccion(seccion: Seccion) {
+  registrar();
   nav.seccion = seccion;
   nav.proyecto = null;
   nav.tarea = null;
@@ -28,6 +37,7 @@ export function irSeccion(seccion: Seccion) {
 }
 
 export function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
+  registrar();
   nav.seccion = 'proyectos';
   nav.proyecto = id;
   nav.tarea = null;
@@ -38,12 +48,19 @@ export function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
 }
 
 export function irTarea(proyectoId: string, tareaId: string, pestana: PestanaProyecto = 'chat') {
-  irProyecto(proyectoId, pestana);
+  registrar();
+  nav.seccion = 'proyectos';
+  nav.proyecto = proyectoId;
+  nav.abierto = proyectoId;
+  nav.pestana = pestana;
+  nav.pantalla = pestana === 'diseno' ? 'design' : pestana === 'chat' ? 'chat' : 'lienzo';
+  nav.menuMovil = false;
   nav.tarea = tareaId;
 }
 
 export function irPestana(pestana: PestanaProyecto) {
   if (nav.proyecto) {
+    registrar();
     nav.pestana = pestana;
     nav.pantalla = pestana === 'diseno' ? 'design' : pestana === 'chat' ? 'chat' : 'lienzo';
   }
@@ -66,7 +83,6 @@ export function alternarProyecto(id: string) { irProyecto(id); }
 export function cerrarProyecto() { irSeccion('proyectos'); }
 export function retroceder() {
   if (nav.menuMovil) nav.menuMovil = false;
-  else if (nav.tarea) { nav.tarea = null; nav.pestana = 'lienzo'; }
-  else if (nav.proyecto) irSeccion('proyectos');
-  else if (nav.seccion !== 'proyectos') irSeccion('proyectos');
+  else if (anteriores.length) { siguientes.push(destino()); restaurar(anteriores.pop()!); }
 }
+export function avanzar() { if (siguientes.length) { anteriores.push(destino()); restaurar(siguientes.pop()!); } }

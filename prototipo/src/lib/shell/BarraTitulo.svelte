@@ -1,10 +1,34 @@
 <script lang="ts">
-  import { nav, proyectos, tareasUI, tareasVisibles, retroceder, alternarMenuMovil } from '$lib/estado';
+  import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, alternarMenuMovil, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
-  const tarea = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
-  const necesitan = $derived(tareasVisibles().filter((t) => t.estado === 'necesita').length);
+  import IconoEstado from './IconoEstado.svelte';
+  const tareas = $derived(tareasVisibles());
+  const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
+  const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
   function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
+  function cerrar(id: string) {
+    const siguiente = cerrarPestanaTarea(id);
+    if (nav.tarea !== id) return;
+    const tarea = tareas.find((t) => t.id === siguiente);
+    if (tarea) irTarea(tarea.proyecto.id, tarea.id, 'chat');
+    else if (nav.proyecto) irProyecto(nav.proyecto);
+  }
 </script>
-<div class="titulo"><button class="ib menu" aria-label={nav.menuMovil ? 'Cerrar navegación' : 'Mostrar u ocultar la barra lateral'} aria-expanded={nav.menuMovil || nav.arbolVisible} onclick={alternarArbol}><Icono nombre="menu" /></button><button class="ib" aria-label="Atrás" onclick={retroceder}><Icono nombre="atras" /></button><span class="miga">{proyecto?.nombre ?? 'Proyectos'}{#if tarea}<span>›</span><b>{tarea.titulo}</b>{/if}</span><button class="buscar" aria-label="Buscar o saltar a una tarea" title="Buscar o saltar a una tarea · ⌘J" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o saltar a una tarea…<kbd>⌘J</kbd></button>{#if necesitan}<span class="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}</div>
-<style>.titulo{height:42px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--linea);background:var(--lado);backdrop-filter:blur(20px)}.ib{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--txt2)}.ib:hover,.buscar:hover{background:var(--hover);color:var(--txt)}.menu{display:none}.miga{display:flex;gap:8px;min-width:100px;flex:1;overflow:hidden;white-space:nowrap;color:var(--txt2)}.miga b{overflow:hidden;text-overflow:ellipsis;color:var(--txt)}.buscar{height:30px;display:flex;align-items:center;gap:8px;width:min(440px,40%);padding:0 10px;border:1px solid var(--linea2);border-radius:9px;background:var(--campo);color:var(--txt3);font-size:12px}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:var(--atnf);color:var(--atn);white-space:nowrap}@media(max-width:720px){.menu{display:grid}.miga{display:none}.buscar{width:auto;flex:1}.necesitan{font-size:11px}}</style>
+<div class="titulo">
+  <button class="ib menu" aria-label={nav.menuMovil ? 'Cerrar navegación' : 'Mostrar u ocultar la barra lateral'} aria-expanded={nav.menuMovil || nav.arbolVisible} onclick={alternarArbol}><Icono nombre="menu" /></button>
+  <button class="ib" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
+  <button class="ib" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
+  <span class="miga">{proyecto?.nombre ?? 'Proyectos'}</span>
+  <nav class="pestanas" aria-label="Tareas abiertas">{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}</nav>
+  <button class="buscar" aria-label="Buscar o saltar a una tarea" title="Buscar o saltar a una tarea · ⌘J" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o saltar a una tarea…<kbd>⌘J</kbd></button>
+  {#if necesitan}<span class="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
+</div>
+<style>
+.titulo{height:42px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--linea);background:var(--lado);backdrop-filter:blur(20px)}
+.ib{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:8px;color:var(--txt2)}.ib:hover:not(:disabled),.buscar:hover{background:var(--hover);color:var(--txt)}.ib:disabled{opacity:.35}.menu{display:none}
+.miga{min-width:80px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+.pestanas{display:flex;align-items:center;gap:4px;min-width:0;flex:1;overflow-x:auto}.pestana{display:flex;align-items:center;min-width:0;max-width:180px;border:1px solid transparent;border-radius:8px;color:var(--txt2)}.pestana.activa{background:var(--campo);border-color:var(--linea2);color:var(--txt)}.abrir{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 4px 5px 8px}.abrir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cerrar{padding:2px 7px;font-size:18px;line-height:1;color:var(--txt3)}.cerrar:hover{color:var(--txt)}
+.buscar{height:30px;display:flex;align-items:center;gap:8px;width:min(300px,30%);flex:none;padding:0 10px;border:1px solid var(--linea2);border-radius:9px;background:var(--campo);color:var(--txt3);font-size:12px;white-space:nowrap}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:var(--atnf);color:var(--atn);white-space:nowrap}
+@media(max-width:720px){.menu{display:grid}.miga{display:none}.buscar{width:32px;padding:0;justify-content:center;font-size:0}.buscar kbd{display:none}.necesitan{font-size:11px}}
+</style>
