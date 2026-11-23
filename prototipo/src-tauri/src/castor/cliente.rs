@@ -1,6 +1,5 @@
 use serde::Serialize;
 use serde_json::Value;
-use std::time::Duration;
 use tauri::AppHandle;
 
 use super::{config, token};
@@ -15,19 +14,15 @@ fn error(tipo: &'static str, mensaje: impl Into<String>) -> ErrorServicio {
     ErrorServicio { tipo, mensaje: mensaje.into() }
 }
 
-pub fn url(base: &str, ruta: &str) -> String {
-    format!("{}{}", base.trim_end_matches('/'), ruta)
-}
-
 fn estado(codigo: reqwest::StatusCode, mensaje: String) -> ErrorServicio {
     error(if codigo == reqwest::StatusCode::UNAUTHORIZED { "no_autorizado" } else { "servidor" }, mensaje)
 }
 
 pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, autenticado: bool) -> Result<Value, ErrorServicio> {
-    let base = config::url(app).map_err(|e| error("servidor", e))?;
-    let cliente = reqwest::Client::builder().timeout(Duration::from_secs(10)).build()
+    let destino = config::destino(app).map_err(|e| error("servidor", e))?;
+    let cliente = destino.cliente()
         .map_err(|e| error("servidor", e.to_string()))?;
-    let mut solicitud = cliente.request(metodo, url(&base, ruta));
+    let mut solicitud = cliente.request(metodo, destino.endpoint(ruta));
     if autenticado {
         let token = token::leer().map_err(|e| error("servidor", e))?
             .ok_or_else(|| error("sin_token", "Guarda el token de Castor"))?;
@@ -49,11 +44,6 @@ pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo:
 #[cfg(test)]
 mod pruebas {
     use super::*;
-
-    #[test]
-    fn arma_urls() {
-        assert_eq!(url("http://127.0.0.1:8080/", "/sesiones"), "http://127.0.0.1:8080/sesiones");
-    }
 
     #[test]
     fn traduce_estados() {

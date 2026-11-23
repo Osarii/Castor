@@ -39,7 +39,7 @@ cargo tauri dev           # app de escritorio completa (compila src-tauri y fibe
 `cargo tauri dev` ejecuta `bun run dev` como `beforeDevCommand`. Las pruebas: `bun test`, `bunx --bun svelte-check --tsconfig ./tsconfig.json`, y en `prototipo/fiber-rs` y `prototipo/src-tauri`: `cargo test --offline` / `cargo test --lib --offline`.
 
 ## 5. Servidor Castor y Fiber
-- La app habla con el **servidor Castor** local (por defecto `http://127.0.0.1:8080`; se cambia en `servidor.txt` dentro de la carpeta de configuración de la app). Ese servidor (Go) **no está en este repositorio**. Sin él, proyectos, reuniones y propuestas salen vacíos.
+- La app arranca el **servidor Castor** en Rust en `http://127.0.0.1:8080` por defecto. Para usar otro servidor, configura su URL final en `servidor.txt` dentro de la carpeta de configuración de la app. Los servidores fuera del equipo requieren HTTPS, incluso en la red local. La URL puede incluir un prefijo de ruta y debe quedar libre de credenciales, parámetros y fragmentos. El cliente no sigue redirecciones.
 - **Fiber** ya va dentro de la app (`prototipo/fiber-rs`, Rust). Para «Lanzar» una misión real hacen falta estas variables en el entorno de `cargo tauri dev`: `ORCHESTOR_SUPABASE_URL`, `ORCHESTOR_SUPABASE_ANON_KEY`, `ORCHESTOR_MISSION_MANIFEST` (manifiesto de un repositorio desechable con su `test_command`), `ORCHESTOR_MISSION_CODEX_HOME=$HOME/.codex`, `ORCHESTOR_CLAUDE_BIN`, `ORCHESTOR_CODEX_BIN`, `ORCHESTOR_AGY_BIN` y, para agy, `ORCHESTOR_AGY_KEYCHAIN_CLI=1`. **Una misión real gasta cuota de los agentes.** Detalle y estado en `docs/ESTADO.md`.
 - Plantillas: `prototipo/plantillas/` (`ORCHESTOR_PLANTILLAS_DIR` para otra carpeta). En «Lanzar» se elige plantilla y se ven los huecos.
 

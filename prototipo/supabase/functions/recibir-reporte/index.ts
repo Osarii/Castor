@@ -3,52 +3,24 @@
 // Variable opcional de entorno: CASTOR_RECEPTOR_FDE_ID (UUID del FDE que recibe reportes públicos).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { protegerPost, responderJson as responder } from '../_shared/seguridad-http.ts';
+
+import { ipCliente, leerObjetoJson, limitarIntentos } from '../_shared/limites.ts';
 
 // Límites de seguridad alineados con escucha.rs y cambios-08.sql
 const LIMITE_INTENTOS_IP = 10;
 const VENTANA_MS = 600_000; // 10 minutos
 const MAX_ADJUNTOS = 3;
 const MAX_BYTES_TOTAL = 3 * 1024 * 1024; // 3 MiB
+// Base64 amplía 3 MiB a 4 MiB. Se reserva espacio para el resto del JSON.
+const MAX_CUERPO_BYTES = 5 * 1024 * 1024;
 const MAX_DIMENSION = 4096;
 const MAX_MEMORIA_IMAGEN = 64 * 1024 * 1024; // 64 MiB
 
 const MIMES_PERMITIDOS = new Set(['image/png', 'image/jpeg', 'image/webp', 'text/plain']);
 const TIPOS_VALIDOS = new Set(['bug', 'recomendacion', 'experiencia']);
 
-// Registro en memoria de peticiones recientes por IP
-const historialPorIp = new Map<string, number[]>();
-
-function responder(estado: number, cuerpo: Record<string, unknown>) {
-  return new Response(JSON.stringify(cuerpo), {
-    status: estado,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
-
-function ipCliente(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  if (fwd) return fwd.split(',')[0].trim();
-  return req.headers.get('x-real-ip') ?? 'desconocido';
-}
-
-function estaLimitadoEnMemoria(ip: string): boolean {
-  const ahora = Date.now();
-  const recientes = (historialPorIp.get(ip) ?? []).filter((t) => ahora - t < VENTANA_MS);
-  historialPorIp.set(ip, recientes);
-  return recientes.length >= LIMITE_INTENTOS_IP;
-}
-
-function registrarIntentoEnMemoria(ip: string) {
-  const ahora = Date.now();
-  const recientes = (historialPorIp.get(ip) ?? []).filter((t) => ahora - t < VENTANA_MS);
-  recientes.push(ahora);
-  historialPorIp.set(ip, recientes);
-}
+const admitirIntento = limitarIntentos(LIMITE_INTENTOS_IP, VENTANA_MS);
 
 function tieneControlChars(s: string): boolean {
   return /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s);
@@ -314,53 +286,39 @@ function generarClaveAleatoria(): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS });
-  }
-  if (req.method !== 'POST') {
-    return responder(405, { error: 'Método no permitido. Solo se admite POST.' });
-  }
-
+Deno.serve(protegerPost(Deno.env.get('CASTOR_ORIGENES_PERMITIDOS'), async (req) => {
   const ip = ipCliente(req);
 
   // 1. Control de ritmo local en memoria
-  if (estaLimitadoEnMemoria(ip)) {
+  if (!admitirIntento(ip)) {
     return responder(429, {
       error: 'Demasiadas solicitudes desde este origen. Por favor espera diez minutos antes de volver a intentar.',
     });
   }
 
   // 2. Lectura y validación básica del cuerpo JSON
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-    if (!body || typeof body !== 'object') {
-      registrarIntentoEnMemoria(ip);
-      return responder(400, { error: 'Se requiere un objeto JSON válido.' });
-    }
-  } catch {
-    registrarIntentoEnMemoria(ip);
-    return responder(400, { error: 'El cuerpo de la solicitud no es un JSON válido.' });
+  const entrada = await leerObjetoJson(req, MAX_CUERPO_BYTES);
+  if ('estado' in entrada) {
+    return responder(entrada.estado, {
+      error: entrada.estado === 413 ? 'El cuerpo es demasiado grande.' : 'Se requiere un objeto JSON válido.',
+    });
   }
+  const body = entrada.datos;
 
   // Validación de tipo de reporte
   const kindRaw = typeof body.kind === 'string' ? body.kind.trim().toLowerCase() : 'bug';
   if (!TIPOS_VALIDOS.has(kindRaw)) {
-    registrarIntentoEnMemoria(ip);
     return responder(400, { error: 'Tipo de reporte inválido. Debe ser: bug, recomendacion o experiencia.' });
   }
 
   // Validación de campos según esquema cambios-08.sql
   const vTitle = validarTexto(body.title, 'Título', 1, 160, true);
   if (vTitle.error) {
-    registrarIntentoEnMemoria(ip);
     return responder(400, { error: vTitle.error });
   }
 
   const vDesc = validarTexto(body.description, 'Descripción', 1, 5000, true);
   if (vDesc.error) {
-    registrarIntentoEnMemoria(ip);
     return responder(400, { error: vDesc.error });
   }
 
@@ -382,13 +340,15 @@ Deno.serve(async (req: Request) => {
   const vEmail = validarTexto(body.email, 'Correo electrónico', 0, 120, false);
   if (vEmail.error) return responder(400, { error: vEmail.error });
 
-  const consent = Boolean(body.consent);
+  if (body.consent !== undefined && typeof body.consent !== 'boolean') {
+    return responder(400, { error: 'El consentimiento debe ser un valor booleano.' });
+  }
+  const consent = body.consent === true;
 
   // Validación rigurosa de adjuntos
   const listaAdjuntos = body.adjuntos ?? body.attachments;
   const vAdjuntos = validarAdjuntos(listaAdjuntos);
   if (vAdjuntos.error) {
-    registrarIntentoEnMemoria(ip);
     return responder(400, { error: vAdjuntos.error });
   }
 
@@ -403,7 +363,7 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // 4. Control de ritmo persistente en base de datos si la función existe (cambios-09)
+  // 4. El contador persistente comparte el límite entre instancias.
   try {
     const { data: permitido, error: errRpc } = await admin.rpc('verificar_y_registrar_limite_escucha', {
       p_origen: ip,
@@ -411,13 +371,15 @@ Deno.serve(async (req: Request) => {
       p_ventana_seg: 600,
     });
     if (!errRpc && permitido === false) {
-      registrarIntentoEnMemoria(ip);
       return responder(429, {
         error: 'Demasiadas solicitudes registradas para este origen. Espera diez minutos.',
       });
     }
+    if (errRpc || permitido !== true) {
+      return responder(503, { error: 'El servicio de reportes no está disponible temporalmente.' });
+    }
   } catch {
-    // Si la migración cambios-09 aún no está aplicada, el control en memoria ya actuó arriba
+    return responder(503, { error: 'El servicio de reportes no está disponible temporalmente.' });
   }
 
   // 5. Determinación del FDE receptor
@@ -529,11 +491,10 @@ Deno.serve(async (req: Request) => {
     detalle: `Reporte público recibido desde ${ip}: «${vTitle.valor}»`,
   });
 
-  registrarIntentoEnMemoria(ip);
 
   // 10. Respuesta exitosa con el id y la clave privada de seguimiento (mostrada una sola vez)
   return responder(201, {
     id: reporteId,
     tracking_token: tokenPrivado,
   });
-});
+}));

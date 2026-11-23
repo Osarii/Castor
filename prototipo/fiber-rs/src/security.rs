@@ -294,10 +294,23 @@ mod tests {
         let mut g = Guard::nuevo(vec!["http://127.0.0.1:4327".into()], codigo, false).unwrap();
 
         let (cid, set_cookie, csrf, paired) = g.bootstrap(None);
-        assert!(set_cookie.is_some());
+        let set_cookie = set_cookie.unwrap();
+        assert!(set_cookie.contains("; HttpOnly"));
+        assert!(set_cookie.contains("; SameSite=Strict"));
         assert!(!paired);
 
         let cookie = format!("{COOKIE_NAME}={cid}");
+        assert_eq!(
+            g.require_mutation(
+                Some("http://127.0.0.1:4327"),
+                Some(&cookie),
+                None,
+                Some("application/json"),
+            )
+            .unwrap_err()
+            .status,
+            403,
+        );
         assert!(g
             .require_mutation(
                 Some("http://127.0.0.1:4327"),
