@@ -1,0 +1,196 @@
+name: Lanzamiento oficial
+
+# Flujo manual para compilar, firmar y publicar una nueva versión de Castor.
+# Publica los instaladores y el archivo latest.json en el repositorio público Osarii/releases.
+# Requiere los siguientes secretos configurados en Osarii/Castor:
+# - RELEASES_TOKEN: PAT con permisos de escritura (repo) sobre Osarii/releases.
+# - TAURI_SIGNING_PRIVATE_KEY: Llave privada generada con `bunx tauri signer generate`.
+# - TAURI_SIGNING_PRIVATE_KEY_PASSWORD: Clave de la llave privada (o vacío si no tiene).
+# - VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY: Variables de entorno de Supabase.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión del lanzamiento (ej. 0.1.1 o v0.1.1)'
+        required: true
+        type: string
+
+jobs:
+  crear-release:
+    name: Preparar release en Osarii/releases
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.preparar.outputs.release_id }}
+      tag_name: ${{ steps.preparar.outputs.tag_name }}
+      version: ${{ steps.preparar.outputs.version }}
+    steps:
+      - name: Validar secretos críticos
+        shell: bash
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "ERROR: Falta el secreto RELEASES_TOKEN con permisos sobre Osarii/releases."
+            exit 1
+          fi
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "ERROR: Falta el secreto TAURI_SIGNING_PRIVATE_KEY para firmar los artefactos."
+            exit 1
+          fi
+
+      - name: Crear o reutilizar borrador de release
+        id: preparar
+        uses: actions/github-script@v7
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        with:
+          github-token: ${{ secrets.RELEASES_TOKEN }}
+          script: |
+            const owner = 'Osarii';
+            const repo = 'releases';
+            const rawVersion = process.env.INPUT_VERSION.trim();
+            const cleanVersion = rawVersion.startsWith('v') ? rawVersion.slice(1) : rawVersion;
+            const tagName = `v${cleanVersion}`;
+
+            let releaseId;
+            try {
+              const { data: existing } = await github.rest.repos.getReleaseByTag({
+                owner,
+                repo,
+                tag: tagName,
+              });
+              releaseId = existing.id;
+              console.log(`Release existente encontrado: ID ${releaseId} para tag ${tagName}`);
+            } catch (err) {
+              console.log(`No existe release para ${tagName}. Creando borrador...`);
+              const { data: nuevo } = await github.rest.repos.createRelease({
+                owner,
+                repo,
+                tag_name: tagName,
+                name: `Castor v${cleanVersion}`,
+                body: `Lanzamiento oficial de Castor v${cleanVersion}.\n\nContiene instaladores y artefactos de actualización automática firmados.`,
+                draft: true,
+                prerelease: false,
+              });
+              releaseId = nuevo.id;
+              console.log(`Borrador de release creado con ID ${releaseId}`);
+            }
+
+            core.setOutput('release_id', String(releaseId));
+            core.setOutput('tag_name', tagName);
+            core.setOutput('version', cleanVersion);
+
+  compilar-y-firmar:
+    name: Compilar (${{ matrix.nombre }})
+    needs: crear-release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: ''
+          - nombre: macOS Apple Silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+            args: '--target aarch64-apple-darwin'
+          - nombre: macOS Intel
+            os: macos-13
+            target: x86_64-apple-darwin
+            args: '--target x86_64-apple-darwin'
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            prototipo/src-tauri
+
+      - name: Comprobar secretos de Supabase
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "ERROR: Faltan los secretos VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY."; exit 1
+          fi
+
+      - name: Sincronizar versión en configuración
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('fs');
+            const v = '${{ needs.crear-release.outputs.version }}';
+            const pkgPath = 'prototipo/package.json';
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            pkg.version = v;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+            const tauriPath = 'prototipo/src-tauri/tauri.conf.json';
+            const tauri = JSON.parse(fs.readFileSync(tauriPath, 'utf8'));
+            tauri.version = v;
+            fs.writeFileSync(tauriPath, JSON.stringify(tauri, null, 2) + '\n');
+            console.log('Versión sincronizada a ' + v);
+          "
+
+      - name: Instalar dependencias del frontend
+        working-directory: prototipo
+        run: bun install --frozen-lockfile
+
+      - name: Compilar y publicar con tauri-action
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        with:
+          projectPath: prototipo
+          owner: Osarii
+          repo: releases
+          releaseId: ${{ needs.crear-release.outputs.release_id }}
+          tagName: ${{ needs.crear-release.outputs.tag_name }}
+          releaseDraft: true
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }}
+
+  publicar-release:
+    name: Publicar release en Osarii/releases
+    needs: [crear-release, compilar-y-firmar]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar borrador de release
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.crear-release.outputs.release_id }}
+        with:
+          github-token: ${{ secrets.RELEASES_TOKEN }}
+          script: |
+            const owner = 'Osarii';
+            const repo = 'releases';
+            const releaseId = Number(process.env.RELEASE_ID);
+
+            await github.rest.repos.updateRelease({
+              owner,
+              repo,
+              release_id: releaseId,
+              draft: false,
+            });
+            console.log(`Release ${releaseId} publicado oficialmente en ${owner}/${repo}`);
