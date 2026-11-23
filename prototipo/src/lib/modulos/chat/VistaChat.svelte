@@ -26,6 +26,8 @@
   import ListaMensajes from './ListaMensajes.svelte';
   import CompositorChat from './CompositorChat.svelte';
   import AvanceObjetivo from './AvanceObjetivo.svelte';
+  import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
+  import { tareasVisibles } from '$lib/estado';
 
   const proyecto = $derived(
     proyectos.lista.find((p) => p.id === chats.activoProyectoId) ?? proyectos.lista[0] ?? null,
@@ -34,6 +36,7 @@
   const conversacion = $derived(
     proyecto ? (chats.porProyecto[proyecto.id] ?? null) : null,
   );
+  const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
 
   let repo = $state('');
   let baseCommit = $state('');
@@ -193,22 +196,7 @@
       <p class="sub">No hay proyectos cargados todavía. Crea o abre un proyecto para iniciar su chat.</p>
     </section>
   {:else}
-    <header class="chat-cab">
-      <div class="chat-identidad">
-        <span class="mini" style:background={proyecto.color}>{proyecto.iniciales}</span>
-        <div>
-          <h1>{proyecto.nombre}</h1>
-          <p class="sub-chat">
-            {#if proyecto.trabajo_id}
-              Trabajo vinculado: <code class="mono">{proyecto.trabajo_id}</code>
-            {:else}
-              Proyecto propio
-            {/if}
-          </p>
-        </div>
-      </div>
-
-      <div class="chat-acciones-cab">
+    <div class="chat-acciones-cab">
           <button
             type="button"
             class="btn"
@@ -221,8 +209,7 @@
           <Icono nombre="nodo" />
           Ver proyecto
         </button>
-      </div>
-    </header>
+    </div>
 
       {#if editandoContexto || !validacionBase.ok}
         <section class="blq contexto-panel" aria-label="Contexto del repositorio y alcance">
@@ -318,6 +305,8 @@
         onDescartarAccion={manejarDescartarAccion}
       />
 
+      {#if tareaActual?.estado === 'necesita' && tareaActual.objetivo.tareas.some((f) => f.estado === 'esperando_aprobacion' || (f.estado === 'pendiente' && f.revision_manual && f.intentos === 0))}<TarjetaAprobacion objetivo={tareaActual.objetivo} />{/if}
+
       <CompositorChat
         borrador={proyecto ? chats.borradores[proyecto.id] ?? '' : ''}
         deshabilitado={!validacionBase.ok}
@@ -341,37 +330,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  .chat-cab {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .chat-identidad {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .chat-identidad h1 {
-    font-size: 26px;
-    line-height: 1.1;
-  }
-  .mini {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    display: grid;
-    place-items: center;
-    font: 700 14px var(--sans);
-    color: #0b2414;
-    flex: none;
-  }
-  .sub-chat {
-    margin: 3px 0 0;
-    font-size: 12.5px;
-    color: var(--tx-2);
   }
   .chat-acciones-cab {
     display: flex;

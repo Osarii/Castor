@@ -189,8 +189,8 @@
   }
   .msg.rol-usuario {
     align-self: flex-end;
-    background: var(--destacado);
-    color: var(--destacado-tx);
+    background: var(--pri);
+    color: var(--sobre-pri);
     box-shadow: none;
   }
   .msg.rol-sistema {
@@ -217,7 +217,7 @@
   }
   .rol-usuario .etiqueta-intencion {
     background: rgba(255, 255, 255, 0.14);
-    color: var(--destacado-tx);
+    color: var(--sobre-pri);
   }
   .hora {
     margin-left: auto;

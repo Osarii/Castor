@@ -9,8 +9,12 @@
   import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
   import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
-  import Barras from '$lib/layout/Barras.svelte';
-  import IslaTop from '$lib/layout/IslaTop.svelte';
+  import Ventana from './lib/shell/Ventana.svelte';
+  import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
+  import Arbol from '$lib/shell/Arbol.svelte';
+  import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
+  import Riel from '$lib/shell/Riel.svelte';
+  import BarraEstado from '$lib/shell/BarraEstado.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
@@ -114,9 +118,11 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Barras />
-    <IslaTop />
-    <main class="app-main" id="vista-principal" tabindex="-1">
+    <Ventana arbolVisible={nav.arbolVisible}>
+      {#snippet titulo()}<BarraTitulo />{/snippet}
+      {#snippet riel()}<Riel />{/snippet}
+      {#snippet arbol()}<Arbol />{/snippet}
+      <main class="app-main" id="vista-principal" tabindex="-1">
       <div class="app-content">
         {#if nav.proyecto}<Proyecto />
         {:else if nav.seccion === 'hoy'}<Lista />
@@ -124,22 +130,21 @@
         {:else if nav.seccion === 'biblioteca'}<Castor />
         {:else}<Lista />{/if}
       </div>
-      {#if nav.proyecto && nav.tarea}
-        <div class="app-next" role="region" aria-label="Siguiente paso">
-          <div><strong>{paso.titulo}</strong><p>{paso.texto}</p></div>
-          {#if paso.accion && paso.etiqueta}<button class="btn btn-pri" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button>
-          {:else if nav.pestana === 'diff'}<button class="btn" onclick={() => irPestana('chat')}>Enviar comentarios desde Chat</button>
-          {:else if nav.pestana === 'fases'}<span class="next-contexto">La decisión de continuar está en la fase marcada.</span>{/if}
-        </div>
+      {#if nav.proyecto && nav.tarea && paso.accion}
+        <div class="app-next" role="region" aria-label="Siguiente paso"><strong>{paso.titulo}</strong><p>{paso.texto}</p><button class="btn" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
       {/if}
-    </main>
+      </main>
+      {#snippet derecho()}<PanelDerecho />{/snippet}
+      {#snippet estado()}<BarraEstado />{/snippet}
+    </Ventana>
   </div>
 {/if}
 {#if diag}<Diagnostico />{/if}
 
 <style>
-  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--lima);color:#0b2414;border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--ac);outline-offset:2px}
-  .next-contexto { color: var(--texto-secundario); font-size: 13px; }
+  :global(.app-main){min-width:0;min-height:0;overflow:auto;background:var(--centro)}
+  :global(.app-content){min-height:100%;overflow:auto;padding:18px 24px 24px}
+  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;
     inset: 0;
@@ -196,9 +201,9 @@
     text-underline-offset: 3px;
   }
   .enlace-publico:hover {
-    color: var(--lima);
+    color: var(--pri);
   }
-  @media(max-width: 720px) { .saltar { left: 16px; } }
+  @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;
     padding: 24px 16px;

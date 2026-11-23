@@ -1,8 +1,15 @@
 <script lang="ts">
-  import { iconos, type NombreIcono } from '$lib/iconos';
-
+  import { Activity, Bell, Check, CircleCheck, CircleHelp, Clock3, Compass, Download, Expand, Eye, FolderKanban, Hand, LibraryBig, LockKeyhole, Menu, Mic, MicOff, Minus, MoreHorizontal, MousePointer2, Network, PanelLeft, Paperclip, Play, Plus, QrCode, RotateCw, Search, Send, ShieldCheck, Smartphone, Sun, Moon, Users, Video, Wifi, X, Zap, ChevronLeft, ChevronRight } from 'lucide-svelte';
+  import type { NombreIcono } from '$lib/iconos';
   let { nombre, clase = '' }: { nombre: NombreIcono; clase?: string } = $props();
+  const mapa: Record<NombreIcono, any> = {
+    panel: PanelLeft, cal: Clock3, onda: Activity, libro: LibraryBig, mas: Plus, menos: Minus, buscar: Search, sol: Sun, luna: Moon,
+    atras: ChevronLeft, sig: ChevronRight, ajustar: Expand, play: Play, escudo: ShieldCheck, cursor: MousePointer2, mano: Hand,
+    nodo: Network, video: Video, check: Check, candado: LockKeyhole, portatil: PanelLeft, monitor: PanelLeft, girando: RotateCw,
+    reloj: Clock3, hecho: CircleCheck, alerta: CircleHelp, maletin: FolderKanban, adjunto: Paperclip, enviar: Send, descargar: Download,
+    ojo: Eye, micOff: MicOff, mic: Mic, celular: Smartphone, qr: QrCode, campana: Bell, fijar: Zap, menu: Menu, cerrar: X,
+    ordenar: MoreHorizontal, wifi: Wifi, usuario: Users, chat: Compass,
+  };
+  const Icon = $derived(mapa[nombre] ?? CircleHelp);
 </script>
-
-<svg class="ic {clase}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html iconos[nombre]}</svg>
+<Icon class="ic {clase}" size={18} strokeWidth={1.75} aria-hidden="true" />

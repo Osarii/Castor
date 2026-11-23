@@ -10,6 +10,7 @@ export const nav = $state({
   entrada: 'reuniones' as 'reuniones' | 'reportes',
   vistaProyectos: 'lista' as 'lista' | 'lienzo',
   menuMovil: false,
+  arbolVisible: true,
   abierto: null as string | null,
   pantalla: 'panel' as Pantalla,
 });

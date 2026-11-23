@@ -4,24 +4,25 @@ import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
 
 const CLAVE = 'castor:tareas-ui:v1';
-type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea> };
+type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea>; abiertas: string[] };
 function leer(): Preferencias {
   try {
     const datos = JSON.parse(localStorage.getItem(CLAVE) ?? '{}') as Partial<Preferencias>;
-    return { vistas: datos.vistas ?? {}, fijadas: datos.fijadas ?? [], pestanas: datos.pestanas ?? {} };
+    return { vistas: datos.vistas ?? {}, fijadas: datos.fijadas ?? [], pestanas: datos.pestanas ?? {}, abiertas: datos.abiertas ?? [] };
   }
-  catch { return { vistas: {}, fijadas: [], pestanas: {} }; }
+  catch { return { vistas: {}, fijadas: [], pestanas: {}, abiertas: [] }; }
 }
-const inicial = typeof localStorage === 'undefined' ? { vistas: {}, fijadas: [], pestanas: {} } : leer();
+const inicial = typeof localStorage === 'undefined' ? { vistas: {}, fijadas: [], pestanas: {}, abiertas: [] } : leer();
 export const tareasUI = $state({
   objetivos: [] as ObjetivoPersistente[], cargando: false, error: '' as string,
   vistas: inicial.vistas, fijadas: inicial.fijadas, pestanas: inicial.pestanas,
+  abiertas: inicial.abiertas,
   creando: null as { proyectoId: string; titulo: string } | null,
   buscarAbierto: false,
 });
 
 function guardar() {
-  try { localStorage.setItem(CLAVE, JSON.stringify({ vistas: tareasUI.vistas, fijadas: tareasUI.fijadas, pestanas: tareasUI.pestanas })); }
+  try { localStorage.setItem(CLAVE, JSON.stringify({ vistas: tareasUI.vistas, fijadas: tareasUI.fijadas, pestanas: tareasUI.pestanas, abiertas: tareasUI.abiertas })); }
   catch { /* La navegación sigue disponible sin almacenamiento local. */ }
 }
 
@@ -57,3 +58,11 @@ export function fijarTarea(id: string) {
   guardar();
 }
 export function recordarPestana(id: string, pestana: PestanaTarea) { tareasUI.pestanas[id] = pestana; guardar(); }
+
+export function abrirPestanaTarea(id: string) { if (!tareasUI.abiertas.includes(id)) tareasUI.abiertas = [...tareasUI.abiertas, id]; guardar(); }
+export function cerrarPestanaTarea(id: string): string | null {
+  const i = tareasUI.abiertas.indexOf(id);
+  tareasUI.abiertas = tareasUI.abiertas.filter((x) => x !== id);
+  guardar();
+  return tareasUI.abiertas[Math.min(i, tareasUI.abiertas.length - 1)] ?? null;
+}
