@@ -1,0 +1,39 @@
+-- Ejecutar en una base de pruebas después de cambios-10.sql.
+begin;
+
+do $$
+declare
+  v_origen text := 'prueba-' || gen_random_uuid()::text;
+  v_permitido boolean;
+begin
+  if has_function_privilege('anon', 'public.verificar_y_registrar_limite_escucha(text,integer,integer)', 'EXECUTE')
+      or has_function_privilege('authenticated', 'public.verificar_y_registrar_limite_escucha(text,integer,integer)', 'EXECUTE')
+      or not has_function_privilege('service_role', 'public.verificar_y_registrar_limite_escucha(text,integer,integer)', 'EXECUTE') then
+    raise exception 'Permisos incorrectos del contador de Escucha';
+  end if;
+
+  for i in 1..3 loop
+    v_permitido := public.verificar_y_registrar_limite_escucha(v_origen, 2, 600);
+    if v_permitido is distinct from (i <= 2) then
+      raise exception 'El límite persistente no admite exactamente dos intentos';
+    end if;
+  end loop;
+
+  update public.escucha_limites_origen
+    set primera_peticion = clock_timestamp() - interval '11 minutes'
+    where origen = v_origen;
+  v_permitido := public.verificar_y_registrar_limite_escucha(v_origen, 2, 600);
+  if v_permitido is distinct from true
+      or (select intentos from public.escucha_limites_origen where origen = v_origen) <> 1 then
+    raise exception 'El límite persistente no reinicia al vencer la ventana';
+  end if;
+
+  if public.verificar_y_registrar_limite_escucha(repeat('a', 65), 2, 600)
+      or public.verificar_y_registrar_limite_escucha(v_origen, 0, 600)
+      or public.verificar_y_registrar_limite_escucha(v_origen, 2, null) then
+    raise exception 'El contador aceptó parámetros fuera de rango';
+  end if;
+end;
+$$;
+
+rollback;

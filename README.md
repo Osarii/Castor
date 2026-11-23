@@ -26,3 +26,7 @@ cd ../servidor-rs && cargo test
 
 ## Reglas del proyecto
 Solo Rust y Svelte; todo real, sin simulación; nada que gaste cuota de agentes se ejecuta sin que el operador pulse «Continuar».
+
+## Seguridad del mini proyecto
+
+Consulta el [README de seguridad](docs/README-SEGURIDAD.md) para ver las protecciones, las pruebas, el inventario de archivos y el material para la presentación.

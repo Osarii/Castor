@@ -2,73 +2,29 @@
 // Variables inyectadas automáticamente por Supabase: SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { protegerPost, responderJson as responder } from '../_shared/seguridad-http.ts';
 
-const LIMITE_INTENTOS = 5;
-const VENTANA_MS = 60_000;
-const fallosPorIp = new Map<string, number[]>();
+import { ipCliente, leerObjetoJson, limitarIntentos } from '../_shared/limites.ts';
 
-function responder(estado: number, cuerpo: Record<string, unknown>) {
-  return new Response(JSON.stringify(cuerpo), {
-    status: estado,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
+const admitirIntento = limitarIntentos(5, 60_000);
+const MAX_CUERPO_BYTES = 4096;
 
-function ipCliente(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  if (fwd) return fwd.split(',')[0].trim();
-  return req.headers.get('x-real-ip') ?? 'desconocida';
-}
-
-function estaLimitada(ip: string): boolean {
-  const ahora = Date.now();
-  const recientes = (fallosPorIp.get(ip) ?? []).filter((t) => ahora - t < VENTANA_MS);
-  fallosPorIp.set(ip, recientes);
-  return recientes.length >= LIMITE_INTENTOS;
-}
-
-function registrarFallo(ip: string) {
-  const ahora = Date.now();
-  const recientes = (fallosPorIp.get(ip) ?? []).filter((t) => ahora - t < VENTANA_MS);
-  recientes.push(ahora);
-  fallosPorIp.set(ip, recientes);
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS });
-  }
-  if (req.method !== 'POST') {
-    return responder(405, { error: 'Método no permitido.' });
+Deno.serve(protegerPost(Deno.env.get('CASTOR_ORIGENES_PERMITIDOS'), async (req) => {
+  if (!admitirIntento(ipCliente(req))) {
+    return responder(429, { error: 'Demasiados intentos. Espera un minuto y vuelve a intentar.' });
   }
 
-  const ip = ipCliente(req);
-  if (estaLimitada(ip)) {
-    return responder(429, { error: 'Demasiados intentos fallidos. Espera un minuto y vuelve a intentar.' });
+  const entrada = await leerObjetoJson(req, MAX_CUERPO_BYTES);
+  if ('estado' in entrada) {
+    return responder(entrada.estado, {
+      error: entrada.estado === 413 ? 'El cuerpo es demasiado grande.' : 'Código inválido o vencido.',
+    });
   }
-
-  let codigo = '';
-  let nombreDispositivo = 'Celular';
-  try {
-    const body = (await req.json()) as { codigo?: unknown; nombre?: unknown };
-    if (typeof body.codigo === 'string') {
-      codigo = body.codigo.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    }
-    if (typeof body.nombre === 'string' && body.nombre.trim()) {
-      nombreDispositivo = body.nombre.trim().slice(0, 60);
-    }
-  } catch {
-    registrarFallo(ip);
-    return responder(400, { error: 'Código inválido o vencido.' });
-  }
+  const { codigo: valor, nombre } = entrada.datos;
+  const codigo = typeof valor === 'string' ? valor.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : '';
+  const nombreDispositivo = (typeof nombre === 'string' ? nombre.trim().slice(0, 60) : '') || 'Celular';
 
   if (codigo.length < 6 || codigo.length > 12) {
-    registrarFallo(ip);
     return responder(400, { error: 'Código inválido o vencido.' });
   }
 
@@ -94,7 +50,6 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (errCodigo || !fila?.usuario_id) {
-    registrarFallo(ip);
     return responder(400, { error: 'Código inválido o vencido.' });
   }
 
@@ -106,7 +61,6 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (errPerfil || perfil?.rol !== 'fde') {
-    registrarFallo(ip);
     return responder(400, { error: 'Código inválido o vencido.' });
   }
 
@@ -134,4 +88,4 @@ Deno.serve(async (req: Request) => {
   });
 
   return responder(200, { token_hash: tokenHash, email });
-});
+}));
