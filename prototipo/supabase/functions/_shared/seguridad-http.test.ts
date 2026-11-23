@@ -22,6 +22,9 @@ test('autoriza el preflight solo para el origen, método y cabeceras previstos',
   expect(permitido.status).toBe(204);
   expect(permitido.headers.get('Access-Control-Allow-Origin')).toBe(origen);
   expect(permitido.headers.get('Access-Control-Allow-Methods')).toBe('POST');
+  expect(permitido.headers.get('Access-Control-Allow-Headers')).toBe(
+    'authorization, x-client-info, apikey, content-type',
+  );
   expect(permitido.headers.get('Vary')).toContain('Origin');
 
   const denegado = await enviar('https://otro.example');
@@ -29,6 +32,37 @@ test('autoriza el preflight solo para el origen, método y cabeceras previstos',
   expect(denegado.headers.has('Access-Control-Allow-Origin')).toBe(false);
   expect((await enviar(origen, 'GET')).status).toBe(403);
   expect((await enviar(origen, 'POST', 'x-ajena')).status).toBe(403);
+});
+
+test('conserva el cuerpo y la variación de la respuesta y prohíbe almacenarla', async () => {
+  const original = new Response('{"estado":"creado"}', {
+    status: 201,
+    headers: { Vary: 'Accept-Encoding, origin', 'Content-Type': 'application/json' },
+  });
+  const manejar = protegerPost(origen, () => original);
+  const respuesta = await manejar(new Request(url, {
+    method: 'POST',
+    headers: { Origin: origen, 'Content-Type': 'application/json' },
+  }));
+
+  expect(respuesta.status).toBe(201);
+  expect(await respuesta.json()).toEqual({ estado: 'creado' });
+  expect(respuesta.headers.get('Access-Control-Allow-Origin')).toBe(origen);
+  expect(respuesta.headers.get('Cache-Control')).toBe('no-store');
+  expect(respuesta.headers.get('Vary')).toBe(
+    'Accept-Encoding, origin, Access-Control-Request-Method, Access-Control-Request-Headers',
+  );
+  expect(original.headers.has('Cache-Control')).toBe(false);
+});
+
+test('un método no permitido devuelve 405 sin ejecutar el endpoint', async () => {
+  const manejar = protegerPost(origen, () => {
+    throw new Error('El método no debe ejecutar el endpoint');
+  });
+  const respuesta = await manejar(new Request(url, { headers: { Origin: origen } }));
+  expect(respuesta.status).toBe(405);
+  expect(respuesta.headers.get('Allow')).toBe('POST, OPTIONS');
+  expect(respuesta.headers.get('Access-Control-Allow-Origin')).toBe(origen);
 });
 
 test('rechaza un origen ajeno y formularios antes de producir efectos', async () => {

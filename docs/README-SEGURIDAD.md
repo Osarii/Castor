@@ -15,6 +15,17 @@ Define `CASTOR_ORIGENES_PERMITIDOS` en la configuración de Edge Functions como 
 
 Si la variable está vacía, se rechazan todas las solicitudes con `Origin`. El comodín y el origen opaco `null` tampoco se autorizan. Las llamadas nativas sin `Origin` conservan el acceso con POST JSON y quedan sujetas a las validaciones del endpoint. CORS gobierna el acceso desde navegadores y las reglas de autenticación de cada endpoint siguen aplicando.
 
+| Solicitud | Respuesta esperada |
+| --- | --- |
+| Preflight con origen, método y encabezados permitidos | `204` con el origen exacto y la política CORS. |
+| Solicitud desde un origen ajeno | `403` sin `Access-Control-Allow-Origin`. |
+| GET desde un origen autorizado | `405` con `Allow: POST, OPTIONS`. |
+| POST desde un origen autorizado sin tipo JSON | `415`. |
+
+Las respuestas de los endpoints incluyen `Cache-Control: no-store` porque el canje y el reporte pueden devolver credenciales o claves de seguimiento. La política añade sus campos de CORS a `Vary` y conserva los que ya existían en la respuesta.
+
+Tras configurar el entorno de pruebas, comprueba un preflight permitido y uno rechazado en ambas funciones. Después confirma desde los clientes reales que se puede canjear un código de prueba y enviar un reporte de prueba. Estos pasos comprueban que el origen y los encabezados que envía el navegador coinciden con la configuración desplegada.
+
 ## Repetir las pruebas
 
 Ejecuta desde `prototipo/` con Bun y Rust disponibles:
@@ -29,7 +40,7 @@ cargo test --locked --manifest-path fiber-rs/Cargo.toml
 
 Las pruebas de HTTP usan un servidor local y una base SQLite temporal. Las pruebas de CORS ejercitan el módulo que envuelve las dos funciones sin conectarse a Supabase. La prueba de XSS renderiza el componente real de Svelte con Vite. El despliegue de las Edge Functions y la ventana Tauri requieren verificación en sus plataformas.
 
-En esta rama pasaron 185 pruebas de Bun, 3 pruebas HTTP y 137 pruebas de Fiber. La compilación web terminó y Svelte no reportó errores ni advertencias. Bun también pudo empaquetar ambas Edge Functions con la dependencia remota marcada como externa.
+En esta rama pasaron 187 pruebas de Bun, 3 pruebas HTTP y 137 pruebas de Fiber. La compilación web terminó y Svelte no reportó errores ni advertencias. Bun también pudo empaquetar ambas Edge Functions con la dependencia remota marcada como externa.
 
 ## Investigación sobre inyección SQL
 

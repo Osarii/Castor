@@ -1,8 +1,20 @@
 // Solo las cabeceras usadas por las invocaciones actuales de Supabase Functions.
 const CABECERAS = ['authorization', 'x-client-info', 'apikey', 'content-type'];
+const VARIACION_CORS = ['Origin', 'Access-Control-Request-Method', 'Access-Control-Request-Headers'];
 
 export function responderJson(status: number, cuerpo: Record<string, unknown>) {
   return Response.json(cuerpo, { status });
+}
+
+function variarPorCors(headers: Headers) {
+  const existentes = (headers.get('Vary') ?? '').split(',').map((valor) => valor.trim()).filter(Boolean);
+  if (existentes.includes('*')) return;
+
+  const nombres = new Set(existentes.map((valor) => valor.toLowerCase()));
+  headers.set('Vary', [
+    ...existentes,
+    ...VARIACION_CORS.filter((nombre) => !nombres.has(nombre.toLowerCase())),
+  ].join(', '));
 }
 
 export function protegerPost(
@@ -14,9 +26,7 @@ export function protegerPost(
 
   return async (req: Request): Promise<Response> => {
     const origen = req.headers.get('Origin');
-    const headers = new Headers({
-      Vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-    });
+    const headers = new Headers({ Vary: VARIACION_CORS.join(', ') });
     if (origen !== null && !origenes.has(origen)) {
       return new Response(null, { status: 403, headers });
     }
@@ -44,7 +54,15 @@ export function protegerPost(
     } else {
       respuesta = await manejar(req);
     }
-    for (const [nombre, valor] of headers) respuesta.headers.set(nombre, valor);
-    return respuesta;
+    const salida = new Headers(respuesta.headers);
+    variarPorCors(salida);
+    if (origen !== null) salida.set('Access-Control-Allow-Origin', origen);
+    // El canje y el reporte pueden devolver credenciales o claves de seguimiento.
+    salida.set('Cache-Control', 'no-store');
+    return new Response(respuesta.body, {
+      status: respuesta.status,
+      statusText: respuesta.statusText,
+      headers: salida,
+    });
   };
 }
