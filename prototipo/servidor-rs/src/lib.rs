@@ -1,8 +1,9 @@
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{Path, Query, State},
+    extract::{Path, Query, Request, State},
     http::{HeaderMap, StatusCode},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -134,8 +135,17 @@ impl Servidor {
             .route("/dispositivos", get(listar_dispositivos))
             .route("/dispositivos/latido", axum::routing::post(latido))
             .fallback(|| async { fallo(StatusCode::NOT_FOUND, "Ruta no encontrada") })
+            .layer(middleware::from_fn(solo_clientes_nativos))
             .with_state(self)
     }
+}
+
+async fn solo_clientes_nativos(req: Request, next: Next) -> Response {
+    // El cliente Tauri llama a esta API por HTTP desde Rust, sin Origin.
+    if req.headers().contains_key(axum::http::header::ORIGIN) {
+        return fallo(StatusCode::FORBIDDEN, "Origen de navegador no admitido").into_response();
+    }
+    next.run(req).await
 }
 pub async fn servir(escucha: tokio::net::TcpListener, servidor: Servidor) -> std::io::Result<()> {
     axum::serve(escucha, servidor.router()).await

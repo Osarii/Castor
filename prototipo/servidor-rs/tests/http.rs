@@ -53,7 +53,7 @@ async fn sesion_aceptada_crea_proyecto() {
 async fn proyecto_directo_persiste_y_exige_cuenta() {
     let (url, token, _dir) = iniciar().await;
     let cliente = reqwest::Client::new();
-    let cuerpo = json!({"nombre":"Proyecto propio","repo":"/codigo","base_commit":"abc123"});
+    let cuerpo = json!({"nombre":"Panadería D'Ávila","repo":"/codigo","base_commit":"abc123"});
     let respuesta = cliente
         .post(format!("{url}/proyectos"))
         .bearer_auth(&token)
@@ -63,6 +63,7 @@ async fn proyecto_directo_persiste_y_exige_cuenta() {
         .unwrap();
     assert_eq!(respuesta.status(), 201);
     let creado: Value = respuesta.json().await.unwrap();
+    assert_eq!(creado["nombre"], cuerpo["nombre"]);
     assert_eq!(creado["repo"], "/codigo");
     let id = creado["id"].as_str().unwrap();
     let obtenido: Value = cliente
@@ -84,4 +85,30 @@ async fn proyecto_directo_persiste_y_exige_cuenta() {
             .status(),
         401
     );
+}
+
+#[tokio::test]
+async fn api_nativa_rechaza_origen_de_navegador() {
+    let (url, token, _dir) = iniciar().await;
+    let cliente = reqwest::Client::new();
+    let origen = "https://otro.example";
+    let preflight = cliente
+        .request(reqwest::Method::OPTIONS, format!("{url}/proyectos"))
+        .header("Origin", origen)
+        .header("Access-Control-Request-Method", "POST")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight.status(), 403);
+    assert!(!preflight.headers().contains_key("Access-Control-Allow-Origin"));
+
+    let respuesta = cliente
+        .post(format!("{url}/proyectos"))
+        .header("Origin", origen)
+        .bearer_auth(&token)
+        .json(&json!({"nombre":"Proyecto de prueba"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(respuesta.status(), 403);
 }
