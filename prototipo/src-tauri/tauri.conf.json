@@ -52,7 +52,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PEGAR_AQUI_LA_LLAVE_PUBLICA",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkzQzIxRjczRTAwM0E2RDQKUldUVXBnUGdjeC9DazR4N1JDQkRMa1RHYnFYMkFuTmU3NC9RczZ0N1k3MkJpSFcrRDNWMnovRS8K",
       "endpoints": [
         "https://github.com/Osarii/releases/releases/latest/download/latest.json"
       ],
