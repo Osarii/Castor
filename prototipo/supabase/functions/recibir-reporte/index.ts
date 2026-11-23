@@ -3,11 +3,7 @@
 // Variable opcional de entorno: CASTOR_RECEPTOR_FDE_ID (UUID del FDE que recibe reportes públicos).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { protegerPost, responderJson as responder } from '../_shared/seguridad-http.ts';
 
 // Límites de seguridad alineados con escucha.rs y cambios-08.sql
 const LIMITE_INTENTOS_IP = 10;
@@ -22,13 +18,6 @@ const TIPOS_VALIDOS = new Set(['bug', 'recomendacion', 'experiencia']);
 
 // Registro en memoria de peticiones recientes por IP
 const historialPorIp = new Map<string, number[]>();
-
-function responder(estado: number, cuerpo: Record<string, unknown>) {
-  return new Response(JSON.stringify(cuerpo), {
-    status: estado,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
 
 function ipCliente(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for');
@@ -314,14 +303,7 @@ function generarClaveAleatoria(): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS });
-  }
-  if (req.method !== 'POST') {
-    return responder(405, { error: 'Método no permitido. Solo se admite POST.' });
-  }
-
+Deno.serve(protegerPost(Deno.env.get('CASTOR_ORIGENES_PERMITIDOS'), async (req) => {
   const ip = ipCliente(req);
 
   // 1. Control de ritmo local en memoria
@@ -536,4 +518,4 @@ Deno.serve(async (req: Request) => {
     id: reporteId,
     tracking_token: tokenPrivado,
   });
-});
+}));

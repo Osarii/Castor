@@ -2,22 +2,11 @@
 // Variables inyectadas automáticamente por Supabase: SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { protegerPost, responderJson as responder } from '../_shared/seguridad-http.ts';
 
 const LIMITE_INTENTOS = 5;
 const VENTANA_MS = 60_000;
 const fallosPorIp = new Map<string, number[]>();
-
-function responder(estado: number, cuerpo: Record<string, unknown>) {
-  return new Response(JSON.stringify(cuerpo), {
-    status: estado,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
-  });
-}
 
 function ipCliente(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for');
@@ -39,14 +28,7 @@ function registrarFallo(ip: string) {
   fallosPorIp.set(ip, recientes);
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS });
-  }
-  if (req.method !== 'POST') {
-    return responder(405, { error: 'Método no permitido.' });
-  }
-
+Deno.serve(protegerPost(Deno.env.get('CASTOR_ORIGENES_PERMITIDOS'), async (req) => {
   const ip = ipCliente(req);
   if (estaLimitada(ip)) {
     return responder(429, { error: 'Demasiados intentos fallidos. Espera un minuto y vuelve a intentar.' });
@@ -134,4 +116,4 @@ Deno.serve(async (req: Request) => {
   });
 
   return responder(200, { token_hash: tokenHash, email });
-});
+}));
