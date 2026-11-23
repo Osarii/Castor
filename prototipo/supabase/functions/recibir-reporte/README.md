@@ -12,6 +12,8 @@ La función aplica validaciones estrictas idénticas al módulo de seguridad de 
 
 Usa el CLI desde el checkout para incluir el módulo compartido en el paquete de la función. Configura `CASTOR_ORIGENES_PERMITIDOS` con los orígenes exactos de los clientes antes del despliegue. Consulta [Seguridad de Castor](../../../../docs/README-SEGURIDAD.md#configurar-los-orígenes-de-supabase).
 
+Aplica `cambios-09.sql` y `cambios-10.sql` en orden antes de desplegar. Si el contador persistente no está disponible, los envíos devuelven `503`.
+
 Desde el directorio `prototipo/`:
 
 ```bash
@@ -42,7 +44,8 @@ Cuando un reporte público entra, la función determina el destinatario en el si
 
 ## 3. Límites y validaciones de entrada
 
-- **Control de ritmo**: Máximo 10 peticiones cada 10 minutos (600 s) por IP de origen (`x-forwarded-for` / `x-real-ip`).
+- **Control de ritmo**: hasta 10 intentos por IP cada 10 minutos. La instancia cuenta todos los intentos. El contador persistente comparte el límite entre instancias para solicitudes válidas.
+- **Cuerpo JSON**: máximo 5 MiB antes de analizarlo. Un cuerpo mayor devuelve `413`. El límite de adjuntos decodificados sigue siendo 3 MiB.
 - **Campos del esquema**:
   - `kind`: `'bug'`, `'recomendacion'` o `'experiencia'` (predeterminado: `'bug'`).
   - `title`: Entre 1 y 160 caracteres (obligatorio).

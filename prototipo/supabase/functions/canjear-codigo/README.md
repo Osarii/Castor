@@ -16,3 +16,7 @@ supabase functions deploy canjear-codigo --no-verify-jwt --project-ref gtfgzdrdl
 ```
 
 > Nota: `--no-verify-jwt` es obligatorio porque el celular aún no tiene sesión cuando escanea el QR.
+
+## Límites de la función
+
+El endpoint acepta un objeto JSON de hasta 4 KiB y admite cinco intentos por IP cada minuto por instancia. El control cuenta cada solicitud antes de leer su cuerpo. El código se consume una sola vez mediante una actualización condicional en Supabase.

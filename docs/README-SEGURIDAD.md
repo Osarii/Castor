@@ -40,7 +40,20 @@ cargo test --locked --manifest-path fiber-rs/Cargo.toml
 
 Las pruebas de HTTP usan un servidor local y una base SQLite temporal. Las pruebas de CORS ejercitan el módulo que envuelve las dos funciones sin conectarse a Supabase. La prueba de XSS renderiza el componente real de Svelte con Vite. El despliegue de las Edge Functions y la ventana Tauri requieren verificación en sus plataformas.
 
-En esta rama pasaron 187 pruebas de Bun, 3 pruebas HTTP y 137 pruebas de Fiber. La compilación web terminó y Svelte no reportó errores ni advertencias. Bun también pudo empaquetar ambas Edge Functions con la dependencia remota marcada como externa.
+En esta rama pasaron 191 pruebas de Bun, 3 pruebas HTTP y 137 pruebas de Fiber. La compilación web terminó y Svelte no reportó errores ni advertencias. Bun también pudo empaquetar ambas Edge Functions con la dependencia remota marcada como externa.
+
+## Revisión adicional de los endpoints públicos
+
+| Hallazgo | Corrección |
+| --- | --- |
+| El cuerpo completo se leía antes de comprobar su tamaño. | Se limita la lectura a 4 KiB para el canje y 5 MiB para el reporte. Se cuentan los bytes recibidos aunque no llegue `Content-Length`. Se devuelve `413` si se supera el límite y `400` si el cuerpo no es un objeto JSON válido en UTF-8. |
+| Las solicitudes paralelas podían iniciar trabajo antes de registrarse y el mapa por IP podía crecer sin límite. | Se registra cada intento antes de cualquier espera. Cada instancia conserva como máximo 4096 ventanas activas por función y elimina ventanas vencidas. Los valores de origen que no son IP comparten un contador. |
+| El RPC de Escucha admitía llamadas directas de `anon` y `authenticated`, y el primer registro de un origen podía competir con otro. | `cambios-10.sql` restringe la ejecución a `service_role` y reemplaza la secuencia de lectura e inserción por una sola operación atómica. Si el contador persistente falla, el reporte devuelve `503` en vez de continuar sin ese control. |
+| El consentimiento convertía cualquier cadena no vacía en verdadero. | El endpoint acepta únicamente un booleano cuando se proporciona. |
+
+Aplica `prototipo/supabase/cambios-10.sql` después de `cambios-09.sql` en el proyecto de pruebas antes de desplegar el código nuevo. Ejecuta `prototipo/supabase/pruebas-seguridad.sql` en esa base para verificar permisos, cupo, parámetros y reinicio de ventana. El archivo revierte sus datos de prueba. La migración y sus comprobaciones pasaron en PGlite con los roles de Supabase recreados. Queda por comprobar el entorno de Supabase y que su puerta de enlace solo entregue encabezados de IP confiables. El límite del canje sigue siendo por instancia.
+
+La auditoría de Bun no reportó avisos de gravedad moderada o superior en las 140 dependencias comprobadas. La revisión se concentró en la API local, los endpoints públicos y las políticas SQL relacionadas. Sigue pendiente validar Tauri y revisar las dependencias Rust por separado.
 
 ## Investigación sobre inyección SQL
 
@@ -83,3 +96,18 @@ La sección de la asignación que pide reproducir un ataque contra una versión 
 | Modificado | `prototipo/fiber-rs/src/security.rs` | Amplía la prueba de la cookie y del requisito CSRF. |
 | Modificado | `prototipo/src-tauri/tauri.conf.json` | Refuerza la CSP del escritorio. |
 | Eliminado | Ninguno | Se retiró el CORS con comodín de las funciones existentes. |
+
+
+Archivos de la revisión adicional:
+
+| Estado | Archivo | Cambio |
+| --- | --- | --- |
+| Creado | `prototipo/supabase/functions/_shared/limites.ts` | Lectura acotada de JSON y límite de intentos por instancia. |
+| Creado | `prototipo/supabase/functions/_shared/limites.test.ts` | Pruebas de tamaño real, formato, IP y ventanas. |
+| Creado | `prototipo/supabase/cambios-10.sql` | Contador persistente atómico y permisos restringidos. |
+| Creado | `prototipo/supabase/pruebas-seguridad.sql` | Verificación del contador en una transacción que se revierte. |
+| Modificado | `prototipo/supabase/functions/canjear-codigo/index.ts` | Límites de lectura y de intentos antes del canje. |
+| Modificado | `prototipo/supabase/functions/recibir-reporte/index.ts` | Límites, consentimiento booleano y respuesta `503` si falla el contador persistente. |
+| Modificado | `prototipo/supabase/functions/canjear-codigo/README.md` y `prototipo/supabase/functions/recibir-reporte/README.md` | Requisitos y límites de las funciones. |
+| Modificado | `docs/README-SEGURIDAD.md` | Hallazgos, validación e inventario. |
+| Eliminado | Ninguno | |
