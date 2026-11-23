@@ -44,12 +44,30 @@ fn no_blanco(s: &str) -> bool {
     !s.trim().is_empty()
 }
 
+/// Restringe permisos de archivos/carpetas locales en Unix (ISO/IEC 27001 A.8.24).
+#[cfg(unix)]
+fn restringir_permisos_unix(ruta: &FilePath, modo: u32) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    if ruta.as_os_str().is_empty() {
+        return Ok(());
+    }
+    std::fs::set_permissions(ruta, std::fs::Permissions::from_mode(modo))
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn restringir_permisos_unix(_ruta: &FilePath, _modo: u32) -> Result<(), String> {
+    Ok(())
+}
+
 impl Servidor {
     pub fn abrir(ruta: &FilePath) -> Result<Self, String> {
         if let Some(dir) = ruta.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            restringir_permisos_unix(dir, 0o700)?;
         }
         let db = Connection::open(ruta).map_err(|e| e.to_string())?;
+        restringir_permisos_unix(ruta, 0o600)?;
         db.busy_timeout(Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
         db.execute_batch("PRAGMA foreign_keys=ON;
@@ -655,4 +673,24 @@ async fn latido(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
         ))
     })();
     result.into_response()
+}
+
+#[cfg(all(test, unix))]
+mod tests_iso {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn abrir_restringe_permisos_de_db_y_carpeta_en_unix() {
+        let dir = std::env::temp_dir().join(format!("castor-iso-{}", uuid::Uuid::new_v4()));
+        let db = dir.join("castor.db");
+        let _srv = Servidor::abrir(&db).expect("debe abrir la base local");
+
+        let modo_dir = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        let modo_db = std::fs::metadata(&db).unwrap().permissions().mode() & 0o777;
+        assert_eq!(modo_dir, 0o700, "la carpeta de datos debe ser 0700");
+        assert_eq!(modo_db, 0o600, "castor.db debe ser 0600 (solo propietario)");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
