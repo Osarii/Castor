@@ -175,7 +175,7 @@
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
     background: var(--ambar-bg); color: var(--ambar); font: 600 11.5px var(--mono);
   }
-  .estado-pill.vivo { background: var(--t-lima-bg); color: var(--t-lima-tx); }
+  .estado-pill.vivo { background: var(--sel); color: var(--pri); }
   .pc-nota { margin: 10px 0 0; font-size: 13px; color: var(--tx-2); line-height: 1.45; }
   .btn-reco { margin-top: 12px; width: 100%; }
 

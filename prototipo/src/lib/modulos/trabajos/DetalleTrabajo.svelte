@@ -423,7 +423,7 @@
   }
   .btn-persistente:hover {
     background: var(--hover);
-    border-color: var(--lima);
+    border-color: var(--pri);
   }
   .badge-est {
     padding: 4px 10px;
@@ -432,7 +432,7 @@
     background: var(--bloque-2);
     color: var(--tx-2);
   }
-  .badge-est.curso { background: var(--t-lima-bg); color: var(--t-lima-tx); }
+  .badge-est.curso { background: var(--sel); color: var(--pri); }
   .badge-est.espera { background: var(--ambar-bg); color: var(--ambar); }
 
   .resumen-grid {
@@ -455,8 +455,8 @@
     min-height: 44px;
     padding: 10px 14px;
     border-radius: 13px;
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -498,12 +498,12 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--lima);
+    background: var(--pri);
     border: 2px solid var(--bloque);
   }
   .card-lt.emp::before { background: var(--azul); }
-  .card-lt.sistema { background: var(--t-lima-bg); border-color: transparent; }
-  .card-lt.sistema::before { background: var(--verde); }
+  .card-lt.sistema { background: var(--sel); border-color: transparent; }
+  .card-lt.sistema::before { background: var(--pri); }
   .card-cab {
     display: flex;
     justify-content: space-between;
@@ -532,7 +532,7 @@
     background: var(--bloque-2); border: 1px solid var(--line-2);
     color: var(--tx-2); font-size: 12px; font-weight: 600;
   }
-  .btn-renombrar:hover:not(:disabled) { color: var(--tx); border-color: var(--lima); }
+  .btn-renombrar:hover:not(:disabled) { color: var(--tx); border-color: var(--pri); }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 6px 0 10px; }
   .renombrar-form input, .renombrar-form textarea {
@@ -548,7 +548,8 @@
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--lima); color: var(--ac-on); font-weight: 600; font-size: 13px;
+    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-ren-cancel {

@@ -286,10 +286,11 @@
     height: 36px;
     padding: 0 16px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 36px;

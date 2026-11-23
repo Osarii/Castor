@@ -30,7 +30,7 @@
     background: var(--bloque);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
-    color: var(--lima);
+    color: var(--pri);
   }
 
   .portal-escucha .marca-titulo {
@@ -79,7 +79,7 @@
 
   .portal-escucha .nav-tab.activo {
     background: var(--bloque);
-    color: var(--lima);
+    color: var(--pri);
     box-shadow: var(--sombra-blq);
     border: 1px solid var(--line);
   }
@@ -135,7 +135,8 @@
 
   .portal-escucha .input-texto:focus {
     outline: none;
-    border-color: var(--lima);
+    border-color: var(--pri);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
   }
 
   .portal-escucha .textarea {
@@ -197,8 +198,8 @@
   }
 
   .portal-escucha .opcion-tipo.seleccionado {
-    border-color: var(--lima);
-    background: var(--hover);
+    border-color: var(--pri);
+    background: var(--sel);
   }
 
   /* Adjuntos */
@@ -225,7 +226,7 @@
 
   .portal-escucha .btn-subir:hover {
     background: var(--hover);
-    border-color: var(--lima);
+    border-color: var(--pri);
   }
 
   .portal-escucha .btn-subir input {
@@ -242,7 +243,7 @@
 
   .portal-escucha .barra-llenado {
     height: 100%;
-    background: var(--lima);
+    background: var(--pri);
     transition: width var(--t-medio) var(--e-out);
   }
 
@@ -307,7 +308,7 @@
 
   .portal-escucha .checkbox-label input {
     margin-top: 3px;
-    accent-color: var(--lima);
+    accent-color: var(--pri);
   }
 
   /* Botones principales */
@@ -317,15 +318,16 @@
     justify-content: center;
     gap: var(--s2);
     padding: 10px 18px;
-    background: var(--lima);
-    color: #0b2414;
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     border-radius: var(--r-md);
-    transition: opacity var(--t-rapido) var(--e-out);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+    transition: filter var(--t-rapido) var(--e-out), opacity var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .btn-principal:hover:not(:disabled) {
-    opacity: 0.9;
+    filter: brightness(1.08);
   }
 
   .portal-escucha .btn-principal:disabled {
@@ -396,8 +398,8 @@
     width: 56px;
     height: 56px;
     border-radius: 50%;
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--lima);
+    background: color-mix(in srgb, var(--ok) 18%, transparent);
+    color: var(--ok);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -459,7 +461,7 @@
   }
 
   .portal-escucha .valor-dato.token {
-    color: var(--lima);
+    color: var(--pri-t);
     font-weight: 600;
   }
 
@@ -571,8 +573,8 @@
   }
 
   .portal-escucha .badge-estado[data-estado='resuelto'] {
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--lima);
+    background: color-mix(in srgb, var(--ok) 18%, transparent);
+    color: var(--ok);
   }
 
   .portal-escucha .badge-estado[data-estado='cerrado'] {
@@ -608,7 +610,7 @@
   }
 
   .portal-escucha .switch-monitoreo input {
-    accent-color: var(--lima);
+    accent-color: var(--pri);
   }
 
   .portal-escucha .ultima-hora {
@@ -643,7 +645,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--lima);
+    background: var(--pri);
   }
 
   .portal-escucha .contenido-tiempo {

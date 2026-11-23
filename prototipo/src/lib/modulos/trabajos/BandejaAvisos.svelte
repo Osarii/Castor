@@ -140,8 +140,8 @@
   .permiso-ok {
     padding: 6px 10px;
     border-radius: 99px;
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
   }
   .permiso-nota { font-size: 12px; color: var(--tx-3); }
   .aviso-off {

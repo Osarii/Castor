@@ -225,8 +225,8 @@
     flex: none;
   }
   .con-btn.reco {
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
   }
 
   .nav-movil {
@@ -254,8 +254,8 @@
   }
   .tab-btn:hover { background: var(--hover); color: var(--tx); }
   .tab-btn.activa {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-weight: 700;
   }
   .tab-ic { position: relative; display: grid; place-items: center; }
@@ -295,7 +295,7 @@
     padding: 18px;
     box-shadow: var(--sombra);
   }
-  .indice::backdrop { background: rgba(10, 16, 13, 0.55); }
+  .indice::backdrop { background: rgba(5, 8, 14, 0.65); backdrop-filter: var(--blur, blur(12px)); }
   .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .indice-cab h2 { font-size: 16px; }
   .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -309,8 +309,8 @@
     font-size: 13.5px;
   }
   .indice-lista button[aria-current='page'] {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-weight: 600;
   }
 

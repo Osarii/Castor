@@ -201,13 +201,14 @@
     min-height: 44px;
     padding: 0 14px;
     border-radius: 12px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13.5px;
     flex: none;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
-  .btn-nuevo:hover { background: var(--lima-2); }
+  .btn-nuevo:hover { filter: brightness(1.08); }
   .btn-nuevo:disabled { opacity: 0.55; cursor: not-allowed; }
 
   .controles { display: grid; gap: 10px; margin: 12px 0 16px; }
@@ -252,9 +253,9 @@
     border: 1px solid var(--line);
   }
   .chip[aria-pressed='true'] {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
-    border-color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
+    border-color: var(--pri);
     font-weight: 600;
   }
   .agrupar {
@@ -339,7 +340,7 @@
     color: var(--tx-2);
     border: 1px solid var(--line);
   }
-  .encaje { font: 600 11px var(--mono); color: var(--t-lima-tx); }
+  .encaje { font: 600 11px var(--mono); color: var(--pri-t); }
   .btn-fijar {
     width: 44px;
     min-height: 44px;
@@ -350,6 +351,6 @@
     flex: none;
   }
   .btn-fijar:hover { background: var(--hover); color: var(--tx); }
-  .btn-fijar.fijado { color: var(--ac); background: var(--t-lima-bg); }
+  .btn-fijar.fijado { color: var(--pri); background: var(--sel); }
   .vacio { color: var(--tx-2); margin: 12px 0 0; text-align: center; }
 </style>

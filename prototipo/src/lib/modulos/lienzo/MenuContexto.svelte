@@ -218,7 +218,7 @@
     display: grid;
     place-items: center;
     font: 700 12px var(--sans);
-    color: #0b2414;
+    color: #fff;
     flex: none;
   }
   .cab-info {
@@ -280,7 +280,7 @@
     color: var(--tx);
   }
   .opcion:focus-visible {
-    outline: 2px solid var(--lima);
+    outline: 2px solid var(--pri);
     outline-offset: -1px;
   }
   .opcion:disabled {

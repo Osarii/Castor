@@ -167,7 +167,7 @@
   .titulo { display: flex; align-items: center; gap: 12px; flex: none; }
   h2 { margin: 0; font-size: 20px; letter-spacing: -0.03em; }
   .estado { display: inline-flex; align-items: center; gap: 7px; font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--tx-2); }
-  .estado i { width: 8px; height: 8px; border-radius: 50%; background: var(--lima); }
+  .estado i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
   .e-curso i { background: var(--ambar); } .e-ent i { background: var(--azul); } .e-borr i { background: none; box-shadow: inset 0 0 0 1.5px var(--tx-3); }
   .run { margin-left: auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--tx-3); }
   .err-enlace { color: var(--rojo, #d9534f); margin-left: 8px; }
@@ -179,16 +179,16 @@
   .lienzo-orq { position: absolute; left: 0; top: 0; width: 564px; height: 410px; transform-origin: 0 0; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .linea { stroke: var(--line-2); stroke-width: 1; }
-  .pulso { stroke: var(--lima); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 40 160; opacity: 0.7; animation: corre 4s linear infinite; }
+  .pulso { stroke: var(--pri); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 40 160; opacity: 0.7; animation: corre 4s linear infinite; }
   @keyframes corre { from { stroke-dashoffset: 200; } to { stroke-dashoffset: -200; } }
   .centro { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 8px; border-radius: 22px; background: var(--bloque); box-shadow: var(--sombra), 0 0 0 1px var(--line-2); }
-  .ini { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 15px; font: 700 20px var(--sans); color: #0b2414; }
-  .anillo { position: absolute; inset: 0; border-radius: 22px; border: 2px solid var(--lima); opacity: 0.3; animation: latido 3s infinite; }
+  .ini { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 15px; font: 700 20px var(--sans); color: #fff; }
+  .anillo { position: absolute; inset: 0; border-radius: 22px; border: 2px solid var(--pri); opacity: 0.3; animation: latido 3s infinite; }
   @keyframes latido { 0%, 100% { transform: scale(1); opacity: 0.3; } 50% { transform: scale(1.15); opacity: 0; } }
   .sat { position: absolute; transform: translate(-50%, -34px); z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; color: var(--tx); cursor: pointer; font-family: inherit; }
   .tile { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 18px; background: var(--bloque); box-shadow: var(--sombra), 0 0 0 1px var(--line-2); transition: transform 0.25s var(--e-out), box-shadow 0.25s; }
   .sat:hover .tile { transform: translateY(-3px); }
-  .sat.elegido .tile { box-shadow: var(--sombra), 0 0 0 2px var(--lima); }
+  .sat.elegido .tile { box-shadow: var(--sombra), 0 0 0 2px var(--pri); }
   .tile :global(svg) { position: static; width: 28px; height: 28px; }
   .tile :global(.ic) { width: 26px; height: 26px; }
   .tile b { font: 700 17px var(--sans); }
@@ -196,7 +196,7 @@
   .rot { font: 600 12px var(--sans); letter-spacing: -0.01em; white-space: nowrap; }
   .est { display: inline-flex; align-items: center; gap: 5px; font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--tx-3); white-space: nowrap; }
   .est i { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px var(--tx-3); }
-  .est.t-ok i { background: var(--lima); box-shadow: none; } .est.t-alerta i { background: var(--ambar); box-shadow: none; }
+  .est.t-ok i { background: var(--ok); box-shadow: none; } .est.t-alerta i { background: var(--ambar); box-shadow: none; }
   .est.t-error i { background: #d8705f; box-shadow: none; } .est.t-vivo i { background: var(--azul); box-shadow: none; }
   .lado { overflow: auto; border-radius: 16px; padding: 4px 0; }
   .bloque { padding: 14px 16px; border-bottom: 1px solid var(--line); }
@@ -210,7 +210,7 @@
   .alerta dd { color: var(--ambar); }
   .etapas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .etapas li { display: flex; gap: 10px; align-items: flex-start; }
-  .etapas i { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--lima); flex: none; }
+  .etapas i { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--ok); flex: none; }
   .etapas i.c-curso { background: var(--ambar); } .etapas i.c-ent { background: var(--azul); }
   .etapas b { display: block; font-size: 13px; } .etapas small { font-size: 10.5px; color: var(--tx-3); }
 </style>

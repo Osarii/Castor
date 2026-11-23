@@ -412,16 +412,16 @@
     color: var(--tx-2);
   }
   .badge-est.curso {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
   }
   .badge-est.espera {
     background: var(--ambar-bg);
     color: var(--ambar);
   }
   .badge-est.verif {
-    background: rgba(30, 107, 67, 0.2);
-    color: var(--medio);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
 
   .politica-resumen {
@@ -465,13 +465,14 @@
     height: auto;
     padding: 8px 14px;
     border-radius: 8px;
-    background: var(--marca-lima);
-    color: #102b1e;
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     min-height: 40px;

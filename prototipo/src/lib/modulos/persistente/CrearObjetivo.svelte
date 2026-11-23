@@ -652,7 +652,7 @@
   }
   .bloque-previa {
     background: var(--bloque-2);
-    border: 1px solid var(--lima);
+    border: 1px solid var(--pri);
     border-radius: var(--r-md);
     padding: 14px;
     display: grid;
@@ -660,8 +660,8 @@
   }
   .badge-ok {
     font: 11px var(--mono);
-    background: rgba(124, 179, 66, 0.2);
-    color: var(--lima);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
     padding: 2px 6px;
     border-radius: 99px;
   }
@@ -694,10 +694,11 @@
     height: 38px;
     padding: 0 18px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 38px;

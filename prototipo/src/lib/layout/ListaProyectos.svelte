@@ -201,8 +201,8 @@
     gap: 6px;
     padding: 5px 9px;
     border-radius: 8px;
-    background: var(--lima);
-    color: #0b2414;
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
@@ -226,7 +226,7 @@
   .dn { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; line-height: 1.2; }
   .dn small { display: block; font-weight: 400; font-size: 11.5px; color: var(--tx-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--tx-3); flex: none; }
-  .punto.en-linea { background: var(--lima); box-shadow: 0 0 0 3px rgba(124, 179, 66, 0.2); }
+  .punto.en-linea { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
   .cuenta { font: 500 11px var(--mono); color: var(--tx-2); background: var(--bloque); border-radius: 6px; padding: 1px 6px; }
   .disp :global(.plegar) { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 0.3s var(--e-out); }
   .disp[aria-expanded='false'] :global(.plegar) { transform: none; }
@@ -234,19 +234,19 @@
   /* Proyecto con sus tareas */
   .proy { display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0; padding-left: 4px; }
   .fila1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--sans); color: #0b2414; flex: none; }
+  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--sans); color: #fff; flex: none; }
   .t { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
   .t small { color: var(--tx-3); font-size: 12px; }
-  .n.nuevo { font: 500 10.5px var(--mono); color: #0b2414; background: var(--lima); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
-  .estado-punto{width:8px;height:8px;border-radius:50%;background:var(--ambar);flex:none}.estado-punto.corriendo{background:var(--lima)}.estado-punto.error{background:#c75a50}.estado-punto.hecha{background:var(--ac)}
+  .n.nuevo { font: 500 10.5px var(--mono); color: var(--sobre-pri); background: var(--pri); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
+  .estado-punto{width:8px;height:8px;border-radius:50%;background:var(--ambar);flex:none}.estado-punto.corriendo{background:var(--ok)}.estado-punto.error{background:var(--rojo)}.estado-punto.hecha{background:var(--ok)}
   .tareas { display: flex; flex-direction: column; gap: 3px; padding-left: 38px; }
   .tarea { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx-2); min-width: 0; }
   .tarea :global(.ic) { width: 13px; height: 13px; flex: none; }
   .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cu { font: 500 11px var(--mono); color: var(--tx-3); flex: none; }
-  .tareas .tarea.corriendo :global(.ic) { color: var(--ambar); animation: girar 0.9s linear infinite; }
-  .tareas .tarea.hecha :global(.ic) { color: var(--lima); }
-  .tareas .tarea.pendiente :global(.ic) { color: var(--azul); }
-  .tareas .tarea.error :global(.ic) { color: #d9776f; }
+  .tareas .tarea.corriendo :global(.ic) { color: var(--ok); animation: girar 0.9s linear infinite; }
+  .tareas .tarea.hecha :global(.ic) { color: var(--ok); }
+  .tareas .tarea.pendiente :global(.ic) { color: var(--pri-t); }
+  .tareas .tarea.error :global(.ic) { color: var(--rojo); }
   @keyframes girar { to { transform: rotate(360deg); } }
 </style>

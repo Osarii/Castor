@@ -146,7 +146,9 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(5, 8, 14, 0.65);
+    backdrop-filter: var(--blur, blur(12px));
+    -webkit-backdrop-filter: var(--blur, blur(12px));
     display: grid;
     place-items: center;
     padding: 20px;
@@ -158,12 +160,12 @@
     max-height: 85vh;
     display: flex;
     flex-direction: column;
-    background: var(--bloque);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sombra);
+    background: var(--panel);
+    border-radius: 16px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
     padding: 24px;
     gap: 16px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .modal-cab {
     display: flex;

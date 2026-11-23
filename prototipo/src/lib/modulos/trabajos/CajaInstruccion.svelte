@@ -203,8 +203,8 @@
   .escuchando {
     padding: 10px 12px;
     border-radius: 12px;
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     display: grid;
     gap: 6px;
   }
@@ -242,8 +242,9 @@
     color: #fff;
   }
   .btn-enviar {
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-enviar:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz {

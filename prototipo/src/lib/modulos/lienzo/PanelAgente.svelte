@@ -60,7 +60,7 @@
   .estado { color: var(--tx-2); }
   .obj { margin: 0; font-size: 12.5px; color: var(--tx-2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .inv { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
-  .inv :global(.ic) { width: 16px; height: 16px; color: var(--lima); flex: none; }
+  .inv :global(.ic) { width: 16px; height: 16px; color: var(--pri); flex: none; }
   .inv.mal :global(.ic), .mal b { color: #d8705f; }
   .inv .mono { margin-left: auto; font-size: 10.5px; color: var(--tx-3); }
   .dato { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--tx-2); }

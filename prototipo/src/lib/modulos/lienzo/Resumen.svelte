@@ -26,7 +26,7 @@
   p { margin: 0 0 12px; color: var(--tx); font-size: 14px; font-weight: 500; line-height: 1.4; }
   .pasos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 12px; }
   .pasos i { height: 6px; border-radius: 3px; background: var(--bloque-2); }
-  .pasos i.on { background: var(--lima); }
+  .pasos i.on { background: var(--pri); }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; }
   dt { font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--tx-3); padding-top: 1px; }
   dd { margin: 0; }

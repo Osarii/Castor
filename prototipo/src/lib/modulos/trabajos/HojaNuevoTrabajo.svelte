@@ -201,9 +201,9 @@
     font-weight: 500;
   }
   .chip[aria-pressed='true'], .radio-op[aria-pressed='true'] {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
-    border-color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
+    border-color: var(--pri);
     font-weight: 600;
   }
   .err {

@@ -283,9 +283,9 @@
     font-size: 13px;
   }
   .alerta.exito {
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--lima);
-    border: 1px solid rgba(124, 179, 66, 0.3);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--ok);
+    border: 1px solid var(--ok);
   }
   .alerta.error {
     background: var(--ambar-bg);
@@ -341,8 +341,8 @@
     color: var(--ambar);
   }
   .badge.ok {
-    background: rgba(124, 179, 66, 0.2);
-    color: var(--lima);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
   .card-prov p {
     margin: 0;
@@ -369,7 +369,7 @@
     justify-content: space-between;
   }
   .ok-tx {
-    color: var(--lima);
+    color: var(--ok);
   }
   .aviso-turno {
     margin: 6px 0 0;
@@ -422,10 +422,11 @@
     height: 34px;
     padding: 0 16px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 34px;

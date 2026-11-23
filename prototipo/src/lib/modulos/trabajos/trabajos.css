@@ -1,10 +1,8 @@
 /* Estilos compartidos de Castor Trabajos (control remoto FDE · estética «Taller») */
 .trab-flujo {
-  --t-lima-bg: rgba(124, 179, 66, 0.16);
-  --t-lima-tx: #2e550e;
-  --t-punt: var(--verde);
-  --t-peligro: #b53a2a;
-  --t-peligro-bg: rgba(181, 58, 42, 0.12);
+  --t-punt: var(--pri);
+  --t-peligro: var(--rojo);
+  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
   max-width: 680px;
   margin-inline: auto;
   display: grid;
@@ -12,18 +10,16 @@
 }
 
 :root[data-theme='dark'] .trab-flujo {
-  --t-lima-bg: rgba(156, 203, 102, 0.16);
-  --t-lima-tx: #b5df84;
-  --t-punt: var(--ac);
-  --t-peligro: #f08a7e;
-  --t-peligro-bg: rgba(240, 138, 126, 0.14);
+  --t-punt: var(--pri);
+  --t-peligro: var(--rojo);
+  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
 }
 
 .trab-hoja {
-  background: var(--bloque);
-  border-radius: 22px;
+  background: var(--panel);
+  border-radius: 16px;
   padding: 22px 20px;
-  box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+  border: 1px solid var(--linea);
 }
 
 .trab-h2 {
@@ -50,14 +46,15 @@
   min-height: 46px;
   padding: 0 20px;
   border-radius: 13px;
-  background: var(--lima);
-  color: var(--ac-on);
+  background: var(--pri);
+  color: var(--sobre-pri);
   font-weight: 600;
   font-size: 14.5px;
-  transition: background-color 0.16s, transform 0.12s;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+  transition: filter 0.16s, transform 0.12s;
 }
 
-.trab-cta:hover { background: var(--lima-2); }
+.trab-cta:hover { filter: brightness(1.08); }
 .trab-cta:active { transform: scale(0.98); }
 .trab-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -156,8 +153,8 @@
   margin: 12px 0 0;
   padding: 10px 12px;
   border-radius: 11px;
-  background: var(--t-lima-bg);
-  color: var(--t-lima-tx);
+  background: var(--sel);
+  color: var(--pri);
   font-size: 13.5px;
   text-align: center;
 }
@@ -197,8 +194,8 @@
 }
 
 .punto-estado.activo {
-  background: var(--lima);
-  box-shadow: 0 0 0 3px rgba(124, 179, 66, 0.22);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
 .punto-estado.esperando {

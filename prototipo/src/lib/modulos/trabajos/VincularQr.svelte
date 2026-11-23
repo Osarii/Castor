@@ -191,7 +191,7 @@
   .exito { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 12px 6px; }
   .exito-ic {
     width: 52px; height: 52px; border-radius: 50%;
-    background: var(--t-lima-bg); color: var(--t-lima-tx); display: grid; place-items: center;
+    background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); display: grid; place-items: center;
   }
   .exito-ic :global(.ic) { width: 28px; height: 28px; }
   .exito h3 { margin: 0; font-size: 20px; }

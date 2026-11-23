@@ -26,12 +26,12 @@
 </div>
 
 <style>
-  .prox { grid-column: span 7; display: grid; grid-template-columns: auto 1fr; gap: 24px; background: var(--destacado); color: var(--destacado-tx); box-shadow: var(--sombra-blq); }
-  .reloj { font: 700 56px/0.9 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
-  .reloj small { display: block; font: 500 12px var(--mono); letter-spacing: 0.06em; color: var(--destacado-2); margin-top: 12px; }
-  h2 { font-size: 22px; color: #fff; }
-  p { margin: 4px 0 14px; color: #c7d8c9; }
+  .prox { grid-column: span 7; display: grid; grid-template-columns: auto 1fr; gap: 24px; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; color: var(--txt); }
+  .reloj { font: 700 56px/0.9 var(--sans); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--pri); }
+  .reloj small { display: block; font: 500 12px var(--mono); letter-spacing: 0.06em; color: var(--txt2); margin-top: 12px; }
+  h2 { font-size: 22px; color: var(--txt); }
+  p { margin: 4px 0 14px; color: var(--txt2); }
   .acc { display: flex; gap: 8px; }
-  .claro { background: rgba(255, 255, 255, 0.1); color: #fff; }
-  .claro:hover { background: rgba(255, 255, 255, 0.16); }
+  .claro { background: var(--campo); color: var(--txt); border: 1px solid var(--linea2); }
+  .claro:hover { background: var(--hover); }
 </style>

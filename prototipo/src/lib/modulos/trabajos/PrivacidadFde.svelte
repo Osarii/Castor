@@ -72,8 +72,8 @@
     gap: 10px;
     padding: 12px 14px;
     border-radius: 14px;
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-size: 14px;
   }
   .puntos {

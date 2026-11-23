@@ -52,12 +52,12 @@
     flex-shrink: 0;
   }
   .escucha-ambito .alerta.exito {
-    background: rgba(124, 179, 66, 0.16);
-    color: var(--verde);
-    border: 1px solid var(--lima);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--ok);
+    border: 1px solid var(--ok);
   }
   :root[data-theme='dark'] .escucha-ambito .alerta.exito {
-    color: var(--lima-2);
+    color: var(--ok);
   }
   .escucha-ambito .alerta.error {
     background: rgba(181, 58, 42, 0.14);
@@ -376,7 +376,9 @@
   .escucha-ambito .input-select:focus,
   .escucha-ambito input:focus,
   .escucha-ambito textarea:focus {
-    border-color: var(--lima);
+    border-color: var(--pri);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
   }
   .escucha-ambito .barra-acciones-form {
     display: flex;
@@ -438,13 +440,13 @@
     gap: 6px;
     padding: 4px 10px;
     border-radius: 12px;
-    background: rgba(124, 179, 66, 0.2);
-    color: var(--verde);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
     font-size: 12px;
     font-weight: 600;
   }
   :root[data-theme='dark'] .escucha-ambito .badge-trabajo-creado {
-    color: var(--lima-2);
+    color: var(--ok);
   }
 
   /* Dos columnas auxiliares */
@@ -497,15 +499,15 @@
     color: var(--ambar);
   }
   .escucha-ambito .badge-estado.planificado {
-    background: rgba(124, 179, 66, 0.14);
-    color: var(--ac);
+    background: var(--sel);
+    color: var(--pri);
   }
   .escucha-ambito .badge-estado.resuelto {
-    background: rgba(124, 179, 66, 0.22);
-    color: var(--verde);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
   :root[data-theme='dark'] .escucha-ambito .badge-estado.resuelto {
-    color: var(--lima-2);
+    color: var(--ok);
   }
   .escucha-ambito .badge-estado.cerrado {
     background: var(--bloque-2);
@@ -531,8 +533,8 @@
     gap: 3px;
     font-size: 10px;
     padding: 1px 5px;
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--ac);
+    background: var(--sel);
+    color: var(--pri);
     border-radius: 4px;
     font-weight: 600;
   }
@@ -553,14 +555,14 @@
     gap: 6px;
     padding: 8px 14px;
     border-radius: 10px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
-    transition: background-color 0.15s;
+    transition: background-color 0.15s, filter 0.15s;
   }
   .escucha-ambito .btn-pri:hover {
-    background: var(--lima-2);
+    filter: brightness(1.08);
   }
   .escucha-ambito .btn-pri:disabled {
     opacity: 0.55;
@@ -764,7 +766,7 @@
   }
 
 /* Ronda 5: los roles semánticos reemplazan valores heredados de la dirección anterior. */
-.escucha-ambito .btn-pri { min-height: 40px; padding: 8px 14px; border-radius: 8px; background: var(--marca-lima); color: #102b1e; }
+.escucha-ambito .btn-pri { min-height: 40px; padding: 8px 14px; border-radius: 8px; background: var(--pri); color: var(--sobre-pri); }
 .escucha-ambito .btn-sec { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--superficie-secundaria); color: var(--texto); border-color: var(--borde); }
 .escucha-ambito .estado-vacio { color: var(--texto-secundario); }
 .escucha-ambito .modal-caja { border-radius: 12px; box-shadow: var(--sombra-panel); }
