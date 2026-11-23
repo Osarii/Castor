@@ -53,7 +53,31 @@ En esta rama pasaron 191 pruebas de Bun, 3 pruebas HTTP y 137 pruebas de Fiber. 
 
 Aplica `prototipo/supabase/cambios-10.sql` después de `cambios-09.sql` en el proyecto de pruebas antes de desplegar el código nuevo. Ejecuta `prototipo/supabase/pruebas-seguridad.sql` en esa base para verificar permisos, cupo, parámetros y reinicio de ventana. El archivo revierte sus datos de prueba. La migración y sus comprobaciones pasaron en PGlite con los roles de Supabase recreados. Queda por comprobar el entorno de Supabase y que su puerta de enlace solo entregue encabezados de IP confiables. El límite del canje sigue siendo por instancia.
 
-La auditoría de Bun no reportó avisos de gravedad moderada o superior en las 140 dependencias comprobadas. La revisión se concentró en la API local, los endpoints públicos y las políticas SQL relacionadas. Sigue pendiente validar Tauri y revisar las dependencias Rust por separado.
+La auditoría de Bun no reportó avisos de gravedad moderada o superior en las 140 dependencias comprobadas.
+
+## Transporte del cliente de escritorio
+
+El cliente de Castor exige HTTPS para servidores fuera del equipo, incluidas las direcciones de la red local. HTTP queda disponible para las direcciones de loopback y `localhost`. Las conexiones locales omiten el proxy y `localhost` se resuelve a loopback sin consultar la red. El cliente no sigue redirecciones, por lo que `servidor.txt` debe apuntar a la URL final y puede mantener un prefijo de ruta.
+
+La validación se ejecuta antes de leer el token del llavero. Se rechazan credenciales en la URL, parámetros de consulta y fragmentos. Tres pruebas del módulo Rust comprueban la configuración, el prefijo de ruta y que una solicitud autenticada reciba un `307` sin seguirlo. Se ejecutaron con la misma versión de Reqwest que usa Tauri en un proyecto aislado. La ventana Tauri queda pendiente de verificación en una plataforma de escritorio compatible.
+
+Se creó `prototipo/src-tauri/src/castor/transporte.rs` y se modificaron `cliente.rs`, `config.rs`, `mod.rs` y `servidor.rs` en el mismo directorio, además de este README y `docs/EMPEZAR.md`. No se eliminó ningún archivo.
+
+## Auditoría de dependencias Rust
+
+Se revisaron los cinco archivos `Cargo.lock` versionados con `cargo-audit 0.23.0` y RustSec en la revisión `52384ab`. SQLite se actualizó en el servidor local y en Design Mode. También se actualizaron las versiones compatibles de `cookie`, `url` y `rustls` en los proyectos donde se detectaron los avisos.
+
+| Lockfile | Vulnerabilidades antes | Después |
+| --- | ---: | ---: |
+| Tauri | 3 | 0 |
+| Servidor Rust | 1 | 0 |
+| Fiber | 0 | 0 |
+| Navegador | 1 | 0 |
+| Prototipo Servo | 8 | 2 |
+
+El prototipo Servo aún depende de `cookie 0.16.2` por WebDriver y de `libsqlite3-sys 0.36.0` por el conjunto de dependencias de Servo 0.8. Resolverlas requiere actualizar esa integración. También siguen abiertos avisos de mantenimiento en varios lockfiles y un aviso de solidez de tipos en `glib 0.18.5` para Tauri. Las cifras de la tabla cuentan vulnerabilidades en los lockfiles, no todos los tipos de aviso. [Base de avisos de RustSec](https://github.com/RustSec/advisory-db/tree/52384ab)
+
+Se modificaron los manifiestos de `servidor-rs`, `design-mode` y `servo-lodge`, y los lockfiles del servidor, Tauri, navegador y Servo. Para repetir la consulta, ejecuta `cargo audit` en el directorio de cada lockfile. El prototipo Servo se verificó mediante resolución de Cargo y auditoría. Su compilación y ejecución de escritorio quedan pendientes.
 
 ## Investigación sobre inyección SQL
 

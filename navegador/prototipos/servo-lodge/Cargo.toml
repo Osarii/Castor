@@ -11,9 +11,9 @@ path = "src/main.rs"
 [dependencies]
 servo = { version = "=0.8.0", default-features = false, features = ["bundled", "js_jit", "multiprocess"] }
 euclid = "=0.22.14"
-rustls = { version = "=0.23.34", features = ["aws-lc-rs"] }
+rustls = { version = "=0.23.46", features = ["aws-lc-rs"] }
 tracing = "=0.1.44"
-url = "=2.5.7"
+url = "=2.5.9"
 webrender_api = "=0.70.0"
 winit = "=0.30.12"
 

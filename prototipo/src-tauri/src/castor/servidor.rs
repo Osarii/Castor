@@ -4,14 +4,14 @@ use tauri::{AppHandle, Manager};
 use super::{config, token};
 
 pub fn iniciar(app: AppHandle) {
-    let url = match config::url(&app) {
+    let destino = match config::destino(&app) {
         Ok(url) => url,
         Err(err) => {
             log::error!("Configuración del servidor: {err}");
             return;
         }
     };
-    if url != "http://127.0.0.1:8080" {
+    if !destino.usa_servidor_embebido() {
         log::info!("Servidor externo configurado; no se inicia el servidor local");
         return;
     }
