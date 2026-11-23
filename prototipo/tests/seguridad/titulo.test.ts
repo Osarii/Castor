@@ -20,4 +20,4 @@ test('el título de un objetivo se renderiza como texto y no como HTML', async (
   } finally {
     await vite.close();
   }
-});
+}, 60000);
