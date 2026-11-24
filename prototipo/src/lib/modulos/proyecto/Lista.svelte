@@ -50,7 +50,7 @@
   </header>
 
   <div class="lista" data-recorrido="bandeja" role="listbox" aria-label="Tareas por estado" tabindex="-1">
-    {#if (proyectos.cargando || tareasUI.cargando) && !tareas.length && !proyectos.lista.length}
+    {#if !proyectos.cargado && !proyectos.lista.length}
       <div class="esqueleto" role="status" aria-label="Cargando tareas"><i></i><i></i><i></i></div>
     {:else if proyectos.error}
       <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>Revisa la conexión con el servidor local.</span></div></div>
