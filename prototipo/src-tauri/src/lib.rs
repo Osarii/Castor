@@ -6,6 +6,7 @@ pub mod escucha;
 mod fiber;
 mod git_resumen;
 pub mod objetivos;
+mod vista_cambios;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -59,6 +60,9 @@ pub fn run() {
             objetivos::fase_evidencia,
             chat::chat_castor,
             design::design_mode,
+            vista_cambios::diff_lineas,
+            vista_cambios::resumen_actividad,
+            vista_cambios::churn_cuadros,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
