@@ -460,8 +460,10 @@ pub fn comando(
                     .find(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
-                if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual && !t.intento_aprobado {
+                if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual {
+                    // Autorizar y despachar son el mismo gesto: también reanuda el objetivo.
                     t.intento_aprobado = true;
+                    o.pausado = false;
                     return Ok(());
                 }
                 if t.estado != EstadoTarea::EsperandoAprobacion || t.intentos >= o.politica.intentos_totales {
@@ -480,6 +482,7 @@ pub fn comando(
                 t.intento_aprobado = true;
                 t.estado = EstadoTarea::Pendiente;
                 t.motivo = "Nuevo intento autorizado explícitamente por el operador".into();
+                o.pausado = false;
                 Ok(())
             })?
         }

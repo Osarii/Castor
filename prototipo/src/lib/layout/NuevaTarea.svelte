@@ -88,7 +88,7 @@
     try {
       const objetivo = await servicioObjetivos.crear({
         solicitud_id: crypto.randomUUID(), titulo: nombre,
-        politica: { modo: 'supervisado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
+        politica: { modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
         tareas: [{ id: 'principal', criterio: criterio.trim() || nombre, depende_de: [], revision_manual: true, archivos_aceptacion: aceptacion,
           variantes: [{ agente, manifiesto: {
             schema: 'orchestor.mission/v1', name: nombre,
