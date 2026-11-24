@@ -45,7 +45,9 @@ pub async fn objetivos(
         }
         let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
-        if accion == "continuar" {
+        // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
+        let reanudado = accion == "aprobar_tarea" && resultado.get("pausado") == Some(&Value::Bool(false));
+        if accion == "continuar" || reanudado {
             if let Err(e) = despacho::despertar(data_dir.clone(), id.unwrap_or_default()) {
                 let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto), "pausar", serde_json::json!({"id":resultado["id"]}));
                 return Err(e);
