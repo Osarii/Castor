@@ -5,22 +5,20 @@
   .escucha-ambito .escucha-modulo {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    height: calc(100% + 42px);
+    margin: -18px -24px -24px;
     box-sizing: border-box;
-    padding-bottom: 24px; /* el resto del relleno (barra lateral y barra superior) viene de .tablero */
-    gap: 16px;
+    padding: 0 16px 16px;
+    gap: 12px;
     overflow: hidden;
-    background: var(--bg);
+    background: transparent;
     color: var(--tx);
     font-family: var(--sans);
   }
 
   /* Cabecera */
   .escucha-ambito .escucha-cab {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
+    margin: 0 -16px;
     flex-shrink: 0;
   }
   .escucha-ambito .escucha-titulo {
@@ -766,8 +764,6 @@
   }
 
 /* Ronda 5: los roles semánticos reemplazan valores heredados de la dirección anterior. */
-.escucha-ambito .btn-pri { min-height: 40px; padding: 8px 14px; border-radius: 8px; background: var(--pri); color: var(--sobre-pri); }
-.escucha-ambito .btn-sec { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--superficie-secundaria); color: var(--texto); border-color: var(--borde); }
 .escucha-ambito .estado-vacio { color: var(--texto-secundario); }
 .escucha-ambito .modal-caja { border-radius: 12px; box-shadow: var(--sombra-panel); }
 .escucha-ambito .bloque-seccion { border-radius: 10px; }
@@ -775,4 +771,5 @@
 .escucha-ambito .badge-tipo.recomendacion, .escucha-ambito .badge-estado.nuevo { background: var(--informacion-fondo); color: var(--informacion); }
 .escucha-ambito .badge-tipo.experiencia, .escucha-ambito .badge-estado.en_revision, .escucha-ambito .badge-cambios { background: var(--atencion-fondo); color: var(--atencion); }
 .escucha-ambito .badge-estado.planificado, .escucha-ambito .badge-estado.resuelto, .escucha-ambito .badge-fiber { background: var(--acento-fondo); color: var(--acento-texto); }
-@media(max-width:720px){.escucha-ambito .fila-campos,.escucha-ambito .dos-columnas{grid-template-columns:1fr}.escucha-ambito .col-bandeja{max-width:100%;min-width:0}}
+.escucha-ambito .escucha-cab .b { white-space: nowrap; }
+@media(max-width:720px){.escucha-ambito .escucha-modulo{margin:-14px;height:calc(100% + 28px)}.escucha-ambito .fila-campos,.escucha-ambito .dos-columnas{grid-template-columns:1fr}.escucha-ambito .col-bandeja{max-width:100%;min-width:0}}

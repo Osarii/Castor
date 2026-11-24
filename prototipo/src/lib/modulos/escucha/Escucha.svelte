@@ -465,18 +465,13 @@
 <div class="escucha-ambito">
 <div class="escucha-modulo tablero">
   <!-- Cabecera principal -->
-  <header class="escucha-cab">
-    <div class="cab-info">
-      <span class="mono">Castor · Gestión de retroalimentación</span>
-      <h1 class="escucha-titulo">Escucha</h1>
-      <p class="escucha-sub">
-        Bandeja de reportes de errores, ideas y experiencias. Clasificación, seguimiento con clave privada y preparación de misiones para Fiber.
-      </p>
-    </div>
-    <div class="cab-acciones">
+  <header class="barra-vista escucha-cab">
+    <h1>Reportes</h1>
+    <span class="sub">Errores, ideas y experiencias que llegan del portal público</span>
+    <div class="acciones">
       <button
         type="button"
-        class="btn-sec"
+        class="b"
         onclick={() => {
           modalSeguimiento = true;
           segResultado = null;
@@ -487,7 +482,7 @@
       </button>
       <button
         type="button"
-        class="btn-pri"
+        class="b primario"
         onclick={() => {
           modalNuevo = true;
           nuevoError = null;
