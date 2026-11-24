@@ -20,7 +20,6 @@
     type Annotation,
     type Candidate,
   } from "./service";
-
   let project = $state(""),
     repo = $state(""),
     url = $state("http://127.0.0.1:5173"),

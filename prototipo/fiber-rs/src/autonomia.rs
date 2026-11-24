@@ -94,6 +94,12 @@ pub fn comando(
                         "motivo": t.motivo,
                         "firma_error": t.firma_error,
                         "mision": t.mision,
+                        "base_integrada": t.base_integrada,
+                        "division_aplicada": t.division_aplicada,
+                        "candidato_reversion": t.candidato_reversion,
+                        "historial_misiones": t.historial_misiones,
+                        "uso_intentos": t.uso_intentos,
+                        "diagnostico": t.diagnostico,
                     })
                 })
                 .collect();
@@ -449,8 +455,17 @@ pub fn comando(
             Ok(())
         })?,
         "aprobar_tarea" => {
+            if datos.get("confirmado") != Some(&Value::Bool(true)) {
+                return Err("Aprobar una tarea requiere confirmación explícita del operador".into());
+            }
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-            store.cambiar(id, "aprobar_tarea", &mut |o| {
+            let origen = datos.get("origen").and_then(Value::as_str)
+                .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
+            let previo = store.obtener(id)?;
+            if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
+                return Ok(serde_json::to_value(previo).map_err(|e| e.to_string())?);
+            }
+            store.cambiar_con_detalle(id, "aprobar_tarea", json!({ "origen": origen, "hora": crate::objetivos::tiempo_actual_rfc3339() }), &mut |o| {
                 if o.cancelado || o.vencio(ahora_secs) {
                     return Err("Objetivo cancelado o vencido".into());
                 }
@@ -767,6 +782,47 @@ pub fn comando(
     };
 
     serde_json::to_value(&modificado).map_err(|e| format!("Error serializando resultado: {e}"))
+}
+
+#[cfg(test)]
+mod pruebas_aprobacion {
+    use super::*;
+    use crate::objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante};
+    use crate::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
+
+    #[test]
+    fn aprobar_tarea_registra_origen_y_es_idempotente() {
+        let dir = std::env::temp_dir().join(format!("aprobar-{}", Uuid::new_v4()));
+        let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+        let mut politica = Politica::default();
+        politica.modo = Modo::Supervisado;
+        let objetivo = NuevoObjetivo {
+            solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
+            tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
+                variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],
+                revision_manual: true, archivos_aceptacion: vec![] }],
+        }.construir();
+        store.crear(&objetivo).unwrap();
+        drop(store);
+        let ejecutor: Arc<dyn EjecutorMision> = Arc::new(crate::runner::EjecutorFailClosed);
+        let datos = json!({"id":"objetivo-prueba", "tarea":"t1", "confirmado":true, "origen":"boton:TarjetaAprobacion"});
+        let sin_confirmar = json!({"id":"objetivo-prueba", "tarea":"t1"});
+        assert!(comando(&dir, ejecutor.clone(), "aprobar_tarea", sin_confirmar).unwrap_err().contains("confirmación"));
+        let lista = comando(&dir, ejecutor.clone(), "listar", Value::Null).unwrap();
+        for campo in ["base_integrada", "division_aplicada", "candidato_reversion", "historial_misiones", "uso_intentos", "diagnostico"] {
+            assert!(lista[0]["tareas"][0].get(campo).is_some(), "falta campo {campo}");
+        }
+        comando(&dir, ejecutor.clone(), "aprobar_tarea", datos.clone()).unwrap();
+        comando(&dir, ejecutor, "aprobar_tarea", datos).unwrap();
+        let store = JsonObjetivosStore::abrir(&dir).unwrap();
+        let eventos = store.eventos("objetivo-prueba").unwrap();
+        let aprobaciones: Vec<_> = eventos.as_array().unwrap().iter().filter(|e| e["tipo"] == "aprobar_tarea").collect();
+        assert_eq!(aprobaciones.len(), 1);
+        assert_eq!(aprobaciones[0]["documento"]["origen"], "boton:TarjetaAprobacion");
+        assert!(aprobaciones[0]["documento"]["hora"].as_str().is_some());
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 mod despacho;

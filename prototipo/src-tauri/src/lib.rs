@@ -26,6 +26,17 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR")
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from))
+                .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")).join("fiber"));
+            let recuperacion = (|| -> Result<(), String> {
+                let mut store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data_dir)?;
+                fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)
+            })();
+            if let Err(error) = recuperacion {
+                eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");
+            }
             castor::comandos::iniciar_latido(app.handle().clone());
             castor::servidor::iniciar(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);

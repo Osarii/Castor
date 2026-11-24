@@ -37,7 +37,7 @@
     alVerEventos: (id: string) => void;
     alReordenarPlan: (obj: ObjetivoPersistente, orden: string[]) => void;
     alGuardarPlantilla: (obj: ObjetivoPersistente, nombre: string) => void;
-    alAprobarTarea: (objId: string, tareaId: string) => void;
+    alAprobarTarea: (objId: string, tareaId: string, origen: string) => void;
     alDescartarTarea: (objId: string, tareaId: string) => void;
     alRevisarRecuperacion: (objId: string, tareaId: string) => void;
     alConfirmarBase: (objId: string, tareaId: string, base: string) => void;
@@ -341,7 +341,7 @@
                 type="button"
                 class="btn-pri"
                 disabled={ocupado || objetivo.cancelado || objetivo.vencido}
-                onclick={() => alAprobarTarea(objetivo.id, t.id)}
+                onclick={() => alAprobarTarea(objetivo.id, t.id, 'boton:DetalleObjetivo')}
               >
                 <Icono nombre="check" />
                 <span>Continuar fase · gastará cuota del agente</span>

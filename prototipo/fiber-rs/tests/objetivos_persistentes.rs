@@ -363,7 +363,7 @@ fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
 
     // Operador aprueba nuevo intento con error distinto
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     *ejecutor.error_personalizado.lock().unwrap() = Some("Error 2 diferente".into());
 
@@ -401,7 +401,7 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
 
     // Reautorizar tarea y continuar objetivo en modo supervisado
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -413,7 +413,7 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
 
     // Reautorizar tarea y continuar objetivo
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
