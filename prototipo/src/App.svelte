@@ -138,12 +138,13 @@
       {#snippet derecho()}<PanelDerecho />{/snippet}
       {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
-    <Actualizacion />
+    <div class="aviso-actualizacion"><Actualizacion /></div>
   </div>
 {/if}
 {#if diag}<Diagnostico />{/if}
 
 <style>
+  .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;overflow:auto;background:var(--centro)}
   :global(.app-content){min-height:100%;overflow:auto;padding:18px 24px 24px}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
