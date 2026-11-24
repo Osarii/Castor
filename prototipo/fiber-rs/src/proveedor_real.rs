@@ -417,7 +417,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
-            return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
+            return Err(format!("SUPERVISOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
         }
         let texto = texto_final(agente, &salida.stdout);
         let parsed: PlanSupervisorJson =
@@ -618,7 +618,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
-            return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
+            return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
         }
         let texto = texto_final(&agente, &salida.stdout);
         let parsed: AuditorJson =
