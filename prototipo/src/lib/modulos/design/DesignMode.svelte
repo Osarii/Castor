@@ -394,7 +394,7 @@
   <header class="workspace-heading">
     <div>
       <span class="eyebrow">CASTOR / WORKSPACE</span>
-      <h1>Navegador <span>de proyecto</span></h1>
+      <h1>Vista previa <span>del proyecto</span></h1>
     </div>
     <div class="workspace-status" role="status">
       <span class="status-dot" class:connected={!!page} class:loading={busy}
@@ -672,13 +672,13 @@
             <div>↗</div>
           </div>
           <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
-          <h2>Tu proyecto, en primer plano.</h2>
+          <h2>Todavía no hay vista previa</h2>
           <p>
-            Abre un proyecto y escribe la dirección de su servidor local. Navega
-            con normalidad o activa Design Mode para seleccionar y mejorar un
-            elemento.
+            Escribe la dirección del servidor local del proyecto arriba y pulsa
+            Enter. Luego activa el modo Diseño para elegir un elemento y pedir
+            cambios.
           </p>
-          <span class="empty-hint">La vista previa aparecerá aquí.</span>
+          <span class="empty-hint"></span>
         </div>{/if}
     </main>
     <aside class="inspector">

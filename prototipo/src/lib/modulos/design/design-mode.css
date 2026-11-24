@@ -2,10 +2,10 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 24px;
-  gap: 12px;
+  padding: 0;
+  gap: 10px;
   color: var(--tx);
-  background: var(--bg);
+  background: transparent;
 }
 .design-workspace header,
 .design-workspace .project-bar,
@@ -225,18 +225,16 @@
   box-sizing: border-box;
 }
 .design-workspace .workspace-heading {
-  padding: 0 0 18px;
+  padding: 0;
 }
 .design-workspace .eyebrow {
-  font: 10px/1.5 var(--mono, monospace);
-  letter-spacing: 0.14em;
-  color: var(--tx-2);
+  display: none;
 }
 .design-workspace h1 {
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -0.045em;
-  margin: 3px 0 0;
+  font-size: var(--f-base);
+  font-weight: 600;
+  letter-spacing: 0;
+  margin: 0;
 }
 .design-workspace h1 span {
   font-weight: 400;
@@ -469,16 +467,17 @@
   box-sizing: border-box;
 }
 .design-workspace .empty h2 {
-  font-size: 22px;
-  letter-spacing: -0.035em;
-  font-weight: 550;
-  margin: 8px 0;
+  font-size: var(--f-base);
+  letter-spacing: 0;
+  font-weight: 600;
+  margin: 8px 0 4px;
 }
 .design-workspace .empty p {
-  max-width: 360px;
+  max-width: 340px;
   color: var(--tx-2);
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: var(--f-sec);
+  line-height: 1.5;
+  text-align: center;
   margin: 0;
 }
 .design-workspace .empty-hint {
@@ -493,9 +492,9 @@
   background: var(--bg);
   border-radius: 8px;
   padding: 9px;
-  margin-bottom: 24px;
+  margin-bottom: 8px;
   text-align: left;
-  box-shadow: 0 8px 20px #00000004;
+  box-shadow: none;
 }
 .design-workspace .empty-window i {
   display: inline-block;
@@ -508,8 +507,8 @@
 .design-workspace .empty-window > div {
   margin: 8px auto 0;
   text-align: center;
-  color: #35956d;
-  font-size: 25px;
+  color: var(--txt3);
+  font-size: 20px;
 }
 .design-workspace.focus-browser .explorer,
 .design-workspace.focus-browser .inspector {
