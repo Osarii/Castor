@@ -293,8 +293,13 @@
             </div>
           {/if}
 
-          {#if t.estado === 'en_curso' && t.mision}
-            <ActividadEnVivo mision={t.mision} activa={t.estado === 'en_curso'} />
+          {#if t.estado === 'en_curso'}
+            <ActividadEnVivo
+              mision={t.mision ?? ''}
+              activa={t.estado === 'en_curso'}
+              criterio={t.criterio}
+              promptBase={objetivo.titulo}
+            />
           {/if}
 
           {#if guiaSiguiente}
