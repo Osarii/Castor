@@ -4,6 +4,7 @@
   import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
+  import MenuTarea, { type DatosMenuTarea } from '$lib/shell/MenuTarea.svelte';
   import Icono from '$lib/ui/Icono.svelte';
 
   type Tarea = ReturnType<typeof tareasVisibles>[number];
@@ -19,11 +20,17 @@
   const plana = $derived(grupos.flatMap((g) => g.tareas));
   const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
 
+  let menu = $state<DatosMenuTarea | null>(null);
+  function abrirMenu(e: MouseEvent | KeyboardEvent, t: Tarea, el = e.currentTarget as HTMLElement) {
+    const r = el.getBoundingClientRect(), m = e.type === 'contextmenu';
+    e.preventDefault(); e.stopPropagation(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, x: m ? (e as MouseEvent).clientX : r.left + 28, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
+  }
   function abrir(t: Tarea) { abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, tareasUI.pestanas[t.id] ?? 'chat'); }
   function siguiente() { const t = siguienteQueNecesita(tareas); if (t) abrir(t); }
   function teclas(e: KeyboardEvent) {
-    if (modalProyecto || modalTarea || tareasUI.buscarAbierto || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (menu || modalProyecto || modalTarea || tareasUI.buscarAbierto || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return;
+    if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && plana[sel]) { const f = document.querySelectorAll<HTMLElement>('.trabajo .fila')[sel]; if (f) { f.focus(); abrirMenu(e, plana[sel], f); } return; }
     if (e.key === 'j' || e.key === 'ArrowDown') { sel = Math.min(sel + 1, plana.length - 1); e.preventDefault(); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault(); }
     else if (e.key === 'Enter' && plana[sel]) { abrir(plana[sel]); e.preventDefault(); }
@@ -58,7 +65,7 @@
           <div class="grupo-cab"><span class="lbl" style:color={g.color}>{g.titulo}</span><span class="cnt">{g.tareas.length}</span></div>
           {#each g.tareas as t (t.id)}
             {@const i = plana.indexOf(t)}
-            <button class="fila" class:sel={i === sel} role="option" aria-selected={i === sel} onclick={() => abrir(t)} onfocus={() => (sel = i)}>
+            <button class="fila" class:sel={i === sel} role="option" aria-selected={i === sel} onclick={() => abrir(t)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
               {#if g.id === 'sin-ver'}<span class="punto" aria-hidden="true"></span>{:else}<IconoEstado estado={t.estado} />{/if}
               <span class="t"><strong title={t.titulo}>{t.titulo}</strong><small>{t.proyecto.nombre} · {resumenTarea(t.objetivo, t.estado)}</small></span>
               {#if t.agente}<span class="agente">{t.agente}</span>{/if}
@@ -71,6 +78,7 @@
 </section>
 
 <ModalCrearProyecto abierto={modalProyecto} alCerrar={() => (modalProyecto = false)} />
+<MenuTarea {menu} alCerrar={() => (menu = null)} />
 <NuevaTarea abierto={modalTarea} alCerrar={() => (modalTarea = false)} />
 
 <style>
