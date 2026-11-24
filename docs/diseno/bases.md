@@ -112,5 +112,5 @@ Cada paso: `bun test`, `svelte-check`, `bun run lineas`, `vite build` y revisió
 
 ## Estado de la implementación (2026-11-23)
 
-Hecho: pasos 1 a 6 y parte del 8 (Reuniones y Biblioteca); bandeja de trabajo; ⌘1-4 en la tarea.
-Pendiente: paso 7 (Fases/Cambios/Tablero con estados unificados y el modo Diseño, que sigue con aspecto de página), Reportes (`Escucha.svelte`, 896 líneas: hay que dividirlo antes de rediseñarlo), paleta ⌘K completa, menú contextual, móvil y borrar alias viejos de tokens.
+Hecho: pasos 1 a 7 y parte del 8 (Reuniones y Biblioteca); bandeja de trabajo; ⌘1-4 en la tarea; vista de proyecto como lista con notas y pendientes (sin lienzo ni kanban); panel derecho solo con fases.
+Pendiente: el modo Diseño todavía apila tres cajas (configuración, barra de navegación y vista) y conviene compactarlo más; Reportes (`Escucha.svelte`, 896 líneas: hay que dividirlo antes de rediseñarlo), paleta ⌘K completa, menú contextual, móvil y borrar alias viejos de tokens.
