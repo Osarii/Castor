@@ -437,7 +437,7 @@
             page = null;
           }}
           ><option value="cdp">Dinámico (CDP / Chromium)</option><option
-            value="lodge">Lodge Rust estático</option
+            value="lodge">Estático (Lodge)</option
           ></select
         ></label
       >
@@ -532,7 +532,7 @@
       }}>Anotar</button
     >
     <label
-      >Viewport<select
+      >Tamaño<select
         bind:value={viewport}
         disabled={blocked || !page || engine !== "cdp"}
         onchange={() =>
@@ -674,7 +674,7 @@
     <aside class="inspector">
       <nav aria-label="Panel de diseño">
         <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
-          >Visual</button
+          >Estilos</button
         >
         <button
           onclick={() => (tab = "inspector")}
@@ -813,7 +813,7 @@
                   >Coincidencia candidata; revisar antes de editar.</small
                 >
               </p>{/each}
-          {:else}<p>Activa Design Mode y selecciona un elemento.</p>{/if}
+          {:else}<p>Activa «Anotar» y selecciona un elemento.</p>{/if}
           <label
             >Instrucción<textarea
               bind:value={comment}

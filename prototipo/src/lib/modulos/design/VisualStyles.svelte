@@ -80,7 +80,7 @@
 <section class="visual-styles" aria-label="Estilos visuales">
   <header>
     <div>
-      <span>DESIGN MODE</span>
+      <span>MODO DISEÑO</span>
       <h2>Estilos visuales</h2>
     </div>
     {#if changes.length}<b>{changes.length} cambios</b>{/if}
@@ -89,7 +89,7 @@
       <div aria-hidden="true">↖</div>
       <h3>Selecciona para diseñar</h3>
       <p>
-        Activa Design Mode y elige un elemento de la página. Aquí aparecerán sus
+        Activa «Anotar» y elige un elemento de la página. Aquí aparecerán sus
         colores, tipografía y medidas.
       </p>
     </div>
