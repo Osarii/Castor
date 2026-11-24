@@ -77,6 +77,7 @@ pub fn run() {
             vista_cambios::resumen_actividad,
             vista_cambios::churn_cuadros,
             vista_fases::git_head,
+            vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
             design::export_design_capture,

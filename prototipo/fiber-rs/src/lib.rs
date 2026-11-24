@@ -24,6 +24,7 @@ pub mod proveedor_real;
 pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;
+pub mod contexto_proyecto;
 pub mod vista_cambios;
 pub mod actividad_corrida;
 pub mod planificacion_fases;
