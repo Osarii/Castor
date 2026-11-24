@@ -3,6 +3,13 @@ use tauri::Manager;
 use fiber_rs::{agents::{construir_solicitud_rol, ConfigAgentes, RolAgente}, isolation::aislamiento_nativo, safe_git::head_sha, actividad_corrida};
 
 #[tauri::command]
+pub async fn detectar_contexto_proyecto(repo: String) -> Result<fiber_rs::contexto_proyecto::ContextoProyecto, String> {
+    tauri::async_runtime::spawn_blocking(move || fiber_rs::contexto_proyecto::detectar_contexto(&PathBuf::from(repo)))
+        .await
+        .map_err(|e| format!("Fallo interno al detectar el contexto del proyecto: {e}"))?
+}
+
+#[tauri::command]
 pub fn git_head(repo: String) -> Result<String, String> {
     let ruta = PathBuf::from(repo);
     head_sha(&ruta).map_err(|e| format!("No se pudo obtener HEAD. Verifica que la ruta sea un repositorio Git con commits: {e}"))
