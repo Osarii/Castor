@@ -41,13 +41,17 @@ fn completar_proyecto(p: &mut Value) -> Result<(), String> {
     }
     let sin_comando = p.get("test_command").and_then(Value::as_str).map_or(true, |c| c.trim().is_empty());
     if sin_comando {
-        let comando = detectar_comando_pruebas(ruta).ok_or_else(|| {
-            format!("No se pudo deducir cómo correr las pruebas de {repo}. Indica el comando en «Opciones avanzadas».")
-        })?;
+        // Sin herramientas de pruebas reconocibles (por ejemplo, un sitio estático nuevo) se usa
+        // una comprobación básica real; el contenido lo juzga el auditor.
+        let comando = detectar_comando_pruebas(ruta).unwrap_or_else(|| COMPROBACION_BASICA.into());
         p["test_command"] = Value::String(comando);
     }
     Ok(())
 }
+
+/// Comprobación para proyectos sin pruebas: debe existir al menos un archivo no vacío en `src/` o `docs/`.
+pub const COMPROBACION_BASICA: &str =
+    "test -n \"$(find src docs -type f -size +0c 2>/dev/null | head -n 1)\"";
 
 /// Deduce el comando de pruebas por los archivos de la raíz del repositorio.
 pub fn detectar_comando_pruebas(repo: &Path) -> Option<String> {
@@ -99,13 +103,14 @@ mod tests {
     }
 
     #[test]
-    fn respeta_comando_dado_y_falla_si_no_puede_deducir() {
+    fn respeta_comando_dado_y_usa_comprobacion_basica_sin_pruebas() {
         let d = repo_temporal();
         let mut con = json!({ "tareas": [{ "variantes": [{ "manifiesto": { "project": { "repo": d.to_str().unwrap(), "base_commit": "", "test_command": "make check" } } }] }] });
         completar_objetivo(&mut con).unwrap();
         assert_eq!(con["tareas"][0]["variantes"][0]["manifiesto"]["project"]["test_command"], "make check");
         let mut sin = json!({ "tareas": [{ "variantes": [{ "manifiesto": { "project": { "repo": d.to_str().unwrap(), "base_commit": "HEAD" } } }] }] });
-        assert!(completar_objetivo(&mut sin).unwrap_err().contains("Opciones avanzadas"));
+        completar_objetivo(&mut sin).unwrap();
+        assert_eq!(sin["tareas"][0]["variantes"][0]["manifiesto"]["project"]["test_command"], COMPROBACION_BASICA);
     }
 
     #[test]
