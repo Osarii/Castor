@@ -51,3 +51,28 @@ export function pasoSiguiente(estado: EstadoTarjeta, pestana: PestanaTarea): Pas
   if (estado === 'hecha') return { titulo: 'Tarea terminada', texto: 'Revisa los cambios antes de darla por buena.', accion: pestana === 'diff' ? null : 'diff', etiqueta: pestana === 'diff' ? null : 'Revisar cambios' };
   return { titulo: 'Tarea en reposo', texto: 'Está en pausa y no gasta cuota. Abre las fases para iniciarla cuando quieras.', accion: pestana === 'fases' ? null : 'fases', etiqueta: pestana === 'fases' ? null : 'Abrir fases' };
 }
+
+/** Frase corta para la fila de la bandeja, sacada solo de las fases reales del objetivo. */
+export function resumenTarea(objetivo: ObjetivoPersistente, estado: EstadoTarjeta = estadoTarea(objetivo)): string {
+  const fases = objetivo.tareas;
+  const total = fases.length;
+  const n = (i: number) => (total > 1 ? `fase ${i + 1} de ${total}` : 'la fase');
+  const nombre = (i: number) => (fases[i]?.criterio ? ` · ${fases[i].criterio}` : '');
+  if (estado === 'necesita') {
+    const i = fases.findIndex((t) => t.estado === 'esperando_aprobacion' || t.estado === 'bloqueada' || (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0));
+    return i >= 0 ? `Aprobar ${n(i)}${nombre(i)}` : 'Espera tu decisión';
+  }
+  if (estado === 'error') {
+    const i = fases.findIndex((t) => t.estado === 'fallida' || t.estado === 'bloqueada');
+    const motivo = i >= 0 ? fases[i].motivo?.trim() : '';
+    if (i >= 0) return `Falló ${n(i)}${motivo ? `: ${motivo}` : ''}`;
+    return objetivo.estado === 'cancelado' ? 'Cancelada' : 'Bloqueada';
+  }
+  if (estado === 'trabajando') {
+    const i = fases.findIndex((t) => t.estado === 'en_curso');
+    const agente = i >= 0 ? fases[i].agentes?.[0] : '';
+    return i >= 0 ? `${agente ? `${agente} trabaja en` : 'En curso:'} ${n(i)}${nombre(i)}` : 'En curso';
+  }
+  if (estado === 'hecha') return total ? `Verificada · ${total} ${total === 1 ? 'fase' : 'fases'}` : 'Verificada';
+  return 'En pausa, no gasta cuota';
+}

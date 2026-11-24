@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { contarNoLeidas, estadoTarea, firmaTarea, ordenarSalto, siguienteQueNecesita, pasoSiguiente, type EstadoTarjeta } from './tareasModelo';
+import { contarNoLeidas, estadoTarea, firmaTarea, ordenarSalto, siguienteQueNecesita, pasoSiguiente, resumenTarea, type EstadoTarjeta } from './tareasModelo';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 
 const base = { id: 'a', titulo: 'Tarea', estado: 'pausado', revision_plan: 1, avisos: [], tareas: [], politica: {}, creado_en: '', pausado: true, cancelado: false, vencido: false, invocaciones_reservadas: 0 } as unknown as ObjetivoPersistente;
@@ -50,5 +50,21 @@ describe('pasoSiguiente', () => {
   test('trabajando no pide nada y hecha lleva al diff', () => {
     expect(pasoSiguiente('trabajando', 'chat').accion).toBeNull();
     expect(pasoSiguiente('hecha', 'chat').accion).toBe('diff');
+  });
+});
+
+describe('resumenTarea', () => {
+  const fase = (estado: string, extra = {}) => ({ id: 'x', criterio: 'Formulario de pago', estado, intentos: 0, intentos_agente: 0, intentos_totales: 0, depende_de: [], revision_manual: false, archivos_aceptacion: [], agentes: ['codex'], motivo: '', ...extra });
+  test('nombra la fase que espera aprobación sin mostrar ids', () => {
+    const o = { ...base, estado: 'esperando_operador', tareas: [fase('verificada'), fase('esperando_aprobacion')] } as unknown as ObjetivoPersistente;
+    expect(resumenTarea(o)).toBe('Aprobar fase 2 de 2 · Formulario de pago');
+  });
+  test('explica el fallo con el motivo real', () => {
+    const o = { ...base, estado: 'pausado', tareas: [fase('fallida', { motivo: '2 pruebas en rojo' })] } as unknown as ObjetivoPersistente;
+    expect(resumenTarea(o)).toBe('Falló la fase: 2 pruebas en rojo');
+  });
+  test('dice qué agente trabaja', () => {
+    const o = { ...base, estado: 'en_curso', tareas: [fase('en_curso')] } as unknown as ObjetivoPersistente;
+    expect(resumenTarea(o)).toBe('codex trabaja en la fase · Formulario de pago');
   });
 });
