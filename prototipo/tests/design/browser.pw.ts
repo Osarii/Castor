@@ -329,3 +329,27 @@ test("projects collapse and retain bottom navigation", async ({ page }) => {
   await page.getByRole("button", { name: "Expandir proyectos" }).click();
   await expect(page.locator(".sb-cuerpo")).toBeVisible();
 });
+
+test("desktop exports report native failures and allow retry", async ({ page }) => {
+  await page.evaluate(() => {
+    (globalThis as any).isTauri = true;
+    (globalThis as any).__exports = [];
+    (globalThis as any).__TAURI_INTERNALS__ = {
+      invoke: async (command: string, args: any) => {
+        (globalThis as any).__exports.push({ command, args });
+        if ((globalThis as any).__exports.length === 1) throw new Error("Descargas no disponible");
+        return "C:\\Users\\FDE\\Downloads\\castor-capture-test.png";
+      },
+    };
+  });
+  const exportButton = page.getByRole("button", { name: "Exportar captura con trazos" }).first();
+  await exportButton.click();
+  await expect(page.getByRole("alert")).toContainText("Descargas no disponible");
+  await exportButton.click();
+  await expect(page.getByRole("status").filter({ hasText: "Captura guardada" })).toContainText("Downloads\\castor-capture-test.png");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const calls = await page.evaluate(() => (globalThis as any).__exports);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].command).toBe("export_design_capture");
+  expect(Buffer.from(calls[1].args.png, "base64").subarray(0, 8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]));
+});

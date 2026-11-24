@@ -13,9 +13,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
         working-directory: prototipo
-      - run: bun --bun playwright install chromium
+      - name: Install Chromium
+        run: node node_modules/@playwright/test/cli.js install chromium
         working-directory: prototipo
       - name: Dynamic browser and development process fixtures
         working-directory: prototipo
@@ -33,17 +38,37 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
         working-directory: prototipo
-      - run: bun test
+      - name: Frontend unit tests
+        run: bun test
         working-directory: prototipo
-      - run: bun --bun svelte-check --tsconfig tsconfig.json
+      - name: Svelte and TypeScript
+        run: bun --bun svelte-check --tsconfig tsconfig.json
         working-directory: prototipo
-      - run: bun run build
+      - name: Build frontend
+        run: bun run build
         working-directory: prototipo
-      - run: bun --bun playwright install chromium
+      - name: Install Chromium
+        run: node node_modules/@playwright/test/cli.js install chromium
         working-directory: prototipo
-      - run: bun run test:design
+      - name: Browser interaction and capture tests
+        run: bun run test:design
         working-directory: prototipo
-      - run: cargo test --lib --locked
+      - name: Desktop Rust tests
+        run: cargo test --lib --locked
         working-directory: prototipo/src-tauri
+      - name: Upload browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-mode-windows-evidence
+          path: |
+            prototipo/node_modules/.cache/design-test-results/
+            prototipo/node_modules/.cache/design-report/
+          include-hidden-files: true
+          if-no-files-found: ignore

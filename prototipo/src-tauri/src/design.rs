@@ -570,7 +570,6 @@ pub async fn design_mode(
 #[tauri::command]
 pub fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<String, String> {
     use base64::Engine;
-    use std::io::Write;
     if png.len() > 48 * 1024 * 1024 {
         return Err("La captura supera el límite de 36 MiB".into());
     }
@@ -582,8 +581,6 @@ pub fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<Strin
     let directory = app.path().download_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let path = directory.join(format!("castor-capture-{}.png", uuid::Uuid::new_v4()));
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true)
-        .open(&path).map_err(|e| e.to_string())?;
-    file.write_all(&bytes).map_err(|e| e.to_string())?;
+    crate::capture_export::write_png(&path, &bytes)?;
     Ok(path.to_string_lossy().into_owned())
 }

@@ -10,7 +10,7 @@
     "check": "bun scripts/lineas.ts && bunx --bun svelte-check --tsconfig ./tsconfig.json",
     "lineas": "bun scripts/lineas.ts",
     "puente": "bun puente/main.ts",
-    "test:design": "bun --bun playwright test --config playwright.design.config.ts"
+    "test:design": "node node_modules/@playwright/test/cli.js test --config playwright.design.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
