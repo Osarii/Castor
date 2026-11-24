@@ -5,6 +5,9 @@
   import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import ModalAuditoria from './ModalAuditoria.svelte';
+  import FiltrosReportes from './FiltrosReportes.svelte';
+  import BandejaReportes from './BandejaReportes.svelte';
+  import { filtrarReportes } from './filtrarReportes';
   import ModalNuevoReporte from './ModalNuevoReporte.svelte';
   import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
@@ -98,37 +101,7 @@
   });
 
   // Lista filtrada reactiva
-  const reportesFiltrados = $derived.by(() => {
-    let lista = reportes;
-    const q = consulta.trim().toLowerCase();
-
-    if (q) {
-      lista = lista.filter((r) => {
-        const idCorto = r.id.slice(0, 8).toLowerCase();
-        return (
-          idCorto.includes(q) ||
-          r.title.toLowerCase().includes(q) ||
-          r.description.toLowerCase().includes(q) ||
-          (r.steps && r.steps.toLowerCase().includes(q)) ||
-          (r.expected && r.expected.toLowerCase().includes(q)) ||
-          (r.name && r.name.toLowerCase().includes(q)) ||
-          (r.email && r.email.toLowerCase().includes(q))
-        );
-      });
-    }
-
-    if (filtroEstado !== 'todos') {
-      lista = lista.filter((r) => r.status === filtroEstado);
-    }
-    if (filtroTipo !== 'todos') {
-      lista = lista.filter((r) => r.kind === filtroTipo);
-    }
-    if (filtroPrioridad !== 'todos') {
-      lista = lista.filter((r) => r.priority === filtroPrioridad);
-    }
-
-    return lista;
-  });
+  const reportesFiltrados = $derived(filtrarReportes(reportes, { consulta, estado: filtroEstado, tipo: filtroTipo, prioridad: filtroPrioridad }));
 
   // Carga inicial
   onMount(() => {
@@ -510,117 +483,12 @@
   {/if}
 
   <!-- Barra de búsqueda y filtros -->
-  <div class="barra-herramientas">
-    <div class="buscador entrada">
-      <Icono nombre="buscar" />
-      <input
-        type="search"
-        placeholder="Buscar por referencia, título, descripción, pasos o contacto…"
-        bind:value={consulta}
-        aria-label="Buscar en reportes de Escucha"
-      />
-      {#if consulta}
-        <button type="button" aria-label="Borrar búsqueda" onclick={() => (consulta = '')}>✕</button>
-      {/if}
-    </div>
-
-    <div class="filtros-grupo">
-      <label class="filtro-item entrada">
-        <span>Estado:</span>
-        <select bind:value={filtroEstado}>
-          <option value="todos">Todos ({reportes.length})</option>
-          <option value="nuevo">Nuevo</option>
-          <option value="en_revision">En revisión</option>
-          <option value="planificado">Planificado</option>
-          <option value="resuelto">Resuelto</option>
-          <option value="cerrado">Cerrado</option>
-        </select>
-      </label>
-
-      <label class="filtro-item entrada">
-        <span>Tipo:</span>
-        <select bind:value={filtroTipo}>
-          <option value="todos">Todos los tipos</option>
-          <option value="bug">Error (bug)</option>
-          <option value="recomendacion">Idea</option>
-          <option value="experiencia">Experiencia</option>
-        </select>
-      </label>
-
-      <label class="filtro-item entrada">
-        <span>Prioridad:</span>
-        <select bind:value={filtroPrioridad}>
-          <option value="todos">Todas</option>
-          <option value="alta">Alta</option>
-          <option value="media">Media</option>
-          <option value="baja">Baja</option>
-        </select>
-      </label>
-
-      {#if consulta || filtroEstado !== 'todos' || filtroTipo !== 'todos' || filtroPrioridad !== 'todos'}
-        <button type="button" class="b fantasma chico" onclick={limpiarFiltros}>Limpiar</button>
-      {/if}
-    </div>
-  </div>
+  <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
 
   <!-- Contenedor Maestro-Detalle -->
   <div class="panel-maestro-detalle">
     <!-- Columna Izquierda: Bandeja de reportes -->
-    <aside class="col-bandeja">
-      <div class="bandeja-cab">
-        <span class="mono">BANDEJA FDE</span>
-        <span class="cuenta-badge">{reportesFiltrados.length}</span>
-      </div>
-
-      {#if cargando}
-        <div class="estado-vacio">
-          <Icono nombre="girando" />
-          <p>Cargando reportes desde Supabase…</p>
-        </div>
-      {:else if reportesFiltrados.length === 0}
-        <div class="estado-vacio">
-          {#if reportes.length === 0}
-            <Icono nombre="onda" />
-            <b>Sin reportes todavía</b>
-            <p>La bandeja está vacía. Puedes registrar uno con «Nuevo reporte».</p>
-          {:else}
-            <Icono nombre="buscar" />
-            <b>Sin coincidencias</b>
-            <p>Ningún reporte coincide con los filtros seleccionados.</p>
-            <button type="button" class="b chico" onclick={limpiarFiltros}>Restablecer filtros</button>
-          {/if}
-        </div>
-      {:else}
-        <ul class="lista-reportes">
-          {#each reportesFiltrados as r (r.id)}
-            <li>
-              <button
-                type="button"
-                class="tarjeta-reporte"
-                class:activo={r.id === seleccionadoId}
-                onclick={() => seleccionarReporte(r)}
-              >
-                <div class="tarjeta-top">
-                  <span class="id-ref mono">#{r.id.slice(0, 8)}</span>
-                  <span class="badge-tipo {r.kind}">{ETIQUETAS_TIPO[r.kind]}</span>
-                  <span class="badge-prioridad {r.priority}">{r.priority}</span>
-                </div>
-                <div class="tarjeta-titulo">{r.title}</div>
-                <div class="tarjeta-pie">
-                  <span class="badge-estado {r.status}">{ETIQUETAS_ESTADO[r.status]}</span>
-                  {#if r.trabajo_id}
-                    <span class="badge-fiber" title="Trabajo creado en Supabase">
-                      <Icono nombre="check" />Fiber
-                    </span>
-                  {/if}
-                  <span class="fecha-rel">{new Date(r.creado).toLocaleDateString('es', { day: 'numeric', month: 'short' })}</span>
-                </div>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </aside>
+    <BandejaReportes {reportes} {reportesFiltrados} {cargando} {seleccionadoId} {seleccionarReporte} {limpiarFiltros} />
 
     <!-- Columna Derecha: Detalle del reporte seleccionado -->
     <main class="col-detalle">
