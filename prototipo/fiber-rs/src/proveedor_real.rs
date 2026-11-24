@@ -313,13 +313,21 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
             }
         }
     }
+    // El agente puede escribir otros objetos JSON antes del veredicto: se toma el primero que encaja.
+    let mut ultimo_error = None;
     for (inicio, _) in limpio.match_indices('{') {
         let mut stream = serde_json::Deserializer::from_str(&limpio[inicio..]).into_iter::<Value>();
         if let Some(Ok(valor)) = stream.next() {
             if valor.is_object() {
-                return serde_json::from_value(valor);
+                match serde_json::from_value(valor) {
+                    Ok(v) => return Ok(v),
+                    Err(e) => ultimo_error = Some(e),
+                }
             }
         }
+    }
+    if let Some(e) = ultimo_error {
+        return Err(e);
     }
     serde_json::from_str(limpio)
 }
@@ -639,3 +647,14 @@ impl ProveedorMision for ProveedorMisionReal {
 #[cfg(test)]
 #[path = "proveedor_real/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod pruebas_extraer_json {
+    #[derive(serde::Deserialize)]
+    struct V { verdict: String }
+    #[test]
+    fn salta_objetos_previos_sin_veredicto() {
+        let t = "Revisé {\"archivo\": \"src/app.js\"} y concluyo:\n{\"verdict\": \"APPROVE\"}";
+        assert_eq!(super::extraer_json::<V>(t).unwrap().verdict, "APPROVE");
+    }
+}
