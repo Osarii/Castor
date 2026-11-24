@@ -36,14 +36,14 @@
         <h1 title={tarea.titulo}>{tarea.titulo}</h1>
         {#if estado}<span class="pil {estado}"><IconoEstado estado={estado} />{etiquetas[estado]}</span>{/if}
       {:else}
-        <h1>{proyecto.nombre}</h1><span class="sub">Tablero del proyecto</span>
+        <h1>{proyecto.nombre}</h1><span class="sub">Proyecto</span>
       {/if}
     </header>
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
     <div class="vista">
     {#if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
     {:else if nav.pestana === 'chat'}<VistaChat />
-    {:else if nav.pestana === 'fases'}<div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} /></div>
+    {:else if nav.pestana === 'fases'}<div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} /></div>
     {:else if nav.pestana === 'diff'}{#key tarea.id}<DiffTarea objetivo={tarea} />{/key}
     {:else}<DesignMode />{/if}
     </div>
