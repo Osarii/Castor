@@ -48,7 +48,13 @@ pub fn preparar_carpeta(ruta: &Path) -> Result<Value, String> {
         return Ok(json!({ "estado": "repositorio", "creado": false }));
     }
     if carpeta_vacia(ruta) {
-        return Err("La carpeta está vacía: agrega al menos un archivo antes de prepararla.".into());
+        // Git necesita al menos un archivo: en una carpeta vacía se crea un README de partida.
+        let readme = ruta.join("README.md");
+        if !readme.exists() {
+            let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Proyecto".into());
+            std::fs::write(&readme, format!("# {nombre}\n\nProyecto creado con Castor.\n"))
+                .map_err(|e| format!("No se pudo crear README.md en la carpeta: {e}"))?;
+        }
     }
     if !ruta.join(".git").exists() {
         git_seguro(ruta, &["init", "-b", "main"])?;
@@ -74,9 +80,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("castor-carpeta-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "vacia");
-        assert!(preparar_carpeta(&dir).unwrap_err().contains("vacía"));
         std::fs::create_dir_all(dir.join("sub/otra")).unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "vacia");
+        let vacia = dir.join("sub");
+        assert_eq!(preparar_carpeta(&vacia).unwrap()["creado"], true);
+        assert!(std::fs::read_to_string(vacia.join("README.md")).unwrap().starts_with("# sub"));
+        std::fs::remove_dir_all(&vacia).unwrap();
         std::fs::write(dir.join("index.html"), "<h1>Hola</h1>").unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "sin_git");
         let r = preparar_carpeta(&dir).unwrap();
