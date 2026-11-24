@@ -10,7 +10,11 @@
   let menu = $state<DatosMenuTarea | null>(null);
   function abrirMenu(e: MouseEvent | KeyboardEvent, t: (typeof tareas)[number]) {
     const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect(), m = e instanceof MouseEvent && e.type === 'contextmenu';
-    e.preventDefault(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, x: m ? (e as MouseEvent).clientX : r.left + 12, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
+    e.preventDefault(); menu = { id: t.id, proyecto: t.proyecto.id, titulo: t.titulo, fijada: t.fijada, x: m ? (e as MouseEvent).clientX : r.left + 12, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
+  }
+  function menuProyecto(e: MouseEvent | KeyboardEvent, p: (typeof proyectos.lista)[number]) {
+    const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect(), m = e instanceof MouseEvent && e.type === 'contextmenu';
+    e.preventDefault(); menu = { tipo: 'proyecto', id: '', proyecto: p.id, titulo: p.nombre, fijada: false, tareas: tareas.filter((t) => t.proyecto.id === p.id).map((t) => t.id), x: m ? (e as MouseEvent).clientX : r.left + 12, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
   }
   const teclaMenu = (e: KeyboardEvent, t: (typeof tareas)[number]) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) abrirMenu(e, t); };
   let cerrados = $state<Record<string, boolean>>({});
@@ -25,7 +29,7 @@
   <div class="sec"><span>PROYECTOS</span><button aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button></div>
   {#if !proyectos.cargado && !proyectos.lista.length}<p role="status">Cargando proyectos…</p>{:else if proyectos.error}<p role="alert">No se pudieron cargar los proyectos.</p>{:else if !proyectos.lista.length}<p>Aún no hay proyectos. Añade un proyecto para empezar.</p>{/if}
   {#each proyectos.lista as p (p.id)}
-    <div class="grupo"><div class="fila"><button class="plegar" aria-label={`${cerrados[p.id] ? 'Expandir' : 'Plegar'} ${p.nombre}`} onclick={() => cerrados[p.id] = !cerrados[p.id]}><Icono nombre="sig" /></button><button class="nombre" title={p.nombre} onclick={() => irProyecto(p.id)}>{p.nombre}</button><button aria-label={`Nueva tarea en ${p.nombre}`} onclick={() => nueva(p.id)}><Icono nombre="mas" /></button></div>
+    <div class="grupo"><div class="fila"><button class="plegar" aria-label={`${cerrados[p.id] ? 'Expandir' : 'Plegar'} ${p.nombre}`} onclick={() => cerrados[p.id] = !cerrados[p.id]}><Icono nombre="sig" /></button><button class="nombre" title={p.nombre} aria-haspopup="menu" onclick={() => irProyecto(p.id)} oncontextmenu={(e) => menuProyecto(e, p)} onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menuProyecto(e, p); }}>{p.nombre}</button><button aria-label={`Nueva tarea en ${p.nombre}`} onclick={() => nueva(p.id)}><Icono nombre="mas" /></button></div>
       {#if !cerrados[p.id]}{#each tareas.filter((t) => t.proyecto.id === p.id) as t (t.id)}<div class:activa={nav.tarea === t.id} class="tarea"><button class="abrir" aria-haspopup="menu" onclick={() => abrir(t)} oncontextmenu={(e) => abrirMenu(e, t)} onkeydown={(e) => teclaMenu(e, t)}><IconoEstado estado={t.estado} /><span title={t.titulo}>{t.titulo}</span></button><button aria-label={t.fijada ? 'Desfijar tarea' : 'Fijar tarea'} class:fijada={t.fijada} onclick={() => fijarTarea(t.id)}><Icono nombre="fijar" /></button></div>{/each}<button class="nueva" onclick={() => nueva(p.id)}><Icono nombre="mas" /> Nueva tarea</button>{/if}
     </div>
   {/each}

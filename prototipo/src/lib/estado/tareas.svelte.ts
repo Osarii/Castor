@@ -49,6 +49,15 @@ export async function cargarTareas() {
   finally { tareasUI.cargando = false; }
 }
 
+/** Elimina la tarea de Castor y la quita de pestañas y fijadas. */
+export async function eliminarTarea(id: string) {
+  await servicioObjetivos.eliminar(id);
+  tareasUI.objetivos = tareasUI.objetivos.filter((o) => o.id !== id);
+  tareasUI.fijadas = tareasUI.fijadas.filter((x) => x !== id);
+  tareasUI.abiertas = tareasUI.abiertas.filter((x) => x !== id);
+  guardar();
+}
+
 export function marcarVista(id: string) {
   const tarea = tareasVisibles().find((t) => t.id === id);
   if (tarea && tareasUI.vistas[id] !== tarea.firma) { tareasUI.vistas[id] = tarea.firma; guardar(); }

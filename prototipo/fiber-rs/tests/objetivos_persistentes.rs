@@ -881,3 +881,34 @@ fn empalme_memoria_soluciones_integradas() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn eliminar_quita_el_objetivo_salvo_con_agente_trabajando() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    store.crear(&o).unwrap();
+    let mut ocupado = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    ocupado.tareas[0].estado = EstadoTarea::EnCurso;
+    store.crear(&ocupado).unwrap();
+
+    assert!(store.eliminar(&ocupado.id).unwrap_err().contains("cancélala"));
+    store.eliminar(&o.id).unwrap();
+    let ids: Vec<_> = store.listar().unwrap().into_iter().map(|x| x.id).collect();
+    assert_eq!(ids, vec![ocupado.id.clone()]);
+    assert!(store.eliminar(&o.id).is_err());
+    drop(store);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn accion_eliminar_desde_el_comando() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cmd-{}", Uuid::new_v4()));
+    let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    JsonObjetivosStore::abrir(&dir).unwrap().crear(&o).unwrap();
+    let ejecutor: Arc<dyn EjecutorMision> = Arc::new(EjecutorPrueba::nuevo(true));
+    let r = comando(&dir, ejecutor.clone(), "eliminar", json!({ "id": o.id })).unwrap();
+    assert_eq!(r["eliminado"], true);
+    assert!(JsonObjetivosStore::abrir(&dir).unwrap().listar().unwrap().is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}

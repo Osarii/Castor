@@ -417,6 +417,11 @@ pub fn comando(
         .unwrap_or_default()
         .as_secs();
 
+    if accion == "eliminar" {
+        store.eliminar(id)?;
+        return Ok(json!({ "id": id, "eliminado": true }));
+    }
+
     let modificado = match accion {
         "pausar" => store.cambiar(id, "pausar", &mut |o| {
             o.pausado = true;

@@ -28,6 +28,7 @@ impl ObjetivosStore for StorePorOperacion {
     fn cambiar(&mut self, id: &str, evento: &str, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
         self.abrir()?.cambiar(id, evento, f)
     }
+    fn eliminar(&mut self, id: &str) -> Result<(), String> { self.abrir()?.eliminar(id) }
     fn eventos(&self, id: &str) -> Result<Value, String> { self.abrir()?.eventos(id) }
     fn reporte(&self, id: &str) -> Result<Value, String> { self.abrir()?.reporte(id) }
     fn guardar_plantilla(&mut self, nombre: &str, objetivo: &Objetivo) -> Result<Value, String> { self.abrir()?.guardar_plantilla(nombre, objetivo) }

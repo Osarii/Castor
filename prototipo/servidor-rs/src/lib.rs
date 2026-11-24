@@ -149,7 +149,7 @@ impl Servidor {
                 axum::routing::post(descartar_sesion),
             )
             .route("/proyectos", get(listar_proyectos).post(crear_proyecto))
-            .route("/proyectos/{id}", get(detalle_proyecto))
+            .route("/proyectos/{id}", get(detalle_proyecto).delete(eliminar_proyecto))
             .route("/dispositivos", get(listar_dispositivos))
             .route("/dispositivos/latido", axum::routing::post(latido))
             .fallback(|| async { fallo(StatusCode::NOT_FOUND, "Ruta no encontrada") })
@@ -574,6 +574,22 @@ async fn detalle_proyecto(
         )
         .map_err(|_| interno())?,
     ))
+}
+/// Elimina un proyecto de la cuenta. Las tareas viven en Fiber y la app las borra aparte.
+async fn eliminar_proyecto(
+    State(s): State<Servidor>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Resultado {
+    let uid = s.usuario(&h)?;
+    let db = s.db.lock().map_err(|_| interno())?;
+    let n = db
+        .execute("DELETE FROM proyectos WHERE usuario_id=?1 AND id=?2", params![uid, id])
+        .map_err(|_| interno())?;
+    if n == 0 {
+        return Err(fallo(StatusCode::NOT_FOUND, "Proyecto no encontrado"));
+    }
+    Ok(Json(json!({ "id": id, "eliminado": true })))
 }
 async fn crear_proyecto(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
     let result = (|| -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {

@@ -13,6 +13,7 @@ export const serviciosTauri: Servicios = {
     });
     return mapearProyecto(res);
   },
+  async eliminarProyecto(id) { await invoke('eliminar_proyecto', { id }); },
   async propuestaPendiente() { return mapearPropuesta(await invoke('propuesta_pendiente')); },
   async listarReuniones() { return mapearReuniones(await invoke('listar_reuniones')); },
   async obtenerTranscripcion(id) { return mapearTurnos(await invoke('obtener_transcripcion', { id })); },

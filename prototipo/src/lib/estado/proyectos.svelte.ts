@@ -111,6 +111,16 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
 }
 
 /**
+ * Elimina el proyecto y todas sus tareas. Si una tarea tiene un agente trabajando,
+ * se detiene ahí y el proyecto no se borra.
+ */
+export async function eliminarProyecto(id: string, idsTareas: string[], eliminarTarea: (id: string) => Promise<void>) {
+  for (const t of idsTareas) await eliminarTarea(t);
+  await servicios.eliminarProyecto(id);
+  proyectos.lista = proyectos.lista.filter((p) => p.id !== id);
+}
+
+/**
  * Reintenta la carga completa de recursos del servidor Castor (proyectos, dispositivos y reuniones).
  */
 export async function reintentarCargaServidor(): Promise<void> {

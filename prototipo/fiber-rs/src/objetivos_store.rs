@@ -30,6 +30,8 @@ pub trait ObjetivosStore: Send + Sync {
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String>;
     fn eventos(&self, id: &str) -> Result<Value, String>;
+    /// Quita el objetivo de la lista; su historial de eventos se conserva.
+    fn eliminar(&mut self, id: &str) -> Result<(), String>;
     fn reporte(&self, id: &str) -> Result<Value, String>;
     fn guardar_plantilla(&mut self, nombre: &str, objetivo: &Objetivo) -> Result<Value, String>;
     fn listar_plantillas(&self) -> Result<Value, String>;
@@ -309,6 +311,18 @@ impl JsonObjetivosStore {
 }
 
 impl ObjetivosStore for JsonObjetivosStore {
+    fn eliminar(&mut self, id: &str) -> Result<(), String> {
+        let mut doc = self.leer_documento()?;
+        let pos = doc.objetivos.iter().position(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
+        if doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
+            return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
+        }
+        doc.objetivos.remove(pos);
+        self.guardar_documento(&doc)?;
+        self.registrar_evento(id, "eliminado", Value::Null)
+    }
+
     fn listar(&self) -> Result<Vec<Objetivo>, String> {
         let doc = self.leer_documento()?;
         Ok(doc.objetivos)

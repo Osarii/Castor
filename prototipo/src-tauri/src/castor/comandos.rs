@@ -47,6 +47,12 @@ pub async fn crear_proyecto(
 }
 
 #[tauri::command]
+pub async fn eliminar_proyecto(app: AppHandle, id: String) -> Result<Value, ErrorServicio> {
+    let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+    cliente::pedir(&app, Method::DELETE, &format!("/proyectos/{id}"), None, true).await
+}
+
+#[tauri::command]
 pub async fn propuesta_pendiente(app: AppHandle) -> Result<Value, ErrorServicio> {
     let listado = cliente::pedir(&app, Method::GET, "/sesiones", None, true).await?;
     let id = listado["sesiones"]

@@ -118,6 +118,11 @@ export const serviciosReales: Servicios = {
     throw new Error('Disponible en la app de escritorio de Castor.');
   },
 
+  async eliminarProyecto(id) {
+    if (enTauri()) return serviciosTauri.eliminarProyecto(id);
+    throw new Error('Disponible en la app de escritorio de Castor.');
+  },
+
   async propuestaPendiente() {
     if (enTauri()) return serviciosTauri.propuestaPendiente();
     return null;

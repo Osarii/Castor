@@ -32,6 +32,7 @@ pub fn run() {
             castor::comandos::listar_dispositivos,
             castor::comandos::listar_proyectos,
             castor::comandos::crear_proyecto,
+            castor::comandos::eliminar_proyecto,
             castor::comandos::propuesta_pendiente,
             castor::comandos::listar_reuniones,
             castor::comandos::obtener_transcripcion,

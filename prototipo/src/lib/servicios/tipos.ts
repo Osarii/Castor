@@ -24,6 +24,8 @@ export interface Servicios {
   listarProyectos(): Promise<Proyecto[]>;
   /** Crea un nuevo proyecto propio con su repositorio y commit base opcional. */
   crearProyecto(datos: DatosNuevoProyecto): Promise<Proyecto>;
+  /** Elimina un proyecto de la cuenta (sus tareas se borran aparte en Fiber). */
+  eliminarProyecto(id: string): Promise<void>;
   propuestaPendiente(): Promise<Propuesta | null>;
   listarReuniones(): Promise<Reunion[]>;
   obtenerTranscripcion(id: string): Promise<Turno[]>;

@@ -681,6 +681,11 @@ export const servicioObjetivos = {
     return await invocarComando('preparar_carpeta', { ruta });
   },
 
+  /** Quita la tarea de Castor; falla si un agente está trabajando en ella. */
+  async eliminar(id: string): Promise<unknown> {
+    return await invocarComando('eliminar', { id });
+  },
+
   async listarPlantillas(): Promise<unknown> {
     return await invocarComando('listar_plantillas', {});
   },

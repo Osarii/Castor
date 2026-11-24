@@ -85,6 +85,7 @@ function crearDobleTrabajos(fallarAceptar = false): Servicios {
     async listarDispositivos() { return []; },
     async listarProyectos() { return []; },
     async crearProyecto() { throw new Error('no usado'); },
+    async eliminarProyecto() { throw new Error('no usado'); },
     async propuestaPendiente() { return null; },
     async listarReuniones() { return []; },
     async obtenerTranscripcion() { return []; },
