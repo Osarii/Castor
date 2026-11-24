@@ -38,3 +38,19 @@ Los estilos de Escucha se mantienen en archivos CSS junto a sus componentes.
 El preprocesador de `prototipo/svelte.config.js` carga esos archivos mediante
 `<style src="./Componente.css">`, registra sus dependencias para desarrollo y
 conserva el aislamiento CSS de Svelte.
+
+## Validación de publicación
+
+El último trabajo busca el borrador autenticado por versión y verifica que
+`latest.json` corresponda a ella, que existan las tres plataformas, que cada
+entrada incluya una firma y que sus instaladores estén cargados en ese release.
+La verificación criptográfica de cada firma la realiza el actualizador al instalar.
+La configuración Tauri activa `bundle.createUpdaterArtifacts` para generar los
+archivos de actualización firmados. Las pruebas de esta lógica se ejecutan con
+`node --test .github/scripts/publicar-release.test.cjs`.
+
+Para aplicar cambios al workflow hay que iniciar una ejecución nueva desde el
+commit corregido. Reintentar una ejecución antigua utiliza su código anterior.
+No mover la etiqueta `v0.1.8` ni modificar un release ya publicado. Si la versión
+sigue como borrador, se puede iniciar manualmente el workflow corregido con esa
+versión para regenerar sus archivos; si ya está publicada, elegir la siguiente.

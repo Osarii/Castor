@@ -27,6 +27,10 @@ jobs:
       tag_name: ${{ steps.preparar.outputs.tag_name }}
       version: ${{ steps.preparar.outputs.version }}
     steps:
+      - name: Clonar el código de esta ejecución
+        uses: actions/checkout@v4
+      - name: Probar la lógica de publicación
+        run: node --test .github/scripts/publicar-release.test.cjs
       - name: Validar secretos críticos
         shell: bash
         env:
@@ -60,31 +64,26 @@ jobs:
             }
             const tagName = `v${cleanVersion}`;
 
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner, repo, per_page: 100,
+            });
+            const matches = releases.filter(release => release.tag_name === tagName);
+            if (matches.length > 1) throw new Error('Hay varios borradores para esta versión; revisar antes de continuar');
+            const existing = matches[0];
             let releaseId;
-            try {
-              const { data: existing } = await github.rest.repos.getReleaseByTag({
-                owner,
-                repo,
-                tag: tagName,
-              });
+            if (existing) {
               if (!existing.draft) throw new Error('No se modifica un release ya publicado; usa una versión nueva');
               releaseId = existing.id;
-              console.log(`Release existente encontrado: ID ${releaseId} para tag ${tagName}`);
-            } catch (err) {
-              if (err.status !== 404) throw err;
-              console.log(`No existe release para ${tagName}. Creando borrador...`);
+              console.log(`Se reutiliza el borrador de ${tagName}.`);
+            } else {
               const { data: nuevo } = await github.rest.repos.createRelease({
-                owner,
-                repo,
-                tag_name: tagName,
-                name: `Castor v${cleanVersion}`,
+                owner, repo, tag_name: tagName, name: `Castor v${cleanVersion}`,
                 body: `Lanzamiento oficial de Castor v${cleanVersion}.\n\nContiene instaladores y artefactos de actualización automática firmados.`,
-                draft: true,
-                prerelease: false,
+                draft: true, prerelease: false,
               });
               releaseId = nuevo.id;
-              console.log(`Borrador de release creado con ID ${releaseId}`);
             }
+            if (!Number.isSafeInteger(releaseId) || releaseId <= 0) throw new Error('ID de release inválido');
 
             core.setOutput('release_id', String(releaseId));
             core.setOutput('tag_name', tagName);
@@ -183,21 +182,15 @@ jobs:
     needs: [crear-release, compilar-y-firmar]
     runs-on: ubuntu-latest
     steps:
-      - name: Publicar borrador de release
+      - name: Clonar el código de esta ejecución
+        uses: actions/checkout@v4
+      - name: Validar y publicar borrador de release
         uses: actions/github-script@v7
         env:
-          RELEASE_ID: ${{ needs.crear-release.outputs.release_id }}
+          INPUT_VERSION: ${{ github.event.inputs.version || github.ref_name }}
         with:
           github-token: ${{ secrets.RELEASES_TOKEN }}
+          retries: 3
           script: |
-            const owner = 'Osarii';
-            const repo = 'releases';
-            const releaseId = Number(process.env.RELEASE_ID);
-
-            await github.rest.repos.updateRelease({
-              owner,
-              repo,
-              release_id: releaseId,
-              draft: false,
-            });
-            console.log(`Release ${releaseId} publicado oficialmente en ${owner}/${repo}`);
+            const { publishRelease } = require('./.github/scripts/publicar-release.cjs');
+            await publishRelease({ github, core, version: process.env.INPUT_VERSION });
