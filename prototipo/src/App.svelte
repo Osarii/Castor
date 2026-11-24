@@ -131,7 +131,7 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana arbolVisible={nav.arbolVisible} derechoVisible={!!(nav.proyecto && tareaActual)}>
+    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={!!(nav.proyecto && tareaActual)}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}

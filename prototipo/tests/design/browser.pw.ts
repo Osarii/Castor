@@ -216,7 +216,7 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     .getByRole("button", { name: "Abrir proyecto", exact: true })
     .click();
   await expect(preview).toBeVisible();
-  await page.getByRole("button", { name: "Design Mode", exact: true }).click();
+  await page.getByRole("button", { name: "Anotar", exact: true }).click();
   await preview.click({ position: { x: 80, y: 80 } });
   const pollCount = await page.evaluate(() => ((window as any).__calls as any[]).filter(c => c.action === "poll").length);
   // Selection must survive longer than the automatic refresh interval.
@@ -229,7 +229,7 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     .getByRole("textbox", { name: "Tamaño", exact: true })
     .fill("22px");
   await page.getByRole("button", { name: "Inspector", exact: true }).click();
-  await page.getByRole("button", { name: "Visual", exact: true }).click();
+  await page.getByRole("button", { name: "Estilos", exact: true }).click();
   await expect(
     visual.getByRole("textbox", { name: "Tamaño", exact: true }),
   ).toHaveValue("22px");
@@ -244,12 +244,12 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   await page.evaluate(() => {
     const style = document.documentElement.style;
     style.setProperty("--bg", "#141d19");
-    style.setProperty("--bloque", "#1c2821");
-    style.setProperty("--tx", "#e1e9e3");
-    style.setProperty("--tx-2", "#a0b0a6");
-    style.setProperty("--line", "#34463b");
+    style.setProperty("--panel", "#1c2821");
+    style.setProperty("--txt", "#e1e9e3");
+    style.setProperty("--txt2", "#a0b0a6");
+    style.setProperty("--linea", "#34463b");
   });
-  await expect(page.locator(".design-workspace")).toHaveCSS(
+  await expect(page.locator("body")).toHaveCSS(
     "background-color",
     "rgb(20, 29, 25)",
   );
@@ -317,17 +317,29 @@ test("exports saved captures with drawings as a valid PNG", async ({ page }) => 
 });
 
 
-test("projects collapse and retain bottom navigation", async ({ page }) => {
+test("projects collapse and retain bottom navigation", async ({ page }, testInfo) => {
   await page.goto("/tests/design/shell.html");
   await page.getByRole("button", { name: "Minimizar proyectos" }).click();
   await expect(page.getByRole("button", { name: "Expandir proyectos" })).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".sb-cuerpo")).toBeHidden();
-  const shell = await page.locator(".sb-wrap").boundingBox();
-  const navigation = await page.getByRole("navigation", { name: "Secciones" }).boundingBox();
-  expect(shell?.width).toBe(64);
+  await expect(page.locator(".arbol")).toBeHidden();
+  const shell = await page.locator(".riel").boundingBox();
+  const navigation = await page.locator(".accesos").boundingBox();
+  expect(shell?.width).toBe(52);
+  expect((await page.locator("main").boundingBox())!.width).toBeGreaterThan(1000);
   expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
+  await page.screenshot({ path: testInfo.outputPath("projects-collapsed.png") });
   await page.getByRole("button", { name: "Expandir proyectos" }).click();
-  await expect(page.locator(".sb-cuerpo")).toBeVisible();
+  await expect(page.locator(".arbol")).toBeVisible();
+  await page.getByRole("button", { name: "Minimizar proyectos" }).press("Enter");
+  await expect(page.locator(".arbol")).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Expandir proyectos" }).click();
+  await expect(page.getByRole("button", { name: "Minimizar proyectos" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".arbol")).toBeVisible();
+  await expect.poll(async () => (await page.locator(".arbol").boundingBox())?.x).toBeGreaterThanOrEqual(52);
+  await page.screenshot({ path: testInfo.outputPath("projects-mobile.png") });
+  await page.getByRole("button", { name: "Minimizar proyectos" }).click();
+  await expect(page.locator(".arbol")).toBeHidden();
 });
 
 test("desktop exports report native failures and allow retry", async ({ page }) => {
