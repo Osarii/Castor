@@ -50,6 +50,9 @@
       case 'fetch': return 'Búsqueda';
       case 'web': return 'Web';
       case 'pensamiento': return 'Pensamiento';
+      case 'salida': return 'Salida';
+      case 'fin': return 'Fin';
+      case 'texto': return 'Texto';
       default: return tipo;
     }
   }

@@ -3,15 +3,18 @@
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
   import { open } from '@tauri-apps/plugin-dialog';
-  import { AGENTES, NOMBRE_AGENTE, ROLES_POR_DEFECTO, auditorIndependiente, type Agente } from '$lib/util/rolesAgentes';
+  import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
+  import {
+    aplicarRolesAManifiesto,
+    crearConfigRolesPorDefecto,
+    validarConfigRolesMision,
+    type ConfigRolesMision,
+  } from '$lib/util/rolesAgentes';
 
   let { abierto, proyectoInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; alCerrar: () => void } = $props();
   let proyectoId = $state('');
   let titulo = $state('');
-  let agente = $state<Agente>(ROLES_POR_DEFECTO.implementador);
-  let supervisor = $state<Agente>(ROLES_POR_DEFECTO.supervisor);
-  let auditorElegido = $state<Agente>(ROLES_POR_DEFECTO.auditor);
-  const auditor = $derived(auditorIndependiente(agente, auditorElegido));
+  let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
   let criterio = $state('');
   let repo = $state('');
   let base = $state('');
@@ -82,21 +85,24 @@
     if (estadoCarpeta === 'no_existe') { error = 'La carpeta no existe. Elige otra con «Elegir…».'; return; }
     if (!alcance.length) { error = 'Indica al menos una carpeta o archivo que el agente pueda modificar.'; return; }
     if (aceptacion.some((x) => alcance.includes(x))) { error = 'Los archivos de pruebas no pueden estar en el alcance de escritura.'; return; }
+    const valRoles = validarConfigRolesMision(roles);
+    if (!valRoles.ok) { error = valRoles.error ?? 'Configuración de roles inválida.'; return; }
     ocupado = true;
     error = '';
     tareasUI.creando = { proyectoId, titulo: nombre };
     try {
+      const manifiesto = aplicarRolesAManifiesto({
+        schema: 'orchestor.mission/v1', name: nombre,
+        project: { id: proyecto.trabajo_id ?? proyecto.id, repo: ruta, base_commit: partida, test_command: comando.trim() || undefined },
+        objective: criterio.trim() || nombre, authorized_files: alcance,
+        assignments: [{ id: 'principal', agent: roles.implementador.agente, write_scope: alcance }],
+        budget: { max_provider_invocations: 3, max_repairs: 0 },
+      }, roles);
       const objetivo = await servicioObjetivos.crear({
         solicitud_id: crypto.randomUUID(), titulo: nombre,
         politica: { modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
         tareas: [{ id: 'principal', criterio: criterio.trim() || nombre, depende_de: [], revision_manual: true, archivos_aceptacion: aceptacion,
-          variantes: [{ agente, manifiesto: {
-            schema: 'orchestor.mission/v1', name: nombre,
-            project: { id: proyecto.trabajo_id ?? proyecto.id, repo: ruta, base_commit: partida, test_command: comando.trim() || undefined },
-            objective: criterio.trim() || nombre, authorized_files: alcance,
-            assignments: [{ id: 'principal', agent: agente, write_scope: alcance }], supervisor, auditor,
-            budget: { max_provider_invocations: 3, max_repairs: 0 },
-          } }],
+          variantes: [{ agente: roles.implementador.agente, manifiesto }],
         }],
       });
       if (!repoDelProyecto) guardarContextoLocal(proyectoId, { ...obtenerContextoLocal(proyectoId), repo: ruta });
@@ -126,9 +132,7 @@
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
-            <label>Agente que implementa<select bind:value={agente} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
-            <label>Agente que supervisa<select bind:value={supervisor} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
-            <label>Agente que audita<select value={auditor} onchange={(e) => (auditorElegido = e.currentTarget.value as Agente)} disabled={ocupado}>{#each AGENTES.filter((a) => a !== agente) as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select><small class="ayuda">El auditor no puede ser el mismo agente que implementa.</small></label>
+            <SelectorRoles bind:roles deshabilitado={ocupado} compacto />
             <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>

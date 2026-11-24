@@ -49,10 +49,12 @@
                 {#if errores[id]}
                   {#if errores[id].startsWith('la corrida')}
                     <p role="status">La corrida sigue en curso; aparece aquí cuando termine.</p>
-                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} />
+                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                   {:else}
                     <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
+                {:else if tarea.estado === 'en_curso' && !vista}
+                  <ActividadEnVivo mision={id} activa={true} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                 {/if}
                 {#if vista}
                   <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>

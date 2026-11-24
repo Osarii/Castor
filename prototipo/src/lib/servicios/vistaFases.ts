@@ -2,7 +2,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
 
-export type TipoPasoActividadRust = 'comando' | 'edicion' | 'lectura' | 'pensamiento' | 'texto';
+export type TipoPasoActividadRust =
+  | 'comando'
+  | 'edicion'
+  | 'lectura'
+  | 'pensamiento'
+  | 'texto'
+  | 'salida'
+  | 'fin'
+  | (string & {});
 
 export interface PasoActividadRust {
   id: string;
@@ -60,9 +68,25 @@ function mapearTipoPaso(tipo: TipoPasoActividadRust): string {
       return 'read';
     case 'pensamiento':
       return 'pensamiento';
+    case 'salida':
+      return 'salida';
+    case 'fin':
+      return 'fin';
     case 'texto':
       return 'texto';
+    default:
+      return tipo || 'texto';
   }
+}
+
+function vistaPreviaLinea(cuerpo?: string | null): string | undefined {
+  if (!cuerpo) return undefined;
+  const primera = cuerpo
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean);
+  if (!primera) return undefined;
+  return primera.length > 110 ? `${primera.slice(0, 107)}…` : primera;
 }
 
 /**
@@ -70,14 +94,21 @@ function mapearTipoPaso(tipo: TipoPasoActividadRust): string {
  * al formato `PasoLineaActividad` usado por `LineaActividad.svelte`.
  */
 export function convertirPasoActividad(paso: PasoActividadRust): PasoLineaActividad {
+  const tipo = mapearTipoPaso(paso.tipo);
+  const falloPorCodigo = typeof paso.codigo_salida === 'number' && paso.codigo_salida !== 0;
+  const subtitulo =
+    paso.subtitulo ??
+    (tipo === 'salida' ? vistaPreviaLinea(paso.cuerpo) : undefined) ??
+    (tipo === 'fin' && typeof paso.codigo_salida === 'number' ? `código ${paso.codigo_salida}` : undefined);
+
   return {
     id: paso.id,
-    tipo: mapearTipoPaso(paso.tipo),
+    tipo,
     titulo: paso.titulo,
-    subtitulo: paso.subtitulo ?? undefined,
+    subtitulo,
     ruta: paso.ruta ?? undefined,
     duracionMs: paso.duracion_ms ?? undefined,
-    fallo: paso.fallo,
+    fallo: Boolean(paso.fallo || falloPorCodigo),
     enCurso: paso.en_curso,
     cuerpoTipo: paso.cuerpo_tipo ?? undefined,
     cuerpo: paso.cuerpo ?? undefined,

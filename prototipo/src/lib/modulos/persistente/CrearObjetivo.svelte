@@ -1,12 +1,22 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import SelectorRoles from './SelectorRoles.svelte';
   import {
     servicioObjetivos,
-    validarNuevoObjetivo,
     type ModoObjetivo,
     type NuevoObjetivoInput,
     type VistaPreviaObjetivo,
   } from '$lib/servicios/objetivos';
+  import {
+    AGENTES,
+    NOMBRE_AGENTE,
+    aplicarRolesAManifiesto,
+    auditorIndependiente,
+    crearConfigRolesPorDefecto,
+    validarConfigRolesMision,
+    type Agente,
+    type ConfigRolesMision,
+  } from '$lib/util/rolesAgentes';
 
   let {
     proyectoId = '',
@@ -54,42 +64,55 @@
   // svelte-ignore state_referenced_locally
   let archivosAceptacionTexto = $state(pruebas.join('\n'));
   let dependenciasTexto = $state('');
-  let agentePrimario = $state<'codex' | 'antigravity'>('codex');
+  let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
+  const agentePrimario = $derived<Agente>(roles.implementador.agente);
+  const agenteReemplazo = $derived<Agente>(
+    AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
+  );
 
   // Manifiestos S0 por defecto
-  function generarManifiestoPorDefecto(agente: string) {
-    return JSON.stringify(
-      {
-        schema: 'orchestor.mission/v1',
-        name: 'Misión persistente Castor',
-        project: {
-          id: proyectoId,
-          repo: repoPath,
-          base_commit: baseCommit,
-          test_command: comandoPruebas,
-        },
-        objective: 'Implementar funcionalidad persistente verificable',
-        plantilla: null,
-        authorized_files: archivos,
-        assignments: [
-          {
-            agent: agente,
-            write_scope: archivos,
-          },
-        ],
-        budget: {
-          max_provider_invocations: 12,
-          max_repairs: 0,
-        },
+  function generarManifiestoPorDefecto(agente: Agente, cfgRoles?: ConfigRolesMision) {
+    const base: Record<string, unknown> = {
+      schema: 'orchestor.mission/v1',
+      name: 'Misión persistente Castor',
+      project: {
+        id: proyectoId,
+        repo: repoPath,
+        base_commit: baseCommit,
+        test_command: comandoPruebas,
       },
-      null,
-      2,
-    );
+      objective: 'Implementar funcionalidad persistente verificable',
+      plantilla: null,
+      authorized_files: archivos,
+      assignments: [
+        {
+          id: 'principal',
+          agent: agente,
+          write_scope: archivos,
+        },
+      ],
+      budget: {
+        max_provider_invocations: 12,
+        max_repairs: 0,
+      },
+    };
+    const finalObj = cfgRoles
+      ? aplicarRolesAManifiesto(base, {
+          ...cfgRoles,
+          implementador: { ...cfgRoles.implementador, agente },
+          auditor: { ...cfgRoles.auditor, agente: auditorIndependiente(agente, cfgRoles.auditor.agente) },
+        })
+      : base;
+    return JSON.stringify(finalObj, null, 2);
   }
 
-  let manifiestoJson = $state(generarManifiestoPorDefecto('codex'));
+  let manifiestoJson = $state(generarManifiestoPorDefecto(ROLES_INICIALES().implementador.agente, ROLES_INICIALES()));
   let incluirReemplazo = $state(false);
-  let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity'));
+  let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity', ROLES_INICIALES()));
+
+  function ROLES_INICIALES(): ConfigRolesMision {
+    return crearConfigRolesPorDefecto();
+  }
 
   // Estados de carga y validación
   const EJEMPLO_PLAN_JSON = '[{ "id": "t1", "criterio": "...", "variantes": [...] }]';
@@ -113,6 +136,9 @@
         throw new Error('El JSON del plan de tareas contiene errores de sintaxis');
       }
     } else {
+      const valRoles = validarConfigRolesMision(roles);
+      if (!valRoles.ok) throw new Error(valRoles.error);
+
       let manObj;
       try {
         manObj = JSON.parse(manifiestoJson);
@@ -123,7 +149,8 @@
       const p = manObj?.project ?? {};
       if (!p.id || !p.repo || !p.base_commit) throw new Error('Falta el proyecto, el repositorio o el commit base en el manifiesto. Complétalos en la configuración del proyecto.');
       if (!manObj?.authorized_files?.length) throw new Error('Indica en el manifiesto qué archivos puede modificar el agente.');
-      const variantes = [{ agente: agentePrimario, manifiesto: manObj }];
+      const manPrimario = aplicarRolesAManifiesto(manObj, roles);
+      const variantes = [{ agente: agentePrimario, manifiesto: manPrimario }];
 
       if (incluirReemplazo) {
         let manReemplazo;
@@ -132,9 +159,14 @@
         } catch {
           throw new Error('El manifiesto del implementador de reemplazo no es un JSON válido');
         }
+        const rolesReemplazo: ConfigRolesMision = {
+          supervisor: roles.supervisor,
+          implementador: { ...roles.implementador, agente: agenteReemplazo, modelo: '' },
+          auditor: { ...roles.auditor, agente: auditorIndependiente(agenteReemplazo, roles.auditor.agente) },
+        };
         variantes.push({
-          agente: agentePrimario === 'codex' ? 'antigravity' : 'codex',
-          manifiesto: manReemplazo,
+          agente: agenteReemplazo,
+          manifiesto: aplicarRolesAManifiesto(manReemplazo, rolesReemplazo),
         });
       }
 
@@ -436,27 +468,22 @@
             <span>Exigir aprobación manual antes de cada intento</span>
           </label>
 
-          <div class="grid-2">
-            <label class="campo">
-              <span class="etiqueta">Primer agente implementador:</span>
-              <select bind:value={agentePrimario} disabled={guardando || validando}>
-                <option value="codex">Codex</option>
-                <option value="antigravity">Antigravity</option>
-              </select>
-            </label>
-
-            <label class="casilla" style="align-self: flex-end; margin-bottom: 8px;">
-              <input
-                type="checkbox"
-                bind:checked={incluirReemplazo}
-                disabled={guardando || validando}
-              />
-              <span>Configurar variante de reemplazo ({agentePrimario === 'codex' ? 'antigravity' : 'codex'})</span>
-            </label>
+          <div class="bloque-roles">
+            <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
+            <SelectorRoles bind:roles deshabilitado={guardando || validando} />
           </div>
 
+          <label class="casilla">
+            <input
+              type="checkbox"
+              bind:checked={incluirReemplazo}
+              disabled={guardando || validando}
+            />
+            <span>Configurar variante de reemplazo ({NOMBRE_AGENTE[agenteReemplazo]})</span>
+          </label>
+
           <label class="campo">
-            <span class="etiqueta">Manifiesto S0 ({agentePrimario}):</span>
+            <span class="etiqueta">Manifiesto S0 ({NOMBRE_AGENTE[agentePrimario]}):</span>
             <textarea
               rows="6"
               class="mono-area"
@@ -468,7 +495,7 @@
 
           {#if incluirReemplazo}
             <label class="campo">
-              <span class="etiqueta">Manifiesto S0 de reemplazo ({agentePrimario === 'codex' ? 'antigravity' : 'codex'}):</span>
+              <span class="etiqueta">Manifiesto S0 de reemplazo ({NOMBRE_AGENTE[agenteReemplazo]}):</span>
               <textarea
                 rows="6"
                 class="mono-area"
@@ -630,6 +657,10 @@
   .campo {
     display: grid;
     gap: 4px;
+  }
+  .bloque-roles {
+    display: grid;
+    gap: 8px;
   }
   .etiqueta {
     font-size: 12.5px;
