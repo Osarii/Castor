@@ -391,25 +391,15 @@
   class:focus-browser={focusBrowser}
   aria-busy={busy}
 >
-  <header class="workspace-heading">
-    <div>
-      <span class="eyebrow">CASTOR / WORKSPACE</span>
-      <h1>Vista previa <span>del proyecto</span></h1>
-    </div>
-    <div class="workspace-status" role="status">
-      <span class="status-dot" class:connected={!!page} class:loading={busy}
-      ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}
-    </div>
-  </header>
   <details class="project-setup" open={!ready}>
     <summary
       ><span class="project-mark"
         >{(source?.nombre ?? "P").slice(0, 1).toUpperCase()}</span
-      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span
-        class="setup-caption"
-        >{ready
-          ? "Cambiar configuración"
-          : "Configura el espacio de trabajo"}</span
+      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span class="setup-caption"
+        >{ready ? "Cambiar configuración" : "Configurar"}</span
+      ><span class="workspace-status" role="status"
+        ><span class="status-dot" class:connected={!!page} class:loading={busy}
+        ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}</span
       ></summary
     >
     <div class="project-bar">
