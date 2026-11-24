@@ -24,6 +24,27 @@
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
+  type EstadoCarpeta = 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' | '';
+  let estadoCarpeta = $state<EstadoCarpeta>('');
+  let preparando = $state(false);
+  $effect(() => {
+    const ruta = repo.trim();
+    estadoCarpeta = '';
+    if (!abierto || !ruta) return;
+    const t = setTimeout(() => {
+      servicioObjetivos.estadoCarpeta(ruta).then((r) => { if (repo.trim() === ruta) estadoCarpeta = r.estado; }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  });
+
+  /** Con permiso del usuario: crea el repositorio Git y un primer commit con lo que ya hay. */
+  async function prepararCarpeta() {
+    preparando = true; error = '';
+    try { await servicioObjetivos.prepararCarpeta(repo.trim()); estadoCarpeta = 'repositorio'; }
+    catch (e) { error = e instanceof Error ? e.message : String(e); }
+    finally { preparando = false; }
+  }
+
   /** Abre el explorador del sistema para elegir la carpeta del repositorio. */
   async function elegirCarpeta() {
     try {
@@ -57,6 +78,9 @@
     const aceptacion = pruebas.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!proyecto || !nombre) { error = 'Escribe qué debe resolver la tarea.'; return; }
     if (!ruta) { error = 'Indica la carpeta del repositorio de este proyecto. Se guarda y no se vuelve a pedir.'; return; }
+    if (estadoCarpeta === 'sin_git') { error = 'La carpeta todavía no usa Git. Pulsa «Preparar carpeta» para que Castor la deje lista.'; return; }
+    if (estadoCarpeta === 'vacia') { error = 'La carpeta está vacía: agrega al menos un archivo antes de crear la tarea.'; return; }
+    if (estadoCarpeta === 'no_existe') { error = 'La carpeta no existe. Elige otra con «Elegir…».'; return; }
     if (!alcance.length) { error = 'Indica al menos una carpeta o archivo que el agente pueda modificar.'; return; }
     if (aceptacion.some((x) => alcance.includes(x))) { error = 'Los archivos de pruebas no pueden estar en el alcance de escritura.'; return; }
     ocupado = true;
@@ -98,6 +122,9 @@
         <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
         <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
         {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
+        {#if estadoCarpeta === 'sin_git'}<div class="aviso" role="status"><p>Esta carpeta todavía no usa Git. Castor lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.</p><button type="button" onclick={prepararCarpeta} disabled={ocupado || preparando}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
+        {:else if estadoCarpeta === 'vacia'}<p class="ayuda">La carpeta está vacía: agrega al menos un archivo para poder usarla.</p>
+        {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
@@ -119,5 +146,5 @@
 {/if}
 
 <style>
-  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(5,8,14,.65);backdrop-filter:var(--blur,blur(12px));-webkit-backdrop-filter:var(--blur,blur(12px))}.fondo{position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size:22px;font-weight:700}.dialogo>p{color:var(--txt2);font-size:13px;line-height:1.5}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:pointer;color:var(--txt2);font-size:13px}.avanzado{padding-top:12px}.carpeta{display:flex;gap:8px}.carpeta button{flex:none;padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt);font-weight:600}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.primario{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--sobre-pri)!important;font-weight:700;box-shadow:0 4px 16px color-mix(in srgb,var(--pri) 30%,transparent)}.error{color:var(--rojo)}.ayuda{margin:0;font-size:12px;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(5,8,14,.65);backdrop-filter:var(--blur,blur(12px));-webkit-backdrop-filter:var(--blur,blur(12px))}.fondo{position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size:22px;font-weight:700}.dialogo>p{color:var(--txt2);font-size:13px;line-height:1.5}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:pointer;color:var(--txt2);font-size:13px}.avanzado{padding-top:12px}.carpeta{display:flex;gap:8px}.aviso{display:grid;gap:10px;padding:12px;border:1px solid var(--linea2);border-radius:10px;background:var(--campo)}.aviso p{margin:0;font-size:12px;line-height:1.45;color:var(--txt2)}.aviso button{justify-self:start;padding:8px 12px;border-radius:9px;border:1px solid var(--pri);background:var(--pri);color:var(--sobre-pri);font-weight:700}.carpeta button{flex:none;padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt);font-weight:600}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.primario{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--sobre-pri)!important;font-weight:700;box-shadow:0 4px 16px color-mix(in srgb,var(--pri) 30%,transparent)}.error{color:var(--rojo)}.ayuda{margin:0;font-size:12px;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style>

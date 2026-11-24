@@ -33,6 +33,7 @@ pub mod objetivos;
 pub mod objetivos_store;
 pub mod autonomia;
 pub mod objetivo_resultado;
+pub mod objetivo_carpeta;
 pub mod objetivo_completar;
 pub mod objetivo_reinicio;
 pub mod misiones_activas;

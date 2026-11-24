@@ -116,6 +116,17 @@ pub fn comando(
         return Ok(Value::Array(filas));
     }
 
+    if matches!(accion, "estado_carpeta" | "preparar_carpeta") {
+        let ruta = datos.get("ruta").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty())
+            .ok_or("Falta la carpeta del repositorio.")?;
+        let ruta = Path::new(ruta);
+        return if accion == "estado_carpeta" {
+            Ok(crate::objetivo_carpeta::estado_carpeta(ruta))
+        } else {
+            crate::objetivo_carpeta::preparar_carpeta(ruta)
+        };
+    }
+
     if accion == "listar_plantillas" {
         return store.listar_plantillas();
     }

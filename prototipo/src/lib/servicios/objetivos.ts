@@ -671,6 +671,16 @@ export const servicioObjetivos = {
     return await invocarComando('registrar_validacion_host', { id, observacion });
   },
 
+  /** Estado de la carpeta del repositorio: repositorio, sin_git, vacia o no_existe. */
+  async estadoCarpeta(ruta: string): Promise<{ estado: 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' }> {
+    return await invocarComando('estado_carpeta', { ruta });
+  },
+
+  /** Crea el repositorio Git y un primer commit con lo que ya tiene la carpeta. */
+  async prepararCarpeta(ruta: string): Promise<{ estado: string; creado: boolean }> {
+    return await invocarComando('preparar_carpeta', { ruta });
+  },
+
   async listarPlantillas(): Promise<unknown> {
     return await invocarComando('listar_plantillas', {});
   },
