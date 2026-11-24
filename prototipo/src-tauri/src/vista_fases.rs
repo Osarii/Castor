@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf, sync::atomic::AtomicBool};
+use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{atomic::AtomicBool, Mutex, OnceLock}};
 use tauri::Manager;
 use fiber_rs::{agents::{construir_solicitud_rol, ConfigAgentes, RolAgente}, isolation::aislamiento_nativo, safe_git::head_sha, actividad_corrida};
 
@@ -22,15 +22,61 @@ pub fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize) ->
 }
 
 #[tauri::command]
-pub async fn planificar_fases(prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
-    tauri::async_runtime::spawn_blocking(move || planificar_fases_bloqueante(prompt, repo))
+pub async fn planificar_fases(app: tauri::AppHandle, prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+    let data = directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || planificar_fases_bloqueante(prompt, repo, Some(&data)))
         .await
         .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))?
 }
 
-fn planificar_fases_bloqueante(prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+#[tauri::command]
+pub async fn fases_previstas_guardadas(app: tauri::AppHandle, prompt: String, repo: String) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    let data = directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || leer_cache(&data, &prompt, &repo))
+        .await.map_err(|e| format!("Fallo interno al leer la caché de fases: {e}"))?
+}
+
+pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: String) {
+    let Ok(head) = head_sha(&PathBuf::from(&repo)) else { return };
+    let key = clave_cache(&prompt, &repo, &head);
+    if !pendientes().lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) { return; }
+    let key_hilo = key.clone();
+    let lanzamiento = std::thread::Builder::new().name("castor-fases-previstas".into()).spawn(move || {
+        if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none() {
+            if let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) { eprintln!("No se pudieron preparar las fases: {e}"); }
+        }
+        pendientes().lock().unwrap_or_else(|e| e.into_inner()).remove(&key_hilo);
+    });
+    if let Err(e) = lanzamiento { pendientes().lock().unwrap_or_else(|p| p.into_inner()).remove(&key); eprintln!("No se pudo iniciar preparación de fases: {e}"); }
+}
+
+static PLANES_PENDIENTES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+fn pendientes() -> &'static Mutex<HashSet<String>> { PLANES_PENDIENTES.get_or_init(|| Mutex::new(HashSet::new())) }
+
+fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(serde_json::to_vec(&(prompt, repo, head)).expect("tupla serializable")))
+}
+fn ruta_cache(data: &std::path::Path, key: &str) -> PathBuf { data.join("fases-previstas").join(format!("{key}.json")) }
+fn leer_cache_clave(data: &std::path::Path, key: &str) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    let path = ruta_cache(data, key);
+    match std::fs::read(path) { Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| e.to_string()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(e) => Err(e.to_string()) }
+}
+fn leer_cache(data: &std::path::Path, prompt: &str, repo: &str) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    let head = head_sha(&PathBuf::from(repo)).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
+    leer_cache_clave(data, &clave_cache(prompt, repo, &head))
+}
+fn escribir_cache(data: &std::path::Path, prompt: &str, repo: &str, head: &str, fases: &[fiber_rs::planificacion_fases::FasePrevista]) -> Result<(), String> {
+    let path = ruta_cache(data, &clave_cache(prompt, repo, head));
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(path, serde_json::to_vec(fases).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+fn planificar_fases_bloqueante(prompt: String, repo: String, data: Option<&std::path::Path>) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
     let repo = PathBuf::from(repo);
-    head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
+    let head = head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
+    let repo_str = repo.to_string_lossy().into_owned();
+    if let Some(data) = data { if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? { return Ok(fases); } }
     let env: HashMap<String, String> = std::env::vars().collect();
     let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
     let instrucciones = format!("Descompón esta solicitud en 2 a 6 fases ordenadas. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Solicitud: {prompt}");
@@ -42,7 +88,7 @@ fn planificar_fases_bloqueante(prompt: String, repo: String) -> Result<Vec<fiber
         let salida = aislamiento.ejecutar_cancelable(&solicitud, &cancelado).map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
         if salida.exit_code != 0 { return Err(format!("El agente {agente} terminó con código {}", salida.exit_code)); }
         let texto = extraer_texto(agente, &salida.stdout);
-        match fiber_rs::planificacion_fases::validar_fases(&texto) { Ok(f) => return Ok(f), Err(e) => { if intento == 1 { return Err(format!("El agente devolvió fases inválidas tras un reintento: {e}")); } } }
+        match fiber_rs::planificacion_fases::validar_fases(&texto) { Ok(f) => { if let Some(data) = data { escribir_cache(data, &prompt, &repo_str, &head, &f)?; } return Ok(f) }, Err(e) => { if intento == 1 { return Err(format!("El agente devolvió fases inválidas tras un reintento: {e}")); } } }
     }
     Err("No se pudo validar el plan de fases".into())
 }
@@ -55,4 +101,37 @@ fn extraer_texto(agente: &str, stdout: &str) -> String {
 
 fn directorio_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from).or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from)).unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clave_cache_depende_de_prompt_repo_y_head() {
+        let base = clave_cache("pedido", "/repo", "head1");
+        assert_eq!(base, clave_cache("pedido", "/repo", "head1"));
+        assert_ne!(base, clave_cache("otro", "/repo", "head1"));
+        assert_ne!(base, clave_cache("pedido", "/otro", "head1"));
+        assert_ne!(base, clave_cache("pedido", "/repo", "head2"));
+    }
+
+    #[test]
+    fn cache_json_se_escribe_y_se_lee_desde_directorio_temporal() {
+        let data = std::env::temp_dir().join(format!("fases-cache-{}", uuid::Uuid::new_v4()));
+        let fases: Vec<fiber_rs::planificacion_fases::FasePrevista> = serde_json::from_str(r#"[{"id":"a","titulo":"A","area":"backend","detalle":"detalle","archivos":["src/a.rs"]}]"#).unwrap();
+        escribir_cache(&data, "pedido", "/repo", "head", &fases).unwrap();
+        assert_eq!(leer_cache_clave(&data, &clave_cache("pedido", "/repo", "head")).unwrap(), Some(fases));
+        assert_eq!(leer_cache_clave(&data, &clave_cache("otro", "/repo", "head")).unwrap(), None);
+        let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn preparacion_coalesce_claves_iguales() {
+        let key = clave_cache("same", "/repo", "head");
+        let mut pending = pendientes().lock().unwrap();
+        assert!(pending.insert(key.clone()));
+        assert!(!pending.insert(key.clone()));
+        pending.remove(&key);
+    }
 }

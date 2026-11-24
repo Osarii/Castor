@@ -80,6 +80,7 @@ pub fn run() {
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            vista_fases::fases_previstas_guardadas,
             design::export_design_capture,
         ])
         .run(tauri::generate_context!())
