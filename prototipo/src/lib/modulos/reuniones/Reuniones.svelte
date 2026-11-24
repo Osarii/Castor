@@ -12,46 +12,43 @@
   });
 </script>
 
-<div class="tablero">
-  <h1>Reuniones</h1>
-  <p class="sub">El bot graba cada llamada en dos pistas: la tuya y la del empresario.</p>
-
+<section class="vista-app">
+  <header class="barra-vista">
+    <h1>Reuniones</h1>
+    <span class="sub">Llamadas grabadas por el bot, en dos pistas: la tuya y la del cliente</span>
+    <div class="acciones"><button class="b fantasma solo-icono" aria-label="Actualizar" title="Actualizar" disabled={reuniones.cargando} onclick={() => void cargarReuniones()}><Icono nombre="girando" /></button></div>
+  </header>
+  <div class="cuerpo-vista">
   {#if reuniones.error}
-    <div class="aviso-error-reu" role="alert">
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
-      <div class="info-error">
-        <b>No se pudo conectar con el servidor de Castor</b>
-        <p>{reuniones.error.mensaje || 'No fue posible obtener el listado de reuniones.'}</p>
-      </div>
-      <button
-        type="button"
-        class="btn-reintentar"
-        onclick={() => void cargarReuniones()}
-        disabled={reuniones.cargando}
-      >
-        <Icono nombre="girando" />
-        <span>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</span>
-      </button>
+      <div class="tx"><strong>No se pudo conectar con el servidor de Castor</strong><span>Revisa que el servidor local esté encendido y vuelve a intentar.</span>
+        {#if reuniones.error.mensaje}<details><summary>Ver detalle</summary><pre>{reuniones.error.mensaje}</pre></details>{/if}</div>
+      <button type="button" class="b" onclick={() => void cargarReuniones()} disabled={reuniones.cargando}>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</button>
     </div>
+  {:else if !reuniones.cargado}
+    <div class="esqueleto" role="status" aria-label="Cargando reuniones"><i></i><i></i><i></i></div>
+  {:else if !reuniones.lista.length}
+    <div class="vacio"><span class="circ"><Icono nombre="video" /></span><strong>Todavía no hay reuniones</strong><p>Aparecen aquí cuando el bot termina de transcribir una llamada.</p></div>
   {:else}
-    <div class="reus">
+    <div class="filas">
       {#each reuniones.lista as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
-        <div class="reu" class:ahora={r.ahora}>
-          <span class="d mono">{r.cuando}</span>
-          <span class="h">{r.hora}</span>
-          <b>{r.cliente}</b>
-          <span class="det">{r.detalle}</span>
-          {#if r.id}<button class="btn" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : (r.id ?? null)}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
-          {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
+        <div class="fila-lista" class:ahora={r.ahora}>
+          <span class="dato cuando"><span>{r.cuando}</span><span>{r.hora}</span></span>
+          <span class="t"><strong title={r.cliente}>{r.cliente}</strong><small title={r.detalle}>{r.detalle}</small></span>
+          {#if r.id}<button class="b" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : (r.id ?? null)}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
         </div>
+        {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
       {/each}
-      {#if reuniones.cargado && !reuniones.lista.length}
-        <p class="vacio-r">Aún no hay sesiones. Aparecen cuando el bot envía una llamada transcrita.</p>
-      {/if}
     </div>
   {/if}
-</div>
+  </div>
+</section>
 
 <style>
-  .reus{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;margin-top:24px}.reu{min-width:0;background:var(--panel);border:1px solid var(--linea);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:7px}.h{font:650 26px/1.15 var(--sans);letter-spacing:-.02em;color:var(--txt)}.d{color:var(--txt2)}.reu b{font-weight:650;font-size:15px;margin-top:4px;color:var(--txt)}.det{color:var(--txt2)}.reu .btn{margin-top:10px;align-self:flex-start}.reu.ahora{background:color-mix(in srgb,var(--pri) 12%,var(--panel));color:var(--txt);border-color:var(--pri)}.reu.ahora .d,.reu.ahora .det{color:var(--txt2)}.vacio-r{color:var(--txt2);grid-column:1/-1}.transcripcion{grid-column:1/-1;min-width:0;padding-top:16px}.aviso-error-reu{display:flex;align-items:center;gap:14px;margin-top:24px;padding:16px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--rojo)}.aviso-error-reu :global(.ic){width:22px;height:22px;color:var(--rojo);flex:none}.info-error{flex:1;min-width:0}.info-error b{display:block;font-size:15px;color:var(--txt);margin:0 0 4px}.info-error p{margin:0;font-size:13px;color:var(--txt2)}.btn-reintentar{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 12px;border-radius:9px;background:var(--campo);border:1px solid var(--linea2);color:var(--txt);font-size:13px;font-weight:600}.btn-reintentar:disabled{opacity:.6;cursor:not-allowed}.btn-reintentar :global(.ic){width:16px;height:16px}@media(max-width:600px){.aviso-error-reu{align-items:flex-start;flex-wrap:wrap}.btn-reintentar{margin-left:34px}}
+  .cuando { display: grid; width: 96px; gap: 1px; }
+  .cuando span:first-child { color: var(--txt3); font-size: var(--f-etiqueta); }
+  .fila-lista.ahora { background: var(--sel); }
+  .transcripcion { min-width: 0; padding: 8px 10px 16px 118px; }
+  @media (max-width: 720px) { .transcripcion { padding-left: 10px; } }
 </style>

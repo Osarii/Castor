@@ -92,3 +92,18 @@ kbd, .tecla {
 .banda .tx span { color: var(--txt2); }
 .banda details { color: var(--txt3); font: 11px var(--mono); }
 .banda details pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
+
+/* ---------- Vista de app: barra fija arriba y cuerpo que desplaza ---------- */
+.vista-app { display: flex; flex-direction: column; height: calc(100% + 42px); margin: -18px -24px -24px; min-width: 0; }
+.vista-app > .cuerpo-vista { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+@media (max-width: 720px) { .vista-app { margin: -14px; height: calc(100% + 28px); } }
+
+/* ---------- Fila de lista ---------- */
+.filas { display: grid; gap: 1px; }
+.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: var(--r-panel); }
+.fila-lista:hover { background: var(--hover); }
+.fila-lista .t { min-width: 0; display: grid; gap: 1px; }
+.fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-lista .t strong { font-weight: 600; }
+.fila-lista .t small { font-size: var(--f-sec); color: var(--txt3); }
+.fila-lista .dato { font: 500 var(--f-sec) var(--mono); color: var(--txt2); font-variant-numeric: tabular-nums; }

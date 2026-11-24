@@ -74,7 +74,7 @@
 <NuevaTarea abierto={modalTarea} alCerrar={() => (modalTarea = false)} />
 
 <style>
-  .trabajo { display: flex; flex-direction: column; height: 100%; margin: -18px -24px -24px; min-width: 0; }
+  .trabajo { display: flex; flex-direction: column; height: calc(100% + 42px); margin: -18px -24px -24px; min-width: 0; }
   .lista { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; outline: none; }
   .lista > .esqueleto, .lista > .banda { margin: 8px; }
   .grupo + .grupo { margin-top: 8px; }
@@ -89,5 +89,5 @@
   .t small { font-size: var(--f-sec); color: var(--txt3); }
   .agente { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
   .punto { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ok); }
-  @media (max-width: 720px) { .trabajo { margin: -14px; } .barra-vista .acciones .fantasma { display: none; } }
+  @media (max-width: 720px) { .trabajo { margin: -14px; height: calc(100% + 28px); } .barra-vista .acciones .fantasma { display: none; } }
 </style>
