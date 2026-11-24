@@ -414,10 +414,9 @@ impl Browser {
                 if let Some(url) = value["params"]["frame"]["url"]
                     .as_str()
                     .or_else(|| value["params"]["url"].as_str())
+                    .filter(|url| validate_url(url).is_ok())
                 {
-                    if validate_url(url).is_ok() {
-                        self.source_url = url.into();
-                    }
+                    self.source_url = url.into();
                 }
             }
             if value["method"] == "Fetch.requestPaused" {
