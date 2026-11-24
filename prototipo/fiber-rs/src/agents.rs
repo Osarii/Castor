@@ -69,21 +69,10 @@ impl ConfigAgentes {
 fn cache_darwin_rw(prefijo: &str) -> Result<Vec<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     {
-        let salida = std::process::Command::new("getconf")
-            .arg("DARWIN_USER_CACHE_DIR")
-            .output()
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo ejecutar getconf: {e}"))?;
-        if !salida.status.success() {
-            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf falló: {}", String::from_utf8_lossy(&salida.stderr).trim()));
-        }
-        let ruta = String::from_utf8(salida.stdout)
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: ruta de caché inválida: {e}"))?;
-        let ruta = ruta.trim();
-        if ruta.is_empty() {
-            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf devolvió una ruta vacía"));
-        }
-        Ok(vec![std::fs::canonicalize(ruta)
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
+        let home = std::env::var_os("HOME").ok_or_else(|| format!("{prefijo}_CACHE_UNAVAILABLE: falta HOME"))?;
+        let ruta = PathBuf::from(home).join("Library/Caches");
+        let ruta = ruta.to_str().ok_or_else(|| format!("{prefijo}_CACHE_UNAVAILABLE: ruta de caché inválida"))?;
+        cache_darwin_rw_en(ruta, prefijo)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -92,9 +81,21 @@ fn cache_darwin_rw(prefijo: &str) -> Result<Vec<PathBuf>, String> {
     }
 }
 
+fn cache_darwin_rw_en(ruta: &str, prefijo: &str) -> Result<Vec<PathBuf>, String> {
+    Ok(vec![std::fs::canonicalize(ruta)
+        .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
+}
+
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
 pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
-    let escritura_rw = cache_darwin_rw("CLAUDE")?;
+    construir_solicitud_claude_con_cache(cfg, prompt, None)
+}
+
+fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
+    let escritura_rw = match cache {
+        Some(ruta) => cache_darwin_rw_en(ruta, "CLAUDE")?,
+        None => cache_darwin_rw("CLAUDE")?,
+    };
     Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
@@ -158,11 +159,18 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
 /// En Windows usa token restringido (`ModoAislamiento::TokenRestringidoAgy`) para conservar
 /// acceso al Administrador de credenciales; en macOS usa `sandbox-exec` y el llavero sigue siendo opt-in.
 pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+    construir_solicitud_agy_con_cache(cfg, prompt, None)
+}
+
+fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
     let mut escritura_rw = vec![cfg.worktree.clone()];
     #[cfg(target_os = "macos")]
     {
         escritura_rw.push(cfg.home_dir.join(".gemini"));
-        escritura_rw.extend(cache_darwin_rw("AGY")?);
+        escritura_rw.extend(match cache {
+            Some(ruta) => cache_darwin_rw_en(ruta, "AGY")?,
+            None => cache_darwin_rw("AGY")?,
+        });
         escritura_rw.push(std::env::temp_dir());
     }
     Ok(SolicitudAislada {
@@ -220,10 +228,16 @@ pub fn construir_solicitud_rol(
     rol: RolAgente,
     prompt: &str,
 ) -> Result<SolicitudAislada, String> {
+    construir_solicitud_rol_con_cache(cfg, agente, rol, prompt, None)
+}
+
+fn construir_solicitud_rol_con_cache(
+    cfg: &ConfigAgentes, agente: &str, rol: RolAgente, prompt: &str, cache: Option<&str>,
+) -> Result<SolicitudAislada, String> {
     let mut sol = match agente {
-        "claude" => construir_solicitud_claude(cfg, prompt)?,
+        "claude" => construir_solicitud_claude_con_cache(cfg, prompt, cache)?,
         "codex" => construir_solicitud_codex(cfg, prompt)?,
-        "antigravity" | "agy" => construir_solicitud_agy(cfg, prompt)?,
+        "antigravity" | "agy" => construir_solicitud_agy_con_cache(cfg, prompt, cache)?,
         otro => {
             return Err(format!(
                 "AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity"
@@ -454,16 +468,16 @@ mod tests {
     #[test]
     fn claude_solo_puede_escribir_en_cache_darwin() {
         let cfg = cfg_prueba();
-        let salida = std::process::Command::new("getconf").arg("DARWIN_USER_CACHE_DIR").output().unwrap();
-        if !salida.status.success() {
-            assert!(construir_solicitud_claude(&cfg, "Objetivo")
-                .unwrap_err().starts_with("CLAUDE_CACHE_UNAVAILABLE:"));
-            return;
-        }
-        let sol = construir_solicitud_claude(&cfg, "Objetivo").unwrap();
+        let sol = match construir_solicitud_claude(&cfg, "Objetivo") {
+            Ok(sol) => sol,
+            Err(error) => {
+                assert!(error.starts_with("CLAUDE_CACHE_UNAVAILABLE:"));
+                return;
+            }
+        };
         assert_eq!(
             sol.escritura_rw,
-            vec![std::fs::canonicalize(String::from_utf8(salida.stdout).unwrap().trim()).unwrap()]
+            vec![std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap().join("Library/Caches")]
         );
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));
@@ -623,23 +637,6 @@ mod tests {
         }
 
         let cfg_real = cfg_prueba();
-        #[cfg(target_os = "macos")]
-        let _path_guard = {
-            use std::os::unix::fs::PermissionsExt;
-            struct RestorePath(String, PathBuf);
-            impl Drop for RestorePath { fn drop(&mut self) { std::env::set_var("PATH", &self.0); let _ = std::fs::remove_dir_all(&self.1); } }
-            let shim = std::env::temp_dir().join(format!("fiber-getconf-{}", Uuid::new_v4()));
-            let cache = shim.join("cache");
-            let bin = shim.join("bin");
-            std::fs::create_dir_all(&cache).unwrap();
-            std::fs::create_dir_all(&bin).unwrap();
-            let getconf = bin.join("getconf");
-            std::fs::write(&getconf, format!("#!/bin/sh\necho {}\n", cache.display())).unwrap();
-            std::fs::set_permissions(&getconf, std::fs::Permissions::from_mode(0o755)).unwrap();
-            let original = std::env::var("PATH").unwrap_or_default();
-            std::env::set_var("PATH", format!("{}:{original}", bin.display()));
-            RestorePath(original, shim)
-        };
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
         let manifiesto = ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
