@@ -196,7 +196,7 @@ fn paso_filtrado(
             };
 
             // Guardar la evidencia final en `objetivos-resultados/`
-            let _ = guardar_resultado(data_dir, &evidencia);
+            guardar_resultado(data_dir, &evidencia)?;
 
             // Reconciliar y procesar resultado final en el store
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {

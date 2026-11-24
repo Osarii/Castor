@@ -12,6 +12,8 @@ use fiber_rs::mission::{
 };
 use fiber_rs::objetivo_reinicio::{recuperar, recuperar_objetivo};
 use fiber_rs::objetivo_resultado::guardar_resultado;
+use fiber_rs::objetivo_fases::crear_por_fases;
+use fiber_rs::planificacion_fases::FasePrevista;
 use fiber_rs::objetivos::*;
 use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOperacion};
 use fiber_rs::runner::EjecutorMision;
@@ -161,6 +163,36 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             archivos_aceptacion: vec!["tests/aceptacion.test.js".into()],
         }],
     }
+}
+
+#[test]
+fn fases_exigen_aprobacion_y_base_entre_misiones() {
+    let dir = std::env::temp_dir().join(format!("castor-fases-{}", Uuid::new_v4()));
+    let fases = ["Backend", "Frontend", "Pruebas"].iter().enumerate().map(|(i, titulo)| FasePrevista {
+        id: (i + 1).to_string(), titulo: (*titulo).into(), area: "backend".into(),
+        detalle: "Implementar y verificar".into(), archivos: vec!["src/main.rs".into()],
+    }).collect::<Vec<_>>();
+    let entrada = crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &fases).unwrap();
+    let objetivo = entrada.construir();
+    let id = objetivo.id.clone();
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    store.crear(&objetivo).unwrap();
+    let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
+    let misiones = MisionesActivas::nueva(1);
+    store.cambiar(&id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
+    assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
+    for i in 1..=3 {
+        store.cambiar(&id, "aprobar_tarea", &mut |o| { o.tareas[i - 1].intento_aprobado = true; o.pausado = false; Ok(()) }).unwrap();
+        if i > 1 {
+            assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
+            store.cambiar(&id, "confirmar_integracion", &mut |o| { o.tareas[i - 1].base_integrada = Some("0123456789abcdef0123456789abcdef01234567".into()); o.tareas[i - 1].estado = EstadoTarea::Pendiente; Ok(()) }).unwrap();
+        }
+        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
+        assert_eq!(store.obtener(&id).unwrap().tareas[i - 1].estado, EstadoTarea::Verificada);
+    }
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 3);
+    drop(store);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -517,17 +549,32 @@ fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
 }
 
 #[test]
-fn eliminar_objetivo_cancelado_aunque_tenga_tarea_en_curso() {
+fn eliminar_objetivo_cancelado_con_tarea_en_curso_conserva_resultado() {
     let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let mut objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     objetivo.tareas[0].estado = EstadoTarea::EnCurso;
     objetivo.cancelado = true;
     store.crear(&objetivo).unwrap();
-    store.eliminar(&objetivo.id).unwrap();
-    assert!(store.listar().unwrap().is_empty());
+    assert!(store.eliminar(&objetivo.id).is_err());
+    assert_eq!(store.listar().unwrap().len(), 1);
     drop(store);
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn historial_corrupto_no_se_sobrescribe() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eventos-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    store.crear(&objetivo).unwrap();
+    let ruta = dir.join("objetivos_eventos.json");
+    fs::write(&ruta, "{corrupto").unwrap();
+    assert!(store.cambiar(&objetivo.id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).is_err());
+    assert!(store.obtener(&objetivo.id).unwrap().pausado);
+    assert_eq!(fs::read_to_string(&ruta).unwrap(), "{corrupto");
+    drop(store);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]

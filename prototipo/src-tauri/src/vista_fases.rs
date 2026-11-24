@@ -36,6 +36,18 @@ pub async fn fases_previstas_guardadas(app: tauri::AppHandle, prompt: String, re
         .await.map_err(|e| format!("Fallo interno al leer la caché de fases: {e}"))?
 }
 
+#[tauri::command]
+pub async fn crear_objetivo_por_fases(app: tauri::AppHandle, prompt: String, repo: String, plantilla: serde_json::Value) -> Result<serde_json::Value, String> {
+    let data = directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let fases = leer_cache(&data, &prompt, &repo)?.ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
+        let entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla).map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
+        let objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
+        let ejecutor = std::sync::Arc::new(crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()));
+        fiber_rs::autonomia::comando(&data, ejecutor, "crear", serde_json::to_value(objetivo).map_err(|e| e.to_string())?)
+    }).await.map_err(|e| format!("Fallo interno al crear objetivo por fases: {e}"))?
+}
+
 pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: String) {
     let Ok(head) = head_sha(&PathBuf::from(&repo)) else { return };
     let key = clave_cache(&prompt, &repo, &head);

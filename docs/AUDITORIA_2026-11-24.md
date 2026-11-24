@@ -73,3 +73,41 @@ Cuatro auditorías de solo lectura sobre la rama `claude/ui-logica` (commit `e8a
 4. **Registrar actor y origen en cada evento y confirmar `aprobar_tarea` (V6, incidente 4).**
 5. **Llamar la recuperación de huérfanos al arrancar y cerrar bien las corridas al salir.**
 6. El resto, por severidad.
+
+## 6. Verificación Rust en `codex/trello-rust`
+
+Estados respecto al código de esta rama (no respecto al commit auditado). Los hallazgos de Svelte y CI quedan fuera del alcance Rust solicitado.
+
+| Hallazgo | Estado | Evidencia en esta rama |
+|---|---|---|
+| V1, campos omitidos en `listar` | Confirmado y arreglado previamente | `autonomia.rs` serializa los seis campos; aserciones de contrato en su prueba unitaria. |
+| V2, `crear_proyecto` snake_case | Fuera de alcance: interfaz TS llama al comando y no confirmé una discrepancia Rust en este crate | No se editó Svelte ni `../src`, según instrucción. |
+| V3, `git add -N` sobre índice del usuario | Confirmado y arreglado previamente | `evidence.rs::diff_fase` usa `GIT_INDEX_FILE` temporal y su prueba comprueba el índice original. |
+| V4, PASS con diff truncado | Confirmado y arreglado previamente | `proveedor_real.rs::bloquear_pass_diff_truncado` impide PASS; prueba dedicada. |
+| V5, supervisor pierde stdout | Confirmado y arreglado previamente | `proveedor_real.rs::error_supervisor` conserva stdout, stderr y respuesta. |
+| V6, aprobación sin confirmación ni origen | Confirmado y arreglado previamente | `objetivos.rs` valida `confirmado`; la acción persistente registra origen (con `desconocido` como respaldo). |
+| Incidente 1, salida vacía por denegación de herramienta | Confirmado y pendiente | El contrato de planificación/revisión falla ante JSON inválido; no clasifica denegación. El cambio está en archivo reservado `agents.rs`/aislamiento. |
+| Incidente 3, código 1 de Claude con stderr vacío | No verificable sin lanzar una misión real | Se prohíbe gastar cuota; queda como hipótesis del informe. |
+| Cancelar y eliminar misión en curso | Confirmado y arreglado aquí | `JsonObjetivosStore::eliminar` rechaza toda tarea `EnCurso`, incluso cancelada; prueba de regresión. |
+| Error de lectura del historial sustituido por lista vacía | Confirmado y arreglado aquí | `registrar_evento` propaga el error; `cambiar_con_detalle` comprueba el historial antes de escribir; prueba con JSON corrupto. |
+| Aprobaciones repetidas duplican eventos | Confirmado y arreglado previamente | `autonomia.rs` retorna estado existente si la tarea pendiente ya se aprobó; prueba dedicada. |
+| Reserva sin conciliación con uso observado | Confirmado y pendiente | `UsoIntento.uso_observado` sigue sin poblarse al finalizar despacho; requiere definir fuente de recibos. |
+| `sustituciones` no limita nada | Confirmado y pendiente | El campo se valida/serializa, pero el despacho rota por `intentos_por_agente` y variantes disponibles; no consume `sustituciones`. |
+| Error al guardar resultado ignorado | Confirmado y arreglado aquí | `autonomia/despacho.rs` propaga el fallo y deja el intento recuperable. |
+| Recuperación marca `Verificada` sin alcance | Falso en esta rama | `objetivo_reinicio.rs` exige `leer_resultado`, que valida PASS, terminación y alcance antes de devolver evidencia VERIFIED. |
+| Alcance comparado solo entre instantáneas | Confirmado y pendiente | Auditoría de alcance revisa cambios observados durante el turno; no compara contra un diff base durable. |
+| `dueno_de_archivo` no entiende `src/**` | Falso en esta rama | `coincide_alcance` cubre `/**`; pruebas en `scope_audit.rs`. |
+| Independencia del auditor limitada al nombre | Confirmado y pendiente | `validar_roles` separa nombres de agente, pero no entornos de usuario; requiere aislamiento de credenciales. |
+| `TableroProyecto` omite confirmación de `continuar` | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| Triple polling, orden de respuestas y errores tragados | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| `seguirLanzamientoFiber` deja intervalos vivos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| Mensajes de ejecución incorrectos, estado/versionado fijos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| Chat re-dispara `gitHead` y compositor borra antes de validar | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| `planificar_fases` bloquea hilo principal | Falso en esta rama | Comando `async` usa `spawn_blocking`; la invocación no tiene cancelación explícita. |
+| Servidor sin enlace y posible Bearer a tercero | Confirmado y pendiente | El servidor no arranca si falla `bind`; el cliente consume endpoint configurado y no autentica identidad del listener. |
+| Condición de carrera `latest.json` en publicación | Fuera de alcance (CI) | No se modificó configuración/workflows. |
+| Versión sin validar, permisos amplios, acciones sin pinning | Fuera de alcance (CI) | No se modificó configuración/workflows. |
+| Otros comandos Tauri síncronos | Confirmado y pendiente | `git_head` y `actividad_corrida` siguen siendo síncronos; revisar impacto requiere separar trabajo de filesystem/proceso. |
+| `data_dir` con respaldo `/tmp/castor` | Falso en esta rama | Las rutas inspeccionadas usan `app_data_dir` y fallan explícitamente si no está disponible. |
+| Cierre de `tauri dev` cancela corrida | Confirmado y pendiente | Trabajador e indicadores viven en el proceso; setup recupera evidencia al iniciar la siguiente ejecución de la app. |
+| Confirmación de recuperación de huérfanos al arrancar | Falso en esta rama | `src-tauri/src/lib.rs::run` llama `recuperar` desde setup. |
