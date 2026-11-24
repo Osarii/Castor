@@ -19,11 +19,14 @@
     trabajoId,
     trabajoTitulo,
     objetivoId,
+    inicial = null,
     alCerrar,
   }: {
     trabajoId?: string;
     trabajoTitulo?: string;
     objetivoId?: string | null;
+    /** Copia ya cargada del objetivo; se usa mientras el motor no responde. */
+    inicial?: ObjetivoPersistente | null;
     alCerrar?: () => void;
   } = $props();
 
@@ -50,7 +53,11 @@
     revision: number;
   } | null>(null);
 
-  const objetivosDelProyecto = $derived(objetivoId ? objetivos.filter((o) => o.id === objetivoId) : trabajoId ? [] : objetivos);
+  const objetivosDelProyecto = $derived.by(() => {
+    if (!objetivoId) return trabajoId ? [] : objetivos;
+    const delMotor = objetivos.filter((o) => o.id === objetivoId);
+    return delMotor.length ? delMotor : inicial && inicial.id === objetivoId ? [inicial] : [];
+  });
   const seleccionado = $derived(
     objetivosDelProyecto.find((o) => o.id === seleccionadoId) || objetivosDelProyecto[0] || null,
   );
@@ -304,10 +311,15 @@
   {/if}
 
   {#if errorGeneral}
-    <div class="alerta error" role="alert">
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
-      <span>{errorGeneral}</span>
-      <button type="button" class="btn-cerrar-alerta" onclick={() => (errorGeneral = null)}>✕</button>
+      <div class="tx">
+        <strong>No se pudo hablar con el motor de Castor</strong>
+        <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
+        <details><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+      </div>
+      <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
+      <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 
@@ -381,10 +393,16 @@
   </div>
 
   <!-- Vista Maestro-Detalle -->
-  {#if cargando}
+  {#if cargando && !objetivosDelProyecto.length}
     <div class="estado-vacio">
       <Icono nombre="girando" clase="gira" />
       <p>Cargando objetivos persistentes…</p>
+    </div>
+  {:else if objetivosDelProyecto.length === 0 && objetivoId}
+    <div class="vacio">
+      <span class="circ"><Icono nombre="escudo" /></span>
+      <strong>No se encontraron las fases de esta tarea</strong>
+      <p>El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible.</p>
     </div>
   {:else if objetivosDelProyecto.length === 0}
     <div class="estado-vacio blq">
@@ -639,11 +657,6 @@
     background: color-mix(in srgb, var(--ok) 16%, transparent);
     color: var(--ok);
     border: 1px solid var(--ok);
-  }
-  .alerta.error {
-    background: var(--ambar-bg);
-    color: var(--ambar);
-    border: 1px solid rgba(185, 121, 30, 0.25);
   }
   .btn-cerrar-alerta {
     margin-left: auto;

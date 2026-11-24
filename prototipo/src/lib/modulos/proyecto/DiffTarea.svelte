@@ -3,6 +3,7 @@
   import { chats, irPestana, recordarPestana, nav } from '$lib/estado';
   import { leerFase, type ObjetivoPersistente, type DiffArchivoFase } from '$lib/servicios/objetivos';
   import { lineasDiff } from './diffModelo';
+  import Icono from '$lib/ui/Icono.svelte';
 
   let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
   type Comentario = { id: string; archivo: string; ancla: string; texto: string; resuelto: boolean };
@@ -14,6 +15,7 @@
   let error = $state('');
   const clave = $derived(`castor:diff-comentarios:${objetivo.id}`);
   const pendientes = $derived(comentarios.filter((c) => !c.resuelto));
+  const totalArchivos = $derived(diffs.reduce((n, d) => n + d.archivos.length, 0));
 
   function guardar() { try { localStorage.setItem(clave, JSON.stringify($state.snapshot(comentarios))); } catch { error = 'No se pudieron guardar los comentarios en este dispositivo.'; } }
   onMount(() => {
@@ -38,28 +40,55 @@
   }
 </script>
 
-<section class="diff" aria-label="Diff de la tarea">
-  <header><div><h2>Diff</h2><p>Revisa los cambios de las corridas de Fiber y comenta en líneas concretas.</p><small>Se abrirá un borrador en Chat; pulsa «Continuar» allí para enviarlo y consumir cuota.</small></div><button class="primario" disabled={!pendientes.length} onclick={enviar}><span>Enviar al agente</span><small>{pendientes.length} comentarios sin resolver</small></button></header>
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if cargando}<p role="status">Cargando cambios…</p>{/if}
+<section class="diff" aria-label="Cambios de la tarea">
+  <header class="cab">
+    <div class="tx"><strong>Cambios</strong><span>{totalArchivos ? `${totalArchivos} ${totalArchivos === 1 ? 'archivo' : 'archivos'} · ` : ''}Pulsa + en una línea para comentarla.</span></div>
+    <button class="b primario" disabled={!pendientes.length} title={pendientes.length ? 'Abre un borrador en Chat. No se envía ni gasta cuota hasta que pulses Continuar allí.' : 'Primero comenta al menos una línea'} onclick={enviar}>
+      Pasar {pendientes.length || ''} {pendientes.length === 1 ? 'comentario' : 'comentarios'} al chat
+    </button>
+  </header>
+  {#if error}
+    <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron leer los cambios</strong><span>El motor no respondió. Revisa que la app de escritorio esté abierta.</span><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>
+  {/if}
+  {#if cargando}<div class="esqueleto" role="status" aria-label="Cargando cambios"><i></i><i></i><i></i></div>{/if}
   {#each diffs as corrida (corrida.corrida)}
     {#each corrida.archivos as archivo (`${corrida.corrida}:${archivo.path}`)}
-      <article><h3><code>{archivo.path}</code><span>+{archivo.added_lines} −{archivo.removed_lines}</span></h3>
+      <article><h3><code title={archivo.path}>{archivo.path}</code><span><b class="mas">+{archivo.added_lines}</b> <b class="menos">−{archivo.removed_lines}</b></span></h3>
         <div class="lineas">{#each lineasDiff(archivo.patch) as linea, indice (`${linea.ancla}:${indice}`)}
           {@const ruta = `${corrida.corrida}:${archivo.path}`}
           {@const claveLinea = `${ruta}:${linea.ancla}`}
           <div class="linea {linea.tipo}"><button class="anotar" aria-label={`Comentar línea ${linea.numero} de ${archivo.path}`} title="Comentar línea" onclick={() => abierto = abierto === claveLinea ? '' : claveLinea}>+</button><span class="numero">{linea.tipo === 'cabecera' ? '' : linea.numero}</span><code>{linea.texto}</code></div>
-          {#each comentarios.filter((c) => c.archivo === ruta && c.ancla === linea.ancla) as c (c.id)}<div class="comentario" class:resuelto={c.resuelto}><p>{c.texto}</p><button onclick={() => resolver(c.id)}>{c.resuelto ? 'Reabrir' : 'Resolver'}</button></div>{/each}
-          {#if abierto === claveLinea}<form class="nuevo" onsubmit={(e) => { e.preventDefault(); comentar(ruta, linea.ancla); }}><label>Comentario en línea {linea.numero}<textarea bind:value={texto} rows="2" maxlength="2000" required></textarea></label><button type="submit">Guardar comentario</button></form>{/if}
+          {#each comentarios.filter((c) => c.archivo === ruta && c.ancla === linea.ancla) as c (c.id)}<div class="comentario" class:resuelto={c.resuelto}><p>{c.texto}</p><button class="b fantasma" onclick={() => resolver(c.id)}>{c.resuelto ? 'Reabrir' : 'Resolver'}</button></div>{/each}
+          {#if abierto === claveLinea}<form class="nuevo" onsubmit={(e) => { e.preventDefault(); comentar(ruta, linea.ancla); }}><label>Comentario en la línea {linea.numero}<textarea bind:value={texto} rows="2" maxlength="2000" required></textarea></label><div class="fila-acc"><button type="button" class="b fantasma" onclick={() => { abierto = ''; texto = ''; }}>Cancelar</button><button type="submit" class="b primario">Guardar</button></div></form>{/if}
         {/each}</div>
-        {#if archivo.truncated}<p>Parche truncado por Fiber a 32 KiB.</p>{/if}
+        {#if archivo.truncated}<p class="nota">El cambio es más largo de lo que Fiber guarda (32 KiB); se muestra solo el principio.</p>{/if}
       </article>
     {/each}
   {/each}
-  {#if !cargando && !diffs.some((d) => d.archivos.length)}<div class="vacio"><h3>Sin cambios de código todavía</h3><p>Las corridas verificadas de Fiber aparecerán aquí cuando registren un diff.</p></div>{/if}
+  {#if !cargando && !error && !totalArchivos}<div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>Todavía no hay cambios de código</strong><p>Aparecen aquí cuando una fase termina y Fiber guarda su diff.</p></div>{/if}
 </section>
 
 <style>
-  .diff{display:grid;gap:16px;max-width:1120px;min-width:0}.diff>header{display:flex;justify-content:space-between;align-items:start;gap:16px}.diff h2{margin:0;font-size:23px}.diff header p,.vacio p{color:var(--tx-2);font-size:13px}.primario{background:var(--pri);color:var(--sobre-pri);border-radius:9px;padding:10px 13px;font-weight:700;white-space:nowrap}.primario:disabled{opacity:.5}.diff article{overflow:hidden;border:1px solid var(--borde);border-radius:10px;background:var(--superficie)}.diff h3{display:flex;justify-content:space-between;gap:10px;padding:11px 13px;margin:0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}.diff h3 span{color:var(--ac);white-space:nowrap}.lineas{overflow:auto}.linea{display:flex;align-items:stretch;min-width:max-content;font:12px/1.6 var(--mono)}.linea.agregada{background:color-mix(in srgb,var(--ok) 12%,transparent)}.linea.quitada{background:color-mix(in srgb,#d8705f 13%,transparent)}.linea.cabecera{color:var(--tx-3);background:var(--bloque-2)}.anotar{width:32px;min-height:28px;flex:none;color:var(--acento);opacity:1}.linea:hover .anotar,.anotar:focus-visible{opacity:1}.numero{width:45px;flex:none;text-align:right;padding-right:9px;color:var(--tx-3);user-select:none}.linea code{white-space:pre;padding-right:12px}.comentario,.nuevo{margin:5px 12px 5px 70px;padding:10px;border:1px solid var(--borde);border-radius:8px;background:var(--superficie-secundaria);font-size:13px}.comentario.resuelto{opacity:.55}.comentario p{margin:0 0 5px}.comentario button,.nuevo button{color:var(--ac);font-weight:700}.nuevo label{display:grid;gap:5px}.nuevo textarea{width:100%;padding:7px;border:1px solid var(--line-2);border-radius:6px;background:var(--bloque);color:var(--tx);font:inherit}.vacio{padding:24px;background:var(--superficie);border:1px solid var(--borde);border-radius:10px}.vacio h3{margin:0}button:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}@media(max-width:720px){.diff>header{display:grid}.anotar{opacity:1}}
-  .comentario.resuelto p{display:none}.diff header small{display:block;margin-top:7px;color:var(--texto-secundario);font-size:12px;line-height:1.4}.diff header>div{max-width:68ch}.diff header>div p{line-height:1.5}
+  .diff{display:grid;gap:12px;max-width:1120px;min-width:0}
+  .cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .cab .tx{display:grid;gap:1px;min-width:0}.cab .tx span{font-size:var(--f-sec);color:var(--txt3)}
+  .diff article{overflow:hidden;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel)}
+  .diff h3{display:flex;justify-content:space-between;align-items:center;gap:10px;height:32px;padding:0 10px;margin:0;border-bottom:1px solid var(--linea);font:500 var(--f-sec) var(--mono)}
+  .diff h3 code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mas{color:var(--ok);font-weight:600}.menos{color:var(--rojo);font-weight:600}
+  .lineas{overflow:auto;background:var(--campo)}
+  .linea{display:flex;align-items:stretch;min-width:max-content;font:12px/1.6 var(--mono);user-select:text}
+  .linea.agregada{background:var(--okf)}.linea.quitada{background:var(--rojof)}.linea.cabecera{color:var(--txt3);background:var(--panel)}
+  .anotar{width:24px;flex:none;display:grid;place-items:center;color:var(--pri-t);opacity:0;user-select:none}
+  .linea:hover .anotar,.anotar:focus-visible{opacity:1}
+  .numero{width:44px;flex:none;text-align:right;padding-right:10px;color:var(--txt3);user-select:none}
+  .linea code{white-space:pre;padding-right:12px}
+  .comentario,.nuevo{margin:4px 12px 6px 68px;padding:8px 10px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--panel);font:var(--f-sec)/1.45 var(--sans);user-select:text}
+  .comentario{display:flex;align-items:center;gap:8px}.comentario p{flex:1;margin:0}.comentario.resuelto{opacity:.55}.comentario.resuelto p{text-decoration:line-through}
+  .nuevo label{display:grid;gap:4px;font-weight:600;color:var(--txt2)}
+  .nuevo textarea{width:100%;padding:6px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;font-weight:400;resize:vertical}
+  .nuevo textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--prif)}
+  .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+  .nota{margin:0;padding:6px 10px;font-size:var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
+  @media(max-width:720px){.cab{flex-wrap:wrap}.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}
 </style>
