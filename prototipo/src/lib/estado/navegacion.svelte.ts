@@ -8,6 +8,7 @@ export const nav = $state({
   devsec: false,
   abierto: null as string | null,
   menuMovil: false,
+  proyectosMinimizados: false,
 });
 
 export function alternarMenuMovil() {

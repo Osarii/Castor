@@ -151,3 +151,12 @@ h2 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: -0.01em; }
     transition-duration: 0.15s !important; transition-delay: 0s !important;
   }
 }
+
+@media (min-width: 721px) {
+  html.proyectos-minimizados .tablero { padding-left: 94px; }
+}
+
+@media (min-width: 721px) {
+  .screen > .design-workspace { padding-left: 284px; padding-top: 64px; }
+  html.proyectos-minimizados .screen > .design-workspace { padding-left: 96px; }
+}

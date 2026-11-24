@@ -18,6 +18,7 @@
   let botonVolver: HTMLButtonElement | undefined = $state();
   let botonDevsec: HTMLButtonElement | undefined = $state();
   function devsec(abrir: boolean, e: MouseEvent) {
+    nav.proyectosMinimizados = false;
     abrirDevsec(abrir);
     // Foco solo si se usó el teclado (detail 0); con ratón no se pinta el anillo
     if (e.detail === 0) requestAnimationFrame(() => (abrir ? botonVolver : botonDevsec)?.focus({ preventScroll: true }));
@@ -37,10 +38,11 @@
   <button type="button" class="sb-fondo" aria-label="Cerrar menú" onclick={cerrarMenuMovil}></button>
 {/if}
 
-<div class="sb-wrap isla" class:menu-abierto={nav.menuMovil}>
+<div class="sb-wrap isla" class:menu-abierto={nav.menuMovil} class:minimizada={nav.proyectosMinimizados}>
   <aside class="sb sb-proyectos" aria-label="Proyectos" inert={nav.devsec}>
-    <div class="marca"><span class="logo"><Logo /></span><b>Castor</b></div>
-    <div class="sb-cuerpo">
+    <div class="marca"><span class="logo"><Logo /></span>{#if !nav.proyectosMinimizados}<b>Castor</b>{/if}</div>
+    <button class="minimizar" aria-label={nav.proyectosMinimizados ? 'Expandir proyectos' : 'Minimizar proyectos'} aria-expanded={!nav.proyectosMinimizados} onclick={() => nav.proyectosMinimizados = !nav.proyectosMinimizados}>{nav.proyectosMinimizados ? '›' : '‹'}</button>
+    <div class="sb-cuerpo" hidden={nav.proyectosMinimizados}>
       <div class="sec">
         <span>PROYECTOS</span>
         <button
@@ -56,6 +58,7 @@
       <ListaChats />
     </div>
     <div class="pie">
+      <nav class="accesos" aria-label="Secciones">{#each opcionesFde as opcion}<button title={opcion.nombre} aria-label={opcion.nombre} aria-current={nav.pantalla === opcion.id ? 'page' : undefined} onclick={() => ir(opcion.id)}><Icono nombre={opcion.icono} /></button>{/each}</nav>
       <button class="devsec-btn" bind:this={botonDevsec} aria-expanded={nav.devsec} onclick={(e) => devsec(true, e)}>
         <Icono nombre="escudo" />
         <span><b>DEVSEC</b><small>Panel, reuniones y Castor</small></span>
@@ -87,6 +90,13 @@
 
 <style>
   .sb-wrap { position: fixed; left: 10px; top: 10px; bottom: 10px; width: 252px; z-index: 20; border-radius: 18px; overflow: hidden; transition: transform 0.28s var(--e-cajon); }
+  .sb-wrap.minimizada { width: 64px; }
+  .minimizar { padding: 8px; border-radius: 8px; color: var(--tx); font-size: 22px; }
+  .sb-cuerpo[hidden] { display: none; }
+  .minimizada .marca { padding: 0; justify-content: center; }
+  .minimizada .pie { align-items: center; }
+  .minimizada .devsec-btn { padding: 10px; }
+  .minimizada .devsec-btn span, .minimizada .devsec-btn :global(.sig), .minimizada .quien, .minimizada .salir { display: none; }
   .sb-fondo { display: none; }
   @media (max-width: 720px) {
     .sb-wrap { transform: translateX(calc(-100% - 24px)); }
@@ -123,6 +133,9 @@
 
   .n { margin-left: auto; font: 500 11px var(--mono); color: var(--tx-3); }
 
+  .accesos { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .accesos button { padding: 9px; border-radius: 8px; }
+  .accesos button:hover, .accesos button[aria-current] { background: var(--hover); color: var(--ac); }
   .pie { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
   .devsec-btn {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 13px; background: var(--lima);

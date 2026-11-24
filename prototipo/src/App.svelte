@@ -27,6 +27,7 @@
 
   // La clase .devsec vive en <html> para que cualquier componente reaccione a ella.
   $effect(() => { document.documentElement.classList.toggle('devsec', nav.devsec); });
+  $effect(() => { document.documentElement.classList.toggle('proyectos-minimizados', nav.proyectosMinimizados); });
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {

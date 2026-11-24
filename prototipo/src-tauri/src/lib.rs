@@ -52,6 +52,7 @@ pub fn run() {
             objetivos::objetivos,
             chat::chat_castor,
             design::design_mode,
+            design::export_design_capture,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

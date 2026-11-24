@@ -1,5 +1,6 @@
 <script lang="ts">
   import { comparable, type Capture } from "./service";
+  import { exportPreview } from "./exportPreview";
   import CaptureView from "./CaptureView.svelte";
   let {
     captures,
@@ -14,7 +15,8 @@
   } = $props();
   let before = $state(""),
     after = $state(""),
-    error = $state("");
+    error = $state(""),
+    message = $state("");
   const a = $derived(captures.find((c) => c.id === before)),
     b = $derived(captures.find((c) => c.id === after));
 </script>
@@ -49,6 +51,7 @@
         el mismo viewport antes de compararlas.
       </p>{/if}{/if}
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if message}<p role="status">{message}</p>{/if}
   {#each captures as capture}<article>
       {#if onexclude}<label
           ><input
@@ -61,7 +64,13 @@
       <small
         >{capture.original.width} × {capture.original.height} · {capture
           .drawings.length} trazos</small
-      ><button
+      ><button onclick={async (event) => {
+        try {
+          const svg = event.currentTarget.closest("article")?.querySelector("svg") ?? null;
+          error = "";
+          message = await exportPreview(capture.original, svg);
+        } catch (e) { error = String(e); }
+      }}>Exportar captura con trazos</button><button
         onclick={async () => {
           try {
             await ondelete(capture.id);

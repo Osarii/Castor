@@ -565,3 +565,25 @@ pub async fn design_mode(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Save PNG bytes in Downloads; caller cannot choose an arbitrary path.
+#[tauri::command]
+pub fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<String, String> {
+    use base64::Engine;
+    use std::io::Write;
+    if png.len() > 48 * 1024 * 1024 {
+        return Err("La captura supera el límite de 36 MiB".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(png)
+        .map_err(|_| "Captura PNG inválida")?;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("La captura no es un PNG".into());
+    }
+    let directory = app.path().download_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    let path = directory.join(format!("castor-capture-{}.png", uuid::Uuid::new_v4()));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true)
+        .open(&path).map_err(|e| e.to_string())?;
+    file.write_all(&bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}

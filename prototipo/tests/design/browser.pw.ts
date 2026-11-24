@@ -218,6 +218,12 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   await expect(preview).toBeVisible();
   await page.getByRole("button", { name: "Design Mode", exact: true }).click();
   await preview.click({ position: { x: 80, y: 80 } });
+  const pollCount = await page.evaluate(() => ((window as any).__calls as any[]).filter(c => c.action === "poll").length);
+  // Selection must survive longer than the automatic refresh interval.
+  await page.waitForTimeout(1800);
+  expect(await page.evaluate(() => ((window as any).__calls as any[]).filter(c => c.action === "poll").length)).toBe(pollCount);
+  await page.getByRole("button", { name: "Elementos", exact: true }).click();
+  await expect(page.locator(".explorer button.active")).toContainText("#cta");
   const visual = page.getByRole("region", { name: "Estilos visuales" });
   await visual
     .getByRole("textbox", { name: "Tamaño", exact: true })
@@ -292,4 +298,34 @@ test("visual styles save a source-edit instruction and retain invalid drafts", a
   await expect(
     panel.getByRole("button", { name: "Guardar cambios visuales" }),
   ).toBeDisabled();
+});
+
+
+test("exports saved captures with drawings as a valid PNG", async ({ page }) => {
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar captura con trazos" }).first().click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("castor-capture.png");
+  const stream = await download.createReadStream();
+  if (!stream) throw new Error("Missing exported PNG");
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const png = Buffer.concat(chunks);
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]));
+  expect(png.readUInt32BE(16)).toBe(700);
+  expect(png.readUInt32BE(20)).toBe(400);
+});
+
+
+test("projects collapse and retain bottom navigation", async ({ page }) => {
+  await page.goto("/tests/design/shell.html");
+  await page.getByRole("button", { name: "Minimizar proyectos" }).click();
+  await expect(page.getByRole("button", { name: "Expandir proyectos" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".sb-cuerpo")).toBeHidden();
+  const shell = await page.locator(".sb-wrap").boundingBox();
+  const navigation = await page.getByRole("navigation", { name: "Secciones" }).boundingBox();
+  expect(shell?.width).toBe(64);
+  expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
+  await page.getByRole("button", { name: "Expandir proyectos" }).click();
+  await expect(page.locator(".sb-cuerpo")).toBeVisible();
 });

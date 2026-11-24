@@ -24,7 +24,7 @@
     type Annotation,
     type Candidate,
   } from "./service";
-  import LodgePreview from "./LodgePreview.svelte";
+
   let project = $state(""),
     repo = $state(""),
     url = $state("http://127.0.0.1:5173"),
@@ -38,6 +38,7 @@
     busy = $state(false),
     ready = $state(false),
     editing = $state<string | null>(null);
+  let exportMessage = $state("");
   let visualPending = $state(false);
   let previewInteracting = $state(false);
   const blocked = $derived(busy || previewInteracting);
@@ -83,6 +84,14 @@
   }
   function resetView() {
     ready = false;
+    exportMessage = "";
+    enabled = false;
+    styles = null;
+    candidates = [];
+    history = [];
+    index = -1;
+    editing = null;
+    comment = "";
     page = null;
     selected = null;
     annotations = [];
@@ -97,6 +106,14 @@
     error = "";
     excludedAnnotations = [];
     excludedCaptures = [];
+  }
+  function selectElement(element: Element, css: unknown) {
+    selected = element;
+    styles = css;
+    candidates = [];
+    selectorText = element.selector;
+    enabled = true;
+    if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
   async function open() {
     const restored = await command<{
@@ -299,7 +316,8 @@
         draw ||
         polling ||
         previewInteracting ||
-        visualPending
+        visualPending ||
+        enabled
       )
         return;
       polling = true;
@@ -314,7 +332,8 @@
           ) {
             page = next;
             url = next.url;
-            selected = null;
+            if (!enabled) selected = null;
+            else if (selected) page.elements = [...page.elements.filter(e => e.node !== selected!.node), selected];
           }
         })
         .catch((e) => (error = String(e)))
@@ -438,19 +457,6 @@
           oninput={() => (ready = false)}
         /></label
       >
-      <label
-        >Motor<select
-          bind:value={engine}
-          disabled={blocked}
-          onchange={() => {
-            ready = false;
-            page = null;
-          }}
-          ><option value="cdp">Dinámico (CDP / Chromium)</option><option
-            value="lodge">Lodge Rust estático</option
-          ></select
-        ></label
-      >
       <button disabled={!project || !repo || blocked} onclick={() => run(open)}
         >Abrir proyecto</button
       >
@@ -559,11 +565,9 @@
     >
     <button
       disabled={!page || blocked}
-      onclick={() =>
-        exportPreview(
-          page,
-          document.querySelector(".design-workspace .preview svg"),
-        )}>Exportar captura</button
+      onclick={() => run(async () => {
+        exportMessage = await exportPreview(page, null);
+      })}>Exportar captura</button
     ><button
       disabled={!page || blocked}
       onclick={() =>
@@ -582,6 +586,7 @@
             .catch((e) => (error = String(e)))}>Cancelar</button
       >{/if}
   </div>
+  {#if exportMessage}<p role="status">{exportMessage}</p>{/if}
   <div class="browser-context">
     <span>{page?.title || "Vista previa"}</span>
     <div>
@@ -622,8 +627,10 @@
         {#if page}{#each page.elements as element}<button
               class:active={selected?.node === element.node}
               onclick={() => {
-                selected = element;
-                enabled = true;
+                void run(async () => {
+                  const result = await command<{ element: Element; styles: unknown }>(project, "inspect", { point: { selector: element.selector } });
+                  selectElement(result.element, result.styles);
+                });
               }}><code>{element.selector}</code></button
             >{/each}{:else}<p>
             Abre un proyecto y carga su servidor local.
@@ -646,14 +653,7 @@
           {project}
           {enabled}
           {selected}
-          onselect={(e, css) => {
-            selected = e;
-            styles = css;
-            page!.elements = [
-              ...page!.elements.filter((old) => old.node !== e.node),
-              e,
-            ];
-          }}
+          onselect={selectElement}
           onpage={(p) => {
             page = p;
             url = p.url;
@@ -661,11 +661,6 @@
           }}
           onerror={(e) => (error = e)}
           onactivity={(active) => (previewInteracting = active)}
-        />{:else if page}<LodgePreview
-          {page}
-          {enabled}
-          {selected}
-          onselect={(e) => (selected = e)}
         />{:else}<div class="empty">
           <div class="empty-window" aria-hidden="true">
             <i></i><i></i><i></i>
@@ -749,9 +744,7 @@
                   element: Element;
                   styles: unknown;
                 }>(project, "inspect", { point: { selector: selectorText } });
-                selected = result.element;
-                styles = result.styles;
-                enabled = true;
+                selectElement(result.element, result.styles);
               })}>Inspeccionar selector</button
           >
           {#if selected}<strong>{selected.selector}</strong>
@@ -770,8 +763,7 @@
                     }>(project, "inspect", {
                       point: { selector: selected.selector, parent: true },
                     });
-                    selected = result.element;
-                    styles = result.styles;
+                    selectElement(result.element, result.styles);
                   } else
                     selected =
                       page?.elements.find((e) => e.node === selected?.parent) ??
@@ -803,8 +795,12 @@
                     },
                   );
                   draw = true;
-                })}>Grab Element</button
+                })}>Anotar elemento</button
             >
+            <button disabled={blocked} onclick={() => run(async () => {
+              const capture = await command<Snapshot>(project, "element_capture", { node: selected!.node });
+              exportMessage = await exportPreview(capture, null);
+            })}>Exportar elemento</button>
             <button
               onclick={() =>
                 navigator.clipboard
