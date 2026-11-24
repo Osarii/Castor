@@ -140,13 +140,16 @@
           <div class="actualizador-info">
             <Icono nombre="alerta" clase="icono-alerta" />
             <span class="actualizador-texto error-mensaje">
-              Error al actualizar: {estado.error || 'Ocurrió un error inesperado.'}
+              No se pudo buscar ni instalar la actualización. Revisa la conexión y vuelve a intentar.
             </span>
           </div>
           <button type="button" class="btn-cerrar" onclick={descartar} title="Descartar y seguir en la app">
             ✕
           </button>
         </div>
+        {#if estado.error}
+          <details class="actualizador-detalle"><summary>Ver detalle</summary><pre>{estado.error}</pre></details>
+        {/if}
         <div class="actualizador-acciones">
           <button type="button" class="btn-reintentar" onclick={reintentar}>
             Reintentar
@@ -161,6 +164,9 @@
 {/if}
 
 <style>
+  .actualizador-detalle { font: 11px var(--mono); color: var(--txt3); }
+  .actualizador-detalle pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
+
   .actualizador {
     display: block;
     width: 100%;

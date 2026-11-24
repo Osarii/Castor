@@ -30,6 +30,8 @@
   );
   // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
   const diag = import.meta.env.VITE_DIAG === '1';
+  // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
+  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   let proyectosCargados = false;
   const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
@@ -108,10 +110,10 @@
       <div class="puerta-pie-publico">
         <button
           type="button"
-          class="enlace-publico"
+          class="b fantasma ancho"
           onclick={() => { verPortalPublico = true; }}
         >
-          Portal público de reportes y seguimiento →
+          Abrir el portal público de reportes
         </button>
       </div>
     </section>
@@ -138,7 +140,7 @@
       {#snippet derecho()}<PanelDerecho />{/snippet}
       {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
-    <div class="aviso-actualizacion"><Actualizacion /></div>
+    {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}
   </div>
 {/if}
 {#if diag}<Diagnostico />{/if}
@@ -161,15 +163,11 @@
     position: fixed;
     top: 14px;
     right: 14px;
-    width: 44px;
-    height: 44px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    background: transparent;
   }
   .puerta-card {
-    width: min(420px, 100%);
-    padding: 28px;
+    width: min(360px, 100%);
+    padding: 24px;
     border: 1px solid var(--borde);
     border-radius: var(--r-panel);
     background: var(--superficie);
@@ -191,20 +189,9 @@
     font-size: 12px;
   }
   .puerta-pie-publico {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1px dashed var(--line);
-    text-align: center;
-  }
-  .enlace-publico {
-    font-size: 13px;
-    color: var(--tx-2);
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .enlace-publico:hover {
-    color: var(--pri);
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--linea);
   }
   @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
