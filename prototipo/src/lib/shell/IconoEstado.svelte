@@ -5,4 +5,4 @@
   const IconoEstadoIcon = $derived(estado === 'necesita' ? CircleHelp : estado === 'trabajando' ? LoaderCircle : estado === 'hecha' ? CircleCheck : estado === 'error' ? OctagonAlert : CircleDashed);
 </script>
 <IconoEstadoIcon class="estado {estado} {clase}" size={16} strokeWidth={1.75} aria-hidden="true" />
-<style>:global(.estado){flex:none}:global(.necesita){color:var(--atn)}:global(.trabajando){color:var(--pri-t)}:global(.hecha){color:var(--ok)}:global(.error){color:var(--rojo)}:global(.dormida){color:var(--txt3)}:global(.trabajando){animation:gira 1.1s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){:global(.trabajando){animation:none}}</style>
+<style>:global(svg.estado){flex:none}:global(svg.estado.necesita){color:var(--atn)}:global(svg.estado.trabajando){color:var(--pri-t);animation:gira 1.1s linear infinite}:global(svg.estado.hecha){color:var(--ok)}:global(svg.estado.error){color:var(--rojo)}:global(svg.estado.dormida){color:var(--txt3)}@keyframes gira{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){:global(svg.estado.trabajando){animation:none}}</style>
