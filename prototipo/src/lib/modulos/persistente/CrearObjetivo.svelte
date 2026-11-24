@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
+  import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import {
     servicioObjetivos,
     type ModoObjetivo,
@@ -65,6 +66,7 @@
   let archivosAceptacionTexto = $state(pruebas.join('\n'));
   let dependenciasTexto = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
+  let cuentaCodex = $state('');
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
   const agenteReemplazo = $derived<Agente>(
     AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
@@ -205,6 +207,7 @@
     return {
       solicitud_id: solicitudId,
       titulo: titulo.trim(),
+      ...(cuentaCodex ? { cuenta_codex: cuentaCodex } : {}),
       politica: {
         modo,
         intentos_por_agente: Number(intentosAgente),
@@ -403,6 +406,7 @@
         </div>
 
         {#if modoAvanzadoJson}
+          <SelectorCuentaCodex bind:cuentaCodex deshabilitado={guardando || validando} />
           <label class="campo">
             <span class="etiqueta">Arreglo JSON de tareas con variantes y contratos:</span>
             <textarea
@@ -470,7 +474,7 @@
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
-            <SelectorRoles bind:roles deshabilitado={guardando || validando} />
+            <SelectorRoles bind:roles bind:cuentaCodex deshabilitado={guardando || validando} />
           </div>
 
           <label class="casilla">

@@ -6,6 +6,7 @@
   import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
   import Escucha from '$lib/modulos/escucha/Escucha.svelte';
   import Castor from '$lib/modulos/castor/Castor.svelte';
+  import Ajustes from '$lib/modulos/ajustes/Ajustes.svelte';
   import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
   import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -141,6 +142,7 @@
         {:else if nav.seccion === 'hoy'}<Lista />
         {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
         {:else if nav.seccion === 'biblioteca'}<Castor />
+        {:else if nav.seccion === 'ajustes'}<Ajustes />
         {:else}<Lista />{/if}
       </div>
       {#if nav.proyecto && tareaActual && paso.accion}

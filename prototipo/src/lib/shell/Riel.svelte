@@ -14,6 +14,7 @@
   <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => ir('reuniones')}><Icono nombre="video" /></button>
   <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => ir('escucha')}><Icono nombre="chat" /></button>
   <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => irSeccion('biblioteca')}><Icono nombre="libro" /></button>
+  <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes de agentes" title="Ajustes de agentes" onclick={() => irSeccion('ajustes')}><Icono nombre="usuario" /></button>
   </div>
 </nav>
 <style>

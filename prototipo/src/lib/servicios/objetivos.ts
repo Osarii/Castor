@@ -2,6 +2,7 @@
 // Conexión exclusiva con el comando Tauri invoke('objetivos', { accion, datos })
 
 import { invoke } from '@tauri-apps/api/core';
+import { idCuentaCodexValido } from './cuentasCodex';
 import type { Capture } from '$lib/modulos/design/service';
 import { AGENTES, esAgenteValido, validarConfigModelo } from '$lib/util/rolesAgentes';
 
@@ -56,6 +57,7 @@ export interface TareaInput {
 }
 
 export interface NuevoObjetivoInput {
+  cuenta_codex?: string;
   solicitud_id: string;
   titulo: string;
   politica: PoliticaObjetivo;
@@ -366,6 +368,9 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
  * Valida rigurosamente la solicitud de creación o previsualización de un objetivo persistente.
  */
 export function validarNuevoObjetivo(nuevo: NuevoObjetivoInput): { ok: boolean; error?: string } {
+  if (nuevo.cuenta_codex !== undefined && !idCuentaCodexValido(nuevo.cuenta_codex)) {
+    return { ok: false, error: 'La cuenta de Codex no es válida. Elige una cuenta en el selector o usa la cuenta por defecto.' };
+  }
   if (!nuevo.solicitud_id || !REGEX_UUID.test(nuevo.solicitud_id.trim())) {
     return { ok: false, error: "El parámetro 'solicitud_id' debe ser un UUID válido" };
   }

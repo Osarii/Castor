@@ -6,7 +6,7 @@
   const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
   const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
-  const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : 'Trabajo'));
+  const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : nav.seccion === 'ajustes' ? 'Ajustes · Agentes' : 'Trabajo'));
   function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
   function cerrar(id: string) {
     const siguiente = cerrarPestanaTarea(id);
