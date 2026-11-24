@@ -204,3 +204,13 @@ Para verificar el ciclo de vida completo del updater antes de distribuirlo a cli
 ### Lo que quedó pendiente de verificación física:
 - **No se pudo probar una actualización real de punta a punta (descarga e instalación en el sistema operativo):**
   Esta prueba requiere que el dueño del proyecto genere un par de llaves criptográficas reales, configure los secretos en GitHub (`RELEASES_TOKEN`, `TAURI_SIGNING_PRIVATE_KEY`), y ejecute el primer release oficial en el repositorio público `Osarii/releases`.
+
+
+## Lanzamiento por etiqueta
+
+El mismo workflow admite etiquetas nuevas `v0.1.N` cuando la API de GitHub
+no está disponible. Después de validar y subir la rama, ejecutar
+`git tag v0.1.N` y `git push origin v0.1.N`. Esto solicita el lanzamiento,
+pero no demuestra que esté publicado: comprobar el manifiesto público y las
+tres plataformas. No usar ambos métodos para la misma versión ni mover etiquetas
+ya subidas. El workflow rechaza modificar un release ya publicado.
