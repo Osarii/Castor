@@ -14,7 +14,7 @@
 
   async function cargar(id: string) {
     try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
-    catch (e) { errores[id] = String(e); }
+    catch (e) { errores[id] = String(e).includes('os error 2') ? 'la corrida sigue en curso; aparece aquí cuando termine.' : String(e); }
   }
   async function abrir(id: string) {
     abierta = abierta === id ? null : id;

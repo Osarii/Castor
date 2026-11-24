@@ -13,6 +13,7 @@
   let texto = $state('');
   let cargando = $state(true);
   let error = $state('');
+  let sinEvidencia = $state(false);
   const clave = $derived(`castor:diff-comentarios:${objetivo.id}`);
   const pendientes = $derived(comentarios.filter((c) => !c.resuelto));
   const totalArchivos = $derived(diffs.reduce((n, d) => n + d.archivos.length, 0));
@@ -21,7 +22,12 @@
   onMount(() => {
     try { comentarios = JSON.parse(localStorage.getItem(clave) ?? '[]'); } catch { comentarios = []; }
     const ids = [...new Set(objetivo.tareas.flatMap((t) => [...(t.historial_misiones ?? []), t.mision].filter((x): x is string => !!x)))];
-    void Promise.all(ids.map(async (id) => ({ corrida: id, archivos: (await leerFase(id, nav.proyecto ?? '')).evidence.file_diffs ?? [] })))
+    // Una corrida en curso aún no tiene evidencia escrita: no es un error del motor.
+    const leer = async (id: string) => {
+      try { return { corrida: id, archivos: (await leerFase(id, nav.proyecto ?? '')).evidence.file_diffs ?? [] }; }
+      catch (e) { if (String(e).includes('os error 2')) { sinEvidencia = true; return { corrida: id, archivos: [] }; } throw e; }
+    };
+    void Promise.all(ids.map(leer))
       .then((resultado) => { diffs = resultado; })
       .catch((e) => { error = e instanceof Error ? e.message : String(e); })
       .finally(() => { cargando = false; });
@@ -50,6 +56,7 @@
   {#if error}
     <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron leer los cambios</strong><span>El motor no respondió. Revisa que la app de escritorio esté abierta.</span><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>
   {/if}
+  {#if sinEvidencia && !error}<p class="nota" role="status">La corrida sigue en curso; sus cambios aparecen aquí cuando termine.</p>{/if}
   {#if cargando}<div class="esqueleto" role="status" aria-label="Cargando cambios"><i></i><i></i><i></i></div>{/if}
   {#each diffs as corrida (corrida.corrida)}
     {#each corrida.archivos as archivo (`${corrida.corrida}:${archivo.path}`)}
@@ -69,6 +76,7 @@
 </section>
 
 <style>
+  .nota { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--texto-2, inherit); background: var(--superficie-2, transparent); font-size: 13px; }
   .diff{display:grid;gap:12px;max-width:1120px;min-width:0}
   .cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .cab .tx{display:grid;gap:1px;min-width:0}.cab .tx span{font-size:var(--f-sec);color:var(--txt3)}
