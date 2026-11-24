@@ -3,6 +3,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import type { Capture } from '$lib/modulos/design/service';
+import { AGENTES, esAgenteValido, validarConfigModelo } from '$lib/util/rolesAgentes';
 
 export type ModoObjetivo = 'supervisado' | 'semiautonomo' | 'autonomo_controlado';
 
@@ -211,7 +212,7 @@ export async function adjuntarCapturaFase(runId: string, projectId: string, capt
 const REGEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REGEX_ID_TAREA = /^[a-zA-Z0-9_-]{1,64}$/;
 const REGEX_SHA1 = /^[0-9a-fA-F]{40}$/;
-const AGENTES_IMPLEMENTADORES_VALIDOS = ['codex', 'antigravity'];
+const AGENTES_IMPLEMENTADORES_VALIDOS: readonly string[] = AGENTES;
 
 /**
  * Valida un SHA-1 de Git (40 caracteres hexadecimales).
@@ -318,16 +319,43 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
     return { ok: false, error: 'assignments debe ser un arreglo con al menos una asignación' };
   }
 
+  const agentesImplementadores = new Set<string>();
   for (const a of m.assignments) {
     if (!a || typeof a !== 'object') {
       return { ok: false, error: 'Asignación inválida en manifiesto' };
     }
     const asign = a as Record<string, unknown>;
-    if (!asign.agent || typeof asign.agent !== 'string') {
-      return { ok: false, error: 'Falta agent en asignación del manifiesto' };
+    if (!asign.agent || typeof asign.agent !== 'string' || !esAgenteValido(asign.agent)) {
+      return { ok: false, error: 'Agente inválido en asignación del manifiesto (usa claude, codex o antigravity)' };
     }
+    agentesImplementadores.add(asign.agent);
     if (!Array.isArray(asign.write_scope)) {
       return { ok: false, error: 'write_scope en asignación debe ser un arreglo' };
+    }
+    const valCfg = validarConfigModelo(asign.config);
+    if (!valCfg.ok) {
+      return { ok: false, error: `Configuración inválida en asignación: ${valCfg.error}` };
+    }
+  }
+
+  if (m.supervisor !== undefined && m.supervisor !== null && !esAgenteValido(m.supervisor)) {
+    return { ok: false, error: `Supervisor no soportado '${String(m.supervisor)}' (usa claude, codex o antigravity)` };
+  }
+  if (m.auditor !== undefined && m.auditor !== null && !esAgenteValido(m.auditor)) {
+    return { ok: false, error: `Auditor no soportado '${String(m.auditor)}' (usa claude, codex o antigravity)` };
+  }
+  const auditorEfectivo = typeof m.auditor === 'string' ? m.auditor : 'claude';
+  if (agentesImplementadores.has(auditorEfectivo)) {
+    return { ok: false, error: `El auditor '${auditorEfectivo}' también implementa; elige otro agente para auditar` };
+  }
+
+  for (const [nombre, cfg] of [
+    ['supervisor', m.supervisor_config],
+    ['auditor', m.auditor_config],
+  ] as const) {
+    const valCfg = validarConfigModelo(cfg);
+    if (!valCfg.ok) {
+      return { ok: false, error: `Configuración inválida en ${nombre}: ${valCfg.error}` };
     }
   }
 
@@ -406,7 +434,7 @@ export function validarNuevoObjetivo(nuevo: NuevoObjetivoInput): { ok: boolean; 
       if (!AGENTES_IMPLEMENTADORES_VALIDOS.includes(v.agente)) {
         return {
           ok: false,
-          error: `La tarea '${tid}' especifica un agente no soportado '${v.agente}' (solo 'codex' y 'antigravity')`,
+          error: `La tarea '${tid}' especifica un agente no soportado '${v.agente}' (solo 'claude', 'codex' y 'antigravity')`,
         };
       }
       const valMan = validarManifiestoMision(v.manifiesto);

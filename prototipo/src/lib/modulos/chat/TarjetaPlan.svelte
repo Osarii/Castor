@@ -1,7 +1,14 @@
 <script lang="ts">
   // Tarjeta de plan por fases editable. Solo envía al orquestador con confirmación explícita.
   import Icono from '$lib/ui/Icono.svelte';
+  import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
+  import {
+    aplicarRolesAManifiesto,
+    crearConfigRolesPorDefecto,
+    validarConfigRolesMision,
+    type ConfigRolesMision,
+  } from '$lib/util/rolesAgentes';
 
   let {
     plan,
@@ -17,6 +24,7 @@
 
   let titulo = $state('');
   let criterios = $state<string[]>([]);
+  let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
   let enviando = $state(false);
   let errorEnvio = $state<string | null>(null);
 
@@ -43,12 +51,23 @@
     enviando = true;
     errorEnvio = null;
     try {
+      const valRoles = validarConfigRolesMision(roles);
+      if (!valRoles.ok) throw new Error(valRoles.error);
       const planEditado: NuevoObjetivoInput = {
         ...plan,
         titulo: titulo.trim(),
         tareas: plan.tareas.map((t, idx) => ({
           ...t,
           criterio: (criterios[idx] ?? t.criterio).trim(),
+          variantes: t.variantes.map((v, vIdx) =>
+            vIdx === 0
+              ? {
+                  ...v,
+                  agente: roles.implementador.agente,
+                  manifiesto: aplicarRolesAManifiesto(v.manifiesto, roles),
+                }
+              : v,
+          ),
         })),
       };
       await onEnviar(planEditado);
@@ -128,6 +147,13 @@
       </li>
     {/each}
   </ol>
+
+  <details class="plegable-roles">
+    <summary>Agentes, modelos y esfuerzo por rol</summary>
+    <div class="roles-cuerpo">
+      <SelectorRoles bind:roles deshabilitado={enviado || enviando} compacto />
+    </div>
+  </details>
 
   {#if errorEnvio}
     <p class="error-plan" role="alert">
@@ -331,6 +357,21 @@
   }
   .nota-politica {
     color: var(--txt3);
+  }
+  .plegable-roles {
+    border: 1px solid var(--linea);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: var(--campo);
+  }
+  .plegable-roles summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--txt2);
+  }
+  .roles-cuerpo {
+    margin-top: 8px;
   }
   .sr-only {
     position: absolute;
