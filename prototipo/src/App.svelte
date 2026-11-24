@@ -41,7 +41,6 @@
   const paso = $derived(pasoSiguiente(tareaActual?.estado ?? 'dormida', nav.pestana === 'diseno' ? 'chat' : (nav.pestana as 'chat' | 'fases' | 'diff')));
   let entradaElegida = false;
 
-  $effect(() => { document.documentElement.classList.toggle('proyectos-minimizados', nav.proyectosMinimizados); });
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {
@@ -132,7 +131,7 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana arbolVisible={nav.arbolVisible} derechoVisible={!!(nav.proyecto && tareaActual)}>
+    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={!!(nav.proyecto && tareaActual)}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}

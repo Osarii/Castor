@@ -93,7 +93,9 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
         let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
         let limit = 32 * 1024;
         let truncated = patch.len() > limit;
-        let cut = if truncated { patch.floor_char_boundary(limit) } else { patch.len() };
+        let mut cut = patch.len().min(limit);
+        // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
+        while !patch.is_char_boundary(cut) { cut -= 1; }
         diffs.push(DiffArchivo {
             path: path.into(),
             added_lines: added.parse().unwrap_or(0),
@@ -178,6 +180,13 @@ mod tests {
         let grande = diff_fase(&dir, &base).unwrap();
         assert!(grande[0].truncated);
         assert!(grande[0].patch.len() <= 32 * 1024);
+        for offset in 0..4 {
+            let unicode = format!("{}{}", " ".repeat(offset), "🦫\n".repeat(12000));
+            std::fs::write(dir.join("nuevo.txt"), unicode).unwrap();
+            let diff = diff_fase(&dir, &base).unwrap();
+            assert!(diff[0].truncated);
+            assert!((32 * 1024 - 3..=32 * 1024).contains(&diff[0].patch.len()));
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
