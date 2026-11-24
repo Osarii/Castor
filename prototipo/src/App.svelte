@@ -14,6 +14,7 @@
   import Arbol from '$lib/shell/Arbol.svelte';
   import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
   import Riel from '$lib/shell/Riel.svelte';
+  import Paleta from '$lib/shell/Paleta.svelte';
   import BarraEstado from '$lib/shell/BarraEstado.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -140,6 +141,7 @@
       {#snippet derecho()}<PanelDerecho />{/snippet}
       {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
+    <Paleta />
     {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}
   </div>
 {/if}

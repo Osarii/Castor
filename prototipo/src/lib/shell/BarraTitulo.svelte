@@ -22,7 +22,7 @@
   <button class="ib" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
   <span class="miga" title={miga}>{miga}</span>
   <nav class="pestanas" aria-label="Tareas abiertas">{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}</nav>
-  <button class="buscar" aria-label="Buscar o saltar a una tarea" title="Buscar o saltar a una tarea · ⌘J" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o saltar a una tarea…<kbd>⌘J</kbd></button>
+  <button class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
   {#if necesitan}<span class="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
 </div>
 <style>
