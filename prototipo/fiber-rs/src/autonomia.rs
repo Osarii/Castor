@@ -460,6 +460,10 @@ pub fn comando(
                     .find(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
+                if t.estado == EstadoTarea::EnCurso {
+                    // Pulsar dos veces mientras corre no cambia nada.
+                    return Ok(());
+                }
                 if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual {
                     // Autorizar y despachar son el mismo gesto: también reanuda el objetivo.
                     t.intento_aprobado = true;
