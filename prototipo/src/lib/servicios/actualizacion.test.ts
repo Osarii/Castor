@@ -138,4 +138,12 @@ describe('ServicioActualizacion', () => {
     expect(servicio.obtenerEstado().fase).toBe('error');
     expect(servicio.obtenerEstado().error).toContain('Firma de paquete inválida');
   });
+  test('sin versión para esta plataforma no se muestra como error', async () => {
+    const servicio = new ServicioActualizacion({
+      check: async () => { throw new Error('None of the fallback platforms `["darwin-x86_64"]` were found in the response `platforms` object'); },
+      relaunch: async () => {},
+    });
+    const estado = await servicio.buscarActualizacion();
+    expect(estado.fase).toBe('sin_version');
+  });
 });

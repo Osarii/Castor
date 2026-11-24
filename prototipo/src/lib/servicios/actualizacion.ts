@@ -27,6 +27,8 @@ export type FaseActualizacion =
   | 'inactivo'
   | 'buscando'
   | 'al_dia'
+  /** La publicación no trae versión para este sistema (por ejemplo, Mac Intel): no es un error del usuario. */
+  | 'sin_version'
   | 'disponible'
   | 'descargando'
   | 'instalando'
@@ -159,6 +161,12 @@ export class ServicioActualizacion {
       return alDia;
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : String(err);
+      if (/platform|plataforma/i.test(mensaje)) {
+        this.actualizacionPendiente = null;
+        const sinVersion: EstadoActualizacion = { fase: 'sin_version', error: mensaje };
+        this.emitir(sinVersion);
+        return sinVersion;
+      }
       const conError: EstadoActualizacion = {
         fase: 'error',
         error: mensaje,

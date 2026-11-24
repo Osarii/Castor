@@ -15,7 +15,8 @@
 
   let {
     servicio = servicioActualizacion,
-    autoConsultar = true,
+    // En la copia de desarrollo no se busca solo: su versión no corresponde a ninguna publicación.
+    autoConsultar = !import.meta.env.DEV,
     mostrarCuandoAlDia = false,
   }: Props = $props();
 
