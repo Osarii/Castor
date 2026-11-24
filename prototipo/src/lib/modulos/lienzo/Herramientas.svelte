@@ -22,7 +22,7 @@
     position: absolute; left: 50%; bottom: 14px; transform: translateX(calc(-50% + 131px)); z-index: 5;
     display: flex; gap: 2px; padding: 5px; border-radius: 15px;
   }
-  .activo { background: var(--bloque-2); color: var(--tx); }
-  .sep { width: 1px; background: var(--line-2); margin: 6px 4px; }
-  .zoom { width: 48px; display: grid; place-items: center; color: var(--tx-2); }
+  .activo { background: var(--panel); color: var(--txt); }
+  .sep { width: 1px; background: var(--linea2); margin: 6px 4px; }
+  .zoom { width: 48px; display: grid; place-items: center; color: var(--txt2); }
 </style>

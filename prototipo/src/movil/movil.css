@@ -5,7 +5,7 @@ body.app-movil-body {
   overflow: auto;
   min-height: 100dvh;
   background: var(--bg);
-  color: var(--tx);
+  color: var(--txt);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -31,10 +31,10 @@ body.app-movil-body {
 }
 
 .movil-card {
-  background: var(--bloque);
+  background: var(--panel);
   border-radius: 20px;
   padding: 18px 16px;
-  box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-tarjeta), 0 0 0 1px var(--linea);
 }
 
 .movil-h1 {
@@ -47,7 +47,7 @@ body.app-movil-body {
 
 .movil-sub {
   margin: 0;
-  color: var(--tx-2);
+  color: var(--txt2);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -61,14 +61,14 @@ body.app-movil-body {
   min-height: 48px;
   padding: 0 18px;
   border-radius: 14px;
-  background: var(--lima);
-  color: var(--ac-on);
+  background: var(--pri);
+  color: var(--sobre-pri);
   font-weight: 700;
   font-size: 14.5px;
   transition: background-color 0.16s, transform 0.12s;
 }
 
-.movil-cta:hover { background: var(--lima-2); }
+.movil-cta:hover { background: var(--pri-t); }
 .movil-cta:active { transform: scale(0.98); }
 .movil-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -81,9 +81,9 @@ body.app-movil-body {
   min-height: 46px;
   padding: 0 16px;
   border-radius: 13px;
-  background: var(--bloque-2);
-  color: var(--tx);
-  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--txt);
+  border: 1px solid var(--linea2);
   font-weight: 600;
   font-size: 13.5px;
 }
@@ -97,7 +97,7 @@ body.app-movil-body {
   justify-content: center;
   min-height: 44px;
   padding: 0 8px;
-  color: var(--tx-2);
+  color: var(--txt2);
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: underline;
@@ -110,15 +110,15 @@ body.app-movil-body {
   gap: 8px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--bloque-2);
-  border: 1px solid var(--line);
-  color: var(--tx-2);
+  background: var(--panel-2);
+  border: 1px solid var(--linea);
+  color: var(--txt2);
   font-size: 12.5px;
 }
 
 .movil-priv .ic {
   width: 15px;
   height: 15px;
-  color: var(--ac);
+  color: var(--pri);
   flex: none;
 }

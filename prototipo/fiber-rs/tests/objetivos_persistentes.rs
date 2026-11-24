@@ -4,16 +4,16 @@ use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
-use fiber_rs::autonomia::{comando, paso};
+use fiber_rs::autonomia::{comando, paso, paso_objetivo};
 use fiber_rs::evidence::{EvidenciaCorrida, ReciboInvocacion};
 use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::mission::{
     AsignacionMision, ManifiestoMision, PresupuestoManifiesto, ProyectoManifiesto,
 };
-use fiber_rs::objetivo_reinicio::recuperar;
+use fiber_rs::objetivo_reinicio::{recuperar, recuperar_objetivo};
 use fiber_rs::objetivo_resultado::guardar_resultado;
 use fiber_rs::objetivos::*;
-use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
+use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOperacion};
 use fiber_rs::runner::EjecutorMision;
 use serde_json::json;
 use uuid::Uuid;
@@ -58,6 +58,7 @@ impl EjecutorMision for EjecutorPrueba {
         let err = self.error_personalizado.lock().unwrap().clone();
 
         Ok(EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
@@ -114,6 +115,8 @@ fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str) -> Manifie
         objective: "Construir persistencia limpia".into(),
         plantilla: None,
         datos_proyecto: None,
+        supervisor: None,
+        auditor: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),
@@ -178,6 +181,70 @@ fn idempotencia_solicitud_id_y_rechazo_con_cambio_de_parametros() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+struct EjecutorEnEspera {
+    inicio: std::sync::mpsc::Sender<()>,
+    liberar: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    vio_cancelacion: Arc<AtomicBool>,
+}
+
+impl EjecutorMision for EjecutorEnEspera {
+    fn ejecutar(&self, run_id: &str, project_id: &str, objetivo: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        self.inicio.send(()).unwrap();
+        self.liberar.lock().unwrap().recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+        self.vio_cancelacion.store(cancelar.load(Ordering::SeqCst), Ordering::SeqCst);
+        Ok(EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
+            run_id: run_id.into(), project_id: project_id.into(), mode: "mission".into(),
+            status: "FAILED".into(), objective: objetivo.into(), changed_files: vec![],
+            provider_invocations: 0, receipts: vec![], audit_verdict: None,
+            error: Some("Cancelada por operador".into()), extra: json!({}),
+        })
+    }
+}
+
+fn control_durante_mision(accion: &str) {
+    let dir = std::env::temp_dir().join(format!("castor-test-control-{}", Uuid::new_v4()));
+    let id = Uuid::new_v4().to_string();
+    let mut objetivo = crear_entrada_prueba(&id).construir();
+    objetivo.pausado = false;
+    StorePorOperacion::nuevo(dir.clone()).crear(&objetivo).unwrap();
+    let (inicio_tx, inicio_rx) = std::sync::mpsc::channel();
+    let (liberar_tx, liberar_rx) = std::sync::mpsc::channel();
+    let vio_cancelacion = Arc::new(AtomicBool::new(false));
+    let ejecutor = Arc::new(EjecutorEnEspera {
+        inicio: inicio_tx, liberar: std::sync::Mutex::new(liberar_rx),
+        vio_cancelacion: vio_cancelacion.clone(),
+    });
+    let misiones = Arc::new(MisionesActivas::nueva(1));
+    let dir_hilo = dir.clone();
+    let id_hilo = id.clone();
+    let misiones_hilo = misiones.clone();
+    let ejecutor_hilo = ejecutor.clone();
+    let hilo = std::thread::spawn(move || {
+        let mut store = StorePorOperacion::nuevo(dir_hilo.clone());
+        paso_objetivo(&mut store, ejecutor_hilo.as_ref(), &dir_hilo, &misiones_hilo, &id_hilo)
+    });
+    inicio_rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+    let inicio = std::time::Instant::now();
+    let modificado = comando(&dir, ejecutor, accion, json!({"id":id})).unwrap();
+    assert!(inicio.elapsed() < std::time::Duration::from_secs(1), "el store quedó bloqueado durante la misión");
+    let run_id = modificado["tareas"][0]["mision"].as_str().unwrap();
+    assert!(misiones.cancelar(run_id));
+    liberar_tx.send(()).unwrap();
+    assert!(hilo.join().unwrap().unwrap());
+    assert!(vio_cancelacion.load(Ordering::SeqCst));
+    let final_obj = StorePorOperacion::nuevo(dir.clone()).obtener(&id).unwrap();
+    assert!(final_obj.pausado);
+    assert_eq!(final_obj.cancelado, accion == "cancelar");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pausa_libera_store_y_cancela_mision_activa() { control_durante_mision("pausar"); }
+
+#[test]
+fn cancelar_libera_store_y_cancela_mision_activa() { control_durante_mision("cancelar"); }
 
 #[test]
 fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
@@ -296,7 +363,7 @@ fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
 
     // Operador aprueba nuevo intento con error distinto
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     *ejecutor.error_personalizado.lock().unwrap() = Some("Error 2 diferente".into());
 
@@ -334,7 +401,7 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
 
     // Reautorizar tarea y continuar objetivo en modo supervisado
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -346,7 +413,7 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
 
     // Reautorizar tarea y continuar objetivo
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -372,10 +439,16 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
     obj.tareas[0].estado = EstadoTarea::EnCurso;
     obj.tareas[0].mision = Some(run_id.clone());
     store.crear(&obj).unwrap();
+    let otro_id = Uuid::new_v4().to_string();
+    let mut otro = crear_entrada_prueba(&otro_id).construir();
+    otro.tareas[0].estado = EstadoTarea::EnCurso;
+    otro.tareas[0].mision = Some(Uuid::new_v4().to_string());
+    store.crear(&otro).unwrap();
 
     // Guardar evidencia válida en objetivos-resultados/
     let m = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
     let ev = EvidenciaCorrida {
+        file_diffs: vec![], before_capture_id: None, after_capture_id: None,
         run_id: run_id.clone(),
         project_id: m.project.id.clone(),
         mode: "mission".into(),
@@ -399,7 +472,8 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
     guardar_resultado(&dir, &ev).unwrap();
 
     // Ejecutar recuperación
-    recuperar(&mut store, &dir).unwrap();
+    recuperar_objetivo(&mut store, &dir, &sid).unwrap();
+    assert_eq!(store.obtener(&otro_id).unwrap().tareas[0].estado, EstadoTarea::EnCurso);
 
     let o = store.obtener(&sid).unwrap();
     assert_eq!(o.tareas[0].estado, EstadoTarea::Verificada);
@@ -409,7 +483,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
 }
 
 #[test]
-fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir() {
+fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
     let dir = std::env::temp_dir().join(format!("castor-test-recup-crash-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
@@ -425,10 +499,10 @@ fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir()
     recuperar(&mut store, &dir).unwrap();
 
     let o = store.obtener(&sid).unwrap();
-    // La tarea debe quedar BLOQUEADA y NO se repite
-    assert_eq!(o.tareas[0].estado, EstadoTarea::Bloqueada);
-    assert_eq!(o.estado(), EstadoObjetivo::Bloqueado);
-    assert!(o.tareas[0].motivo.contains("BLOQUEO: ejecución incierta tras reinicio"));
+    // No se crea otro intento ni se reanuda sin autorización humana.
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].intentos, 0);
+    assert_eq!(o.tareas[0].motivo, "Corrida interrumpida por reinicio de la app");
 
     // El trabajador no debe despacharla de nuevo
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
@@ -436,6 +510,20 @@ fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir()
     paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
     assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 0);
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn eliminar_objetivo_cancelado_aunque_tenga_tarea_en_curso() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let mut objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    objetivo.tareas[0].estado = EstadoTarea::EnCurso;
+    objetivo.cancelado = true;
+    store.crear(&objetivo).unwrap();
+    store.eliminar(&objetivo.id).unwrap();
+    assert!(store.listar().unwrap().is_empty());
+    drop(store);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -514,6 +602,8 @@ fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&str>) -> Man
         objective: "Objetivo amplio con múltiples archivos a dividir".into(),
         plantilla: None,
         datos_proyecto: None,
+        supervisor: None,
+        auditor: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),
@@ -803,5 +893,36 @@ fn empalme_memoria_soluciones_integradas() {
     assert_eq!(lista.len(), 1);
     assert_eq!(lista[0]["tarea"], "tarea-1");
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn eliminar_quita_el_objetivo_salvo_con_agente_trabajando() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    store.crear(&o).unwrap();
+    let mut ocupado = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    ocupado.tareas[0].estado = EstadoTarea::EnCurso;
+    store.crear(&ocupado).unwrap();
+
+    assert!(store.eliminar(&ocupado.id).unwrap_err().contains("cancélala"));
+    store.eliminar(&o.id).unwrap();
+    let ids: Vec<_> = store.listar().unwrap().into_iter().map(|x| x.id).collect();
+    assert_eq!(ids, vec![ocupado.id.clone()]);
+    assert!(store.eliminar(&o.id).is_err());
+    drop(store);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn accion_eliminar_desde_el_comando() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cmd-{}", Uuid::new_v4()));
+    let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    JsonObjetivosStore::abrir(&dir).unwrap().crear(&o).unwrap();
+    let ejecutor: Arc<dyn EjecutorMision> = Arc::new(EjecutorPrueba::nuevo(true));
+    let r = comando(&dir, ejecutor.clone(), "eliminar", json!({ "id": o.id })).unwrap();
+    assert_eq!(r["eliminado"], true);
+    assert!(JsonObjetivosStore::abrir(&dir).unwrap().listar().unwrap().is_empty());
     let _ = fs::remove_dir_all(&dir);
 }

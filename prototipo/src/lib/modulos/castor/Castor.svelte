@@ -22,63 +22,43 @@
 
   const lista = $derived(resultados ?? recientes);
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
-  const sugerencias = ['inventario en excel', 'facturación electrónica con Hacienda'];
 </script>
 
-<div class="tablero">
-  <h1>Castor <span>· biblioteca privada</span></h1>
+<section class="vista-app">
+  <header class="barra-vista">
+    <h1>Biblioteca</h1>
+    <span class="sub">Casos anteriores, solo visibles para ti</span>
+    {#if enTauri()}
+      <div class="acciones"><label class="entrada buscar"><Icono nombre="buscar" /><input bind:value={consulta} placeholder="¿Qué problema tiene el cliente?" aria-label="Buscar en la biblioteca" /></label></div>
+    {/if}
+  </header>
+  <div class="cuerpo-vista">
   {#if !enTauri()}
-    <p class="sub">Disponible en la app de escritorio de Castor.</p>
-  {:else}
-    <div class="hero">
-      <label class="bus">
-        <Icono nombre="buscar" />
-        <input bind:value={consulta} placeholder="¿Qué problema tiene el cliente?" aria-label="Buscar en Castor" />
-      </label>
-      <div class="stat"><b>{recientes.length}</b><span>casos recientes, solo visibles para ti</span></div>
-    </div>
-    <div class="prueba">
-      Sugerencias:
-      {#each sugerencias as s (s)}<button onclick={() => (consulta = s)}>{s}</button>{/each}
-      <span class="mono cuenta">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'caso' : 'casos'}` : 'RECIENTES'}</span>
-    </div>
-  {/if}
-
-  {#if resultados && resultados.length === 0}
+    <div class="vacio"><span class="circ"><Icono nombre="libro" /></span><strong>Solo en la app de escritorio</strong><p>La biblioteca vive en tu computadora y no se abre desde el navegador.</p></div>
+  {:else if resultados && resultados.length === 0}
     <SinCaso consulta={consulta.trim()} />
+  {:else if !lista.length}
+    <div class="vacio"><span class="circ"><Icono nombre="libro" /></span><strong>La biblioteca está vacía</strong><p>Los casos se guardan aquí al cerrar un trabajo con un cliente.</p></div>
   {:else}
-    <div class="res">
+    <div class="grupo-cab"><span class="lbl">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : 'Recientes'}</span></div>
+    <div class="filas">
       {#each lista as c (c.titulo)}
-        <div class="caso">
-          <span class="sim">{formato(c.sim)}</span>
-          <span class="bar"><i style:width="{c.sim * 100}%"></i></span>
-          <b>{c.titulo}</b>
-          <span class="meta">{c.meta}</span>
+        <div class="fila-lista">
+          <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>
+          <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small>{c.meta}</small></span>
+          <span></span>
         </div>
       {/each}
     </div>
   {/if}
-</div>
+  </div>
+</section>
 
 <style>
-  .hero { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
-  .bus { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 20px; border-radius: var(--r-lg); background: var(--bloque); box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); transition: box-shadow 0.25s; color: var(--tx-3); }
-  .bus:focus-within { box-shadow: var(--sombra-blq), 0 0 0 2px var(--lima); }
-  .bus :global(.ic) { width: 22px; height: 22px; }
-  input { flex: 1; border: 0; background: none; outline: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: var(--tx); }
-  input::placeholder { color: var(--tx-3); }
-  .stat { border-radius: var(--r-lg); background: var(--destacado); color: var(--destacado-tx); padding: 12px 18px; display: flex; align-items: center; gap: 14px; }
-  .stat b { font: 700 34px/1 var(--sans); letter-spacing: -0.04em; }
-  .stat span { font-size: 12.5px; color: #c7d8c9; line-height: 1.3; }
-  .prueba { display: flex; gap: 6px; align-items: center; margin: 12px 0 20px; color: var(--tx-3); font-size: 12.5px; }
-  .prueba button { padding: 4px 10px; border-radius: 9px; background: var(--bloque-2); color: var(--tx-2); }
-  .prueba button:hover { color: var(--tx); }
-  .cuenta { margin-left: auto; }
-  .res { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .caso { background: var(--bloque); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 6px; animation: entra 0.35s var(--e-out); }
-  .sim { font: 700 40px/1 var(--sans); letter-spacing: -0.04em; color: var(--ac); }
-  .bar { height: 6px; border-radius: 3px; background: var(--bloque-2); overflow: hidden; margin: 4px 0 8px; }
-  .bar i { display: block; height: 100%; background: var(--lima); }
-  b { font-weight: 600; font-size: 15px; line-height: 1.3; }
-  .meta { color: var(--tx-3); font-size: 12.5px; }
+  .buscar { width: min(320px, 40vw); height: var(--h-control); }
+  .buscar :global(.ic) { width: 15px; height: 15px; }
+  .grupo-cab { display: flex; align-items: center; height: 28px; padding: 0 10px; }
+  .sim { display: grid; gap: 4px; width: 48px; }
+  .bar { height: 3px; border-radius: 2px; background: var(--linea2); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--pri); }
 </style>

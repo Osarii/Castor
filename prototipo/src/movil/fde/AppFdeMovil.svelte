@@ -120,19 +120,19 @@
     gap: 8px;
     padding: 8px 12px;
     border-radius: 14px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
-  .barra-conexion.off { background: var(--ambar-bg); border-color: var(--ambar); color: var(--tx); }
+  .barra-conexion.off { background: var(--atnf); border-color: var(--atn); color: var(--txt); }
   .con-txt { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--ambar); flex: none; }
-  .punto.vivo { background: var(--lima); }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--atn); flex: none; }
+  .punto.vivo { background: var(--pri); }
   .con-btn {
     min-height: 36px; padding: 0 10px; border-radius: 9px;
-    background: var(--bloque-2); color: var(--tx-2); font-size: 12px; font-weight: 600; flex: none;
+    background: var(--panel-2); color: var(--txt2); font-size: 12px; font-weight: 600; flex: none;
   }
-  .con-btn.reco { background: var(--lima); color: var(--ac-on); }
-  .err-fde { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px; }
+  .con-btn.reco { background: var(--pri); color: var(--sobre-pri); }
+  .err-fde { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
 </style>

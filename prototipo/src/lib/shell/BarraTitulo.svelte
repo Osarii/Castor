@@ -1,0 +1,35 @@
+<script lang="ts">
+  import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, alternarMenuMovil, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
+  import Icono from '$lib/ui/Icono.svelte';
+  import IconoEstado from './IconoEstado.svelte';
+  const tareas = $derived(tareasVisibles());
+  const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
+  const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
+  const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
+  const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : 'Trabajo'));
+  function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
+  function cerrar(id: string) {
+    const siguiente = cerrarPestanaTarea(id);
+    if (nav.tarea !== id) return;
+    const tarea = tareas.find((t) => t.id === siguiente);
+    if (tarea) irTarea(tarea.proyecto.id, tarea.id, 'chat');
+    else if (nav.proyecto) irProyecto(nav.proyecto);
+  }
+</script>
+<div class="titulo">
+  <button class="ib menu" aria-label={nav.menuMovil ? 'Cerrar navegación' : 'Mostrar u ocultar la barra lateral'} aria-expanded={nav.menuMovil || nav.arbolVisible} onclick={alternarArbol}><Icono nombre="menu" /></button>
+  <button class="ib" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
+  <button class="ib" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
+  <span class="miga" title={miga}>{miga}</span>
+  <nav class="pestanas" aria-label="Tareas abiertas" data-recorrido="pestanas">{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}</nav>
+  <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
+  {#if necesitan}<span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
+</div>
+<style>
+.titulo{height:100%;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--linea);background:var(--riel);backdrop-filter:var(--blur) saturate(150%);-webkit-backdrop-filter:var(--blur) saturate(150%)}
+.ib{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:var(--r-control);color:var(--txt2)}.ib:hover:not(:disabled),.buscar:hover{background:var(--hover);color:var(--txt)}.ib:disabled{opacity:.35}.menu{display:none}
+.miga{min-width:60px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt);font-weight:600;padding:0 4px}
+.pestanas{display:flex;align-items:center;gap:4px;min-width:0;flex:1;overflow-x:auto}.pestana{display:flex;align-items:center;min-width:0;max-width:200px;height:28px;border:1px solid transparent;border-radius:var(--r-control);color:var(--txt2);font-size:12.5px}.pestana:hover{background:var(--hover)}.pestana{transition:background-color .15s,color .15s}.pestana.activa{background:var(--panel);border-color:var(--linea2);color:var(--txt);box-shadow:var(--sombra-tarjeta)}.abrir{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 4px 5px 8px}.abrir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cerrar{padding:0 7px;font-size:16px;line-height:1;color:var(--txt3);opacity:0}.pestana:hover .cerrar,.pestana.activa .cerrar,.cerrar:focus-visible{opacity:1}.cerrar:hover{color:var(--txt)}
+.buscar{height:26px;display:flex;align-items:center;gap:8px;width:min(260px,26%);flex:none;padding:0 8px;border:1px solid var(--linea);border-radius:var(--r-control);background:var(--campo);color:var(--txt3);font-size:12px;white-space:nowrap}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{box-shadow:0 0 0 1px color-mix(in srgb,var(--atn) 35%,transparent) inset;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--r-control);font-size:var(--f-sec);font-weight:600;background:var(--atnf);color:var(--atn);white-space:nowrap}
+@media(max-width:720px){.menu{display:grid}.miga{display:none}.buscar{width:32px;padding:0;justify-content:center;font-size:0}.buscar kbd{display:none}.necesitan{font-size:11px}}
+</style>

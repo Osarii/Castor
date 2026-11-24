@@ -14,6 +14,7 @@ const {
   cargarProyectos,
   crearDesdePropuesta,
   crearProyectoPropio,
+  eliminarProyecto,
   normalizarErrorServidor,
   propuesta,
   proyectos,
@@ -50,6 +51,11 @@ function crearDobleServicios(fallarAceptar = false, errorListar: any = null): Se
     async listarProyectos() {
       if (errorListar) throw errorListar;
       return [...lista];
+    },
+    async eliminarProyecto(id) {
+      const i = lista.findIndex((p) => p.id === id);
+      if (i < 0) throw new Error('Proyecto no encontrado');
+      lista.splice(i, 1);
     },
     async crearProyecto(datos) {
       const p: Proyecto = {
@@ -143,10 +149,21 @@ describe('aceptar sesión y crear proyecto (con doble en memoria)', () => {
     expect(creado.repo).toBe('/home/user/taller');
     expect(creado.base_commit).toBe('main');
     expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(true);
-    expect(nav.pantalla).toBe('chat');
-    expect(nav.abierto).toBe(creado.id);
+    expect(nav.seccion).toBe('proyectos');
+    expect(nav.proyecto).toBe(creado.id);
+    expect(nav.pestana).toBe('lienzo');
     expect(chats.activoProyectoId).toBe(creado.id);
     expect(chats.porProyecto[creado.id]).toBeDefined();
+  });
+
+  test('eliminarProyecto borra primero sus tareas y no borra el proyecto si una falla', async () => {
+    const creado = await crearProyectoPropio({ nombre: 'Para Borrar' });
+    const borradas: string[] = [];
+    await expect(eliminarProyecto(creado.id, ['t1', 't2'], async (t) => { if (t === 't2') throw new Error('agente trabajando'); borradas.push(t); })).rejects.toThrow('agente trabajando');
+    expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(true);
+    await eliminarProyecto(creado.id, ['t3'], async (t) => { borradas.push(t); });
+    expect(borradas).toEqual(['t1', 't3']);
+    expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(false);
   });
 
   test('distingue vacío de verdad de fallo en cargarProyectos', async () => {

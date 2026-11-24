@@ -6,7 +6,7 @@
     proyectos,
     dispositivos,
     reuniones,
-    ir,
+    irProyecto,
     alternarPlegado,
     obtenerErrorServidorBarra,
     reintentarCargaServidor,
@@ -21,7 +21,7 @@
 
   const errorActivo = $derived(obtenerErrorServidorBarra());
   const filas = $derived(agruparPorDispositivo(dispositivos.lista, proyectos.lista, dispositivos.plegados));
-  const activo = $derived(nav.pantalla === 'lienzo' ? nav.abierto : null);
+  const activo = $derived(nav.proyecto);
   const iconoTarea: Record<EstadoTarea, NombreIcono> = { corriendo: 'girando', hecha: 'hecho', pendiente: 'reloj', error: 'alerta' };
 
   function textoDetalleError(tipo: string | undefined): string {
@@ -68,7 +68,7 @@
     {/if}
   </div>
 {:else}
-  <Nav items={filas} {activo} esCabecera={(f) => f.tipo === 'disp'} onelegir={(f) => ir('lienzo', f.id)}>
+  <Nav items={filas} {activo} esCabecera={(f) => f.tipo === 'disp'} onelegir={(f) => irProyecto(f.id)}>
     {#snippet item(f)}
       {#if f.tipo === 'disp'}
         <button class="disp" aria-expanded={!f.plegado} onclick={() => alternarPlegado(f.d.id)}
@@ -84,7 +84,7 @@
           <span class="fila1">
             <span class="mini" style:background={f.p.color}>{f.p.iniciales}</span>
             <span class="t">{f.p.nombre}<small>{f.p.subtitulo}</small></span>
-            {#if f.p.nuevo}<span class="n nuevo">NUEVO</span>{/if}
+            <span class="estado-punto" class:corriendo={f.p.tareas.some((t) => t.estado === 'corriendo')} class:error={f.p.tareas.some((t) => t.estado === 'error')} class:hecha={f.p.estado === 'ok'} aria-label={f.p.estadoTexto} title={f.p.estadoTexto}></span>
           </span>
           {#if f.p.tareas.length}
             <span class="tareas">
@@ -118,9 +118,9 @@
     gap: 8px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: var(--bloque-2);
+    background: var(--panel);
     border: 1px solid rgba(217, 119, 111, 0.4);
-    color: var(--tx);
+    color: var(--txt);
     margin: 4px 2px;
   }
   .aviso-cab {
@@ -139,13 +139,13 @@
     font-size: 12px;
     font-weight: 600;
     line-height: 1.3;
-    color: var(--tx);
+    color: var(--txt);
   }
   .det-aviso {
     margin: 0;
     font-size: 11px;
     line-height: 1.35;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .btn-reintentar {
     display: inline-flex;
@@ -154,8 +154,8 @@
     gap: 6px;
     padding: 6px 10px;
     border-radius: 8px;
-    background: var(--line-2);
-    color: var(--tx);
+    background: var(--linea2);
+    color: var(--txt);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
@@ -186,14 +186,14 @@
     gap: 8px;
     padding: 8px 10px;
     border-radius: 11px;
-    background: var(--bloque-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
     margin: 4px 2px;
   }
   .vacio-txt {
     margin: 0;
     font-size: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .btn-crear-primer {
     display: inline-flex;
@@ -201,8 +201,8 @@
     gap: 6px;
     padding: 5px 9px;
     border-radius: 8px;
-    background: var(--lima);
-    color: #0b2414;
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
@@ -219,33 +219,34 @@
   /* Cabecera de dispositivo */
   .disp {
     display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border-radius: 11px; text-align: left;
-    background: var(--bloque-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--tx); transition: background-color 0.2s;
+    background: var(--panel); box-shadow: inset 0 0 0 1px var(--linea); color: var(--txt); transition: background-color 0.2s;
   }
-  .disp:hover { background: var(--line-2); }
-  .disp :global(.ic) { width: 16px; height: 16px; color: var(--tx-2); }
+  .disp:hover { background: var(--linea2); }
+  .disp :global(.ic) { width: 16px; height: 16px; color: var(--txt2); }
   .dn { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; line-height: 1.2; }
-  .dn small { display: block; font-weight: 400; font-size: 11.5px; color: var(--tx-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--tx-3); flex: none; }
-  .punto.en-linea { background: var(--lima); box-shadow: 0 0 0 3px rgba(124, 179, 66, 0.2); }
-  .cuenta { font: 500 11px var(--mono); color: var(--tx-2); background: var(--bloque); border-radius: 6px; padding: 1px 6px; }
+  .dn small { display: block; font-weight: 400; font-size: 11.5px; color: var(--txt3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--txt3); flex: none; }
+  .punto.en-linea { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .cuenta { font: 500 11px var(--mono); color: var(--txt2); background: var(--panel); border-radius: 6px; padding: 1px 6px; }
   .disp :global(.plegar) { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 0.3s var(--e-out); }
   .disp[aria-expanded='false'] :global(.plegar) { transform: none; }
 
   /* Proyecto con sus tareas */
   .proy { display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0; padding-left: 4px; }
   .fila1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--sans); color: #0b2414; flex: none; }
+  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--sans); color: #fff; flex: none; }
   .t { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
-  .t small { color: var(--tx-3); font-size: 12px; }
-  .n.nuevo { font: 500 10.5px var(--mono); color: #0b2414; background: var(--lima); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
+  .t small { color: var(--txt3); font-size: 12px; }
+  .n.nuevo { font: 500 10.5px var(--mono); color: var(--sobre-pri); background: var(--pri); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
+  .estado-punto{width:8px;height:8px;border-radius:50%;background:var(--atn);flex:none}.estado-punto.corriendo{background:var(--ok)}.estado-punto.error{background:var(--rojo)}.estado-punto.hecha{background:var(--ok)}
   .tareas { display: flex; flex-direction: column; gap: 3px; padding-left: 38px; }
-  .tarea { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tx-2); min-width: 0; }
+  .tarea { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--txt2); min-width: 0; }
   .tarea :global(.ic) { width: 13px; height: 13px; flex: none; }
   .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cu { font: 500 11px var(--mono); color: var(--tx-3); flex: none; }
-  .tareas .tarea.corriendo :global(.ic) { color: var(--ambar); animation: girar 0.9s linear infinite; }
-  .tareas .tarea.hecha :global(.ic) { color: var(--lima); }
-  .tareas .tarea.pendiente :global(.ic) { color: var(--azul); }
-  .tareas .tarea.error :global(.ic) { color: #d9776f; }
+  .cu { font: 500 11px var(--mono); color: var(--txt3); flex: none; }
+  .tareas .tarea.corriendo :global(.ic) { color: var(--ok); animation: girar 0.9s linear infinite; }
+  .tareas .tarea.hecha :global(.ic) { color: var(--ok); }
+  .tareas .tarea.pendiente :global(.ic) { color: var(--pri-t); }
+  .tareas .tarea.error :global(.ic) { color: var(--rojo); }
   @keyframes girar { to { transform: rotate(360deg); } }
 </style>

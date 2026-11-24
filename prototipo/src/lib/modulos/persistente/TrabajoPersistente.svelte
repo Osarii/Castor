@@ -9,6 +9,7 @@
   } from '$lib/servicios/objetivos';
   import CrearObjetivo from './CrearObjetivo.svelte';
   import DetalleObjetivo from './DetalleObjetivo.svelte';
+  import FasesResumen from './FasesResumen.svelte';
   import ModalDivision from './ModalDivision.svelte';
   import ModalEventos from './ModalEventos.svelte';
   import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
@@ -17,10 +18,18 @@
   let {
     trabajoId,
     trabajoTitulo,
+    objetivoId,
+    inicial = null,
+    contexto = null,
     alCerrar,
   }: {
     trabajoId?: string;
     trabajoTitulo?: string;
+    objetivoId?: string | null;
+    /** Copia ya cargada del objetivo; se usa mientras el motor no responde. */
+    inicial?: ObjetivoPersistente | null;
+    /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
+    contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
     alCerrar?: () => void;
   } = $props();
 
@@ -47,16 +56,21 @@
     revision: number;
   } | null>(null);
 
+  const objetivosDelProyecto = $derived.by(() => {
+    if (!objetivoId) return trabajoId ? [] : objetivos;
+    const delMotor = objetivos.filter((o) => o.id === objetivoId);
+    return delMotor.length ? delMotor : inicial && inicial.id === objetivoId ? [inicial] : [];
+  });
   const seleccionado = $derived(
-    objetivos.find((o) => o.id === seleccionadoId) || objetivos[0] || null,
+    objetivosDelProyecto.find((o) => o.id === seleccionadoId) || objetivosDelProyecto[0] || null,
   );
 
   const objetivosRequierenOperador = $derived(
-    objetivos.filter((o) => requiereAtencionOperador(o)),
+    objetivosDelProyecto.filter((o) => requiereAtencionOperador(o)),
   );
 
   const objetivosFiltrados = $derived.by(() => {
-    let lista = objetivos;
+    let lista = objetivosDelProyecto;
     const q = consulta.trim().toLowerCase();
     if (q) {
       lista = lista.filter(
@@ -113,6 +127,7 @@
   }
 
   async function ejecutarAccion(fn: () => Promise<unknown>, mensajeExito?: string) {
+    if (ocupado) return;
     ocupado = true;
     errorGeneral = null;
     avisoExito = null;
@@ -131,8 +146,12 @@
 
   // Acciones de alto nivel sobre objetivos
   function autorizarYContinuar(obj: ObjetivoPersistente) {
+    const confirmar = window.confirm(
+      `¿Autorizas continuar «${obj.titulo}»? Esta acción puede iniciar agentes reales y consumir cuota.`,
+    );
+    if (!confirmar) return;
     void ejecutarAccion(
-      () => servicioObjetivos.continuar(obj.id),
+      () => servicioObjetivos.continuar(obj.id, true),
       `Objetivo «${obj.titulo}» autorizado y en marcha.`,
     );
   }
@@ -156,9 +175,10 @@
   }
 
   // Acciones por tarea
-  function aprobarIntentoTarea(objId: string, tareaId: string) {
+  function aprobarIntentoTarea(objId: string, tareaId: string, origen = 'boton:DetalleObjetivo') {
+    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
-      () => servicioObjetivos.aprobarTarea(objId, tareaId),
+      () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       `Intento autorizado para la tarea «${tareaId}».`,
     );
   }
@@ -253,7 +273,7 @@
         <span>Memoria de soluciones</span>
       </button>
 
-      <button
+      {#if !objetivoId}<button
         type="button"
         class="btn-pri"
         disabled={ocupado}
@@ -261,7 +281,7 @@
       >
         <Icono nombre="mas" />
         <span>Nuevo objetivo</span>
-      </button>
+      </button>{/if}
     </div>
   </header>
 
@@ -296,10 +316,15 @@
   {/if}
 
   {#if errorGeneral}
-    <div class="alerta error" role="alert">
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
-      <span>{errorGeneral}</span>
-      <button type="button" class="btn-cerrar-alerta" onclick={() => (errorGeneral = null)}>✕</button>
+      <div class="tx">
+        <strong>No se pudo hablar con el motor de Castor</strong>
+        <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
+        <details><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+      </div>
+      <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
+      <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 
@@ -325,7 +350,7 @@
         class:activo={filtro === 'todos'}
         onclick={() => (filtro = 'todos')}
       >
-        Todos ({objetivos.length})
+        Todos ({objetivosDelProyecto.length})
       </button>
       <button
         type="button"
@@ -333,7 +358,7 @@
         class:activo={filtro === 'activos'}
         onclick={() => (filtro = 'activos')}
       >
-        En ejecución ({objetivos.filter((o) => o.estado === 'en_curso').length})
+        En ejecución ({objetivosDelProyecto.filter((o) => o.estado === 'en_curso').length})
       </button>
       <button
         type="button"
@@ -349,7 +374,7 @@
         class:activo={filtro === 'pausados'}
         onclick={() => (filtro = 'pausados')}
       >
-        En pausa ({objetivos.filter((o) => o.estado === 'pausado').length})
+        En pausa ({objetivosDelProyecto.filter((o) => o.estado === 'pausado').length})
       </button>
       <button
         type="button"
@@ -357,7 +382,7 @@
         class:activo={filtro === 'verificados'}
         onclick={() => (filtro = 'verificados')}
       >
-        Verificados ({objetivos.filter((o) => o.estado === 'verificado').length})
+        Verificados ({objetivosDelProyecto.filter((o) => o.estado === 'verificado').length})
       </button>
 
       <button
@@ -373,12 +398,18 @@
   </div>
 
   <!-- Vista Maestro-Detalle -->
-  {#if cargando}
+  {#if cargando && !objetivosDelProyecto.length}
     <div class="estado-vacio">
       <Icono nombre="girando" clase="gira" />
       <p>Cargando objetivos persistentes…</p>
     </div>
-  {:else if objetivos.length === 0}
+  {:else if objetivosDelProyecto.length === 0 && objetivoId}
+    <div class="vacio">
+      <span class="circ"><Icono nombre="escudo" /></span>
+      <strong>No se encontraron las fases de esta tarea</strong>
+      <p>El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible.</p>
+    </div>
+  {:else if objetivosDelProyecto.length === 0}
     <div class="estado-vacio blq">
       <Icono nombre="escudo" />
       <h2>No hay objetivos persistentes guardados</h2>
@@ -454,8 +485,10 @@
 
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
+        <FasesResumen objetivo={seleccionado} />
         <DetalleObjetivo
           objetivo={seleccionado}
+          repo={contexto?.repo ?? ''}
           {ocupado}
           alContinuar={autorizarYContinuar}
           alPausar={pausarObjetivo}
@@ -479,7 +512,11 @@
 {#if modalCrear}
   <CrearObjetivo
     proyectoId={trabajoId}
-    repoPath=""
+    repoPath={contexto?.repo ?? ''}
+    baseCommit={contexto?.base_commit ?? ''}
+    archivos={contexto?.archivos ?? []}
+    pruebas={contexto?.pruebas ?? []}
+    comandoPruebas={contexto?.test_command ?? ''}
     alCerrar={() => (modalCrear = false)}
     alCrear={() => {
       void cargarObjetivos();
@@ -547,31 +584,31 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 12.5px;
     font-weight: 600;
   }
   .btn-volver:hover {
-    color: var(--tx);
+    color: var(--txt);
   }
   .titulo {
     font-size: 32px;
     font-weight: 700;
     margin: 0;
     letter-spacing: -0.02em;
-    color: var(--tx);
+    color: var(--txt);
   }
   .sub {
     margin: 6px 0 0;
     font-size: 14px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
     max-width: 800px;
   }
   .contexto-trabajo {
     display: block;
     margin-top: 4px;
-    color: var(--ac);
+    color: var(--pri);
     font-weight: 600;
   }
   .cab-acciones {
@@ -583,17 +620,17 @@
 
   /* Banner de Operador Humano */
   .banner-operador {
-    background: var(--ambar-bg);
+    background: var(--atnf);
     border: 1px solid rgba(185, 121, 30, 0.35);
     border-radius: var(--r-md);
     padding: 12px 16px;
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .banner-icono {
-    color: var(--ambar);
+    color: var(--atn);
     flex: none;
   }
   .banner-texto {
@@ -601,18 +638,18 @@
     font-size: 13.5px;
   }
   .banner-texto strong {
-    color: var(--ambar);
+    color: var(--atn);
   }
   .banner-texto p {
     margin: 2px 0 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 12.5px;
   }
   .btn-banner {
     padding: 6px 12px;
     border-radius: 8px;
-    background: var(--ambar);
-    color: var(--ac-on);
+    background: var(--atn);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 12.5px;
     flex: none;
@@ -627,14 +664,9 @@
     font-size: 13px;
   }
   .alerta.exito {
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--lima);
-    border: 1px solid rgba(124, 179, 66, 0.3);
-  }
-  .alerta.error {
-    background: var(--ambar-bg);
-    color: var(--ambar);
-    border: 1px solid rgba(185, 121, 30, 0.25);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--ok);
+    border: 1px solid var(--ok);
   }
   .btn-cerrar-alerta {
     margin-left: auto;
@@ -655,8 +687,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: var(--bloque);
-    border: 1px solid var(--line-2);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
     border-radius: var(--r-md);
     padding: 0 12px;
     height: 38px;
@@ -670,10 +702,10 @@
     width: 100%;
     outline: none;
     font-size: 13.5px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .btn-limpiar {
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 12px;
   }
   .filtros {
@@ -684,22 +716,22 @@
   .btn-filtro {
     padding: 6px 12px;
     border-radius: 9px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
     font-size: 12.5px;
     font-weight: 600;
   }
   .btn-filtro.activo {
-    background: var(--bloque-2);
-    color: var(--tx);
-    border-color: var(--line-2);
+    background: var(--panel);
+    color: var(--txt);
+    border-color: var(--linea2);
   }
   .btn-filtro.urgente {
-    color: var(--ambar);
+    color: var(--atn);
   }
   .btn-filtro.urgente.activo {
-    background: var(--ambar-bg);
+    background: var(--atnf);
   }
 
   /* Maestro Detalle */
@@ -723,8 +755,8 @@
   }
   .tarjeta-obj {
     width: 100%;
-    background: var(--bloque);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 14px;
     display: grid;
@@ -733,15 +765,15 @@
     transition: border-color 0.15s, background-color 0.15s;
   }
   .tarjeta-obj:hover {
-    border-color: var(--line-2);
-    background: var(--bloque-2);
+    border-color: var(--linea2);
+    background: var(--panel);
   }
   .tarjeta-obj.seleccionada {
-    border-color: var(--lima);
-    box-shadow: 0 0 0 1px var(--lima);
+    border-color: var(--pri);
+    box-shadow: 0 0 0 1px var(--pri);
   }
   .tarjeta-obj.urgente {
-    border-left: 3px solid var(--ambar);
+    border-left: 3px solid var(--atn);
   }
   .cab-tarjeta {
     display: flex;
@@ -750,25 +782,25 @@
   }
   .id-corto {
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .titulo-obj {
     font-size: 14.5px;
-    color: var(--tx);
+    color: var(--txt);
     line-height: 1.35;
   }
   .pie-tarjeta {
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .aviso-urgente {
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 11.5px;
-    color: var(--ambar);
+    color: var(--atn);
     font-weight: 600;
   }
 
@@ -776,41 +808,42 @@
     padding: 3px 8px;
     border-radius: 99px;
     font: 600 11px var(--mono);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .badge-est.curso {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
   }
   .badge-est.espera {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .badge-est.verif {
-    background: rgba(30, 107, 67, 0.2);
-    color: var(--medio);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
 
   .btn-pri {
     height: 36px;
     padding: 0 16px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 36px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
@@ -828,12 +861,12 @@
     display: grid;
     place-items: center;
     gap: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .estado-vacio h2 {
     margin: 0;
     font-size: 18px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .estado-vacio p {
     margin: 0;

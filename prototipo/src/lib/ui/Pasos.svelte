@@ -40,7 +40,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 12.5px;
     min-width: 0;
   }
@@ -50,29 +50,29 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: var(--bloque-2);
+    background: var(--panel);
     font-weight: 600;
     font-size: 12px;
     flex: none;
   }
   .lbl { white-space: nowrap; }
-  .paso.act { color: var(--tx); font-weight: 600; }
+  .paso.act { color: var(--txt); font-weight: 600; }
   .paso.act .n {
-    box-shadow: 0 0 0 2.5px var(--lima);
-    background: var(--bloque);
-    color: var(--tx);
+    box-shadow: 0 0 0 2.5px var(--pri);
+    background: var(--panel);
+    color: var(--txt);
   }
-  .paso.hecho .n { background: var(--lima); color: var(--ac-on); }
+  .paso.hecho .n { background: var(--pri); color: var(--sobre-pri); }
   .paso + .paso::before {
     content: '';
     width: 18px;
     height: 2px;
-    background: var(--line-2);
+    background: var(--linea2);
     margin: 0 6px;
     flex: none;
   }
   .paso.hecho + .paso::before,
-  .paso.act::before { background: var(--lima); }
+  .paso.act::before { background: var(--pri); }
 
   @media (max-width: 640px) {
     .lbl { display: none; }

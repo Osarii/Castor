@@ -487,6 +487,9 @@ mod tests {
             _cancelado: &Arc<AtomicBool>,
         ) -> Result<EvidenciaCorrida, String> {
             Ok(EvidenciaCorrida {
+                file_diffs: vec![],
+                before_capture_id: None,
+                after_capture_id: None,
                 run_id: run_id.to_string(),
                 project_id: project_id.to_string(),
                 mode: "mission".into(),

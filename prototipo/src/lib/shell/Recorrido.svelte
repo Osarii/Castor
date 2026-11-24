@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { pasosRecorrido, recorrido, terminarRecorrido } from './estadoRecorrido.svelte';
+
+  type Caja = { x: number; y: number; w: number; h: number };
+  const MARGEN = 6, ANCHO = 340;
+  let caja = $state<Caja | null>(null), vw = $state(1440), vh = $state(900), tarjeta = $state<HTMLElement>(), altoTarjeta = $state(180);
+  const paso = $derived(pasosRecorrido[recorrido.paso]);
+  const ultimo = $derived(recorrido.paso === pasosRecorrido.length - 1);
+
+  function medir() {
+    vw = window.innerWidth; vh = window.innerHeight;
+    const el = paso?.objetivo ? document.querySelector<HTMLElement>(`[data-recorrido="${paso.objetivo}"]`) : null;
+    const r = el?.getBoundingClientRect();
+    caja = r && r.width > 0 && r.height > 0 ? { x: r.left - MARGEN, y: r.top - MARGEN, w: r.width + MARGEN * 2, h: r.height + MARGEN * 2 } : null;
+    altoTarjeta = tarjeta?.offsetHeight ?? 180;
+  }
+
+  // Coloca la tarjeta al lado del elemento con más espacio libre, sin salirse de la ventana.
+  const pos = $derived.by(() => {
+    if (!caja) return { x: (vw - ANCHO) / 2, y: (vh - altoTarjeta) / 2 };
+    const lim = (v: number, max: number) => Math.max(12, Math.min(v, max - 12));
+    const derecha = vw - (caja.x + caja.w), abajo = vh - (caja.y + caja.h);
+    // Zonas grandes (la bandeja): la tarjeta va abajo y centrada dentro de la zona.
+    if (caja.w > vw * 0.45 && caja.h > vh * 0.45) return { x: lim(caja.x + (caja.w - ANCHO) / 2, vw - ANCHO), y: lim(caja.y + caja.h - altoTarjeta - 24, vh - altoTarjeta) };
+    if (derecha >= ANCHO + 24) return { x: caja.x + caja.w + 14, y: lim(caja.y, vh - altoTarjeta) };
+    if (caja.x >= ANCHO + 24) return { x: caja.x - ANCHO - 14, y: lim(caja.y, vh - altoTarjeta) };
+    if (abajo >= altoTarjeta + 24) return { x: lim(caja.x, vw - ANCHO), y: caja.y + caja.h + 14 };
+    return { x: lim(caja.x, vw - ANCHO), y: lim(caja.y - altoTarjeta - 14, vh - altoTarjeta) };
+  });
+
+  function ir(d: number) {
+    const n = recorrido.paso + d;
+    if (n < 0) return;
+    if (n >= pasosRecorrido.length) { terminarRecorrido(); return; }
+    recorrido.paso = n;
+  }
+  function teclas(e: KeyboardEvent) {
+    if (!recorrido.activo) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); terminarRecorrido(); }
+    else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); ir(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); ir(-1); }
+  }
+  $effect(() => { if (recorrido.activo) { void recorrido.paso; void tick().then(() => { medir(); tarjeta?.focus(); }); } });
+</script>
+
+<svelte:window onkeydowncapture={teclas} onresize={() => recorrido.activo && medir()} />
+
+{#if recorrido.activo && paso}
+  <div class="capa" role="presentation">
+    {#if caja}
+      <div class="foco" style:left="{caja.x}px" style:top="{caja.y}px" style:width="{caja.w}px" style:height="{caja.h}px"></div>
+    {:else}
+      <div class="velo"></div>
+    {/if}
+    <div class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
+      style:left="{pos.x}px" style:top="{pos.y}px" style:width="{ANCHO}px">
+      {#key recorrido.paso}
+        <div class="contenido">
+          <span class="lbl">Paso {recorrido.paso + 1} de {pasosRecorrido.length}</span>
+          <h2 id="rec-titulo">{paso.titulo}</h2>
+          <p id="rec-texto">{paso.texto}</p>
+          {#if paso.tecla}<span class="teclas">{#each paso.tecla.split(' ') as t (t)}<kbd>{t}</kbd>{/each}</span>{/if}
+        </div>
+      {/key}
+      <div class="pie">
+        <div class="puntos" aria-hidden="true">{#each pasosRecorrido as _, i (i)}<i class:on={i === recorrido.paso} class:visto={i < recorrido.paso}></i>{/each}</div>
+        {#if !ultimo}<button class="b fantasma chico" onclick={terminarRecorrido}>Saltar</button>{/if}
+        {#if recorrido.paso > 0}<button class="b chico" onclick={() => ir(-1)}>Atrás</button>{/if}
+        <button class="b primario chico" onclick={() => ir(1)}>{ultimo ? 'Empezar' : 'Siguiente'}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .capa { position: fixed; inset: 0; z-index: 80; }
+  .velo { position: absolute; inset: 0; background: rgba(4, 8, 14, .58); animation: fundido .2s ease-out both; }
+  .foco {
+    position: absolute; border-radius: 12px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(4, 8, 14, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
+    transition: left .32s var(--e-out), top .32s var(--e-out), width .32s var(--e-out), height .32s var(--e-out);
+  }
+  .tarjeta {
+    position: absolute; display: grid; gap: 12px; padding: 16px; outline: none;
+    border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
+    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
+    transition: left .32s var(--e-out), top .32s var(--e-out);
+    animation: emerger .22s var(--e-resorte) both;
+  }
+  .contenido { display: grid; gap: 6px; animation: entrar .25s var(--e-out) both; }
+  h2 { margin: 2px 0 0; font-size: 16px; letter-spacing: -.015em; }
+  p { margin: 0; color: var(--txt2); font-size: var(--f-base); line-height: 1.55; }
+  .teclas { display: flex; gap: 4px; margin-top: 2px; }
+  .pie { display: flex; align-items: center; gap: 6px; }
+  .puntos { display: flex; gap: 4px; margin-right: auto; }
+  .puntos i { width: 6px; height: 6px; border-radius: 3px; background: var(--linea2); transition: width .25s var(--e-out), background-color .25s; }
+  .puntos i.visto { background: color-mix(in srgb, var(--txt3) 60%, transparent); }
+  .puntos i.on { width: 16px; background: var(--pri); }
+  @keyframes fundido { from { opacity: 0; } }
+  @keyframes emerger { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { .foco, .tarjeta { transition: none; } }
+</style>

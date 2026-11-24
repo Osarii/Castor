@@ -64,8 +64,8 @@
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13px;
   }
 </style>

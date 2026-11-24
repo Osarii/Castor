@@ -10,11 +10,7 @@
   import HistoryPanel from "./HistoryPanel.svelte";
   import type { Capture, Drawing, Operation } from "./service";
   import { proyectos } from "$lib/estado/proyectos.svelte";
-  import {
-    chats,
-    seleccionarChatProyecto,
-    agregarMensajeChat,
-  } from "$lib/estado/chats.svelte";
+  import { chats, seleccionarChatProyecto, agregarMensajeChat } from "$lib/estado/chats.svelte";
   import { abrirChat, nav } from "$lib/estado/navegacion.svelte";
   import { servicioChatCastor } from "$lib/servicios/chatCastor";
   import {
@@ -24,7 +20,6 @@
     type Annotation,
     type Candidate,
   } from "./service";
-
   let project = $state(""),
     repo = $state(""),
     url = $state("http://127.0.0.1:5173"),
@@ -41,6 +36,7 @@
   let exportMessage = $state("");
   let visualPending = $state(false);
   let previewInteracting = $state(false);
+  let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
   let focusBrowser = $state(false);
   let viewport = $state("1000x700");
@@ -67,6 +63,13 @@
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));
+  $effect(() => {
+    if (nav.proyecto && nav.proyecto !== project) {
+      project = nav.proyecto;
+      repo = proyectos.lista.find((p) => p.id === project)?.repo ?? chats.contextos[project]?.repo ?? '';
+      resetView();
+    }
+  });
   async function run(task: () => Promise<void>, rethrow = false) {
     if (busy && rethrow)
       throw new Error("Espera a que termine la acción actual.");
@@ -195,20 +198,22 @@
           .map((c) => c.id),
       },
     );
-    const message = prepared.objective;
+    const message = incluirDetallesPagina ? prepared.objective : [...annotations.filter((a) => !excludedAnnotations.includes(a.id)).map((a) => a.comment), ...captures.filter((c) => !excludedCaptures.includes(c.id)).map((c) => c.comment)].filter(Boolean).join("\n\n");
+    if (!message) throw new Error("Agrega una nota o incluye los detalles de la página antes de enviar.");
     const response = await servicioChatCastor.enviar(message, {
       ...context,
       repo,
       proyecto_id: source?.trabajo_id ?? project,
+      objetivo_id: nav.tarea ?? undefined,
     });
     seleccionarChatProyecto(project);
-    agregarMensajeChat(project, { rol: "usuario", texto: message });
+    agregarMensajeChat(project, { rol: "usuario", texto: message, objetivoId: nav.tarea });
     agregarMensajeChat(project, {
       rol: "asistente",
       texto: response.respuesta,
       intencion: response.intencion,
       plan: response.plan,
-      objetivoId: response.objetivo_id,
+      objetivoId: response.objetivo_id ?? nav.tarea,
     });
     abrirChat();
   }
@@ -258,7 +263,7 @@
       schema: "orchestor.mission/v1",
       name: "Castor Design Mode",
       project: {
-        id: project,
+        id: source?.trabajo_id ?? project,
         repo,
         base_commit: context.base_commit,
         test_command: context.test_command,
@@ -410,25 +415,15 @@
   class:focus-browser={focusBrowser}
   aria-busy={busy}
 >
-  <header class="workspace-heading">
-    <div>
-      <span class="eyebrow">CASTOR / WORKSPACE</span>
-      <h1>Navegador <span>de proyecto</span></h1>
-    </div>
-    <div class="workspace-status" role="status">
-      <span class="status-dot" class:connected={!!page} class:loading={busy}
-      ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}
-    </div>
-  </header>
   <details class="project-setup" open={!ready}>
     <summary
       ><span class="project-mark"
         >{(source?.nombre ?? "P").slice(0, 1).toUpperCase()}</span
-      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span
-        class="setup-caption"
-        >{ready
-          ? "Cambiar configuración"
-          : "Configura el espacio de trabajo"}</span
+      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span class="setup-caption"
+        >{ready ? "Cambiar configuración" : "Configurar"}</span
+      ><span class="workspace-status" role="status"
+        ><span class="status-dot" class:connected={!!page} class:loading={busy}
+        ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}</span
       ></summary
     >
     <div class="project-bar">
@@ -545,10 +540,10 @@
       onclick={() => {
         enabled = !enabled;
         if (!enabled) selected = null;
-      }}>Design Mode</button
+      }}>Anotar</button
     >
     <label
-      >Viewport<select
+      >Tamaño<select
         bind:value={viewport}
         disabled={blocked || !page || engine !== "cdp"}
         onchange={() =>
@@ -667,19 +662,19 @@
             <div>↗</div>
           </div>
           <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
-          <h2>Tu proyecto, en primer plano.</h2>
+          <h2>Todavía no hay vista previa</h2>
           <p>
-            Abre un proyecto y escribe la dirección de su servidor local. Navega
-            con normalidad o activa Design Mode para seleccionar y mejorar un
-            elemento.
+            Escribe la dirección del servidor local del proyecto arriba y pulsa
+            Enter. Luego activa el modo Diseño para elegir un elemento y pedir
+            cambios.
           </p>
-          <span class="empty-hint">La vista previa aparecerá aquí.</span>
+          <span class="empty-hint"></span>
         </div>{/if}
     </main>
     <aside class="inspector">
       <nav aria-label="Panel de diseño">
         <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
-          >Visual</button
+          >Estilos</button
         >
         <button
           onclick={() => (tab = "inspector")}
@@ -819,7 +814,7 @@
                   >Coincidencia candidata; revisar antes de editar.</small
                 >
               </p>{/each}
-          {:else}<p>Activa Design Mode y selecciona un elemento.</p>{/if}
+          {:else}<p>Activa «Anotar» y selecciona un elemento.</p>{/if}
           <label
             >Instrucción<textarea
               bind:value={comment}
@@ -878,18 +873,18 @@
               >
             </div>
           </article>{/each}
-        <button
+        <label><input type="checkbox" bind:checked={incluirDetallesPagina} />Incluir detalles de la página</label><button
           class="primary"
           disabled={blocked ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => run(send)}>Enviar al agente</button
+          onclick={() => run(send)}>Continuar · enviar anotaciones (consume cuota)</button
         >
         <button
-          class="primary"
+          class="quiet-button"
           disabled={blocked ||
             agent.status === "running" ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => (confirmRun = true)}>Ejecutar cambios con Fiber</button
+          onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
         >
         {#if confirmRun}<div role="alert">
             <p>
@@ -897,7 +892,7 @@
               proveedores configurados.
             </p>
             <button disabled={blocked} onclick={() => run(executeAgent)}
-              >Confirmar ejecución</button
+              >Continuar · ejecutar (consume cuota)</button
             ><button onclick={() => (confirmRun = false)}>Cancelar</button>
           </div>{/if}
         <p role="status">

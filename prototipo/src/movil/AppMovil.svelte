@@ -90,7 +90,7 @@
     gap: 10px;
     padding: 8px 14px;
     background: var(--bg);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
   }
   .top-marca { display: flex; align-items: center; gap: 8px; }
   .top-logo { width: 26px; height: 26px; flex: none; }
@@ -98,28 +98,28 @@
   .rol-pill {
     padding: 2px 8px;
     border-radius: 99px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
   }
   .top-der { display: flex; align-items: center; gap: 6px; }
   .offline-pill {
     padding: 3px 8px;
     border-radius: 99px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-weight: 600;
   }
   .btn-tema {
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
     display: grid;
     place-items: center;
   }
-  .btn-tema:hover { color: var(--tx); background: var(--bloque-2); }
+  .btn-tema:hover { color: var(--txt); background: var(--panel-2); }
   .cargando { text-align: center; padding: 32px 18px; }
 </style>

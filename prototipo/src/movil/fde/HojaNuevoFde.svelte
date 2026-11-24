@@ -65,7 +65,7 @@
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: rgba(11, 36, 20, 0.45);
+    background: rgba(0, 0, 0, 0.45);
   }
   .hoja-panel {
     position: fixed;
@@ -74,28 +74,28 @@
     transform: translateX(-50%);
     z-index: 41;
     width: min(480px, 100%);
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: 24px 24px 0 0;
     padding: 12px 18px calc(24px + env(safe-area-inset-bottom));
-    box-shadow: var(--sombra);
+    box-shadow: var(--sombra-panel);
   }
-  .asa { width: 40px; height: 4px; border-radius: 99px; background: var(--line-2); margin: 0 auto 12px; }
+  .asa { width: 40px; height: 4px; border-radius: 99px; background: var(--linea2); margin: 0 auto 12px; }
   .hoja-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
   .hoja-cab h2 { font-size: 19px; margin: 2px 0 0; }
   .btn-x {
     width: 44px; height: 44px; border-radius: 12px;
-    background: var(--bloque-2); color: var(--tx-2); display: grid; place-items: center;
+    background: var(--panel-2); color: var(--txt2); display: grid; place-items: center;
   }
   .form { display: grid; gap: 12px; }
   .campo { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; }
-  .campo small { font-weight: 400; color: var(--tx-3); }
+  .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {
     min-height: 44px;
     padding: 0 13px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel-2);
+    color: var(--txt);
     font-weight: 400;
   }
 </style>

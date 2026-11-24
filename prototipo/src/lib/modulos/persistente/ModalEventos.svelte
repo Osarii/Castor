@@ -146,7 +146,9 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(5, 8, 14, 0.65);
+    backdrop-filter: var(--blur, blur(12px));
+    -webkit-backdrop-filter: var(--blur, blur(12px));
     display: grid;
     place-items: center;
     padding: 20px;
@@ -158,12 +160,12 @@
     max-height: 85vh;
     display: flex;
     flex-direction: column;
-    background: var(--bloque);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sombra);
+    background: var(--panel);
+    border-radius: 16px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
     padding: 24px;
     gap: 16px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .modal-cab {
     display: flex;
@@ -173,12 +175,12 @@
   .modal-cab h2 {
     font-size: 18px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .pestanas {
     display: flex;
     gap: 8px;
-    border-bottom: 1px solid var(--line-2);
+    border-bottom: 1px solid var(--linea2);
     padding-bottom: 8px;
   }
   .btn-pestana {
@@ -186,17 +188,17 @@
     border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .btn-pestana.activo {
-    background: var(--bloque-2);
-    color: var(--tx);
+    background: var(--panel);
+    color: var(--txt);
   }
   .alerta.error {
     padding: 10px 14px;
     border-radius: var(--r-sm);
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -208,7 +210,7 @@
     display: grid;
     place-items: center;
     gap: 8px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .lista-eventos {
     list-style: none;
@@ -219,8 +221,8 @@
     gap: 10px;
   }
   .item-evento {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 12px 14px;
     display: grid;
@@ -233,16 +235,16 @@
   }
   .tipo-ev {
     font-size: 13.5px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .detalle-ev {
     margin: 4px 0 0;
     font-size: 13px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .meta-mision {
     font-size: 12px;
-    color: var(--ac);
+    color: var(--pri);
   }
   .codigo-payload {
     margin: 6px 0 0;
@@ -250,7 +252,7 @@
     background: var(--bg);
     border-radius: 8px;
     font: 11px var(--mono);
-    color: var(--tx);
+    color: var(--txt);
     overflow-x: auto;
   }
   .reporte-cuerpo {
@@ -261,16 +263,16 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--linea);
     padding-top: 12px;
   }
   .btn-sec {
     height: 34px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;

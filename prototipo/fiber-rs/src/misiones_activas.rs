@@ -84,11 +84,11 @@ impl MisionesActivas {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 // Comprobar si es un lock huérfano
                 if let Ok(contenido) = fs::read_to_string(&lock_path) {
-                    if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
+                    if let Ok(_bloqueo_pid) = contenido.trim().parse::<u32>() {
                         #[cfg(unix)]
                         let vivo = std::process::Command::new("kill")
                             .arg("-0")
-                            .arg(bloqueo_pid.to_string())
+                            .arg(_bloqueo_pid.to_string())
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
                             .status()
@@ -120,7 +120,7 @@ impl MisionesActivas {
                     return Err("PROJECT_ALREADY_ACTIVE");
                 }
             }
-            Err(_) => None, // Si la raíz es de solo lectura o falla apertura, nos apoyamos en el mutex interno
+            Err(_) => return Err("PROJECT_LOCK_FAILED"),
         };
 
         let cancelar = Arc::new(AtomicBool::new(false));

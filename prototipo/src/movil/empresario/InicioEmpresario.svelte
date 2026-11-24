@@ -89,11 +89,11 @@
   .pill-etapa {
     padding: 4px 10px;
     border-radius: 99px;
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
+    background: var(--prif);
+    color: var(--pri);
     font: 600 11.5px var(--mono);
   }
-  :global([data-theme='dark']) .pill-etapa { color: var(--ac); }
+  :global([data-theme='dark']) .pill-etapa { color: var(--pri-t); }
   .estado-trabajo h2 { margin: 2px 0 0; font-size: 17px; font-weight: 700; }
   .btn-ver { margin-top: 6px; }
   .badge-inline {
@@ -101,7 +101,7 @@
     height: 22px;
     padding: 0 6px;
     border-radius: 99px;
-    background: var(--ambar);
+    background: var(--atn);
     color: #fff;
     font: 700 11px var(--mono);
     display: grid;

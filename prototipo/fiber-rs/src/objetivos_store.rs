@@ -13,6 +13,9 @@ use uuid::Uuid;
 
 use crate::objetivos::{tiempo_actual_rfc3339, NuevoObjetivo, Objetivo};
 
+mod transaccional;
+pub use transaccional::StorePorOperacion;
+
 pub const ESQUEMA_OBJETIVOS_JSON: &str = "castor.objetivos/v1";
 
 /// Trait principal del almacén de objetivos persistentes.
@@ -26,7 +29,10 @@ pub trait ObjetivosStore: Send + Sync {
         evento_tipo: &str,
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String>;
+    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String>;
     fn eventos(&self, id: &str) -> Result<Value, String>;
+    /// Quita el objetivo de la lista; su historial de eventos se conserva.
+    fn eliminar(&mut self, id: &str) -> Result<(), String>;
     fn reporte(&self, id: &str) -> Result<Value, String>;
     fn guardar_plantilla(&mut self, nombre: &str, objetivo: &Objetivo) -> Result<Value, String>;
     fn listar_plantillas(&self) -> Result<Value, String>;
@@ -306,6 +312,18 @@ impl JsonObjetivosStore {
 }
 
 impl ObjetivosStore for JsonObjetivosStore {
+    fn eliminar(&mut self, id: &str) -> Result<(), String> {
+        let mut doc = self.leer_documento()?;
+        let pos = doc.objetivos.iter().position(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
+        if !doc.objetivos[pos].cancelado && doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
+            return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
+        }
+        doc.objetivos.remove(pos);
+        self.guardar_documento(&doc)?;
+        self.registrar_evento(id, "eliminado", Value::Null)
+    }
+
     fn listar(&self) -> Result<Vec<Objetivo>, String> {
         let doc = self.leer_documento()?;
         Ok(doc.objetivos)
@@ -340,6 +358,10 @@ impl ObjetivosStore for JsonObjetivosStore {
         evento_tipo: &str,
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String> {
+        self.cambiar_con_detalle(id, evento_tipo, Value::Null, f)
+    }
+
+    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
         let mut doc = self.leer_documento()?;
         let pos = doc
             .objetivos
@@ -351,7 +373,10 @@ impl ObjetivosStore for JsonObjetivosStore {
         let modificado = doc.objetivos[pos].clone();
         self.guardar_documento(&doc)?;
 
-        let doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
+        let mut doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
+        if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
+            obj.extend(det.clone());
+        }
         let _ = self.registrar_evento(id, evento_tipo, doc_json);
         Ok(modificado)
     }

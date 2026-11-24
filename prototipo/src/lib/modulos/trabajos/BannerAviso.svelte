@@ -55,10 +55,11 @@
 <style>
   .banner {
     padding: 14px 16px;
-    border-radius: 16px;
-    background: var(--destacado);
-    color: var(--destacado-tx);
-    box-shadow: var(--sombra);
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     display: grid;
     gap: 6px;
     animation: entra 0.2s var(--e-out);
@@ -74,7 +75,7 @@
     align-items: center;
     gap: 6px;
     font: 600 11.5px var(--mono);
-    color: var(--destacado-2);
+    color: var(--pri-t);
   }
   .etq :global(.ic) { width: 14px; height: 14px; }
   .cerrar {
@@ -84,11 +85,11 @@
     display: grid;
     place-items: center;
     border-radius: 10px;
-    color: var(--destacado-tx);
+    color: var(--txt2);
   }
-  .cerrar:hover { background: rgba(255, 255, 255, 0.1); }
+  .cerrar:hover { background: var(--hover); color: var(--txt); }
   .titulo { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
-  .sub-b { margin: 0; font-size: 12.5px; opacity: 0.85; }
+  .sub-b { margin: 0; font-size: 12.5px; color: var(--txt2); }
   .acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .b-pri, .b-sec, .b-ver {
     min-height: 44px;
@@ -97,8 +98,9 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .b-pri { background: var(--lima); color: var(--ac-on); }
-  .b-sec { background: rgba(255, 255, 255, 0.14); color: var(--destacado-tx); }
-  .b-ver { color: var(--destacado-2); text-decoration: underline; text-underline-offset: 3px; }
+  .b-pri { background: var(--pri); color: var(--sobre-pri); box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent); }
+  .b-sec { background: var(--campo); border: 1px solid var(--linea2); color: var(--txt); }
+  .b-sec:hover { background: var(--hover); }
+  .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }
   .b-pri:disabled, .b-sec:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

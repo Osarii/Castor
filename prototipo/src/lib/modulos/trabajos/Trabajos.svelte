@@ -203,30 +203,30 @@
     gap: 10px;
     padding: 8px 12px;
     border-radius: 14px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .barra-conexion.off {
-    background: var(--ambar-bg);
-    border-color: var(--ambar);
-    color: var(--tx);
+    background: var(--atnf);
+    border-color: var(--atn);
+    color: var(--txt);
   }
   .con-txt { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .con-btn {
     min-height: 36px;
     padding: 0 10px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
     font-size: 12px;
     font-weight: 600;
     flex: none;
   }
   .con-btn.reco {
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
   }
 
   .nav-movil {
@@ -235,15 +235,15 @@
     gap: 4px;
     padding: 6px;
     border-radius: 16px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    box-shadow: var(--sombra-blq);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    box-shadow: none;
   }
   .tab-btn {
     min-height: 48px;
     padding: 6px 4px;
     border-radius: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
     display: grid;
     justify-items: center;
     align-content: center;
@@ -252,10 +252,10 @@
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
-  .tab-btn:hover { background: var(--hover); color: var(--tx); }
+  .tab-btn:hover { background: var(--hover); color: var(--txt); }
   .tab-btn.activa {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-weight: 700;
   }
   .tab-ic { position: relative; display: grid; place-items: center; }
@@ -267,7 +267,7 @@
     height: 18px;
     padding: 0 5px;
     border-radius: 99px;
-    background: var(--ambar);
+    background: var(--atn);
     color: #fff;
     font: 700 10.5px var(--mono);
     display: grid;
@@ -280,22 +280,22 @@
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .pie { display: flex; justify-content: center; gap: 16px; margin-top: 4px; }
 
   .indice {
     margin: auto;
     width: min(420px, calc(100% - 28px));
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     border-radius: 18px;
-    background: var(--bloque);
-    color: var(--tx);
+    background: var(--panel);
+    color: var(--txt);
     padding: 18px;
-    box-shadow: var(--sombra);
+    box-shadow: var(--sombra-panel);
   }
-  .indice::backdrop { background: rgba(10, 16, 13, 0.55); }
+  .indice::backdrop { background: rgba(5, 8, 14, 0.65); backdrop-filter: var(--blur, blur(12px)); }
   .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .indice-cab h2 { font-size: 16px; }
   .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -305,12 +305,12 @@
     padding: 8px 12px;
     text-align: left;
     border-radius: 10px;
-    background: var(--bloque-2);
+    background: var(--panel);
     font-size: 13.5px;
   }
   .indice-lista button[aria-current='page'] {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-weight: 600;
   }
 

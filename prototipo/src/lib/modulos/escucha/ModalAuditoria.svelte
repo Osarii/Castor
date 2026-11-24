@@ -1,14 +1,17 @@
 <script lang="ts">
   import { ETIQUETAS_ACCIONES, type AuditoriaEscucha } from '$lib/servicios/escucha';
-  let { auditoria, cargandoAuditoria, onclose }: {
-    auditoria: AuditoriaEscucha[]; cargandoAuditoria: boolean; onclose: () => void;
+  let { auditoria, cargandoAuditoria, alCerrar }: {
+    auditoria: AuditoriaEscucha[];
+    cargandoAuditoria: boolean;
+    alCerrar: () => void;
   } = $props();
 </script>
+
   <div class="modal-fondo" role="dialog" aria-modal="true">
     <div class="modal-caja">
       <div class="modal-cab">
         <h3>Auditoría de acciones</h3>
-        <button type="button" class="btn-cerrar" onclick={onclose}>✕</button>
+        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         {#if cargandoAuditoria}
@@ -37,9 +40,7 @@
         {/if}
       </div>
       <div class="modal-pie">
-        <button type="button" class="btn-sec" onclick={onclose}>Cerrar</button>
+        <button type="button" class="b" onclick={alCerrar}>Cerrar</button>
       </div>
     </div>
   </div>
-
-<style src="./ModalAuditoria.css"></style>

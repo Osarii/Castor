@@ -59,7 +59,7 @@
 
   {#if borrado || trabajos.datosBorrados}
     <p class="trab-ok" role="status" aria-live="polite">
-      Listo (simulado). Se limpiaron los filtros, avisos temporales y celulares vinculados en este dispositivo.
+      Listo. Se limpiaron los filtros, avisos temporales y celulares vinculados en este dispositivo.
     </p>
   {/if}
 </div>
@@ -72,8 +72,8 @@
     gap: 10px;
     padding: 12px 14px;
     border-radius: 14px;
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
+    background: var(--sel);
+    color: var(--pri);
     font-size: 14px;
   }
   .puntos {
@@ -86,11 +86,11 @@
   .puntos li {
     padding: 14px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
   }
   .puntos h3 { margin: 0 0 4px; font-size: 14.5px; font-weight: 700; }
-  .puntos p { margin: 0; font-size: 13.5px; color: var(--tx-2); line-height: 1.45; }
+  .puntos p { margin: 0; font-size: 13.5px; color: var(--txt2); line-height: 1.45; }
   .acciones-priv { display: grid; gap: 6px; margin-top: 4px; }
   .btn-borrar {
     width: 100%;

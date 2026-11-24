@@ -1,17 +1,23 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
-  import { ETIQUETAS_TIPO, ETIQUETAS_ESTADO, type TipoReporte, type EstadoReporte } from '$lib/servicios/escucha';
-  let { segId = $bindable(), segToken = $bindable(), segCargando, segError, segResultado, cargarComprobanteArchivo, consultarSeguimiento, onclose }: {
-    segId: string; segToken: string; segCargando: boolean; segError: string | null;
-    segResultado: { title: string; kind: TipoReporte; status: EstadoReporte; actualizado: string; history: Array<{ status: EstadoReporte; at: string }> } | null;
-    cargarComprobanteArchivo: (event: Event) => void; consultarSeguimiento: () => void; onclose: () => void;
+  import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type EstadoReporte, type TipoReporte } from '$lib/servicios/escucha';
+  let { segId = $bindable(), segToken = $bindable(), segCargando, segResultado,
+    segError, cargarComprobanteArchivo, consultarSeguimiento, alCerrar }: {
+    segId: string; segToken: string; segCargando: boolean;
+    segResultado: { id: string; title: string; kind: TipoReporte; status: EstadoReporte;
+      history: Array<{ status: EstadoReporte; at: string }>; creado: string; actualizado: string } | null;
+    segError: string | null;
+    cargarComprobanteArchivo: (e: Event) => void | Promise<void>;
+    consultarSeguimiento: () => void | Promise<void>;
+    alCerrar: () => void;
   } = $props();
 </script>
+
   <div class="modal-fondo" role="dialog" aria-modal="true">
     <div class="modal-caja">
       <div class="modal-cab">
         <h3>Consultar seguimiento con clave privada</h3>
-        <button type="button" class="btn-cerrar" onclick={onclose}>✕</button>
+        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         <p class="texto-ayuda">
@@ -20,7 +26,7 @@
         </p>
 
         <div class="carga-comprobante-box">
-          <label class="btn-sec btn-sm">
+          <label class="b chico">
             <Icono nombre="descargar" />Cargar archivo castor-seguimiento.json
             <input type="file" accept=".json" onchange={cargarComprobanteArchivo} hidden />
           </label>
@@ -36,7 +42,7 @@
           <input type="text" class="mono" bind:value={segToken} placeholder="Token secreto del comprobante" />
         </label>
 
-        <button type="button" class="btn-pri" disabled={segCargando || !segId || !segToken} onclick={consultarSeguimiento}>
+        <button type="button" class="b primario" disabled={segCargando || !segId || !segToken} onclick={consultarSeguimiento}>
           {segCargando ? 'Consultando…' : 'Consultar estado'}
         </button>
 
@@ -67,9 +73,7 @@
         {/if}
       </div>
       <div class="modal-pie">
-        <button type="button" class="btn-sec" onclick={onclose}>Cerrar</button>
+        <button type="button" class="b" onclick={alCerrar}>Cerrar</button>
       </div>
     </div>
   </div>
-
-<style src="./ModalSeguimiento.css"></style>

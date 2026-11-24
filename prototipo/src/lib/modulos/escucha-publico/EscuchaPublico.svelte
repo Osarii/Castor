@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./escucha-publico.css";
   import { onDestroy, onMount } from 'svelte';
   import {
     servicioEscuchaPublico,
@@ -758,5 +759,3 @@
     {/if}
   </main>
 </div>
-
-<style src="./EscuchaPublico.css"></style>

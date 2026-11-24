@@ -18,6 +18,7 @@
     "@tauri-apps/cli": "^2",
     "@tsconfig/svelte": "^5.0.9",
     "@types/bun": "^1.4.4",
+    "lucide": "^1.77.0",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "typescript": "~6",
@@ -28,8 +29,12 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-process": "^2",
+    "@tauri-apps/plugin-updater": "^2",
     "@xyflow/svelte": "^2.0.2",
     "bits-ui": "^2.21.0",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "lucide-svelte": "^1.0.1"
   }
 }

@@ -4,7 +4,7 @@ import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
 import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
 import { cargarDispositivos, dispositivos } from './dispositivos.svelte';
 import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
-import { abrirChat, nav } from './navegacion.svelte';
+import { irProyecto } from './navegacion.svelte';
 import { reuniones, cargarReuniones } from './reuniones.svelte';
 import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
 
@@ -106,9 +106,18 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
   }
   await cargarProyectos();
   seleccionarChatProyecto(creado.id);
-  abrirChat();
-  nav.abierto = creado.id;
+  irProyecto(creado.id);
   return creado;
+}
+
+/**
+ * Elimina el proyecto y todas sus tareas. Si una tarea tiene un agente trabajando,
+ * se detiene ahí y el proyecto no se borra.
+ */
+export async function eliminarProyecto(id: string, idsTareas: string[], eliminarTarea: (id: string) => Promise<void>) {
+  for (const t of idsTareas) await eliminarTarea(t);
+  await servicios.eliminarProyecto(id);
+  proyectos.lista = proyectos.lista.filter((p) => p.id !== id);
 }
 
 /**

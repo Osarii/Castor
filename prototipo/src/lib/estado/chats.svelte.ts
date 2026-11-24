@@ -8,7 +8,7 @@ const CLAVE_CHATS = 'castor:chats:v1';
 const CLAVE_CONTEXTOS = 'castor:chats-contexto:v1';
 
 export interface AccionPendienteChat {
-  intencion: 'cancelar';
+  intencion: 'cancelar' | 'continuar';
   objetivoId: string;
   estado: 'pendiente' | 'confirmada' | 'descartada';
 }
@@ -67,6 +67,7 @@ export const chats = $state({
   porProyecto: leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS, {}),
   contextos: leerAlmacen<Record<string, ContextoLocalProyecto>>(CLAVE_CONTEXTOS, {}),
   activoProyectoId: null as string | null,
+  borradores: {} as Record<string, string>,
 });
 
 function persistirChats() {

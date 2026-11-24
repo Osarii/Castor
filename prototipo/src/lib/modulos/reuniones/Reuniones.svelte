@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ir, reuniones, cargarReuniones } from '$lib/estado';
+  import { reuniones, cargarReuniones } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import Transcripciones from '../transcripciones/Transcripciones.svelte';
+  let sesionAbierta = $state<string | null>(null);
 
   onMount(async () => {
     if (!reuniones.cargado) {
@@ -10,111 +12,43 @@
   });
 </script>
 
-<div class="tablero">
-  <h1>Reuniones</h1>
-  <p class="sub">El bot graba cada llamada en dos pistas: la tuya y la del empresario.</p>
-
+<section class="vista-app">
+  <header class="barra-vista">
+    <h1>Reuniones</h1>
+    <span class="sub">Llamadas grabadas por el bot, en dos pistas: la tuya y la del cliente</span>
+    <div class="acciones"><button class="b fantasma solo-icono" aria-label="Actualizar" title="Actualizar" disabled={reuniones.cargando} onclick={() => void cargarReuniones()}><Icono nombre="girando" /></button></div>
+  </header>
+  <div class="cuerpo-vista">
   {#if reuniones.error}
-    <div class="aviso-error-reu" role="alert">
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
-      <div class="info-error">
-        <b>No se pudo conectar con el servidor de Castor</b>
-        <p>{reuniones.error.mensaje || 'No fue posible obtener el listado de reuniones.'}</p>
-      </div>
-      <button
-        type="button"
-        class="btn-reintentar"
-        onclick={() => void cargarReuniones()}
-        disabled={reuniones.cargando}
-      >
-        <Icono nombre="girando" />
-        <span>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</span>
-      </button>
+      <div class="tx"><strong>No se pudo conectar con el servidor de Castor</strong><span>Revisa que el servidor local esté encendido y vuelve a intentar.</span>
+        {#if reuniones.error.mensaje}<details><summary>Ver detalle</summary><pre>{reuniones.error.mensaje}</pre></details>{/if}</div>
+      <button type="button" class="b" onclick={() => void cargarReuniones()} disabled={reuniones.cargando}>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</button>
     </div>
+  {:else if !reuniones.cargado}
+    <div class="esqueleto" role="status" aria-label="Cargando reuniones"><i></i><i></i><i></i></div>
+  {:else if !reuniones.lista.length}
+    <div class="vacio"><span class="circ"><Icono nombre="video" /></span><strong>Todavía no hay reuniones</strong><p>Aparecen aquí cuando el bot termina de transcribir una llamada.</p></div>
   {:else}
-    <div class="reus">
+    <div class="filas">
       {#each reuniones.lista as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
-        <div class="reu" class:ahora={r.ahora}>
-          <span class="d mono">{r.cuando}</span>
-          <span class="h">{r.hora}</span>
-          <b>{r.cliente}</b>
-          <span class="det">{r.detalle}</span>
-          <button class="btn" onclick={() => ir('transcripciones')}>Ver transcripción</button>
+        <div class="fila-lista" class:ahora={r.ahora}>
+          <span class="dato cuando"><span>{r.cuando}</span><span>{r.hora}</span></span>
+          <span class="t"><strong title={r.cliente}>{r.cliente}</strong><small title={r.detalle}>{r.detalle}</small></span>
+          {#if r.id}<button class="b" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : (r.id ?? null)}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
         </div>
+        {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
       {/each}
-      {#if reuniones.cargado && !reuniones.lista.length}
-        <p class="vacio-r">Aún no hay sesiones. Aparecen cuando el bot envía una llamada transcrita.</p>
-      {/if}
     </div>
   {/if}
-</div>
+  </div>
+</section>
 
 <style>
-  .reus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
-  .reu { background: var(--bloque); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 6px; }
-  .h { font: 700 34px/1 var(--sans); letter-spacing: -0.04em; }
-  .d { color: var(--tx-3); letter-spacing: 0.04em; }
-  b { font-weight: 600; font-size: 15px; margin-top: 8px; }
-  .det { color: var(--tx-3); }
-  .btn { margin-top: 12px; align-self: flex-start; }
-  .reu.ahora { background: var(--destacado); color: var(--destacado-tx); }
-  .reu.ahora .d, .reu.ahora .det { color: var(--destacado-2); }
-  .vacio-r { color: var(--tx-3); grid-column: 1 / -1; }
-
-  .aviso-error-reu {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: 28px;
-    padding: 16px 20px;
-    border-radius: var(--r-lg, 16px);
-    background: var(--bloque);
-    border: 1px solid rgba(217, 119, 111, 0.4);
-    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
-  }
-  .aviso-error-reu :global(.ic) {
-    width: 24px;
-    height: 24px;
-    color: #d9776f;
-    flex: none;
-  }
-  .info-error {
-    flex: 1;
-    min-width: 0;
-  }
-  .info-error b {
-    display: block;
-    font-size: 14px;
-    color: var(--tx);
-    margin: 0 0 4px;
-  }
-  .info-error p {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--tx-3);
-  }
-  .btn-reintentar {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 10px;
-    background: var(--bloque-2);
-    color: var(--tx);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
-  }
-  .btn-reintentar:hover:not(:disabled) {
-    background: var(--line-2);
-  }
-  .btn-reintentar:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-  .btn-reintentar :global(.ic) {
-    width: 14px;
-    height: 14px;
-  }
+  .cuando { display: grid; width: 96px; gap: 1px; }
+  .cuando span:first-child { color: var(--txt3); font-size: var(--f-etiqueta); }
+  .fila-lista.ahora { background: var(--sel); }
+  .transcripcion { min-width: 0; padding: 8px 10px 16px 118px; }
+  @media (max-width: 720px) { .transcripcion { padding-left: 10px; } }
 </style>

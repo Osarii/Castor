@@ -2,6 +2,7 @@
 // Conexión exclusiva con el comando Tauri invoke('objetivos', { accion, datos })
 
 import { invoke } from '@tauri-apps/api/core';
+import type { Capture } from '$lib/modulos/design/service';
 
 export type ModoObjetivo = 'supervisado' | 'semiautonomo' | 'autonomo_controlado';
 
@@ -181,6 +182,26 @@ export interface TareaPrevia {
 export interface VistaPreviaObjetivo {
   politica: PoliticaObjetivo;
   tareas: TareaPrevia[];
+}
+
+export interface DiffArchivoFase { path: string; added_lines: number; removed_lines: number; patch: string; truncated: boolean }
+export interface EvidenciaFase {
+  run_id: string;
+  status: string;
+  receipts: Array<{ agent: string; role: string; exit_code: number; start_ms?: number; end_ms?: number }>;
+  audit_verdict?: string | null;
+  changed_files: string[];
+  file_diffs?: DiffArchivoFase[];
+  before_capture_id?: string | null;
+  after_capture_id?: string | null;
+}
+export interface VistaEvidenciaFase { evidence: EvidenciaFase; captures: Capture[]; before: Capture | null; after: Capture | null }
+
+export async function leerFase(runId: string, projectId: string): Promise<VistaEvidenciaFase> {
+  return invoke('fase_evidencia', { runId, projectId });
+}
+export async function adjuntarCapturaFase(runId: string, projectId: string, captureId: string, momento: 'antes' | 'despues'): Promise<VistaEvidenciaFase> {
+  return invoke('fase_evidencia', { runId, projectId, captureId, momento });
 }
 
 // -------------------------------------------------------------
@@ -554,8 +575,8 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('crear', datos as unknown as Record<string, unknown>);
   },
 
-  async continuar(id: string): Promise<ObjetivoPersistente> {
-    return await invocarComando<ObjetivoPersistente>('continuar', { id });
+  async continuar(id: string, confirmado: true): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado });
   },
 
   async pausar(id: string): Promise<ObjetivoPersistente> {
@@ -566,8 +587,13 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('cancelar', { id });
   },
 
-  async aprobarTarea(id: string, tarea: string): Promise<ObjetivoPersistente> {
-    return await invocarComando<ObjetivoPersistente>('aprobar_tarea', { id, tarea });
+  async aprobarTarea(id: string, tarea: string, origen: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('aprobar_tarea', {
+      id,
+      tarea,
+      confirmado: true,
+      origen,
+    });
   },
 
   async descartarTarea(id: string, tarea: string): Promise<ObjetivoPersistente> {
@@ -648,6 +674,21 @@ export const servicioObjetivos = {
 
   async registrarValidacionHost(id: string, observacion: Record<string, unknown>): Promise<unknown> {
     return await invocarComando('registrar_validacion_host', { id, observacion });
+  },
+
+  /** Estado de la carpeta del repositorio: repositorio, sin_git, vacia o no_existe. */
+  async estadoCarpeta(ruta: string): Promise<{ estado: 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' }> {
+    return await invocarComando('estado_carpeta', { ruta });
+  },
+
+  /** Crea el repositorio Git y un primer commit con lo que ya tiene la carpeta. */
+  async prepararCarpeta(ruta: string): Promise<{ estado: string; creado: boolean }> {
+    return await invocarComando('preparar_carpeta', { ruta });
+  },
+
+  /** Quita la tarea de Castor; falla si un agente está trabajando en ella. */
+  async eliminar(id: string): Promise<unknown> {
+    return await invocarComando('eliminar', { id });
   },
 
   async listarPlantillas(): Promise<unknown> {

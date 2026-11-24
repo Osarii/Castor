@@ -49,13 +49,21 @@ const INTENCIONES_VALIDAS: ReadonlySet<string> = new Set<IntencionChatCastor>([
   'ayuda',
 ]);
 
-const FRASES_CONTROL = /^(estado|informe|reporte|pausar|pausa|continuar|reanudar|cancelar|ayuda)(\b|\s|$)/i;
+const FRASES_CONTROL = new Set([
+  'estado', 'estado actual', 'estado del objetivo', 'informe', 'informe del objetivo',
+  'reporte', 'pausa', 'pausar', 'sigue', 'continuar', 'continua', 'reanudar',
+  'cancela', 'cancelar', 'ayuda',
+]);
 
 /**
  * Indica si un mensaje corresponde a una orden de control (no requiere listas de archivos de alcance).
  */
 export function esMensajeControl(mensaje: string): boolean {
-  return FRASES_CONTROL.test(mensaje.trim());
+  const normalizado = mensaje.trim().toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
+  return FRASES_CONTROL.has(normalizado);
 }
 
 /**
@@ -173,7 +181,7 @@ export function validarRutasAlcance(opciones: {
 
 /**
  * Verifica que el contexto mínimo del proyecto/trabajo esté completo antes de invocar `chat_castor`.
- * Si `exigirAlcance` es true (intención construir), exige `archivos_codigo` y `archivos_pruebas` válidos.
+ * Si `exigirAlcance` es true (intención construir), exige `base_commit`, `archivos_codigo` y `archivos_pruebas` válidos.
  */
 export function validarContextoChat(
   contexto: Partial<ContextoChatCastor> | null | undefined,
@@ -187,7 +195,7 @@ export function validarContextoChat(
 
   if (!proyectoId) faltantes.push('trabajo vinculado (proyecto_id)');
   if (!repo) faltantes.push('repositorio (repo)');
-  if (!baseCommit) faltantes.push('commit base (base_commit)');
+  if (exigirAlcance && !baseCommit) faltantes.push('commit base (base_commit)');
 
   if (faltantes.length > 0) {
     errores.push(`Falta configurar: ${faltantes.join(', ')}.`);
@@ -235,8 +243,8 @@ export function validarContextoChat(
 /**
  * Indica si una intención modifica o detiene trabajo en curso y requiere confirmación explícita.
  */
-export function requiereConfirmacionAccion(intencion: IntencionChatCastor): boolean {
-  return intencion === 'cancelar';
+export function requiereConfirmacionAccion(intencion: IntencionChatCastor): intencion is 'cancelar' | 'continuar' {
+  return intencion === 'cancelar' || intencion === 'continuar';
 }
 
 /**

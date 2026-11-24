@@ -40,6 +40,7 @@ impl EjecutorMision for Guion {
             end_ms: Some(10),
         };
         Ok(EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: run_id.into(),
             project_id: project_id.into(),
             mode: "mission".into(),

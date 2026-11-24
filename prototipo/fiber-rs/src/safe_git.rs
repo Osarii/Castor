@@ -10,6 +10,11 @@ pub fn git_seguro(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 /// Ejecuta Git conservando los espacios y terminadores de stdout.
 pub fn git_seguro_crudo(cwd: &Path, args: &[&str]) -> Result<String, String> {
+    git_seguro_crudo_con_indice(cwd, args, None)
+}
+
+/// Ejecuta Git con un índice alternativo para aislar operaciones de staging.
+pub fn git_seguro_crudo_con_indice(cwd: &Path, args: &[&str], indice: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
     cmd.current_dir(cwd)
         .args(args)
@@ -18,6 +23,9 @@ pub fn git_seguro_crudo(cwd: &Path, args: &[&str]) -> Result<String, String> {
         .env("HOME", std::env::var("HOME").unwrap_or_default())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1");
+    if let Some(indice) = indice {
+        cmd.env("GIT_INDEX_FILE", indice);
+    }
 
     let salida = cmd
         .output()
@@ -54,7 +62,8 @@ pub fn archivos_modificados(repo: &Path) -> Result<Vec<String>, String> {
         if bytes.len() < 4 || bytes[2] != b' ' {
             return Err("ORCH_GIT_STATUS: registro porcelain inválido".into());
         }
-        lista.push(registro[3..].to_string());
+        let ruta = registro[3..].to_string();
+        if !crate::evidence::es_basura_del_sistema(&ruta) { lista.push(ruta); }
         if (bytes[0] == b'R' || bytes[0] == b'C' || bytes[1] == b'R' || bytes[1] == b'C')
             && registros.next().is_none()
         {

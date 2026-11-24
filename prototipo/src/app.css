@@ -1,162 +1,301 @@
-/* ============================================================
-   Castor · dirección C «Taller» — tokens y base global
-   ============================================================ */
-:root {
-  /* Marca */
-  --verde: #0b3d2e;
-  --medio: #1e6b43;
-  --lima: #7cb342;
-  --lima-2: #8cc152;
-  --crema: #f6f3e8;
-  --salvia: #8fa89a;
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/600.css';
+@import './lib/ui/base.css';
 
-  /* Claro (crema) */
-  --bg: #ece8da;
-  --isla: #faf8f0;
-  --bloque: #fffef9;
-  --bloque-2: #f1ede1;
-  --hover: rgba(11, 61, 46, 0.06);
-  --line: rgba(11, 61, 46, 0.1);
-  --line-2: rgba(11, 61, 46, 0.18);
-  --tx: #0f2219;
-  --tx-2: #46584e;
-  --tx-3: #5e6e65;
-  --ac: #1e6b43;
-  --ac-on: #0b2414;
-  --ambar: #b9791e;
-  --ambar-bg: rgba(185, 121, 30, 0.14);
-  --azul: #4f7fa6;
-  --dot: rgba(11, 61, 46, 0.16);
-  --sombra: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 4px rgba(30, 40, 20, 0.06), 0 14px 30px -16px rgba(30, 40, 20, 0.32);
-  /* Sombra fina para bloques del tablero: barata de dibujar (la grande es solo para lo que flota) */
-  --sombra-blq: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1px 2px rgba(30, 40, 20, 0.08);
-  --destacado: #0b3d2e;
-  --destacado-tx: #eaf2e4;
-  --destacado-2: #b9d79a;
-  --logo-bg: #faf8f0;
+/* Paleta única: Medianoche. El azul es el color principal; el lima queda para la marca y los estados «ok». */
+:root,
+:root[data-theme='dark'],
+:root[data-tema='oscuro'] {
+  --bg: #060A12;
+  --riel: rgba(5, 9, 16, 0.66);
+  --lado: rgba(11, 18, 29, 0.55);
+  --centro: rgba(10, 16, 26, 0.72);
+  --panel: #101A29;
+  --panel-2: #142034;
+  --campo: rgba(4, 8, 14, 0.6);
+  --brillo-1: rgba(90, 130, 200, 0.07);
+  --brillo-2: rgba(90, 130, 200, 0.04);
+  --resalte: rgba(255, 255, 255, 0.06);
+  --sombra-tarjeta: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --hover: rgba(160, 190, 235, 0.08);
+  --sel: rgba(91, 141, 239, 0.18);
+  --linea: rgba(160, 190, 235, 0.09);
+  --linea2: rgba(160, 190, 235, 0.17);
+  --txt: #E8EEF7;
+  --txt2: #9DAEC4;
+  --txt3: #74879E; /* Ajustado de #6A7D95 para cumplir WCAG AA >= 4.5:1 sobre centro y panel */
+  --pri: #3570E8; /* Ajustado de #4C82F2 para cumplir WCAG AA >= 4.5:1 con --sobre-pri */
+  --pri-t: #7FA8FF;
+  --sobre-pri: #FFFFFF;
+  --a1: rgba(76, 130, 242, 0.20);
+  --a2: rgba(34, 70, 140, 0.34);
+  --atn: #F0C078;
+  --atnf: rgba(224, 170, 92, 0.14);
+  --ok: #5FD1A3;
+  --rojo: #F2A0A0;
 
-  /* Tipografía */
-  --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  /* Espaciado (base 4) */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 40px;
-  --r-sm: 9px; --r-md: 13px; --r-lg: 18px;
-
-  /* Movimiento */
-  --e-out: cubic-bezier(0.22, 0.8, 0.2, 1);
-  /* Salida exponencial (sin rebote: la auditoría marcó el rebote como anticuado) */
-  --e-res: cubic-bezier(0.16, 1, 0.3, 1);
-  --e-cajon: cubic-bezier(0.32, 0.72, 0, 1);
-  --t-rapido: 0.18s;
-  --t-medio: 0.32s;
-  --t-cajon: 0.5s;
-
-  color-scheme: light;
-}
-:root[data-theme='dark'] {
-  --bg: #0c0f0e;
-  --isla: #141816;
-  --bloque: #171c19;
-  --bloque-2: #1f2521;
-  --hover: rgba(230, 238, 232, 0.05);
-  --line: rgba(230, 238, 232, 0.07);
-  --line-2: rgba(230, 238, 232, 0.13);
-  --tx: #eaefea;
-  --tx-2: #a9b4ad;
-  --tx-3: #808c85;
-  --ac: #9ccb66;
-  --ambar: #e0aa5c;
-  --ambar-bg: rgba(224, 170, 92, 0.14);
-  --azul: #86adcf;
-  --dot: rgba(230, 238, 232, 0.075);
-  --sombra: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 32px -14px rgba(0, 0, 0, 0.65);
-  --sombra-blq: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.35);
-  --destacado: #15301f;
-  --logo-bg: #141816;
+  --blur: blur(20px);
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
-body {
-  background: var(--bg);
-  color: var(--tx);
-  font: 13.5px/1.45 var(--sans);
-  font-optical-sizing: auto;
-  -webkit-font-smoothing: antialiased;
+:root[data-theme='light'],
+:root[data-tema='claro'] {
+  --bg: #E6ECF6;
+  --riel: rgba(226, 233, 244, 0.7);
+  --lado: rgba(243, 246, 252, 0.62);
+  --centro: rgba(255, 255, 255, 0.78);
+  --panel: #FFFFFF;
+  --panel-2: #F4F7FC;
+  --campo: rgba(255, 255, 255, 0.9);
+  --brillo-1: rgba(70, 110, 180, 0.06);
+  --brillo-2: rgba(70, 110, 180, 0.04);
+  --resalte: rgba(255, 255, 255, 0.9);
+  --sombra-tarjeta: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 1px 2px rgba(20, 40, 80, 0.06), 0 8px 24px -12px rgba(20, 40, 80, 0.18);
+  --hover: rgba(20, 45, 90, 0.06);
+  --sel: rgba(31, 79, 208, 0.12);
+  --linea: rgba(20, 45, 90, 0.10);
+  --linea2: rgba(20, 45, 90, 0.20);
+  --txt: #0F1B2E;
+  --txt2: #41536C;
+  --txt3: #5A6C85;
+  --pri: #1F4FD0;
+  --pri-t: #1F4FD0;
+  --sobre-pri: #FFFFFF;
+  --a1: rgba(76, 130, 242, 0.28);
+  --a2: rgba(31, 79, 208, 0.12);
+  --atn: #8A5A12;
+  --atnf: rgba(185, 121, 30, 0.12);
+  --ok: #117A58;
+  --rojo: #A13A3A;
+
+  --blur: blur(20px);
+  color-scheme: light;
+}
+
+:root[data-solido],
+[data-solido],
+.solido {
+  --blur: none !important;
+}
+
+:root {
+  --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
+  --r-control: 6px; --r-panel: 8px; --r-dialogo: 10px;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 10px;
+  /* Alturas de app de escritorio */
+  --h-fila: 28px; --h-control: 28px; --h-control-g: 32px; --h-barra: 44px;
+  /* Escala tipográfica fija */
+  --f-etiqueta: 11px; --f-sec: 12px; --f-base: 13px; --f-vista: 15px; --f-dialogo: 18px;
+  /* Fondos suaves por estado */
+  --okf: color-mix(in srgb, var(--ok) 14%, transparent);
+  --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
+  --prif: color-mix(in srgb, var(--pri) 16%, transparent);
+  --sombra-menu: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--linea2);
+  --e-out: cubic-bezier(.2, .8, .2, 1);
+  --e-resorte: cubic-bezier(.34, 1.4, .64, 1);
+  --t-rapido: 150ms; --t-medio: 200ms;
+  --e-res: var(--e-out); --e-cajon: var(--e-out); --t-cajon: .2s;
+
+  /* Alias de nombres viejos a los tokens nuevos de rol */
+  --fondo: var(--bg);
+  --superficie: var(--panel);
+  --superficie-secundaria: var(--panel);
+  --superficie-hover: var(--hover);
+  --texto: var(--txt);
+  --texto-secundario: var(--txt2);
+  --texto-terciario: var(--txt3);
+  --borde: var(--linea);
+  --borde-fuerte: var(--linea2);
+  --acento: var(--pri);
+  --acento-fondo: var(--sel);
+  --acento-texto: var(--pri-t);
+  --exito: var(--ok);
+  --atencion: var(--atn);
+  --atencion-fondo: var(--atnf);
+  --informacion: var(--pri);
+  --informacion-fondo: var(--sel);
+  --error: var(--rojo);
+  --error-fondo: var(--rojof);
+  --foco: var(--pri);
+  --sombra-panel: 0 4px 16px rgba(0, 0, 0, 0.25);
+
+  --marca-bosque: #1e6b43;
+  --marca-hoja: #1e6b43;
+  --marca-lima: #7cb342;
+  --marca-crema: #f6f3e8;
+  --marca-salvia: #8fa89a;
+  --dot: var(--linea);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
   overflow: hidden;
 }
-::selection { background: rgba(124, 179, 66, 0.32); }
-button, input { font: inherit; color: inherit; }
-button { cursor: pointer; background: none; border: 0; padding: 0; }
-:focus-visible { outline: 2px solid var(--lima); outline-offset: 2px; border-radius: 8px; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
-[hidden] { display: none !important; }
 
-/* Mientras cambia el tema o carga la página no se anima nada (evita tirones) */
-.sin-trans *, .sin-trans *::before, .sin-trans *::after { transition: none !important; }
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+body {
+  color: var(--txt);
+  font: 13px/1.45 var(--sans);
+  background:
+    radial-gradient(1100px 700px at 8% -12%, var(--brillo-1), transparent 62%),
+    radial-gradient(900px 700px at 105% 110%, var(--brillo-2), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
 
-.ic { width: 17px; height: 17px; flex: none; }
-.mono { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+::selection {
+  background: var(--sel);
+  color: var(--txt);
+}
+
+button {
+  all: unset;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible,
+button:focus-visible,
+.f:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--linea2);
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--txt3) 50%, transparent);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+svg.lucide {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -3px;
+}
+
+.ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.m {
+  font-family: var(--mono);
+}
+
+.mono {
+  font: 500 12px/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lbl {
+  font: 600 10.5px var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--txt3);
+}
 
 .btn {
-  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px;
-  border-radius: 10px; background: var(--bloque-2); font-weight: 600; font-size: 13px;
-  transition: transform 0.25s var(--e-res), background-color 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--h-control-g);
+  padding: 0 14px;
+  border-radius: 9px;
+  font-weight: 600;
+  color: var(--sobre-pri);
+  white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--pri) 70%, black);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pri) 92%, white), var(--pri));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform .16s var(--e-resorte), filter .16s, box-shadow .16s;
 }
-.btn:hover { background: var(--line-2); }
-.btn:active { transform: scale(0.96); }
-.btn:disabled { opacity: 0.7; pointer-events: none; }
-.btn-pri { background: var(--lima); color: var(--ac-on); }
-.btn-pri:hover { background: var(--lima-2); }
-.btn .ic { width: 15px; height: 15px; }
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(.97);
+}
+
+.btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.btn-pri {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--sobre-pri);
+}
+
+.btn-pri:hover {
+  filter: brightness(1.08);
+}
+
 .btn-ic {
-  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: var(--tx-2);
-  transition: background-color 0.2s, color 0.2s;
+  width: var(--h-control-g);
+  height: var(--h-control-g);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-control);
+  color: var(--txt2);
 }
-.btn-ic:hover { background: var(--hover); color: var(--tx); }
 
-/* Islas flotantes (barras, barra superior, herramientas del lienzo) */
-.isla { background: var(--isla); box-shadow: var(--sombra), 0 0 0 1px var(--line); }
-
-/* Bloques del tablero */
-/* Ocupa todo el ancho disponible a la derecha de la barra flotante (antes quedaba
-   un hueco grande a la derecha en pantallas anchas). Solo en pantallas enormes
-   se limita y se centra para que las líneas no se estiren de más. */
-.tablero {
-  --margen: clamp(20px, 2.4vw, 48px);
-  --sobra: max(0px, calc((100vw - 272px - 2 * var(--margen) - 1760px) / 2));
-  padding: 72px calc(var(--margen) + var(--sobra)) 48px calc(272px + var(--margen) + var(--sobra));
+.btn-ic:hover {
+  background: var(--hover);
+  color: var(--txt);
 }
-.tablero h1 { font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -0.035em; margin: 0; }
-.tablero h1 span { color: var(--tx-3); font-weight: 500; }
-.sub { color: var(--tx-2); margin: 10px 0 0; font-size: 15px; }
-h2 { font-weight: 600; font-size: 15px; margin: 0; letter-spacing: -0.01em; }
-.blq { background: var(--bloque); border-radius: var(--r-lg); padding: 18px 20px; box-shadow: var(--sombra-blq), 0 0 0 1px var(--line); contain: layout style; }
-.blq-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.blq-cab .mono { color: var(--tx-3); }
 
-@keyframes entra { from { opacity: 0; transform: scale(0.98); } }
-@keyframes gira { to { transform: rotate(360deg); } }
-.gira { animation: gira 0.9s linear infinite; transform-origin: center; }
+@keyframes gira {
+  to { transform: rotate(360deg); }
+}
 
-/* Movimiento reducido: nada se desplaza ni escala, pero los cambios de estado
-   siguen viéndose con fundidos cortos (antes se apagaba todo de golpe). */
+.gira {
+  animation: gira 1s linear infinite;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
-    transition-duration: 0.15s !important; transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-}
-
-@media (min-width: 721px) {
-  html.proyectos-minimizados .tablero { padding-left: 94px; }
-}
-
-@media (min-width: 721px) {
-  .screen > .design-workspace { padding-left: 284px; padding-top: 64px; }
-  html.proyectos-minimizados .screen > .design-workspace { padding-left: 96px; }
 }

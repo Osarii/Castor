@@ -1,0 +1,180 @@
+//! Despacho únicamente después de una confirmación Tauri.
+use fiber_rs::autonomia::paso_objetivo;
+use fiber_rs::evidence::EvidenciaCorrida;
+use fiber_rs::misiones_activas::MisionesActivas;
+use fiber_rs::mission::ManifiestoMision;
+use fiber_rs::objetivos_store::{ObjetivosStore, StorePorOperacion};
+use fiber_rs::runner::EjecutorMision;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock};
+
+static MISIONES: OnceLock<Arc<MisionesActivas>> = OnceLock::new();
+static OBJETIVOS_ACTIVOS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn misiones() -> Arc<MisionesActivas> {
+    MISIONES.get_or_init(|| Arc::new(MisionesActivas::nueva(1))).clone()
+}
+
+fn activos() -> &'static Mutex<HashSet<String>> {
+    OBJETIVOS_ACTIVOS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+pub(crate) struct EjecutorPorManifiesto;
+
+impl EjecutorMision for EjecutorPorManifiesto {
+    fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        Err("El despacho persistente requiere manifiesto validado".into())
+    }
+
+    fn ejecutar_manifiesto(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        let entorno: HashMap<String, String> = std::env::vars().collect();
+        let ejecutor = fiber_rs::agents::ejecutor_desde_env(manifiesto.clone(), &entorno)?;
+        ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelar)
+    }
+}
+
+/// Sólo se llama tras `continuar` con `confirmado:true`; nunca al arrancar la app.
+pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
+    {
+        let mut activos = activos().lock().unwrap_or_else(|e| e.into_inner());
+        if !activos.insert(id.clone()) {
+            return Ok(());
+        }
+    }
+    let id_hilo = id.clone();
+    let lanzamiento = std::thread::Builder::new().name("castor-objetivo-autorizado".into()).spawn(move || {
+        let misiones = misiones();
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        let ejecutor = EjecutorPorManifiesto;
+        let mut completo = false;
+        for _ in 0..100 {
+            let objetivo = match store.obtener(&id_hilo) { Ok(o) => o, Err(_) => break };
+            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
+                completo = true;
+                break;
+            }
+            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+                completo = true;
+                break;
+            }
+            match paso_objetivo(&mut store, &ejecutor, &data, &misiones, &id_hilo) {
+                Ok(true) => continue,
+                Ok(false) => {
+                    pausar_sin_despacho(&mut store, &id_hilo, "No había una tarea despachable o el proyecto estaba ocupado; confirme de nuevo tras revisar el estado.");
+                    completo = true;
+                    break;
+                }
+                Err(e) => {
+                    let _ = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo);
+                    pausar_sin_despacho(&mut store, &id_hilo, &format!("Despacho detenido: {e}"));
+                    completo = true;
+                    break;
+                }
+            }
+        }
+        if !completo {
+            pausar_sin_despacho(&mut store, &id_hilo, "Despacho detenido tras alcanzar el límite de 100 tareas por autorización.");
+        }
+        activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+    });
+    if let Err(e) = lanzamiento {
+        activos().lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+        return Err(format!("No se pudo iniciar trabajador autorizado: {e}"));
+    }
+    Ok(())
+}
+
+fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: &str) {
+    let _ = store.cambiar(id, "despacho_detenido", &mut |objetivo| {
+        if !objetivo.cancelado && !objetivo.pausado {
+            objetivo.pausado = true;
+            if objetivo.avisos.len() < 100 { objetivo.avisos.push(motivo.to_string()); }
+        }
+        Ok(())
+    });
+}
+
+/// Comprueba el ejecutor real antes de cambiar `pausado`; no ejecuta agentes.
+pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
+    if activos().lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
+        return Err("Este objetivo ya tiene un despacho activo".into());
+    }
+    let mut store = StorePorOperacion::nuevo(data.to_path_buf());
+    store.obtener(id)?;
+    let misiones = misiones();
+    let _reserva = misiones.reservar("__recuperacion__", data, &uuid::Uuid::new_v4().to_string())
+        .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
+    fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, data, id)?;
+    let objetivo = store.obtener(id)?;
+    if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada) {
+        return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
+    }
+    let entorno: HashMap<String, String> = std::env::vars().collect();
+    let mut candidato = objetivo.clone();
+    candidato.pausado = false;
+    let mut hay_lista = false;
+    for (i, tarea) in objetivo.tareas.iter().enumerate() {
+        if candidato.lista(i) {
+            hay_lista = true;
+            let variante = tarea.entrada.variantes.get(tarea.variante)
+                .ok_or("Variante de misión inválida")?;
+            let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+                .map_err(|e| format!("Manifiesto inválido: {e}"))?;
+            fiber_rs::mission::validar_manifiesto(&manifiesto)?;
+            fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
+        }
+    }
+    if !hay_lista {
+        return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+    }
+    Ok(())
+}
+
+pub fn cancelar_misiones_del_objetivo(objetivo: &Value) {
+    let misiones = misiones();
+    if let Some(tareas) = objetivo.get("tareas").and_then(Value::as_array) {
+        for tarea in tareas {
+            if let Some(id) = tarea.get("mision").and_then(Value::as_str) {
+                misiones.cancelar(id);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fiber_rs::objetivos::{Modo, NuevoObjetivo, Politica};
+
+    #[test]
+    fn preflight_no_arranca_y_sin_despacho_vuelve_a_pausa() {
+        let data = std::env::temp_dir().join(format!("castor-despacho-{}", uuid::Uuid::new_v4()));
+        let id = uuid::Uuid::new_v4().to_string();
+        let objetivo = NuevoObjetivo {
+            solicitud_id: id.clone(), titulo: "Prueba sin agente".into(),
+            politica: Politica {
+                modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,
+                sustituciones: 0, estancamiento: 1, ventanas_utc: vec![],
+                vence_en: None, max_invocaciones: Some(1),
+            },
+            tareas: vec![],
+        }.construir();
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&objetivo).unwrap();
+        assert!(prevalidar(&data, &id).is_err());
+        assert!(store.obtener(&id).unwrap().pausado);
+        store.cambiar(&id, "continuar_prueba", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
+        despertar(data.clone(), id.clone()).unwrap();
+        for _ in 0..50 {
+            if store.obtener(&id).unwrap().pausado { break; }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let final_obj = store.obtener(&id).unwrap();
+        assert!(final_obj.pausado);
+        assert!(final_obj.avisos.iter().any(|a| a.contains("No había una tarea despachable")));
+        let _ = std::fs::remove_dir_all(data);
+    }
+}

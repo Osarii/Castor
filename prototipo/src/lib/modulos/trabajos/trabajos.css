@@ -1,10 +1,8 @@
 /* Estilos compartidos de Castor Trabajos (control remoto FDE · estética «Taller») */
 .trab-flujo {
-  --t-lima-bg: rgba(124, 179, 66, 0.16);
-  --t-lima-tx: #2e550e;
-  --t-punt: var(--verde);
-  --t-peligro: #b53a2a;
-  --t-peligro-bg: rgba(181, 58, 42, 0.12);
+  --t-punt: var(--pri);
+  --t-peligro: var(--rojo);
+  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
   max-width: 680px;
   margin-inline: auto;
   display: grid;
@@ -12,18 +10,16 @@
 }
 
 :root[data-theme='dark'] .trab-flujo {
-  --t-lima-bg: rgba(156, 203, 102, 0.16);
-  --t-lima-tx: #b5df84;
-  --t-punt: var(--ac);
-  --t-peligro: #f08a7e;
-  --t-peligro-bg: rgba(240, 138, 126, 0.14);
+  --t-punt: var(--pri);
+  --t-peligro: var(--rojo);
+  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
 }
 
 .trab-hoja {
-  background: var(--bloque);
-  border-radius: 22px;
+  background: var(--panel);
+  border-radius: 16px;
   padding: 22px 20px;
-  box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+  border: 1px solid var(--linea);
 }
 
 .trab-h2 {
@@ -35,7 +31,7 @@
 }
 
 .trab-guia {
-  color: var(--tx-2);
+  color: var(--txt2);
   margin: 0 0 14px;
   font-size: 14px;
   line-height: 1.45;
@@ -50,14 +46,15 @@
   min-height: 46px;
   padding: 0 20px;
   border-radius: 13px;
-  background: var(--lima);
-  color: var(--ac-on);
+  background: var(--pri);
+  color: var(--sobre-pri);
   font-weight: 600;
   font-size: 14.5px;
-  transition: background-color 0.16s, transform 0.12s;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+  transition: filter 0.16s, transform 0.12s;
 }
 
-.trab-cta:hover { background: var(--lima-2); }
+.trab-cta:hover { filter: brightness(1.08); }
 .trab-cta:active { transform: scale(0.98); }
 .trab-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -69,15 +66,15 @@
   min-height: 44px;
   padding: 0 16px;
   border-radius: 12px;
-  background: var(--bloque-2);
-  color: var(--tx);
-  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--txt);
+  border: 1px solid var(--linea2);
   font-weight: 600;
   font-size: 13.5px;
   transition: background-color 0.16s, border-color 0.16s;
 }
 
-.trab-sec:hover { background: var(--hover); border-color: var(--line-2); }
+.trab-sec:hover { background: var(--hover); border-color: var(--linea2); }
 .trab-sec:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .trab-link {
@@ -87,14 +84,14 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 10px;
-  color: var(--tx-2);
+  color: var(--txt2);
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.trab-link:hover { color: var(--tx); }
+.trab-link:hover { color: var(--txt); }
 
 .trab-acciones {
   display: flex;
@@ -107,8 +104,8 @@
 .trab-plegable {
   margin-top: 14px;
   border-radius: 14px;
-  background: var(--bloque-2);
-  border: 1px solid var(--line);
+  background: var(--panel);
+  border: 1px solid var(--linea);
 }
 
 .trab-plegable summary {
@@ -120,7 +117,7 @@
   padding: 10px 14px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--tx-2);
+  color: var(--txt2);
   cursor: pointer;
 }
 
@@ -147,7 +144,7 @@
 .trab-lista {
   padding-left: 18px;
   margin: 6px 0 0;
-  color: var(--tx-2);
+  color: var(--txt2);
   display: grid;
   gap: 4px;
 }
@@ -156,8 +153,8 @@
   margin: 12px 0 0;
   padding: 10px 12px;
   border-radius: 11px;
-  background: var(--t-lima-bg);
-  color: var(--t-lima-tx);
+  background: var(--sel);
+  color: var(--pri);
   font-size: 13.5px;
   text-align: center;
 }
@@ -170,10 +167,10 @@
   gap: 8px;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--bloque-2);
-  border: 1px solid var(--line);
+  background: var(--panel);
+  border: 1px solid var(--linea);
   font-size: 12.5px;
-  color: var(--tx-2);
+  color: var(--txt2);
 }
 
 .trab-priv-txt {
@@ -185,7 +182,7 @@
 .trab-priv-txt .ic {
   width: 15px;
   height: 15px;
-  color: var(--ac);
+  color: var(--pri);
 }
 
 .punto-estado {
@@ -193,21 +190,21 @@
   height: 9px;
   border-radius: 50%;
   flex: none;
-  background: var(--tx-3);
+  background: var(--txt3);
 }
 
 .punto-estado.activo {
-  background: var(--lima);
-  box-shadow: 0 0 0 3px rgba(124, 179, 66, 0.22);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
 .punto-estado.esperando {
-  background: var(--ambar);
-  box-shadow: 0 0 0 3px var(--ambar-bg);
+  background: var(--atn);
+  box-shadow: 0 0 0 3px var(--atnf);
 }
 
 .punto-estado.abierto {
-  background: var(--azul);
+  background: var(--pri);
 }
 
 .sr-only {

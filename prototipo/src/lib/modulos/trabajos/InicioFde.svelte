@@ -150,33 +150,33 @@
     min-height: 74px;
     padding: 10px 8px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 2px;
     transition: border-color 0.16s, background-color 0.16s;
   }
-  .cifra:hover { border-color: var(--line-2); background: var(--hover); }
+  .cifra:hover { border-color: var(--linea2); background: var(--hover); }
   .cifra b { font-size: 26px; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
-  .cifra.alerta b { color: var(--ambar); }
-  .cifra span { font-size: 12px; color: var(--tx-2); font-weight: 500; }
+  .cifra.alerta b { color: var(--atn); }
+  .cifra span { font-size: 12px; color: var(--txt2); font-weight: 500; }
 
   .pc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .pc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .pc-ic {
-    width: 40px; height: 40px; border-radius: 12px; background: var(--bloque-2);
-    display: grid; place-items: center; color: var(--ac); flex: none;
+    width: 40px; height: 40px; border-radius: 12px; background: var(--panel);
+    display: grid; place-items: center; color: var(--pri); flex: none;
   }
   .pc-titulo { margin: 0; font-weight: 700; font-size: 15px; }
-  .pc-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--tx-2); }
+  .pc-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--txt2); }
   .estado-pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
-    background: var(--ambar-bg); color: var(--ambar); font: 600 11.5px var(--mono);
+    background: var(--atnf); color: var(--atn); font: 600 11.5px var(--mono);
   }
-  .estado-pill.vivo { background: var(--t-lima-bg); color: var(--t-lima-tx); }
-  .pc-nota { margin: 10px 0 0; font-size: 13px; color: var(--tx-2); line-height: 1.45; }
+  .estado-pill.vivo { background: var(--sel); color: var(--pri); }
+  .pc-nota { margin: 10px 0 0; font-size: 13px; color: var(--txt2); line-height: 1.45; }
   .btn-reco { margin-top: 12px; width: 100%; }
 
   .aviso-atajo {
@@ -184,39 +184,39 @@
     min-height: 58px;
     padding: 12px 14px;
     border-radius: 16px;
-    background: var(--ambar-bg);
-    border: 1px solid var(--ambar);
-    color: var(--tx);
+    background: var(--atnf);
+    border: 1px solid var(--atn);
+    color: var(--txt);
     display: flex;
     align-items: center;
     gap: 12px;
     text-align: left;
   }
   .aviso-ic {
-    width: 36px; height: 36px; border-radius: 10px; background: var(--bloque);
-    color: var(--ambar); display: grid; place-items: center; flex: none;
+    width: 36px; height: 36px; border-radius: 10px; background: var(--panel);
+    color: var(--atn); display: grid; place-items: center; flex: none;
   }
   .aviso-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
   .aviso-txt b { font-size: 14px; }
-  .aviso-txt small { font-size: 12px; color: var(--tx-2); }
+  .aviso-txt small { font-size: 12px; color: var(--txt2); }
 
   .retomar-btn {
     width: 100%;
     margin-top: 8px;
     padding: 14px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     text-align: left;
     display: grid;
     gap: 4px;
     transition: border-color 0.16s, background-color 0.16s;
   }
-  .retomar-btn:hover { border-color: var(--line-2); background: var(--hover); }
+  .retomar-btn:hover { border-color: var(--linea2); background: var(--hover); }
   .retomar-top { display: flex; align-items: center; gap: 8px; }
   .retomar-top h3 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; min-width: 0; }
-  .retomar-sub { margin: 0; padding-left: 17px; font-size: 13px; color: var(--tx-2); }
-  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 12px; color: var(--tx-3); }
+  .retomar-sub { margin: 0; padding-left: 17px; font-size: 13px; color: var(--txt2); }
+  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 12px; color: var(--txt3); }
 
   .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .rapida { width: 100%; min-height: 48px; padding: 0 12px; }

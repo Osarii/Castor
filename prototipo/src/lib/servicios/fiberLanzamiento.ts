@@ -11,16 +11,22 @@ const siguiendo = new Set<string>();
 export function seguirLanzamientoFiber(
   lanzamiento: LanzamientoDb,
   alCambiar?: (lanzamiento: LanzamientoDb) => void
-) {
-  if (!supabase || !lanzamiento.run_id || siguiendo.has(lanzamiento.run_id)) return;
+): () => void {
+  if (!supabase || !lanzamiento.run_id || siguiendo.has(lanzamiento.run_id)) return () => {};
   const runId = lanzamiento.run_id;
   siguiendo.add(runId);
   let ocupado = false;
+  let fallosConsecutivos = 0;
+  const detener = () => {
+    clearInterval(timer);
+    siguiendo.delete(runId);
+  };
   const timer = setInterval(async () => {
     if (ocupado) return;
     ocupado = true;
     try {
       const eventos = await invoke<Eventos>('eventos_fiber', { runId });
+      fallosConsecutivos = 0;
       if (eventos.status === 'RUNNING') return;
       const evidencia = await invoke<Record<string, unknown>>('evidencia_fiber', { runId });
       const estado = eventos.status === 'VERIFIED' ? 'verificado' : 'fallido';
@@ -28,17 +34,21 @@ export function seguirLanzamientoFiber(
         estado, resultado: { eventos: eventos.events, evidencia }, error: evidencia.error ?? null,
       }).eq('id', lanzamiento.id);
       if (error) throw error;
-      clearInterval(timer);
-      siguiendo.delete(runId);
+      detener();
       alCambiar?.({ ...lanzamiento, estado });
       await servicioSupabaseMovil.crearEvento(lanzamiento.trabajo_id, 'evento_fiber',
         `Fiber finalizó: ${eventos.status}.`);
     } catch (err) {
+      fallosConsecutivos += 1;
       console.error('No se pudo publicar el resultado de Fiber', err);
+      if (fallosConsecutivos >= 5) {
+        detener();
+      }
     } finally {
       ocupado = false;
     }
   }, 2000);
+  return detener;
 }
 
 export async function lanzarTrabajoFiber(

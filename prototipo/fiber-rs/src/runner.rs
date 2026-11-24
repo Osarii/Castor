@@ -137,6 +137,17 @@ pub trait EjecutorMision: Send + Sync {
         cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String>;
 
+    /// El despacho persistente suministra el manifiesto exacto de cada tarea.
+    /// Los ejecutores de prueba pueden usar la implementación compatible.
+    fn ejecutar_manifiesto(
+        &self,
+        manifiesto: &ManifiestoMision,
+        run_id: &str,
+        cancelado: &Arc<AtomicBool>,
+    ) -> Result<EvidenciaCorrida, String> {
+        self.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
+    }
+
     /// Progreso real de la corrida en curso (invocaciones hechas y la activa), si el ejecutor lo lleva.
     fn progreso(&self, _run_id: &str) -> Option<Value> {
         None
@@ -252,6 +263,9 @@ impl LiveRunner {
                         result: None,
                     },
                     EvidenciaCorrida {
+                        file_diffs: vec![],
+                        before_capture_id: None,
+                        after_capture_id: None,
                         run_id: run_id_bg.clone(),
                         project_id: project_id_bg,
                         mode: "mission".into(),
@@ -291,6 +305,9 @@ impl LiveRunner {
                             result: Some(json!({ "error": err })),
                         },
                         EvidenciaCorrida {
+                            file_diffs: vec![],
+                            before_capture_id: None,
+                            after_capture_id: None,
                             run_id: run_id_bg.clone(),
                             project_id: project_id_bg,
                             mode: "mission".into(),
@@ -376,6 +393,8 @@ mod tests {
             schema: "orchestor.mission/v1".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             name: None,
             project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
             objective: "Implementar".into(),
@@ -436,6 +455,9 @@ mod tests {
                     thread::sleep(Duration::from_millis(10));
                 }
                 Ok(EvidenciaCorrida {
+                    file_diffs: vec![],
+                    before_capture_id: None,
+                    after_capture_id: None,
                     run_id: run_id.into(),
                     project_id: project_id.into(),
                     mode: "mission".into(),

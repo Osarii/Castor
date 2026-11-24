@@ -26,6 +26,8 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.12.6", features = [] }
 tauri-plugin-log = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
 tokio = { version = "1", features = ["time", "net"] }
@@ -34,6 +36,7 @@ servidor-rs = { path = "../servidor-rs" }
 sha2 = "0.10"
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
+tauri-plugin-dialog = "2"
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +

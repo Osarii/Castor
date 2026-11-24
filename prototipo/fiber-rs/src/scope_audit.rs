@@ -40,6 +40,11 @@ pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
     }
 }
 
+/// Indica si `ruta` está cubierta por alguno de los patrones autorizados (exactos, `dir/*` o `dir/**`).
+pub fn ruta_autorizada(ruta: &str, autorizados: &[String]) -> bool {
+    autorizados.iter().any(|p| coincide_alcance(ruta, p))
+}
+
 /// Audita una lista de archivos modificados contra `write_scope` permitido.
 /// Bloquea rutas protegidas, escapes (`..`), rutas absolutas y archivos fuera de alcance.
 pub fn auditar_alcance(archivos_modificados: &[String], write_scope: &[String]) -> ResultadoAuditoriaAlcance {

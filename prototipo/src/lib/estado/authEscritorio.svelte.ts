@@ -57,10 +57,14 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
     if (error || !data.user) {
       // Un fallo de red o de política de seguridad no es una contraseña mala: se dice tal cual.
       const sinRespuesta = Boolean(error) && (error?.name === 'AuthRetryableFetchError' || !error?.status);
+      // Supabase responde 401 «Invalid API key» cuando la clave anon compilada en la app no es válida.
+      const claveInvalida = error?.status === 401 || /api key/i.test(error?.message ?? '');
       throw new Error(
-        sinRespuesta
-          ? `No se pudo conectar con Supabase (${error?.message ?? 'sin respuesta'}). Revisa la conexión.`
-          : 'Correo o contraseña incorrectos.',
+        claveInvalida
+          ? 'La clave de Supabase de esta versión de Castor no es válida. No es tu contraseña: avisa a quien publicó la app.'
+          : sinRespuesta
+            ? `No se pudo conectar con Supabase (${error?.message ?? 'sin respuesta'}). Revisa la conexión.`
+            : 'Correo o contraseña incorrectos.',
       );
     }
     const { data: perfil, error: errPerfil } = await supabase

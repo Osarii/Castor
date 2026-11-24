@@ -95,15 +95,15 @@
   }
   article {
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     border-radius: 8px;
     margin: 10px 0;
   }
   button {
     font: inherit;
-    background: var(--bloque);
+    background: var(--panel);
     color: inherit;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     padding: 8px;
     border-radius: 6px;
     margin: 3px;

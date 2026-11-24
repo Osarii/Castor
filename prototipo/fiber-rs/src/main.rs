@@ -103,6 +103,9 @@ fn ejecutar_cli(
     let run_id = Uuid::new_v4().to_string();
     println!("{}", serde_json::json!({"type":"run_started","status":"RUNNING","run_id":run_id}));
     let evidencia = ejecutor.ejecutar(&run_id, &manifiesto.project.id, &manifiesto.objective, &Arc::new(AtomicBool::new(false))).unwrap_or_else(|error| EvidenciaCorrida {
+        file_diffs: vec![],
+        before_capture_id: None,
+        after_capture_id: None,
         run_id: run_id.clone(), project_id: manifiesto.project.id.clone(), mode: "mission".into(),
         status: "FAILED".into(), objective: manifiesto.objective.clone(), changed_files: vec![],
         provider_invocations: 0, receipts: vec![], audit_verdict: Some("BLOCK".into()),

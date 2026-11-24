@@ -39,16 +39,25 @@ impl ConfigAgentes {
                 .ok_or_else(|| format!("CONFIG_AGENTE_FALTANTE: falta {clave}"))
         };
         let home_dir = PathBuf::from(req("HOME").or_else(|_| req("USERPROFILE"))?);
-        let codex_home = PathBuf::from(req("ORCHESTOR_MISSION_CODEX_HOME")?);
+        // Si la app no define la variable, se usa la carpeta de Codex por omisión.
+        let codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
+            .unwrap_or_else(|_| home_dir.join(".codex"));
+        // Si no hay variable, el ejecutable se busca donde suele instalarse (PATH, ~/.local/bin…).
+        // Si no aparece, queda la ruta faltante y el preflight falla cerrado con AGENT_NOT_INSTALLED.
+        let bin = |clave: &str, id: &str| -> String {
+            req(clave).ok().or_else(|| {
+                crate::objetivo_proveedores::resolver_binario(id, Some(env)).map(|p| p.to_string_lossy().into_owned())
+            }).unwrap_or_else(|| format!("{id} (no encontrado)"))
+        };
         let permitir_llavero_agy = env
             .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
             .map(|v| v == "1")
             .unwrap_or(false);
 
         Ok(Self {
-            claude_bin: req("ORCHESTOR_CLAUDE_BIN")?,
-            codex_bin: req("ORCHESTOR_CODEX_BIN")?,
-            agy_bin: req("ORCHESTOR_AGY_BIN")?,
+            claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
+            codex_bin: bin("ORCHESTOR_CODEX_BIN", "codex"),
+            agy_bin: bin("ORCHESTOR_AGY_BIN", "agy"),
             home_dir,
             codex_home,
             worktree,
@@ -154,6 +163,7 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
     {
         escritura_rw.push(cfg.home_dir.join(".gemini"));
         escritura_rw.extend(cache_darwin_rw("AGY")?);
+        escritura_rw.push(std::env::temp_dir());
     }
     Ok(SolicitudAislada {
         programa: cfg.agy_bin.clone(),
@@ -176,6 +186,73 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
         timeout_ms: None,
     })
+}
+
+/// Tipo de rol: revisión (supervisor o auditor, solo lectura) o implementación (escribe su alcance).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RolAgente {
+    Revision,
+    Implementacion,
+}
+
+/// Construye la solicitud de cualquier agente soportado para cualquier rol.
+/// Un agente desconocido falla cerrado con `AGENT_UNSUPPORTED`.
+pub fn construir_solicitud_rol(
+    cfg: &ConfigAgentes,
+    agente: &str,
+    rol: RolAgente,
+    prompt: &str,
+) -> Result<SolicitudAislada, String> {
+    let mut sol = match agente {
+        "claude" => construir_solicitud_claude(cfg, prompt)?,
+        "codex" => construir_solicitud_codex(cfg, prompt)?,
+        "antigravity" | "agy" => construir_solicitud_agy(cfg, prompt)?,
+        otro => {
+            return Err(format!(
+                "AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity"
+            ))
+        }
+    };
+    match (agente, rol) {
+        // Claude base ya es solo lectura (`plan`); como implementador acepta ediciones
+        // solo dentro del worktree, sin Bash, bajo el contenedor estricto.
+        ("claude", RolAgente::Implementacion) => {
+            let i = sol.args.iter().position(|a| a == "plan").ok_or("CLAUDE_ARGS_INVALID")?;
+            sol.args[i] = "acceptEdits".into();
+            sol.args.splice(0..0, ["--disallowedTools".to_string(), "Bash".to_string()]);
+            sol.escritura_rw.insert(0, cfg.worktree.clone());
+        }
+        ("codex", RolAgente::Revision) => {
+            let i = sol.args.iter().position(|a| a == "workspace-write").ok_or("CODEX_ARGS_INVALID")?;
+            sol.args[i] = "read-only".into();
+            sol.escritura_rw.retain(|r| r != &cfg.worktree);
+        }
+        ("antigravity" | "agy", RolAgente::Revision) => {
+            let i = sol.args.iter().position(|a| a == "accept-edits").ok_or("AGY_ARGS_INVALID")?;
+            sol.args[i] = "plan".into();
+            sol.escritura_rw.retain(|r| r != &cfg.worktree);
+        }
+        _ => {}
+    }
+    Ok(sol)
+}
+
+/// Comprueba que el ejecutable de cada agente usado exista; si falta, falla cerrado.
+pub fn verificar_agentes_instalados(cfg: &ConfigAgentes, agentes: &[String]) -> Result<(), String> {
+    for agente in agentes {
+        let bin = match agente.as_str() {
+            "claude" => &cfg.claude_bin,
+            "codex" => &cfg.codex_bin,
+            "antigravity" | "agy" => &cfg.agy_bin,
+            otro => return Err(format!("AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity")),
+        };
+        if !std::path::Path::new(bin).is_file() {
+            return Err(format!(
+                "AGENT_NOT_INSTALLED: el agente '{agente}' no está instalado (no se encontró {bin}); instálalo o elige otro agente para ese rol"
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub struct EjecutorAgentes {
@@ -220,7 +297,9 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
+    crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
+    verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
     let pruebas = manifiesto.project.test_command.as_deref().ok_or("Falta test_command en el manifiesto")?;
     #[cfg(windows)]
     let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
@@ -265,15 +344,20 @@ impl EjecutorMision for EjecutorAgentes {
         .con_contexto_auditoria(
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
-        );
+        )
+        .con_auditor(manifiesto.agente_auditor());
         let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
             (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
             (None, _) => ejecutar_mision_s0(&manifiesto, &proveedor),
         };
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
+        let file_diffs = crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit)?;
 
         Ok(EvidenciaCorrida {
+            file_diffs,
+            before_capture_id: None,
+            after_capture_id: None,
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
@@ -381,9 +465,23 @@ mod tests {
             }
         };
         let sol = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
-        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone()]);
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone(), std::env::temp_dir()]);
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".ssh")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "ejecuta agy real con el sandbox Seatbelt de la solicitud de producción"]
+    fn diagnostico_agy_real_en_sandbox() {
+        let mut cfg = ConfigAgentes::desde_env(&std::env::vars().collect(), std::env::current_dir().unwrap()).unwrap();
+        cfg.permitir_llavero_agy = std::env::var("ORCHESTOR_AGY_KEYCHAIN_CLI").as_deref() == Ok("1");
+        let mut sol = construir_solicitud_agy(&cfg, "Responde únicamente: sandbox-ok").unwrap();
+        sol.timeout_ms = Some(120_000);
+        let salida = crate::isolation::macos::AislamientoMacOs.ejecutar(&sol).unwrap_or_else(|e| panic!("falló aislamiento agy: {e}"));
+        eprintln!("exit_code={}\nstderr={}\nstdout={}", salida.exit_code, salida.stderr, salida.stdout);
+        assert_eq!(salida.exit_code, 0);
+        assert!(!salida.stdout.trim().is_empty());
     }
 
     #[test]
@@ -452,6 +550,8 @@ mod tests {
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),

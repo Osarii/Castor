@@ -5,10 +5,9 @@
 //! provenientes de una IA.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -17,7 +16,7 @@ use crate::contracts::sha256_hex;
 use crate::evidence::EvidenciaCorrida;
 use crate::misiones_activas::MisionesActivas;
 use crate::mission::{validar_manifiesto, ManifiestoMision};
-use crate::objetivo_reinicio::{identidad_arranque, recuperar};
+use crate::objetivo_reinicio::identidad_arranque;
 use crate::objetivo_resultado::guardar_resultado;
 use crate::objetivos::*;
 use crate::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
@@ -95,6 +94,12 @@ pub fn comando(
                         "motivo": t.motivo,
                         "firma_error": t.firma_error,
                         "mision": t.mision,
+                        "base_integrada": t.base_integrada,
+                        "division_aplicada": t.division_aplicada,
+                        "candidato_reversion": t.candidato_reversion,
+                        "historial_misiones": t.historial_misiones,
+                        "uso_intentos": t.uso_intentos,
+                        "diagnostico": t.diagnostico,
                     })
                 })
                 .collect();
@@ -117,6 +122,17 @@ pub fn comando(
         return Ok(Value::Array(filas));
     }
 
+    if matches!(accion, "estado_carpeta" | "preparar_carpeta") {
+        let ruta = datos.get("ruta").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty())
+            .ok_or("Falta la carpeta del repositorio.")?;
+        let ruta = Path::new(ruta);
+        return if accion == "estado_carpeta" {
+            Ok(crate::objetivo_carpeta::estado_carpeta(ruta))
+        } else {
+            crate::objetivo_carpeta::preparar_carpeta(ruta)
+        };
+    }
+
     if accion == "listar_plantillas" {
         return store.listar_plantillas();
     }
@@ -129,6 +145,8 @@ pub fn comando(
     }
 
     if matches!(accion, "crear" | "previsualizar") {
+        let mut datos = datos;
+        crate::objetivo_completar::completar_objetivo(&mut datos)?;
         let entrada: NuevoObjetivo = serde_json::from_value(datos)
             .map_err(|e| format!("Formato de entrada inválido para objetivo: {e}"))?;
         entrada.validar()?;
@@ -242,9 +260,13 @@ pub fn comando(
 
         if let Some(id) = datos.get("id").and_then(Value::as_str) {
             if let Ok(objetivo) = store.obtener(id) {
-                let mut requeridos = std::collections::BTreeSet::from(["claude"]);
+                let mut requeridos = std::collections::BTreeSet::new();
                 for variante in objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes) {
                     requeridos.insert(variante.agente.as_str());
+                    for rol in ["supervisor", "auditor"] {
+                        let agente = variante.manifiesto.get(rol).and_then(Value::as_str).unwrap_or("claude");
+                        requeridos.insert(agente);
+                    }
                 }
                 for &agente in &requeridos {
                     let bin = crate::objetivo_proveedores::resolver_binario(agente, None);
@@ -401,6 +423,11 @@ pub fn comando(
         .unwrap_or_default()
         .as_secs();
 
+    if accion == "eliminar" {
+        store.eliminar(id)?;
+        return Ok(json!({ "id": id, "eliminado": true }));
+    }
+
     let modificado = match accion {
         "pausar" => store.cambiar(id, "pausar", &mut |o| {
             o.pausado = true;
@@ -428,8 +455,17 @@ pub fn comando(
             Ok(())
         })?,
         "aprobar_tarea" => {
+            if datos.get("confirmado") != Some(&Value::Bool(true)) {
+                return Err("Aprobar una tarea requiere confirmación explícita del operador".into());
+            }
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-            store.cambiar(id, "aprobar_tarea", &mut |o| {
+            let origen = datos.get("origen").and_then(Value::as_str)
+                .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
+            let previo = store.obtener(id)?;
+            if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
+                return Ok(serde_json::to_value(previo).map_err(|e| e.to_string())?);
+            }
+            store.cambiar_con_detalle(id, "aprobar_tarea", json!({ "origen": origen, "hora": crate::objetivos::tiempo_actual_rfc3339() }), &mut |o| {
                 if o.cancelado || o.vencio(ahora_secs) {
                     return Err("Objetivo cancelado o vencido".into());
                 }
@@ -439,8 +475,14 @@ pub fn comando(
                     .find(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
-                if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual && !t.intento_aprobado {
+                if t.estado == EstadoTarea::EnCurso {
+                    // Pulsar dos veces mientras corre no cambia nada.
+                    return Ok(());
+                }
+                if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual {
+                    // Autorizar y despachar son el mismo gesto: también reanuda el objetivo.
                     t.intento_aprobado = true;
+                    o.pausado = false;
                     return Ok(());
                 }
                 if t.estado != EstadoTarea::EsperandoAprobacion || t.intentos >= o.politica.intentos_totales {
@@ -459,6 +501,7 @@ pub fn comando(
                 t.intento_aprobado = true;
                 t.estado = EstadoTarea::Pendiente;
                 t.motivo = "Nuevo intento autorizado explícitamente por el operador".into();
+                o.pausado = false;
                 Ok(())
             })?
         }
@@ -741,241 +784,49 @@ pub fn comando(
     serde_json::to_value(&modificado).map_err(|e| format!("Error serializando resultado: {e}"))
 }
 
-/// Ejecuta una iteración completa del trabajador de objetivos persistentes.
-pub fn paso(
-    store: &mut dyn ObjetivosStore,
-    ejecutor: &dyn EjecutorMision,
-    data_dir: &Path,
-    misiones: &MisionesActivas,
-) -> Result<(), String> {
-    let ahora_secs = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+#[cfg(test)]
+mod pruebas_aprobacion {
+    use super::*;
+    use crate::objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante};
+    use crate::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 
-    let objetivos = store.listar()?;
-
-    // 1. Aplicar vencimientos automáticos de objetivos
-    for o in &objetivos {
-        if !o.vencido && !o.cancelado && o.vencio(ahora_secs) {
-            store.cambiar(&o.id, "plazo_vencido", &mut |obj| {
-                obj.vencido = true;
-                obj.pausado = true;
-                Ok(())
-            })?;
+    #[test]
+    fn aprobar_tarea_registra_origen_y_es_idempotente() {
+        let dir = std::env::temp_dir().join(format!("aprobar-{}", Uuid::new_v4()));
+        let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+        let mut politica = Politica::default();
+        politica.modo = Modo::Supervisado;
+        let objetivo = NuevoObjetivo {
+            solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
+            tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
+                variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],
+                revision_manual: true, archivos_aceptacion: vec![] }],
+        }.construir();
+        store.crear(&objetivo).unwrap();
+        drop(store);
+        let ejecutor: Arc<dyn EjecutorMision> = Arc::new(crate::runner::EjecutorFailClosed);
+        let datos = json!({"id":"objetivo-prueba", "tarea":"t1", "confirmado":true, "origen":"boton:TarjetaAprobacion"});
+        let sin_confirmar = json!({"id":"objetivo-prueba", "tarea":"t1"});
+        assert!(comando(&dir, ejecutor.clone(), "aprobar_tarea", sin_confirmar).unwrap_err().contains("confirmación"));
+        let lista = comando(&dir, ejecutor.clone(), "listar", Value::Null).unwrap();
+        for campo in ["base_integrada", "division_aplicada", "candidato_reversion", "historial_misiones", "uso_intentos", "diagnostico"] {
+            assert!(lista[0]["tareas"][0].get(campo).is_some(), "falta campo {campo}");
         }
-    }
-
-    // 2. Si hay ejecuciones pendientes o bloqueadas que impiden nuevos despachos
-    let mut proyectos_en_vuelo = std::collections::BTreeSet::new();
-    let mut activas_en_curso = 0;
-    for o in &objetivos {
-        if o.tareas.iter().any(|t| t.estado == EstadoTarea::Bloqueada) {
-            return Ok(());
-        }
-        for t in &o.tareas {
-            if t.estado == EstadoTarea::EnCurso {
-                activas_en_curso += 1;
-                if let Some(m) = t.entrada.variantes.get(t.variante) {
-                    if let Some(pid) = m.manifiesto.pointer("/project/id").and_then(Value::as_str) {
-                        proyectos_en_vuelo.insert(pid.to_string());
-                    }
-                }
-            }
-        }
-    }
-
-    if activas_en_curso >= misiones.limite() {
-        return Ok(());
-    }
-
-    // 3. Buscar la siguiente tarea lista para ser despachada
-    for o in &objetivos {
-        if o.pausado || o.cancelado || o.vencido {
-            continue;
-        }
-        if o.politica.modo == Modo::Supervisado && o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
-            continue;
-        }
-
-        for i in 0..o.tareas.len() {
-            if !o.lista(i) || !o.en_horario(ahora_secs) {
-                continue;
-            }
-
-            let tarea = &o.tareas[i];
-            let variante = &tarea.entrada.variantes[tarea.variante];
-            let pid = match variante.manifiesto.pointer("/project/id").and_then(Value::as_str) {
-                Some(p) => p,
-                None => continue,
-            };
-
-            if proyectos_en_vuelo.contains(pid) || !misiones.disponible(pid) {
-                continue;
-            }
-
-            if !o.permite_intento(i) {
-                let tid = tarea.entrada.id.clone();
-                store.cambiar(&o.id, "presupuesto_agotado", &mut |obj| {
-                    if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
-                        t.estado = EstadoTarea::EsperandoAprobacion;
-                        t.motivo = "BLOQUEO: presupuesto de invocaciones agotado".into();
-                    }
-                    Ok(())
-                })?;
-                continue;
-            }
-
-            // Exigir base confirmada si tiene dependencias
-            if !tarea.entrada.depende_de.is_empty() && tarea.base_integrada.is_none() {
-                let tid = tarea.entrada.id.clone();
-                store.cambiar(&o.id, "integracion_pendiente", &mut |obj| {
-                    if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
-                        t.estado = EstadoTarea::EsperandoAprobacion;
-                        t.motivo = "BLOQUEO: confirme una base Git que incluya las dependencias".into();
-                    }
-                    Ok(())
-                })?;
-                continue;
-            }
-
-            // REGISTRO DEL INTENTO ANTES DE DESPACHAR
-            let run_id = Uuid::new_v4().to_string();
-            let costo = o.costo_intento(i);
-            let agente_nombre = variante.agente.clone();
-            let mision_id_para_ejecutar = run_id.clone();
-
-            store.cambiar(&o.id, "intento_reservado", &mut |obj| {
-                obj.invocaciones_reservadas += costo;
-                let t = &mut obj.tareas[i];
-                t.intento_aprobado = false;
-                t.arranque_reserva = identidad_arranque();
-                t.intentos += 1;
-                t.intentos_agente += 1;
-                t.mision = Some(mision_id_para_ejecutar.clone());
-                t.historial_misiones.push(mision_id_para_ejecutar.clone());
-                t.estado = EstadoTarea::EnCurso;
-                t.motivo = "Ejecutando misión autorizada".into();
-
-                let mut por_prov = BTreeMap::new();
-                if costo == 3 {
-                    por_prov.insert("claude".to_string(), 2);
-                    por_prov.insert(agente_nombre.clone(), 1);
-                }
-                t.uso_intentos.push(UsoIntento {
-                    mision: mision_id_para_ejecutar.clone(),
-                    agente: agente_nombre.clone(),
-                    reservadas: costo,
-                    reservadas_por_proveedor: por_prov,
-                    uso_observado: None,
-                });
-                Ok(())
-            })?;
-
-            // Ejecución de la tarea con EjecutorMision
-            let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
-                .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
-
-            let cancelado = Arc::new(AtomicBool::new(false));
-            let resultado_ejecucion = ejecutor.ejecutar(
-                &mision_id_para_ejecutar,
-                &manifiesto.project.id,
-                &manifiesto.objective,
-                &cancelado,
-            );
-
-            let evidencia = match resultado_ejecucion {
-                Ok(ev) => ev,
-                Err(err) => EvidenciaCorrida {
-                    run_id: mision_id_para_ejecutar.clone(),
-                    project_id: manifiesto.project.id.clone(),
-                    mode: "mission".into(),
-                    status: "FAILED".into(),
-                    objective: manifiesto.objective.clone(),
-                    changed_files: Vec::new(),
-                    provider_invocations: 0,
-                    receipts: Vec::new(),
-                    audit_verdict: None,
-                    error: Some(err),
-                    extra: json!({}),
-                },
-            };
-
-            // Guardar la evidencia final en `objetivos-resultados/`
-            let _ = guardar_resultado(data_dir, &evidencia);
-
-            // Reconciliar y procesar resultado final en el store
-            store.cambiar(&o.id, "resultado_intento", &mut |obj| {
-                let t = &mut obj.tareas[i];
-                let exito = evidencia.status == "VERIFIED"
-                    && evidencia.audit_verdict.as_deref() == Some("PASS")
-                    && evidencia.changed_files.iter().all(|c| manifiesto.authorized_files.contains(c));
-
-                if exito {
-                    t.estado = EstadoTarea::Verificada;
-                    t.motivo = "Misión verificada con éxito (PASS)".into();
-                    if obj.politica.modo == Modo::Supervisado {
-                        obj.pausado = true;
-                    }
-                } else {
-                    let err_msg = evidencia.error.clone().unwrap_or_else(|| "Fallo en auditoría o pruebas".into());
-                    let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
-                    obj.fallo(i, firma, false);
-                    if obj.politica.modo == Modo::Supervisado {
-                        obj.pausado = true;
-                    }
-                }
-                Ok(())
-            })?;
-
-            return Ok(());
-        }
-    }
-
-    Ok(())
-}
-
-/// Trabajador en segundo plano que corre el bucle de ejecución de objetivos.
-pub struct Trabajador {
-    parar: Arc<AtomicBool>,
-    hilo: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for Trabajador {
-    fn drop(&mut self) {
-        self.parar.store(true, Ordering::SeqCst);
-        if let Some(h) = self.hilo.take() {
-            let _ = h.join();
-        }
+        comando(&dir, ejecutor.clone(), "aprobar_tarea", datos.clone()).unwrap();
+        comando(&dir, ejecutor, "aprobar_tarea", datos).unwrap();
+        let store = JsonObjetivosStore::abrir(&dir).unwrap();
+        let eventos = store.eventos("objetivo-prueba").unwrap();
+        let aprobaciones: Vec<_> = eventos.as_array().unwrap().iter().filter(|e| e["tipo"] == "aprobar_tarea").collect();
+        assert_eq!(aprobaciones.len(), 1);
+        assert_eq!(aprobaciones[0]["documento"]["origen"], "boton:TarjetaAprobacion");
+        assert!(aprobaciones[0]["documento"]["hora"].as_str().is_some());
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
 
-/// Inicia el trabajador en segundo plano con el ejecutor indicado.
-pub fn iniciar(
-    data_dir: PathBuf,
-    ejecutor: Arc<dyn EjecutorMision>,
-    concurrencia: usize,
-) -> Result<Trabajador, String> {
-    let mut store = JsonObjetivosStore::abrir(&data_dir)?;
-    recuperar(&mut store, &data_dir)?;
+mod despacho;
+pub use despacho::{paso, paso_objetivo};
 
-    let parar = Arc::new(AtomicBool::new(false));
-    let parar_hilo = parar.clone();
-    let data_dir_hilo = data_dir.clone();
-    let ejecutor_hilo = ejecutor;
-
-    let hilo = std::thread::spawn(move || {
-        let misiones = MisionesActivas::nueva(concurrencia);
-        while !parar_hilo.load(Ordering::SeqCst) {
-            if let Ok(mut st) = JsonObjetivosStore::abrir(&data_dir_hilo) {
-                let _ = paso(&mut st, ejecutor_hilo.as_ref(), &data_dir_hilo, &misiones);
-            }
-            std::thread::sleep(Duration::from_millis(400));
-        }
-    });
-
-    Ok(Trabajador {
-        parar,
-        hilo: Some(hilo),
-    })
-}
+mod trabajador;
+pub use trabajador::{iniciar, Trabajador};

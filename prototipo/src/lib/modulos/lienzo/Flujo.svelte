@@ -14,7 +14,6 @@
   } from './geometria';
   import Herramientas from './Herramientas.svelte';
   import NodoProyecto from './NodoProyecto.svelte';
-  import VistaProyecto from './VistaProyecto.svelte';
   import MenuContexto from './MenuContexto.svelte';
   import { construirOpcionesMenu, type ContextoBlanco } from './menu';
   import './flujo.css';
@@ -77,12 +76,12 @@
 
   function alVerEntrevista(p: Proyecto) {
     cerrarMenu();
-    nav.abierto = p.id;
+    abrirEnLienzo(p.id);
   }
 
   function alVerRequisitos(p: Proyecto) {
     cerrarMenu();
-    nav.abierto = p.id;
+    abrirEnLienzo(p.id);
   }
 
   const opcionesMenu = $derived(
@@ -211,11 +210,6 @@
     onacercar={() => { cerrarMenu(); zoomIn({ duration: 200 }); }}
     onencuadrar={() => { cerrarMenu(); encuadrar(); }}
   />
-
-  {#if nav.abierto}
-    {@const pa = buscarProyecto(nav.abierto)}
-    {#if pa}<VistaProyecto proyecto={pa} />{/if}
-  {/if}
 
   {#if menu.abierto}
     <MenuContexto

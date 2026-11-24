@@ -188,13 +188,13 @@
     max-width: 600px;
     max-height: 90vh;
     overflow-y: auto;
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    box-shadow: var(--sombra);
+    box-shadow: var(--sombra-panel);
     padding: 24px;
     display: grid;
     gap: 16px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .modal-cab {
     display: flex;
@@ -204,12 +204,12 @@
   .modal-cab h2 {
     font-size: 20px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .modal-desc {
     margin: 0;
     font-size: 13.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
   }
   .alerta {
@@ -221,8 +221,8 @@
     font-size: 13px;
   }
   .alerta.error {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     border: 1px solid rgba(185, 121, 30, 0.25);
   }
   .form-division {
@@ -236,30 +236,30 @@
   .etiqueta {
     font-size: 13px;
     font-weight: 600;
-    color: var(--tx);
+    color: var(--txt);
   }
   input[type='number'] {
     width: 100%;
     height: 38px;
     padding: 0 12px;
     border-radius: 9px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font: 14px var(--mono);
   }
   .propuesta-resultado {
-    background: var(--bloque-2);
+    background: var(--panel);
     padding: 16px;
     border-radius: var(--r-md);
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     display: grid;
     gap: 12px;
   }
   .huella {
     font: 11.5px var(--mono);
     word-break: break-all;
-    color: var(--ac);
+    color: var(--pri);
   }
   .prop-subt {
     margin: 8px 0 4px;
@@ -275,7 +275,7 @@
     margin: 4px 0 0;
     padding-left: 16px;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .prop-pie {
     display: flex;
@@ -286,18 +286,19 @@
     height: 36px;
     padding: 0 16px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 36px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
   }

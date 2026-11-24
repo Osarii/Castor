@@ -6,7 +6,7 @@ Supabase inyecta automáticamente `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` e
 
 ## Despliegue con Supabase CLI
 
-Usa el CLI desde el checkout para incluir el módulo compartido en el paquete de la función. Configura `CASTOR_ORIGENES_PERMITIDOS` con los orígenes exactos de los clientes antes del despliegue. Consulta [Seguridad de Castor](../../../../docs/README-SEGURIDAD.md#configurar-los-orígenes-de-supabase).
+Usa el CLI desde el checkout para incluir el módulo compartido en el paquete de la función. Configura `CASTOR_ORIGENES_PERMITIDOS` con los orígenes exactos de los clientes antes del despliegue. Consulta [Seguridad de Castor](../../../../docs/SEGURIDAD.md#configurar-los-orígenes-de-supabase).
 
 Desde `prototipo/`:
 

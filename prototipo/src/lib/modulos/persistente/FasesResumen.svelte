@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { nav, irPestana } from '$lib/estado/navegacion.svelte';
+  import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
+  import CaptureView from '$lib/modulos/design/CaptureView.svelte';
+  import { comparable } from '$lib/modulos/design/service';
+  import { duracionCorrida } from './faseModelo';
+  import ActividadEnVivo from './ActividadEnVivo.svelte';
+
+  let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
+  let abierta = $state<string | null>(null);
+  let vistas = $state<Record<string, VistaEvidenciaFase>>({});
+  let errores = $state<Record<string, string>>({});
+  let seleccion = $state<Record<string, string>>({});
+  const proyecto = $derived(nav.proyecto ?? '');
+
+  async function cargar(id: string) {
+    try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
+    catch (e) { errores[id] = String(e).includes('os error 2') ? 'la corrida sigue en curso; aparece aquí cuando termine.' : String(e); }
+  }
+  async function abrir(id: string) {
+    abierta = abierta === id ? null : id;
+    if (abierta) for (const run of objetivo.tareas.find((t) => t.id === id)?.historial_misiones ?? []) await cargar(run);
+    const actual = objetivo.tareas.find((t) => t.id === id)?.mision;
+    if (abierta && actual && !vistas[actual]) await cargar(actual);
+  }
+  async function adjuntar(run: string, momento: 'antes' | 'despues') {
+    try { vistas[run] = await adjuntarCapturaFase(run, proyecto, seleccion[run], momento); delete errores[run]; }
+    catch (e) { errores[run] = String(e); }
+  }
+</script>
+
+<section class="fases" aria-label="Línea de tiempo de fases">
+  <h2 class="lbl">Fases · {objetivo.tareas.filter((t) => t.estado === 'verificada').length}/{objetivo.tareas.length} verificadas</h2>
+  <ol>
+    {#each objetivo.tareas as tarea, i (tarea.id)}
+      {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
+      <li>
+        <button type="button" class="fase" aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
+          <span class="numero {tarea.estado}">{tarea.estado === 'verificada' ? '✓' : i + 1}</span><span><strong title={tarea.criterio}>{tarea.criterio || `Fase ${i + 1}`}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
+        </button>
+        {#if abierta === tarea.id}
+          <div class="detalle">
+            <p><strong>Se pidió:</strong> {tarea.criterio}</p>
+            <p><strong>Agentes:</strong> {tarea.agentes.length ? tarea.agentes.join(', ') : 'Sin agente asignado'}</p>
+            {#each ids as id (id)}
+              {@const vista = vistas[id]}
+              <article class="corrida">
+                <h3>Corrida <code>{id}</code></h3>
+                {#if errores[id]}
+                  {#if errores[id].startsWith('la corrida')}
+                    <p role="status">La corrida sigue en curso; aparece aquí cuando termine.</p>
+                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} />
+                  {:else}
+                    <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
+                  {/if}
+                {/if}
+                {#if vista}
+                  <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
+                  <h4>Antes / Después</h4>
+                  {#if vista.before || vista.after}
+                    <div class="comparacion">
+                      <figure>{#if vista.before}<CaptureView capture={vista.before} />{:else}<p>Sin captura anterior</p>{/if}<figcaption>Antes</figcaption></figure>
+                      <figure>{#if vista.after}<CaptureView capture={vista.after} />{:else}<p>Sin captura posterior</p>{/if}<figcaption>Después</figcaption></figure>
+                    </div>
+                    {#if vista.before && vista.after && !comparable(vista.before.original, vista.after.original)}<p>Las capturas tienen distintas dimensiones o URL; se muestran por separado.</p>{/if}
+                  {:else}<p>Esta fase no tiene capturas de una interfaz visible vinculadas.</p>{/if}
+                  {#if vista.captures.length}
+                    <div class="capturar"><label>Captura de Diseño <select aria-label={`Captura para ${tarea.id}`} bind:value={seleccion[id]}><option value="">Elegir captura</option>{#each vista.captures as c}<option value={c.id}>{c.comment || c.original.title}</option>{/each}</select></label>
+                      <button disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'antes')}>Adjuntar como antes</button>
+                      <button disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'despues')}>Adjuntar como después</button>
+                    </div>
+                  {:else}<button type="button" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
+                  <h4>Cambios por archivo</h4>
+                  {#each vista.evidence.file_diffs ?? [] as diff (diff.path)}
+                    <details><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
+                  {:else}<p>Esta corrida no registró cambios de líneas.</p>{/each}
+                {/if}
+              </article>
+            {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
+          </div>
+        {/if}
+      </li>
+    {/each}
+  </ol>
+</section>
+
+<style>
+  .fases{margin:18px 0;padding:18px;background:var(--panel);border:1px solid var(--linea);border-radius:12px}h2{margin:0 0 10px}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--linea2)}ol>li{margin-left:10px;padding:0 0 6px}.fase{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 8px;border:1px solid transparent;border-radius:var(--r-panel);color:var(--txt)}.fase:hover{background:var(--hover)}.fase[aria-expanded=true]{background:var(--campo);border-color:var(--linea)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase strong{font-weight:600;font-size:var(--f-base)}.fase small{color:var(--txt3);margin-top:1px;font-size:var(--f-sec)}.numero{width:22px;height:22px;display:grid;place-items:center;background:var(--hover);color:var(--txt2);border-radius:50%;font:600 11px var(--mono);flex:none}.numero.verificada{background:var(--okf);color:var(--ok)}.numero.esperando_aprobacion,.numero.bloqueada{background:var(--atnf);color:var(--atn)}.numero.en_curso{background:var(--prif);color:var(--pri-t)}.numero.fallida{background:var(--rojof);color:var(--rojo)}.detalle{padding:8px 10px 12px;overflow-wrap:anywhere;font-size:var(--f-sec);user-select:text}.corrida{border-top:1px solid var(--linea);padding-top:12px;margin-top:12px}.corrida h3{font-size:15px}.corrida h4{margin:20px 0 8px}.comparacion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparacion figure{margin:0;min-width:0;border:1px solid var(--linea);border-radius:8px;overflow:hidden;background:var(--campo)}figcaption{padding:8px;font-weight:700}.capturar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.capturar label{display:grid;gap:4px}.capturar select,.capturar button{padding:8px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo)}button:disabled{opacity:.5}details{border-top:1px solid var(--linea);padding:10px 0}summary{cursor:pointer;overflow-wrap:anywhere}.sumas{color:var(--pri);margin-left:8px}pre{overflow:auto;max-height:360px;padding:12px;background:var(--campo);font-size:12px;line-height:1.5}.fase:focus-visible,summary:focus-visible,select:focus-visible,.capturar button:focus-visible{outline:2px solid var(--pri);outline-offset:3px}@media(max-width:720px){.fases{padding:12px}.detalle{padding:10px}.comparacion{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
+</style>

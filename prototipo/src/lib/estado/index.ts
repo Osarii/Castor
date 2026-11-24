@@ -10,3 +10,4 @@ export * from './fiber.svelte';
 export * from './chats.svelte';
 export * from './reuniones.svelte';
 export * from './servidor';
+export * from './tareas.svelte';

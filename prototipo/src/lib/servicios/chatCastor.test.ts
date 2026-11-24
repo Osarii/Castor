@@ -85,6 +85,15 @@ describe('chatCastor: validación de contexto y rutas de alcance', () => {
     const res = validarContextoChat({ proyecto_id: 'trab-1' }, false);
     expect(res.ok).toBe(false);
     if (!res.ok) {
+      expect(res.faltantes).toEqual(['repositorio (repo)']);
+      expect(res.mensaje).toContain('repositorio (repo)');
+    }
+  });
+
+  test('informa repositorio y commit base como faltantes cuando se exige alcance', () => {
+    const res = validarContextoChat({ proyecto_id: 'trab-1' }, true);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
       expect(res.faltantes).toEqual(['repositorio (repo)', 'commit base (base_commit)']);
       expect(res.mensaje).toContain('repositorio (repo)');
       expect(res.mensaje).toContain('commit base (base_commit)');
@@ -145,6 +154,9 @@ describe('chatCastor: validación de contexto y rutas de alcance', () => {
     expect(esMensajeControl('pausar')).toBe(true);
     expect(esMensajeControl('cancelar')).toBe(true);
     expect(esMensajeControl('ayuda')).toBe(true);
+    expect(esMensajeControl('sigue')).toBe(true);
+    expect(esMensajeControl('continúa')).toBe(true);
+    expect(esMensajeControl('estado de cuenta para clientes')).toBe(false);
     expect(esMensajeControl('crm para tienda de empanadas')).toBe(false);
   });
 });
@@ -236,6 +248,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
 
   test('marca cancelar como acción que requiere confirmación explícita', () => {
     expect(requiereConfirmacionAccion('cancelar')).toBe(true);
+    expect(requiereConfirmacionAccion('continuar')).toBe(true);
     expect(requiereConfirmacionAccion('estado')).toBe(false);
     expect(requiereConfirmacionAccion('informe')).toBe(false);
     expect(requiereConfirmacionAccion('ayuda')).toBe(false);

@@ -173,49 +173,49 @@
   .sesion-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .btn-salir {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
-    background: var(--bloque-2); border: 1px solid var(--line-2);
-    color: var(--tx-2); font-size: 13px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--linea2);
+    color: var(--txt2); font-size: 13px; font-weight: 600;
   }
   .qr-panel { display: grid; justify-items: center; gap: 14px; text-align: center; }
   .qr-marco {
     width: 210px; height: 210px; padding: 10px; border-radius: 18px;
-    background: #faf8f0; border: 1px solid var(--line-2); box-shadow: var(--sombra-blq);
+    background: #faf8f0; border: 1px solid var(--linea2); box-shadow: none;
   }
   .qr-marco.vencido { opacity: 0.35; }
   .qr-svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
   .codigo-box { display: grid; gap: 3px; }
   .codigo { font-size: 22px; font-weight: 700; letter-spacing: 0.1em; color: var(--t-punt); }
-  .cuenta { font-size: 12.5px; color: var(--tx-2); font-variant-numeric: tabular-nums; }
-  .cuenta.alerta { color: var(--ambar); font-weight: 600; }
+  .cuenta { font-size: 12.5px; color: var(--txt2); font-variant-numeric: tabular-nums; }
+  .cuenta.alerta { color: var(--atn); font-weight: 600; }
 
   .exito { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 12px 6px; }
   .exito-ic {
     width: 52px; height: 52px; border-radius: 50%;
-    background: var(--t-lima-bg); color: var(--t-lima-tx); display: grid; place-items: center;
+    background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); display: grid; place-items: center;
   }
   .exito-ic :global(.ic) { width: 28px; height: 28px; }
   .exito h3 { margin: 0; font-size: 20px; }
-  .exito p { margin: 0; color: var(--tx-2); font-size: 14px; }
+  .exito p { margin: 0; color: var(--txt2); font-size: 14px; }
 
   .lista-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .lista-cab h3 { margin: 0; font-size: 15.5px; }
-  .vacio-eq { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .vacio-eq { margin: 0; font-size: 13.5px; color: var(--txt2); }
   .equipos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .equipo {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-    border-radius: 14px; background: var(--bloque-2); border: 1px solid var(--line);
+    border-radius: 14px; background: var(--panel); border: 1px solid var(--linea);
   }
   .eq-ic {
-    width: 36px; height: 36px; border-radius: 10px; background: var(--bloque);
-    color: var(--ac); display: grid; place-items: center; flex: none;
+    width: 36px; height: 36px; border-radius: 10px; background: var(--panel);
+    color: var(--pri); display: grid; place-items: center; flex: none;
   }
   .eq-txt { flex: 1; min-width: 0; display: grid; }
   .eq-txt strong { font-size: 14px; }
-  .eq-txt small { font-size: 12px; color: var(--tx-3); }
+  .eq-txt small { font-size: 12px; color: var(--txt3); }
   .btn-desv {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
     background: var(--t-peligro-bg); color: var(--t-peligro); font-size: 12.5px; font-weight: 600; flex: none;
   }
-  .err { margin: 0 0 12px; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px; }
+  .err { margin: 0 0 12px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
   .priv-link { min-height: 36px; padding: 0 4px; }
 </style>

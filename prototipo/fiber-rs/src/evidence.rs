@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub fn es_basura_del_sistema(ruta: &str) -> bool {
+    Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ReciboInvocacion {
     pub agent: String,
@@ -53,8 +57,67 @@ impl Default for VivoCorrida {
     fn default() -> Self { Self::nuevo() }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DiffArchivo {
+    pub path: String,
+    pub added_lines: u64,
+    pub removed_lines: u64,
+    pub patch: String,
+    pub truncated: bool,
+}
+
+/// Compara el candidato de la misión con su commit inicial; los archivos nuevos
+/// se marcan intent-to-add para que aparezcan en el diff sin crear un commit.
+pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
+    use crate::safe_git::{es_sha_git, git_seguro_crudo_con_indice};
+    if !es_sha_git(base) { return Err("Base Git inválida".into()); }
+    let git_dir = crate::safe_git::git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
+    let indice_real = if Path::new(&git_dir).is_absolute() { PathBuf::from(git_dir) } else { repo.join(git_dir) };
+    let indice_temporal = std::env::temp_dir().join(format!("fiber-index-{}", uuid::Uuid::new_v4()));
+    if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
+    else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
+    let resultado = (|| {
+    for path in git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?.split_terminator('\0') {
+        if es_basura_del_sistema(path) { continue; }
+        git_seguro_crudo_con_indice(repo, &["add", "-N", "--", path], Some(&indice_temporal))?;
+    }
+    let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
+    let mut diffs = Vec::new();
+    for row in stats.split_terminator('\0') {
+        let mut parts = row.splitn(3, '\t');
+        let added = parts.next().unwrap_or_default();
+        let removed = parts.next().unwrap_or_default();
+        let path = parts.next().ok_or("Diff Git inválido")?;
+        if path.is_empty() { return Err("Ruta de diff vacía".into()); }
+        if es_basura_del_sistema(path) { continue; }
+        let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
+        let limit = 32 * 1024;
+        let truncated = patch.len() > limit;
+        let mut cut = patch.len().min(limit);
+        // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
+        while !patch.is_char_boundary(cut) { cut -= 1; }
+        diffs.push(DiffArchivo {
+            path: path.into(),
+            added_lines: added.parse().unwrap_or(0),
+            removed_lines: removed.parse().unwrap_or(0),
+            patch: patch[..cut].into(),
+            truncated,
+        });
+    }
+    Ok(diffs)
+    })();
+    let _ = std::fs::remove_file(indice_temporal);
+    resultado
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EvidenciaCorrida {
+    #[serde(default)]
+    pub file_diffs: Vec<DiffArchivo>,
+    #[serde(default)]
+    pub before_capture_id: Option<String>,
+    #[serde(default)]
+    pub after_capture_id: Option<String>,
     pub run_id: String,
     pub project_id: String,
     pub mode: String,
@@ -102,6 +165,48 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
+    fn diff_real_y_limite_con_repo_temporal() {
+        let dir = std::env::temp_dir().join(format!("fiber-diff-{}", Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
+        std::fs::write(dir.join("nuevo.txt"), "uno\ndos\n").unwrap();
+        let indice = dir.join(".git/index");
+        let antes = std::fs::read(&indice).unwrap();
+        let diff = diff_fase(&dir, &base).unwrap();
+        assert_eq!(std::fs::read(&indice).unwrap(), antes);
+        assert_eq!(diff[0].path, "nuevo.txt");
+        assert_eq!((diff[0].added_lines, diff[0].removed_lines), (2, 0));
+        assert!(diff[0].patch.contains("+uno"));
+        std::fs::write(dir.join("nuevo.txt"), "x\n".repeat(12000)).unwrap();
+        let grande = diff_fase(&dir, &base).unwrap();
+        assert!(grande[0].truncated);
+        assert!(grande[0].patch.len() <= 32 * 1024);
+        for offset in 0..4 {
+            let unicode = format!("{}{}", " ".repeat(offset), "🦫\n".repeat(12000));
+            std::fs::write(dir.join("nuevo.txt"), unicode).unwrap();
+            let diff = diff_fase(&dir, &base).unwrap();
+            assert!(diff[0].truncated);
+            assert!((32 * 1024 - 3..=32 * 1024).contains(&diff[0].patch.len()));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn identifica_ds_store_en_cualquier_directorio() {
+        assert!(es_basura_del_sistema(".DS_Store"));
+        assert!(es_basura_del_sistema("carpeta/anidada/.DS_Store"));
+        assert!(!es_basura_del_sistema("carpeta/DS_Store"));
+        assert!(!es_basura_del_sistema("carpeta/.DS_Store.txt"));
+    }
+
+    #[test]
+    fn evidencia_antigua_lee_campos_nuevos_vacios() {
+        let mut old = serde_json::json!({"run_id":"x","project_id":"p","mode":"mission","status":"FAILED","objective":"o","changed_files":[],"provider_invocations":0,"receipts":[]});
+        let ev: EvidenciaCorrida = serde_json::from_value(old.take()).unwrap();
+        assert!(ev.file_diffs.is_empty());
+        assert!(ev.before_capture_id.is_none());
+    }
+
+    #[test]
     fn vivo_corrida_expone_recibos_y_la_invocacion_activa() {
         let vivo = VivoCorrida::nuevo();
         assert!(vivo.instantanea()["active"].is_null());
@@ -119,6 +224,7 @@ mod tests {
     fn guarda_y_lee_evidencia_json_con_mismo_formato() {
         let dir = std::env::temp_dir().join(format!("fiber-rs-ev-{}", Uuid::new_v4()));
         let ev = EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
             run_id: "run-prueba-1".into(),
             project_id: "project-1".into(),
             mode: "mission".into(),

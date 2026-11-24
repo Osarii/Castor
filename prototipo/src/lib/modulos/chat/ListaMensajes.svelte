@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { irPestana } from '$lib/estado';
   // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
   import Icono from '$lib/ui/Icono.svelte';
   import type { MensajeChat } from '$lib/estado/chats.svelte';
@@ -15,7 +16,7 @@
     mensajes: MensajeChat[];
     enviando?: boolean;
     onEnviarPlan: (mensajeId: string, planEditado: NuevoObjetivoInput) => Promise<void>;
-    onConfirmarAccion: (mensajeId: string, objetivoId: string) => Promise<void>;
+    onConfirmarAccion: (mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') => Promise<void>;
     onDescartarAccion: (mensajeId: string) => void;
   } = $props();
 
@@ -39,10 +40,10 @@
     }
   }
 
-  async function ejecutarConfirmacion(mensajeId: string, objetivoId: string) {
+  async function ejecutarConfirmacion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     confirmandoId = mensajeId;
     try {
-      await onConfirmarAccion(mensajeId, objetivoId);
+      await onConfirmarAccion(mensajeId, objetivoId, intencion);
     } finally {
       confirmandoId = null;
     }
@@ -93,20 +94,25 @@
           <div class="confirmacion" role="region" aria-label="Confirmar acción">
             <p>
               <Icono nombre="alerta" />
-              Esta acción detendrá el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>. ¿Deseas cancelar?
+              {#if m.accionPendiente.intencion === 'continuar'}
+                Continuar puede iniciar agentes reales y consumir cuota. ¿Autorizas el objetivo
+                <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+              {:else}
+                ¿Deseas cancelar el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+              {/if}
             </p>
             <div class="confirmacion-btns">
               <button
                 type="button"
-                class="btn btn-peligro"
+                class={m.accionPendiente.intencion === 'continuar' ? 'btn btn-pri' : 'btn btn-peligro'}
                 disabled={confirmandoId === m.id}
-                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId)}
+                onclick={() => m.accionPendiente!.intencion === 'continuar' ? irPestana('fases') : void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
                 {#if confirmandoId === m.id}
                   <Icono nombre="girando" clase="gira" />
-                  Cancelando…
+                  {m.accionPendiente.intencion === 'continuar' ? 'Continuando…' : 'Cancelando…'}
                 {:else}
-                  Confirmar cancelación
+                  {m.accionPendiente.intencion === 'continuar' ? 'Revisar en Fases' : 'Confirmar cancelación'}
                 {/if}
               </button>
               <button
@@ -115,12 +121,12 @@
                 disabled={confirmandoId === m.id}
                 onclick={() => onDescartarAccion(m.id)}
               >
-                No cancelar
+                {m.accionPendiente.intencion === 'continuar' ? 'Mantener en pausa' : 'No cancelar'}
               </button>
             </div>
           </div>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'confirmada'}
-          <p class="estado-accion mono">Cancelación confirmada y enviada al orquestador.</p>
+          <p class="estado-accion mono">{m.accionPendiente.intencion === 'continuar' ? 'Continuación autorizada por el operador.' : 'Cancelación confirmada y enviada al orquestador.'}</p>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'descartada'}
           <p class="estado-accion mono">Acción descartada. El objetivo sigue sin cambios.</p>
         {/if}
@@ -151,22 +157,22 @@
     max-width: 440px;
     text-align: center;
     padding: 28px 16px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .icono-vacio {
     width: 40px;
     height: 40px;
     margin: 0 auto 10px;
     border-radius: 12px;
-    background: var(--bloque-2);
-    color: var(--ac);
+    background: var(--panel);
+    color: var(--pri);
     display: grid;
     place-items: center;
   }
   .vacio h3 {
     margin: 0 0 6px;
     font-size: 16px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .vacio p {
     margin: 0;
@@ -177,21 +183,21 @@
     max-width: 88%;
     padding: 11px 14px;
     border-radius: var(--r-md);
-    background: var(--bloque);
-    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: 0 0 0 1px var(--linea);
     align-self: flex-start;
   }
   .msg.rol-usuario {
     align-self: flex-end;
-    background: var(--destacado);
-    color: var(--destacado-tx);
+    background: var(--pri);
+    color: var(--sobre-pri);
     box-shadow: none;
   }
   .msg.rol-sistema {
     align-self: stretch;
     max-width: 100%;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .msg-cab {
     display: flex;
@@ -206,12 +212,12 @@
   .etiqueta-intencion {
     padding: 1px 6px;
     border-radius: 6px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .rol-usuario .etiqueta-intencion {
     background: rgba(255, 255, 255, 0.14);
-    color: var(--destacado-tx);
+    color: var(--sobre-pri);
   }
   .hora {
     margin-left: auto;
@@ -227,7 +233,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 13px;
   }
   .confirmacion {
@@ -261,6 +267,6 @@
   }
   .estado-accion {
     margin: 8px 0 0;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 </style>

@@ -12,7 +12,13 @@ use crate::contracts::{es_ruta_protegida, sha256_hex};
 pub const MISSION_SCHEMA: &str = "orchestor.mission/v1";
 pub const MAX_REPAIRS: u32 = 2;
 pub const MAX_OBJECTIVE_CHARS: usize = 1200;
-pub const MISSION_IMPLEMENTERS: &[&str] = &["codex", "antigravity"];
+/// Agentes que pueden escribir su `write_scope` como implementadores.
+pub const MISSION_IMPLEMENTERS: &[&str] = &["claude", "codex", "antigravity"];
+/// Agentes que pueden supervisar o auditar en solo lectura.
+pub const MISSION_REVIEWERS: &[&str] = &["claude", "codex", "antigravity"];
+/// Supervisor y auditor por omisión cuando el manifiesto no los indica.
+pub const SUPERVISOR_POR_DEFECTO: &str = "claude";
+pub const AUDITOR_POR_DEFECTO: &str = "claude";
 pub const MISSION_ROOTS: &[&str] = &["src/", "tests/", "workflows/", "docs/"];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -63,6 +69,48 @@ pub struct ManifiestoMision {
     pub authorized_files: Vec<String>,
     #[serde(default)]
     pub budget: Option<PresupuestoManifiesto>,
+    /// Agente que hace de supervisor (`claude` si falta).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor: Option<String>,
+    /// Agente que hace de auditor (`claude` si falta). Nunca puede ser un implementador.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auditor: Option<String>,
+}
+
+impl ManifiestoMision {
+    pub fn agente_supervisor(&self) -> &str {
+        self.supervisor.as_deref().unwrap_or(SUPERVISOR_POR_DEFECTO)
+    }
+    pub fn agente_auditor(&self) -> &str {
+        self.auditor.as_deref().unwrap_or(AUDITOR_POR_DEFECTO)
+    }
+    /// Todos los agentes que la misión va a invocar, sin repetir.
+    pub fn agentes_usados(&self) -> Vec<String> {
+        let mut v: Vec<String> = vec![self.agente_supervisor().into(), self.agente_auditor().into()];
+        v.extend(self.assignments.iter().map(|a| a.agent.clone()));
+        v.sort();
+        v.dedup();
+        v
+    }
+}
+
+/// Valida los roles de revisión: agentes soportados y auditor independiente de los implementadores.
+pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
+    for (rol, agente) in [("supervisor", m.agente_supervisor()), ("auditor", m.agente_auditor())] {
+        if !MISSION_REVIEWERS.contains(&agente) {
+            return Err(format!(
+                "MANIFEST_ROLE_AGENT_INVALID: el {rol} '{agente}' no está soportado; usa uno de: {}",
+                MISSION_REVIEWERS.join(", ")
+            ));
+        }
+    }
+    let auditor = m.agente_auditor();
+    if m.assignments.iter().any(|a| a.agent == auditor) {
+        return Err(format!(
+            "AUDITOR_NOT_INDEPENDENT: el auditor '{auditor}' también implementa; elige otro agente para auditar"
+        ));
+    }
+    Ok(())
 }
 
 /// Presupuesto de invocaciones para una misión S0:
@@ -103,8 +151,9 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
     for a in &m.assignments {
         if !MISSION_IMPLEMENTERS.contains(&a.agent.as_str()) {
             return Err(format!(
-                "MANIFEST_AGENT_INVALID: agente no soportado '{}'",
-                a.agent
+                "MANIFEST_AGENT_INVALID: agente no soportado '{}'; usa uno de: {}",
+                a.agent,
+                MISSION_IMPLEMENTERS.join(", ")
             ));
         }
         if a.write_scope.is_empty() {
@@ -133,7 +182,7 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
     if autorizados != archivos_asignados {
         return Err("MANIFEST_AUTHORIZED_MISMATCH: authorized_files debe coincidir exactamente con la unión de write_scope".into());
     }
-    Ok(())
+    validar_roles(m)
 }
 
 #[cfg(test)]
@@ -153,6 +202,8 @@ mod tests {
             objective: "Construir módulo de pruebas con alcance acotado.".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),

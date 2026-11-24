@@ -143,7 +143,7 @@ pub fn ejecutar_mision_plantilla(
         } else {
             path
         };
-        if !manifiesto.authorized_files.contains(&dest) {
+        if !crate::scope_audit::ruta_autorizada(&dest, &manifiesto.authorized_files) {
             return failed("TEMPLATE_SCOPE_INVALID", dest, calls);
         }
         if !std::path::Path::new(&dest)
@@ -425,6 +425,17 @@ pub fn ejecutar_mision_s0(
 
         match aud.verdict {
             VeredictoAuditoria::Pass => {
+                if aud.findings.iter().any(|h| h.message.starts_with("AUDIT_DIFF_TRUNCADO:")) {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "AUDIT_DIFF_TRUNCADO".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Block),
+                        error: aud.findings.iter().find(|h| h.message.starts_with("AUDIT_DIFF_TRUNCADO:")).map(|h| h.message.clone()),
+                    };
+                }
                 if !pruebas.ok {
                     return ResultadoMisionS0 {
                         status: "BLOCKED".into(),
@@ -447,6 +458,17 @@ pub fn ejecutar_mision_s0(
                 };
             }
             VeredictoAuditoria::Block => {
+                if let Some(mensaje) = aud.findings.iter().map(|f| f.message.as_str()).find(|m| m.starts_with("AUDIT_DIFF_TRUNCADO:")) {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "AUDIT_DIFF_TRUNCADO".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Block),
+                        error: Some(mensaje.to_string()),
+                    };
+                }
                 return ResultadoMisionS0 {
                     status: "BLOCKED".into(),
                     reason: "AUDITOR_BLOCK".into(),
@@ -656,6 +678,8 @@ mod tests {
             objective: "Implementar dos módulos independientes con pruebas.".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),

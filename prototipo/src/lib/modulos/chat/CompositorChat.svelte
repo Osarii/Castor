@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Compositor accesible del chat: Enter envía, Shift+Enter inserta salto de línea.
+  // El envío que consume cuota requiere pulsar el botón Continuar.
   import Icono from '$lib/ui/Icono.svelte';
 
   let {
@@ -7,17 +7,20 @@
     enviando = false,
     placeholder = 'Escribe qué quieres construir o consultar (ej. «crm para tienda de empanadas», «estado»)...',
     mostrarSugerencias = false,
+    borrador = '',
     onEnviar,
   }: {
     deshabilitado?: boolean;
     enviando?: boolean;
     placeholder?: string;
     mostrarSugerencias?: boolean;
+    borrador?: string;
     onEnviar: (texto: string) => Promise<void>;
   } = $props();
 
   let texto = $state('');
   let area: HTMLTextAreaElement | undefined = $state();
+  $effect(() => { if (borrador) texto = borrador; });
 
   const sugerencias = [
     'crm para tienda de empanadas',
@@ -32,13 +35,6 @@
     texto = '';
     await onEnviar(limpio);
     requestAnimationFrame(() => area?.focus());
-  }
-
-  function alPresionarTecla(e: KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void enviar();
-    }
   }
 
   function aplicarSugerencia(s: string) {
@@ -73,22 +69,21 @@
       rows="2"
       disabled={deshabilitado || enviando}
       {placeholder}
-      onkeydown={alPresionarTecla}
     ></textarea>
     <div class="acciones">
-      <span class="ayuda-teclado mono">Enter envía · Shift+Enter nueva línea</span>
+      <span class="ayuda-teclado mono">Continuar consulta al agente y consume cuota.</span>
       <button
         type="submit"
         class="btn btn-pri"
         disabled={deshabilitado || enviando || !texto.trim()}
-        aria-label="Enviar mensaje"
+        aria-label="Continuar y enviar mensaje al agente"
       >
         {#if enviando}
           <Icono nombre="girando" clase="gira" />
           Procesando…
         {:else}
           <Icono nombre="enviar" />
-          Enviar
+          Continuar
         {/if}
       </button>
     </div>
@@ -109,15 +104,15 @@
   .chip {
     padding: 5px 10px;
     border-radius: 999px;
-    background: var(--bloque-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
+    color: var(--txt2);
     font-size: 12px;
     transition: background-color 0.2s, color 0.2s;
   }
   .chip:hover {
-    background: var(--line-2);
-    color: var(--tx);
+    background: var(--linea2);
+    color: var(--txt);
   }
   .caja {
     display: flex;
@@ -125,15 +120,15 @@
     gap: 8px;
     padding: 10px 12px;
     border-radius: var(--r-md);
-    background: var(--bloque);
-    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line-2);
+    background: var(--panel);
+    box-shadow: 0 0 0 1px var(--linea2);
   }
   .caja textarea {
     width: 100%;
     border: 0;
     background: transparent;
     resize: none;
-    color: var(--tx);
+    color: var(--txt);
     font: inherit;
     line-height: 1.45;
     outline: none;
@@ -149,7 +144,7 @@
     gap: 10px;
   }
   .ayuda-teclado {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .sr-only {
     position: absolute;

@@ -1,0 +1,165 @@
+/* Componentes base de Castor (docs/diseno/bases.md). Solo tokens de app.css. */
+
+/* ---------- Boton ---------- */
+.b {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--h-control-g); padding: 0 12px; border-radius: 9px;
+  font-weight: 600; font-size: var(--f-base); white-space: nowrap; letter-spacing: -.005em;
+  color: var(--txt);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--linea2);
+  box-shadow: 0 1px 0 var(--resalte) inset, 0 1px 2px rgba(0, 0, 0, .18);
+  transition: transform .16s var(--e-resorte), box-shadow .16s, background-color .16s, border-color .16s, filter .16s, color .16s;
+}
+.b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); background: var(--panel-2); }
+.b:active:not(:disabled) { transform: translateY(0) scale(.97); transition-duration: .06s; }
+.b:disabled { opacity: .45; cursor: not-allowed; }
+.b:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--pri), 0 0 0 4px var(--prif); }
+.b.primario {
+  color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pri) 92%, white), var(--pri));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 1px 2px rgba(0, 0, 0, .2);
+}
+.b.primario:hover:not(:disabled) { filter: brightness(1.06); border-color: color-mix(in srgb, var(--pri) 70%, black); box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 3px 8px -3px rgba(0, 0, 0, .35); }
+.b.fantasma { background: transparent; border-color: transparent; box-shadow: none; color: var(--txt2); }
+.b.fantasma:hover:not(:disabled) { background: var(--hover); color: var(--txt); border-color: transparent; box-shadow: none; transform: none; }
+.b.peligro { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: linear-gradient(180deg, var(--rojof), transparent); }
+.b.peligro:hover:not(:disabled) { background: var(--rojof); }
+.b.grande { height: 36px; padding: 0 16px; border-radius: 10px; }
+.b.chico { height: var(--h-control); padding: 0 9px; border-radius: 7px; font-size: var(--f-sec); }
+.b.solo-icono { width: var(--h-control-g); padding: 0; }
+.b.grande.solo-icono { width: 36px; }
+.b.ancho { width: 100%; }
+.b .ic, .b svg.lucide { width: 15px; height: 15px; }
+
+/* ---------- Tarjeta ---------- */
+.tarjeta {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--linea);
+  border-radius: 12px;
+  box-shadow: var(--sombra-tarjeta);
+}
+
+kbd, .tecla {
+  font: 500 var(--f-etiqueta)/16px var(--mono); color: var(--txt3);
+  padding: 0 5px; border: 1px solid var(--linea2); border-radius: 4px; white-space: nowrap;
+}
+.b.primario kbd { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
+
+/* ---------- Campo ---------- */
+.campo { display: grid; gap: 4px; min-width: 0; }
+.campo > span, .campo > label { font-size: var(--f-sec); font-weight: 600; color: var(--txt2); }
+.entrada {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  height: 36px; padding: 0 10px; border-radius: 9px;
+  background: var(--campo); border: 1px solid var(--linea2); color: var(--txt3);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12) inset;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.entrada:hover { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
+.entrada:focus-within { border-color: var(--pri); box-shadow: 0 0 0 4px var(--prif); }
+.entrada.mal { border-color: var(--rojo); }
+.entrada input, .entrada select {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0;
+  background: transparent; color: var(--txt); font-size: var(--f-base); user-select: text;
+}
+.entrada input::placeholder { color: var(--txt3); }
+.entrada > button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--txt3); }
+.entrada > button:hover { color: var(--txt); background: var(--hover); }
+.ayuda { font-size: var(--f-sec); color: var(--txt3); }
+.ayuda.mal { color: var(--rojo); }
+
+/* ---------- Pildora de estado ---------- */
+.pil {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px;
+  border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.pil .ic, .pil svg { width: 12px; height: 12px; }
+.pil { box-shadow: 0 0 0 1px currentColor inset; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset; }
+.pil.necesita { color: var(--atn); background: var(--atnf); }
+.pil.trabajando { color: var(--pri-t); background: var(--prif); }
+.pil.sin-ver { color: var(--ok); background: var(--okf); }
+.pil.hecha { color: var(--txt2); background: var(--hover); }
+.pil.error { color: var(--rojo); background: var(--rojof); }
+.pil.dormida { color: var(--txt3); border: 1px dashed var(--linea2); }
+
+/* ---------- Barra de vista ---------- */
+.barra-vista {
+  display: flex; align-items: center; gap: 10px; min-height: var(--h-barra); padding: 0 16px;
+  border-bottom: 1px solid var(--linea); flex: none; min-width: 0;
+  min-height: 52px;
+}
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
+.barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
+.barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
+
+/* ---------- Vacio, cargando y error ---------- */
+.vacio { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--txt2); }
+.vacio { animation: entrar .4s var(--e-out) both; }
+.vacio .circ { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--txt2); background: var(--panel); border: 1px solid var(--linea2); box-shadow: var(--sombra-tarjeta); margin-bottom: 4px; }
+.vacio strong { color: var(--txt); font-size: 14px; letter-spacing: -.01em; }
+.vacio p { margin: 0; font-size: var(--f-sec); max-width: 40ch; }
+.esqueleto { display: grid; gap: 6px; }
+.esqueleto i {
+  display: block; height: var(--h-fila); border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--hover), color-mix(in srgb, var(--txt3) 14%, transparent), var(--hover));
+  background-size: 200% 100%; animation: brillo 1.4s ease-in-out infinite;
+}
+.esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
+@keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.banda { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--rojof); border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); animation: entrar .3s var(--e-out) both; }
+.banda > .ic { color: var(--rojo); }
+.banda.aviso { background: var(--atnf); border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
+.banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.banda .tx span { color: var(--txt2); }
+.banda details { color: var(--txt3); font: 11px var(--mono); }
+.banda details pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
+
+/* ---------- Vista de app: barra fija arriba y cuerpo que desplaza ---------- */
+.vista-app { display: flex; flex-direction: column; height: calc(100% + 42px); margin: -18px -24px -24px; min-width: 0; }
+.vista-app > .cuerpo-vista { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+@media (max-width: 720px) { .vista-app { margin: -14px; height: calc(100% + 28px); } }
+
+/* ---------- Fila de lista ---------- */
+.filas { display: grid; gap: 1px; }
+.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: var(--r-panel); }
+.fila-lista { transition: background-color .15s, box-shadow .15s; animation: entrar .35s var(--e-out) both; }
+.fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
+.fila-lista .t { min-width: 0; display: grid; gap: 1px; }
+.fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-lista .t strong { font-weight: 600; }
+.fila-lista .t small { font-size: var(--f-sec); color: var(--txt3); }
+.fila-lista .dato { font: 500 var(--f-sec) var(--mono); color: var(--txt2); font-variant-numeric: tabular-nums; }
+
+/* ---------- Movimiento ---------- */
+@keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes aparecer { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes latido { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--atn) 45%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
+.app-content > * { animation: entrar .28s var(--e-out) both; }
+.filas > :nth-child(2) { animation-delay: 30ms; } .filas > :nth-child(3) { animation-delay: 60ms; }
+.filas > :nth-child(4) { animation-delay: 90ms; } .filas > :nth-child(5) { animation-delay: 120ms; }
+.filas > :nth-child(n+6) { animation-delay: 150ms; }
+
+/* ---------- Botones heredados de módulos viejos: mismo aspecto que .b ---------- */
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--h-control-g); height: auto; padding: 0 12px; border-radius: 9px;
+  font: 600 var(--f-base)/1.2 var(--sans); white-space: nowrap; letter-spacing: -.005em;
+  color: var(--txt); background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--linea2); box-shadow: 0 1px 0 var(--resalte) inset, 0 1px 2px rgba(0, 0, 0, .18);
+  transition: transform .16s var(--e-resorte), filter .16s, background-color .16s, border-color .16s;
+}
+button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
+  color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pri) 92%, white), var(--pri));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 1px 2px rgba(0, 0, 0, .2);
+}
+button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
+button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { filter: brightness(1.06); }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):active:not(:disabled) { transform: scale(.97); }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):disabled { opacity: .45; cursor: not-allowed; }
+button.btn-sec.btn-sm, button.btn-sec.btn-peligro-sm { min-height: var(--h-control); padding: 0 9px; border-radius: 7px; font-size: var(--f-sec); }
+button.btn-sec:is(.btn-peligro, .btn-peligro-sm) { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: linear-gradient(180deg, var(--rojof), transparent); }
+button.btn-principal.grande { min-height: 36px; padding: 0 16px; }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.lucide) { width: 15px; height: 15px; }

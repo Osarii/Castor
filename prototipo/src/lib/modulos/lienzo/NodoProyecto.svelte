@@ -22,21 +22,21 @@
 
 <style>
   .proy-card {
-    position: relative; width: 300px; padding: 14px; background: var(--bloque); border-radius: 16px; cursor: pointer;
-    box-shadow: var(--sombra), 0 0 0 1px var(--line); transition: box-shadow 0.25s;
+    position: relative; width: 300px; padding: 14px; background: var(--panel); border-radius: 16px; cursor: pointer;
+    box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea); transition: box-shadow 0.25s;
   }
   .fila { display: flex; align-items: center; gap: 12px; }
-  .ini { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font: 700 14px var(--sans); color: #0b2414; flex: none; }
+  .ini { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font: 700 14px var(--sans); color: #fff; flex: none; }
   .nombre { flex: 1; font-weight: 700; font-size: 18px; line-height: 1.15; letter-spacing: -0.025em; }
-  .proy-card :global(.flecha) { width: 18px; height: 18px; color: var(--tx-3); transition: transform 0.4s var(--e-out), color 0.2s; }
-  .proy-card:hover :global(.flecha) { transform: translateX(3px); color: var(--lima); }
-  .estado { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 52px; font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--tx-2); }
+  .proy-card :global(.flecha) { width: 18px; height: 18px; color: var(--txt3); transition: transform 0.4s var(--e-out), color 0.2s; }
+  .proy-card:hover :global(.flecha) { transform: translateX(3px); color: var(--pri); }
+  .estado { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 52px; font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--txt2); }
   .estado i { width: 8px; height: 8px; border-radius: 50%; }
-  .e-curso i { background: var(--ambar); }
-  .e-ok i { background: var(--lima); }
-  .e-borr i { box-shadow: inset 0 0 0 1.5px var(--tx-3); }
-  .e-ent i { background: var(--azul); }
-  .e-nuevo i { background: var(--lima); box-shadow: 0 0 0 3px rgba(124, 179, 66, 0.25); }
+  .e-curso i { background: var(--atn); }
+  .e-ok i { background: var(--ok); }
+  .e-borr i { box-shadow: inset 0 0 0 1.5px var(--txt3); }
+  .e-ent i { background: var(--pri); }
+  .e-nuevo i { background: var(--pri); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 25%, transparent); }
 
   /* Resumen al pasar el ratón */
   .proy-card:hover :global(.resumen) {

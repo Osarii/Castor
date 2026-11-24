@@ -1,0 +1,383 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import {
+    servicioActualizacion,
+    type EstadoActualizacion,
+    type ServicioActualizacion,
+  } from '$lib/servicios/actualizacion';
+  import Icono from './Icono.svelte';
+
+  interface Props {
+    servicio?: ServicioActualizacion;
+    autoConsultar?: boolean;
+    mostrarCuandoAlDia?: boolean;
+  }
+
+  let {
+    servicio = servicioActualizacion,
+    // En la copia de desarrollo no se busca solo: su versión no corresponde a ninguna publicación.
+    autoConsultar = !import.meta.env.DEV,
+    mostrarCuandoAlDia = false,
+  }: Props = $props();
+
+  let estado = $state<EstadoActualizacion>({ fase: 'inactivo' });
+  let descartadoManualmente = $state(false);
+
+  function formatearMB(bytes?: number): string {
+    if (bytes === undefined || bytes <= 0) return '';
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function iniciarDescarga(): Promise<void> {
+    try {
+      await servicio.descargarEInstalar();
+    } catch {
+      // El error se gestiona internamente y se emite en el estado
+    }
+  }
+
+  function descartar(): void {
+    descartadoManualmente = true;
+    servicio.descartarAviso();
+  }
+
+  async function reintentar(): Promise<void> {
+    descartadoManualmente = false;
+    await servicio.reintentar();
+  }
+
+  onMount(() => {
+    const desuscribir = servicio.suscribir((nuevo) => {
+      estado = nuevo;
+      if (nuevo.fase !== 'inactivo') {
+        descartadoManualmente = false;
+      }
+    });
+
+    if (autoConsultar) {
+      servicio.buscarActualizacion();
+    }
+
+    return desuscribir;
+  });
+</script>
+
+{#if !descartadoManualmente && estado.fase !== 'inactivo'}
+  {#if estado.fase === 'buscando'}
+    <aside class="actualizador actualizador-buscando" aria-live="polite">
+      <div class="actualizador-fila">
+        <Icono nombre="girando" clase="icono-giro" />
+        <span class="actualizador-texto">Buscando actualizaciones...</span>
+      </div>
+    </aside>
+  {:else if estado.fase === 'al_dia' && mostrarCuandoAlDia}
+    <aside class="actualizador actualizador-al-dia" aria-live="polite">
+      <div class="actualizador-fila">
+        <Icono nombre="check" clase="icono-exito" />
+        <span class="actualizador-texto">Castor está al día.</span>
+        <button type="button" class="btn-cerrar" onclick={descartar} title="Cerrar">✕</button>
+      </div>
+    </aside>
+  {:else if estado.fase === 'disponible'}
+    <aside class="actualizador actualizador-disponible" role="alert">
+      <div class="actualizador-fila">
+        <div class="actualizador-info">
+          <Icono nombre="descargar" clase="icono-destacado" />
+          <span class="actualizador-texto">
+            Hay una versión nueva ({estado.disponible?.version}) ·
+          </span>
+          <button type="button" class="btn-accion" onclick={iniciarDescarga}>
+            Actualizar
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn-cerrar"
+          onclick={descartar}
+          title="Ahora no (seguir en la app)"
+          aria-label="Cerrar aviso"
+        >
+          ✕
+        </button>
+      </div>
+    </aside>
+  {:else if estado.fase === 'descargando'}
+    <aside class="actualizador actualizador-descargando" aria-live="polite">
+      <div class="actualizador-col">
+        <div class="actualizador-fila">
+          <div class="actualizador-info">
+            <Icono nombre="descargar" clase="icono-destacado icono-pulso" />
+            <span class="actualizador-texto">
+              Descargando actualización ({estado.progreso?.porcentaje ?? 0}%)...
+            </span>
+          </div>
+          {#if estado.progreso?.bytesTotales}
+            <span class="actualizador-metrica">
+              {formatearMB(estado.progreso.bytesDescargados)} / {formatearMB(estado.progreso.bytesTotales)}
+            </span>
+          {/if}
+        </div>
+        <div class="progreso-barra">
+          <div
+            class="progreso-relleno"
+            style="width: {Math.max(0, Math.min(100, estado.progreso?.porcentaje ?? 0))}%;"
+          ></div>
+        </div>
+      </div>
+    </aside>
+  {:else if estado.fase === 'instalando'}
+    <aside class="actualizador actualizador-instalando" aria-live="assertive">
+      <div class="actualizador-fila">
+        <Icono nombre="girando" clase="icono-giro" />
+        <span class="actualizador-texto">
+          Instalando actualización... La aplicación se reiniciará en un momento.
+        </span>
+      </div>
+    </aside>
+  {:else if estado.fase === 'error'}
+    <aside class="actualizador actualizador-error" role="alert">
+      <div class="actualizador-col">
+        <div class="actualizador-fila">
+          <div class="actualizador-info">
+            <Icono nombre="alerta" clase="icono-alerta" />
+            <span class="actualizador-texto error-mensaje">
+              No se pudo buscar ni instalar la actualización. Revisa la conexión y vuelve a intentar.
+            </span>
+          </div>
+          <button type="button" class="btn-cerrar" onclick={descartar} title="Descartar y seguir en la app">
+            ✕
+          </button>
+        </div>
+        {#if estado.error}
+          <details class="actualizador-detalle"><summary>Ver detalle</summary><pre>{estado.error}</pre></details>
+        {/if}
+        <div class="actualizador-acciones">
+          <button type="button" class="btn-reintentar" onclick={reintentar}>
+            Reintentar
+          </button>
+          <button type="button" class="btn-descartar" onclick={descartar}>
+            Continuar usando la app
+          </button>
+        </div>
+      </div>
+    </aside>
+  {/if}
+{/if}
+
+<style>
+  .actualizador-detalle { font: 11px var(--mono); color: var(--txt3); }
+  .actualizador-detalle pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
+
+  .actualizador {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    border-radius: 0.375rem;
+    box-sizing: border-box;
+    transition: all 0.2s ease-in-out;
+  }
+
+  .actualizador-buscando {
+    background-color: var(--panel-2);
+    color: var(--txt2);
+    border: 1px solid var(--linea2);
+  }
+
+  .actualizador-al-dia {
+    background-color: rgba(16, 185, 129, 0.08);
+    color: #065f46;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+  }
+
+  .actualizador-disponible {
+    background-color: rgba(59, 130, 246, 0.08);
+    color: #1e40af;
+    border: 1px solid rgba(59, 130, 246, 0.25);
+  }
+
+  .actualizador-descargando {
+    background-color: rgba(99, 102, 241, 0.08);
+    color: #3730a3;
+    border: 1px solid rgba(99, 102, 241, 0.25);
+  }
+
+  .actualizador-instalando {
+    background-color: rgba(245, 158, 11, 0.08);
+    color: #92400e;
+    border: 1px solid rgba(245, 158, 11, 0.25);
+  }
+
+  .actualizador-error {
+    background-color: rgba(239, 68, 68, 0.08);
+    color: #991b1b;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+  }
+
+  .actualizador-fila {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+  }
+
+  .actualizador-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .actualizador-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .actualizador-texto {
+    font-weight: 500;
+  }
+
+  .error-mensaje {
+    word-break: break-word;
+  }
+
+  .actualizador-metrica {
+    font-size: 0.75rem;
+    opacity: 0.85;
+    font-family: var(--mono);
+  }
+
+  .btn-accion {
+    appearance: none;
+    border: none;
+    background-color: #2563eb;
+    color: #ffffff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+
+  .btn-accion:hover {
+    background-color: #1d4ed8;
+  }
+
+  .btn-cerrar {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.6;
+    font-size: 0.875rem;
+    line-height: 1;
+    padding: 0.25rem;
+    cursor: pointer;
+    border-radius: 0.25rem;
+  }
+
+  .btn-cerrar:hover {
+    opacity: 1;
+  }
+
+  .progreso-barra {
+    width: 100%;
+    height: 0.375rem;
+    background-color: rgba(0, 0, 0, 0.08);
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+
+  .progreso-relleno {
+    height: 100%;
+    background-color: #4f46e5;
+    border-radius: 9999px;
+    transition: width 0.2s ease-out;
+  }
+
+  .actualizador-acciones {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .btn-reintentar {
+    appearance: none;
+    border: 1px solid #b91c1c;
+    background-color: #ef4444;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+  }
+
+  .btn-reintentar:hover {
+    background-color: #dc2626;
+  }
+
+  .btn-descartar {
+    appearance: none;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    background-color: transparent;
+    color: inherit;
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+  }
+
+  .btn-descartar:hover {
+    background-color: rgba(0, 0, 0, 0.04);
+  }
+
+  :global(.icono-giro) {
+    animation: giro 1s linear infinite;
+    width: 1rem;
+    height: 1rem;
+  }
+
+  :global(.icono-pulso) {
+    animation: pulso 1.5s ease-in-out infinite;
+  }
+
+  :global(.icono-destacado) {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  :global(.icono-exito) {
+    width: 1rem;
+    height: 1rem;
+    color: #059669;
+  }
+
+  :global(.icono-alerta) {
+    width: 1rem;
+    height: 1rem;
+    color: #dc2626;
+  }
+
+  @keyframes giro {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes pulso {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+</style>

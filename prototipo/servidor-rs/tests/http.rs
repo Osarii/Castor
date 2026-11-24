@@ -85,6 +85,14 @@ async fn proyecto_directo_persiste_y_exige_cuenta() {
             .status(),
         401
     );
+    let borrar = |token: Option<&str>| {
+        let r = cliente.delete(format!("{url}/proyectos/{id}"));
+        match token { Some(t) => r.bearer_auth(t), None => r }
+    };
+    assert_eq!(borrar(None).send().await.unwrap().status(), 401);
+    assert_eq!(borrar(Some(&token)).send().await.unwrap().status(), 200);
+    assert_eq!(cliente.get(format!("{url}/proyectos/{id}")).bearer_auth(&token).send().await.unwrap().status(), 404);
+    assert_eq!(borrar(Some(&token)).send().await.unwrap().status(), 404);
 }
 
 #[tokio::test]

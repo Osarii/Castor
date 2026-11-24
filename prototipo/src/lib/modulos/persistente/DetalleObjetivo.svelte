@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import FasesPrevistas from './FasesPrevistas.svelte';
+  import ActividadEnVivo from './ActividadEnVivo.svelte';
   import {
     etiquetaEstadoObjetivo,
     etiquetaEstadoTarea,
@@ -11,6 +13,7 @@
 
   let {
     objetivo,
+    repo = '',
     ocupado,
     alContinuar,
     alPausar,
@@ -26,6 +29,7 @@
     alPrepararReversion,
   }: {
     objetivo: ObjetivoPersistente;
+    repo?: string;
     ocupado: boolean;
     alContinuar: (obj: ObjetivoPersistente) => void;
     alPausar: (obj: ObjetivoPersistente) => void;
@@ -33,7 +37,7 @@
     alVerEventos: (id: string) => void;
     alReordenarPlan: (obj: ObjetivoPersistente, orden: string[]) => void;
     alGuardarPlantilla: (obj: ObjetivoPersistente, nombre: string) => void;
-    alAprobarTarea: (objId: string, tareaId: string) => void;
+    alAprobarTarea: (objId: string, tareaId: string, origen: string) => void;
     alDescartarTarea: (objId: string, tareaId: string) => void;
     alRevisarRecuperacion: (objId: string, tareaId: string) => void;
     alConfirmarBase: (objId: string, tareaId: string, base: string) => void;
@@ -47,7 +51,20 @@
   let nombrePlantillaInput = $state('');
 
   const urgente = $derived(requiereAtencionOperador(objetivo));
+  // Si una tarea ya muestra su propio «Continuar fase», el botón general sobra.
+  const hayAprobacionEnTarjeta = $derived(
+    objetivo.tareas.some(
+      (t) =>
+        t.estado === 'esperando_aprobacion' ||
+        (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0)
+    )
+  );
   const verificadas = $derived(objetivo.tareas.filter((t) => t.estado === 'verificada').length);
+  const promptFaseUnica = $derived(
+    objetivo.tareas.length === 1
+      ? (objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
+      : '',
+  );
 
   function manejarReordenar(e: SubmitEvent) {
     e.preventDefault();
@@ -67,8 +84,7 @@
 <main class="col-detalle blq">
   <div class="blq-cab">
     <div>
-      <span class="mono">OBJETIVO: {objetivo.id}</span>
-      <h2 class="detalle-h2">{objetivo.titulo}</h2>
+      <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
     </div>
     <span
       class="badge-est"
@@ -122,7 +138,7 @@
 
   <!-- Botones de Acción sobre el Objetivo -->
   <div class="acciones-objetivo">
-    {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido}
+    {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido && !hayAprobacionEnTarjeta}
       <button
         type="button"
         class="btn-pri"
@@ -130,7 +146,7 @@
         onclick={() => alContinuar(objetivo)}
       >
         <Icono nombre="play" />
-        <span>Autorizar y continuar</span>
+        <span>Continuar fase · gastará cuota del agente</span>
       </button>
     {:else if !objetivo.pausado && !objetivo.cancelado}
       <button
@@ -216,14 +232,18 @@
       <span class="mono">{verificadas}/{objetivo.tareas.length} completadas</span>
     </div>
 
+    {#if objetivo.tareas.length === 1 && promptFaseUnica}
+      <FasesPrevistas prompt={promptFaseUnica} {repo} />
+    {/if}
+
     <ol class="lista-tareas">
-      {#each objetivo.tareas as t (t.id)}
+      {#each objetivo.tareas as t, i (t.id)}
         {@const guiaSiguiente = siguientePasoTarea(t, objetivo.politica.intentos_totales)}
         {@const claveCommit = `${objetivo.id}:${t.id}`}
         <li class="item-tarea" class:tarea-urgente={t.estado === 'esperando_aprobacion' || t.estado === 'bloqueada'}>
           <div class="tarea-cab">
             <div class="tarea-tit">
-              <strong class="tarea-nombre">{t.id}</strong>
+              <strong class="tarea-nombre" title={`Id interno: ${t.id}`}>Fase {i + 1}</strong>
               <span
                 class="badge-est"
                 class:curso={t.estado === 'en_curso'}
@@ -273,6 +293,10 @@
             </div>
           {/if}
 
+          {#if t.estado === 'en_curso' && t.mision}
+            <ActividadEnVivo mision={t.mision} activa={t.estado === 'en_curso'} />
+          {/if}
+
           {#if guiaSiguiente}
             <div class="tarea-guia">
               <Icono nombre="alerta" />
@@ -317,10 +341,10 @@
                 type="button"
                 class="btn-pri"
                 disabled={ocupado || objetivo.cancelado || objetivo.vencido}
-                onclick={() => alAprobarTarea(objetivo.id, t.id)}
+                onclick={() => alAprobarTarea(objetivo.id, t.id, 'boton:DetalleObjetivo')}
               >
                 <Icono nombre="check" />
-                <span>Autorizar intento</span>
+                <span>Continuar fase · gastará cuota del agente</span>
               </button>
             {/if}
 
@@ -402,26 +426,26 @@
   .detalle-h2 {
     font-size: 20px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .badge-est {
     padding: 3px 8px;
     border-radius: 99px;
     font: 600 11px var(--mono);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .badge-est.curso {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
   }
   .badge-est.espera {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .badge-est.verif {
-    background: rgba(30, 107, 67, 0.2);
-    color: var(--medio);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
 
   .politica-resumen {
@@ -430,7 +454,7 @@
     gap: 10px;
   }
   .dato-pol {
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: var(--r-sm);
     padding: 10px 12px;
     display: grid;
@@ -438,11 +462,11 @@
   }
   .dato-pol strong {
     font-size: 13.5px;
-    color: var(--tx);
+    color: var(--txt);
   }
 
   .avisos-caja {
-    background: var(--ambar-bg);
+    background: var(--atnf);
     border: 1px solid rgba(185, 121, 30, 0.25);
     border-radius: var(--r-sm);
     padding: 10px 14px;
@@ -457,28 +481,31 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     padding-bottom: 14px;
   }
   .btn-pri {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    min-height: 40px;
+    height: auto;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    min-height: 40px;
+    height: auto;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
@@ -486,19 +513,20 @@
     gap: 6px;
   }
   .btn-peligro {
-    color: #e05252;
-    border-color: rgba(224, 82, 82, 0.3);
+    color: var(--error);
+    border-color: var(--error);
   }
   .btn-peligro-sm {
-    height: 30px;
+    min-height: 36px;
+    height: auto;
     padding: 0 10px;
     font-size: 11.5px;
     color: #e05252;
   }
 
   .plegable-plan, .plegable-plantilla {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--superficie);
+    border: 1px solid var(--borde);
     border-radius: var(--r-sm);
     padding: 10px 12px;
   }
@@ -522,9 +550,9 @@
     height: 36px;
     padding: 0 10px;
     border-radius: 8px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 13px var(--mono);
   }
 
@@ -550,8 +578,8 @@
     gap: 12px;
   }
   .item-tarea {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--superficie);
+    border: 1px solid var(--borde);
     border-radius: var(--r-md);
     padding: 14px;
     display: flex;
@@ -559,7 +587,7 @@
     gap: 8px;
   }
   .item-tarea.tarea-urgente {
-    border-left: 3px solid var(--ambar);
+    border-color: var(--atencion);
   }
   .tarea-cab {
     display: flex;
@@ -578,14 +606,14 @@
   }
   .tarea-intentos {
     font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
     display: flex;
     gap: 4px;
   }
   .tarea-criterio {
     margin: 0;
     font-size: 13px;
-    color: var(--tx);
+    color: var(--txt);
     line-height: 1.4;
   }
   .tarea-metas {
@@ -598,7 +626,7 @@
     border-radius: 6px;
     padding: 2px 6px;
     font-size: 11px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-motivo {
     background: var(--bg);
@@ -608,26 +636,26 @@
   }
   .tarea-motivo p {
     margin: 2px 0 0;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-guia {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--ambar);
+    color: var(--atn);
     font-size: 12.5px;
     font-weight: 500;
   }
   .plegable-uso summary {
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
     cursor: pointer;
   }
   .lista-uso {
     margin: 6px 0 0;
     padding-left: 18px;
     font-size: 11.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-acciones {
     display: flex;
@@ -636,7 +664,7 @@
     align-items: center;
     margin-top: 4px;
     padding-top: 8px;
-    border-top: 1px dashed var(--line);
+    border-top: 1px dashed var(--linea);
   }
   .confirmar-base-bloque {
     display: flex;
@@ -647,10 +675,11 @@
     height: 32px;
     padding: 0 8px;
     border-radius: 7px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 11.5px var(--mono);
     flex: 1;
   }
 </style>
+

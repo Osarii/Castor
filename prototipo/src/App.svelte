@@ -1,13 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, retroceder } from '$lib/estado';
+  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, irPestana, retroceder } from '$lib/estado';
+  import { pasoSiguiente } from '$lib/estado/tareasModelo';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
-  import { modulos } from '$lib/modulos/registro';
+  import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
+  import Escucha from '$lib/modulos/escucha/Escucha.svelte';
+  import Castor from '$lib/modulos/castor/Castor.svelte';
+  import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
+  import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
-  import Barras from '$lib/layout/Barras.svelte';
-  import IslaTop from '$lib/layout/IslaTop.svelte';
+  import Ventana from './lib/shell/Ventana.svelte';
+  import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
+  import Arbol from '$lib/shell/Arbol.svelte';
+  import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
+  import Riel from '$lib/shell/Riel.svelte';
+  import Paleta from '$lib/shell/Paleta.svelte';
+  import Recorrido from '$lib/shell/Recorrido.svelte';
+  import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
+  import BarraEstado from '$lib/shell/BarraEstado.svelte';
+  import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Pantalla from '$lib/ui/Pantalla.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
 
@@ -21,23 +33,47 @@
   );
   // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
   const diag = import.meta.env.VITE_DIAG === '1';
+  // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
+  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   let proyectosCargados = false;
-  const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+  const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
+  const paso = $derived(pasoSiguiente(tareaActual?.estado ?? 'dormida', nav.pestana === 'diseno' ? 'chat' : (nav.pestana as 'chat' | 'fases' | 'diff')));
+  let entradaElegida = false;
 
-  // La clase .devsec vive en <html> para que cualquier componente reaccione a ella.
-  $effect(() => { document.documentElement.classList.toggle('devsec', nav.devsec); });
-  $effect(() => { document.documentElement.classList.toggle('proyectos-minimizados', nav.proyectosMinimizados); });
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {
       proyectosCargados = true;
-      void cargarProyectos();
+      void (async () => {
+        await cargarProyectos();
+        await cargarTareas();
+        if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
+          const primeras = tareasVisibles().find((t) => t.estado === 'necesita');
+          const id = primeras?.proyecto.id ?? undefined;
+          if (id) irProyecto(id);
+          entradaElegida = true;
+        }
+      })();
       void cargarReuniones();
     }
     if (!authFde.usuario) {
       proyectosCargados = false;
+      entradaElegida = false;
     }
+  });
+
+  // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
+  $effect(() => {
+    if (!authFde.usuario || !recorridoPendiente()) return;
+    const espera = setTimeout(iniciarRecorrido, 700);
+    return () => clearTimeout(espera);
+  });
+
+  $effect(() => {
+    if (!authFde.usuario) return;
+    const intervalo = setInterval(() => void cargarTareas(), 5000);
+    return () => clearInterval(intervalo);
   });
 
   onMount(() => {
@@ -48,7 +84,7 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) retroceder(); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"]')) retroceder(); }} />
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
@@ -74,7 +110,7 @@
     <button
       type="button"
       class="puerta-tema btn-ic"
-      aria-label={textoTema}
+      aria-label={tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
     >
       <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
@@ -84,25 +120,49 @@
       <div class="puerta-pie-publico">
         <button
           type="button"
-          class="enlace-publico"
+          class="b fantasma ancho"
           onclick={() => { verPortalPublico = true; }}
         >
-          Portal público de reportes y seguimiento →
+          Abrir el portal público de reportes
         </button>
       </div>
     </section>
   </main>
 {:else}
-  {#each modulos as m (m.id)}
-    <Pantalla id={m.id} persistente={m.persistente}><m.componente /></Pantalla>
-  {/each}
-
-  <Barras />
-  <IslaTop />
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <div id="contenido" class="app-shell" tabindex="-1">
+    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={!!(nav.proyecto && tareaActual)}>
+      {#snippet titulo()}<BarraTitulo />{/snippet}
+      {#snippet riel()}<Riel />{/snippet}
+      {#snippet arbol()}<Arbol />{/snippet}
+      <main class="app-main" id="vista-principal" tabindex="-1">
+      <div class="app-content">
+        {#if nav.proyecto}<Proyecto />
+        {:else if nav.seccion === 'hoy'}<Lista />
+        {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
+        {:else if nav.seccion === 'biblioteca'}<Castor />
+        {:else}<Lista />{/if}
+      </div>
+      {#if nav.proyecto && tareaActual && paso.accion}
+        <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
+      {/if}
+      </main>
+      {#snippet derecho()}<PanelDerecho />{/snippet}
+      {#snippet estado()}<BarraEstado />{/snippet}
+    </Ventana>
+    <Paleta />
+    <Recorrido />
+    {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}
+  </div>
 {/if}
 {#if diag}<Diagnostico />{/if}
 
 <style>
+  .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
+  :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
+  :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
+  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel)}.app-next p{flex:1;min-width:0;margin:0;font-size:var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;
     inset: 0;
@@ -116,18 +176,15 @@
     position: fixed;
     top: 14px;
     right: 14px;
-    width: 44px;
-    height: 44px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    background: transparent;
   }
   .puerta-card {
-    width: min(420px, 100%);
-    padding: 26px 24px;
-    border-radius: 22px;
-    background: var(--bloque);
-    box-shadow: var(--sombra), 0 0 0 1px var(--line);
+    width: min(360px, 100%);
+    padding: 24px;
+    border: 1px solid var(--borde);
+    border-radius: var(--r-panel);
+    background: var(--superficie);
+    box-shadow: var(--sombra-panel);
   }
   .puerta-card h1 {
     margin: 6px 0 8px;
@@ -136,7 +193,7 @@
   }
   .puerta-card p {
     margin: 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 14px;
     line-height: 1.45;
   }
@@ -145,21 +202,11 @@
     font-size: 12px;
   }
   .puerta-pie-publico {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1px dashed var(--line);
-    text-align: center;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--linea);
   }
-  .enlace-publico {
-    font-size: 13px;
-    color: var(--tx-2);
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .enlace-publico:hover {
-    color: var(--lima);
-  }
+  @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;
     padding: 24px 16px;

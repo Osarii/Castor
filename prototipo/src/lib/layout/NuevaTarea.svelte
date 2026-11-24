@@ -1,0 +1,148 @@
+<script lang="ts">
+  import { proyectos, chats, agregarMensajeChat, cargarTareas, irTarea, tareasUI } from '$lib/estado';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
+  import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
+  import { open } from '@tauri-apps/plugin-dialog';
+  import { AGENTES, NOMBRE_AGENTE, ROLES_POR_DEFECTO, auditorIndependiente, type Agente } from '$lib/util/rolesAgentes';
+
+  let { abierto, proyectoInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; alCerrar: () => void } = $props();
+  let proyectoId = $state('');
+  let titulo = $state('');
+  let agente = $state<Agente>(ROLES_POR_DEFECTO.implementador);
+  let supervisor = $state<Agente>(ROLES_POR_DEFECTO.supervisor);
+  let auditorElegido = $state<Agente>(ROLES_POR_DEFECTO.auditor);
+  const auditor = $derived(auditorIndependiente(agente, auditorElegido));
+  let criterio = $state('');
+  let repo = $state('');
+  let base = $state('');
+  let archivos = $state('');
+  let pruebas = $state('');
+  let comando = $state('');
+  let error = $state('');
+  /** Alcance si el proyecto no definió uno: el código y la documentación del repositorio (raíces que Fiber permite). */
+  const ALCANCE_POR_DEFECTO = ['src/**', 'docs/**'];
+  const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
+  let ocupado = $state(false);
+
+  type EstadoCarpeta = 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' | '';
+  let estadoCarpeta = $state<EstadoCarpeta>('');
+  let preparando = $state(false);
+  $effect(() => {
+    const ruta = repo.trim();
+    estadoCarpeta = '';
+    if (!abierto || !ruta) return;
+    const t = setTimeout(() => {
+      servicioObjetivos.estadoCarpeta(ruta).then((r) => { if (repo.trim() === ruta) estadoCarpeta = r.estado; }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  });
+
+  /** Con permiso del usuario: crea el repositorio Git y un primer commit con lo que ya hay. */
+  async function prepararCarpeta() {
+    preparando = true; error = '';
+    try { await servicioObjetivos.prepararCarpeta(repo.trim()); estadoCarpeta = 'repositorio'; }
+    catch (e) { error = e instanceof Error ? e.message : String(e); }
+    finally { preparando = false; }
+  }
+
+  /** Abre el explorador del sistema para elegir la carpeta del repositorio. */
+  async function elegirCarpeta() {
+    try {
+      const elegida = await open({ directory: true, multiple: false, title: 'Carpeta del repositorio', defaultPath: repo.trim() || undefined });
+      if (typeof elegida === 'string') repo = elegida;
+    } catch (e) { error = `No se pudo abrir el explorador de archivos: ${e instanceof Error ? e.message : String(e)}`; }
+  }
+
+  $effect(() => {
+    if (!abierto) return;
+    proyectoId = proyectoInicial || proyectos.lista[0]?.id || '';
+  });
+  $effect(() => {
+    const p = proyectos.lista.find((item) => item.id === proyectoId);
+    if (!p) return;
+    const contexto = chats.contextos[p.id];
+    repo = p.repo || contexto?.repo || '';
+    base = p.base_commit || contexto?.base_commit || 'HEAD';
+    archivos = contexto?.archivos_codigo?.join('\n') || ALCANCE_POR_DEFECTO.join('\n');
+    pruebas = contexto?.archivos_pruebas?.join('\n') || '';
+    comando = contexto?.test_command || '';
+  });
+
+  async function crear(event: SubmitEvent) {
+    event.preventDefault();
+    const nombre = titulo.trim();
+    const proyecto = proyectos.lista.find((p) => p.id === proyectoId);
+    const ruta = repo.trim();
+    const partida = base.trim();
+    const alcance = archivos.split('\n').map((x) => x.trim()).filter(Boolean);
+    const aceptacion = pruebas.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!proyecto || !nombre) { error = 'Escribe qué debe resolver la tarea.'; return; }
+    if (!ruta) { error = 'Indica la carpeta del repositorio de este proyecto. Se guarda y no se vuelve a pedir.'; return; }
+    if (estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia') { error = 'La carpeta todavía no usa Git. Pulsa «Preparar carpeta» para que Castor la deje lista.'; return; }
+    if (estadoCarpeta === 'no_existe') { error = 'La carpeta no existe. Elige otra con «Elegir…».'; return; }
+    if (!alcance.length) { error = 'Indica al menos una carpeta o archivo que el agente pueda modificar.'; return; }
+    if (aceptacion.some((x) => alcance.includes(x))) { error = 'Los archivos de pruebas no pueden estar en el alcance de escritura.'; return; }
+    ocupado = true;
+    error = '';
+    tareasUI.creando = { proyectoId, titulo: nombre };
+    try {
+      const objetivo = await servicioObjetivos.crear({
+        solicitud_id: crypto.randomUUID(), titulo: nombre,
+        politica: { modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
+        tareas: [{ id: 'principal', criterio: criterio.trim() || nombre, depende_de: [], revision_manual: true, archivos_aceptacion: aceptacion,
+          variantes: [{ agente, manifiesto: {
+            schema: 'orchestor.mission/v1', name: nombre,
+            project: { id: proyecto.trabajo_id ?? proyecto.id, repo: ruta, base_commit: partida, test_command: comando.trim() || undefined },
+            objective: criterio.trim() || nombre, authorized_files: alcance,
+            assignments: [{ id: 'principal', agent: agente, write_scope: alcance }], supervisor, auditor,
+            budget: { max_provider_invocations: 3, max_repairs: 0 },
+          } }],
+        }],
+      });
+      if (!repoDelProyecto) guardarContextoLocal(proyectoId, { ...obtenerContextoLocal(proyectoId), repo: ruta });
+      agregarMensajeChat(proyectoId, { rol: 'sistema', texto: `Tarea «${nombre}» creada en pausa. Pulsa «Continuar» en Fases para iniciar el agente y consumir cuota.`, objetivoId: objetivo.id });
+      await cargarTareas();
+      irTarea(proyectoId, objetivo.id, 'fases');
+      titulo = ''; criterio = '';
+      alCerrar();
+    } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    finally { ocupado = false; tareasUI.creando = null; }
+  }
+</script>
+
+<svelte:window onkeydown={(e) => { if (abierto && e.key === 'Escape') { e.preventDefault(); alCerrar(); } }} />
+
+{#if abierto}
+  <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
+    <div role="dialog" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo">
+      <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
+      <p>Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
+      <form onsubmit={crear}>
+        <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
+        <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
+        {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
+        {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Castor crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Castor lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" onclick={prepararCarpeta} disabled={ocupado || preparando}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
+        {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
+        <details><summary>Opciones avanzadas</summary>
+          <div class="avanzado">
+            <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
+            <label>Agente que implementa<select bind:value={agente} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
+            <label>Agente que supervisa<select bind:value={supervisor} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
+            <label>Agente que audita<select value={auditor} onchange={(e) => (auditorElegido = e.currentTarget.value as Agente)} disabled={ocupado}>{#each AGENTES.filter((a) => a !== agente) as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select><small class="ayuda">El auditor no puede ser el mismo agente que implementa.</small></label>
+            <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
+            <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
+            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>
+            <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={ocupado}></textarea></label>
+            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="Opcional, por ejemplo: bun test" disabled={ocupado} /></label>
+          </div>
+        </details>
+        {#if error}<p role="alert" class="error">{error}</p>{/if}
+        <footer><button type="button" onclick={alCerrar} disabled={ocupado}>Cancelar</button><button class="primario" type="submit" disabled={ocupado}>{ocupado ? 'Preparando…' : 'Crear tarea en pausa'}</button></footer>
+      </form>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(5,8,14,.65);backdrop-filter:var(--blur,blur(12px));-webkit-backdrop-filter:var(--blur,blur(12px))}.fondo{position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size:22px;font-weight:700}.dialogo>p{color:var(--txt2);font-size:13px;line-height:1.5}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:pointer;color:var(--txt2);font-size:13px}.avanzado{padding-top:12px}.carpeta{display:flex;gap:8px}.aviso{display:grid;gap:10px;padding:12px;border:1px solid var(--linea2);border-radius:10px;background:var(--campo)}.aviso p{margin:0;font-size:12px;line-height:1.45;color:var(--txt2)}.aviso button{justify-self:start;padding:8px 12px;border-radius:9px;border:1px solid var(--pri);background:var(--pri);color:var(--sobre-pri);font-weight:700}.carpeta button{flex:none;padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt);font-weight:600}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.primario{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--sobre-pri)!important;font-weight:700;box-shadow:0 4px 16px color-mix(in srgb,var(--pri) 30%,transparent)}.error{color:var(--rojo)}.ayuda{margin:0;font-size:12px;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style>

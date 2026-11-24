@@ -249,14 +249,14 @@
     max-width: 620px;
     max-height: 88vh;
     overflow-y: auto;
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    box-shadow: var(--sombra);
+    box-shadow: var(--sombra-panel);
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .modal-cab {
     display: flex;
@@ -266,12 +266,12 @@
   .modal-cab h2 {
     font-size: 18px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .modal-desc {
     margin: 0;
     font-size: 13.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
   }
   .alerta {
@@ -283,13 +283,13 @@
     font-size: 13px;
   }
   .alerta.exito {
-    background: rgba(124, 179, 66, 0.15);
-    color: var(--lima);
-    border: 1px solid rgba(124, 179, 66, 0.3);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--ok);
+    border: 1px solid var(--ok);
   }
   .alerta.error {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     border: 1px solid rgba(185, 121, 30, 0.25);
   }
   .vacio {
@@ -298,7 +298,7 @@
     display: grid;
     place-items: center;
     gap: 8px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .seccion-diagnostico {
     display: grid;
@@ -307,7 +307,7 @@
   .sec-titulo {
     font-size: 13.5px;
     margin: 0 0 6px;
-    color: var(--tx-2);
+    color: var(--txt2);
     text-transform: uppercase;
     letter-spacing: 0.03em;
     font-family: var(--mono);
@@ -318,8 +318,8 @@
     gap: 10px;
   }
   .card-prov {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 12px;
     display: grid;
@@ -337,27 +337,27 @@
     font: 11px var(--mono);
     padding: 2px 6px;
     border-radius: 99px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .badge.ok {
-    background: rgba(124, 179, 66, 0.2);
-    color: var(--lima);
+    background: color-mix(in srgb, var(--ok) 20%, transparent);
+    color: var(--ok);
   }
   .card-prov p {
     margin: 0;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.35;
   }
   .aviso-detalle {
     margin: 6px 0 0;
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .card-host {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 12px 14px;
     display: grid;
@@ -369,17 +369,17 @@
     justify-content: space-between;
   }
   .ok-tx {
-    color: var(--lima);
+    color: var(--ok);
   }
   .aviso-turno {
     margin: 6px 0 0;
     font-size: 12px;
-    color: var(--ambar);
+    color: var(--atn);
   }
   .plegable-obs {
     margin-top: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 12px;
   }
@@ -399,14 +399,14 @@
   }
   .etiqueta {
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   select, textarea {
     width: 100%;
     border-radius: 8px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 13px var(--sans);
     padding: 8px 10px;
   }
@@ -414,7 +414,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--linea);
     padding-top: 12px;
     margin-top: auto;
   }
@@ -422,18 +422,19 @@
     height: 34px;
     padding: 0 16px;
     border-radius: 9px;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 13px;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
     height: 34px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;

@@ -143,10 +143,10 @@
     width: min(560px, 100%);
     max-height: 88vh;
     overflow: auto;
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: 24px 24px 0 0;
     padding: 12px 20px 24px;
-    box-shadow: var(--sombra), 0 -1px 0 var(--line-2);
+    box-shadow: var(--sombra-panel), 0 -1px 0 var(--linea2);
     animation: subir 0.24s var(--e-res);
   }
   @keyframes subir {
@@ -156,7 +156,7 @@
     width: 42px;
     height: 4px;
     border-radius: 99px;
-    background: var(--line-2);
+    background: var(--linea2);
     margin: 0 auto 12px;
   }
   .hoja-cab {
@@ -173,20 +173,20 @@
     display: grid;
     place-items: center;
     border-radius: 12px;
-    color: var(--tx-2);
-    background: var(--bloque-2);
+    color: var(--txt2);
+    background: var(--panel);
   }
   .form { display: grid; gap: 14px; }
   .campo { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; }
-  .campo small { font-weight: 400; color: var(--tx-3); }
+  .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {
     width: 100%;
     min-height: 44px;
     padding: 0 14px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font-weight: 400;
   }
   .chips, .radios { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -194,24 +194,24 @@
     min-height: 44px;
     padding: 0 14px;
     border-radius: 11px;
-    border: 1px solid var(--line);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    border: 1px solid var(--linea);
+    background: var(--panel);
+    color: var(--txt2);
     font-size: 13px;
     font-weight: 500;
   }
   .chip[aria-pressed='true'], .radio-op[aria-pressed='true'] {
-    background: var(--t-lima-bg);
-    color: var(--t-lima-tx);
-    border-color: var(--lima);
+    background: var(--sel);
+    color: var(--pri);
+    border-color: var(--pri);
     font-weight: 600;
   }
   .err {
     margin: 0;
     padding: 10px 12px;
     border-radius: 10px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13px;
   }
 </style>

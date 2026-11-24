@@ -1,0 +1,60 @@
+# Auditoría automatizada de seguridad (ISO/IEC 27001:2022 A.8.8 — Gestión de vulnerabilidades técnicas).
+name: Seguridad ISO y Auditoría
+
+on:
+  push:
+    branches: [castor-v0.0.2, 'feat/**']
+  pull_request:
+    branches: [castor-v0.0.2]
+  schedule:
+    # Ejecución semanal cada lunes a las 08:00 UTC para detectar nuevas vulnerabilidades en dependencias.
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secretos:
+    name: Escaneo de secretos (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ejecutar Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  rust-audit:
+    name: Auditoría de dependencias Rust (cargo-audit)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - prototipo/servidor-rs
+          - prototipo/fiber-rs
+          - prototipo/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cargo-lock: ${{ matrix.crate }}/Cargo.lock
+
+  tests-seguridad-rust:
+    name: Pruebas de seguridad (servidor-rs y fiber-rs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Probar servidor-rs
+        working-directory: prototipo/servidor-rs
+        run: cargo test && cargo clippy --all-targets -- -D warnings
+      - name: Probar módulo de seguridad en fiber-rs
+        working-directory: prototipo/fiber-rs
+        run: cargo test security::

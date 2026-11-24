@@ -49,3 +49,9 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 - Un comando Tauri síncrono bloquea la ventana: los que lanzan procesos o tocan disco deben ser `async` con `spawn_blocking`.
 - Windows: el aislamiento (AppContainer) está portado, pero falta probarlo de punta a punta con misiones reales. Las pruebas de `fiber-rs` pasan en Windows con Git instalado.
 - No subas secretos: la llave `anon` de Supabase va en `.env.local` y nunca al repositorio.
+
+## Evidencia de fase (ronda 3)
+
+Los resultados persistentes de `objetivos-resultados/<run_id>.json` agregan `file_diffs` (`path`, `added_lines`, `removed_lines`, `patch`, `truncated`) y referencias opcionales `before_capture_id`/`after_capture_id`. El parche se limita a 32 KiB por archivo; las capturas viven en el almacén SQLite de Diseño. Los campos nuevos usan valores predeterminados al leer resultados antiguos.
+
+`fase_evidencia` es un comando Tauri asíncrono que lee un resultado por UUID en `objetivos-resultados`, valida su ruta física dentro del almacén y consulta capturas de Lodge por proyecto. Con `capture_id` y `momento` (`antes`/`despues`) valida la captura y guarda su ID en el resultado. Las operaciones de disco se ejecutan en `spawn_blocking`.

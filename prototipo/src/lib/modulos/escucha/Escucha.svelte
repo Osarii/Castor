@@ -1,14 +1,17 @@
 <script lang="ts">
-  import ModalAuditoria from './ModalAuditoria.svelte';
-  import ModalSeguimiento from './ModalSeguimiento.svelte';
-  import { filtrarReportes } from './filtros';
+  import "./escucha.css";
   import { onMount } from 'svelte';
   import { ir } from '$lib/estado/navegacion.svelte';
   import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import ModalAuditoria from './ModalAuditoria.svelte';
+  import FiltrosReportes from './FiltrosReportes.svelte';
+  import BandejaReportes from './BandejaReportes.svelte';
+  import { filtrarReportes } from './filtrarReportes';
+  import ModalNuevoReporte from './ModalNuevoReporte.svelte';
+  import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
     descargarArchivo,
-    ETIQUETAS_ACCIONES,
     ETIQUETAS_ESTADO,
     ETIQUETAS_TIPO,
     parsearComprobante,
@@ -98,9 +101,8 @@
   });
 
   // Lista filtrada reactiva
-  const reportesFiltrados = $derived(filtrarReportes(
-    reportes, consulta, filtroEstado, filtroTipo, filtroPrioridad,
-  ));
+  const reportesFiltrados = $derived(filtrarReportes(reportes, { consulta, estado: filtroEstado, tipo: filtroTipo, prioridad: filtroPrioridad }));
+
   // Carga inicial
   onMount(() => {
     void cargarLista();
@@ -433,20 +435,16 @@
   }
 </script>
 
+<div class="escucha-ambito">
 <div class="escucha-modulo tablero">
   <!-- Cabecera principal -->
-  <header class="escucha-cab">
-    <div class="cab-info">
-      <span class="mono">Castor · Gestión de retroalimentación</span>
-      <h1 class="escucha-titulo">Escucha</h1>
-      <p class="escucha-sub">
-        Bandeja de reportes de errores, ideas y experiencias. Clasificación, seguimiento con clave privada y preparación de misiones para Fiber.
-      </p>
-    </div>
-    <div class="cab-acciones">
+  <header class="barra-vista escucha-cab">
+    <h1>Reportes</h1>
+    <span class="sub">Errores, ideas y experiencias que llegan del portal público</span>
+    <div class="acciones">
       <button
         type="button"
-        class="btn-sec"
+        class="b"
         onclick={() => {
           modalSeguimiento = true;
           segResultado = null;
@@ -457,7 +455,7 @@
       </button>
       <button
         type="button"
-        class="btn-pri"
+        class="b primario"
         onclick={() => {
           modalNuevo = true;
           nuevoError = null;
@@ -472,7 +470,7 @@
     <div class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
-      <button type="button" class="btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
     </div>
   {/if}
 
@@ -480,122 +478,17 @@
     <div class="alerta error" role="alert">
       <Icono nombre="alerta" />
       <span>{errorGeneral}</span>
-      <button type="button" class="btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
     </div>
   {/if}
 
   <!-- Barra de búsqueda y filtros -->
-  <div class="barra-herramientas">
-    <div class="buscador">
-      <Icono nombre="buscar" />
-      <input
-        type="search"
-        placeholder="Buscar por referencia, título, descripción, pasos o contacto…"
-        bind:value={consulta}
-        aria-label="Buscar en reportes de Escucha"
-      />
-      {#if consulta}
-        <button type="button" class="btn-limpiar" onclick={() => (consulta = '')}>✕</button>
-      {/if}
-    </div>
-
-    <div class="filtros-grupo">
-      <label class="filtro-item">
-        <span>Estado:</span>
-        <select bind:value={filtroEstado}>
-          <option value="todos">Todos ({reportes.length})</option>
-          <option value="nuevo">Nuevo</option>
-          <option value="en_revision">En revisión</option>
-          <option value="planificado">Planificado</option>
-          <option value="resuelto">Resuelto</option>
-          <option value="cerrado">Cerrado</option>
-        </select>
-      </label>
-
-      <label class="filtro-item">
-        <span>Tipo:</span>
-        <select bind:value={filtroTipo}>
-          <option value="todos">Todos los tipos</option>
-          <option value="bug">Error (bug)</option>
-          <option value="recomendacion">Idea</option>
-          <option value="experiencia">Experiencia</option>
-        </select>
-      </label>
-
-      <label class="filtro-item">
-        <span>Prioridad:</span>
-        <select bind:value={filtroPrioridad}>
-          <option value="todos">Todas</option>
-          <option value="alta">Alta</option>
-          <option value="media">Media</option>
-          <option value="baja">Baja</option>
-        </select>
-      </label>
-
-      {#if consulta || filtroEstado !== 'todos' || filtroTipo !== 'todos' || filtroPrioridad !== 'todos'}
-        <button type="button" class="btn-reset" onclick={limpiarFiltros}>Limpiar</button>
-      {/if}
-    </div>
-  </div>
+  <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
 
   <!-- Contenedor Maestro-Detalle -->
   <div class="panel-maestro-detalle">
     <!-- Columna Izquierda: Bandeja de reportes -->
-    <aside class="col-bandeja">
-      <div class="bandeja-cab">
-        <span class="mono">BANDEJA FDE</span>
-        <span class="cuenta-badge">{reportesFiltrados.length}</span>
-      </div>
-
-      {#if cargando}
-        <div class="estado-vacio">
-          <Icono nombre="girando" />
-          <p>Cargando reportes desde Supabase…</p>
-        </div>
-      {:else if reportesFiltrados.length === 0}
-        <div class="estado-vacio">
-          {#if reportes.length === 0}
-            <Icono nombre="onda" />
-            <b>Sin reportes todavía</b>
-            <p>La bandeja está vacía. Puedes registrar uno con «Nuevo reporte».</p>
-          {:else}
-            <Icono nombre="buscar" />
-            <b>Sin coincidencias</b>
-            <p>Ningún reporte coincide con los filtros seleccionados.</p>
-            <button type="button" class="btn-sec btn-sm" onclick={limpiarFiltros}>Restablecer filtros</button>
-          {/if}
-        </div>
-      {:else}
-        <ul class="lista-reportes">
-          {#each reportesFiltrados as r (r.id)}
-            <li>
-              <button
-                type="button"
-                class="tarjeta-reporte"
-                class:activo={r.id === seleccionadoId}
-                onclick={() => seleccionarReporte(r)}
-              >
-                <div class="tarjeta-top">
-                  <span class="id-ref mono">#{r.id.slice(0, 8)}</span>
-                  <span class="badge-tipo {r.kind}">{ETIQUETAS_TIPO[r.kind]}</span>
-                  <span class="badge-prioridad {r.priority}">{r.priority}</span>
-                </div>
-                <div class="tarjeta-titulo">{r.title}</div>
-                <div class="tarjeta-pie">
-                  <span class="badge-estado {r.status}">{ETIQUETAS_ESTADO[r.status]}</span>
-                  {#if r.trabajo_id}
-                    <span class="badge-fiber" title="Trabajo creado en Supabase">
-                      <Icono nombre="check" />Fiber
-                    </span>
-                  {/if}
-                  <span class="fecha-rel">{new Date(r.creado).toLocaleDateString('es', { day: 'numeric', month: 'short' })}</span>
-                </div>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </aside>
+    <BandejaReportes {reportes} {reportesFiltrados} {cargando} {seleccionadoId} {seleccionarReporte} {limpiarFiltros} />
 
     <!-- Columna Derecha: Detalle del reporte seleccionado -->
     <main class="col-detalle">
@@ -662,7 +555,7 @@
                     </div>
                     <button
                       type="button"
-                      class="btn-sec btn-sm"
+                      class="b chico"
                       onclick={() => descargarArchivo(adj.nombre, atob(adj.datos), adj.mime)}
                     >
                       <Icono nombre="descargar" />Descargar
@@ -717,7 +610,7 @@
             <div class="barra-acciones-form">
               <button
                 type="button"
-                class="btn-pri"
+                class="b primario"
                 disabled={!cambiosPendientes || guardandoSeguimiento}
                 onclick={guardarSeguimiento}
               >
@@ -786,7 +679,7 @@
             <div class="fibra-botones">
               <button
                 type="button"
-                class="btn-sec"
+                class="b"
                 disabled={guardandoFiber}
                 onclick={guardarPropuestaFiber}
               >
@@ -794,19 +687,19 @@
               </button>
 
               {#if seleccionado.mission}
-                <button type="button" class="btn-sec" onclick={exportarJsonFiber}>
+                <button type="button" class="b" onclick={exportarJsonFiber}>
                   <Icono nombre="descargar" />Exportar JSON
                 </button>
               {/if}
 
               {#if seleccionado.trabajo_id}
-                <button type="button" class="btn-pri" onclick={irAlTrabajoCreado}>
+                <button type="button" class="b primario" onclick={irAlTrabajoCreado}>
                   <Icono nombre="sig" />Abrir en Trabajos y Lanzar
                 </button>
               {:else}
                 <button
                   type="button"
-                  class="btn-pri"
+                  class="b primario"
                   disabled={creandoTrabajo}
                   onclick={transferirATrabajoFiber}
                 >
@@ -824,7 +717,7 @@
               <p class="texto-ayuda">
                 El usuario consulta el estado con su clave privada. Solo se guarda el hash. Si el usuario perdió su clave, puedes generar una nueva.
               </p>
-              <button type="button" class="btn-sec btn-sm" disabled={ocupado} onclick={rotarClave}>
+              <button type="button" class="b chico" disabled={ocupado} onclick={rotarClave}>
                 Reemplazar clave privada
               </button>
             </div>
@@ -834,7 +727,7 @@
               <p class="texto-ayuda">
                 Registro persistente de triaje, rotación de claves y preparación de misiones.
               </p>
-              <button type="button" class="btn-sec btn-sm" onclick={verAuditoria}>
+              <button type="button" class="b chico" onclick={verAuditoria}>
                 Ver registro de auditoría
               </button>
             </div>
@@ -845,104 +738,22 @@
   </div>
 </div>
 
-<!-- Modal: Registro de Auditoría -->
-{#if pestanaAuditoria}<ModalAuditoria {auditoria} {cargandoAuditoria} onclose={() => pestanaAuditoria = false} />{/if}
-<!-- Modal: Nuevo Reporte Manual -->
-{#if modalNuevo}
-  <div class="modal-fondo" role="dialog" aria-modal="true">
-    <div class="modal-caja grande">
-      <div class="modal-cab">
-        <h3>Registrar nuevo reporte en Escucha</h3>
-        <button type="button" class="btn-cerrar" onclick={() => (modalNuevo = false)}>✕</button>
-      </div>
-      <form onsubmit={enviarNuevoReporte}>
-        <div class="modal-cuerpo">
-          {#if nuevoError}
-            <div class="alerta error">{nuevoError}</div>
-          {/if}
-
-          <div class="fila-campos">
-            <label class="campo-label">
-              <span>Tipo de reporte:*</span>
-              <select bind:value={nuevoTipo} class="input-select">
-                <option value="bug">Error (bug)</option>
-                <option value="recomendacion">Idea o recomendación</option>
-                <option value="experiencia">Experiencia de uso</option>
-              </select>
-            </label>
-
-            <label class="campo-label">
-              <span>Título resumen:*</span>
-              <input type="text" bind:value={nuevoTitulo} maxlength="160" placeholder="Ej: Error al calcular presupuesto" required />
-            </label>
-          </div>
-
-          <label class="campo-label">
-            <span>Descripción detallada:*</span>
-            <textarea bind:value={nuevaDescripcion} rows="3" maxlength="5000" placeholder="Describe claramente lo sucedido…" required></textarea>
-          </label>
-
-          <label class="campo-label">
-            <span>Pasos para reproducir (opcional):</span>
-            <textarea bind:value={nuevosPasos} rows="2" maxlength="5000" placeholder="1. Abrir menú… 2. Presionar botón…"></textarea>
-          </label>
-
-          <label class="campo-label">
-            <span>Resultado esperado (opcional):</span>
-            <textarea bind:value={nuevoEsperado} rows="2" maxlength="3000" placeholder="Qué se esperaba que sucediera…"></textarea>
-          </label>
-
-          <div class="fila-campos">
-            <label class="campo-label">
-              <span>Nombre (opcional):</span>
-              <input type="text" bind:value={nuevoNombre} maxlength="80" placeholder="Tu nombre o empresa" />
-            </label>
-            <label class="campo-label">
-              <span>Correo electrónico (opcional):</span>
-              <input type="email" bind:value={nuevoEmail} maxlength="120" placeholder="correo@ejemplo.com" />
-            </label>
-          </div>
-
-          <label class="check-label">
-            <input type="checkbox" bind:checked={nuevoConsentimiento} />
-            <span>Acepto compartir mi contacto para dar seguimiento al reporte.</span>
-          </label>
-
-          <!-- Adjuntos en nuevo reporte -->
-          <div class="adjuntos-seccion">
-            <div class="adj-cab">
-              <span>Adjuntos (PNG, JPEG, WebP o registros .log/.txt, máx 3 archivos, 3 MiB sumados):</span>
-              <label class="btn-subir">
-                <Icono nombre="mas" />Añadir archivos
-                <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,.txt,.log" onchange={alSeleccionarArchivos} hidden />
-              </label>
-            </div>
-
-            {#if nuevosArchivos.length > 0}
-              <ul class="lista-adj-nuevo">
-                {#each nuevosArchivos as a (a.id)}
-                  <li>
-                    <span>{a.nombre} ({(a.tamano / 1024).toFixed(1)} KB)</span>
-                    <button type="button" class="btn-elim-adj" onclick={() => eliminarAdjuntoNuevo(a.id)}>✕</button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        </div>
-
-        <div class="modal-pie">
-          <button type="button" class="btn-sec" onclick={() => (modalNuevo = false)}>Cancelar</button>
-          <button type="submit" class="btn-pri" disabled={nuevoEnviando}>
-            {nuevoEnviando ? 'Guardando…' : 'Crear reporte y descargar comprobante'}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
+{#if pestanaAuditoria}
+  <ModalAuditoria {auditoria} {cargandoAuditoria} alCerrar={() => (pestanaAuditoria = false)} />
 {/if}
 
-<!-- Modal: Consulta de Seguimiento con Clave -->
-{#if modalSeguimiento}<ModalSeguimiento bind:segId bind:segToken {segCargando} {segError} {segResultado} {cargarComprobanteArchivo} {consultarSeguimiento} onclose={() => modalSeguimiento = false} />{/if}
+{#if modalNuevo}
+  <ModalNuevoReporte
+    bind:nuevoTipo bind:nuevoTitulo bind:nuevaDescripcion bind:nuevosPasos bind:nuevoEsperado
+    bind:nuevoNombre bind:nuevoEmail bind:nuevoConsentimiento
+    {nuevosArchivos} {nuevoError} {nuevoEnviando} {enviarNuevoReporte}
+    {alSeleccionarArchivos} {eliminarAdjuntoNuevo} alCerrar={() => (modalNuevo = false)}
+  />
+{/if}
 
-<style src="./Escucha.css"></style>
+{#if modalSeguimiento}
+  <ModalSeguimiento bind:segId bind:segToken {segCargando} {segResultado} {segError}
+    {cargarComprobanteArchivo} {consultarSeguimiento} alCerrar={() => (modalSeguimiento = false)} />
+{/if}
+
+</div>

@@ -9,10 +9,11 @@ export const serviciosTauri: Servicios = {
     const res = await invoke('crear_proyecto', {
       nombre: datos.nombre,
       repo: datos.repo ?? null,
-      base_commit: datos.base_commit ?? null,
+      baseCommit: datos.base_commit ?? null,
     });
     return mapearProyecto(res);
   },
+  async eliminarProyecto(id) { await invoke('eliminar_proyecto', { id }); },
   async propuestaPendiente() { return mapearPropuesta(await invoke('propuesta_pendiente')); },
   async listarReuniones() { return mapearReuniones(await invoke('listar_reuniones')); },
   async obtenerTranscripcion(id) { return mapearTurnos(await invoke('obtener_transcripcion', { id })); },
