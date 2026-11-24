@@ -21,10 +21,21 @@ pub fn estado_carpeta(ruta: &Path) -> Value {
     json!({ "estado": estado })
 }
 
+/// Vacía si no tiene ningún archivo (Git no guarda carpetas vacías); se ignoran `.git` y `.DS_Store`.
 fn carpeta_vacia(ruta: &Path) -> bool {
-    std::fs::read_dir(ruta)
-        .map(|mut it| it.all(|e| e.map(|e| e.file_name() == ".git" || e.file_name() == ".DS_Store").unwrap_or(false)))
-        .unwrap_or(true)
+    fn tiene_archivos(dir: &Path, profundidad: u32) -> bool {
+        let Ok(it) = std::fs::read_dir(dir) else { return false };
+        it.flatten().any(|e| {
+            let nombre = e.file_name();
+            if nombre == ".git" || nombre == ".DS_Store" { return false; }
+            match e.file_type() {
+                Ok(t) if t.is_dir() => profundidad == 0 || tiene_archivos(&e.path(), profundidad - 1),
+                Ok(_) => true,
+                Err(_) => false,
+            }
+        })
+    }
+    !tiene_archivos(ruta, 8)
 }
 
 /// Crea el repositorio (si falta) y un primer commit con todo lo que hay en la carpeta.
@@ -43,6 +54,9 @@ pub fn preparar_carpeta(ruta: &Path) -> Result<Value, String> {
         git_seguro(ruta, &["init", "-b", "main"])?;
     }
     git_seguro(ruta, &["add", "-A"])?;
+    if git_seguro(ruta, &["status", "--porcelain"])?.is_empty() {
+        return Err("No hay archivos que guardar: la carpeta solo tiene carpetas vacías. Agrega al menos un archivo.".into());
+    }
     git_seguro(
         ruta,
         &["-c", "user.name=Castor", "-c", "user.email=castor@local.invalid", "commit", "-m", "Punto de partida de Castor"],
@@ -61,6 +75,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "vacia");
         assert!(preparar_carpeta(&dir).unwrap_err().contains("vacía"));
+        std::fs::create_dir_all(dir.join("sub/otra")).unwrap();
+        assert_eq!(estado_carpeta(&dir)["estado"], "vacia");
         std::fs::write(dir.join("index.html"), "<h1>Hola</h1>").unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "sin_git");
         let r = preparar_carpeta(&dir).unwrap();
