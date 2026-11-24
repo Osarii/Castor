@@ -27,10 +27,14 @@ cd ../servidor-rs && cargo test
 ## Reglas del proyecto
 Solo Rust y Svelte; todo real, sin simulación; nada que gaste cuota de agentes se ejecuta sin que el operador pulse «Continuar».
 
-## Seguridad del mini proyecto
+## Seguridad y registro de integraciones
 
-Consulta el [README de seguridad](docs/SEGURIDAD.md) para ver las protecciones, las pruebas, el inventario de archivos y el material para la presentación.
+| Documento | Contenido |
+| --- | --- |
+| [Seguridad del proyecto](docs/SEGURIDAD.md) | Controles, privacidad, referencias ISO, evidencia y límites. |
+| [Integraciones de seguridad y mejoras](docs/INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md) | Funciones incorporadas, commits, verificaciones y pendientes. |
+| [OWASP Top 10:2025](docs/OWASP-TOP-10-2025.md) | A01–A10, cobertura real, relación con la presentación y plan de comprobación. |
+| [Operación y validación](docs/SEGURIDAD-OPERACION-Y-VALIDACION.md) | Arquitectura, configuración, contratos de entrada y pruebas en entorno real. |
+| [Trabajo realizado](docs/REGISTRO-TRABAJO-REALIZADO.md) | Motivo, alcance, archivos y evidencia de los cambios y de las entregas documentales. |
 
-## Registro de integraciones
-
-Consulta el [registro de seguridad y mejoras del proyecto](docs/INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md) para ver las medidas incorporadas, la trazabilidad de los cambios, las verificaciones realizadas y los pendientes de despliegue.
+Los documentos distinguen implementación, verificación local y despliegue pendiente. No acreditan por sí solos una certificación de seguridad ni la publicación de una actualización.
