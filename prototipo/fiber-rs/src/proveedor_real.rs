@@ -48,7 +48,11 @@ fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
     let error = diagnostico_sin_secretos(stderr, 1024);
     let respuesta = [stdout, stderr].iter().find_map(|s| {
         let value: Value = serde_json::from_str(s).ok()?;
-        let texto = value.get("error").or_else(|| value.get("result"))?;
+        let texto = if value.get("is_error") == Some(&Value::Bool(true)) {
+            value.get("result").or_else(|| value.get("error"))?
+        } else {
+            value.get("error").or_else(|| value.get("result"))?
+        };
         let mensaje = texto.as_str().map(str::to_string).unwrap_or_else(|| texto.to_string());
         Some(diagnostico_sin_secretos(&mensaje, 1024))
     }).unwrap_or_default();

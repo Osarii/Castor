@@ -13,6 +13,8 @@
         assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
         assert!(error.contains("stdout:") && error.contains("Error JSON"));
         assert!(error.contains("respuesta: Error JSON"));
+        let error = super::error_supervisor(1, r#"{"is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","error":"exit 1"}"#, "");
+        assert!(error.contains("respuesta: Failed to authenticate: OAuth session expired and could not be refreshed"));
         assert_eq!(super::diagnostico_sin_secretos(&"x".repeat(1500), 1024).chars().count(), 1024);
         assert!(super::diagnostico_sin_secretos("", 1024).is_empty());
     }

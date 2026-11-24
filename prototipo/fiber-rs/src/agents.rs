@@ -86,16 +86,29 @@ fn cache_darwin_rw_en(ruta: &str, prefijo: &str) -> Result<Vec<PathBuf>, String>
         .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
 }
 
+#[cfg(target_os = "macos")]
+fn directorio_usuario_darwin_rw() -> Result<PathBuf, String> {
+    let tmp = std::env::var_os("TMPDIR").ok_or("CLAUDE_TEMP_UNAVAILABLE: falta TMPDIR")?;
+    let ruta = std::fs::canonicalize(tmp).map_err(|e| format!("CLAUDE_TEMP_UNAVAILABLE: no se pudo resolver TMPDIR: {e}"))?;
+    let usuario = ruta.parent().ok_or("CLAUDE_TEMP_UNAVAILABLE: TMPDIR sin directorio padre")?;
+    if !usuario.starts_with("/private/var/folders") {
+        return Err("CLAUDE_TEMP_UNAVAILABLE: TMPDIR fuera de /private/var/folders".into());
+    }
+    Ok(usuario.to_path_buf())
+}
+
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
 pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     construir_solicitud_claude_con_cache(cfg, prompt, None)
 }
 
 fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
-    let escritura_rw = match cache {
+    let mut escritura_rw = match cache {
         Some(ruta) => cache_darwin_rw_en(ruta, "CLAUDE")?,
         None => cache_darwin_rw("CLAUDE")?,
     };
+    #[cfg(target_os = "macos")]
+    escritura_rw.push(directorio_usuario_darwin_rw()?);
     Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
@@ -475,12 +488,20 @@ mod tests {
                 return;
             }
         };
-        assert_eq!(
-            sol.escritura_rw,
-            vec![std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap().join("Library/Caches")]
-        );
+        assert_eq!(sol.escritura_rw[0], std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap().join("Library/Caches"));
+        assert_eq!(sol.escritura_rw[1], directorio_usuario_darwin_rw().unwrap());
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn solo_claude_solicita_directorio_usuario_darwin() {
+        let cfg = cfg_prueba();
+        let ruta = directorio_usuario_darwin_rw().unwrap();
+        assert!(construir_solicitud_claude(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        assert!(!construir_solicitud_codex(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        assert!(!construir_solicitud_agy(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
     }
 
     #[test]
