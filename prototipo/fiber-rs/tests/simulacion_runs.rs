@@ -157,15 +157,15 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
         Escenario::RepairSiempre => ("BLOCKED","MAX_REPAIRS_EXCEEDED"), Escenario::AuditorBlock => ("BLOCKED","AUDITOR_BLOCK"),
         Escenario::AuditorVacio|Escenario::AuditorExit1 => ("BLOCKED","AUDIT_UNPARSEABLE"),
         Escenario::SupervisorExit1|Escenario::SupervisorJsonInvalido|Escenario::TimeoutImplementador => ("FAILED",if e==Escenario::TimeoutImplementador {"IMPLEMENTER_FAILED"} else {"SUPERVISOR_PLAN_FAILED"}),
-        Escenario::FueraDeAlcance => ("BLOCKED","SCOPE_VIOLATION"), Escenario::SinCambios => ("VERIFIED","AUDITOR_PASS"),
+        Escenario::FueraDeAlcance => ("BLOCKED","SCOPE_VIOLATION"), Escenario::SinCambios => ("BLOCKED","NO_CHANGES"),
         Escenario::PruebasFallan => ("BLOCKED","TESTS_REQUIRED_FOR_PASS"), Escenario::Cancelacion => ("FAILED","IMPLEMENTER_FAILED"),
         Escenario::ScopeDirectorioRepair => ("VERIFIED","AUDITOR_PASS"), Escenario::DiffEnormePass => ("BLOCKED","AUDIT_DIFF_TRUNCADO"),
         Escenario::AuditorImplementador => ("FAILED","MANIFEST_INVALID"),
     };
-    if e == Escenario::SinCambios { // DECISIÓN PENDIENTE: ¿una misión sin cambios debe ser VERIFIED?
-        return if (r.status.as_str(), r.reason.as_str()) == esperado { Ok(()) } else { Err(format!("esperado {:?}, observado {}:{} ({:?})",esperado,r.status,r.reason,r.error)) };
-    }
     if (r.status.as_str(),r.reason.as_str()) != esperado { return Err(format!("esperado {:?}, observado {}:{} ({:?})",esperado,r.status,r.reason,r.error)); }
+    if e == Escenario::SinCambios && (r.audit_verdict.is_some() || r.error.as_deref() != Some("Los agentes no modificaron ningún archivo.")) {
+        return Err(format!("resultado inesperado para misión sin cambios: {:?}", r));
+    }
     if e != Escenario::FueraDeAlcance && !c.fuera.is_empty() { return Err(format!("archivos no esperados en repo: {:?}",c.fuera)); }
     if e == Escenario::FueraDeAlcance && !c.fuera.iter().any(|p| p == "docs/afuera.txt") { return Err("no se detectó el archivo fuera de alcance".into()); }
     match e {

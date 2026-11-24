@@ -491,8 +491,9 @@
         assert_eq!(res_sin_diff.status, "BLOCKED");
 
         // Caso 3: Auditor devuelve salida inválida -> fallo cerrado
+        let (cfg_mal, sha_mal, dir_mal) = cfg_con_repo();
         let prov_mal = ProveedorMisionReal::nuevo(
-            cfg.clone(),
+            cfg_mal,
             Arc::new(AislamientoGuion {
                 auditor_stdout: "texto libre sin json".into(),
                 codex_archivos: vec!["src/a.js".into()],
@@ -503,14 +504,15 @@
             true,
             Arc::new(AtomicBool::new(false)),
         )
-        .con_contexto_auditoria(sha.clone(), manifiesto.authorized_files.clone());
+        .con_contexto_auditoria(sha_mal, manifiesto.authorized_files.clone());
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
         assert_eq!(res_mal.status, "BLOCKED");
         assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
+        let (cfg_scope, sha_scope, dir_scope) = cfg_con_repo();
         let prov_scope = ProveedorMisionReal::nuevo(
-            cfg,
+            cfg_scope,
             Arc::new(AislamientoGuion {
                 auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
                 codex_archivos: vec!["src/b.js".into()],
@@ -521,10 +523,12 @@
             true,
             Arc::new(AtomicBool::new(false)),
         )
-        .con_contexto_auditoria(sha, manifiesto.authorized_files.clone());
+        .con_contexto_auditoria(sha_scope, manifiesto.authorized_files.clone());
         let res_scope = ejecutar_mision_s0(&manifiesto, &prov_scope);
         assert_eq!(res_scope.status, "BLOCKED");
         assert_eq!(res_scope.reason, "SCOPE_VIOLATION");
 
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir_mal);
+        let _ = std::fs::remove_dir_all(&dir_scope);
     }

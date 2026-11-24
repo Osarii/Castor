@@ -390,6 +390,18 @@ pub fn ejecutar_mision_s0(
             };
         }
 
+        if archivos_acumulados.is_empty() {
+            return ResultadoMisionS0 {
+                status: "BLOCKED".into(),
+                reason: "NO_CHANGES".into(),
+                cycles: ciclo + 1,
+                provider_invocations: invocaciones,
+                changed_files: lista_archivos,
+                audit_verdict: None,
+                error: Some("Los agentes no modificaron ningún archivo.".into()),
+            };
+        }
+
         // 3. Pruebas aisladas
         let pruebas = match proveedor.correr_pruebas(&lista_archivos) {
             Ok(p) => p,
@@ -808,6 +820,33 @@ mod tests {
         assert_eq!(res.status, "VERIFIED");
         assert_eq!(res.cycles, 1);
         assert_eq!(res.provider_invocations, 4);
+    }
+
+    #[test]
+    fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
+        struct SinCambios;
+        impl ProveedorMision for SinCambios {
+            fn supervisar(&self, _m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+                Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+            }
+            fn implementar(&self, _a: &AsignacionMision, _o: &str, _i: &str, _c: u32) -> Result<SalidaImplementador, String> {
+                Ok(SalidaImplementador { archivos_modificados: vec![], exit_code: 0 })
+            }
+            fn correr_pruebas(&self, _archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+                panic!("no deben ejecutarse pruebas sin cambios")
+            }
+            fn auditar(&self, _archivos: &[String], _pruebas: &ResultadoPruebasAisladas, _ciclo: u32) -> Result<RespuestaAuditor, String> {
+                panic!("no debe ejecutarse auditoría sin cambios")
+            }
+        }
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &SinCambios);
+        assert_eq!(res.status, "BLOCKED");
+        assert_eq!(res.reason, "NO_CHANGES");
+        assert_eq!(res.cycles, 1);
+        assert_eq!(res.provider_invocations, 3);
+        assert!(res.changed_files.is_empty());
+        assert_eq!(res.audit_verdict, None);
+        assert_eq!(res.error.as_deref(), Some("Los agentes no modificaron ningún archivo."));
     }
 
     #[test]
