@@ -94,7 +94,7 @@
             schema: 'orchestor.mission/v1', name: nombre,
             project: { id: proyecto.trabajo_id ?? proyecto.id, repo: ruta, base_commit: partida, test_command: comando.trim() || undefined },
             objective: criterio.trim() || nombre, authorized_files: alcance,
-            assignments: [{ agent: agente, write_scope: alcance }], supervisor, auditor,
+            assignments: [{ id: 'principal', agent: agente, write_scope: alcance }], supervisor, auditor,
             budget: { max_provider_invocations: 1, max_repairs: 0 },
           } }],
         }],
