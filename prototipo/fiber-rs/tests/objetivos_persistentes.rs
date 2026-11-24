@@ -139,6 +139,7 @@ fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str) -> Manifie
 fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
     let m = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
     NuevoObjetivo {
+        cuenta_codex: None,
         solicitud_id: solicitud_id.to_string(),
         titulo: "Objetivo Principal Persistente".into(),
         politica: Politica {
@@ -679,6 +680,7 @@ fn empalme_proponer_y_aplicar_division_real() {
 
     let m = crear_manifiesto_multi_archivos("p-div", vec!["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"]);
     let obj = NuevoObjetivo {
+        cuenta_codex: None,
         solicitud_id: sid.clone(),
         titulo: "Objetivo Divisible".into(),
         politica: Politica::default(),
@@ -854,6 +856,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
     m.project.base_commit = base.clone();
 
     let obj = NuevoObjetivo {
+        cuenta_codex: None,
         solicitud_id: sid.clone(),
         titulo: "Objetivo Reversión".into(),
         politica: Politica::default(),

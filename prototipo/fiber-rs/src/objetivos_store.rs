@@ -224,7 +224,7 @@ impl JsonObjetivosStore {
         Ok(doc)
     }
 
-    fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
+    pub(crate) fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
@@ -468,6 +468,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         politica.vence_en = None;
 
         let entrada = NuevoObjetivo {
+            cuenta_codex: None,
             solicitud_id: id.clone(),
             titulo: objetivo.titulo.clone(),
             politica,

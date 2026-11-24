@@ -147,6 +147,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         });
     }
     let plan = NuevoObjetivo {
+        cuenta_codex: None,
         solicitud_id: Uuid::new_v4().to_string(),
         titulo: pedido.chars().take(200).collect(),
         politica: Politica {

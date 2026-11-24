@@ -37,11 +37,12 @@ pub async fn fases_previstas_guardadas(app: tauri::AppHandle, prompt: String, re
 }
 
 #[tauri::command]
-pub async fn crear_objetivo_por_fases(app: tauri::AppHandle, prompt: String, repo: String, plantilla: serde_json::Value) -> Result<serde_json::Value, String> {
+pub async fn crear_objetivo_por_fases(app: tauri::AppHandle, prompt: String, repo: String, plantilla: serde_json::Value, cuenta_codex: Option<String>) -> Result<serde_json::Value, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let fases = leer_cache(&data, &prompt, &repo)?.ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
-        let entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla).map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
+        let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla).map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
+        if cuenta_codex.is_some() { entrada.cuenta_codex = cuenta_codex; }
         let objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
         let ejecutor = std::sync::Arc::new(crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()));
         fiber_rs::autonomia::comando(&data, ejecutor, "crear", serde_json::to_value(objetivo).map_err(|e| e.to_string())?)
@@ -89,7 +90,8 @@ fn planificar_fases_bloqueante(prompt: String, repo: String, data: Option<&std::
     let head = head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let repo_str = repo.to_string_lossy().into_owned();
     if let Some(data) = data { if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? { return Ok(fases); } }
-    let env: HashMap<String, String> = std::env::vars().collect();
+    let mut env: HashMap<String, String> = std::env::vars().collect();
+    if let Some(data) = data { env.insert("ORCHESTOR_DATA_DIR".into(), data.to_string_lossy().into_owned()); }
     let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
     let instrucciones = format!("Descompón esta solicitud en 2 a 6 fases ordenadas. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Solicitud: {prompt}");
     let aislamiento = aislamiento_nativo();

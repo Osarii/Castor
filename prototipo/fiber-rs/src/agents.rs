@@ -40,8 +40,16 @@ impl ConfigAgentes {
         };
         let home_dir = PathBuf::from(req("HOME").or_else(|_| req("USERPROFILE"))?);
         // Si la app no define la variable, se usa la carpeta de Codex por omisión.
-        let codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
+        let mut codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
             .unwrap_or_else(|_| home_dir.join(".codex"));
+        if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
+            let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
+            let id = match env.get("CASTOR_CUENTA_CODEX") {
+                Some(id) => Some(id.clone()),
+                None => cuentas.elegida()?,
+            };
+            if let Some(id) = id { codex_home = cuentas.ruta(&id)?; }
+        }
         // Si no hay variable, el ejecutable se busca donde suele instalarse (PATH, ~/.local/bin…).
         // Si no aparece, queda la ruta faltante y el preflight falla cerrado con AGENT_NOT_INSTALLED.
         let bin = |clave: &str, id: &str| -> String {
@@ -305,7 +313,7 @@ pub struct EjecutorAgentes {
     pub comando_pruebas: Vec<String>,
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
-    vivos: std::sync::Mutex<HashMap<String, VivoCorrida>>,
+    vivos: Arc<std::sync::Mutex<HashMap<String, VivoCorrida>>>,
     /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
     pub plantillas_dir: Option<PathBuf>,
     pub actividad_data_dir: Option<PathBuf>,
@@ -366,6 +374,18 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
 }
 
 impl EjecutorMision for EjecutorAgentes {
+    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuenta: Option<&str>, data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
+        let mut config = self.config.clone();
+        if let Some(id) = cuenta {
+            config.codex_home = crate::cuentas_codex::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
+        }
+        let mut ejecutor = Self::nuevo(config, manifiesto.clone(), self.comando_pruebas.clone(), self.exigir_canario, self.aislamiento.clone())
+            .con_plantillas(self.plantillas_dir.clone())
+            .con_directorio_actividad(self.actividad_data_dir.clone());
+        ejecutor.vivos = self.vivos.clone();
+        ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
+    }
+
     fn progreso(&self, run_id: &str) -> Option<serde_json::Value> {
         self.vivos.lock().ok()?.get(run_id).map(VivoCorrida::instantanea)
     }
