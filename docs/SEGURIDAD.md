@@ -2,6 +2,8 @@
 
 > **Declaración de alcance:** La arquitectura y controles de seguridad de **Castor** están **diseñados y alineados con controles técnicos de ISO/IEC 27001:2022, los 5 pilares de seguridad de ISO/IEC 25010 y principios de privacidad de ISO/IEC 27701**, complementados con buenas prácticas OWASP. Esto constituye una alineación técnica de ingeniería y no una certificación organizacional externa.
 
+Resumen de integraciones, evidencias y pendientes: [registro del proyecto](INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md).
+
 ---
 
 ## 1. Superficie de ataque y arquitectura de confianza
