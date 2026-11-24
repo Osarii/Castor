@@ -182,15 +182,15 @@
 
   .form { display: grid; gap: 12px; }
   .campo { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; }
-  .campo small { font-weight: 400; color: var(--tx-3); }
+  .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {
     width: 100%;
     min-height: 46px;
     padding: 0 14px;
     border-radius: 13px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font-weight: 400;
   }
   .clave-wrap { position: relative; display: flex; align-items: center; }
@@ -203,24 +203,24 @@
     display: grid;
     place-items: center;
     border-radius: 11px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
-  .btn-ojo:hover { color: var(--tx); }
+  .btn-ojo:hover { color: var(--txt); }
 
   .msg-err {
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13px;
   }
   .msg-ok {
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: rgba(124, 179, 66, 0.16);
-    color: var(--ac);
+    background: var(--prif);
+    color: var(--pri);
     font-size: 13px;
   }
   .enlaces {
@@ -235,7 +235,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 12.5px;
   }
   .separador::before,
@@ -243,10 +243,10 @@
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--line-2);
+    background: var(--linea2);
   }
 
-  .btn-fde { min-height: 48px; background: var(--bloque); }
+  .btn-fde { min-height: 48px; background: var(--panel); }
 
   .priv-pie {
     margin: 6px 0 0;
@@ -255,8 +255,8 @@
     justify-content: center;
     gap: 6px;
     font-size: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
     text-align: center;
   }
-  .priv-pie :global(.ic) { width: 14px; height: 14px; color: var(--ac); }
+  .priv-pie :global(.ic) { width: 14px; height: 14px; color: var(--pri); }
 </style>

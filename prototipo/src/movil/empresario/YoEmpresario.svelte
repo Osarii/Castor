@@ -61,15 +61,15 @@
     display: grid;
     gap: 6px;
     font-size: 13.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
   }
   .ok-txt {
     margin: 10px 0 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: rgba(124, 179, 66, 0.16);
-    color: var(--ac);
+    background: var(--prif);
+    color: var(--pri);
     font-size: 13px;
     text-align: center;
   }
@@ -77,11 +77,11 @@
     width: 100%;
     min-height: 46px;
     border-radius: 13px;
-    background: rgba(181, 58, 42, 0.12);
-    color: #b53a2a;
-    border: 1px solid rgba(181, 58, 42, 0.35);
+    background: var(--rojof);
+    color: var(--rojo);
+    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent);
     font-weight: 700;
     font-size: 14px;
   }
-  :global([data-theme='dark']) .btn-salir { color: #f08a7e; border-color: rgba(240, 138, 126, 0.4); }
+  :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 </style>

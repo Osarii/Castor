@@ -78,27 +78,27 @@
   .equipos { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
   .equipos li {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 10px 12px; border-radius: 13px; background: var(--bloque-2); border: 1px solid var(--line);
+    padding: 10px 12px; border-radius: 13px; background: var(--panel-2); border: 1px solid var(--linea);
   }
   .eq-txt { display: grid; min-width: 0; }
   .eq-txt strong { font-size: 14px; }
-  .eq-txt small { font-size: 12px; color: var(--tx-3); }
+  .eq-txt small { font-size: 12px; color: var(--txt3); }
   .btn-desv {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
-    background: rgba(181, 58, 42, 0.12); color: #b53a2a; font-size: 12.5px; font-weight: 600;
+    background: var(--rojof); color: var(--rojo); font-size: 12.5px; font-weight: 600;
   }
-  :global([data-theme='dark']) .btn-desv { color: #f08a7e; }
+  :global([data-theme='dark']) .btn-desv { color: var(--rojo); }
   .qr-pronto {
     margin-top: 12px; width: 100%; min-height: 44px; border-radius: 12px;
-    background: var(--bloque-2); border: 1px dashed var(--line-2); color: var(--tx-3);
+    background: var(--panel-2); border: 1px dashed var(--linea2); color: var(--txt3);
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     font-size: 13px; font-weight: 600; opacity: 0.72; cursor: not-allowed;
   }
-  .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--tx-2); }
+  .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--txt2); }
   .btn-salir {
     width: 100%; min-height: 46px; border-radius: 13px;
-    background: rgba(181, 58, 42, 0.12); color: #b53a2a;
-    border: 1px solid rgba(181, 58, 42, 0.35); font-weight: 700; font-size: 14px;
+    background: var(--rojof); color: var(--rojo);
+    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 14px;
   }
-  :global([data-theme='dark']) .btn-salir { color: #f08a7e; border-color: rgba(240, 138, 126, 0.4); }
+  :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 </style>

@@ -42,9 +42,9 @@
   .banner-real {
     padding: 14px 16px;
     border-radius: 16px;
-    background: var(--destacado);
-    color: var(--destacado-tx);
-    box-shadow: var(--sombra);
+    background: var(--pri);
+    color: var(--sobre-pri);
+    box-shadow: var(--sombra-panel);
     display: grid;
     gap: 6px;
     animation: entra 0.2s var(--e-out);
@@ -55,7 +55,7 @@
     align-items: center;
     gap: 6px;
     font: 600 11.5px var(--mono);
-    color: var(--destacado-2);
+    color: var(--pri-t);
   }
   .b-etq :global(.ic) { width: 14px; height: 14px; }
   .b-cerrar {
@@ -65,12 +65,12 @@
     display: grid;
     place-items: center;
     border-radius: 10px;
-    color: var(--destacado-tx);
+    color: var(--sobre-pri);
   }
   .b-tit { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
   .b-det { margin: 0; font-size: 12.5px; opacity: 0.88; }
   .b-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .b-pri, .b-ver { min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
-  .b-pri { background: var(--lima); color: var(--ac-on); }
-  .b-ver { color: var(--destacado-2); text-decoration: underline; text-underline-offset: 3px; }
+  .b-pri { background: var(--pri); color: var(--sobre-pri); }
+  .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }
 </style>

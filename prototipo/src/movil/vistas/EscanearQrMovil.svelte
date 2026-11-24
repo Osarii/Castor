@@ -193,8 +193,8 @@
     max-height: 320px;
     border-radius: 20px;
     overflow: hidden;
-    background: var(--destacado);
-    border: 1px solid var(--line-2);
+    background: var(--pri);
+    border: 1px solid var(--linea2);
   }
   .visor-video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .guia {
@@ -206,7 +206,7 @@
     position: absolute;
     width: 24px;
     height: 24px;
-    border-color: var(--lima);
+    border-color: var(--pri);
     border-style: solid;
     border-width: 0;
   }
@@ -219,8 +219,8 @@
     margin: 0;
     padding: 12px 14px;
     border-radius: 14px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13.5px;
     line-height: 1.45;
   }
@@ -231,9 +231,9 @@
     min-height: 48px;
     padding: 0 14px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font: 700 18px var(--mono);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -243,8 +243,8 @@
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13px;
   }
 </style>

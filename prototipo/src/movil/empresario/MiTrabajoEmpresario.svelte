@@ -163,26 +163,26 @@
     min-height: 44px;
     padding: 0 12px;
     border-radius: 12px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
   }
   .sel-btn[aria-selected='true'] {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
-    border-color: var(--lima);
+    background: var(--prif);
+    color: var(--pri);
+    border-color: var(--pri);
   }
   .resumen-box {
     margin: 8px 0 12px;
     padding: 12px;
     border-radius: 13px;
-    background: var(--bloque-2);
+    background: var(--panel-2);
     font-size: 13.5px;
     line-height: 1.45;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .linea-etapas { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
   .etapa-item {
@@ -191,35 +191,35 @@
     gap: 10px;
     padding: 8px 10px;
     border-radius: 12px;
-    background: var(--bloque-2);
-    color: var(--tx-3);
+    background: var(--panel-2);
+    color: var(--txt3);
     font-size: 13.5px;
     font-weight: 500;
   }
-  .etapa-item.hecha { color: var(--tx); }
-  .etapa-item.actual { background: rgba(124, 179, 66, 0.18); color: var(--verde); font-weight: 700; }
-  :global([data-theme='dark']) .etapa-item.actual { color: var(--ac); }
+  .etapa-item.hecha { color: var(--txt); }
+  .etapa-item.actual { background: var(--prif); color: var(--pri); font-weight: 700; }
+  :global([data-theme='dark']) .etapa-item.actual { color: var(--pri-t); }
   .bolita {
     width: 24px; height: 24px; border-radius: 50%;
-    background: var(--bloque); border: 1px solid var(--line-2);
+    background: var(--panel); border: 1px solid var(--linea2);
     display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none;
   }
-  .etapa-item.hecha .bolita { background: var(--lima); color: var(--ac-on); border-color: transparent; }
-  .etapa-item.actual .bolita { border: 2px solid var(--lima); }
+  .etapa-item.hecha .bolita { background: var(--pri); color: var(--sobre-pri); border-color: transparent; }
+  .etapa-item.actual .bolita { border: 2px solid var(--pri); }
 
   .confirmacion {
     margin-top: 12px;
     padding: 12px 14px;
     border-radius: 14px;
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
+    background: var(--prif);
+    color: var(--pri);
     display: flex;
     align-items: flex-start;
     gap: 10px;
     font-size: 13.5px;
     font-weight: 600;
   }
-  :global([data-theme='dark']) .confirmacion { color: var(--ac); }
+  :global([data-theme='dark']) .confirmacion { color: var(--pri-t); }
   .confirmacion p { margin: 0; }
 
   .eventos-sec { margin-top: 16px; display: grid; gap: 8px; }
@@ -227,28 +227,28 @@
   .lista-ev li {
     padding: 10px 12px;
     border-radius: 12px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel-2);
+    border: 1px solid var(--linea);
     display: grid;
     gap: 4px;
   }
   .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
-  .lista-ev p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .lista-ev p { margin: 0; font-size: 13.5px; color: var(--txt2); }
 
   .av-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
   .av-cab h2 { margin: 2px 0 0; font-size: 17px; }
   .badge-av {
     padding: 4px 10px; border-radius: 99px;
-    background: var(--ambar-bg); color: var(--ambar); font-weight: 600;
+    background: var(--atnf); color: var(--atn); font-weight: 600;
   }
-  .todo-ok { margin: 0; color: var(--tx-2); font-size: 13.5px; }
+  .todo-ok { margin: 0; color: var(--txt2); font-size: 13.5px; }
   .lista-av { display: grid; gap: 10px; }
   .card-av {
     padding: 14px; border-radius: 14px;
-    background: var(--bloque-2); border: 1px solid var(--line);
+    background: var(--panel-2); border: 1px solid var(--linea);
     display: grid; gap: 8px;
   }
   .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .card-av p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .card-av p { margin: 0; font-size: 13.5px; color: var(--txt2); }
   .btn-sm { min-height: 44px; font-size: 13.5px; }
 </style>

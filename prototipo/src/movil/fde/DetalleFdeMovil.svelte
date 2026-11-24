@@ -367,78 +367,78 @@
   .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tomado-pill {
     margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;
-    background: rgba(124, 179, 66, 0.16); color: var(--verde);
+    background: var(--prif); color: var(--pri);
     display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 13.5px;
   }
-  :global([data-theme='dark']) .tomado-pill { color: var(--ac); }
+  :global([data-theme='dark']) .tomado-pill { color: var(--pri-t); }
   .btn-reintentar {
     min-height: 36px; padding: 0 12px; border-radius: 9px;
-    background: var(--bloque); color: var(--tx); font-weight: 600; font-size: 12.5px;
+    background: var(--panel); color: var(--txt); font-weight: 600; font-size: 12.5px;
   }
   .solo-lectura {
     display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
-    margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px;
+    margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px;
   }
   .volver {
     display: inline-flex; align-items: center; gap: 6px;
-    min-height: 44px; color: var(--tx-2); font-size: 13.5px; font-weight: 600; justify-self: start;
+    min-height: 44px; color: var(--txt2); font-size: 13.5px; font-weight: 600; justify-self: start;
   }
   .lt { margin-top: 10px; display: grid; gap: 8px; }
   .lt-cab { display: flex; justify-content: space-between; align-items: center; }
   .lt-cab h2 { font-size: 15.5px; margin: 0; }
   .cards-lt {
     list-style: none; padding: 0 0 0 12px; margin: 0;
-    border-left: 2px solid var(--line-2); display: grid; gap: 8px;
+    border-left: 2px solid var(--linea2); display: grid; gap: 8px;
   }
   .cards-lt li {
-    padding: 10px 12px; border-radius: 13px; background: var(--bloque-2);
-    border: 1px solid var(--line); display: grid; gap: 4px;
+    padding: 10px 12px; border-radius: 13px; background: var(--panel-2);
+    border: 1px solid var(--linea); display: grid; gap: 4px;
   }
   .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
-  .cards-lt p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .cards-lt p { margin: 0; font-size: 13.5px; color: var(--txt2); }
 
-  .caja-wrap { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
-  .solo-lectura { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px; }
-  .esc { padding: 8px 10px; border-radius: 11px; background: rgba(124, 179, 66, 0.16); display: grid; gap: 4px; }
+  .caja-wrap { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
+  .solo-lectura { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
+  .esc { padding: 8px 10px; border-radius: 11px; background: var(--prif); display: grid; gap: 4px; }
   .caja { display: flex; gap: 8px; align-items: center; }
   .caja input {
     flex: 1; min-width: 0; min-height: 44px; padding: 0 12px;
-    border-radius: 12px; border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
+    border-radius: 12px; border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
   }
   .btn-mic, .btn-send { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
-  .btn-mic { background: var(--bloque-2); border: 1px solid var(--line-2); color: var(--tx-2); }
-  .btn-mic.on { background: #b53a2a; color: #fff; border-color: transparent; }
-  .btn-send { background: var(--lima); color: var(--ac-on); }
+  .btn-mic { background: var(--panel-2); border: 1px solid var(--linea2); color: var(--txt2); }
+  .btn-mic.on { background: var(--rojo); color: #fff; border-color: transparent; }
+  .btn-send { background: var(--pri); color: var(--sobre-pri); }
   .btn-send:disabled { opacity: 0.45; cursor: not-allowed; }
-  .aviso-voz { margin: 0; font-size: 12.5px; color: var(--tx-2); }
+  .aviso-voz { margin: 0; font-size: 12.5px; color: var(--txt2); }
   .titulo-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .titulo-row .movil-h1 { flex: 1; min-width: 0; }
   .btn-renombrar {
     flex: none; min-height: 32px; padding: 0 10px; border-radius: 9px;
-    background: var(--bloque-2); border: 1px solid var(--line-2);
-    color: var(--tx-2); font-size: 12px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--linea2);
+    color: var(--txt2); font-size: 12px; font-weight: 600;
   }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 4px 0; }
   .renombrar-form input, .renombrar-form textarea {
     width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
-    border: 1px solid var(--line-2); background: var(--bloque-2); color: var(--tx);
+    border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
     font-size: 14px; font-weight: 500; font-family: inherit;
   }
   .lanz-estado {
     margin-top: 8px; padding: 10px 12px; border-radius: 11px;
-    background: var(--bloque-2); border: 1px solid var(--line); display: grid; gap: 4px;
+    background: var(--panel-2); border: 1px solid var(--linea); display: grid; gap: 4px;
   }
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--lima); color: var(--ac-on); font-weight: 600; font-size: 13px;
+    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 13px;
   }
   .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-ren-cancel {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--bloque-2); color: var(--tx-2); font-weight: 600; font-size: 13px;
+    background: var(--panel-2); color: var(--txt2); font-weight: 600; font-size: 13px;
   }
-  .renombrar-err { margin: 0; color: var(--ambar); font-size: 12.5px; }
+  .renombrar-err { margin: 0; color: var(--atn); font-size: 12.5px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

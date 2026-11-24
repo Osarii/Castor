@@ -77,23 +77,23 @@
 <style>
   .bandeja { display: grid; gap: 12px; }
   .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
-  .badge { padding: 4px 10px; border-radius: 99px; background: var(--ambar-bg); color: var(--ambar); font-weight: 600; }
-  .off-nota { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: var(--ambar-bg); color: var(--ambar); font-size: 13px; }
+  .badge { padding: 4px 10px; border-radius: 99px; background: var(--atnf); color: var(--atn); font-weight: 600; }
+  .off-nota { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
   .vacio {
-    padding: 20px 12px; border-radius: 14px; background: var(--bloque-2);
-    text-align: center; color: var(--tx-2); display: grid; justify-items: center; gap: 8px;
+    padding: 20px 12px; border-radius: 14px; background: var(--panel-2);
+    text-align: center; color: var(--txt2); display: grid; justify-items: center; gap: 8px;
   }
-  .vacio :global(.ic) { width: 28px; height: 28px; color: var(--ac); }
+  .vacio :global(.ic) { width: 28px; height: 28px; color: var(--pri); }
   .vacio p { margin: 0; font-size: 13.5px; }
   .lista { display: grid; gap: 10px; }
   .card {
-    padding: 14px; border-radius: 15px; background: var(--bloque-2);
-    border: 1px solid var(--line); display: grid; gap: 8px;
+    padding: 14px; border-radius: 15px; background: var(--panel-2);
+    border: 1px solid var(--linea); display: grid; gap: 8px;
   }
-  .meta { display: flex; justify-content: space-between; color: var(--tx-3); }
+  .meta { display: flex; justify-content: space-between; color: var(--txt3); }
   .card h2 { margin: 0; font-size: 15.5px; }
-  .card p { margin: 0; font-size: 13.5px; color: var(--tx-2); }
+  .card p { margin: 0; font-size: 13.5px; color: var(--txt2); }
   .resueltos { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
-  .resueltos li { padding: 10px 12px; border-radius: 11px; background: var(--bloque-2); display: grid; gap: 2px; font-size: 13px; }
-  .resueltos small { color: var(--tx-3); }
+  .resueltos li { padding: 10px 12px; border-radius: 11px; background: var(--panel-2); display: grid; gap: 2px; font-size: 13px; }
+  .resueltos small { color: var(--txt3); }
 </style>

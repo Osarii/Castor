@@ -393,8 +393,8 @@
     margin: 10px 0 14px;
     padding: 12px 14px 12px 30px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel-2);
+    color: var(--txt2);
     font-size: 13.5px;
     display: grid;
     gap: 4px;
@@ -404,9 +404,9 @@
     min-height: 44px;
     padding: 0 10px;
     border-radius: 12px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel-2);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
     font-size: 13px;
     font-weight: 600;
     display: inline-flex;
@@ -415,11 +415,11 @@
     gap: 6px;
   }
   .modo-btn[aria-selected='true'] {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
-    border-color: var(--lima);
+    background: var(--prif);
+    color: var(--pri);
+    border-color: var(--pri);
   }
-  :global([data-theme='dark']) .modo-btn[aria-selected='true'] { color: var(--ac); }
+  :global([data-theme='dark']) .modo-btn[aria-selected='true'] { color: var(--pri-t); }
 
   .campos, .audio-box { display: grid; gap: 10px; }
   .campo { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
@@ -427,9 +427,9 @@
     width: 100%;
     padding: 10px 12px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel-2);
+    color: var(--txt);
     font: inherit;
     font-weight: 400;
     resize: vertical;
@@ -437,8 +437,8 @@
   .btn-voz {
     min-height: 52px;
     border-radius: 14px;
-    background: var(--destacado);
-    color: var(--destacado-tx);
+    background: var(--pri);
+    color: var(--sobre-pri);
     font-weight: 700;
     font-size: 14.5px;
     display: inline-flex;
@@ -446,23 +446,23 @@
     justify-content: center;
     gap: 8px;
   }
-  .btn-voz.on { background: #b53a2a; color: #fff; }
-  .ondas-vivas { padding: 10px 12px; border-radius: 12px; background: rgba(124, 179, 66, 0.14); }
+  .btn-voz.on { background: var(--rojo); color: #fff; }
+  .ondas-vivas { padding: 10px 12px; border-radius: 12px; background: var(--prif); }
   .nota-mic {
     margin: 0;
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 12.5px;
   }
   .subir-audio {
     min-height: 46px;
     padding: 10px 12px;
     border-radius: 12px;
-    border: 1px dashed var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    border: 1px dashed var(--linea2);
+    background: var(--panel-2);
+    color: var(--txt2);
     font-size: 13px;
     display: flex;
     align-items: center;
@@ -472,34 +472,34 @@
   .btn-seguir { margin-top: 14px; }
 
   .escuchando { display: grid; gap: 14px; text-align: center; }
-  .ondas-etapa { padding: 18px 14px; border-radius: 16px; background: var(--bloque-2); }
+  .ondas-etapa { padding: 18px 14px; border-radius: 16px; background: var(--panel-2); }
   .etapas-escucha { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
   .etapas-escucha li {
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--bloque-2);
-    color: var(--tx-3);
+    background: var(--panel-2);
+    color: var(--txt3);
     font-size: 13.5px;
     font-weight: 500;
   }
   .etapas-escucha li.activa {
-    background: rgba(124, 179, 66, 0.18);
-    color: var(--verde);
+    background: var(--prif);
+    color: var(--pri);
     font-weight: 700;
   }
-  :global([data-theme='dark']) .etapas-escucha li.activa { color: var(--ac); }
-  .etapas-escucha li.hecha { color: var(--tx); }
+  :global([data-theme='dark']) .etapas-escucha li.activa { color: var(--pri-t); }
+  .etapas-escucha li.hecha { color: var(--txt); }
 
   .resumen-resaltado {
     margin: 12px 0 0;
     padding: 14px;
     border-radius: 14px;
-    background: var(--bloque-2);
+    background: var(--panel-2);
     font-size: 14.5px;
     line-height: 1.55;
   }
   .resumen-resaltado mark {
-    background: rgba(124, 179, 66, 0.28);
+    background: var(--prif);
     color: inherit;
     padding: 1px 4px;
     border-radius: 5px;
@@ -509,32 +509,32 @@
   .vista-previa {
     padding: 14px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel-2);
+    border: 1px solid var(--linea);
     display: grid;
     gap: 8px;
   }
   .vista-previa p { margin: 0; font-size: 14px; line-height: 1.5; }
-  .estado-audio { padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--tx-2); }
+  .estado-audio { padding-top: 8px; border-top: 1px solid var(--linea); font-size: 12.5px; color: var(--txt2); }
   .acc-col { display: grid; gap: 8px; margin-top: 14px; }
   .btn-borrar-audio {
     width: 100%;
     min-height: 44px;
     padding: 0 14px;
     border-radius: 12px;
-    background: rgba(181, 58, 42, 0.12);
-    color: #b53a2a;
-    border: 1px solid rgba(181, 58, 42, 0.35);
+    background: var(--rojof);
+    color: var(--rojo);
+    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent);
     font-weight: 600;
     font-size: 13.5px;
   }
-  :global([data-theme='dark']) .btn-borrar-audio { color: #f08a7e; border-color: rgba(240, 138, 126, 0.4); }
+  :global([data-theme='dark']) .btn-borrar-audio { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
   .btn-borrar-audio:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .enviado { text-align: center; display: grid; justify-items: center; gap: 8px; }
   .ic-ok {
     width: 54px; height: 54px; border-radius: 50%;
-    background: rgba(124, 179, 66, 0.18); color: var(--ac);
+    background: var(--prif); color: var(--pri);
     display: grid; place-items: center;
   }
   .ic-ok :global(.ic) { width: 28px; height: 28px; }
