@@ -2,11 +2,15 @@
   import { proyectos, chats, agregarMensajeChat, cargarTareas, irTarea, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
+  import { AGENTES, NOMBRE_AGENTE, ROLES_POR_DEFECTO, auditorIndependiente, type Agente } from '$lib/util/rolesAgentes';
 
   let { abierto, proyectoInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; alCerrar: () => void } = $props();
   let proyectoId = $state('');
   let titulo = $state('');
-  let agente = $state<'codex' | 'antigravity'>('codex');
+  let agente = $state<Agente>(ROLES_POR_DEFECTO.implementador);
+  let supervisor = $state<Agente>(ROLES_POR_DEFECTO.supervisor);
+  let auditorElegido = $state<Agente>(ROLES_POR_DEFECTO.auditor);
+  const auditor = $derived(auditorIndependiente(agente, auditorElegido));
   let criterio = $state('');
   let repo = $state('');
   let base = $state('');
@@ -58,7 +62,7 @@
             schema: 'orchestor.mission/v1', name: nombre,
             project: { id: proyecto.trabajo_id ?? proyecto.id, repo: ruta, base_commit: partida, test_command: comando.trim() || undefined },
             objective: criterio.trim() || nombre, authorized_files: alcance,
-            assignments: [{ agent: agente, write_scope: alcance }],
+            assignments: [{ agent: agente, write_scope: alcance }], supervisor, auditor,
             budget: { max_provider_invocations: 1, max_repairs: 0 },
           } }],
         }],
@@ -83,12 +87,14 @@
       <p>Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>
         <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
-        <label>Agente<select bind:value={agente} disabled={ocupado}><option value="codex">Codex</option><option value="antigravity">Antigravity</option></select></label>
         <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
         {#if !repoDelProyecto}<label>Carpeta del repositorio<input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
-            <p class="ayuda">Todo esto es opcional: si lo dejas como está, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
+            <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
+            <label>Agente que implementa<select bind:value={agente} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
+            <label>Agente que supervisa<select bind:value={supervisor} disabled={ocupado}>{#each AGENTES as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select></label>
+            <label>Agente que audita<select value={auditor} onchange={(e) => (auditorElegido = e.currentTarget.value as Agente)} disabled={ocupado}>{#each AGENTES.filter((a) => a !== agente) as a}<option value={a}>{NOMBRE_AGENTE[a]}</option>{/each}</select><small class="ayuda">El auditor no puede ser el mismo agente que implementa.</small></label>
             <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>
