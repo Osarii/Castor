@@ -1,3 +1,4 @@
+mod capture_export;
 mod design;
 mod design_agent;
 mod castor;
