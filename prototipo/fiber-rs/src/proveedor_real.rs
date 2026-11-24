@@ -641,7 +641,7 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
         let prompt = format!(
-            "Audita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\"}}]}}.",
+            "NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado.\nAudita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\"}}]}}.",
             archivos.join(", "),
             self.authorized_files.join(", "),
             pruebas.ok,

@@ -64,6 +64,7 @@
                     return Ok(SalidaAislada { exit_code: 0, stdout: "passed=1 failed=0".into(), stderr: String::new() });
                 }
                 let prompt = sol.args.last().unwrap().clone();
+                assert!(prompt.starts_with("NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado."));
                 assert!(prompt.contains("+<h1>Hola</h1>"));
                 self.0.lock().unwrap().push(prompt);
                 Ok(SalidaAislada { exit_code: 0, stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(), stderr: String::new() })
@@ -196,7 +197,7 @@
                     stderr: String::new(),
                 });
             }
-            if sol.programa == "fake-claude" && prompt.starts_with("Audita") {
+            if sol.programa == "fake-claude" && prompt.contains("Audita ciclo") {
                 self.prompts_auditor.lock().unwrap().push(prompt);
                 return Ok(SalidaAislada {
                     exit_code: 0,

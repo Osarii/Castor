@@ -72,9 +72,9 @@ impl Aislamiento for Falso {
             return ok("test result: ok. 1 passed; 0 failed;".into());
         }
         let agente = agente_de(&sol.programa);
-        let prompt = sol.args.iter().find(|a| a.starts_with("Genera el plan") || a.starts_with("Audita") || a.starts_with("Objetivo:"))
+        let prompt = sol.args.iter().find(|a| a.starts_with("Genera el plan") || a.contains("Audita ciclo") || a.starts_with("Objetivo:"))
             .cloned().unwrap_or_default();
-        let rol = if prompt.starts_with("Genera el plan") { "supervisor" } else if prompt.starts_with("Audita") { "auditor" } else { "implementer" };
+        let rol = if prompt.starts_with("Genera el plan") { "supervisor" } else if prompt.contains("Audita ciclo") { "auditor" } else { "implementer" };
         self.vistos.lock().unwrap().push((rol.into(), agente.into()));
         match rol {
             "supervisor" => {
