@@ -562,3 +562,9 @@
   line-height: 1.55;
   color: var(--tx-2);
 }
+
+/* Keep inspector tabs and fields usable in narrow/resized panels. */
+.design-workspace .inspector nav { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: -14px; background: var(--bloque); z-index: 2; padding-block: 8px; }
+.design-workspace .inspector input, .design-workspace .inspector select { min-width: 0; width: 100%; box-sizing: border-box; }
+.design-workspace .inspector dd { overflow-wrap: anywhere; }
+.design-workspace .inspector > div { min-width: 0; }
