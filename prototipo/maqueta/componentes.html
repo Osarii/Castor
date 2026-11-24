@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castor — Componentes base (maqueta)</title>
+<link rel="stylesheet" href="/src/app.css">
+<style>
+  /* MAQUETA: hoja de componentes propuestos en docs/diseno/bases.md. Datos de ejemplo. No entra en el bundle. */
+  :root {
+    --okf: color-mix(in srgb, var(--ok) 14%, transparent);
+    --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
+    --prif: color-mix(in srgb, var(--pri) 16%, transparent);
+    --r1: 6px; --r2: 8px; --r3: 10px;
+    --sombra-menu: 0 8px 24px rgba(0,0,0,.28), 0 0 0 1px var(--linea2);
+  }
+  html, body { height: auto; overflow: auto; }
+  body { background: var(--bg); font-size: 13px; padding: 24px 32px 64px; }
+  svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .k { font: 500 11px var(--mono); color: var(--txt3); padding: 1px 5px; border: 1px solid var(--linea2); border-radius: 4px; line-height: 16px; }
+  .marca { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .marca span { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--atn); }
+
+  /* ---------- Boton ---------- */
+  .b { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--r1);
+       font-weight: 600; font-size: 13px; color: var(--txt); background: var(--panel); border: 1px solid var(--linea2);
+       transition: background-color 120ms, border-color 120ms; white-space: nowrap; }
+  .b:hover { background: var(--hover); border-color: color-mix(in srgb, var(--txt3) 40%, transparent); }
+  .b.p { background: var(--pri); border-color: var(--pri); color: var(--sobre-pri); }
+  .b.p:hover { filter: brightness(1.08); }
+  .b.f { background: transparent; border-color: transparent; color: var(--txt2); }
+  .b.f:hover { background: var(--hover); color: var(--txt); }
+  .b.d { background: transparent; color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
+  .b.d:hover { background: var(--rojof); }
+  .b.g { height: 32px; padding: 0 14px; }
+  .b[disabled] { opacity: .45; cursor: not-allowed; }
+  .b .k { margin-left: 4px; }
+  .b.p .k { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
+  .b.ic { width: 28px; padding: 0; justify-content: center; }
+
+  /* ---------- Campo ---------- */
+  .campo { display: grid; gap: 4px; width: 260px; }
+  .campo > span { font-size: 12px; font-weight: 600; color: var(--txt2); }
+  .entrada { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r1);
+             background: var(--campo); border: 1px solid var(--linea2); color: var(--txt3); }
+  .entrada input { all: unset; flex: 1; color: var(--txt); font-size: 13px; user-select: text; }
+  .entrada input::placeholder { color: var(--txt3); }
+  .entrada.foco { border-color: var(--pri); box-shadow: 0 0 0 3px var(--prif); }
+  .entrada.mal { border-color: var(--rojo); }
+  .ayuda { font-size: 12px; color: var(--txt3); }
+  .ayuda.mal { color: var(--rojo); }
+
+  /* ---------- Pildora de estado ---------- */
+  .pil { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px; border-radius: 10px;
+         font-size: 11.5px; font-weight: 600; }
+  .pil svg.i { width: 12px; height: 12px; stroke-width: 2.2; }
+  .pil.nec { color: var(--atn); background: var(--atnf); }
+  .pil.tra { color: var(--pri-t); background: var(--prif); }
+  .pil.sin { color: var(--ok); background: var(--okf); }
+  .pil.hec { color: var(--txt2); background: var(--hover); }
+  .pil.err { color: var(--rojo); background: var(--rojof); }
+  .pil.rep { color: var(--txt3); background: transparent; border: 1px dashed var(--linea2); }
+  .gira2 { animation: gira 1.2s linear infinite; }
+
+  /* ---------- Ventana de app ---------- */
+  .ventana { width: 100%; max-width: 1240px; height: 600px; display: grid; grid-template-rows: 38px 1fr 24px;
+             border-radius: 10px; overflow: hidden; background: var(--centro); box-shadow: 0 20px 60px rgba(0,0,0,.35), 0 0 0 1px var(--linea2); }
+  .tit { display: flex; align-items: center; gap: 10px; padding: 0 10px; background: var(--riel); border-bottom: 1px solid var(--linea); }
+  .semaforo { display: flex; gap: 8px; padding-right: 8px; }
+  .semaforo i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+  .semaforo i:nth-child(2) { background: #febc2e; } .semaforo i:nth-child(3) { background: #28c840; }
+  .pest { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border-radius: var(--r1); color: var(--txt2); font-size: 12.5px; max-width: 210px; }
+  .pest.act { background: var(--centro); color: var(--txt); box-shadow: 0 0 0 1px var(--linea2); }
+  .pest .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pest .x { opacity: .5; }
+  .pest .p8 { width: 7px; height: 7px; border-radius: 50%; background: var(--atn); flex: none; }
+  .tit .esp { flex: 1; }
+  .buscar { display: flex; align-items: center; gap: 8px; width: 260px; height: 26px; padding: 0 8px; border-radius: var(--r1); background: var(--campo); border: 1px solid var(--linea); color: var(--txt3); font-size: 12.5px; }
+  .buscar .k { margin-left: auto; }
+  .cuerpo { display: grid; grid-template-columns: 52px 236px 1fr; min-height: 0; }
+  .riel { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--riel); border-right: 1px solid var(--linea); }
+  .riel a { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r2); color: var(--txt3); }
+  .riel a.act { background: var(--sel); color: var(--pri-t); }
+  .riel a:hover { background: var(--hover); color: var(--txt); }
+  .riel a b { position: absolute; top: 4px; right: 4px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--atn); color: #1a1205; font: 700 9.5px/14px var(--sans); text-align: center; }
+  .riel a .tip { position: absolute; left: 44px; top: 50%; transform: translateY(-50%); padding: 3px 8px; border-radius: var(--r1); background: var(--panel); box-shadow: var(--sombra-menu); color: var(--txt); font-size: 12px; white-space: nowrap; display: none; z-index: 3; }
+  .riel a:hover .tip, .riel a.mostrar .tip { display: block; }
+  .riel .abajo { margin-top: auto; }
+  .lado { display: flex; flex-direction: column; min-height: 0; background: var(--lado); border-right: 1px solid var(--linea); }
+  .lado-cab { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 8px 0 12px; }
+  .lado-cab .lbl { font-size: 10.5px; }
+  .arbol { padding: 0 6px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .lado { min-width: 0; overflow: hidden; }
+  .proy { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border-radius: var(--r1); font-weight: 600; color: var(--txt); }
+  .proy .cnt { margin-left: auto; font: 500 11px var(--mono); color: var(--txt3); }
+  .tarea { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 24px; border-radius: var(--r1); color: var(--txt2); }
+  .tarea .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tarea:hover { background: var(--hover); color: var(--txt); }
+  .tarea.act { background: var(--sel); color: var(--txt); }
+  .tarea .ico { width: 14px; display: grid; place-items: center; }
+  .c-nec { color: var(--atn); } .c-tra { color: var(--pri-t); } .c-sin { color: var(--ok); } .c-err { color: var(--rojo); } .c-hec { color: var(--txt3); }
+
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .barra-vista { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--linea); flex: none; }
+  .barra-vista h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .barra-vista .sub { color: var(--txt3); font-size: 12.5px; }
+  .barra-vista .acc { margin-left: auto; display: flex; gap: 6px; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; }
+
+  /* ---------- Bandeja (patrón Deska) ---------- */
+  .grupo { margin-top: 6px; }
+  .grupo-cab { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; }
+  .grupo-cab .lbl { font-size: 10.5px; }
+  .grupo-cab .cnt { font: 500 11px var(--mono); color: var(--txt3); }
+  .fila { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-radius: var(--r2); }
+  .fila:hover { background: var(--hover); }
+  .fila.sel { background: var(--sel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pri) 40%, transparent); }
+  .fila .t { min-width: 0; display: grid; gap: 1px; }
+  .fila .t strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fila .t small { font-size: 12px; color: var(--txt3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fila .rama { font: 500 11.5px var(--mono); color: var(--txt3); display: inline-flex; gap: 4px; align-items: center; }
+  .fila .rama svg.i { width: 12px; height: 12px; }
+  .fila .acc { display: flex; gap: 6px; opacity: 1; }
+  .barra-est { display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--riel); border-top: 1px solid var(--linea); font: 500 11px var(--mono); color: var(--txt3); }
+  .barra-est .ok { color: var(--ok); }
+  .barra-est .der { margin-left: auto; }
+
+  /* ---------- Hoja ---------- */
+  h1.hoja { font-size: 18px; margin: 40px 0 4px; letter-spacing: -.01em; }
+  p.hoja { color: var(--txt2); margin: 0 0 16px; max-width: 70ch; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; max-width: 1240px; }
+  .muestra { background: var(--centro); border: 1px solid var(--linea); border-radius: var(--r2); padding: 14px; display: grid; gap: 12px; align-content: start; }
+  .muestra > .lbl { font-size: 10.5px; }
+  .muestra .nota { font-size: 12px; color: var(--txt3); }
+  .fila-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .vacio { display: grid; justify-items: center; gap: 8px; padding: 24px 12px; text-align: center; color: var(--txt2); }
+  .vacio .circ { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--hover); color: var(--txt3); }
+  .vacio strong { color: var(--txt); font-size: 13px; }
+  .vacio p { margin: 0; font-size: 12.5px; max-width: 34ch; }
+  .esq { display: grid; gap: 6px; }
+  .esq i { display: block; height: 28px; border-radius: var(--r1); background: linear-gradient(90deg, var(--hover), color-mix(in srgb, var(--txt3) 14%, transparent), var(--hover)); background-size: 200% 100%; animation: brillo 1.4s ease-in-out infinite; }
+  .esq i:nth-child(2) { width: 82%; } .esq i:nth-child(3) { width: 64%; }
+  @keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  .esq-txt { font-size: 12px; color: var(--txt3); display: flex; gap: 6px; align-items: center; }
+  .banda { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r2); background: var(--rojof); color: var(--txt); font-size: 12.5px; }
+  .banda svg.i { color: var(--rojo); }
+  .banda .tx { flex: 1; min-width: 0; }
+  .banda .tx strong { display: block; }
+  .banda .tx span { color: var(--txt2); }
+  .banda.atn { background: var(--atnf); } .banda.atn svg.i { color: var(--atn); }
+
+  .decision { border-radius: var(--r2); border: 1px solid color-mix(in srgb, var(--atn) 45%, transparent); background: var(--atnf); padding: 10px 12px; display: grid; gap: 8px; }
+  .decision .cab { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--atn); }
+  .decision p { margin: 0; color: var(--txt); font-size: 12.5px; }
+  .decision .meta { display: flex; gap: 12px; font: 500 11.5px var(--mono); color: var(--txt2); }
+  .decision .acc { display: flex; gap: 6px; flex-wrap: wrap; }
+  .compositor { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 1px solid var(--linea2); border-radius: var(--r2); background: var(--campo); }
+  .compositor .txt { flex: 1; color: var(--txt3); font-size: 13px; padding: 4px 2px; min-height: 20px; }
+
+  .menu { width: 220px; padding: 4px; border-radius: var(--r2); background: var(--panel); box-shadow: var(--sombra-menu); }
+  .menu a { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 5px; color: var(--txt); font-size: 12.5px; }
+  .menu a:hover, .menu a.act { background: var(--pri); color: var(--sobre-pri); }
+  .menu a .k { margin-left: auto; border: 0; padding: 0; }
+  .menu a.act .k, .menu a:hover .k { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); }
+  .menu a.pel { color: var(--rojo); }
+  .menu hr { border: 0; border-top: 1px solid var(--linea); margin: 4px 2px; }
+
+  .dialogo { width: 100%; max-width: 380px; border-radius: var(--r3); background: var(--panel); box-shadow: var(--sombra-menu); overflow: hidden; }
+  .dialogo .c { padding: 16px 16px 12px; display: grid; gap: 10px; }
+  .dialogo h3 { margin: 0; font-size: 15px; }
+  .dialogo p { margin: 0; color: var(--txt2); font-size: 12.5px; }
+  .dialogo .pie { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 16px; border-top: 1px solid var(--linea); background: color-mix(in srgb, var(--riel) 40%, transparent); }
+
+  .paleta { width: 100%; max-width: 460px; border-radius: var(--r3); background: var(--panel); box-shadow: var(--sombra-menu); overflow: hidden; }
+  .paleta .q { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--linea); color: var(--txt); }
+  .paleta .q .cur { width: 1px; height: 16px; background: var(--pri); }
+  .paleta .lst { padding: 4px; }
+  .paleta .gr { padding: 6px 8px 2px; font-size: 10.5px; }
+  .paleta .pie { display: flex; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--linea); font-size: 11.5px; color: var(--txt3); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="trabajo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 20V9"/></symbol>
+  <symbol id="reunion" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></symbol>
+  <symbol id="reporte" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="libro" viewBox="0 0 24 24"><path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14"/></symbol>
+  <symbol id="ajustes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="mano" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4L2.4 16a2 2 0 0 1 2.8-2.8L7 15"/></symbol>
+  <symbol id="gira" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol>
+  <symbol id="punto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="error" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="pausa" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="rama" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+  <symbol id="mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="flecha" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="enviar" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2-7z"/></symbol>
+  <symbol id="ojo" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="atras" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></symbol>
+</svg>
+
+<div class="marca">
+  <span>Maqueta · datos de ejemplo · propuesta de docs/diseno/bases.md</span>
+  <button class="b" id="tema"><svg class="i"><use href="#sol"/></svg>Cambiar tema</button>
+</div>
+
+<!-- ================= Ventana compuesta ================= -->
+<div class="ventana" role="img" aria-label="Ventana de Castor con la bandeja de trabajo">
+  <div class="tit">
+    <div class="semaforo"><i></i><i></i><i></i></div>
+    <div class="pest act"><span class="n">Trabajo</span></div>
+    <div class="pest"><span class="p8"></span><span class="n">Pagos con tarjeta</span><svg class="i x"><use href="#cerrar"/></svg></div>
+    <div class="pest"><svg class="i c-tra gira2"><use href="#gira"/></svg><span class="n">Importar inventario</span><svg class="i x"><use href="#cerrar"/></svg></div>
+    <div class="esp"></div>
+    <div class="buscar"><svg class="i"><use href="#buscar"/></svg>Buscar o ejecutar…<span class="k">⌘K</span></div>
+  </div>
+  <div class="cuerpo">
+    <nav class="riel">
+      <a class="act"><svg class="i" style="width:18px;height:18px"><use href="#trabajo"/></svg><b>2</b><span class="tip">Trabajo</span></a>
+      <a><svg class="i" style="width:18px;height:18px"><use href="#reunion"/></svg><span class="tip">Reuniones</span></a>
+      <a><svg class="i" style="width:18px;height:18px"><use href="#reporte"/></svg><span class="tip">Reportes</span></a>
+      <a><svg class="i" style="width:18px;height:18px"><use href="#libro"/></svg><span class="tip">Biblioteca</span></a>
+      <a class="abajo"><svg class="i" style="width:18px;height:18px"><use href="#ajustes"/></svg><span class="tip">Ajustes ⌘,</span></a>
+    </nav>
+    <aside class="lado">
+      <div class="lado-cab"><span class="lbl">Proyectos</span><button class="b f ic" aria-label="Nuevo proyecto"><svg class="i"><use href="#mas"/></svg></button></div>
+      <div class="arbol">
+        <div class="proy"><svg class="i" style="transform:rotate(90deg);color:var(--txt3)"><use href="#flecha"/></svg>Tienda Alfa<span class="cnt">3</span></div>
+        <div class="tarea act"><span class="ico c-nec"><svg class="i"><use href="#mano"/></svg></span><span class="n">Pagos con tarjeta</span></div>
+        <div class="tarea"><span class="ico c-sin"><svg class="i" style="width:10px"><use href="#punto"/></svg></span><span class="n">Exportar reportes en PDF</span></div>
+        <div class="tarea"><span class="ico c-hec"><svg class="i"><use href="#check"/></svg></span><span class="n">Página de inicio con catálogo y buscador</span></div>
+        <div class="proy"><svg class="i" style="transform:rotate(90deg);color:var(--txt3)"><use href="#flecha"/></svg>Clínica Beta<span class="cnt">2</span></div>
+        <div class="tarea"><span class="ico c-tra"><svg class="i gira2"><use href="#gira"/></svg></span><span class="n">Importar inventario</span></div>
+        <div class="tarea"><span class="ico c-err"><svg class="i"><use href="#error"/></svg></span><span class="n">Agenda de citas</span></div>
+      </div>
+    </aside>
+    <section class="main">
+      <header class="barra-vista">
+        <h2>Trabajo</h2><span class="sub">5 tareas · 2 te necesitan</span>
+        <div class="acc"><button class="b f">Siguiente que me necesita <span class="k">⌘⇧J</span></button><button class="b p"><svg class="i"><use href="#mas"/></svg>Nueva tarea <span class="k">⌘N</span></button></div>
+      </header>
+      <div class="scroll">
+        <div class="grupo">
+          <div class="grupo-cab"><span class="lbl" style="color:var(--atn)">Te necesita</span><span class="cnt">2</span></div>
+          <div class="fila sel"><span class="c-nec"><svg class="i"><use href="#mano"/></svg></span>
+            <div class="t"><strong>Pagos con tarjeta</strong><small>Tienda Alfa · Aprobar la fase 1 de 3 antes de iniciar a Codex</small></div>
+            <span class="rama"><svg class="i"><use href="#rama"/></svg>castor/pagos-f1</span>
+            <div class="acc"><button class="b">Revisar</button><button class="b p"><svg class="i"><use href="#play"/></svg>Continuar fase 1</button></div></div>
+          <div class="fila"><span class="c-err"><svg class="i"><use href="#error"/></svg></span>
+            <div class="t"><strong>Agenda de citas</strong><small>Clínica Beta · Falló la verificación: 2 pruebas en rojo</small></div>
+            <span class="rama"><svg class="i"><use href="#rama"/></svg>castor/agenda-f2</span>
+            <div class="acc"><button class="b">Ver error</button></div></div>
+        </div>
+        <div class="grupo">
+          <div class="grupo-cab"><span class="lbl" style="color:var(--pri-t)">Trabajando</span><span class="cnt">1</span></div>
+          <div class="fila"><span class="c-tra"><svg class="i gira2"><use href="#gira"/></svg></span>
+            <div class="t"><strong>Importar inventario</strong><small>Clínica Beta · Codex está ejecutando la fase 2 de 4</small></div>
+            <span class="rama"><svg class="i"><use href="#rama"/></svg>castor/inventario-f2</span>
+            <div class="acc"><button class="b f">Abrir</button></div></div>
+        </div>
+        <div class="grupo">
+          <div class="grupo-cab"><span class="lbl" style="color:var(--ok)">Terminada sin ver</span><span class="cnt">1</span></div>
+          <div class="fila"><span class="c-sin"><svg class="i" style="width:10px"><use href="#punto"/></svg></span>
+            <div class="t"><strong>Exportar reportes en PDF</strong><small>Tienda Alfa · Verificada · 4 archivos cambiados</small></div>
+            <span class="rama"><svg class="i"><use href="#rama"/></svg>castor/pdf</span>
+            <div class="acc"><button class="b">Ver cambios</button></div></div>
+        </div>
+        <div class="grupo">
+          <div class="grupo-cab"><span class="lbl">En reposo</span><span class="cnt">1</span></div>
+          <div class="fila"><span class="c-hec"><svg class="i"><use href="#check"/></svg></span>
+            <div class="t"><strong>Página de inicio con catálogo y buscador</strong><small>Tienda Alfa · Hecha</small></div>
+            <span class="rama"><svg class="i"><use href="#rama"/></svg>main</span>
+            <div class="acc"></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer class="barra-est"><span class="ok">● Fiber conectado</span><span>1 trabajando</span><span class="der">v0.1.0</span></footer>
+</div>
+
+<!-- ================= Hoja de componentes ================= -->
+<h1 class="hoja">Componentes base</h1>
+<p class="hoja">Cada uno saldría como componente Svelte en <code class="m">src/lib/ui/</code>. Todos usan los tokens de <code class="m">app.css</code>.</p>
+
+<div class="rejilla">
+  <div class="muestra"><span class="lbl">Boton · variantes</span>
+    <div class="fila-h"><button class="b p">Primario</button><button class="b">Normal</button><button class="b f">Fantasma</button><button class="b d">Eliminar</button></div>
+    <div class="fila-h"><button class="b p g"><svg class="i"><use href="#play"/></svg>Continuar fase 1 · Codex</button><button class="b" disabled>Deshabilitado</button></div>
+    <div class="fila-h"><button class="b">Nueva tarea<span class="k">⌘N</span></button><button class="b ic" aria-label="Más"><svg class="i"><use href="#mas"/></svg></button></div>
+    <span class="nota">28 px por defecto, 32 px para la acción principal de la vista. El botón que gasta cuota dice qué lanza.</span>
+  </div>
+
+  <div class="muestra"><span class="lbl">Campo</span>
+    <label class="campo"><span>Correo de FDE</span><div class="entrada foco"><input value="consultor@ejemplo.test" aria-label="Correo"></div></label>
+    <label class="campo"><span>Contraseña</span><div class="entrada mal"><input type="password" value="12345678" aria-label="Contraseña"><svg class="i"><use href="#ojo"/></svg></div><span class="ayuda mal">La contraseña no coincide con ese correo.</span></label>
+    <label class="campo"><span>Nombre del proyecto</span><div class="entrada"><input placeholder="Ej.: Tienda Alfa" aria-label="Nombre"></div><span class="ayuda">Así aparece en la barra lateral.</span></label>
+  </div>
+
+  <div class="muestra"><span class="lbl">Pildora de estado · texto + forma + color</span>
+    <div class="fila-h">
+      <span class="pil nec"><svg class="i"><use href="#mano"/></svg>Te necesita</span>
+      <span class="pil tra"><svg class="i gira2"><use href="#gira"/></svg>Trabajando</span>
+      <span class="pil sin"><svg class="i"><use href="#punto"/></svg>Terminada sin ver</span>
+    </div>
+    <div class="fila-h">
+      <span class="pil hec"><svg class="i"><use href="#check"/></svg>Hecha</span>
+      <span class="pil err"><svg class="i"><use href="#error"/></svg>Error</span>
+      <span class="pil rep"><svg class="i"><use href="#pausa"/></svg>En pausa</span>
+    </div>
+    <span class="nota">El mismo icono se usa en el árbol, las pestañas y la bandeja. El estado sale de Fiber; si no hay dato, no se muestra.</span>
+  </div>
+
+  <div class="muestra"><span class="lbl">Tarjeta de decisión + compositor (una sola caja de texto)</span>
+    <div class="decision">
+      <div class="cab"><svg class="i"><use href="#mano"/></svg>Esperando tu decisión</div>
+      <p>La fase 1 «Formulario de pago» está lista para empezar.</p>
+      <div class="meta"><span>Codex · esfuerzo bajo</span><span>castor/pagos-f1</span></div>
+      <div class="acc"><button class="b p"><svg class="i"><use href="#play"/></svg>Continuar fase 1</button><button class="b">Revisar cambios</button><button class="b f">Pedir ajustes</button></div>
+    </div>
+    <div class="compositor"><span class="txt">Escribe a Castor…</span><button class="b p ic" aria-label="Enviar"><svg class="i"><use href="#enviar"/></svg></button></div>
+  </div>
+
+  <div class="muestra"><span class="lbl">Vacio</span>
+    <div class="vacio"><span class="circ"><svg class="i"><use href="#reunion"/></svg></span><strong>Todavía no hay reuniones</strong><p>Aparecen aquí cuando el bot termina de transcribir una llamada.</p><button class="b">Cómo conectar el bot</button></div>
+  </div>
+
+  <div class="muestra"><span class="lbl">Cargando · BandaError</span>
+    <div class="esq"><i></i><i></i><i></i></div>
+    <span class="esq-txt"><svg class="i gira2"><use href="#gira"/></svg>Cargando reportes…</span>
+    <div class="banda"><svg class="i"><use href="#error"/></svg><div class="tx"><strong>No se pudieron cargar los reportes</strong><span>Sin conexión con Supabase.</span></div><button class="b">Reintentar</button></div>
+    <div class="banda atn"><svg class="i"><use href="#error"/></svg><div class="tx"><strong>Hay una versión nueva</strong><span>Se instala al reiniciar.</span></div><button class="b">Reiniciar</button></div>
+  </div>
+
+  <div class="muestra"><span class="lbl">Menú contextual (clic derecho en una tarea)</span>
+    <div class="menu">
+      <a class="act">Abrir en pestaña nueva<span class="k">⌘↩</span></a>
+      <a>Ver cambios<span class="k">⌘3</span></a>
+      <a>Pausar</a>
+      <hr>
+      <a>Cambiar nombre</a>
+      <a class="pel">Archivar tarea</a>
+    </div>
+  </div>
+
+  <div class="muestra"><span class="lbl">Diálogo</span>
+    <div class="dialogo">
+      <div class="c"><h3>Nueva tarea en Tienda Alfa</h3>
+        <label class="campo" style="width:auto"><span>Qué hay que lograr</span><div class="entrada foco"><input value="Cobrar con tarjeta en la tienda" aria-label="Objetivo"></div></label>
+        <p>Castor propone las fases. Nada se ejecuta hasta que apruebes la primera.</p></div>
+      <div class="pie"><button class="b f">Cancelar <span class="k">Esc</span></button><button class="b p">Crear tarea <span class="k">⌘↩</span></button></div>
+    </div>
+  </div>
+
+  <div class="muestra"><span class="lbl">Paleta ⌘K</span>
+    <div class="paleta">
+      <div class="q"><svg class="i"><use href="#buscar"/></svg>pagos<span class="cur"></span></div>
+      <div class="lst">
+        <div class="gr lbl">Tareas</div>
+        <div class="menu" style="width:auto;box-shadow:none;padding:0;background:transparent">
+          <a class="act"><svg class="i"><use href="#mano"/></svg>Pagos con tarjeta<span class="k">Tienda Alfa</span></a>
+        </div>
+        <div class="gr lbl">Comandos</div>
+        <div class="menu" style="width:auto;box-shadow:none;padding:0;background:transparent">
+          <a><svg class="i"><use href="#mas"/></svg>Nueva tarea «pagos»<span class="k">⌘N</span></a>
+        </div>
+      </div>
+      <div class="pie"><span>↑↓ moverse</span><span>↩ abrir</span><span>Tab preguntar a Castor</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const raiz = document.documentElement;
+  const q = new URLSearchParams(location.search).get('tema');
+  if (q) raiz.dataset.theme = q;
+  document.getElementById('tema').onclick = () => { raiz.dataset.theme = raiz.dataset.theme === 'dark' ? 'light' : 'dark'; };
+</script>
+</body>
+</html>
