@@ -112,6 +112,8 @@
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             name: Some("Prueba real".into()),
             project: ProyectoManifiesto {
                 id: "p1".into(),

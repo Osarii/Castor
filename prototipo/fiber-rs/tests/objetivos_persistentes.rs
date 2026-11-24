@@ -115,6 +115,8 @@ fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str) -> Manifie
         objective: "Construir persistencia limpia".into(),
         plantilla: None,
         datos_proyecto: None,
+        supervisor: None,
+        auditor: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),
@@ -586,6 +588,8 @@ fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&str>) -> Man
         objective: "Objetivo amplio con múltiples archivos a dividir".into(),
         plantilla: None,
         datos_proyecto: None,
+        supervisor: None,
+        auditor: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),

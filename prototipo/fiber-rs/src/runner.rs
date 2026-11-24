@@ -393,6 +393,8 @@ mod tests {
             schema: "orchestor.mission/v1".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             name: None,
             project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
             objective: "Implementar".into(),

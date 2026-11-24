@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agents::{
-    construir_solicitud_agy, construir_solicitud_claude, construir_solicitud_codex, ConfigAgentes,
+    construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
 use crate::evidence::{InvocacionActiva, ReciboInvocacion, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
@@ -146,6 +146,8 @@ pub struct ProveedorMisionReal {
     vivo: VivoCorrida,
     timeout_ms: Option<u64>,
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
+    /// Agente que audita; nunca puede implementar en la misma misión.
+    auditor: String,
 }
 
 impl ProveedorMisionReal {
@@ -208,6 +210,7 @@ echo ORCHESTOR_CANARY_V1
             vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
+            auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
         }
     }
 
@@ -220,6 +223,12 @@ echo ORCHESTOR_CANARY_V1
     ) -> Self {
         self.base_commit = Some(base_commit);
         self.authorized_files = authorized_files;
+        self
+    }
+
+    /// Fija el agente auditor (sale del manifiesto).
+    pub fn con_auditor(mut self, agente: &str) -> Self {
+        self.auditor = agente.into();
         self
     }
 
@@ -315,6 +324,26 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
     serde_json::from_str(limpio)
 }
 
+/// Texto final de la respuesta: Claude envuelve en JSON; Codex y agy emiten eventos por línea.
+fn texto_final(agente: &str, stdout: &str) -> String {
+    if agente == "claude" {
+        return claude_final_text(stdout);
+    }
+    // Último mensaje de texto de los eventos JSONL; si no hay eventos, la salida tal cual.
+    let mut ultimo = None;
+    for linea in stdout.lines() {
+        if let Ok(v) = serde_json::from_str::<Value>(linea.trim()) {
+            let texto = v.pointer("/item/text")
+                .or_else(|| v.pointer("/msg/message"))
+                .or_else(|| v.get("text"))
+                .or_else(|| v.get("result"))
+                .and_then(Value::as_str);
+            if let Some(t) = texto { ultimo = Some(t.to_string()); }
+        }
+    }
+    ultimo.unwrap_or_else(|| stdout.to_string())
+}
+
 impl ProveedorMision for ProveedorMisionReal {
     fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
         self.verificar_no_cancelado()?;
@@ -376,20 +405,21 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
-        let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
+        let agente = manifiesto.agente_supervisor();
+        let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
         sol.timeout_ms = manifiesto
             .budget
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
-        let t_ini = self.iniciar_invocacion("claude", "supervisor");
+        let t_ini = self.iniciar_invocacion(agente, "supervisor");
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "supervisor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(format!("SUPERVISOR_EXIT_NONZERO: {}", salida.exit_code));
         }
-        let texto = claude_final_text(&salida.stdout);
+        let texto = texto_final(agente, &salida.stdout);
         let parsed: PlanSupervisorJson =
             extraer_json(&texto).map_err(|e| format!("SUPERVISOR_JSON_INVALID: {e}"))?;
         Ok(PlanSupervisor {
@@ -413,11 +443,10 @@ impl ProveedorMision for ProveedorMisionReal {
             asignacion.write_scope.join(", "),
             instrucciones
         );
-        let mut sol = match asignacion.agent.as_str() {
-            "codex" => construir_solicitud_codex(&self.config, &prompt)?,
-            "antigravity" => construir_solicitud_agy(&self.config, &prompt)?,
-            otro => return Err(format!("AGENT_UNSUPPORTED: {otro}")),
-        };
+        if asignacion.agent == self.auditor {
+            return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
+        }
+        let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
         sol.timeout_ms = self.timeout_ms;
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
@@ -580,17 +609,18 @@ impl ProveedorMision for ProveedorMisionReal {
             pruebas_truncadas,
             diff_seccion
         );
-        let mut sol = construir_solicitud_claude(&self.config, &prompt)?;
+        let agente = self.auditor.clone();
+        let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
         sol.timeout_ms = self.timeout_ms;
-        let t_ini = self.iniciar_invocacion("claude", "auditor");
+        let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self
             .aislamiento
             .ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "auditor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}", salida.exit_code));
         }
-        let texto = claude_final_text(&salida.stdout);
+        let texto = texto_final(&agente, &salida.stdout);
         let parsed: AuditorJson =
             extraer_json(&texto).map_err(|e| format!("AUDITOR_JSON_INVALID: {e}"))?;
         let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {

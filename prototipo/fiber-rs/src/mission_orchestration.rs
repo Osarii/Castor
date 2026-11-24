@@ -656,6 +656,8 @@ mod tests {
             objective: "Implementar dos módulos independientes con pruebas.".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),

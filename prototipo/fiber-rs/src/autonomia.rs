@@ -243,9 +243,13 @@ pub fn comando(
 
         if let Some(id) = datos.get("id").and_then(Value::as_str) {
             if let Ok(objetivo) = store.obtener(id) {
-                let mut requeridos = std::collections::BTreeSet::from(["claude"]);
+                let mut requeridos = std::collections::BTreeSet::new();
                 for variante in objetivo.tareas.iter().flat_map(|t| &t.entrada.variantes) {
                     requeridos.insert(variante.agente.as_str());
+                    for rol in ["supervisor", "auditor"] {
+                        let agente = variante.manifiesto.get(rol).and_then(Value::as_str).unwrap_or("claude");
+                        requeridos.insert(agente);
+                    }
                 }
                 for &agente in &requeridos {
                     let bin = crate::objetivo_proveedores::resolver_binario(agente, None);

@@ -178,6 +178,73 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
     })
 }
 
+/// Tipo de rol: revisión (supervisor o auditor, solo lectura) o implementación (escribe su alcance).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RolAgente {
+    Revision,
+    Implementacion,
+}
+
+/// Construye la solicitud de cualquier agente soportado para cualquier rol.
+/// Un agente desconocido falla cerrado con `AGENT_UNSUPPORTED`.
+pub fn construir_solicitud_rol(
+    cfg: &ConfigAgentes,
+    agente: &str,
+    rol: RolAgente,
+    prompt: &str,
+) -> Result<SolicitudAislada, String> {
+    let mut sol = match agente {
+        "claude" => construir_solicitud_claude(cfg, prompt)?,
+        "codex" => construir_solicitud_codex(cfg, prompt)?,
+        "antigravity" | "agy" => construir_solicitud_agy(cfg, prompt)?,
+        otro => {
+            return Err(format!(
+                "AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity"
+            ))
+        }
+    };
+    match (agente, rol) {
+        // Claude base ya es solo lectura (`plan`); como implementador acepta ediciones
+        // solo dentro del worktree, sin Bash, bajo el contenedor estricto.
+        ("claude", RolAgente::Implementacion) => {
+            let i = sol.args.iter().position(|a| a == "plan").ok_or("CLAUDE_ARGS_INVALID")?;
+            sol.args[i] = "acceptEdits".into();
+            sol.args.splice(0..0, ["--disallowedTools".to_string(), "Bash".to_string()]);
+            sol.escritura_rw.insert(0, cfg.worktree.clone());
+        }
+        ("codex", RolAgente::Revision) => {
+            let i = sol.args.iter().position(|a| a == "workspace-write").ok_or("CODEX_ARGS_INVALID")?;
+            sol.args[i] = "read-only".into();
+            sol.escritura_rw.retain(|r| r != &cfg.worktree);
+        }
+        ("antigravity" | "agy", RolAgente::Revision) => {
+            let i = sol.args.iter().position(|a| a == "accept-edits").ok_or("AGY_ARGS_INVALID")?;
+            sol.args[i] = "plan".into();
+            sol.escritura_rw.retain(|r| r != &cfg.worktree);
+        }
+        _ => {}
+    }
+    Ok(sol)
+}
+
+/// Comprueba que el ejecutable de cada agente usado exista; si falta, falla cerrado.
+pub fn verificar_agentes_instalados(cfg: &ConfigAgentes, agentes: &[String]) -> Result<(), String> {
+    for agente in agentes {
+        let bin = match agente.as_str() {
+            "claude" => &cfg.claude_bin,
+            "codex" => &cfg.codex_bin,
+            "antigravity" | "agy" => &cfg.agy_bin,
+            otro => return Err(format!("AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity")),
+        };
+        if !std::path::Path::new(bin).is_file() {
+            return Err(format!(
+                "AGENT_NOT_INSTALLED: el agente '{agente}' no está instalado (no se encontró {bin}); instálalo o elige otro agente para ese rol"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub struct EjecutorAgentes {
     pub config: ConfigAgentes,
     pub manifiesto: ManifiestoMision,
@@ -220,7 +287,9 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
+    crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
+    verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
     let pruebas = manifiesto.project.test_command.as_deref().ok_or("Falta test_command en el manifiesto")?;
     #[cfg(windows)]
     let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
@@ -265,7 +334,8 @@ impl EjecutorMision for EjecutorAgentes {
         .con_contexto_auditoria(
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
-        );
+        )
+        .con_auditor(manifiesto.agente_auditor());
         let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
             (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
@@ -456,6 +526,8 @@ mod tests {
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),

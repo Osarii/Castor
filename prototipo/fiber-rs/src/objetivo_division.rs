@@ -287,6 +287,8 @@ mod tests {
             objective: "Implementar refactor modular completo".into(),
             plantilla: None,
             datos_proyecto: None,
+            supervisor: None,
+            auditor: None,
             assignments: vec![AsignacionMision {
                 id: "a1".into(),
                 agent: "codex".into(),
