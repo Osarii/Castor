@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::agents::{
     construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
-use crate::evidence::{InvocacionActiva, ReciboInvocacion, VivoCorrida};
+use crate::evidence::{es_basura_del_sistema, InvocacionActiva, ReciboInvocacion, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
 use crate::mission::{AsignacionMision, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
@@ -401,11 +401,15 @@ impl ProveedorMision for ProveedorMisionReal {
                 .map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
             fs::write(destino, bytes).map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
         }
-        let changed = archivos_modificados(&candidato.ruta)?;
+        let changed: Vec<_> = archivos_modificados(&candidato.ruta)?
+            .into_iter()
+            .filter(|f| !es_basura_del_sistema(f))
+            .collect();
         if changed.iter().any(|f| !crate::scope_audit::ruta_autorizada(f, &self.authorized_files)) {
             return Err("TEMPLATE_SCOPE_INVALID: candidate diff outside authorized files".into());
         }
         for archivo in &changed {
+            if es_basura_del_sistema(archivo) { continue; }
             git_seguro(&candidato.ruta, &["add", "-N", "--", archivo])?;
         }
         let mut guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;

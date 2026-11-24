@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub fn es_basura_del_sistema(ruta: &str) -> bool {
+    Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ReciboInvocacion {
     pub agent: String,
@@ -68,6 +72,7 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
     use crate::safe_git::{es_sha_git, git_seguro_crudo};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
     for path in git_seguro_crudo(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?.split_terminator('\0') {
+        if es_basura_del_sistema(path) { continue; }
         git_seguro_crudo(repo, &["add", "-N", "--", path])?;
     }
     let stats = git_seguro_crudo(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"])?;
@@ -78,6 +83,7 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
         let removed = parts.next().unwrap_or_default();
         let path = parts.next().ok_or("Diff Git inválido")?;
         if path.is_empty() { return Err("Ruta de diff vacía".into()); }
+        if es_basura_del_sistema(path) { continue; }
         let patch = git_seguro_crudo(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path])?;
         let limit = 32 * 1024;
         let truncated = patch.len() > limit;
@@ -161,6 +167,14 @@ mod tests {
         assert!(grande[0].truncated);
         assert!(grande[0].patch.len() <= 32 * 1024);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn identifica_ds_store_en_cualquier_directorio() {
+        assert!(es_basura_del_sistema(".DS_Store"));
+        assert!(es_basura_del_sistema("carpeta/anidada/.DS_Store"));
+        assert!(!es_basura_del_sistema("carpeta/DS_Store"));
+        assert!(!es_basura_del_sistema("carpeta/.DS_Store.txt"));
     }
 
     #[test]

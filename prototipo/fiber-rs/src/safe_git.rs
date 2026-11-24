@@ -54,7 +54,8 @@ pub fn archivos_modificados(repo: &Path) -> Result<Vec<String>, String> {
         if bytes.len() < 4 || bytes[2] != b' ' {
             return Err("ORCH_GIT_STATUS: registro porcelain inválido".into());
         }
-        lista.push(registro[3..].to_string());
+        let ruta = registro[3..].to_string();
+        if !crate::evidence::es_basura_del_sistema(&ruta) { lista.push(ruta); }
         if (bytes[0] == b'R' || bytes[0] == b'C' || bytes[1] == b'R' || bytes[1] == b'C')
             && registros.next().is_none()
         {
