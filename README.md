@@ -30,3 +30,7 @@ Solo Rust y Svelte; todo real, sin simulación; nada que gaste cuota de agentes 
 ## Seguridad del mini proyecto
 
 Consulta el [README de seguridad](docs/SEGURIDAD.md) para ver las protecciones, las pruebas, el inventario de archivos y el material para la presentación.
+
+## Registro de integraciones
+
+Consulta el [registro de seguridad y mejoras del proyecto](docs/INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md) para ver las medidas incorporadas, la trazabilidad de los cambios, las verificaciones realizadas y los pendientes de despliegue.
