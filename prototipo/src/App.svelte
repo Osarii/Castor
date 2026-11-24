@@ -15,6 +15,7 @@
   import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
   import Riel from '$lib/shell/Riel.svelte';
   import BarraEstado from '$lib/shell/BarraEstado.svelte';
+  import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
@@ -137,6 +138,7 @@
       {#snippet derecho()}<PanelDerecho />{/snippet}
       {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
+    <Actualizacion />
   </div>
 {/if}
 {#if diag}<Diagnostico />{/if}
