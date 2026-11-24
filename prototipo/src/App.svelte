@@ -15,6 +15,8 @@
   import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
   import Riel from '$lib/shell/Riel.svelte';
   import Paleta from '$lib/shell/Paleta.svelte';
+  import Recorrido from '$lib/shell/Recorrido.svelte';
+  import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
   import BarraEstado from '$lib/shell/BarraEstado.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -59,6 +61,13 @@
       proyectosCargados = false;
       entradaElegida = false;
     }
+  });
+
+  // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
+  $effect(() => {
+    if (!authFde.usuario || !recorridoPendiente()) return;
+    const espera = setTimeout(iniciarRecorrido, 700);
+    return () => clearTimeout(espera);
   });
 
   $effect(() => {
@@ -142,6 +151,7 @@
       {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
     <Paleta />
+    <Recorrido />
     {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}
   </div>
 {/if}

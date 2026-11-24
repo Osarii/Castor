@@ -14,7 +14,7 @@
   function siguiente() { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrir(t); }
 </script>
 <svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} />
-<aside class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} aria-label="Proyectos y tareas">
+<aside data-recorrido="arbol" class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} aria-label="Proyectos y tareas">
   <div class="sec"><span>PROYECTOS</span><button aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button></div>
   {#if proyectos.cargando && !proyectos.lista.length}<p role="status">Cargando proyectos…</p>{:else if proyectos.error}<p role="alert">No se pudieron cargar los proyectos.</p>{:else if !proyectos.lista.length}<p>Aún no hay proyectos. Añade un proyecto para empezar.</p>{/if}
   {#each proyectos.lista as p (p.id)}

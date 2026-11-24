@@ -42,7 +42,7 @@
     </div>
   </header>
 
-  <div class="lista" role="listbox" aria-label="Tareas por estado" tabindex="-1">
+  <div class="lista" data-recorrido="bandeja" role="listbox" aria-label="Tareas por estado" tabindex="-1">
     {#if (proyectos.cargando || tareasUI.cargando) && !tareas.length && !proyectos.lista.length}
       <div class="esqueleto" role="status" aria-label="Cargando tareas"><i></i><i></i><i></i></div>
     {:else if proyectos.error}

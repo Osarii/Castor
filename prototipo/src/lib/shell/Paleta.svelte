@@ -5,6 +5,7 @@
   import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import IconoEstado from './IconoEstado.svelte';
+  import { iniciarRecorrido } from './estadoRecorrido.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
@@ -27,6 +28,7 @@
     { id: 'c-reuniones', grupo: 'Comandos', titulo: 'Ir a Reuniones', icono: 'video', accion: () => ir('reuniones') },
     { id: 'c-reportes', grupo: 'Comandos', titulo: 'Ir a Reportes', icono: 'chat', accion: () => ir('escucha') },
     { id: 'c-biblioteca', grupo: 'Comandos', titulo: 'Ir a Biblioteca', icono: 'libro', accion: () => irSeccion('biblioteca') },
+    { id: 'c-recorrido', grupo: 'Comandos', titulo: 'Ver el recorrido de la app', icono: 'play', accion: () => iniciarRecorrido() },
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);
   const opciones = $derived.by<Opcion[]>(() => {

@@ -21,9 +21,9 @@
   <button class="ib" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
   <button class="ib" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
   <span class="miga" title={miga}>{miga}</span>
-  <nav class="pestanas" aria-label="Tareas abiertas">{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}</nav>
-  <button class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
-  {#if necesitan}<span class="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
+  <nav class="pestanas" aria-label="Tareas abiertas" data-recorrido="pestanas">{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}</nav>
+  <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
+  {#if necesitan}<span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
 </div>
 <style>
 .titulo{height:100%;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--linea);background:var(--riel);backdrop-filter:var(--blur) saturate(150%);-webkit-backdrop-filter:var(--blur) saturate(150%)}

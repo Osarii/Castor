@@ -3,7 +3,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   const necesitan = $derived(tareasVisibles().filter((t) => t.estado === 'necesita').length);
 </script>
-<nav class="riel" aria-label="Secciones">
+<nav class="riel" aria-label="Secciones" data-recorrido="riel">
   <a class="logo" href="#contenido" aria-label="Castor">C</a>
   <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} title="Trabajo" onclick={() => irSeccion('proyectos')}><Icono nombre="maletin" />{#if necesitan}<small>{necesitan}</small>{/if}</button>
   <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => ir('reuniones')}><Icono nombre="video" /></button>
