@@ -15,7 +15,13 @@ pub fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize) ->
 }
 
 #[tauri::command]
-pub fn planificar_fases(prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+pub async fn planificar_fases(prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+    tauri::async_runtime::spawn_blocking(move || planificar_fases_bloqueante(prompt, repo))
+        .await
+        .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))?
+}
+
+fn planificar_fases_bloqueante(prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
     let repo = PathBuf::from(repo);
     head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let env: HashMap<String, String> = std::env::vars().collect();

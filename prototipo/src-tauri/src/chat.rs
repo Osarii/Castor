@@ -27,9 +27,7 @@ pub async fn chat_castor(
 ) -> Result<Value, String> {
     let intencion = clasificar(&mensaje);
     if intencion == Intencion::Construir {
-        let plan = plan_por_fases(
-            &mensaje,
-            &ContextoChat {
+        let contexto_plan = ContextoChat {
                 proyecto_id: contexto.proyecto_id,
                 repo: contexto.repo,
                 base_commit: contexto.base_commit,
@@ -39,8 +37,13 @@ pub async fn chat_castor(
                 carpeta_docs: contexto.carpeta_docs,
                 agente_primario: "codex".into(),
                 agente_reemplazo: "antigravity".into(),
-            },
-        )?;
+            };
+        let mensaje_plan = mensaje.clone();
+        let plan = tauri::async_runtime::spawn_blocking(move || {
+            plan_por_fases(&mensaje_plan, &contexto_plan)
+        })
+        .await
+        .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))??;
         return Ok(
             json!({"intencion":"construir","respuesta":"Plan de seis fases listo para revisar.","plan":plan,"objetivo_id":null}),
         );
