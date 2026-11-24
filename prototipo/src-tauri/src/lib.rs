@@ -67,6 +67,7 @@ pub fn run() {
             vista_fases::git_head,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            design::export_design_capture,
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
