@@ -2,6 +2,7 @@
   import { proyectos, chats, agregarMensajeChat, cargarTareas, irTarea, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
+  import { open } from '@tauri-apps/plugin-dialog';
   import { AGENTES, NOMBRE_AGENTE, ROLES_POR_DEFECTO, auditorIndependiente, type Agente } from '$lib/util/rolesAgentes';
 
   let { abierto, proyectoInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; alCerrar: () => void } = $props();
@@ -22,6 +23,14 @@
   const ALCANCE_POR_DEFECTO = ['src/**', 'docs/**'];
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
+
+  /** Abre el explorador del sistema para elegir la carpeta del repositorio. */
+  async function elegirCarpeta() {
+    try {
+      const elegida = await open({ directory: true, multiple: false, title: 'Carpeta del repositorio', defaultPath: repo.trim() || undefined });
+      if (typeof elegida === 'string') repo = elegida;
+    } catch (e) { error = `No se pudo abrir el explorador de archivos: ${e instanceof Error ? e.message : String(e)}`; }
+  }
 
   $effect(() => {
     if (!abierto) return;
@@ -88,7 +97,7 @@
       <form onsubmit={crear}>
         <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
         <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
-        {#if !repoDelProyecto}<label>Carpeta del repositorio<input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
+        {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
@@ -110,5 +119,5 @@
 {/if}
 
 <style>
-  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(5,8,14,.65);backdrop-filter:var(--blur,blur(12px));-webkit-backdrop-filter:var(--blur,blur(12px))}.fondo{position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size:22px;font-weight:700}.dialogo>p{color:var(--txt2);font-size:13px;line-height:1.5}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:pointer;color:var(--txt2);font-size:13px}.avanzado{padding-top:12px}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.primario{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--sobre-pri)!important;font-weight:700;box-shadow:0 4px 16px color-mix(in srgb,var(--pri) 30%,transparent)}.error{color:var(--rojo)}.ayuda{margin:0;font-size:12px;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(5,8,14,.65);backdrop-filter:var(--blur,blur(12px));-webkit-backdrop-filter:var(--blur,blur(12px))}.fondo{position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size:22px;font-weight:700}.dialogo>p{color:var(--txt2);font-size:13px;line-height:1.5}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font:inherit}input:focus,select:focus,textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:pointer;color:var(--txt2);font-size:13px}.avanzado{padding-top:12px}.carpeta{display:flex;gap:8px}.carpeta button{flex:none;padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt);font-weight:600}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.primario{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--sobre-pri)!important;font-weight:700;box-shadow:0 4px 16px color-mix(in srgb,var(--pri) 30%,transparent)}.error{color:var(--rojo)}.ayuda{margin:0;font-size:12px;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style>
