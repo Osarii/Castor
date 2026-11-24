@@ -22,7 +22,20 @@ fn activos() -> &'static Mutex<HashSet<String>> {
     OBJETIVOS_ACTIVOS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-pub(crate) struct EjecutorPorManifiesto;
+pub(crate) struct EjecutorPorManifiesto {
+    data_dir: PathBuf,
+}
+
+impl EjecutorPorManifiesto {
+    pub(crate) fn nuevo(data_dir: PathBuf) -> Self { Self { data_dir } }
+
+    pub(crate) fn entorno(&self) -> HashMap<String, String> {
+        let mut entorno: HashMap<String, String> = std::env::vars().collect();
+        entorno.entry("ORCHESTOR_DATA_DIR".into())
+            .or_insert_with(|| self.data_dir.to_string_lossy().into_owned());
+        entorno
+    }
+}
 
 impl EjecutorMision for EjecutorPorManifiesto {
     fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
@@ -30,8 +43,7 @@ impl EjecutorMision for EjecutorPorManifiesto {
     }
 
     fn ejecutar_manifiesto(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
-        let entorno: HashMap<String, String> = std::env::vars().collect();
-        let ejecutor = fiber_rs::agents::ejecutor_desde_env(manifiesto.clone(), &entorno)?;
+        let ejecutor = fiber_rs::agents::ejecutor_desde_env(manifiesto.clone(), &self.entorno())?;
         ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelar)
     }
 }
@@ -48,7 +60,7 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
     let lanzamiento = std::thread::Builder::new().name("castor-objetivo-autorizado".into()).spawn(move || {
         let misiones = misiones();
         let mut store = StorePorOperacion::nuevo(data.clone());
-        let ejecutor = EjecutorPorManifiesto;
+        let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
         let mut completo = false;
         for _ in 0..100 {
             let objetivo = match store.obtener(&id_hilo) { Ok(o) => o, Err(_) => break };
@@ -112,7 +124,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada) {
         return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
     }
-    let entorno: HashMap<String, String> = std::env::vars().collect();
+    let entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
     let mut candidato = objetivo.clone();
     candidato.pausado = false;
     let mut hay_lista = false;

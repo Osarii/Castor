@@ -288,7 +288,9 @@ echo ORCHESTOR_CANARY_V1
                 fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
                 comando: None, codigo_salida: codigo,
             };
-            let _ = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]);
+            if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
+            }
         };
         let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
             if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
@@ -303,6 +305,8 @@ echo ORCHESTOR_CANARY_V1
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
         self.vivo.recibos.lock().map(|g| g.clone()).unwrap_or_default()
     }
+
+    pub fn vivo(&self) -> VivoCorrida { self.vivo.clone() }
 
     /// Comparte el estado en vivo con quien necesite ver el progreso mientras la corrida avanza.
     pub fn con_vivo(mut self, vivo: VivoCorrida) -> Self {

@@ -85,7 +85,7 @@ pub async fn chat_castor(
         });
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = super::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto);
+        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
         let accion = match intencion {
             Intencion::Estado => "listar", Intencion::Informe => "reporte",
             Intencion::Pausar => "pausar", _ => unreachable!(),

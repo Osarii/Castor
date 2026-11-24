@@ -434,7 +434,7 @@ mod tests {
         aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
         assert_eq!(sol.args, args);
     }
-    use crate::isolation::SalidaAislada;
+    use crate::isolation::{CanalSalida, SalidaAislada};
     use uuid::Uuid;
 
     fn cfg_prueba() -> ConfigAgentes {
@@ -565,21 +565,35 @@ mod tests {
                         stderr: String::new(),
                     });
                 }
-                if sol.programa == "fake-codex" {
+                if sol.programa == "fake-claude" {
+                    if prompt.contains("Responde SOLO JSON") {
+                        return Ok(SalidaAislada {
+                            exit_code: 0,
+                            stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                            stderr: String::new(),
+                        });
+                    }
                     std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
-                    std::fs::write(sol.cwd.join("src/a.js"), "cambio codex").unwrap();
+                    std::fs::write(sol.cwd.join("src/a.js"), "cambio claude").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/a.js"]}"#.into(),
                         stderr: String::new(),
                     });
                 }
-                if sol.programa == "fake-agy" {
+                if sol.programa == "fake-codex" {
                     std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
-                    std::fs::write(sol.cwd.join("src/b.js"), "cambio agy").unwrap();
+                    std::fs::write(sol.cwd.join("src/b.js"), "cambio codex").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/b.js"]}"#.into(),
+                        stderr: String::new(),
+                    });
+                }
+                if sol.programa == "fake-agy" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
                         stderr: String::new(),
                     });
                 }
@@ -596,16 +610,43 @@ mod tests {
                     stderr: String::new(),
                 })
             }
+
+            fn ejecutar_cancelable(&self, sol: &SolicitudAislada, _cancelado: &AtomicBool) -> Result<SalidaAislada, String> {
+                self.ejecutar(sol)
+            }
+
+            fn ejecutar_cancelable_con_lineas(&self, sol: &SolicitudAislada, _cancelado: &AtomicBool, al_linea: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+                let salida = self.ejecutar(sol)?;
+                for linea in salida.stdout.lines() { al_linea(CanalSalida::Stdout, linea); }
+                Ok(salida)
+            }
         }
 
         let cfg_real = cfg_prueba();
+        #[cfg(target_os = "macos")]
+        let _path_guard = {
+            use std::os::unix::fs::PermissionsExt;
+            struct RestorePath(String, PathBuf);
+            impl Drop for RestorePath { fn drop(&mut self) { std::env::set_var("PATH", &self.0); let _ = std::fs::remove_dir_all(&self.1); } }
+            let shim = std::env::temp_dir().join(format!("fiber-getconf-{}", Uuid::new_v4()));
+            let cache = shim.join("cache");
+            let bin = shim.join("bin");
+            std::fs::create_dir_all(&cache).unwrap();
+            std::fs::create_dir_all(&bin).unwrap();
+            let getconf = bin.join("getconf");
+            std::fs::write(&getconf, format!("#!/bin/sh\necho {}\n", cache.display())).unwrap();
+            std::fs::set_permissions(&getconf, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let original = std::env::var("PATH").unwrap_or_default();
+            std::env::set_var("PATH", format!("{}:{original}", bin.display()));
+            RestorePath(original, shim)
+        };
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
         let manifiesto = ManifiestoMision {
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
-            supervisor: None,
-            auditor: None,
+            supervisor: Some("claude".into()),
+            auditor: Some("antigravity".into()),
             supervisor_config: None,
             auditor_config: None,
             name: Some("Test".into()),
@@ -619,13 +660,13 @@ mod tests {
             assignments: vec![
                 AsignacionMision {
                     id: "c1".into(),
-                    agent: "codex".into(),
+                    agent: "claude".into(),
                     write_scope: vec!["src/a.js".into()],
                     config: None,
                 },
                 AsignacionMision {
                     id: "a1".into(),
-                    agent: "antigravity".into(),
+                    agent: "codex".into(),
                     write_scope: vec!["src/b.js".into()],
                     config: None,
                 },
@@ -642,7 +683,7 @@ mod tests {
             cfg_real.clone(),
             manifiesto.clone(),
             vec!["fake-test".into()],
-            true,
+            false,
             Arc::new(AislamientoOrquestado { veredicto: "PASS".into() }),
         );
         let ev = ejecutor_pass
@@ -657,7 +698,7 @@ mod tests {
             cfg_real.clone(),
             manifiesto,
             vec!["fake-test".into()],
-            true,
+            false,
             Arc::new(AislamientoOrquestado { veredicto: "BLOCK".into() }),
         );
         let ev_b = ejecutor_block
