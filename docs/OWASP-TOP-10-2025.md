@@ -17,6 +17,8 @@ Fuentes utilizadas:
 
 Los estados describen cobertura parcial y disponibilidad de evidencia. Un control en código no demuestra que una migración esté desplegada, que una alerta esté operativa o que una prueba de penetración haya sido aprobada. OWASP Top 10 es una referencia de riesgos, no una certificación ni una lista exhaustiva de requisitos.
 
+Los procedimientos para comprobar estos controles están en [operación y validación](SEGURIDAD-OPERACION-Y-VALIDACION.md). La extracción de la presentación y los cambios de esta documentación se explican en el [registro del trabajo realizado](REGISTRO-TRABAJO-REALIZADO.md).
+
 ## 2. Matriz general de cobertura
 
 | Categoría | Riesgo aplicado a Castor | Controles identificados | Estado y brecha principal |

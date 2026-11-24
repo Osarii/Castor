@@ -5,6 +5,8 @@ Base examinada: rama principal `integrado`, commit `903a7bf`.
 
 Este informe reúne las medidas incorporadas al proyecto y las mejoras tramitadas durante esta colaboración. La atribución individual se consulta en los autores y revisiones de Git. El documento distingue el código que forma parte de la base examinada, las comprobaciones realizadas y los cambios que aún requieren integración o despliegue.
 
+Para los procedimientos de configuración y prueba, consultar [operación y validación de seguridad](SEGURIDAD-OPERACION-Y-VALIDACION.md). El [registro detallado del trabajo](REGISTRO-TRABAJO-REALIZADO.md) explica el motivo y alcance de las correcciones y de las últimas entregas documentales.
+
 ## 1. Resumen de lo integrado
 
 Castor reúne una aplicación Tauri/Svelte, una API local Rust/SQLite, el motor de agentes Fiber y servicios de Supabase. Las integraciones de seguridad cubren autenticación, autorización, protección de credenciales, validación de entradas, transporte, privacidad, ejecución de agentes y actualizaciones.

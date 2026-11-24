@@ -6,6 +6,10 @@ Resumen de integraciones, evidencias y pendientes: [registro del proyecto](INTEG
 
 Clasificación de riesgos y cobertura parcial: [OWASP Top 10:2025 aplicado a Castor](OWASP-TOP-10-2025.md).
 
+Guías complementarias: [operación y validación de controles](SEGURIDAD-OPERACION-Y-VALIDACION.md) y [registro detallado del trabajo realizado](REGISTRO-TRABAJO-REALIZADO.md).
+
+**Interpretación del estado:** «Implementado» en las matrices identifica código o SQL existente. Su operación en producción requiere despliegue y pruebas específicas. Los resultados históricos de auditoría se conservan con su alcance y no sustituyen una revisión actual.
+
 ---
 
 ## 1. Superficie de ataque y arquitectura de confianza
@@ -15,19 +19,19 @@ Castor opera con cuatro componentes diferenciados:
 1. **Aplicación de escritorio (Tauri 2 + Svelte 5):** WebView con Content Security Policy (CSP) explícita en `prototipo/src-tauri/tauri.conf.json` y almacenamiento de credenciales locales en el llavero del sistema operativo (`keyring` en `prototipo/src-tauri/src/castor/token.rs`).
 2. **Servidor local embebido (`prototipo/servidor-rs`):** API HTTP en Rust (`axum` + `rusqlite`) vinculada a `127.0.0.1:8080`, con aislamiento estricto por `usuario_id` y base SQLite (`castor.db`) restringida al propietario del sistema (`0600` en Unix).
 3. **Motor Fiber (`prototipo/fiber-rs`):** Guardia loopback en `security.rs` con allowlist de `Host`/`Origin`, cookie `HttpOnly; SameSite=Strict`, token anti-CSRF derivado con HMAC-SHA256 y rate-limit de emparejamiento.
-4. **Backend en la nube (Supabase Postgres + Storage + Edge Functions):** Control de acceso a nivel de fila (RLS) en todas las tablas, triggers ABAC (`guardar_trabajo()`), bitácora inmutable de auditoría (`auditoria_seguridad`) y Edge Functions (`canjear-codigo`, `recibir-reporte`).
+4. **Backend en la nube (Supabase Postgres + Storage + Edge Functions):** Políticas de control de acceso a nivel de fila (RLS) definidas en el esquema y las migraciones, triggers ABAC (`guardar_trabajo()`), bitácora de auditoría con bloqueo de modificaciones (`auditoria_seguridad`) y Edge Functions (`canjear-codigo`, `recibir-reporte`).
 
 ---
 
-## 2. Matriz de cumplimiento — ISO/IEC 25010 (Calidad de Software: Seguridad)
+## 2. Correspondencia técnica — ISO/IEC 25010 (Calidad de Software: Seguridad)
 
 | Subcaracterística | Controles implementados en Castor | Evidencia en el repositorio |
 | :--- | :--- | :--- |
-| **Confidencialidad** | RLS en todas las tablas de Supabase; bucket privado `audios` aislado por carpeta `auth.uid()`; tokens locales en `keyring` del SO; permisos `0600` en `castor.db` y `0700` en su carpeta. | `prototipo/supabase/esquema.sql`, `prototipo/src-tauri/src/castor/token.rs`, `prototipo/servidor-rs/src/lib.rs` |
-| **Integridad** | Trigger `guardar_trabajo()` bloquea modificaciones no autorizadas de estado, `reparaciones` y propiedad; validación estricta de *magic bytes* y dimensiones en adjuntos; consultas SQL 100% parametrizadas. | `prototipo/supabase/cambios-03.sql`, `prototipo/supabase/functions/recibir-reporte/index.ts`, `prototipo/servidor-rs/src/lib.rs` |
-| **Autenticidad** | Autenticación vía Supabase Auth + vinculación QR de un solo uso con expiración; Bearer token con hash SHA-256 en `servidor-rs`; código de operador con rate-limit en `fiber-rs`. *(En ampliación paralela: MFA TOTP para `fde` y OAuth PKCE).* | `prototipo/supabase/functions/canjear-codigo/index.ts`, `prototipo/fiber-rs/src/security.rs` |
+| **Confidencialidad** | Políticas RLS definidas para las tablas del proyecto; bucket privado `audios` aislado por carpeta `auth.uid()`; tokens locales en `keyring` del SO; permisos `0600` en `castor.db` y `0700` en su carpeta. | `prototipo/supabase/esquema.sql`, `prototipo/src-tauri/src/castor/token.rs`, `prototipo/servidor-rs/src/lib.rs` |
+| **Integridad** | Trigger `guardar_trabajo()` bloquea modificaciones no autorizadas de estado, `reparaciones` y propiedad; validación estricta de *magic bytes* y dimensiones en adjuntos; consultas SQL parametrizadas en las operaciones revisadas. | `prototipo/supabase/cambios-03.sql`, `prototipo/supabase/functions/recibir-reporte/index.ts`, `prototipo/servidor-rs/src/lib.rs` |
+| **Autenticidad** | Autenticación vía Supabase Auth + vinculación QR de un solo uso con expiración; Bearer token con hash SHA-256 en `servidor-rs`; código de operador con rate-limit en `fiber-rs`. *(MFA TOTP para `fde` y OAuth PKCE: pendientes de comprobación de implementación y despliegue).* | `prototipo/supabase/functions/canjear-codigo/index.ts`, `prototipo/fiber-rs/src/security.rs` |
 | **Responsabilidad (Accountability)** | Tabla `public.auditoria_seguridad` registra automáticamente `actor_id`, `actor_rol`, `accion`, `entidad`, `entidad_id`, `metadatos` y marca de tiempo UTC para trabajos, QR y dispositivos; más `escucha_auditoria` para reportes públicos. | `prototipo/supabase/cambios-11-iso.sql`, `prototipo/supabase/cambios-08.sql` |
-| **No repudio** | `public.auditoria_seguridad` es **técnicamente inmutable** (trigger `bloquear_modificacion_auditoria` impide `UPDATE` y `DELETE`) y firma cada registro con un `hash_evidencia` SHA-256, incluyendo la aceptación formal de propuestas por el empresario (`trabajo.propuesta_aceptada`). | `prototipo/supabase/cambios-11-iso.sql` |
+| **No repudio (cobertura parcial)** | El trigger `bloquear_modificacion_auditoria` bloquea `UPDATE` y `DELETE` del registro bajo la configuración prevista; cada entrada incluye un `hash_evidencia` SHA-256. El hash no es una firma digital independiente ni acredita por sí solo no repudio frente a quien administra la base. | `prototipo/supabase/cambios-11-iso.sql` |
 
 ---
 
@@ -37,18 +41,18 @@ Castor opera con cuatro componentes diferenciados:
 | :--- | :--- | :--- | :--- |
 | **A.5.15 / A.8.2** | Control de acceso y derechos privilegiados | Implementado | Roles `empresario` y `fde` en `public.perfiles`; promoción a `fde` bloqueada desde la app (solo SQL administrativo); RLS denegar-por-defecto. |
 | **A.8.3** | Restricción de acceso a la información | Implementado | Aislamiento por `empresario_id` / `fde_id` en Supabase y por `usuario_id` en `servidor-rs`. |
-| **A.8.5** | Autenticación segura | Parcial → En curso | Base de Supabase Auth + QR de un solo uso + `keyring`. MFA (TOTP) para `fde`, política de contraseñas y OAuth PKCE se integran en la rama de endurecimiento web. |
-| **A.8.8** | Gestión de vulnerabilidades técnicas | Implementado | Workflow `.github/workflows/seguridad.yml` con `cargo-audit` (en `servidor-rs`, `fiber-rs`, `src-tauri`), `gitleaks` y pruebas automatizadas semanales y por PR. |
-| **A.8.13** | Copias de seguridad de la información | Documentado | Respaldos automáticos gestionados en Supabase; respaldo manual recomendado de `castor.db` en `app_data_dir`. |
-| **A.8.15** | Registro de eventos (Logging) | Implementado | Tabla inmutable `public.auditoria_seguridad` con triggers en `trabajos`, `codigos_vinculacion` y `dispositivos`; `escucha_auditoria` para reportes. |
-| **A.8.24** | Uso de criptografía | Implementado | TLS en Supabase; HMAC-SHA256 en `fiber-rs`; SHA-256 para tokens de seguimiento, evidencias de auditoría y tokens locales; permisos `0600` en `castor.db` + cifrado de disco del SO (FileVault/BitLocker) como control compensatorio. |
+| **A.8.5** | Autenticación segura | Parcial → En curso | Base de Supabase Auth + QR de un solo uso + `keyring`. MFA (TOTP) para `fde`, política efectiva de contraseñas y OAuth PKCE requieren comprobación antes de describirlos como desplegados. |
+| **A.8.8** | Gestión de vulnerabilidades técnicas | Configurado; ejecución por verificar | Workflow `.github/workflows/seguridad.yml` con `cargo-audit` (en `servidor-rs`, `fiber-rs`, `src-tauri`), `gitleaks` y pruebas automatizadas semanales y por PR. |
+| **A.8.13** | Copias de seguridad de la información | Documentado | Capacidades de respaldo del proveedor y respaldo manual de `castor.db` por definir y comprobar según el despliegue; la configuración y una restauración real siguen pendientes. |
+| **A.8.15** | Registro de eventos (Logging) | Implementado | Tabla `public.auditoria_seguridad` con bloqueo de modificaciones mediante triggers en `trabajos`, `codigos_vinculacion` y `dispositivos`; `escucha_auditoria` para reportes. |
+| **A.8.24** | Uso de criptografía | Implementado | TLS en Supabase; HMAC-SHA256 en `fiber-rs`; SHA-256 para tokens de seguimiento, evidencias de auditoría y tokens locales; permisos `0600` en `castor.db`. El cifrado en reposo y la activación de FileVault/BitLocker dependen del equipo y requieren comprobación. |
 | **A.8.25 / A.8.28** | Ciclo de vida de desarrollo seguro y codificación segura | Implementado | Este documento (`docs/SEGURIDAD.md`), pruebas unitarias/HTTP en Rust (`cargo test`, `clippy -D warnings`), tipado estricto (`svelte-check`) y separación de secretos mediante `.env.local` excluido de Git. |
 
 ---
 
 ## 4. Privacidad y protección de datos — ISO/IEC 27701
 
-Castor trata datos personales (nombre, correo, negocio, audios de empresarios y reportes públicos). Se aplican los siguientes controles en `prototipo/supabase/cambios-11-iso.sql`:
+Castor trata datos personales (nombre, correo, negocio, audios de empresarios y reportes públicos). La migración `prototipo/supabase/cambios-11-iso.sql` define los siguientes controles; su despliegue debe verificarse:
 
 1. **Minimización y aislamiento:** Los audios se almacenan en un bucket privado (`audios`) accesible solo al propietario (`auth.uid()`). La consulta pública de seguimiento (`consultar_seguimiento_escucha`) nunca expone correos, nombres ni notas internas.
 2. **Trazabilidad del consentimiento:** `public.escucha_reportes` registra `consent`, `consent_version` y `consent_at`.
@@ -81,7 +85,7 @@ Castor trata datos personales (nombre, correo, negocio, audios de empresarios y 
 | :--- | :--- | :--- |
 | **Suplantación (Spoofing)** | Robo de token local, fuerza bruta de QR o sesiones web. | `keyring` del SO, QR de un solo uso con expiración, rate-limit en Edge Functions y `fiber-rs`, MFA para `fde` (en curso). |
 | **Manipulación (Tampering)** | Cliente alterando `rol`, `reparaciones` o estados de `trabajos`. | RLS `with check` + trigger `guardar_trabajo()` en Postgres. |
-| **Repudio (Repudiation)** | Empresario niega haber aceptado una propuesta o FDE niega una acción. | Tabla inmutable `auditoria_seguridad` con `hash_evidencia` SHA-256. |
+| **Repudio (Repudiation)** | Empresario niega haber aceptado una propuesta o FDE niega una acción. | Registro con bloqueo de modificaciones y `hash_evidencia` SHA-256; no constituye por sí solo una firma digital o prueba completa de no repudio. |
 | **Divulgación (Information Disclosure)** | Lectura local de `castor.db`, fuga de secretos en Git o acceso a audios ajenos. | Permisos `0600` en `castor.db`, `gitleaks` en CI, bucket privado `audios` con RLS. |
 | **Denegación de servicio (DoS)** | Carga masiva de imágenes bomba o abuso de endpoints públicos. | Validación de dimensiones/memoria (máx. 4096×4096, 64 MiB), límite de 3 MiB y rate-limit persistente. |
 | **Elevación de privilegios (EoP)** | Empresario intentando ascender a `fde`. | Política `perfil_actualizar` exige `rol = public.mi_rol()`. |
