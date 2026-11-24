@@ -206,7 +206,7 @@ fn paso_filtrado(
                 let t = &mut obj.tareas[i];
                 let exito = evidencia.status == "VERIFIED"
                     && evidencia.audit_verdict.as_deref() == Some("PASS")
-                    && evidencia.changed_files.iter().all(|c| manifiesto.authorized_files.contains(c));
+                    && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files));
 
                 if exito {
                     t.estado = EstadoTarea::Verificada;

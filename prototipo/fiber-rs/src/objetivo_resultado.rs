@@ -120,7 +120,7 @@ pub fn leer_resultado(
         }
         // Alcance de archivos modificados debe ser un subconjunto de los autorizados
         for cambio in &ev.changed_files {
-            if !manifiesto.authorized_files.contains(cambio) {
+            if !crate::scope_audit::ruta_autorizada(cambio, &manifiesto.authorized_files) {
                 return Err(format!(
                     "RESULT_SCOPE_VIOLATION: archivo modificado '{cambio}' fuera de los autorizados"
                 ));

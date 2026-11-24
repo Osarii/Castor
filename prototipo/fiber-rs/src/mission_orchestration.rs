@@ -143,7 +143,7 @@ pub fn ejecutar_mision_plantilla(
         } else {
             path
         };
-        if !manifiesto.authorized_files.contains(&dest) {
+        if !crate::scope_audit::ruta_autorizada(&dest, &manifiesto.authorized_files) {
             return failed("TEMPLATE_SCOPE_INVALID", dest, calls);
         }
         if !std::path::Path::new(&dest)

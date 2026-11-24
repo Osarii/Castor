@@ -128,6 +128,8 @@ pub fn comando(
     }
 
     if matches!(accion, "crear" | "previsualizar") {
+        let mut datos = datos;
+        crate::objetivo_completar::completar_objetivo(&mut datos)?;
         let entrada: NuevoObjetivo = serde_json::from_value(datos)
             .map_err(|e| format!("Formato de entrada inválido para objetivo: {e}"))?;
         entrada.validar()?;

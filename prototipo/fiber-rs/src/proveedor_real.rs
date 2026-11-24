@@ -325,14 +325,14 @@ impl ProveedorMision for ProveedorMisionReal {
         git_seguro(repo, &["worktree", "add", "--detach", ruta.to_str().ok_or("CANDIDATE_PATH_INVALID")?, base])?;
         let candidato = CandidatoTemporal { repo: repo.clone(), ruta };
         for (archivo, bytes) in archivos {
-            if !self.authorized_files.contains(archivo) { return Err(format!("TEMPLATE_SCOPE_INVALID: {archivo}")); }
+            if !crate::scope_audit::ruta_autorizada(archivo, &self.authorized_files) { return Err(format!("TEMPLATE_SCOPE_INVALID: {archivo}")); }
             let destino = ruta_segura(&candidato.ruta, archivo)?;
             fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
                 .map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
             fs::write(destino, bytes).map_err(|e| format!("CANDIDATE_WRITE: {e}"))?;
         }
         let changed = archivos_modificados(&candidato.ruta)?;
-        if changed.iter().any(|f| !self.authorized_files.contains(f)) {
+        if changed.iter().any(|f| !crate::scope_audit::ruta_autorizada(f, &self.authorized_files)) {
             return Err("TEMPLATE_SCOPE_INVALID: candidate diff outside authorized files".into());
         }
         for archivo in &changed {

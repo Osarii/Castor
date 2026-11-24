@@ -292,8 +292,8 @@ impl NuevoObjetivo {
             // Excluir archivos de aceptación del alcance de escritura
             for arch in &t.archivos_aceptacion {
                 for m in &manifiestos_validados {
-                    if m.authorized_files.contains(arch)
-                        || m.assignments.iter().any(|a| a.write_scope.contains(arch))
+                    if crate::scope_audit::ruta_autorizada(arch, &m.authorized_files)
+                        || m.assignments.iter().any(|a| crate::scope_audit::ruta_autorizada(arch, &a.write_scope))
                     {
                         return Err(format!(
                             "El archivo de aceptación '{arch}' no puede estar en el alcance de escritura de la tarea '{}'",
