@@ -47,6 +47,14 @@
   let nombrePlantillaInput = $state('');
 
   const urgente = $derived(requiereAtencionOperador(objetivo));
+  // Si una tarea ya muestra su propio «Continuar fase», el botón general sobra.
+  const hayAprobacionEnTarjeta = $derived(
+    objetivo.tareas.some(
+      (t) =>
+        t.estado === 'esperando_aprobacion' ||
+        (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0)
+    )
+  );
   const verificadas = $derived(objetivo.tareas.filter((t) => t.estado === 'verificada').length);
 
   function manejarReordenar(e: SubmitEvent) {
@@ -121,7 +129,7 @@
 
   <!-- Botones de Acción sobre el Objetivo -->
   <div class="acciones-objetivo">
-    {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido}
+    {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido && !hayAprobacionEnTarjeta}
       <button
         type="button"
         class="btn-pri"
@@ -129,7 +137,7 @@
         onclick={() => alContinuar(objetivo)}
       >
         <Icono nombre="play" />
-        <span>Continuar fase 1 · gastará cuota del agente</span>
+        <span>Continuar fase · gastará cuota del agente</span>
       </button>
     {:else if !objetivo.pausado && !objetivo.cancelado}
       <button
