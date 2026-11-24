@@ -33,8 +33,9 @@ fn manifiesto_base() -> Result<ManifiestoMision, String> {
     Ok(manifiesto)
 }
 
-fn ejecutor(manifiesto: ManifiestoMision) -> Result<Arc<dyn EjecutorMision>, String> {
+fn ejecutor(manifiesto: ManifiestoMision, data_dir: &std::path::Path) -> Result<Arc<dyn EjecutorMision>, String> {
     let mut entorno: HashMap<String, String> = std::env::vars().collect();
+    entorno.entry("ORCHESTOR_DATA_DIR".into()).or_insert_with(|| data_dir.to_string_lossy().into_owned());
     if let Some(dir) = dir_plantillas() {
         entorno.insert("ORCHESTOR_PLANTILLAS_DIR".into(), dir.to_string_lossy().into_owned());
     }
@@ -87,11 +88,9 @@ fn aplicar_plantilla(
 }
 
 pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {
-    let data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("fiber");
+    let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
+        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
+        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
     let (addr, listener) = enlazar_loopback(0)?;
     let estado = crear_estado_api(
@@ -135,7 +134,7 @@ pub async fn iniciar_mision_fiber(
         aplicar_plantilla(&mut manifiesto, &nombre, datos_proyecto.unwrap_or(Value::Null))?;
     }
     validar_manifiesto(&manifiesto)?;
-    let ejecutor = ejecutor(manifiesto.clone())?;
+    let ejecutor = ejecutor(manifiesto.clone(), &fiber.data_dir)?;
     let ejecutor_vivo = ejecutor.clone();
     tomar_lanzamiento(&access_token, &lanzamiento_id).await?;
     let mut activo = fiber.activo.lock().map_err(|e| e.to_string())?;

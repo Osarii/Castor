@@ -19,7 +19,7 @@ use crate::agents::{
     aplicar_modelo, construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
 use crate::evidence::{es_basura_del_sistema, InvocacionActiva, ReciboInvocacion, VivoCorrida};
-use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
+use crate::isolation::{Aislamiento, CanalSalida, ModoAislamiento, SolicitudAislada};
 use crate::mission::{AsignacionMision, ConfigModelo, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,
@@ -180,6 +180,8 @@ pub struct ProveedorMisionReal {
     /// Agente que audita; nunca puede implementar en la misma misión.
     auditor: String,
     auditor_config: Option<ConfigModelo>,
+    registro_actividad: Option<(PathBuf, String)>,
+    siguiente_actividad: std::sync::atomic::AtomicU64,
 }
 
 impl ProveedorMisionReal {
@@ -244,6 +246,8 @@ echo ORCHESTOR_CANARY_V1
             candidato_plantilla: Mutex::new(None),
             auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
             auditor_config: None,
+            registro_actividad: None,
+            siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
         }
     }
 
@@ -268,6 +272,32 @@ echo ORCHESTOR_CANARY_V1
     pub fn con_config_auditor(mut self, config: Option<ConfigModelo>) -> Self {
         self.auditor_config = config;
         self
+    }
+
+    pub fn con_registro_actividad(mut self, data: PathBuf, mision: String) -> Self {
+        self.registro_actividad = Some((data, mision));
+        self
+    }
+
+    fn ejecutar_agente(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+        let Some((data, mision)) = &self.registro_actividad else { return self.aislamiento.ejecutar_cancelable(sol, &self.cancelado); };
+        let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
+            let paso = crate::actividad_corrida::PasoActividad {
+                id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
+                titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
+                fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
+                comando: None, codigo_salida: codigo,
+            };
+            let _ = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]);
+        };
+        let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+            if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
+        });
+        match &salida {
+            Ok(s) => emitir("fin", None, Some(s.exit_code), false),
+            Err(_) => emitir("fin", None, None, false),
+        }
+        salida
     }
 
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
@@ -496,9 +526,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
         let t_ini = self.iniciar_invocacion(agente, "supervisor");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
         self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
@@ -535,9 +563,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, &asignacion.agent, "implementer")?;
         self.registrar_recibo(
             &asignacion.agent,
             "implementer",
@@ -701,9 +727,7 @@ impl ProveedorMision for ProveedorMisionReal {
         aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));

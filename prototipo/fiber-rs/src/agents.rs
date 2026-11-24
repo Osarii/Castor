@@ -281,6 +281,7 @@ pub struct EjecutorAgentes {
     vivos: std::sync::Mutex<HashMap<String, VivoCorrida>>,
     /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
     pub plantillas_dir: Option<PathBuf>,
+    pub actividad_data_dir: Option<PathBuf>,
 }
 
 impl EjecutorAgentes {
@@ -299,11 +300,17 @@ impl EjecutorAgentes {
             aislamiento,
             vivos: Default::default(),
             plantillas_dir: None,
+            actividad_data_dir: None,
         }
     }
 
     pub fn con_plantillas(mut self, dir: Option<PathBuf>) -> Self {
         self.plantillas_dir = dir;
+        self
+    }
+
+    pub fn con_directorio_actividad(mut self, dir: Option<PathBuf>) -> Self {
+        self.actividad_data_dir = dir;
         self
     }
 }
@@ -323,9 +330,11 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     #[cfg(not(windows))]
     let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+    let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     Ok(Arc::new(
         EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))
-            .con_plantillas(plantillas),
+            .con_plantillas(plantillas)
+            .con_directorio_actividad(actividad),
     ))
 }
 
@@ -364,6 +373,10 @@ impl EjecutorMision for EjecutorAgentes {
         )
         .con_auditor(manifiesto.agente_auditor())
         .con_config_auditor(manifiesto.auditor_config.clone());
+        let proveedor = match &self.actividad_data_dir {
+            Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
+            None => proveedor,
+        };
         let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
             (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
