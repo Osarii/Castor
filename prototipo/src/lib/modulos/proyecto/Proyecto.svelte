@@ -61,6 +61,6 @@
   .pestanas button:hover{color:var(--txt)}
   .pestanas button[aria-current]{color:var(--txt);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
   .vista{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px}
-  :global(.tarea-fases .cabecera),:global(.tarea-fases .herramientas),:global(.tarea-fases .col-lista){display:none}:global(.tarea-fases .modulo-persistente){padding:0}:global(.tarea-fases .panel-contenido){display:block}:global(.tarea-fases .fases){margin-top:0}
+  :global(.tarea-fases .cabecera),:global(.tarea-fases .herramientas),:global(.tarea-fases .col-lista){display:none}:global(.tarea-fases .modulo-persistente){padding:0}:global(.tarea-fases .panel-contenido){display:block}:global(.tarea-fases .fases),:global(.tarea-fases .banner-operador),:global(.tarea-fases .blq-cab){display:none}
   @media(max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
 </style>

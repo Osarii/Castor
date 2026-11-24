@@ -67,8 +67,7 @@
 <main class="col-detalle blq">
   <div class="blq-cab">
     <div>
-      <span class="mono">OBJETIVO: {objetivo.id}</span>
-      <h2 class="detalle-h2">{objetivo.titulo}</h2>
+      <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
     </div>
     <span
       class="badge-est"
@@ -217,13 +216,13 @@
     </div>
 
     <ol class="lista-tareas">
-      {#each objetivo.tareas as t (t.id)}
+      {#each objetivo.tareas as t, i (t.id)}
         {@const guiaSiguiente = siguientePasoTarea(t, objetivo.politica.intentos_totales)}
         {@const claveCommit = `${objetivo.id}:${t.id}`}
         <li class="item-tarea" class:tarea-urgente={t.estado === 'esperando_aprobacion' || t.estado === 'bloqueada'}>
           <div class="tarea-cab">
             <div class="tarea-tit">
-              <strong class="tarea-nombre">{t.id}</strong>
+              <strong class="tarea-nombre" title={`Id interno: ${t.id}`}>Fase {i + 1}</strong>
               <span
                 class="badge-est"
                 class:curso={t.estado === 'en_curso'}
