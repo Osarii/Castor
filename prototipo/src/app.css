@@ -2,6 +2,7 @@
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
 @import '@fontsource/jetbrains-mono/600.css';
+@import './lib/ui/base.css';
 
 /* Paleta única: Medianoche. El azul es el color principal; el lima queda para la marca y los estados «ok». */
 :root,
@@ -73,8 +74,17 @@
   --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
-  --r-control: 8px; --r-panel: 12px;
-  --r-sm: 8px; --r-md: 10px; --r-lg: 12px;
+  --r-control: 6px; --r-panel: 8px; --r-dialogo: 10px;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 10px;
+  /* Alturas de app de escritorio */
+  --h-fila: 28px; --h-control: 28px; --h-control-g: 32px; --h-barra: 44px;
+  /* Escala tipográfica fija */
+  --f-etiqueta: 11px; --f-sec: 12px; --f-base: 13px; --f-vista: 15px; --f-dialogo: 18px;
+  /* Fondos suaves por estado */
+  --okf: color-mix(in srgb, var(--ok) 14%, transparent);
+  --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
+  --prif: color-mix(in srgb, var(--pri) 16%, transparent);
+  --sombra-menu: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--linea2);
   --e-out: cubic-bezier(.2, .8, .2, 1);
   --t-rapido: 150ms; --t-medio: 200ms;
   --e-res: var(--e-out); --e-cajon: var(--e-out); --t-cajon: .2s;
@@ -98,7 +108,7 @@
   --informacion: var(--pri);
   --informacion-fondo: var(--sel);
   --error: var(--rojo);
-  --error-fondo: color-mix(in srgb, var(--rojo) 14%, transparent);
+  --error-fondo: var(--rojof);
   --foco: var(--pri);
   --sombra-panel: 0 4px 16px rgba(0, 0, 0, 0.25);
 
@@ -144,10 +154,8 @@ html, body {
 
 body {
   color: var(--txt);
-  font: 13.5px/1.45 var(--sans);
-  background: radial-gradient(600px 500px at 0 0, var(--a1), transparent 65%),
-              radial-gradient(700px 600px at 100% 100%, var(--a2), transparent 65%),
-              var(--bg);
+  font: 13px/1.45 var(--sans);
+  background: var(--bg);
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
@@ -230,27 +238,23 @@ svg.lucide {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
+  gap: 6px;
+  min-height: var(--h-control-g);
   padding: 0 14px;
-  border-radius: 9px;
-  font-weight: 700;
+  border-radius: var(--r-control);
+  font-weight: 600;
   background: var(--pri);
   color: var(--sobre-pri);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  transition: background-color var(--t-rapido), filter var(--t-rapido), transform var(--t-rapido);
+  white-space: nowrap;
+  transition: filter var(--t-rapido);
 }
 
 .btn:hover {
   filter: brightness(1.08);
 }
 
-.btn:active {
-  transform: scale(.98);
-}
-
 .btn:disabled {
-  opacity: .58;
+  opacity: .45;
   cursor: not-allowed;
 }
 
@@ -265,11 +269,11 @@ svg.lucide {
 }
 
 .btn-ic {
-  width: 32px;
-  height: 32px;
+  width: var(--h-control-g);
+  height: var(--h-control-g);
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   color: var(--txt2);
 }
 

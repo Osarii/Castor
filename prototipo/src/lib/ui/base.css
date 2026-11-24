@@ -1,0 +1,94 @@
+/* Componentes base de Castor (docs/diseno/bases.md). Solo tokens de app.css. */
+
+/* ---------- Boton ---------- */
+.b {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--h-control); padding: 0 10px; border-radius: var(--r-control);
+  font-weight: 600; font-size: var(--f-base); white-space: nowrap;
+  color: var(--txt); background: var(--panel); border: 1px solid var(--linea2);
+  transition: background-color 120ms, border-color 120ms, filter 120ms;
+}
+.b:hover:not(:disabled) { background: var(--hover); border-color: color-mix(in srgb, var(--txt3) 40%, transparent); }
+.b:active:not(:disabled) { transform: translateY(0.5px); }
+.b:disabled { opacity: .45; cursor: not-allowed; }
+.b.primario { background: var(--pri); border-color: var(--pri); color: var(--sobre-pri); }
+.b.primario:hover:not(:disabled) { background: var(--pri); filter: brightness(1.08); }
+.b.fantasma { background: transparent; border-color: transparent; color: var(--txt2); }
+.b.fantasma:hover:not(:disabled) { background: var(--hover); color: var(--txt); border-color: transparent; }
+.b.peligro { background: transparent; color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
+.b.peligro:hover:not(:disabled) { background: var(--rojof); }
+.b.grande { height: var(--h-control-g); padding: 0 14px; }
+.b.solo-icono { width: var(--h-control); padding: 0; }
+.b.grande.solo-icono { width: var(--h-control-g); }
+.b.ancho { width: 100%; }
+.b .ic, .b svg.lucide { width: 15px; height: 15px; }
+
+kbd, .tecla {
+  font: 500 var(--f-etiqueta)/16px var(--mono); color: var(--txt3);
+  padding: 0 5px; border: 1px solid var(--linea2); border-radius: 4px; white-space: nowrap;
+}
+.b.primario kbd { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
+
+/* ---------- Campo ---------- */
+.campo { display: grid; gap: 4px; min-width: 0; }
+.campo > span, .campo > label { font-size: var(--f-sec); font-weight: 600; color: var(--txt2); }
+.entrada {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  height: var(--h-control-g); padding: 0 8px; border-radius: var(--r-control);
+  background: var(--campo); border: 1px solid var(--linea2); color: var(--txt3);
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.entrada:focus-within { border-color: var(--pri); box-shadow: 0 0 0 3px var(--prif); }
+.entrada.mal { border-color: var(--rojo); }
+.entrada input, .entrada select {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0;
+  background: transparent; color: var(--txt); font-size: var(--f-base); user-select: text;
+}
+.entrada input::placeholder { color: var(--txt3); }
+.entrada > button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--txt3); }
+.entrada > button:hover { color: var(--txt); background: var(--hover); }
+.ayuda { font-size: var(--f-sec); color: var(--txt3); }
+.ayuda.mal { color: var(--rojo); }
+
+/* ---------- Pildora de estado ---------- */
+.pil {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px;
+  border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.pil .ic, .pil svg { width: 12px; height: 12px; }
+.pil.necesita { color: var(--atn); background: var(--atnf); }
+.pil.trabajando { color: var(--pri-t); background: var(--prif); }
+.pil.sin-ver { color: var(--ok); background: var(--okf); }
+.pil.hecha { color: var(--txt2); background: var(--hover); }
+.pil.error { color: var(--rojo); background: var(--rojof); }
+.pil.dormida { color: var(--txt3); border: 1px dashed var(--linea2); }
+
+/* ---------- Barra de vista ---------- */
+.barra-vista {
+  display: flex; align-items: center; gap: 10px; min-height: var(--h-barra); padding: 0 16px;
+  border-bottom: 1px solid var(--linea); flex: none; min-width: 0;
+}
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: var(--f-vista); font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
+
+/* ---------- Vacio, cargando y error ---------- */
+.vacio { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--txt2); }
+.vacio .circ { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--hover); color: var(--txt3); }
+.vacio strong { color: var(--txt); font-size: var(--f-base); }
+.vacio p { margin: 0; font-size: var(--f-sec); max-width: 40ch; }
+.esqueleto { display: grid; gap: 6px; }
+.esqueleto i {
+  display: block; height: var(--h-fila); border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--hover), color-mix(in srgb, var(--txt3) 14%, transparent), var(--hover));
+  background-size: 200% 100%; animation: brillo 1.4s ease-in-out infinite;
+}
+.esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
+@keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.banda { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-panel); background: var(--rojof); color: var(--txt); font-size: var(--f-sec); }
+.banda > .ic { color: var(--rojo); }
+.banda.aviso { background: var(--atnf); } .banda.aviso > .ic { color: var(--atn); }
+.banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.banda .tx span { color: var(--txt2); }
+.banda details { color: var(--txt3); font: 11px var(--mono); }
+.banda details pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
