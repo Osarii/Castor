@@ -69,13 +69,19 @@ pub struct DiffArchivo {
 /// Compara el candidato de la misión con su commit inicial; los archivos nuevos
 /// se marcan intent-to-add para que aparezcan en el diff sin crear un commit.
 pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
-    use crate::safe_git::{es_sha_git, git_seguro_crudo};
+    use crate::safe_git::{es_sha_git, git_seguro_crudo_con_indice};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
-    for path in git_seguro_crudo(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?.split_terminator('\0') {
+    let git_dir = crate::safe_git::git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
+    let indice_real = if Path::new(&git_dir).is_absolute() { PathBuf::from(git_dir) } else { repo.join(git_dir) };
+    let indice_temporal = std::env::temp_dir().join(format!("fiber-index-{}", uuid::Uuid::new_v4()));
+    if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
+    else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
+    let resultado = (|| {
+    for path in git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?.split_terminator('\0') {
         if es_basura_del_sistema(path) { continue; }
-        git_seguro_crudo(repo, &["add", "-N", "--", path])?;
+        git_seguro_crudo_con_indice(repo, &["add", "-N", "--", path], Some(&indice_temporal))?;
     }
-    let stats = git_seguro_crudo(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"])?;
+    let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
     let mut diffs = Vec::new();
     for row in stats.split_terminator('\0') {
         let mut parts = row.splitn(3, '\t');
@@ -84,7 +90,7 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
         let path = parts.next().ok_or("Diff Git inválido")?;
         if path.is_empty() { return Err("Ruta de diff vacía".into()); }
         if es_basura_del_sistema(path) { continue; }
-        let patch = git_seguro_crudo(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path])?;
+        let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
         let limit = 32 * 1024;
         let truncated = patch.len() > limit;
         let cut = if truncated { patch.floor_char_boundary(limit) } else { patch.len() };
@@ -97,6 +103,9 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
         });
     }
     Ok(diffs)
+    })();
+    let _ = std::fs::remove_file(indice_temporal);
+    resultado
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -158,7 +167,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fiber-diff-{}", Uuid::new_v4()));
         let base = crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
         std::fs::write(dir.join("nuevo.txt"), "uno\ndos\n").unwrap();
+        let indice = dir.join(".git/index");
+        let antes = std::fs::read(&indice).unwrap();
         let diff = diff_fase(&dir, &base).unwrap();
+        assert_eq!(std::fs::read(&indice).unwrap(), antes);
         assert_eq!(diff[0].path, "nuevo.txt");
         assert_eq!((diff[0].added_lines, diff[0].removed_lines), (2, 0));
         assert!(diff[0].patch.contains("+uno"));

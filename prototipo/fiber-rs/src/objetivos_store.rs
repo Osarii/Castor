@@ -29,6 +29,7 @@ pub trait ObjetivosStore: Send + Sync {
         evento_tipo: &str,
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String>;
+    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String>;
     fn eventos(&self, id: &str) -> Result<Value, String>;
     /// Quita el objetivo de la lista; su historial de eventos se conserva.
     fn eliminar(&mut self, id: &str) -> Result<(), String>;
@@ -357,6 +358,10 @@ impl ObjetivosStore for JsonObjetivosStore {
         evento_tipo: &str,
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String> {
+        self.cambiar_con_detalle(id, evento_tipo, Value::Null, f)
+    }
+
+    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
         let mut doc = self.leer_documento()?;
         let pos = doc
             .objetivos
@@ -368,7 +373,10 @@ impl ObjetivosStore for JsonObjetivosStore {
         let modificado = doc.objetivos[pos].clone();
         self.guardar_documento(&doc)?;
 
-        let doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
+        let mut doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
+        if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
+            obj.extend(det.clone());
+        }
         let _ = self.registrar_evento(id, evento_tipo, doc_json);
         Ok(modificado)
     }

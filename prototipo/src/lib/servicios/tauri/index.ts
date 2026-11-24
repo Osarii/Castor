@@ -9,7 +9,7 @@ export const serviciosTauri: Servicios = {
     const res = await invoke('crear_proyecto', {
       nombre: datos.nombre,
       repo: datos.repo ?? null,
-      base_commit: datos.base_commit ?? null,
+      baseCommit: datos.base_commit ?? null,
     });
     return mapearProyecto(res);
   },

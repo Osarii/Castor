@@ -127,6 +127,7 @@
   }
 
   async function ejecutarAccion(fn: () => Promise<unknown>, mensajeExito?: string) {
+    if (ocupado) return;
     ocupado = true;
     errorGeneral = null;
     avisoExito = null;
@@ -174,9 +175,10 @@
   }
 
   // Acciones por tarea
-  function aprobarIntentoTarea(objId: string, tareaId: string) {
+  function aprobarIntentoTarea(objId: string, tareaId: string, origen = 'boton:DetalleObjetivo') {
+    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
-      () => servicioObjetivos.aprobarTarea(objId, tareaId),
+      () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       `Intento autorizado para la tarea «${tareaId}».`,
     );
   }

@@ -38,6 +38,7 @@
   function quitarPaso(id: string) { pasos = pasos.filter((p) => p.id !== id); guardar(); }
   function abrir(id: string) { abrirPestanaTarea(id); irTarea(proyecto.id, id, tareasUI.pestanas[id] ?? 'chat'); }
   async function continuar(id: string) {
+    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     continuando = id; error = '';
     try { await servicioObjetivos.continuar(id, true); await cargarTareas(); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }

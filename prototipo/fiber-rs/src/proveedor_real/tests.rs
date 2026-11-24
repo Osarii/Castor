@@ -8,6 +8,25 @@
     use uuid::Uuid;
 
     #[test]
+    fn diagnostico_supervisor_incluye_stdout_json_y_limita_salida() {
+        let error = super::error_supervisor(1, r#"{"result":"Error JSON"}"#, "");
+        assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
+        assert!(error.contains("stdout:") && error.contains("Error JSON"));
+        assert!(error.contains("respuesta: Error JSON"));
+        assert_eq!(super::diagnostico_sin_secretos(&"x".repeat(1500), 1024).chars().count(), 1024);
+        assert!(super::diagnostico_sin_secretos("", 1024).is_empty());
+    }
+
+    #[test]
+    fn diff_truncado_bloquea_un_pass_del_auditor() {
+        let respuesta = super::bloquear_pass_diff_truncado(VeredictoAuditoria::Pass, true, 45_001).unwrap();
+        assert_eq!(respuesta.verdict, VeredictoAuditoria::Block);
+        assert!(respuesta.findings[0].message.contains("AUDIT_DIFF_TRUNCADO"));
+        assert!(respuesta.findings[0].message.contains("45001"));
+        assert!(super::bloquear_pass_diff_truncado(VeredictoAuditoria::Pass, false, 100).is_none());
+    }
+
+    #[test]
     fn extrae_respuestas_reales_sin_aceptar_basura() {
         let casos = [
             r#"{"verdict":"PASS","findings":[]}"#.to_string(),

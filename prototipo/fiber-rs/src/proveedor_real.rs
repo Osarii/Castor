@@ -33,6 +33,37 @@ struct CandidatoTemporal {
     ruta: PathBuf,
 }
 
+fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
+    let mut seguro = texto.to_string();
+    for nombre in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"] {
+        if let Ok(valor) = std::env::var(nombre) {
+            if !valor.is_empty() { seguro = seguro.replace(&valor, "[REDACTADO]"); }
+        }
+    }
+    diagnostic_text(&seguro, limite)
+}
+
+fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
+    let salida = diagnostico_sin_secretos(stdout, 1024);
+    let error = diagnostico_sin_secretos(stderr, 1024);
+    let respuesta = [stdout, stderr].iter().find_map(|s| {
+        let value: Value = serde_json::from_str(s).ok()?;
+        let texto = value.get("error").or_else(|| value.get("result"))?;
+        let mensaje = texto.as_str().map(str::to_string).unwrap_or_else(|| texto.to_string());
+        Some(diagnostico_sin_secretos(&mensaje, 1024))
+    }).unwrap_or_default();
+    format!("SUPERVISOR_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
+}
+
+fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, caracteres: usize) -> Option<RespuestaAuditor> {
+    (truncado && verdict == VeredictoAuditoria::Pass).then(|| RespuestaAuditor {
+        verdict: VeredictoAuditoria::Block,
+        findings: vec![HallazgoAuditor { file: String::new(), message: format!(
+            "AUDIT_DIFF_TRUNCADO: el diff tenía {caracteres} caracteres y fue truncado; no se puede aprobar."
+        ) }],
+    })
+}
+
 impl Drop for CandidatoTemporal {
     fn drop(&mut self) {
         let _ = git_seguro(
@@ -87,7 +118,7 @@ fn huella_candidato(raiz: &Path, rutas: &[String]) -> Result<Vec<u8>, String> {
     Ok(hash.finalize().to_vec())
 }
 
-pub const MAX_DIFF_AUDITOR_CHARS: usize = 12_000;
+pub const MAX_DIFF_AUDITOR_CHARS: usize = 40_000;
 pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
 
 /// Parsea conteos `(passed, failed)` desde salida de `cargo test` (`test result: ... N passed; M failed;`)
@@ -462,7 +493,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .ejecutar_cancelable(&sol, &self.cancelado)?;
         self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
-            return Err(format!("SUPERVISOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
+            return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
         let texto = texto_final(agente, &salida.stdout);
         let parsed: PlanSupervisorJson =
@@ -627,19 +658,21 @@ impl ProveedorMision for ProveedorMisionReal {
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String> {
         self.verificar_no_cancelado()?;
-        let diff_seccion = if let Some(ref base) = self.base_commit {
+        let (diff_seccion, diff_truncado, diff_caracteres) = if let Some(ref base) = self.base_commit {
             let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
             let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
             let diff_crudo = git_seguro(repo, &["diff", base])
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
-            if diff_crudo.chars().count() > MAX_DIFF_AUDITOR_CHARS {
-                format!(
+            let caracteres = diff_crudo.chars().count();
+            let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS;
+            let seccion = if truncado { format!(
                     "{}\n[DIFF TRUNCADO]",
                     diagnostic_text(&diff_crudo, MAX_DIFF_AUDITOR_CHARS)
                 )
             } else {
                 diff_crudo
-            }
+            };
+            (seccion, truncado, caracteres)
         } else {
             return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
         };
@@ -683,10 +716,8 @@ impl ProveedorMision for ProveedorMisionReal {
             "BLOCK" => VeredictoAuditoria::Block,
             otro => return Err(format!("AUDITOR_VERDICT_INVALID: {otro}")),
         };
-        Ok(RespuestaAuditor {
-            verdict,
-            findings: parsed.findings,
-        })
+        if let Some(respuesta) = bloquear_pass_diff_truncado(verdict.clone(), diff_truncado, diff_caracteres) { return Ok(respuesta); }
+        Ok(RespuestaAuditor { verdict, findings: parsed.findings })
     }
 }
 

@@ -587,8 +587,13 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('cancelar', { id });
   },
 
-  async aprobarTarea(id: string, tarea: string): Promise<ObjetivoPersistente> {
-    return await invocarComando<ObjetivoPersistente>('aprobar_tarea', { id, tarea });
+  async aprobarTarea(id: string, tarea: string, origen: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('aprobar_tarea', {
+      id,
+      tarea,
+      confirmado: true,
+      origen,
+    });
   },
 
   async descartarTarea(id: string, tarea: string): Promise<ObjetivoPersistente> {

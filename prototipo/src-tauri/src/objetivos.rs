@@ -62,8 +62,8 @@ pub async fn objetivos(
 }
 
 fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
-    if accion == "continuar" && datos.get("confirmado") != Some(&Value::Bool(true)) {
-        return Err("Continuar requiere confirmación explícita del operador".into());
+    if matches!(accion, "continuar" | "aprobar_tarea") && datos.get("confirmado") != Some(&Value::Bool(true)) {
+        return Err(if accion == "continuar" { "Continuar requiere confirmación explícita del operador" } else { "Aprobar una tarea requiere confirmación explícita del operador" }.into());
     }
     Ok(())
 }
@@ -107,6 +107,12 @@ mod tests {
         assert!(validar_confirmacion("continuar", &json!({"id":"uno"})).is_err());
         assert!(validar_confirmacion("continuar", &json!({"id":"uno","confirmado":false})).is_err());
         assert!(validar_confirmacion("continuar", &json!({"id":"uno","confirmado":true})).is_ok());
+    }
+
+    #[test]
+    fn aprobar_tarea_requiere_confirmacion_explicita() {
+        assert!(validar_confirmacion("aprobar_tarea", &json!({"id":"uno"})).is_err());
+        assert!(validar_confirmacion("aprobar_tarea", &json!({"confirmado":true})).is_ok());
     }
 }
 
