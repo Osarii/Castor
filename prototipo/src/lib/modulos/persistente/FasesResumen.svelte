@@ -4,6 +4,7 @@
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
   import { duracionCorrida } from './faseModelo';
+  import ActividadEnVivo from './ActividadEnVivo.svelte';
 
   let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
   let abierta = $state<string | null>(null);
@@ -45,7 +46,14 @@
               {@const vista = vistas[id]}
               <article class="corrida">
                 <h3>Corrida <code>{id}</code></h3>
-                {#if errores[id]}<p role="alert">{errores[id].startsWith('la corrida') ? 'La corrida sigue en curso; aparece aquí cuando termine.' : `No se pudo leer la evidencia: ${errores[id]}`}</p>{/if}
+                {#if errores[id]}
+                  {#if errores[id].startsWith('la corrida')}
+                    <p role="status">La corrida sigue en curso; aparece aquí cuando termine.</p>
+                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} />
+                  {:else}
+                    <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
+                  {/if}
+                {/if}
                 {#if vista}
                   <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
                   <h4>Antes / Después</h4>

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import FasesPrevistas from './FasesPrevistas.svelte';
+  import ActividadEnVivo from './ActividadEnVivo.svelte';
   import {
     etiquetaEstadoObjetivo,
     etiquetaEstadoTarea,
@@ -11,6 +13,7 @@
 
   let {
     objetivo,
+    repo = '',
     ocupado,
     alContinuar,
     alPausar,
@@ -26,6 +29,7 @@
     alPrepararReversion,
   }: {
     objetivo: ObjetivoPersistente;
+    repo?: string;
     ocupado: boolean;
     alContinuar: (obj: ObjetivoPersistente) => void;
     alPausar: (obj: ObjetivoPersistente) => void;
@@ -56,6 +60,11 @@
     )
   );
   const verificadas = $derived(objetivo.tareas.filter((t) => t.estado === 'verificada').length);
+  const promptFaseUnica = $derived(
+    objetivo.tareas.length === 1
+      ? (objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
+      : '',
+  );
 
   function manejarReordenar(e: SubmitEvent) {
     e.preventDefault();
@@ -223,6 +232,10 @@
       <span class="mono">{verificadas}/{objetivo.tareas.length} completadas</span>
     </div>
 
+    {#if objetivo.tareas.length === 1 && promptFaseUnica}
+      <FasesPrevistas prompt={promptFaseUnica} {repo} />
+    {/if}
+
     <ol class="lista-tareas">
       {#each objetivo.tareas as t, i (t.id)}
         {@const guiaSiguiente = siguientePasoTarea(t, objetivo.politica.intentos_totales)}
@@ -278,6 +291,10 @@
               <span class="mono">Reversión preparada:</span>
               <p><code>{t.candidato_reversion.commit}</code> <span class="mono">(ref: <code>{t.candidato_reversion.referencia}</code>)</span></p>
             </div>
+          {/if}
+
+          {#if t.estado === 'en_curso' && t.mision}
+            <ActividadEnVivo mision={t.mision} activa={t.estado === 'en_curso'} />
           {/if}
 
           {#if guiaSiguiente}

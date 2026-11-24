@@ -25,6 +25,8 @@ pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;
 pub mod vista_cambios;
+pub mod actividad_corrida;
+pub mod planificacion_fases;
 pub mod scope_audit;
 pub mod security;
 pub mod state_store;

@@ -1,0 +1,222 @@
+<script lang="ts">
+  import Icono from '$lib/ui/Icono.svelte';
+  import {
+    planificarFases,
+    type AreaFasePrevista,
+    type FasePrevista,
+  } from '$lib/servicios/vistaFases';
+
+  let {
+    prompt,
+    repo = '',
+  }: {
+    prompt: string;
+    repo?: string;
+  } = $props();
+
+  let cargando = $state(false);
+  let error = $state<string | null>(null);
+  let fases = $state<FasePrevista[]>([]);
+  let consultado = $state(false);
+
+  const ETIQUETA_AREA: Record<AreaFasePrevista, string> = {
+    backend: 'Backend',
+    frontend: 'Frontend',
+    pruebas: 'Pruebas',
+    docs: 'Documentación',
+    datos: 'Datos',
+    otro: 'Otro',
+  };
+
+  async function detallar() {
+    if (cargando) return;
+    const texto = prompt.trim();
+    if (!texto) return;
+    cargando = true;
+    error = null;
+    try {
+      const resultado = await planificarFases(texto, repo.trim());
+      fases = Array.isArray(resultado) ? resultado : [];
+      consultado = true;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      cargando = false;
+    }
+  }
+</script>
+
+<div class="fases-previstas">
+  <div class="fp-cab">
+    <button
+      type="button"
+      class="btn-detallar"
+      disabled={cargando || !prompt.trim()}
+      onclick={() => void detallar()}
+    >
+      <Icono nombre={cargando ? 'girando' : 'nodo'} clase={cargando ? 'gira' : ''} />
+      <span>{cargando ? 'Analizando fases…' : 'Detallar en fases'}</span>
+    </button>
+    {#if fases.length > 0}
+      <span class="fp-nota">Vista informativa: no modifica la ejecución actual.</span>
+    {/if}
+  </div>
+
+  {#if error}
+    <div class="fp-error" role="alert">
+      <Icono nombre="alerta" />
+      <span>No se pudo detallar el plan en fases: {error}</span>
+    </div>
+  {/if}
+
+  {#if fases.length > 0}
+    <ol class="fp-lista" aria-label="Fases previstas">
+      {#each fases as fase, i (fase.id || i)}
+        <li class="fp-item">
+          <div class="fp-item-cab">
+            <div class="fp-tit">
+              <strong class="fp-nombre">Fase {i + 1} · {fase.titulo}</strong>
+              <span class="fp-area mono">{ETIQUETA_AREA[fase.area] ?? fase.area}</span>
+            </div>
+            <span class="fp-estado mono">Pendiente</span>
+          </div>
+          <p class="fp-detalle">{fase.detalle}</p>
+          {#if fase.archivos?.length > 0}
+            <div class="fp-archivos">
+              {#each fase.archivos as archivo (archivo)}
+                <span class="fp-archivo mono">{archivo}</span>
+              {/each}
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+  {:else if consultado && !cargando && !error}
+    <p class="fp-vacio">No se sugirieron fases adicionales para este objetivo.</p>
+  {/if}
+</div>
+
+<style>
+  .fases-previstas {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--linea);
+    background: var(--panel);
+  }
+  .fp-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .btn-detallar {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--campo);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
+    font-weight: 600;
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-detallar:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .btn-detallar:disabled {
+    opacity: 0.6;
+  }
+  .fp-nota {
+    font-size: 11.5px;
+    color: var(--txt3);
+  }
+  .fp-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: var(--r-sm);
+    background: var(--rojof);
+    color: var(--rojo);
+    font-size: 12.5px;
+  }
+  .fp-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .fp-item {
+    background: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: var(--r-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fp-item-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fp-tit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fp-nombre {
+    font-size: 13px;
+    color: var(--txt);
+  }
+  .fp-area {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: var(--prif);
+    color: var(--pri-t);
+  }
+  .fp-estado {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--hover);
+    color: var(--txt2);
+  }
+  .fp-detalle {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--txt2);
+    line-height: 1.45;
+  }
+  .fp-archivos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .fp-archivo {
+    font-size: 11px;
+    color: var(--txt2);
+    background: var(--bg);
+    border: 1px solid var(--linea);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .fp-vacio {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--txt3);
+  }
+</style>

@@ -181,7 +181,7 @@ export function validarRutasAlcance(opciones: {
 
 /**
  * Verifica que el contexto mínimo del proyecto/trabajo esté completo antes de invocar `chat_castor`.
- * Si `exigirAlcance` es true (intención construir), exige `archivos_codigo` y `archivos_pruebas` válidos.
+ * Si `exigirAlcance` es true (intención construir), exige `base_commit`, `archivos_codigo` y `archivos_pruebas` válidos.
  */
 export function validarContextoChat(
   contexto: Partial<ContextoChatCastor> | null | undefined,
@@ -195,7 +195,7 @@ export function validarContextoChat(
 
   if (!proyectoId) faltantes.push('trabajo vinculado (proyecto_id)');
   if (!repo) faltantes.push('repositorio (repo)');
-  if (!baseCommit) faltantes.push('commit base (base_commit)');
+  if (exigirAlcance && !baseCommit) faltantes.push('commit base (base_commit)');
 
   if (faltantes.length > 0) {
     errores.push(`Falta configurar: ${faltantes.join(', ')}.`);

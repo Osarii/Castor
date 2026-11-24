@@ -486,6 +486,7 @@
         <FasesResumen objetivo={seleccionado} />
         <DetalleObjetivo
           objetivo={seleccionado}
+          repo={contexto?.repo ?? ''}
           {ocupado}
           alContinuar={autorizarYContinuar}
           alPausar={pausarObjetivo}

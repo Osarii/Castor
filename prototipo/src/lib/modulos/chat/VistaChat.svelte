@@ -23,6 +23,7 @@
     validarContextoChat,
   } from '$lib/servicios/chatCastor';
   import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
+  import { gitHead } from '$lib/servicios/vistaFases';
   import ListaMensajes from './ListaMensajes.svelte';
   import CompositorChat from './CompositorChat.svelte';
   import AvanceObjetivo from './AvanceObjetivo.svelte';
@@ -63,6 +64,35 @@
     carpetaDocs = ctx.carpeta_docs ?? '';
     testCommand = ctx.test_command ?? '';
     editandoContexto = false;
+  });
+
+  $effect(() => {
+    const repoLimpio = repo.trim();
+    if (!repoLimpio || baseCommit.trim()) return;
+    let cancelado = false;
+    void gitHead(repoLimpio)
+      .then((sha) => {
+        const limpio = (sha ?? '').trim();
+        if (!cancelado && limpio && !baseCommit.trim() && repo.trim() === repoLimpio) {
+          baseCommit = limpio;
+          if (proyecto) {
+            guardarContextoLocal(proyecto.id, {
+              repo: repoLimpio,
+              base_commit: limpio,
+              archivos_codigo: archivosCodigo,
+              archivos_pruebas: archivosPruebas,
+              carpeta_docs: carpetaDocs,
+              test_command: testCommand,
+            });
+          }
+        }
+      })
+      .catch(() => {
+        // Si git_head falla, se deja base_commit vacío sin mostrar error ruidoso.
+      });
+    return () => {
+      cancelado = true;
+    };
   });
 
   const archivosCodigo = $derived(parsearListaRutas(archivosCodigoTexto));

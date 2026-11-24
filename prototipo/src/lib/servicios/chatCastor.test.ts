@@ -85,6 +85,15 @@ describe('chatCastor: validación de contexto y rutas de alcance', () => {
     const res = validarContextoChat({ proyecto_id: 'trab-1' }, false);
     expect(res.ok).toBe(false);
     if (!res.ok) {
+      expect(res.faltantes).toEqual(['repositorio (repo)']);
+      expect(res.mensaje).toContain('repositorio (repo)');
+    }
+  });
+
+  test('informa repositorio y commit base como faltantes cuando se exige alcance', () => {
+    const res = validarContextoChat({ proyecto_id: 'trab-1' }, true);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
       expect(res.faltantes).toEqual(['repositorio (repo)', 'commit base (base_commit)']);
       expect(res.mensaje).toContain('repositorio (repo)');
       expect(res.mensaje).toContain('commit base (base_commit)');
