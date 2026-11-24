@@ -9,6 +9,8 @@ name: Lanzamiento oficial
 # - VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY: Variables de entorno de Supabase.
 
 on:
+  push:
+    tags: ['v0.1.*']
   workflow_dispatch:
     inputs:
       version:
@@ -45,7 +47,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_VERSION: ${{ github.event.inputs.version || github.ref_name }}
         with:
           github-token: ${{ secrets.RELEASES_TOKEN }}
           script: |
@@ -53,6 +55,9 @@ jobs:
             const repo = 'releases';
             const rawVersion = process.env.INPUT_VERSION.trim();
             const cleanVersion = rawVersion.startsWith('v') ? rawVersion.slice(1) : rawVersion;
+            if (!/^0\.1\.\d+$/.test(cleanVersion)) {
+              throw new Error('La versión debe tener formato 0.1.N');
+            }
             const tagName = `v${cleanVersion}`;
 
             let releaseId;
@@ -62,9 +67,11 @@ jobs:
                 repo,
                 tag: tagName,
               });
+              if (!existing.draft) throw new Error('No se modifica un release ya publicado; usa una versión nueva');
               releaseId = existing.id;
               console.log(`Release existente encontrado: ID ${releaseId} para tag ${tagName}`);
             } catch (err) {
+              if (err.status !== 404) throw err;
               console.log(`No existe release para ${tagName}. Creando borrador...`);
               const { data: nuevo } = await github.rest.repos.createRelease({
                 owner,
@@ -100,7 +107,7 @@ jobs:
             target: aarch64-apple-darwin
             args: '--target aarch64-apple-darwin'
           - nombre: macOS Intel
-            os: macos-13
+            os: macos-15-intel
             target: x86_64-apple-darwin
             args: '--target x86_64-apple-darwin'
 
