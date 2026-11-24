@@ -204,3 +204,36 @@ Para verificar el ciclo de vida completo del updater antes de distribuirlo a cli
 ### Lo que quedó pendiente de verificación física:
 - **No se pudo probar una actualización real de punta a punta (descarga e instalación en el sistema operativo):**
   Esta prueba requiere que el dueño del proyecto genere un par de llaves criptográficas reales, configure los secretos en GitHub (`RELEASES_TOKEN`, `TAURI_SIGNING_PRIVATE_KEY`), y ejecute el primer release oficial en el repositorio público `Osarii/releases`.
+
+## 8. Procedimiento de lanzamiento
+
+Antes de lanzar, ejecutar desde `prototipo` `bun test`,
+`bun --bun svelte-check --tsconfig ./tsconfig.json`, `bun run lineas`,
+`bun run build` y `cargo test --locked --manifest-path fiber-rs/Cargo.toml`.
+Consultar la versión publicada en el manifiesto
+`https://github.com/Osarii/releases/releases/latest/download/latest.json` y
+elegir la siguiente versión `0.1.N`. El dueño debe autorizar la publicación.
+
+Con acceso a la API de GitHub, iniciar el workflow con:
+
+```bash
+gh workflow run lanzamiento.yml -R Osarii/Castor --ref RAMA -f version=0.1.N
+```
+
+Si la API está bloqueada pero el acceso Git funciona, después de subir y validar
+los cambios se puede iniciar el mismo workflow con una etiqueta nueva:
+
+```bash
+git tag v0.1.N
+git push origin v0.1.N
+```
+
+No usar ambos métodos para una misma versión ni borrar o mover una etiqueta ya
+subida. El workflow obtiene la versión del parámetro manual o de la etiqueta;
+no es necesario editar a mano las versiones de la aplicación.
+
+Al terminar, comprobar que el manifiesto público tiene la versión esperada, las
+firmas y las entradas `windows-x86_64`, `darwin-aarch64` y `darwin-x86_64`. Subir
+la etiqueta solo solicita el lanzamiento; no confirma que la compilación o
+publicación haya terminado. Los secretos de firma y publicación permanecen en
+GitHub Actions.
