@@ -20,6 +20,7 @@
     trabajoTitulo,
     objetivoId,
     inicial = null,
+    contexto = null,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -27,6 +28,8 @@
     objetivoId?: string | null;
     /** Copia ya cargada del objetivo; se usa mientras el motor no responde. */
     inicial?: ObjetivoPersistente | null;
+    /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
+    contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
     alCerrar?: () => void;
   } = $props();
 
@@ -506,7 +509,11 @@
 {#if modalCrear}
   <CrearObjetivo
     proyectoId={trabajoId}
-    repoPath=""
+    repoPath={contexto?.repo ?? ''}
+    baseCommit={contexto?.base_commit ?? ''}
+    archivos={contexto?.archivos ?? []}
+    pruebas={contexto?.pruebas ?? []}
+    comandoPruebas={contexto?.test_command ?? ''}
     alCerrar={() => (modalCrear = false)}
     alCrear={() => {
       void cargarObjetivos();

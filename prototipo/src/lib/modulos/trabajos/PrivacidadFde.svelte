@@ -59,7 +59,7 @@
 
   {#if borrado || trabajos.datosBorrados}
     <p class="trab-ok" role="status" aria-live="polite">
-      Listo (simulado). Se limpiaron los filtros, avisos temporales y celulares vinculados en este dispositivo.
+      Listo. Se limpiaron los filtros, avisos temporales y celulares vinculados en este dispositivo.
     </p>
   {/if}
 </div>

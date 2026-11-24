@@ -9,8 +9,10 @@
   import TableroProyecto from './TableroProyecto.svelte';
   import DiffTarea from './DiffTarea.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
+  import { chats } from '$lib/estado';
 
   const proyecto = $derived(nav.proyecto ? buscarProyecto(nav.proyecto) : null);
+  const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });
   const tarea = $derived(tareasUI.objetivos.find((o) => o.id === nav.tarea));
   $effect(() => { if (proyecto) seleccionarChatProyecto(proyecto.id); });
   $effect(() => { if (nav.tarea && tarea) marcarVista(nav.tarea); });
@@ -43,7 +45,7 @@
     <div class="vista">
     {#if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
     {:else if nav.pestana === 'chat'}<VistaChat />
-    {:else if nav.pestana === 'fases'}<div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} /></div>
+    {:else if nav.pestana === 'fases'}<div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} /></div>
     {:else if nav.pestana === 'diff'}{#key tarea.id}<DiffTarea objetivo={tarea} />{/key}
     {:else}<DesignMode />{/if}
     </div>

@@ -10,7 +10,6 @@
   const NUM_BARRAS = 32;
   let alturas = $state<number[]>(Array(NUM_BARRAS).fill(4));
   let grabando = $state(false);
-  let modoDemo = $state(false);
   let segundos = $state(0);
   let mensaje = $state('Toca el botón para grabar');
 
@@ -19,7 +18,6 @@
   let audioCtx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
   let rafId = 0;
-  let demoTimer = 0;
   let relojTimer = 0;
 
   const tiempoTexto = $derived(
@@ -32,7 +30,6 @@
 
   function limpiarRecursos() {
     if (relojTimer) { clearInterval(relojTimer); relojTimer = 0; }
-    if (demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     if (recorder && recorder.state !== 'inactive') {
       try { recorder.stop(); } catch { /* sin acción */ }
@@ -72,26 +69,17 @@
     paso();
   }
 
-  function iniciarDemo() {
-    modoDemo = true;
-    grabando = true;
-    mensaje = 'Sin permiso de micrófono: demostración activa. Toca para detener.';
-    iniciarReloj();
-    let k = 0;
-    demoTimer = window.setInterval(() => {
-      k++;
-      alturas = Array.from({ length: NUM_BARRAS }, (_, i) => {
-        const v = 0.12 + Math.abs(Math.sin(k * 0.35 + i * 0.5) * Math.cos(k * 0.12 + i * 0.2)) * 0.8;
-        return Math.max(4, Math.round(v * 52));
-      });
-    }, 90);
+  function sinMicrofono(texto: string) {
+    limpiarRecursos();
+    grabando = false;
+    reposo();
+    mensaje = texto;
   }
 
   function detener() {
     const duracion = segundos;
     limpiarRecursos();
     grabando = false;
-    modoDemo = false;
     reposo();
     mensaje = 'Audio listo. Puedes continuar al resumen.';
     onterminar?.(duracion);
@@ -103,7 +91,7 @@
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      iniciarDemo();
+      sinMicrofono('Este equipo no permite grabar audio aquí.');
       return;
     }
     try {
@@ -116,14 +104,12 @@
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       audioCtx.createMediaStreamSource(stream).connect(analyser);
-      modoDemo = false;
-      grabando = true;
+        grabando = true;
       mensaje = 'Grabando… toca para terminar';
       iniciarReloj();
       bucleFrecuencia();
     } catch {
-      limpiarRecursos();
-      iniciarDemo();
+      sinMicrofono('No hay permiso para usar el micrófono. Actívalo en la configuración del sistema y vuelve a intentarlo.');
     }
   }
 
@@ -159,7 +145,7 @@
     {/if}
   </button>
 
-  <p class="ayuda" role="status" aria-live="polite" data-demo={modoDemo ? '1' : '0'}>{mensaje}</p>
+  <p class="ayuda" role="status" aria-live="polite">{mensaje}</p>
 </div>
 
 <style>

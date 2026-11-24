@@ -160,11 +160,7 @@
     {#if mostrarGrabador}
       <div class="grab-box">
         <Grabador
-          onterminar={(seg) => {
-            texto = texto || `Nota de voz local (${seg} s): revisar este punto en el escritorio.`;
-            usoVoz = true;
-            mostrarGrabador = false;
-          }}
+          onterminar={() => (mostrarGrabador = false)}
         />
       </div>
     {/if}

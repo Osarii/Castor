@@ -9,15 +9,21 @@
   } from '$lib/servicios/objetivos';
 
   let {
-    proyectoId = 'proyecto-demo',
-    repoPath = '/repo',
-    baseCommit = '0000000000000000000000000000000000000000',
+    proyectoId = '',
+    repoPath = '',
+    baseCommit = '',
+    archivos = [],
+    pruebas = [],
+    comandoPruebas = '',
     alCerrar,
     alCrear,
   }: {
     proyectoId?: string;
     repoPath?: string;
     baseCommit?: string;
+    archivos?: string[];
+    pruebas?: string[];
+    comandoPruebas?: string;
     alCerrar: () => void;
     alCrear: () => void;
   } = $props();
@@ -45,7 +51,8 @@
   let tareaId = $state('principal');
   let criterio = $state('');
   let revisionManual = $state(true);
-  let archivosAceptacionTexto = $state('tests/aceptacion.test.js');
+  // svelte-ignore state_referenced_locally
+  let archivosAceptacionTexto = $state(pruebas.join('\n'));
   let dependenciasTexto = $state('');
   let agentePrimario = $state<'codex' | 'antigravity'>('codex');
 
@@ -56,18 +63,18 @@
         schema: 'orchestor.mission/v1',
         name: 'Misión persistente Castor',
         project: {
-          id: proyectoId || 'proyecto-demo',
-          repo: repoPath || '/repo',
-          base_commit: baseCommit || '0000000000000000000000000000000000000000',
-          test_command: 'bun test',
+          id: proyectoId,
+          repo: repoPath,
+          base_commit: baseCommit,
+          test_command: comandoPruebas,
         },
         objective: 'Implementar funcionalidad persistente verificable',
         plantilla: null,
-        authorized_files: ['src/app.js', 'src/util.js'],
+        authorized_files: archivos,
         assignments: [
           {
             agent: agente,
-            write_scope: ['src/app.js', 'src/util.js'],
+            write_scope: archivos,
           },
         ],
         budget: {
@@ -113,6 +120,9 @@
         throw new Error('El manifiesto del agente primario no es un JSON válido');
       }
 
+      const p = manObj?.project ?? {};
+      if (!p.id || !p.repo || !p.base_commit) throw new Error('Falta el proyecto, el repositorio o el commit base en el manifiesto. Complétalos en la configuración del proyecto.');
+      if (!manObj?.authorized_files?.length) throw new Error('Indica en el manifiesto qué archivos puede modificar el agente.');
       const variantes = [{ agente: agentePrimario, manifiesto: manObj }];
 
       if (incluirReemplazo) {
