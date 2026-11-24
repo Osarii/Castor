@@ -41,6 +41,7 @@
   const paso = $derived(pasoSiguiente(tareaActual?.estado ?? 'dormida', nav.pestana === 'diseno' ? 'chat' : (nav.pestana as 'chat' | 'fases' | 'diff')));
   let entradaElegida = false;
 
+  $effect(() => { document.documentElement.classList.toggle('proyectos-minimizados', nav.proyectosMinimizados); });
 
   $effect(() => {
     if (authFde.usuario && !proyectosCargados) {

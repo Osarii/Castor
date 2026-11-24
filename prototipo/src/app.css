@@ -299,3 +299,12 @@ svg.lucide {
     scroll-behavior: auto !important;
   }
 }
+
+@media (min-width: 721px) {
+  html.proyectos-minimizados .tablero { padding-left: 94px; }
+}
+
+@media (min-width: 721px) {
+  .screen > .design-workspace { padding-left: 284px; padding-top: 64px; }
+  html.proyectos-minimizados .screen > .design-workspace { padding-left: 96px; }
+}

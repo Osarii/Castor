@@ -47,6 +47,7 @@
   });
   let hover = $state<Element | null>(null),
     inspecting = false,
+    selecting = false,
     lastHover = 0,
     sequence = 0;
   $effect(() => {
@@ -62,7 +63,8 @@
     };
   }
   async function inspect(p: { x: number; y: number }, select = false) {
-    if (inspecting && !select) return;
+    if ((inspecting || selecting) && !select) return;
+    if (select) selecting = true;
     inspecting = true;
     const ticket = ++sequence;
     const generation = page.session_id;
@@ -80,6 +82,7 @@
       if (select) onerror(String(e));
     } finally {
       inspecting = false;
+      if (select) selecting = false;
     }
   }
   const queue = new BrowserInputQueue(

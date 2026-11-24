@@ -13,6 +13,7 @@ export const nav = $state({
   arbolVisible: true,
   abierto: null as string | null,
   pantalla: 'panel' as Pantalla,
+  proyectosMinimizados: false,
 });
 type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'entrada' | 'pantalla' | 'abierto'>;
 const anteriores: Destino[] = [];

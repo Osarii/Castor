@@ -578,6 +578,11 @@
 .design-workspace .browser-context { padding: 4px 2px; }
 .design-workspace .panels { border-radius: var(--r-panel); }
 .design-workspace .explorer nav button, .design-workspace .inspector > nav button { white-space: nowrap; }
-.design-workspace .inspector > nav { overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 1100px) { .design-workspace .explorer { width: 150px; } .design-workspace .inspector { width: 260px; min-width: 220px; } }
 @media (max-width: 900px) { .design-workspace .explorer { display: none; } }
+
+/* Keep inspector tabs and fields usable in narrow/resized panels. */
+.design-workspace .inspector nav { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: -14px; background: var(--bloque); z-index: 2; padding-block: 8px; }
+.design-workspace .inspector input, .design-workspace .inspector select { min-width: 0; width: 100%; box-sizing: border-box; }
+.design-workspace .inspector dd { overflow-wrap: anywhere; }
+.design-workspace .inspector > div { min-width: 0; }
