@@ -225,7 +225,7 @@
   }
   .editor {
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     width: min(1200px, 95vw);
     height: 90vh;
     display: flex;
@@ -262,8 +262,8 @@
   textarea {
     font: inherit;
     padding: 8px;
-    border: 1px solid var(--line);
-    background: var(--bloque);
+    border: 1px solid var(--linea);
+    background: var(--panel);
     color: inherit;
     border-radius: 6px;
   }

@@ -117,9 +117,9 @@
 <style>
   .nueva { margin-top: 28px; }
   .tit { margin: 32px 0 12px; font-size: 18px; display: flex; align-items: baseline; gap: 12px; }
-  .tit .mono { color: var(--tx-3); font-weight: 400; }
+  .tit .mono { color: var(--txt3); font-weight: 400; }
   .tr { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
   .lado { display: flex; flex-direction: column; gap: 12px; }
-  .abierta { color: var(--ambar) !important; }
-  .pregunta { margin: 0 0 12px; color: var(--tx-2); }
+  .abierta { color: var(--atn) !important; }
+  .pregunta { margin: 0 0 12px; color: var(--txt2); }
 </style>

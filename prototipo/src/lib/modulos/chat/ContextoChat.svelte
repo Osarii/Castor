@@ -90,7 +90,7 @@
 {/if}
 
 <style>
-.contexto-toggle{align-self:flex-start;font-size:12px;color:var(--tx-3);padding:3px 6px}.contexto-toggle:hover{color:var(--tx)}
+.contexto-toggle{align-self:flex-start;font-size:12px;color:var(--txt3);padding:3px 6px}.contexto-toggle:hover{color:var(--txt)}
   .contexto-panel {
     display: flex;
     flex-direction: column;
@@ -115,15 +115,15 @@
   }
   .ctx-grid label span,
   .ctx-rutas label span {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .ctx-grid input,
   .ctx-rutas textarea {
     padding: 7px 10px;
     border-radius: 9px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font: inherit;
   }
   .ctx-rutas textarea {
@@ -135,7 +135,7 @@
   .ctx-ayuda {
     margin: 0;
     font-size: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .ctx-ayuda code {
     font-family: var(--mono);
@@ -158,10 +158,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--ambar);
+    color: var(--atn);
     font-size: 12.5px;
   }
   .ctx-ok {
-    color: var(--ac);
+    color: var(--pri);
   }
 </style>

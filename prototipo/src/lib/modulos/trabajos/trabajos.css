@@ -31,7 +31,7 @@
 }
 
 .trab-guia {
-  color: var(--tx-2);
+  color: var(--txt2);
   margin: 0 0 14px;
   font-size: 14px;
   line-height: 1.45;
@@ -66,15 +66,15 @@
   min-height: 44px;
   padding: 0 16px;
   border-radius: 12px;
-  background: var(--bloque-2);
-  color: var(--tx);
-  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--txt);
+  border: 1px solid var(--linea2);
   font-weight: 600;
   font-size: 13.5px;
   transition: background-color 0.16s, border-color 0.16s;
 }
 
-.trab-sec:hover { background: var(--hover); border-color: var(--line-2); }
+.trab-sec:hover { background: var(--hover); border-color: var(--linea2); }
 .trab-sec:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .trab-link {
@@ -84,14 +84,14 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 10px;
-  color: var(--tx-2);
+  color: var(--txt2);
   font-size: 13.5px;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.trab-link:hover { color: var(--tx); }
+.trab-link:hover { color: var(--txt); }
 
 .trab-acciones {
   display: flex;
@@ -104,8 +104,8 @@
 .trab-plegable {
   margin-top: 14px;
   border-radius: 14px;
-  background: var(--bloque-2);
-  border: 1px solid var(--line);
+  background: var(--panel);
+  border: 1px solid var(--linea);
 }
 
 .trab-plegable summary {
@@ -117,7 +117,7 @@
   padding: 10px 14px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--tx-2);
+  color: var(--txt2);
   cursor: pointer;
 }
 
@@ -144,7 +144,7 @@
 .trab-lista {
   padding-left: 18px;
   margin: 6px 0 0;
-  color: var(--tx-2);
+  color: var(--txt2);
   display: grid;
   gap: 4px;
 }
@@ -167,10 +167,10 @@
   gap: 8px;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--bloque-2);
-  border: 1px solid var(--line);
+  background: var(--panel);
+  border: 1px solid var(--linea);
   font-size: 12.5px;
-  color: var(--tx-2);
+  color: var(--txt2);
 }
 
 .trab-priv-txt {
@@ -182,7 +182,7 @@
 .trab-priv-txt .ic {
   width: 15px;
   height: 15px;
-  color: var(--ac);
+  color: var(--pri);
 }
 
 .punto-estado {
@@ -190,7 +190,7 @@
   height: 9px;
   border-radius: 50%;
   flex: none;
-  background: var(--tx-3);
+  background: var(--txt3);
 }
 
 .punto-estado.activo {
@@ -199,12 +199,12 @@
 }
 
 .punto-estado.esperando {
-  background: var(--ambar);
-  box-shadow: 0 0 0 3px var(--ambar-bg);
+  background: var(--atn);
+  box-shadow: 0 0 0 3px var(--atnf);
 }
 
 .punto-estado.abierto {
-  background: var(--azul);
+  background: var(--pri);
 }
 
 .sr-only {

@@ -30,11 +30,11 @@
 
 <style>
   .castor { grid-column: span 5; display: flex; flex-direction: column; }
-  .bus { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 12px; background: var(--bloque-2); color: var(--tx-3); text-align: left; }
-  .bus:hover { color: var(--tx-2); }
+  .bus { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 12px; background: var(--panel); color: var(--txt3); text-align: left; }
+  .bus:hover { color: var(--txt2); }
   .lista { margin-top: 8px; }
-  .r { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .r { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--linea); }
   .r:last-child { border: 0; }
-  .r .mono { color: var(--ac); }
-.vacio-c { margin: 8px 0 0; color: var(--tx-3); }
+  .r .mono { color: var(--pri); }
+.vacio-c { margin: 8px 0 0; color: var(--txt3); }
 </style>

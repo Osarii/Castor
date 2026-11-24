@@ -144,16 +144,16 @@
     margin-top: 12px;
     padding: 14px 16px;
   }
-  .resumen-toggle { width: 100%; text-align: left; color: var(--tx-2); font-size: 12px; }
+  .resumen-toggle { width: 100%; text-align: left; color: var(--txt2); font-size: 12px; }
   .avance-cab {
     margin-bottom: 10px;
   }
   .sub-avance {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .estado-nota {
     margin: 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 13px;
   }
   .resumen-obj {
@@ -172,7 +172,7 @@
   .fase-actual {
     margin: 0;
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .fases-estado {
     list-style: none;
@@ -188,18 +188,18 @@
     gap: 8px;
     padding: 8px 10px;
     border-radius: 10px;
-    background: var(--bloque-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
     min-width: 0;
   }
   .idx {
     width: 20px;
     height: 20px;
     border-radius: 6px;
-    background: var(--bloque);
+    background: var(--panel);
     display: grid;
     place-items: center;
-    color: var(--tx-3);
+    color: var(--txt3);
     flex: none;
   }
   .fase-info {
@@ -209,13 +209,13 @@
     flex-direction: column;
   }
   .fase-nombre {
-    color: var(--tx);
+    color: var(--txt);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .fase-info small {
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 11.5px;
     white-space: nowrap;
     overflow: hidden;
@@ -224,17 +224,17 @@
   .pildora {
     padding: 2px 7px;
     border-radius: 999px;
-    background: var(--bloque);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
     flex: none;
   }
   .pildora.tono-ok {
     background: rgba(124, 179, 66, 0.16);
-    color: var(--ac);
+    color: var(--pri);
   }
   .pildora.tono-vivo {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .pildora.tono-alerta {
     background: rgba(217, 119, 111, 0.16);

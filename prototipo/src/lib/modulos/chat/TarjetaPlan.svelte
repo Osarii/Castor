@@ -165,8 +165,8 @@
     margin-top: 10px;
     padding: 14px;
     border-radius: var(--r-md);
-    background: var(--bloque);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea2);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -186,14 +186,14 @@
     gap: 4px;
   }
   .plan-campo-titulo label {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .plan-campo-titulo input {
     width: 100%;
     padding: 7px 10px;
     border-radius: 9px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
     font-weight: 600;
   }
   .insignia-ok {
@@ -203,7 +203,7 @@
     padding: 4px 9px;
     border-radius: 999px;
     background: rgba(124, 179, 66, 0.16);
-    color: var(--ac);
+    color: var(--pri);
   }
   .insignia-ok :global(.ic) {
     width: 14px;
@@ -215,15 +215,15 @@
     gap: 8px;
     padding: 9px 11px;
     border-radius: 10px;
-    background: var(--ambar-bg);
-    color: var(--tx);
+    background: var(--atnf);
+    color: var(--txt);
     font-size: 12.5px;
     line-height: 1.4;
   }
   .aviso-fiber :global(.ic) {
     width: 16px;
     height: 16px;
-    color: var(--ambar);
+    color: var(--atn);
     margin-top: 1px;
   }
   .aviso-fiber p {
@@ -240,8 +240,8 @@
   .fase {
     padding: 10px;
     border-radius: 10px;
-    background: var(--bloque-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -256,26 +256,26 @@
     width: 20px;
     height: 20px;
     border-radius: 6px;
-    background: var(--bloque);
+    background: var(--panel);
     display: grid;
     place-items: center;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .fase-id {
-    color: var(--tx);
+    color: var(--txt);
   }
   .dep {
     margin-left: auto;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .fase textarea {
     width: 100%;
     resize: vertical;
     padding: 7px 9px;
     border-radius: 8px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
     font: inherit;
     font-size: 12.5px;
     line-height: 1.4;
@@ -283,18 +283,18 @@
   .prompt-fase {
     margin: 0;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.4;
   }
   .prompt-fase .mono {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .alcance-fase {
     display: flex;
     flex-direction: column;
     gap: 4px;
     font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .lista-archivos {
     list-style: none;
@@ -307,9 +307,9 @@
   .lista-archivos li {
     padding: 2px 7px;
     border-radius: 6px;
-    background: var(--bloque);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
+    color: var(--txt2);
   }
   .error-plan {
     margin: 0;
@@ -330,7 +330,7 @@
     flex-wrap: wrap;
   }
   .nota-politica {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .sr-only {
     position: absolute;

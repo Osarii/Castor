@@ -54,9 +54,9 @@
   .anillo { position: relative; flex: none; }
   svg { transform: rotate(-90deg); display: block; }
   circle { fill: none; stroke-width: 11; stroke-linecap: round; }
-  .pista { stroke: var(--line-2); }
-  .valor { stroke: var(--lima); transition: stroke-dashoffset 0.7s var(--e-out); }
+  .pista { stroke: var(--linea2); }
+  .valor { stroke: var(--pri); transition: stroke-dashoffset 0.7s var(--e-out); }
   .num { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-  b { font-size: 36px; letter-spacing: -0.04em; color: var(--ac); line-height: 1; font-variant-numeric: tabular-nums; }
-  .mono { color: var(--tx-3); margin-top: 2px; }
+  b { font-size: 36px; letter-spacing: -0.04em; color: var(--pri); line-height: 1; font-variant-numeric: tabular-nums; }
+  .mono { color: var(--txt3); margin-top: 2px; }
 </style>

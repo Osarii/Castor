@@ -574,31 +574,31 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 12.5px;
     font-weight: 600;
   }
   .btn-volver:hover {
-    color: var(--tx);
+    color: var(--txt);
   }
   .titulo {
     font-size: 32px;
     font-weight: 700;
     margin: 0;
     letter-spacing: -0.02em;
-    color: var(--tx);
+    color: var(--txt);
   }
   .sub {
     margin: 6px 0 0;
     font-size: 14px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
     max-width: 800px;
   }
   .contexto-trabajo {
     display: block;
     margin-top: 4px;
-    color: var(--ac);
+    color: var(--pri);
     font-weight: 600;
   }
   .cab-acciones {
@@ -610,17 +610,17 @@
 
   /* Banner de Operador Humano */
   .banner-operador {
-    background: var(--ambar-bg);
+    background: var(--atnf);
     border: 1px solid rgba(185, 121, 30, 0.35);
     border-radius: var(--r-md);
     padding: 12px 16px;
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .banner-icono {
-    color: var(--ambar);
+    color: var(--atn);
     flex: none;
   }
   .banner-texto {
@@ -628,18 +628,18 @@
     font-size: 13.5px;
   }
   .banner-texto strong {
-    color: var(--ambar);
+    color: var(--atn);
   }
   .banner-texto p {
     margin: 2px 0 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 12.5px;
   }
   .btn-banner {
     padding: 6px 12px;
     border-radius: 8px;
-    background: var(--ambar);
-    color: var(--ac-on);
+    background: var(--atn);
+    color: var(--sobre-pri);
     font-weight: 600;
     font-size: 12.5px;
     flex: none;
@@ -677,8 +677,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: var(--bloque);
-    border: 1px solid var(--line-2);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
     border-radius: var(--r-md);
     padding: 0 12px;
     height: 38px;
@@ -692,10 +692,10 @@
     width: 100%;
     outline: none;
     font-size: 13.5px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .btn-limpiar {
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 12px;
   }
   .filtros {
@@ -706,22 +706,22 @@
   .btn-filtro {
     padding: 6px 12px;
     border-radius: 9px;
-    background: var(--bloque);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
     font-size: 12.5px;
     font-weight: 600;
   }
   .btn-filtro.activo {
-    background: var(--bloque-2);
-    color: var(--tx);
-    border-color: var(--line-2);
+    background: var(--panel);
+    color: var(--txt);
+    border-color: var(--linea2);
   }
   .btn-filtro.urgente {
-    color: var(--ambar);
+    color: var(--atn);
   }
   .btn-filtro.urgente.activo {
-    background: var(--ambar-bg);
+    background: var(--atnf);
   }
 
   /* Maestro Detalle */
@@ -745,8 +745,8 @@
   }
   .tarjeta-obj {
     width: 100%;
-    background: var(--bloque);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 14px;
     display: grid;
@@ -755,15 +755,15 @@
     transition: border-color 0.15s, background-color 0.15s;
   }
   .tarjeta-obj:hover {
-    border-color: var(--line-2);
-    background: var(--bloque-2);
+    border-color: var(--linea2);
+    background: var(--panel);
   }
   .tarjeta-obj.seleccionada {
     border-color: var(--pri);
     box-shadow: 0 0 0 1px var(--pri);
   }
   .tarjeta-obj.urgente {
-    border-left: 3px solid var(--ambar);
+    border-left: 3px solid var(--atn);
   }
   .cab-tarjeta {
     display: flex;
@@ -772,25 +772,25 @@
   }
   .id-corto {
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .titulo-obj {
     font-size: 14.5px;
-    color: var(--tx);
+    color: var(--txt);
     line-height: 1.35;
   }
   .pie-tarjeta {
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .aviso-urgente {
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 11.5px;
-    color: var(--ambar);
+    color: var(--atn);
     font-weight: 600;
   }
 
@@ -798,16 +798,16 @@
     padding: 3px 8px;
     border-radius: 99px;
     font: 600 11px var(--mono);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .badge-est.curso {
     background: var(--sel);
     color: var(--pri);
   }
   .badge-est.espera {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .badge-est.verif {
     background: color-mix(in srgb, var(--ok) 20%, transparent);
@@ -831,9 +831,9 @@
     height: 36px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
@@ -851,12 +851,12 @@
     display: grid;
     place-items: center;
     gap: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .estado-vacio h2 {
     margin: 0;
     font-size: 18px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .estado-vacio p {
     margin: 0;

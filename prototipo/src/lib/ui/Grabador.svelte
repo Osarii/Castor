@@ -184,7 +184,7 @@
     max-width: 4px;
     min-height: 4px;
     border-radius: 3px;
-    background: var(--lima);
+    background: var(--pri);
     transition: height 0.09s;
   }
   .tiempo {
@@ -195,8 +195,8 @@
     width: 104px;
     height: 104px;
     border-radius: 50%;
-    background: var(--lima);
-    color: var(--ac-on);
+    background: var(--pri);
+    color: var(--sobre-pri);
     display: grid;
     place-items: center;
     position: relative;
@@ -208,7 +208,7 @@
     position: absolute;
     inset: -10px;
     border-radius: 50%;
-    border: 2px solid var(--lima);
+    border: 2px solid var(--pri);
     opacity: 0;
     transform: scale(0.9);
   }
@@ -223,7 +223,7 @@
   }
   .ayuda {
     margin: 0;
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 13.5px;
     text-align: center;
   }

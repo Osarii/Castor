@@ -193,7 +193,7 @@
   }
   .puerta-card p {
     margin: 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 14px;
     line-height: 1.45;
   }

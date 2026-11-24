@@ -157,22 +157,22 @@
     max-width: 440px;
     text-align: center;
     padding: 28px 16px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .icono-vacio {
     width: 40px;
     height: 40px;
     margin: 0 auto 10px;
     border-radius: 12px;
-    background: var(--bloque-2);
-    color: var(--ac);
+    background: var(--panel);
+    color: var(--pri);
     display: grid;
     place-items: center;
   }
   .vacio h3 {
     margin: 0 0 6px;
     font-size: 16px;
-    color: var(--tx);
+    color: var(--txt);
   }
   .vacio p {
     margin: 0;
@@ -183,8 +183,8 @@
     max-width: 88%;
     padding: 11px 14px;
     border-radius: var(--r-md);
-    background: var(--bloque);
-    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: 0 0 0 1px var(--linea);
     align-self: flex-start;
   }
   .msg.rol-usuario {
@@ -196,8 +196,8 @@
   .msg.rol-sistema {
     align-self: stretch;
     max-width: 100%;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .msg-cab {
     display: flex;
@@ -212,8 +212,8 @@
   .etiqueta-intencion {
     padding: 1px 6px;
     border-radius: 6px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .rol-usuario .etiqueta-intencion {
     background: rgba(255, 255, 255, 0.14);
@@ -233,7 +233,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 13px;
   }
   .confirmacion {
@@ -267,6 +267,6 @@
   }
   .estado-accion {
     margin: 8px 0 0;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 </style>

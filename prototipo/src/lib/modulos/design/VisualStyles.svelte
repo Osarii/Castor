@@ -187,7 +187,7 @@
 <style>
   .visual-styles {
     font-size: 12px;
-    color: var(--tx);
+    color: var(--txt);
   }
   header {
     display: flex;
@@ -198,7 +198,7 @@
   header span {
     font-size: 9px;
     letter-spacing: 0.13em;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   header h2 {
     font-size: 16px;
@@ -209,13 +209,13 @@
   header b {
     font-size: 10px;
     background: #35956d18;
-    color: var(--tx);
+    color: var(--txt);
     padding: 4px 6px;
     border-radius: 5px;
   }
   .element-badge {
     padding: 10px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     border-radius: 8px;
     display: flex;
     flex-direction: column;
@@ -227,7 +227,7 @@
   }
   small,
   .visual-help {
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 11px;
     line-height: 1.6;
   }
@@ -235,7 +235,7 @@
     margin: 12px 0 18px;
   }
   details {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--linea);
     padding: 12px 0;
   }
   summary {
@@ -250,7 +250,7 @@
   }
   label > span {
     display: block;
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 11px;
     margin-bottom: 5px;
   }
@@ -262,9 +262,9 @@
   select,
   button {
     font: inherit;
-    color: var(--tx);
+    color: var(--txt);
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     border-radius: 6px;
     padding: 8px;
     min-width: 0;
@@ -280,7 +280,7 @@
     width: 34px;
     height: 34px;
     flex-shrink: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     border-radius: 6px;
     background: repeating-conic-gradient(#d5d9d5 0% 25%, #fff 0% 50%) 50% / 8px
       8px;
@@ -320,7 +320,7 @@
   .visual-actions {
     position: sticky;
     bottom: 0;
-    background: var(--bloque);
+    background: var(--panel);
     padding: 14px 0 4px;
     display: grid;
     gap: 7px;
@@ -337,13 +337,13 @@
     cursor: default;
   }
   .visual-error {
-    color: var(--tx);
+    color: var(--txt);
     background: #b2222218;
     padding: 10px;
     border-radius: 6px;
   }
   .visual-saved {
-    color: var(--tx);
+    color: var(--txt);
     background: #35956d18;
     padding: 10px;
     border-radius: 6px;
@@ -352,7 +352,7 @@
   .visual-empty {
     text-align: center;
     padding: 28px 8px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.6;
   }
   .visual-empty > div {
@@ -360,7 +360,7 @@
     color: #35956d;
   }
   .visual-empty h3 {
-    color: var(--tx);
+    color: var(--txt);
     font-size: 14px;
     margin: 10px 0;
   }

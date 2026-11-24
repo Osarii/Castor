@@ -12,7 +12,7 @@
     gap: 12px;
     overflow: hidden;
     background: transparent;
-    color: var(--tx);
+    color: var(--txt);
     font-family: var(--sans);
   }
 
@@ -28,7 +28,7 @@
     letter-spacing: -0.02em;
   }
   .escucha-ambito .escucha-sub {
-    color: var(--tx-2);
+    color: var(--txt2);
     font-size: 13.5px;
     margin: 0;
     max-width: 680px;
@@ -115,9 +115,9 @@
 
   /* Columna Bandeja */
   .escucha-ambito .col-bandeja {
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -127,18 +127,18 @@
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     font-size: 11px;
     letter-spacing: 0.05em;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .escucha-ambito .cuenta-badge {
-    background: var(--bloque-2);
+    background: var(--panel);
     padding: 2px 8px;
     border-radius: 10px;
     font-weight: 600;
     font-size: 11.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .lista-reportes {
     list-style: none;
@@ -151,7 +151,7 @@
     width: 100%;
     text-align: left;
     padding: 12px 14px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -161,7 +161,7 @@
     background: var(--hover);
   }
   .escucha-ambito .tarjeta-reporte.activo {
-    background: var(--bloque-2);
+    background: var(--panel);
     outline: 2px solid var(--acento);
     outline-offset: -2px;
   }
@@ -172,13 +172,13 @@
   }
   .escucha-ambito .id-ref {
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .escucha-ambito .tarjeta-titulo {
     font-weight: 600;
     font-size: 13.5px;
     line-height: 1.3;
-    color: var(--tx);
+    color: var(--txt);
   }
   .escucha-ambito .tarjeta-pie {
     display: flex;
@@ -189,14 +189,14 @@
   .escucha-ambito .fecha-rel {
     margin-left: auto;
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 
   /* Columna Detalle */
   .escucha-ambito .col-detalle {
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -211,7 +211,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     padding-bottom: 14px;
   }
   .escucha-ambito .detalle-meta {
@@ -219,7 +219,7 @@
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .escucha-ambito .detalle-titulo {
     font-size: 20px;
@@ -232,7 +232,7 @@
     gap: 12px;
     flex-wrap: wrap;
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .contacto-dato {
     display: inline-flex;
@@ -242,10 +242,10 @@
 
   /* Secciones dentro del detalle */
   .escucha-ambito .bloque-seccion {
-    background: var(--isla);
+    background: var(--panel);
     border-radius: var(--r-md);
     padding: 16px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -259,7 +259,7 @@
     font-size: 13px;
     font-weight: 600;
     margin: 8px 0 4px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .texto-cuerpo {
     font-size: 13.5px;
@@ -268,14 +268,14 @@
     white-space: pre-wrap;
   }
   .escucha-ambito .bloque-codigo {
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: 8px;
     padding: 10px 12px;
     font-family: var(--mono);
     font-size: 12px;
     white-space: pre-wrap;
     margin: 0;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
 
   /* Adjuntos */
@@ -289,9 +289,9 @@
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: 8px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .escucha-ambito .adj-info {
     display: flex;
@@ -307,7 +307,7 @@
   }
   .escucha-ambito .adj-tamano {
     font-size: 10.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 
   /* Formulario y campos */
@@ -322,7 +322,7 @@
     gap: 6px;
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .input-select,
   .escucha-ambito input[type='text'],
@@ -334,7 +334,7 @@
     padding: 8px 10px;
     font-size: var(--f-base);
     box-shadow: 0 1px 2px rgba(0, 0, 0, .12) inset;
-    color: var(--tx);
+    color: var(--txt);
     font-family: inherit;
     outline: none;
   }
@@ -355,13 +355,13 @@
   .escucha-ambito .acordeon-historial summary {
     font-size: 12px;
     cursor: pointer;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .linea-historial {
     list-style: none;
     margin: 8px 0 0;
     padding: 0 0 0 12px;
-    border-left: 2px solid var(--line-2);
+    border-left: 2px solid var(--linea2);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -373,7 +373,7 @@
     font-size: 12px;
   }
   .escucha-ambito .h-fecha {
-    color: var(--tx-3);
+    color: var(--txt3);
     font-size: 11px;
   }
 
@@ -389,7 +389,7 @@
   }
   .escucha-ambito .fibra-guia {
     font-size: 13px;
-    color: var(--tx-2);
+    color: var(--txt2);
     margin: 0;
     line-height: 1.4;
   }
@@ -422,7 +422,7 @@
   }
   .escucha-ambito .texto-ayuda {
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.4;
     margin: 0 0 8px;
   }
@@ -448,20 +448,20 @@
   }
   .escucha-ambito .badge-tipo.recomendacion {
     background: rgba(79, 127, 166, 0.14);
-    color: var(--azul);
+    color: var(--pri);
   }
   .escucha-ambito .badge-tipo.experiencia {
     background: rgba(185, 121, 30, 0.14);
-    color: var(--ambar);
+    color: var(--atn);
   }
 
   .escucha-ambito .badge-estado.nuevo {
     background: rgba(79, 127, 166, 0.14);
-    color: var(--azul);
+    color: var(--pri);
   }
   .escucha-ambito .badge-estado.en_revision {
     background: rgba(185, 121, 30, 0.14);
-    color: var(--ambar);
+    color: var(--atn);
   }
   .escucha-ambito .badge-estado.planificado {
     background: var(--sel);
@@ -475,8 +475,8 @@
     color: var(--ok);
   }
   .escucha-ambito .badge-estado.cerrado {
-    background: var(--bloque-2);
-    color: var(--tx-3);
+    background: var(--panel);
+    color: var(--txt3);
   }
 
   .escucha-ambito .badge-prioridad.alta {
@@ -484,12 +484,12 @@
     color: #b53a2a;
   }
   .escucha-ambito .badge-prioridad.media {
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .escucha-ambito .badge-prioridad.baja {
-    background: var(--bloque-2);
-    color: var(--tx-3);
+    background: var(--panel);
+    color: var(--txt3);
   }
 
   .escucha-ambito .badge-fiber {
@@ -505,7 +505,7 @@
   }
   .escucha-ambito .badge-cambios {
     background: rgba(185, 121, 30, 0.14);
-    color: var(--ambar);
+    color: var(--atn);
     font-size: 11.5px;
     font-weight: 600;
     padding: 2px 8px;
@@ -523,7 +523,7 @@
     align-items: center;
     justify-content: center;
     padding: 32px 16px;
-    color: var(--tx-3);
+    color: var(--txt3);
     text-align: center;
     gap: 8px;
   }
@@ -543,10 +543,10 @@
     padding: 16px;
   }
   .escucha-ambito .modal-caja {
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    border: 1px solid var(--line-2);
-    box-shadow: var(--sombra);
+    border: 1px solid var(--linea2);
+    box-shadow: var(--sombra-panel);
     width: 100%;
     max-width: 580px;
     max-height: 90vh;
@@ -562,7 +562,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 14px 18px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
   }
   .escucha-ambito .modal-cab h3 {
     margin: 0;
@@ -580,8 +580,8 @@
     justify-content: flex-end;
     gap: 10px;
     padding: 12px 18px;
-    border-top: 1px solid var(--line);
-    background: var(--isla);
+    border-top: 1px solid var(--linea);
+    background: var(--panel);
   }
 
   .escucha-ambito .check-label {
@@ -593,7 +593,7 @@
   }
 
   .escucha-ambito .adjuntos-seccion {
-    border: 1px dashed var(--line-2);
+    border: 1px dashed var(--linea2);
     border-radius: 8px;
     padding: 10px 12px;
     display: flex;
@@ -605,14 +605,14 @@
     justify-content: space-between;
     align-items: center;
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .escucha-ambito .btn-subir {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     padding: 4px 8px;
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: 6px;
     font-size: 11.5px;
     font-weight: 600;
@@ -632,7 +632,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 4px 8px;
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: 6px;
   }
   .escucha-ambito .btn-elim-adj {
@@ -648,17 +648,17 @@
   .escucha-ambito .tabla-auditoria th,
   .escucha-ambito .tabla-auditoria td {
     padding: 8px 10px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     text-align: left;
   }
   .escucha-ambito .tabla-auditoria th {
-    color: var(--tx-3);
+    color: var(--txt3);
     font-weight: 500;
     font-size: 11.5px;
   }
 
   .escucha-ambito .resultado-seguimiento {
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: 8px;
     padding: 12px;
     margin-top: 10px;

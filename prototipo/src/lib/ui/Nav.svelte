@@ -66,23 +66,23 @@
   .nav-fila:not(:nth-child(2)) > .nav-cab { margin-top: 10px; }
   .nav-cab { padding-bottom: 2px; }
   .nav-ind {
-    position: absolute; left: 0; right: 0; top: 0; border-radius: 11px; background: var(--bloque-2);
+    position: absolute; left: 0; right: 0; top: 0; border-radius: 11px; background: var(--panel);
     /* Recorrido parejo y sin prisa (antes la curva hacía casi todo al inicio y se sentía brusco) */
     transition: transform 0.55s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.2s; pointer-events: none; will-change: transform;
   }
   .nav-ind.sin-anim { transition: none; }
   .nav-ind::before {
     content: ''; position: absolute; left: -10px; top: 50%; width: 4px; height: 16px; margin-top: -8px;
-    border-radius: 0 3px 3px 0; background: var(--lima);
+    border-radius: 0 3px 3px 0; background: var(--pri);
   }
   .nav-item {
     position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px;
-    border-radius: 11px; color: var(--tx-2); text-align: left; width: 100%; transition: color 0.2s, background-color 0.2s;
+    border-radius: 11px; color: var(--txt2); text-align: left; width: 100%; transition: color 0.2s, background-color 0.2s;
   }
-  .nav-item:hover { color: var(--tx); background: var(--hover); }
-  .nav-item.is-on { color: var(--tx); background: transparent; }
-  .nav-item :global(.ic) { color: var(--tx-3); }
-  .nav-item.is-on :global(.ic) { color: var(--ac); }
+  .nav-item:hover { color: var(--txt); background: var(--hover); }
+  .nav-item.is-on { color: var(--txt); background: transparent; }
+  .nav-item :global(.ic) { color: var(--txt3); }
+  .nav-item.is-on :global(.ic) { color: var(--pri); }
 
   /* Entrada escalonada de las opciones de DEVSEC */
   .escalonar .nav-item {

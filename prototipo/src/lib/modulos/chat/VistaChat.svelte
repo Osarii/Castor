@@ -234,8 +234,8 @@
     flex-direction: column;
     gap: 12px;
   }
-  .ver-proyecto { align-self: flex-end; font-size: 12px; color: var(--tx-3); padding: 2px 6px; }
-  .ver-proyecto:hover { color: var(--tx); }
+  .ver-proyecto { align-self: flex-end; font-size: 12px; color: var(--txt3); padding: 2px 6px; }
+  .ver-proyecto:hover { color: var(--txt); }
   .chat-panel {
     display: flex;
     flex-direction: column;

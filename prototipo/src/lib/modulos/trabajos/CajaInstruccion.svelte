@@ -175,7 +175,7 @@
   .caja-wrap {
     margin-top: 16px;
     padding-top: 14px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--linea);
     display: grid;
     gap: 10px;
   }
@@ -187,8 +187,8 @@
     flex-wrap: wrap;
     padding: 12px 14px;
     border-radius: 13px;
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     font-size: 13px;
     font-weight: 500;
   }
@@ -196,8 +196,8 @@
     min-height: 44px;
     padding: 0 14px;
     border-radius: 10px;
-    background: var(--bloque);
-    color: var(--tx);
+    background: var(--panel);
+    color: var(--txt);
     font-weight: 600;
   }
   .escuchando {
@@ -219,9 +219,9 @@
     min-height: 44px;
     padding: 0 14px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
   }
   .btn-mic, .btn-enviar {
     width: 44px;
@@ -232,9 +232,9 @@
     flex: none;
   }
   .btn-mic {
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt2);
   }
   .btn-mic.activo {
     background: var(--t-peligro);
@@ -250,8 +250,8 @@
   .aviso-voz {
     padding: 10px 12px;
     border-radius: 11px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
     font-size: 12.5px;
     display: grid;
     gap: 4px;
@@ -261,7 +261,7 @@
   .grab-box {
     padding: 12px;
     border-radius: 14px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
   }
 </style>

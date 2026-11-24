@@ -78,7 +78,7 @@
     font-size: 15px;
   }
   article {
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     padding: 10px;
     border-radius: 8px;
     margin: 12px 0;
@@ -98,9 +98,9 @@
     font: inherit;
     max-width: 100%;
     padding: 7px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
     border-radius: 6px;
-    background: var(--bloque);
+    background: var(--panel);
     color: inherit;
   }
   .compare {

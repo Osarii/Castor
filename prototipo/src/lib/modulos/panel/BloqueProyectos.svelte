@@ -26,11 +26,11 @@
 <style>
   .proyectos { grid-column: span 12; }
   .carril { display: grid; grid-template-columns: 200px repeat(4, 1fr); gap: 6px; align-items: center; padding: 4px 0; }
-  .cab .mono { color: var(--tx-3); letter-spacing: 0.04em; }
+  .cab .mono { color: var(--txt3); letter-spacing: 0.04em; }
   .carril button { text-align: left; font-weight: 600; }
-  .carril button:hover { color: var(--ac); }
-  small { display: block; color: var(--tx-3); font-weight: 400; font-size: 12px; }
-  .fase { height: 30px; border-radius: 9px; background: var(--bloque-2); display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--tx-3); }
-  .fase.ok { background: rgba(124, 179, 66, 0.18); color: var(--ac); }
-  .fase.now { background: var(--ambar-bg); color: var(--ambar); font-weight: 600; }
+  .carril button:hover { color: var(--pri); }
+  small { display: block; color: var(--txt3); font-weight: 400; font-size: 12px; }
+  .fase { height: 30px; border-radius: 9px; background: var(--panel); display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--txt3); }
+  .fase.ok { background: rgba(124, 179, 66, 0.18); color: var(--pri); }
+  .fase.now { background: var(--atnf); color: var(--atn); font-weight: 600; }
 </style>

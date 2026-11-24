@@ -202,13 +202,13 @@
     place-items: center;
     border-radius: 10px;
     background: var(--campo);
-    color: var(--tx-2);
+    color: var(--txt2);
     border: 1px solid var(--linea);
     transition: background-color 0.2s, color 0.2s;
   }
   .btn-cerrar:hover:not(:disabled) {
     background: var(--hover);
-    color: var(--tx);
+    color: var(--txt);
   }
   .btn-cerrar :global(.ic) {
     width: 16px;
@@ -226,7 +226,7 @@
   }
   .campo .opcional {
     font-weight: 400;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .campo input {
     width: 100%;
@@ -235,7 +235,7 @@
     border-radius: 11px;
     border: 1px solid var(--linea2);
     background: var(--campo);
-    color: var(--tx);
+    color: var(--txt);
     font-size: 13.5px;
     font-weight: 400;
     outline: none;
@@ -248,7 +248,7 @@
   .campo small {
     font-weight: 400;
     font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
     line-height: 1.3;
   }
   .aviso-error {
@@ -290,12 +290,12 @@
   }
   .btn-sec {
     background: var(--campo);
-    color: var(--tx-2);
+    color: var(--txt2);
     border: 1px solid var(--linea2);
   }
   .btn-sec:hover:not(:disabled) {
     background: var(--hover);
-    color: var(--tx);
+    color: var(--txt);
   }
   .btn-pri {
     background: var(--pri);

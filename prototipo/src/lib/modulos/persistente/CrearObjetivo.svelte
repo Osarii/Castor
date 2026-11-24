@@ -544,14 +544,14 @@
     max-width: 760px;
     max-height: 90vh;
     overflow-y: auto;
-    background: var(--bloque);
+    background: var(--panel);
     border-radius: var(--r-lg);
-    box-shadow: var(--sombra);
+    box-shadow: var(--sombra-panel);
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
   }
   .modal-cab {
     display: flex;
@@ -561,19 +561,19 @@
   .modal-cab h2 {
     font-size: 20px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .modal-desc {
     margin: 0;
     font-size: 13.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
     line-height: 1.45;
   }
   .alerta.error {
     padding: 10px 14px;
     border-radius: var(--r-sm);
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -584,8 +584,8 @@
     gap: 16px;
   }
   .bloque-form {
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 16px;
     display: grid;
@@ -599,14 +599,14 @@
   .sec-titulo {
     font-size: 13.5px;
     margin: 0;
-    color: var(--tx-2);
+    color: var(--txt2);
     text-transform: uppercase;
     letter-spacing: 0.03em;
     font-family: var(--mono);
   }
   .btn-toggle-modo {
     font-size: 12px;
-    color: var(--ac);
+    color: var(--pri);
     font-weight: 600;
   }
   .btn-toggle-modo:hover {
@@ -624,14 +624,14 @@
   .etiqueta {
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--tx);
+    color: var(--txt);
   }
   input[type='text'], input[type='number'], input[type='time'], input[type='datetime-local'], select, textarea {
     width: 100%;
     border-radius: 8px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 13.5px var(--sans);
     padding: 8px 10px;
   }
@@ -644,14 +644,14 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: var(--tx);
+    color: var(--txt);
     cursor: pointer;
   }
   .ventana-campos {
     margin-top: 4px;
   }
   .bloque-previa {
-    background: var(--bloque-2);
+    background: var(--panel);
     border: 1px solid var(--pri);
     border-radius: var(--r-md);
     padding: 14px;
@@ -674,20 +674,20 @@
   .criterio-previa {
     margin: 2px 0;
     font-size: 12.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .contratos-previa {
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
     font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .modal-pie {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--linea);
     padding-top: 14px;
   }
   .btn-pri {
@@ -704,9 +704,9 @@
     height: 38px;
     padding: 0 14px;
     border-radius: 9px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
   }

@@ -220,7 +220,7 @@
   .buscar-wrap :global(.ic) {
     position: absolute;
     left: 12px;
-    color: var(--tx-3);
+    color: var(--txt3);
     pointer-events: none;
   }
   .buscar {
@@ -228,11 +228,11 @@
     min-height: 44px;
     padding: 0 14px 0 38px;
     border-radius: 12px;
-    border: 1px solid var(--line-2);
-    background: var(--bloque-2);
-    color: var(--tx);
+    border: 1px solid var(--linea2);
+    background: var(--panel);
+    color: var(--txt);
   }
-  .buscar::placeholder { color: var(--tx-3); }
+  .buscar::placeholder { color: var(--txt3); }
 
   .barra-filtros {
     display: flex;
@@ -246,11 +246,11 @@
     min-height: 44px;
     padding: 0 12px;
     border-radius: 99px;
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
     font-size: 13px;
     font-weight: 500;
-    border: 1px solid var(--line);
+    border: 1px solid var(--linea);
   }
   .chip[aria-pressed='true'] {
     background: var(--sel);
@@ -265,14 +265,14 @@
     min-height: 44px;
     padding: 0 10px;
     border-radius: 11px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    color: var(--txt2);
   }
   .agrupar select {
     background: transparent;
     border: 0;
-    color: var(--tx);
+    color: var(--txt);
     font: inherit;
     font-size: 13px;
     min-height: 40px;
@@ -283,7 +283,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    color: var(--tx-3);
+    color: var(--txt3);
     margin-bottom: 8px;
     padding: 0 2px;
   }
@@ -292,12 +292,12 @@
     display: flex;
     align-items: stretch;
     border-radius: 15px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     overflow: hidden;
     transition: border-color 0.16s, background-color 0.16s;
   }
-  .fila:hover { border-color: var(--line-2); }
+  .fila:hover { border-color: var(--linea2); }
   .fila-btn {
     flex: 1;
     min-width: 0;
@@ -322,7 +322,7 @@
   }
   .fila-sub {
     font-size: 12.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -336,9 +336,9 @@
   .cont {
     padding: 2px 7px;
     border-radius: 7px;
-    background: var(--bloque);
-    color: var(--tx-2);
-    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--txt2);
+    border: 1px solid var(--linea);
   }
   .encaje { font: 600 11px var(--mono); color: var(--pri-t); }
   .btn-fijar {
@@ -346,11 +346,11 @@
     min-height: 44px;
     display: grid;
     place-items: center;
-    color: var(--tx-3);
-    border-left: 1px solid var(--line);
+    color: var(--txt3);
+    border-left: 1px solid var(--linea);
     flex: none;
   }
-  .btn-fijar:hover { background: var(--hover); color: var(--tx); }
+  .btn-fijar:hover { background: var(--hover); color: var(--txt); }
   .btn-fijar.fijado { color: var(--pri); background: var(--sel); }
-  .vacio { color: var(--tx-2); margin: 12px 0 0; text-align: center; }
+  .vacio { color: var(--txt2); margin: 12px 0 0; text-align: center; }
 </style>

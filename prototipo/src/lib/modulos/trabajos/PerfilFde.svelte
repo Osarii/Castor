@@ -77,7 +77,7 @@
     justify-content: space-between;
     gap: 10px;
     font-size: 14px;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     padding-bottom: 6px;
   }
   .recientes { margin-top: 4px; }
@@ -89,7 +89,7 @@
     gap: 10px;
     padding: 10px 12px;
     border-radius: 12px;
-    background: var(--bloque-2);
+    background: var(--panel);
     font-size: 13.5px;
   }
   .atajos-perfil {

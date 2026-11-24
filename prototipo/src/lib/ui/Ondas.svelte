@@ -28,6 +28,6 @@
 <style>
   .ondas { display: block; width: 100%; }
   path { fill: none; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-  .fde path { stroke: var(--lima); }
-  .emp path { stroke: var(--azul); }
+  .fde path { stroke: var(--pri); }
+  .emp path { stroke: var(--pri); }
 </style>

@@ -179,9 +179,9 @@
   }
 
   .actualizador-buscando {
-    background-color: var(--color-fondo-alt, #f3f4f6);
-    color: var(--color-texto-secundario, #4b5563);
-    border: 1px solid var(--color-borde, #e5e7eb);
+    background-color: var(--panel-2);
+    color: var(--txt2);
+    border: 1px solid var(--linea2);
   }
 
   .actualizador-al-dia {
@@ -245,7 +245,7 @@
   .actualizador-metrica {
     font-size: 0.75rem;
     opacity: 0.85;
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono);
   }
 
   .btn-accion {

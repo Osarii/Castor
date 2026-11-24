@@ -26,9 +26,9 @@
   .linea { display: grid; gap: 4px; }
   .r { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; transition: background-color 0.2s; }
   .r:hover { background: var(--hover); }
-  .r.ahora { background: var(--bloque-2); }
+  .r.ahora { background: var(--panel); }
   b { font-weight: 600; display: block; }
-  .r span:not(.mono) { color: var(--tx-3); font-size: 12.5px; }
-  .pronto { color: var(--ac); }
-.vacio-h { margin: 0; padding: 10px; color: var(--tx-3); }
+  .r span:not(.mono) { color: var(--txt3); font-size: 12.5px; }
+  .pronto { color: var(--pri); }
+.vacio-h { margin: 0; padding: 10px; color: var(--txt3); }
 </style>

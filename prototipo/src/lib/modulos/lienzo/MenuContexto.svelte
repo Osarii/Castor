@@ -185,15 +185,15 @@
 </div>
 
 <style>
-  .ayuda { margin: 0 10px 8px; font-size: 11.5px; line-height: 1.4; color: var(--tx-3); }
+  .ayuda { margin: 0 10px 8px; font-size: 11.5px; line-height: 1.4; color: var(--txt3); }
   .menu-contexto {
     position: fixed;
     z-index: 50;
     width: 240px;
     padding: 6px;
     border-radius: var(--r-md);
-    background: var(--isla);
-    box-shadow: var(--sombra), 0 0 0 1px var(--line);
+    background: var(--panel);
+    box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea);
     animation: menu-entra 0.16s var(--e-res);
     transform-origin: top left;
     user-select: none;
@@ -230,27 +230,27 @@
   .cab-info .nombre {
     font-weight: 600;
     font-size: 13px;
-    color: var(--tx);
+    color: var(--txt);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .cab-info .sub {
     font-size: 10.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 
   .cab-lienzo {
     padding: 4px 8px 6px;
     font-size: 10.5px;
     letter-spacing: 0.06em;
-    color: var(--tx-3);
+    color: var(--txt3);
     font-weight: 600;
   }
 
   .sep {
     height: 1px;
-    background: var(--line);
+    background: var(--linea);
     margin: 4px 4px 5px;
   }
 
@@ -270,14 +270,14 @@
     border-radius: 9px;
     font-size: 13px;
     font-weight: 500;
-    color: var(--tx);
+    color: var(--txt);
     text-align: left;
     transition: background-color 0.14s, color 0.14s;
   }
   .opcion:hover:not(:disabled),
   .opcion.activa:not(:disabled) {
     background: var(--hover);
-    color: var(--tx);
+    color: var(--txt);
   }
   .opcion:focus-visible {
     outline: 2px solid var(--pri);
@@ -286,7 +286,7 @@
   .opcion:disabled {
     opacity: 0.42;
     cursor: not-allowed;
-    color: var(--tx-3);
+    color: var(--txt3);
   }
 
   .ico {
@@ -294,12 +294,12 @@
     place-items: center;
     width: 16px;
     height: 16px;
-    color: var(--tx-2);
+    color: var(--txt2);
     flex: none;
   }
   .opcion:hover:not(:disabled) .ico,
   .opcion.activa:not(:disabled) .ico {
-    color: var(--ac);
+    color: var(--pri);
   }
 
   .etiqueta {
@@ -312,7 +312,7 @@
 
   .nota {
     font-size: 11px;
-    color: var(--tx-3);
+    color: var(--txt3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -322,9 +322,9 @@
 
   .atajo {
     font-size: 10px;
-    color: var(--tx-3);
-    background: var(--bloque-2);
-    border: 1px solid var(--line);
+    color: var(--txt3);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: 4px;
     padding: 1px 5px;
     margin-left: auto;

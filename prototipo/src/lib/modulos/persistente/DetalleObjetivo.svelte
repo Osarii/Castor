@@ -401,22 +401,22 @@
   .detalle-h2 {
     font-size: 20px;
     margin: 4px 0 0;
-    color: var(--tx);
+    color: var(--txt);
   }
   .badge-est {
     padding: 3px 8px;
     border-radius: 99px;
     font: 600 11px var(--mono);
-    background: var(--bloque-2);
-    color: var(--tx-2);
+    background: var(--panel);
+    color: var(--txt2);
   }
   .badge-est.curso {
     background: var(--sel);
     color: var(--pri);
   }
   .badge-est.espera {
-    background: var(--ambar-bg);
-    color: var(--ambar);
+    background: var(--atnf);
+    color: var(--atn);
   }
   .badge-est.verif {
     background: color-mix(in srgb, var(--ok) 20%, transparent);
@@ -429,7 +429,7 @@
     gap: 10px;
   }
   .dato-pol {
-    background: var(--bloque-2);
+    background: var(--panel);
     border-radius: var(--r-sm);
     padding: 10px 12px;
     display: grid;
@@ -437,11 +437,11 @@
   }
   .dato-pol strong {
     font-size: 13.5px;
-    color: var(--tx);
+    color: var(--txt);
   }
 
   .avisos-caja {
-    background: var(--ambar-bg);
+    background: var(--atnf);
     border: 1px solid rgba(185, 121, 30, 0.25);
     border-radius: var(--r-sm);
     padding: 10px 14px;
@@ -456,7 +456,7 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--linea);
     padding-bottom: 14px;
   }
   .btn-pri {
@@ -478,9 +478,9 @@
     height: auto;
     padding: 8px 14px;
     border-radius: 8px;
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    color: var(--txt);
     font-weight: 600;
     font-size: 13px;
     display: inline-flex;
@@ -525,9 +525,9 @@
     height: 36px;
     padding: 0 10px;
     border-radius: 8px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 13px var(--mono);
   }
 
@@ -581,14 +581,14 @@
   }
   .tarea-intentos {
     font-size: 11.5px;
-    color: var(--tx-3);
+    color: var(--txt3);
     display: flex;
     gap: 4px;
   }
   .tarea-criterio {
     margin: 0;
     font-size: 13px;
-    color: var(--tx);
+    color: var(--txt);
     line-height: 1.4;
   }
   .tarea-metas {
@@ -601,7 +601,7 @@
     border-radius: 6px;
     padding: 2px 6px;
     font-size: 11px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-motivo {
     background: var(--bg);
@@ -611,26 +611,26 @@
   }
   .tarea-motivo p {
     margin: 2px 0 0;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-guia {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: var(--ambar);
+    color: var(--atn);
     font-size: 12.5px;
     font-weight: 500;
   }
   .plegable-uso summary {
     font-size: 12px;
-    color: var(--tx-2);
+    color: var(--txt2);
     cursor: pointer;
   }
   .lista-uso {
     margin: 6px 0 0;
     padding-left: 18px;
     font-size: 11.5px;
-    color: var(--tx-2);
+    color: var(--txt2);
   }
   .tarea-acciones {
     display: flex;
@@ -639,7 +639,7 @@
     align-items: center;
     margin-top: 4px;
     padding-top: 8px;
-    border-top: 1px dashed var(--line);
+    border-top: 1px dashed var(--linea);
   }
   .confirmar-base-bloque {
     display: flex;
@@ -650,9 +650,9 @@
     height: 32px;
     padding: 0 8px;
     border-radius: 7px;
-    border: 1px solid var(--line-2);
+    border: 1px solid var(--linea2);
     background: var(--bg);
-    color: var(--tx);
+    color: var(--txt);
     font: 11.5px var(--mono);
     flex: 1;
   }

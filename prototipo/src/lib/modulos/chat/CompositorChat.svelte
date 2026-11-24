@@ -104,15 +104,15 @@
   .chip {
     padding: 5px 10px;
     border-radius: 999px;
-    background: var(--bloque-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--tx-2);
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--linea);
+    color: var(--txt2);
     font-size: 12px;
     transition: background-color 0.2s, color 0.2s;
   }
   .chip:hover {
-    background: var(--line-2);
-    color: var(--tx);
+    background: var(--linea2);
+    color: var(--txt);
   }
   .caja {
     display: flex;
@@ -120,15 +120,15 @@
     gap: 8px;
     padding: 10px 12px;
     border-radius: var(--r-md);
-    background: var(--bloque);
-    box-shadow: var(--sombra-blq), 0 0 0 1px var(--line-2);
+    background: var(--panel);
+    box-shadow: 0 0 0 1px var(--linea2);
   }
   .caja textarea {
     width: 100%;
     border: 0;
     background: transparent;
     resize: none;
-    color: var(--tx);
+    color: var(--txt);
     font: inherit;
     line-height: 1.45;
     outline: none;
@@ -144,7 +144,7 @@
     gap: 10px;
   }
   .ayuda-teclado {
-    color: var(--tx-3);
+    color: var(--txt3);
   }
   .sr-only {
     position: absolute;
