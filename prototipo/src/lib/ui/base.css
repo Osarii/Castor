@@ -140,3 +140,26 @@ kbd, .tecla {
 .filas > :nth-child(2) { animation-delay: 30ms; } .filas > :nth-child(3) { animation-delay: 60ms; }
 .filas > :nth-child(4) { animation-delay: 90ms; } .filas > :nth-child(5) { animation-delay: 120ms; }
 .filas > :nth-child(n+6) { animation-delay: 150ms; }
+
+/* ---------- Botones heredados de módulos viejos: mismo aspecto que .b ---------- */
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--h-control-g); height: auto; padding: 0 12px; border-radius: 9px;
+  font: 600 var(--f-base)/1.2 var(--sans); white-space: nowrap; letter-spacing: -.005em;
+  color: var(--txt); background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--linea2); box-shadow: 0 1px 0 var(--resalte) inset, 0 1px 2px rgba(0, 0, 0, .18);
+  transition: transform .16s var(--e-resorte), filter .16s, background-color .16s, border-color .16s;
+}
+button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
+  color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pri) 92%, white), var(--pri));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 1px 2px rgba(0, 0, 0, .2);
+}
+button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
+button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { filter: brightness(1.06); }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):active:not(:disabled) { transform: scale(.97); }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):disabled { opacity: .45; cursor: not-allowed; }
+button.btn-sec.btn-sm, button.btn-sec.btn-peligro-sm { min-height: var(--h-control); padding: 0 9px; border-radius: 7px; font-size: var(--f-sec); }
+button.btn-sec:is(.btn-peligro, .btn-peligro-sm) { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: linear-gradient(180deg, var(--rojof), transparent); }
+button.btn-principal.grande { min-height: 36px; padding: 0 16px; }
+button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.lucide) { width: 15px; height: 15px; }
