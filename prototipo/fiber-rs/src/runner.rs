@@ -395,10 +395,12 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             name: None,
             project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
             objective: "Implementar".into(),
-            assignments: vec![AsignacionMision { id: "uno".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()] }],
+            assignments: vec![AsignacionMision { id: "uno".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()], config: None }],
             authorized_files: vec!["src/main.rs".into()],
             budget: None,
         };

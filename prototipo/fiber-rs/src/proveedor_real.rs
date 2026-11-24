@@ -16,11 +16,11 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agents::{
-    construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
+    aplicar_modelo, construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
 use crate::evidence::{es_basura_del_sistema, InvocacionActiva, ReciboInvocacion, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
-use crate::mission::{AsignacionMision, ManifiestoMision, VeredictoAuditoria};
+use crate::mission::{AsignacionMision, ConfigModelo, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,
     SalidaImplementador,
@@ -179,6 +179,7 @@ pub struct ProveedorMisionReal {
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
     /// Agente que audita; nunca puede implementar en la misma misión.
     auditor: String,
+    auditor_config: Option<ConfigModelo>,
 }
 
 impl ProveedorMisionReal {
@@ -242,6 +243,7 @@ echo ORCHESTOR_CANARY_V1
             timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
             auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
+            auditor_config: None,
         }
     }
 
@@ -260,6 +262,11 @@ echo ORCHESTOR_CANARY_V1
     /// Fija el agente auditor (sale del manifiesto).
     pub fn con_auditor(mut self, agente: &str) -> Self {
         self.auditor = agente.into();
+        self
+    }
+
+    pub fn con_config_auditor(mut self, config: Option<ConfigModelo>) -> Self {
+        self.auditor_config = config;
         self
     }
 
@@ -483,6 +490,7 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let agente = manifiesto.agente_supervisor();
         let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
+        aplicar_modelo(&mut sol, agente, manifiesto.supervisor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = manifiesto
             .budget
             .as_ref()
@@ -523,6 +531,7 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
+        aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
@@ -689,6 +698,7 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let agente = self.auditor.clone();
         let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
+        aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self

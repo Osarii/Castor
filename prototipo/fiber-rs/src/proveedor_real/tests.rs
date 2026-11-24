@@ -134,6 +134,8 @@
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             name: Some("Prueba real".into()),
             project: ProyectoManifiesto {
                 id: "p1".into(),
@@ -147,11 +149,13 @@
                     id: "codex-1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "agy-1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec!["src/a.js".into(), "src/b.js".into()],
@@ -250,8 +254,8 @@
             ("src/texto.rs", "fuera de alcance"),
         ])));
         let proveedor = ProveedorMisionReal::nuevo(cfg, aislamiento, vec![], false, Arc::new(AtomicBool::new(false)));
-        let agy = AsignacionMision { id: "agy".into(), agent: "antigravity".into(), write_scope: vec!["src/texto.rs".into()] };
-        let codex = AsignacionMision { id: "codex".into(), agent: "codex".into(), write_scope: vec!["src/aritmetica.rs".into()] };
+        let agy = AsignacionMision { id: "agy".into(), agent: "antigravity".into(), write_scope: vec!["src/texto.rs".into()], config: None };
+        let codex = AsignacionMision { id: "codex".into(), agent: "codex".into(), write_scope: vec!["src/aritmetica.rs".into()], config: None };
         let primera = proveedor.implementar(&agy, "", "", 1).unwrap();
         assert!(auditar_alcance(&primera.archivos_modificados, &agy.write_scope).ok);
         let segunda = proveedor.implementar(&codex, "", "", 1).unwrap();

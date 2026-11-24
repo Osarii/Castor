@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::evidence::{EvidenciaCorrida, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
-use crate::mission::ManifiestoMision;
+use crate::mission::{ConfigModelo, ManifiestoMision};
 use crate::mission_orchestration::{ejecutar_mision_plantilla, ejecutar_mision_s0};
 use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
@@ -195,6 +195,23 @@ pub enum RolAgente {
     Implementacion,
 }
 
+pub fn aplicar_modelo(sol: &mut SolicitudAislada, agente: &str, cfg: &ConfigModelo) {
+    let flags: Vec<String> = match agente {
+        "claude" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
+        "codex" => cfg.modelo.iter().flat_map(|m| ["-m".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["-c".into(), format!("model_reasoning_effort={e}")])).collect(),
+        "antigravity" | "agy" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
+        _ => return,
+    };
+    if flags.is_empty() { return; }
+    if agente == "codex" {
+        let i = sol.args.iter().position(|a| a == "exec").map(|i| i + 1).unwrap_or(0);
+        sol.args.splice(i..i, flags);
+    } else {
+        let i = sol.args.iter().position(|a| a == "-p").unwrap_or(sol.args.len());
+        sol.args.splice(i..i, flags);
+    }
+}
+
 /// Construye la solicitud de cualquier agente soportado para cualquier rol.
 /// Un agente desconocido falla cerrado con `AGENT_UNSUPPORTED`.
 pub fn construir_solicitud_rol(
@@ -345,7 +362,8 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
         )
-        .con_auditor(manifiesto.agente_auditor());
+        .con_auditor(manifiesto.agente_auditor())
+        .con_config_auditor(manifiesto.auditor_config.clone());
         let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
             (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
@@ -380,6 +398,29 @@ impl EjecutorMision for EjecutorAgentes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aplicar_config_modelo_respeta_argumentos_de_cada_agente() {
+        let cfg = ConfigModelo { modelo: Some("model-x".into()), esfuerzo: Some("high".into()) };
+        for (agente, mut args, expected) in [
+            ("claude", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
+            ("antigravity", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
+            ("codex", vec!["exec".into(), "prompt".into()], vec!["exec", "-m", "model-x", "-c", "model_reasoning_effort=high", "prompt"]),
+        ] {
+            let mut sol = SolicitudAislada { programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+            aplicar_modelo(&mut sol, agente, &cfg);
+            assert_eq!(sol.args, expected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+            assert_eq!(sol.args.last().map(String::as_str), Some("prompt"));
+        }
+    }
+
+    #[test]
+    fn config_vacia_no_cambia_args() {
+        let mut sol = SolicitudAislada { programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+        let args = sol.args.clone();
+        aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
+        assert_eq!(sol.args, args);
+    }
     use crate::isolation::SalidaAislada;
     use uuid::Uuid;
 
@@ -552,6 +593,8 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),
@@ -565,11 +608,13 @@ mod tests {
                     id: "c1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "a1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec!["src/a.js".into(), "src/b.js".into()],

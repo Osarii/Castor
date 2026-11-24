@@ -80,6 +80,7 @@ fn aplicar_plantilla(
         id: format!("plantilla-{plantilla}"),
         agent: "codex".into(),
         write_scope: archivos.clone(),
+        config: None,
     }];
     manifiesto.authorized_files = archivos;
     Ok(())

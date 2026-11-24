@@ -289,10 +289,13 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             assignments: vec![AsignacionMision {
                 id: "a1".into(),
                 agent: "codex".into(),
                 write_scope: archivos.iter().map(|s| s.to_string()).collect(),
+                    config: None,
             }],
             authorized_files: archivos.iter().map(|s| s.to_string()).collect(),
             budget: None,

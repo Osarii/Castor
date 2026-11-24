@@ -633,6 +633,7 @@ mod tests {
             id: "codex-1".into(),
             agent: "codex".into(),
             write_scope: vec!["src/index.html".into()],
+                    config: None,
         }];
         m.authorized_files = vec!["src/index.html".into()];
         m.plantilla = Some("crm-basico".into());
@@ -680,16 +681,20 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into(), "tests/a.test.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "agy-1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into(), "tests/b.test.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec![

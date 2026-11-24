@@ -117,10 +117,13 @@ fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str) -> Manifie
         datos_proyecto: None,
         supervisor: None,
         auditor: None,
+        supervisor_config: None,
+        auditor_config: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),
             write_scope: vec![archivo_escritura.to_string()],
+            config: None,
         }],
         authorized_files: vec![archivo_escritura.to_string()],
         budget: Some(PresupuestoManifiesto {
@@ -604,10 +607,13 @@ fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&str>) -> Man
         datos_proyecto: None,
         supervisor: None,
         auditor: None,
+        supervisor_config: None,
+        auditor_config: None,
         assignments: vec![AsignacionMision {
             id: "asig-1".into(),
             agent: "codex".into(),
             write_scope: arch_strings.clone(),
+            config: None,
         }],
         authorized_files: arch_strings,
         budget: Some(PresupuestoManifiesto {
