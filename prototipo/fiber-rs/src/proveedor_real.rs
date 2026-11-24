@@ -332,6 +332,15 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
     serde_json::from_str(limpio)
 }
 
+/// Todos los textos de los eventos JSONL, en orden.
+fn textos_jsonl(stdout: &str) -> Vec<String> {
+    stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
+        v.pointer("/item/text").or_else(|| v.pointer("/msg/message")).or_else(|| v.get("text"))
+            .or_else(|| v.pointer("/result/response"))
+                .or_else(|| v.get("result")).and_then(Value::as_str).map(str::to_owned)
+    }).collect()
+}
+
 /// Texto final de la respuesta: Claude envuelve en JSON; Codex y agy emiten eventos por línea.
 fn texto_final(agente: &str, stdout: &str) -> String {
     if agente == "claude" {
@@ -344,6 +353,7 @@ fn texto_final(agente: &str, stdout: &str) -> String {
             let texto = v.pointer("/item/text")
                 .or_else(|| v.pointer("/msg/message"))
                 .or_else(|| v.get("text"))
+                .or_else(|| v.pointer("/result/response"))
                 .or_else(|| v.get("result"))
                 .and_then(Value::as_str);
             if let Some(t) = texto { ultimo = Some(t.to_string()); }
@@ -629,8 +639,12 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
         }
         let texto = texto_final(&agente, &salida.stdout);
-        let parsed: AuditorJson =
-            extraer_json(&texto).map_err(|e| format!("AUDITOR_JSON_INVALID: {e}"))?;
+        // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca
+        // en los mensajes anteriores y en la salida completa antes de rendirse.
+        let parsed: AuditorJson = extraer_json(&texto)
+            .or_else(|e| textos_jsonl(&salida.stdout).iter().rev().find_map(|t| extraer_json(t).ok()).ok_or(e))
+            .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
+            .map_err(|e| format!("AUDITOR_JSON_INVALID: {e}; respuesta: {}", diagnostic_text(&texto, 400)))?;
         let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {
             "PASS" => VeredictoAuditoria::Pass,
             "REPAIR" => VeredictoAuditoria::Repair,
@@ -656,5 +670,11 @@ mod pruebas_extraer_json {
     fn salta_objetos_previos_sin_veredicto() {
         let t = "Revisé {\"archivo\": \"src/app.js\"} y concluyo:\n{\"verdict\": \"APPROVE\"}";
         assert_eq!(super::extraer_json::<V>(t).unwrap().verdict, "APPROVE");
+    }
+    #[test]
+    fn agy_entrega_el_veredicto_en_result_response() {
+        let out = "{\"event\":\"init\",\"init\":{}}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"{\\\"verdict\\\":\\\"PASS\\\",\\\"findings\\\":[]}\"}}";
+        let t = super::texto_final("antigravity", out);
+        assert_eq!(super::extraer_json::<V>(&t).unwrap().verdict, "PASS");
     }
 }
