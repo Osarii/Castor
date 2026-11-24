@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { nav, irPestana, irProyecto, buscarProyecto, seleccionarChatProyecto, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
+  import { nav, irPestana, irProyecto, irSeccion, buscarProyecto, seleccionarChatProyecto, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
   import VistaChat from '../chat/VistaChat.svelte';
   import DesignMode from '../design/DesignMode.svelte';
@@ -47,6 +48,8 @@
     {:else}<DesignMode />{/if}
     </div>
   </section>
+{:else}
+  <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto ya no está disponible</strong><p>Puede que se haya eliminado o que todavía no termine de cargar.</p><button class="b" onclick={() => irSeccion('proyectos')}>Volver a Trabajo</button></div>
 {/if}
 
 <style>

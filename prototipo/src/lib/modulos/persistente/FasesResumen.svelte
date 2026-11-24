@@ -35,7 +35,7 @@
       {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
       <li>
         <button type="button" class="fase" aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
-          <span class="numero">{i + 1}</span><span><strong>{tarea.id}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
+          <span class="numero">{i + 1}</span><span><strong title={tarea.criterio}>{tarea.criterio || `Fase ${i + 1}`}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
         </button>
         {#if abierta === tarea.id}
           <div class="detalle">

@@ -121,7 +121,7 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana arbolVisible={nav.arbolVisible} derechoVisible={!!(nav.proyecto && nav.tarea)}>
+    <Ventana arbolVisible={nav.arbolVisible} derechoVisible={!!(nav.proyecto && tareaActual)}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
@@ -133,8 +133,8 @@
         {:else if nav.seccion === 'biblioteca'}<Castor />
         {:else}<Lista />{/if}
       </div>
-      {#if nav.proyecto && nav.tarea && paso.accion}
-        <div class="app-next" role="region" aria-label="Siguiente paso"><strong>{paso.titulo}</strong><p>{paso.texto}</p><button class="btn" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
+      {#if nav.proyecto && tareaActual && paso.accion}
+        <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
       {/if}
       </main>
       {#snippet derecho()}<PanelDerecho />{/snippet}
@@ -149,6 +149,7 @@
   .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
   :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
+  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel)}.app-next p{flex:1;min-width:0;margin:0;font-size:var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;
