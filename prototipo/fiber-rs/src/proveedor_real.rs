@@ -334,11 +334,31 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
 
 /// Todos los textos de los eventos JSONL, en orden.
 fn textos_jsonl(stdout: &str) -> Vec<String> {
-    stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
+    let mut textos: Vec<String> = stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
         v.pointer("/item/text").or_else(|| v.pointer("/msg/message")).or_else(|| v.get("text"))
             .or_else(|| v.pointer("/result/response"))
                 .or_else(|| v.get("result")).and_then(Value::as_str).map(str::to_owned)
-    }).collect()
+    }).filter(|t| !t.trim().is_empty()).collect();
+    textos.extend(textos_por_pasos(stdout));
+    textos
+}
+
+/// Texto de las respuestas de agy armado con los `text_delta` de cada paso, por si el
+/// evento final `result.response` llega vacío.
+fn textos_por_pasos(stdout: &str) -> Vec<String> {
+    let mut pasos: Vec<(i64, String)> = Vec::new();
+    for l in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(l.trim()) else { continue };
+        let Some(u) = v.get("step_update") else { continue };
+        if u.get("step_type").and_then(Value::as_str) != Some("agent_response") { continue; }
+        let Some(d) = u.get("text_delta").and_then(Value::as_str) else { continue };
+        let idx = u.get("step_index").and_then(Value::as_i64).unwrap_or(0);
+        match pasos.iter_mut().find(|(i, _)| *i == idx) {
+            Some((_, t)) => t.push_str(d),
+            None => pasos.push((idx, d.to_string())),
+        }
+    }
+    pasos.into_iter().map(|(_, t)| t).filter(|t| !t.trim().is_empty()).collect()
 }
 
 /// Texto final de la respuesta: Claude envuelve en JSON; Codex y agy emiten eventos por línea.
@@ -359,7 +379,10 @@ fn texto_final(agente: &str, stdout: &str) -> String {
             if let Some(t) = texto { ultimo = Some(t.to_string()); }
         }
     }
-    ultimo.unwrap_or_else(|| stdout.to_string())
+    ultimo
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| textos_por_pasos(stdout).pop())
+        .unwrap_or_else(|| stdout.to_string())
 }
 
 impl ProveedorMision for ProveedorMisionReal {
@@ -671,6 +694,12 @@ mod pruebas_extraer_json {
         let t = "Revisé {\"archivo\": \"src/app.js\"} y concluyo:\n{\"verdict\": \"APPROVE\"}";
         assert_eq!(super::extraer_json::<V>(t).unwrap().verdict, "APPROVE");
     }
+    #[test]
+    fn agy_con_result_vacio_usa_los_deltas_del_paso() {
+        let out = "{\"event\":\"step_update\",\"step_update\":{\"step_index\":1,\"step_type\":\"agent_response\",\"text_delta\":\"{\\\"verdict\\\":\"}}\n{\"event\":\"step_update\",\"step_update\":{\"step_index\":1,\"step_type\":\"agent_response\",\"text_delta\":\"\\\"PASS\\\"}\"}}\n{\"event\":\"result\",\"result\":{\"response\":\"\"}}";
+        assert_eq!(super::texto_final("antigravity", out), "{\"verdict\":\"PASS\"}");
+    }
+
     #[test]
     fn agy_entrega_el_veredicto_en_result_response() {
         let out = "{\"event\":\"init\",\"init\":{}}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"{\\\"verdict\\\":\\\"PASS\\\",\\\"findings\\\":[]}\"}}";
