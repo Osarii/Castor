@@ -217,6 +217,10 @@ pub async fn design_mode(
         "tab_close",
         "history_back",
         "history_forward",
+        "protection_status",
+        "protection_enabled",
+        "protection_rules",
+        "protection_reset",
     ]
     .contains(&action.as_str())
     {
@@ -247,6 +251,21 @@ pub async fn design_mode(
             match operation.as_str() {
                 "inspect" => b.inspect(args["point"].clone()),
                 "tabs" => b.tabs(),
+                "protection_status" | "protection_enabled" | "protection_rules" | "protection_reset" => {
+                    match operation.as_str() {
+                        "protection_enabled" => {
+                            let enabled = args["enabled"].as_bool().ok_or("Estado de protección requerido")?;
+                            b.protections.set_enabled(enabled);
+                        }
+                        "protection_rules" => {
+                            let rules = args["rules"].as_str().ok_or("Filtros requeridos")?;
+                            b.protections.set_rules(rules.to_owned())?;
+                        }
+                        "protection_reset" => b.protections.reset_counts(),
+                        _ => {},
+                    }
+                    serde_json::to_value(b.protections.status()).map_err(|e| e.to_string())
+                },
                 "viewport" => serde_json::to_value(
                     b.resize(
                         args["width"]
@@ -288,7 +307,7 @@ pub async fn design_mode(
         })
         .await
         .map_err(|e| e.to_string())??;
-        if action == "tabs" {
+        if action == "tabs" || action.starts_with("protection_") {
             return Ok(result);
         }
         if action == "poll" && result.is_null() {
