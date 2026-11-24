@@ -27,6 +27,12 @@ pub async fn chat_castor(
 ) -> Result<Value, String> {
     let intencion = clasificar(&mensaje);
     if intencion == Intencion::Construir {
+        let repo_preparacion = contexto.repo.clone();
+        let prompt_preparacion = mensaje.clone();
+        let data_preparacion = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
+            .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
+            .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("/tmp/castor")).join("fiber"));
+        super::vista_fases::preparar_en_segundo_plano(data_preparacion, prompt_preparacion, repo_preparacion);
         let contexto_plan = ContextoChat {
                 proyecto_id: contexto.proyecto_id,
                 repo: contexto.repo,
