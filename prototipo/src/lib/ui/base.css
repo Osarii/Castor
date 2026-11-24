@@ -90,8 +90,8 @@ kbd, .tecla {
   border-bottom: 1px solid var(--linea); flex: none; min-width: 0;
   min-height: 52px;
 }
-.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
+.barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
 .barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
 
 /* ---------- Vacio, cargando y error ---------- */

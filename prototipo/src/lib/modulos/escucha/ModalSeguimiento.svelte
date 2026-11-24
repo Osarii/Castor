@@ -17,7 +17,7 @@
     <div class="modal-caja">
       <div class="modal-cab">
         <h3>Consultar seguimiento con clave privada</h3>
-        <button type="button" class="btn-cerrar" onclick={alCerrar}>✕</button>
+        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         <p class="texto-ayuda">
@@ -26,7 +26,7 @@
         </p>
 
         <div class="carga-comprobante-box">
-          <label class="btn-sec btn-sm">
+          <label class="b chico">
             <Icono nombre="descargar" />Cargar archivo castor-seguimiento.json
             <input type="file" accept=".json" onchange={cargarComprobanteArchivo} hidden />
           </label>
@@ -42,7 +42,7 @@
           <input type="text" class="mono" bind:value={segToken} placeholder="Token secreto del comprobante" />
         </label>
 
-        <button type="button" class="btn-pri" disabled={segCargando || !segId || !segToken} onclick={consultarSeguimiento}>
+        <button type="button" class="b primario" disabled={segCargando || !segId || !segToken} onclick={consultarSeguimiento}>
           {segCargando ? 'Consultando…' : 'Consultar estado'}
         </button>
 
@@ -73,7 +73,7 @@
         {/if}
       </div>
       <div class="modal-pie">
-        <button type="button" class="btn-sec" onclick={alCerrar}>Cerrar</button>
+        <button type="button" class="b" onclick={alCerrar}>Cerrar</button>
       </div>
     </div>
   </div>

@@ -11,7 +11,7 @@
     <div class="modal-caja">
       <div class="modal-cab">
         <h3>Auditoría de acciones</h3>
-        <button type="button" class="btn-cerrar" onclick={alCerrar}>✕</button>
+        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         {#if cargandoAuditoria}
@@ -40,7 +40,7 @@
         {/if}
       </div>
       <div class="modal-pie">
-        <button type="button" class="btn-sec" onclick={alCerrar}>Cerrar</button>
+        <button type="button" class="b" onclick={alCerrar}>Cerrar</button>
       </div>
     </div>
   </div>

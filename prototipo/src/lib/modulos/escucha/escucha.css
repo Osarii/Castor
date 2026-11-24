@@ -78,37 +78,15 @@
   /* Barra de herramientas y filtros */
   .escucha-ambito .barra-herramientas {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    background: var(--bloque);
-    padding: 10px 14px;
-    border-radius: var(--r-md);
-    border: 1px solid var(--line);
     flex-shrink: 0;
   }
   .escucha-ambito .buscador {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--bloque-2);
-    padding: 6px 12px;
-    border-radius: 9px;
-    border: 1px solid var(--line-2);
     flex: 1;
-    min-width: 260px;
-  }
-  .escucha-ambito .buscador input {
-    border: 0;
-    outline: 0;
-    background: none;
-    width: 100%;
-    color: var(--tx);
-    font-size: 13px;
-  }
-  .escucha-ambito .btn-limpiar {
-    color: var(--tx-3);
-    font-size: 12px;
+    min-width: 240px;
+    height: var(--h-control-g);
   }
   .escucha-ambito .filtros-grupo {
     display: flex;
@@ -117,25 +95,13 @@
     flex-wrap: wrap;
   }
   .escucha-ambito .filtro-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--tx-2);
+    height: var(--h-control-g);
+    padding: 0 4px 0 10px;
+    font-size: var(--f-sec);
   }
   .escucha-ambito .filtro-item select {
-    background: var(--bloque-2);
-    border: 1px solid var(--line-2);
-    color: var(--tx);
-    border-radius: 8px;
-    padding: 5px 8px;
-    font-size: 12.5px;
-  }
-  .escucha-ambito .btn-reset {
-    font-size: 12px;
-    color: var(--ac);
-    text-decoration: underline;
-    padding: 4px 6px;
+    font-size: var(--f-sec);
+    cursor: pointer;
   }
 
   /* Panel Maestro-Detalle */
@@ -362,11 +328,12 @@
   .escucha-ambito input[type='text'],
   .escucha-ambito input[type='email'],
   .escucha-ambito textarea {
-    background: var(--bloque);
-    border: 1px solid var(--line-2);
-    border-radius: 8px;
+    background: var(--campo);
+    border: 1px solid var(--linea2);
+    border-radius: 9px;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: var(--f-base);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .12) inset;
     color: var(--tx);
     font-family: inherit;
     outline: none;
@@ -546,53 +513,8 @@
   }
 
   /* Botones estilo Taller */
-  .escucha-ambito .btn-pri {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 10px;
-    background: var(--pri);
-    color: var(--sobre-pri);
-    font-weight: 600;
-    font-size: 13px;
-    transition: background-color 0.15s, filter 0.15s;
-  }
-  .escucha-ambito .btn-pri:hover {
-    filter: brightness(1.08);
-  }
-  .escucha-ambito .btn-pri:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
 
-  .escucha-ambito .btn-sec {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: var(--bloque-2);
-    color: var(--tx);
-    border: 1px solid var(--line-2);
-    font-weight: 600;
-    font-size: 13px;
-    transition: background-color 0.15s;
-  }
-  .escucha-ambito .btn-sec:hover {
-    background: var(--hover);
-  }
-  .escucha-ambito .btn-sec:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
 
-  .escucha-ambito .btn-sm {
-    padding: 4px 8px;
-    font-size: 12px;
-  }
 
   /* Estados vacíos */
   .escucha-ambito .estado-vacio {
@@ -645,10 +567,6 @@
   .escucha-ambito .modal-cab h3 {
     margin: 0;
     font-size: 16px;
-  }
-  .escucha-ambito .btn-cerrar {
-    font-size: 16px;
-    color: var(--tx-3);
   }
   .escucha-ambito .modal-cuerpo {
     padding: 18px;

@@ -23,7 +23,7 @@
     <div class="modal-caja grande">
       <div class="modal-cab">
         <h3>Registrar nuevo reporte en Escucha</h3>
-        <button type="button" class="btn-cerrar" onclick={alCerrar}>✕</button>
+        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
       </div>
       <form onsubmit={enviarNuevoReporte}>
         <div class="modal-cuerpo">
@@ -102,8 +102,8 @@
         </div>
 
         <div class="modal-pie">
-          <button type="button" class="btn-sec" onclick={alCerrar}>Cancelar</button>
-          <button type="submit" class="btn-pri" disabled={nuevoEnviando}>
+          <button type="button" class="b" onclick={alCerrar}>Cancelar</button>
+          <button type="submit" class="b primario" disabled={nuevoEnviando}>
             {nuevoEnviando ? 'Guardando…' : 'Crear reporte y descargar comprobante'}
           </button>
         </div>

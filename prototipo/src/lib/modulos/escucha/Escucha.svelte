@@ -497,7 +497,7 @@
     <div class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
-      <button type="button" class="btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
     </div>
   {/if}
 
@@ -505,13 +505,13 @@
     <div class="alerta error" role="alert">
       <Icono nombre="alerta" />
       <span>{errorGeneral}</span>
-      <button type="button" class="btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
     </div>
   {/if}
 
   <!-- Barra de búsqueda y filtros -->
   <div class="barra-herramientas">
-    <div class="buscador">
+    <div class="buscador entrada">
       <Icono nombre="buscar" />
       <input
         type="search"
@@ -520,12 +520,12 @@
         aria-label="Buscar en reportes de Escucha"
       />
       {#if consulta}
-        <button type="button" class="btn-limpiar" onclick={() => (consulta = '')}>✕</button>
+        <button type="button" aria-label="Borrar búsqueda" onclick={() => (consulta = '')}>✕</button>
       {/if}
     </div>
 
     <div class="filtros-grupo">
-      <label class="filtro-item">
+      <label class="filtro-item entrada">
         <span>Estado:</span>
         <select bind:value={filtroEstado}>
           <option value="todos">Todos ({reportes.length})</option>
@@ -537,7 +537,7 @@
         </select>
       </label>
 
-      <label class="filtro-item">
+      <label class="filtro-item entrada">
         <span>Tipo:</span>
         <select bind:value={filtroTipo}>
           <option value="todos">Todos los tipos</option>
@@ -547,7 +547,7 @@
         </select>
       </label>
 
-      <label class="filtro-item">
+      <label class="filtro-item entrada">
         <span>Prioridad:</span>
         <select bind:value={filtroPrioridad}>
           <option value="todos">Todas</option>
@@ -558,7 +558,7 @@
       </label>
 
       {#if consulta || filtroEstado !== 'todos' || filtroTipo !== 'todos' || filtroPrioridad !== 'todos'}
-        <button type="button" class="btn-reset" onclick={limpiarFiltros}>Limpiar</button>
+        <button type="button" class="b fantasma chico" onclick={limpiarFiltros}>Limpiar</button>
       {/if}
     </div>
   </div>
@@ -587,7 +587,7 @@
             <Icono nombre="buscar" />
             <b>Sin coincidencias</b>
             <p>Ningún reporte coincide con los filtros seleccionados.</p>
-            <button type="button" class="btn-sec btn-sm" onclick={limpiarFiltros}>Restablecer filtros</button>
+            <button type="button" class="b chico" onclick={limpiarFiltros}>Restablecer filtros</button>
           {/if}
         </div>
       {:else}
@@ -687,7 +687,7 @@
                     </div>
                     <button
                       type="button"
-                      class="btn-sec btn-sm"
+                      class="b chico"
                       onclick={() => descargarArchivo(adj.nombre, atob(adj.datos), adj.mime)}
                     >
                       <Icono nombre="descargar" />Descargar
@@ -742,7 +742,7 @@
             <div class="barra-acciones-form">
               <button
                 type="button"
-                class="btn-pri"
+                class="b primario"
                 disabled={!cambiosPendientes || guardandoSeguimiento}
                 onclick={guardarSeguimiento}
               >
@@ -811,7 +811,7 @@
             <div class="fibra-botones">
               <button
                 type="button"
-                class="btn-sec"
+                class="b"
                 disabled={guardandoFiber}
                 onclick={guardarPropuestaFiber}
               >
@@ -819,19 +819,19 @@
               </button>
 
               {#if seleccionado.mission}
-                <button type="button" class="btn-sec" onclick={exportarJsonFiber}>
+                <button type="button" class="b" onclick={exportarJsonFiber}>
                   <Icono nombre="descargar" />Exportar JSON
                 </button>
               {/if}
 
               {#if seleccionado.trabajo_id}
-                <button type="button" class="btn-pri" onclick={irAlTrabajoCreado}>
+                <button type="button" class="b primario" onclick={irAlTrabajoCreado}>
                   <Icono nombre="sig" />Abrir en Trabajos y Lanzar
                 </button>
               {:else}
                 <button
                   type="button"
-                  class="btn-pri"
+                  class="b primario"
                   disabled={creandoTrabajo}
                   onclick={transferirATrabajoFiber}
                 >
@@ -849,7 +849,7 @@
               <p class="texto-ayuda">
                 El usuario consulta el estado con su clave privada. Solo se guarda el hash. Si el usuario perdió su clave, puedes generar una nueva.
               </p>
-              <button type="button" class="btn-sec btn-sm" disabled={ocupado} onclick={rotarClave}>
+              <button type="button" class="b chico" disabled={ocupado} onclick={rotarClave}>
                 Reemplazar clave privada
               </button>
             </div>
@@ -859,7 +859,7 @@
               <p class="texto-ayuda">
                 Registro persistente de triaje, rotación de claves y preparación de misiones.
               </p>
-              <button type="button" class="btn-sec btn-sm" onclick={verAuditoria}>
+              <button type="button" class="b chico" onclick={verAuditoria}>
                 Ver registro de auditoría
               </button>
             </div>
