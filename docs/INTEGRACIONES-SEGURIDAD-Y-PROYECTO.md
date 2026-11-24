@@ -11,6 +11,8 @@ Castor reúne una aplicación Tauri/Svelte, una API local Rust/SQLite, el motor 
 
 Las mejoras asociadas incluyen un panel de proyectos minimizable, navegación en la parte inferior del riel, correcciones del inspector y la exportación de capturas, pruebas de interfaz y ajustes del flujo de lanzamiento. Estas funciones se adaptaron al diseño existente de `claude/ui-logica` y posteriormente se consolidaron en `integrado`.
 
+El detalle de las diez categorías, incluida SSRF en A01 y el manejo de condiciones excepcionales en A10, se encuentra en [OWASP Top 10:2025 aplicado a Castor](OWASP-TOP-10-2025.md). Ese documento incorpora la presentación adjunta como referencia educativa y distingue cobertura de código y verificación de despliegue.
+
 ## 2. Medidas de seguridad presentes en el código
 
 | Área | Integración y finalidad | Evidencia principal | Límite de la evidencia |

@@ -34,3 +34,5 @@ Consulta el [README de seguridad](docs/SEGURIDAD.md) para ver las protecciones, 
 ## Registro de integraciones
 
 Consulta el [registro de seguridad y mejoras del proyecto](docs/INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md) para ver las medidas incorporadas, la trazabilidad de los cambios, las verificaciones realizadas y los pendientes de despliegue.
+
+Consulta también el [mapa OWASP Top 10:2025 de Castor](docs/OWASP-TOP-10-2025.md), con controles existentes, evidencia y pendientes por categoría.

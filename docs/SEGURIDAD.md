@@ -4,6 +4,8 @@
 
 Resumen de integraciones, evidencias y pendientes: [registro del proyecto](INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md).
 
+Clasificación de riesgos y cobertura parcial: [OWASP Top 10:2025 aplicado a Castor](OWASP-TOP-10-2025.md).
+
 ---
 
 ## 1. Superficie de ataque y arquitectura de confianza
