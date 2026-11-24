@@ -483,7 +483,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
 }
 
 #[test]
-fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir() {
+fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
     let dir = std::env::temp_dir().join(format!("castor-test-recup-crash-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
@@ -499,10 +499,10 @@ fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir()
     recuperar(&mut store, &dir).unwrap();
 
     let o = store.obtener(&sid).unwrap();
-    // La tarea debe quedar BLOQUEADA y NO se repite
-    assert_eq!(o.tareas[0].estado, EstadoTarea::Bloqueada);
-    assert_eq!(o.estado(), EstadoObjetivo::Bloqueado);
-    assert!(o.tareas[0].motivo.contains("BLOQUEO: ejecución incierta tras reinicio"));
+    // No se crea otro intento ni se reanuda sin autorización humana.
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].intentos, 0);
+    assert_eq!(o.tareas[0].motivo, "Corrida interrumpida por reinicio de la app");
 
     // El trabajador no debe despacharla de nuevo
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
@@ -510,6 +510,20 @@ fn recuperacion_reinicio_cierre_forzado_a_mitad_de_intento_bloquea_sin_repetir()
     paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
     assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 0);
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn eliminar_objetivo_cancelado_aunque_tenga_tarea_en_curso() {
+    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let mut objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
+    objetivo.tareas[0].estado = EstadoTarea::EnCurso;
+    objetivo.cancelado = true;
+    store.crear(&objetivo).unwrap();
+    store.eliminar(&objetivo.id).unwrap();
+    assert!(store.listar().unwrap().is_empty());
+    drop(store);
     let _ = fs::remove_dir_all(&dir);
 }
 

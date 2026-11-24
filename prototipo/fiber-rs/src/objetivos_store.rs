@@ -315,7 +315,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         let mut doc = self.leer_documento()?;
         let pos = doc.objetivos.iter().position(|o| o.id == id)
             .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
-        if doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
+        if !doc.objetivos[pos].cancelado && doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
             return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
         }
         doc.objetivos.remove(pos);

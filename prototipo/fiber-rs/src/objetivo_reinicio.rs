@@ -3,8 +3,8 @@
 //! Si un proceso o equipo se reinicia durante un intento:
 //! 1. Si existe resultado final válido en `objetivos-resultados/` (con id, manifiesto y terminación limpia),
 //!    se reconcilia y aplica una sola vez.
-//! 2. Si falta la evidencia o su estado es incierto, la tarea queda en estado `Bloqueada` y
-//!    NUNCA se reintenta automáticamente, requiriendo intervención humana explícita.
+//! 2. Si falta la evidencia o su estado es incierto, vuelve a `EsperandoAprobacion` y nunca
+//!    se reintenta automáticamente.
 
 #[cfg(target_os = "linux")]
 use std::fs;
@@ -73,10 +73,10 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                 let mision_id = match t.mision.clone() {
                     Some(id) => id,
                     None => {
-                        // Tarea en curso sin id de misión: estado corrupto/incierto
+                        // El estado persistido no demuestra que haya un proceso vivo.
                         store.cambiar(&o.id, "recuperacion_incierta", &mut |obj| {
-                            obj.tareas[i].estado = EstadoTarea::Bloqueada;
-                            obj.tareas[i].motivo = "BLOQUEO: tarea en curso sin misión registrada".into();
+                            obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
+                            obj.tareas[i].motivo = "Corrida interrumpida por reinicio de la app".into();
                             Ok(())
                         })?;
                         continue;
@@ -109,13 +109,11 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                         })?;
                     }
                     Ok(None) | Err(_) => {
-                        // Falta evidencia o es incierta: BLOQUEAR sin reintentar automáticamente
+                        // Sin proceso vivo ni resultado final, requiere autorización humana.
                         store.cambiar(&o.id, "bloqueo_recuperacion_incierta", &mut |obj| {
                             let tarea = &mut obj.tareas[i];
-                            tarea.estado = EstadoTarea::Bloqueada;
-                            tarea.motivo = format!(
-                                "BLOQUEO: ejecución incierta tras reinicio (misión {mision_id}); requiere diagnóstico del operador y no se repite automáticamente"
-                            );
+                            tarea.estado = EstadoTarea::EsperandoAprobacion;
+                            tarea.motivo = "Corrida interrumpida por reinicio de la app".into();
                             Ok(())
                         })?;
                     }
