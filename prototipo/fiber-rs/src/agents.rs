@@ -39,16 +39,25 @@ impl ConfigAgentes {
                 .ok_or_else(|| format!("CONFIG_AGENTE_FALTANTE: falta {clave}"))
         };
         let home_dir = PathBuf::from(req("HOME").or_else(|_| req("USERPROFILE"))?);
-        let codex_home = PathBuf::from(req("ORCHESTOR_MISSION_CODEX_HOME")?);
+        // Si la app no define la variable, se usa la carpeta de Codex por omisión.
+        let codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
+            .unwrap_or_else(|_| home_dir.join(".codex"));
+        // Si no hay variable, el ejecutable se busca donde suele instalarse (PATH, ~/.local/bin…).
+        // Si no aparece, queda la ruta faltante y el preflight falla cerrado con AGENT_NOT_INSTALLED.
+        let bin = |clave: &str, id: &str| -> String {
+            req(clave).ok().or_else(|| {
+                crate::objetivo_proveedores::resolver_binario(id, Some(env)).map(|p| p.to_string_lossy().into_owned())
+            }).unwrap_or_else(|| format!("{id} (no encontrado)"))
+        };
         let permitir_llavero_agy = env
             .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
             .map(|v| v == "1")
             .unwrap_or(false);
 
         Ok(Self {
-            claude_bin: req("ORCHESTOR_CLAUDE_BIN")?,
-            codex_bin: req("ORCHESTOR_CODEX_BIN")?,
-            agy_bin: req("ORCHESTOR_AGY_BIN")?,
+            claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
+            codex_bin: bin("ORCHESTOR_CODEX_BIN", "codex"),
+            agy_bin: bin("ORCHESTOR_AGY_BIN", "agy"),
             home_dir,
             codex_home,
             worktree,
