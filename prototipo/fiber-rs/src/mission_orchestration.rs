@@ -10,7 +10,7 @@ use crate::mission::{
     invocation_budget, validar_manifiesto, AsignacionMision, ManifiestoMision, VeredictoAuditoria,
     MAX_REPAIRS,
 };
-use crate::scope_audit::auditar_alcance;
+use crate::scope_audit::{auditar_alcance, coincide_alcance};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanSupervisor {
@@ -215,10 +215,13 @@ pub fn resolver_valores_directos(
 }
 
 fn dueno_de_archivo<'a>(manifiesto: &'a ManifiestoMision, archivo: &str) -> Option<&'a str> {
+    if archivo.trim().starts_with('/') || archivo.replace('\\', "/").split('/').any(|s| s == "..") {
+        return None;
+    }
     manifiesto
         .assignments
         .iter()
-        .find(|a| a.write_scope.iter().any(|p| p == archivo))
+        .find(|a| a.write_scope.iter().any(|p| coincide_alcance(archivo, p)))
         .map(|a| a.agent.as_str())
 }
 
@@ -291,6 +294,7 @@ pub fn ejecutar_mision_s0(
         .map(|a| a.agent.clone())
         .collect();
     let mut archivos_acumulados: BTreeSet<String> = BTreeSet::new();
+    let mut hallazgos_reparacion: Vec<(String, String)> = Vec::new();
 
     // 2. Ciclos de implementación + auditoría + reparaciones
     for ciclo in 0..=max_repairs {
@@ -312,11 +316,24 @@ pub fn ejecutar_mision_s0(
                 };
             }
             invocaciones += 1;
-            let instr = plan
+            let instrucciones = plan
                 .instrucciones_por_agente
                 .get(&asig.agent)
                 .map(String::as_str)
                 .unwrap_or(&manifiesto.objective);
+            let instr_reparacion = if ciclo > 0 {
+                let mut texto = format!("{instrucciones}\n\nHallazgos del auditor a corregir:");
+                for (archivo, mensaje) in &hallazgos_reparacion {
+                    if dueno_de_archivo(manifiesto, archivo) == Some(asig.agent.as_str()) {
+                        let linea = format!("\n- {archivo}: {mensaje}");
+                        let restante = 2000usize.saturating_sub(texto.chars().count());
+                        if restante == 0 { break; }
+                        texto.extend(linea.chars().take(restante));
+                    }
+                }
+                Some(texto)
+            } else { None };
+            let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
 
             let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
@@ -492,6 +509,7 @@ pub fn ejecutar_mision_s0(
                     };
                 }
                 let mut duenos = BTreeSet::new();
+                hallazgos_reparacion = aud.findings.iter().map(|h| (h.file.clone(), h.message.chars().take(2000).collect::<String>())).collect();
                 for h in &aud.findings {
                     match dueno_de_archivo(manifiesto, &h.file) {
                         Some(d) => {
