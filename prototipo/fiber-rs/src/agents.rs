@@ -163,6 +163,7 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
     {
         escritura_rw.push(cfg.home_dir.join(".gemini"));
         escritura_rw.extend(cache_darwin_rw("AGY")?);
+        escritura_rw.push(std::env::temp_dir());
     }
     Ok(SolicitudAislada {
         programa: cfg.agy_bin.clone(),
@@ -464,9 +465,23 @@ mod tests {
             }
         };
         let sol = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
-        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone()]);
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone(), std::env::temp_dir()]);
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".ssh")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "ejecuta agy real con el sandbox Seatbelt de la solicitud de producción"]
+    fn diagnostico_agy_real_en_sandbox() {
+        let mut cfg = ConfigAgentes::desde_env(&std::env::vars().collect(), std::env::current_dir().unwrap()).unwrap();
+        cfg.permitir_llavero_agy = std::env::var("ORCHESTOR_AGY_KEYCHAIN_CLI").as_deref() == Ok("1");
+        let mut sol = construir_solicitud_agy(&cfg, "Responde únicamente: sandbox-ok").unwrap();
+        sol.timeout_ms = Some(120_000);
+        let salida = crate::isolation::macos::AislamientoMacOs.ejecutar(&sol).unwrap_or_else(|e| panic!("falló aislamiento agy: {e}"));
+        eprintln!("exit_code={}\nstderr={}\nstdout={}", salida.exit_code, salida.stderr, salida.stdout);
+        assert_eq!(salida.exit_code, 0);
+        assert!(!salida.stdout.trim().is_empty());
     }
 
     #[test]

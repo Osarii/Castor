@@ -667,7 +667,12 @@ impl ProveedorMision for ProveedorMisionReal {
         let parsed: AuditorJson = extraer_json(&texto)
             .or_else(|e| textos_jsonl(&salida.stdout).iter().rev().find_map(|t| extraer_json(t).ok()).ok_or(e))
             .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
-            .map_err(|e| format!("AUDITOR_JSON_INVALID: {e}; respuesta: {}", diagnostic_text(&texto, 400)))?;
+            .map_err(|e| format!(
+                "AUDITOR_JSON_INVALID: {e}; exit_code={}; stderr: {}; stdout: {}",
+                salida.exit_code,
+                diagnostic_text(&salida.stderr, 400),
+                diagnostic_text(&salida.stdout, 400),
+            ))?;
         let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {
             "PASS" => VeredictoAuditoria::Pass,
             "REPAIR" => VeredictoAuditoria::Repair,
