@@ -144,7 +144,8 @@
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>
             <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={ocupado}></textarea></label>
-            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="Opcional, por ejemplo: bun test" disabled={ocupado} /></label>
+            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={ocupado} /></label>
+            {#if !comando.trim()}<p class="ayuda" role="status">Este proyecto no tiene un comando de pruebas detectado. Escribe uno para ejecutar pruebas; si lo dejas vacío, el auditor verá que no se ejecutaron.</p>{/if}
           </div>
         </details>
         {#if error}<p role="alert" class="error">{error}</p>{/if}

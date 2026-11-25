@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 pub fn es_basura_del_sistema(ruta: &str) -> bool {
     Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
@@ -110,6 +111,42 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
     resultado
 }
 
+/// Diff acotado para el auditor; excluye del índice temporal y del resultado las rutas no autorizadas.
+pub fn diff_fase_autorizado(repo: &Path, base: &str, autorizados: &[String]) -> Result<Vec<DiffArchivo>, String> {
+    use crate::safe_git::{es_sha_git, git_seguro, git_seguro_crudo_con_indice};
+    if !es_sha_git(base) { return Err("Base Git inválida".into()); }
+    let git_dir = git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
+    let indice_real = if Path::new(&git_dir).is_absolute() { PathBuf::from(git_dir) } else { repo.join(git_dir) };
+    let indice_temporal = std::env::temp_dir().join(format!("fiber-index-{}", Uuid::new_v4()));
+    if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
+    else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
+    let resultado = (|| {
+        for path in git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?.split_terminator('\0') {
+            if es_basura_del_sistema(path) || !crate::scope_audit::ruta_autorizada(path, autorizados) { continue; }
+            git_seguro_crudo_con_indice(repo, &["add", "-N", "--", path], Some(&indice_temporal))?;
+        }
+        let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
+        let mut diffs = Vec::new();
+        for row in stats.split_terminator('\0') {
+            let mut parts = row.splitn(3, '\t');
+            let added = parts.next().unwrap_or_default();
+            let removed = parts.next().unwrap_or_default();
+            let path = parts.next().ok_or("Diff Git inválido")?;
+            if path.is_empty() { return Err("Ruta de diff vacía".into()); }
+            if es_basura_del_sistema(path) || !crate::scope_audit::ruta_autorizada(path, autorizados) { continue; }
+            let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
+            let limit = 32 * 1024;
+            let truncated = patch.len() > limit;
+            let mut cut = patch.len().min(limit);
+            while !patch.is_char_boundary(cut) { cut -= 1; }
+            diffs.push(DiffArchivo { path: path.into(), added_lines: added.parse().unwrap_or(0), removed_lines: removed.parse().unwrap_or(0), patch: patch[..cut].into(), truncated });
+        }
+        Ok(diffs)
+    })();
+    let _ = std::fs::remove_file(indice_temporal);
+    resultado
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EvidenciaCorrida {
     #[serde(default)]
@@ -189,6 +226,23 @@ mod tests {
             assert!(diff[0].truncated);
             assert!((32 * 1024 - 3..=32 * 1024).contains(&diff[0].patch.len()));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn diff_autorizado_incluye_untracked_y_no_expone_otro_archivo() {
+        let dir = std::env::temp_dir().join(format!("fiber-diff-scope-{}", Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(dir.join("tests/nuevo.py"), "assert True\n").unwrap();
+        std::fs::write(dir.join("privado.txt"), "secreto\n").unwrap();
+        let indice = std::fs::read(dir.join(".git/index")).unwrap();
+        let scope = vec!["tests/**".into()];
+        let diff = diff_fase_autorizado(&dir, &base, &scope).unwrap();
+        assert_eq!(diff.len(), 1);
+        assert_eq!(diff[0].path, "tests/nuevo.py");
+        assert!(diff[0].patch.contains("assert True"));
+        assert_eq!(std::fs::read(dir.join(".git/index")).unwrap(), indice);
         let _ = std::fs::remove_dir_all(dir);
     }
 

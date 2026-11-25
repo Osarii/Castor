@@ -551,7 +551,8 @@ fi
 exit 1
 "#);
 
-        let diag = diagnosticar_proveedor("codex", Some(&script_activo), None);
+        let home = script_activo.parent().unwrap().join("codex-home");
+        let diag = diagnosticar_proveedor("codex", Some(&script_activo), Some(&HashMap::from([("CODEX_HOME".into(), home.to_string_lossy().into_owned())])));
         assert!(diag.disponible);
         assert!(diag.version_ok);
         assert_eq!(diag.estado_sesion, SESION_ACTIVA);

@@ -88,7 +88,7 @@ fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
 fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, caracteres: usize) -> Option<RespuestaAuditor> {
     (truncado && verdict == VeredictoAuditoria::Pass).then(|| RespuestaAuditor {
         verdict: VeredictoAuditoria::Block,
-        findings: vec![HallazgoAuditor { file: String::new(), message: format!(
+        findings: vec![HallazgoAuditor { file: String::new(), severity: Some("high".into()), message: format!(
             "AUDIT_DIFF_TRUNCADO: el diff tenía {caracteres} caracteres y fue truncado; no se puede aprobar."
         ) }],
     })
@@ -211,6 +211,17 @@ struct AuditorJson {
     verdict: String,
     #[serde(default)]
     findings: Vec<HallazgoAuditor>,
+}
+
+fn resolver_veredicto_auditor(verdict: &str, findings: &[HallazgoAuditor]) -> Result<VeredictoAuditoria, String> {
+    let estilo_solo = !findings.is_empty() && findings.iter().all(|f| f.severity.as_deref() == Some("low"));
+    match verdict.trim().to_ascii_uppercase().as_str() {
+        "PASS" => Ok(VeredictoAuditoria::Pass),
+        "REPAIR" if estilo_solo => Ok(VeredictoAuditoria::Pass),
+        "REPAIR" => Ok(VeredictoAuditoria::Repair),
+        "BLOCK" => Ok(VeredictoAuditoria::Block),
+        otro => Err(format!("AUDITOR_VERDICT_INVALID: {otro}")),
+    }
 }
 
 pub struct ProveedorMisionReal {
@@ -799,10 +810,11 @@ impl ProveedorMision for ProveedorMisionReal {
         let (diff_seccion, diff_truncado, diff_caracteres) = if let Some(ref base) = self.base_commit {
             let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
             let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
-            let diff_crudo = git_seguro(repo, &["diff", base])
+            let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
+            let diff_crudo = diffs.iter().map(|d| d.patch.as_str()).collect::<Vec<_>>().join("\n");
             let caracteres = diff_crudo.chars().count();
-            let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS;
+            let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS || diffs.iter().any(|d| d.truncated);
             let seccion = if truncado { format!(
                     "{}\n[DIFF TRUNCADO]",
                     diagnostic_text(&diff_crudo, MAX_DIFF_AUDITOR_CHARS)
@@ -816,7 +828,7 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
         let prompt = format!(
-            "NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado.\nAudita ciclo {ciclo}.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\"}}]}}.",
+            "NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado.\nAudita ciclo {ciclo}.\nREPAIR y BLOCK se reservan para errores de corrección, seguridad, alcance, pruebas ausentes o pruebas fallidas. Observaciones de estilo, nombres o simplificación son hallazgos de severidad low y no deben cambiar PASS a REPAIR.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\",\"severity\":\"low|medium|high\"}}]}}.",
             archivos.join(", "),
             self.authorized_files.join(", "),
             pruebas.ok,
@@ -848,13 +860,8 @@ impl ProveedorMision for ProveedorMisionReal {
                 diagnostic_text(&salida.stderr, 400),
                 diagnostic_text(&salida.stdout, 400),
             ))?;
-        let verdict = match parsed.verdict.trim().to_ascii_uppercase().as_str() {
-            "PASS" => VeredictoAuditoria::Pass,
-            "REPAIR" => VeredictoAuditoria::Repair,
-            "BLOCK" => VeredictoAuditoria::Block,
-            otro => return Err(format!("AUDITOR_VERDICT_INVALID: {otro}")),
-        };
-        if let Some(respuesta) = bloquear_pass_diff_truncado(verdict.clone(), diff_truncado, diff_caracteres) { return Ok(respuesta); }
+        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings)?;
+        if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
         Ok(RespuestaAuditor { verdict, findings: parsed.findings })
     }
 }
@@ -871,6 +878,13 @@ mod pruebas_extraer_json {
     fn salta_objetos_previos_sin_veredicto() {
         let t = "Revisé {\"archivo\": \"src/app.js\"} y concluyo:\n{\"verdict\": \"APPROVE\"}";
         assert_eq!(super::extraer_json::<V>(t).unwrap().verdict, "APPROVE");
+    }
+    #[test]
+    fn acepta_severidad_y_no_repara_por_hallazgo_de_estilo_bajo() {
+        let hallazgos = vec![crate::mission_orchestration::HallazgoAuditor { file: "src/a.rs".into(), message: "Nombre podría mejorar".into(), severity: Some("low".into()) }];
+        assert_eq!(super::resolver_veredicto_auditor("REPAIR", &hallazgos).unwrap(), crate::mission::VeredictoAuditoria::Pass);
+        let critica = vec![crate::mission_orchestration::HallazgoAuditor { file: "src/a.rs".into(), message: "Falla".into(), severity: Some("high".into()) }];
+        assert_eq!(super::resolver_veredicto_auditor("REPAIR", &critica).unwrap(), crate::mission::VeredictoAuditoria::Repair);
     }
     #[test]
     fn agy_con_result_vacio_usa_los_deltas_del_paso() {

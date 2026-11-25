@@ -39,23 +39,19 @@ fn completar_proyecto(p: &mut Value) -> Result<(), String> {
             .map_err(|e| format!("No se pudo leer '{referencia}' en {repo}. ¿Es un repositorio Git con al menos un commit? ({e})"))?;
         p["base_commit"] = Value::String(sha.trim().to_string());
     }
-    let sin_comando = p.get("test_command").and_then(Value::as_str).map_or(true, |c| c.trim().is_empty());
+    let sin_comando = p.get("test_command").and_then(Value::as_str).is_none_or(|c| c.trim().is_empty());
     if sin_comando {
-        // Sin herramientas de pruebas reconocibles (por ejemplo, un sitio estático nuevo) se usa
-        // una comprobación básica real; el contenido lo juzga el auditor.
-        let comando = detectar_comando_pruebas(ruta).unwrap_or_else(|| COMPROBACION_BASICA.into());
-        p["test_command"] = Value::String(comando);
+        if let Some(comando) = detectar_comando_pruebas(ruta) {
+            p["test_command"] = Value::String(comando);
+        }
     }
     Ok(())
 }
 
-/// Comprobación para proyectos sin pruebas: debe existir al menos un archivo no vacío en `src/` o `docs/`.
-pub const COMPROBACION_BASICA: &str =
-    "test -n \"$(find src docs -type f -size +0c 2>/dev/null | head -n 1)\"";
-
 /// Deduce el comando de pruebas por los archivos de la raíz del repositorio.
 pub fn detectar_comando_pruebas(repo: &Path) -> Option<String> {
     let hay = |f: &str| repo.join(f).exists();
+    // Prioridad: Bun, pytest, unittest, Cargo, Make y Go.
     if hay("package.json") {
         let tiene_script = std::fs::read_to_string(repo.join("package.json")).ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -71,9 +67,12 @@ pub fn detectar_comando_pruebas(repo: &Path) -> Option<String> {
             (false, false) => return None,
         }.into());
     }
+    if hay("pytest.ini") || hay("pyproject.toml") || hay("conftest.py") { return Some("python3 -m pytest -q".into()); }
+    if hay("tests/__init__.py") { return Some("python3 -m unittest discover -s tests -t .".into()); }
+    if repo.join("tests").is_dir() && std::fs::read_dir(repo.join("tests")).ok().is_some_and(|it| it.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py"))) { return Some("python3 -m unittest discover -s tests".into()); }
     if hay("Cargo.toml") { return Some("cargo test".into()); }
+    if hay("Makefile") && std::fs::read_to_string(repo.join("Makefile")).is_ok_and(|s| s.lines().any(|l| l.trim() == "test:")) { return Some("make test".into()); }
     if hay("go.mod") { return Some("go test ./...".into()); }
-    if hay("pyproject.toml") || hay("pytest.ini") || hay("setup.py") { return Some("python3 -m pytest".into()); }
     None
 }
 
@@ -103,14 +102,14 @@ mod tests {
     }
 
     #[test]
-    fn respeta_comando_dado_y_usa_comprobacion_basica_sin_pruebas() {
+    fn respeta_comando_dado_y_no_inventa_pruebas() {
         let d = repo_temporal();
         let mut con = json!({ "tareas": [{ "variantes": [{ "manifiesto": { "project": { "repo": d.to_str().unwrap(), "base_commit": "", "test_command": "make check" } } }] }] });
         completar_objetivo(&mut con).unwrap();
         assert_eq!(con["tareas"][0]["variantes"][0]["manifiesto"]["project"]["test_command"], "make check");
         let mut sin = json!({ "tareas": [{ "variantes": [{ "manifiesto": { "project": { "repo": d.to_str().unwrap(), "base_commit": "HEAD" } } }] }] });
         completar_objetivo(&mut sin).unwrap();
-        assert_eq!(sin["tareas"][0]["variantes"][0]["manifiesto"]["project"]["test_command"], COMPROBACION_BASICA);
+        assert!(sin["tareas"][0]["variantes"][0]["manifiesto"]["project"].get("test_command").is_none());
     }
 
     #[test]

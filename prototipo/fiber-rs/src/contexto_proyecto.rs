@@ -43,7 +43,7 @@ fn es_texto(path: &Path) -> bool {
 
 fn es_prueba(ruta: &str) -> bool {
     let lower = ruta.to_ascii_lowercase();
-    lower.split('/').any(|p| matches!(p, "tests" | "test" | "__tests__")) || lower.split('/').last().is_some_and(|n| n.contains(".test.") || n.contains(".spec."))
+    lower.split('/').any(|p| matches!(p, "tests" | "test" | "__tests__")) || lower.split('/').next_back().is_some_and(|n| n.contains(".test.") || n.contains(".spec."))
 }
 
 fn es_codigo(ruta: &str) -> bool {
@@ -53,13 +53,24 @@ fn es_codigo(ruta: &str) -> bool {
 }
 
 fn comando_pruebas(repo: &Path) -> Option<String> {
+    // Prioridad: Bun, pytest, unittest, Cargo, Make, Go.
     if let Ok(pkg) = fs::read_to_string(repo.join("package.json")) {
         if serde_json::from_str::<serde_json::Value>(&pkg).ok().and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned)).is_some() {
-            return Some(if repo.join("bun.lock").exists() || repo.join("bun.lockb").exists() { "bun test" } else { "npm test" }.into());
+            return Some(if repo.join("bun.lock").exists() || repo.join("bun.lockb").exists() { "bun run test" } else { "npm test" }.into());
         }
     }
+    if repo.join("pytest.ini").is_file() || repo.join("pyproject.toml").is_file() || repo.join("conftest.py").is_file() {
+        return Some("python3 -m pytest -q".into());
+    }
+    if repo.join("tests").is_dir() && repo.join("tests").join("__init__.py").is_file() {
+        return Some("python3 -m unittest discover -s tests -t .".into());
+    }
+    if repo.join("tests").is_dir() && fs::read_dir(repo.join("tests")).ok().is_some_and(|it| it.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py"))) {
+        return Some("python3 -m unittest discover -s tests".into());
+    }
     if repo.join("Cargo.toml").is_file() { return Some("cargo test".into()); }
-    if repo.join("pyproject.toml").is_file() || repo.join("pytest.ini").is_file() { return Some("pytest".into()); }
+    if repo.join("Makefile").is_file() && fs::read_to_string(repo.join("Makefile")).is_ok_and(|s| s.lines().any(|l| l.trim() == "test:")) { return Some("make test".into()); }
+    if repo.join("go.mod").is_file() { return Some("go test ./...".into()); }
     None
 }
 
@@ -97,6 +108,29 @@ mod tests {
         let p = std::env::temp_dir().join(format!("fiber-context-nogit-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&p).unwrap();
         assert!(detectar_contexto(&p).unwrap_err().contains("Git válido o no tiene commits"));
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn detecta_frameworks_python_e_prioridade_sem_executar() {
+        let p = repo();
+        fs::create_dir_all(p.join("tests")).unwrap();
+        fs::write(p.join("tests/test_x.py"), "").unwrap();
+        assert_eq!(comando_pruebas(&p), Some("python3 -m unittest discover -s tests".into()));
+        fs::write(p.join("pytest.ini"), "").unwrap();
+        assert_eq!(comando_pruebas(&p), Some("python3 -m pytest -q".into()));
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn bun_test_usa_runner_bun_y_sin_inventar_comando() {
+        let p = repo();
+        fs::write(p.join("package.json"), r#"{"scripts":{"test":"jest"}}"#).unwrap();
+        fs::write(p.join("bun.lock"), "").unwrap();
+        assert_eq!(comando_pruebas(&p), Some("bun run test".into()));
+        fs::remove_file(p.join("package.json")).unwrap();
+        fs::remove_file(p.join("bun.lock")).unwrap();
+        assert_eq!(comando_pruebas(&p), None);
         fs::remove_dir_all(p).unwrap();
     }
 }

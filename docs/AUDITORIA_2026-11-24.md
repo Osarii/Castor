@@ -13,6 +13,8 @@ Cuatro auditorías de solo lectura sobre la rama `claude/ui-logica` (commit `e8a
 
 **Estado de cada hallazgo:** *Verificado* = lo comprobé leyendo el código yo mismo. *Del informe* = lo dijo un auditor y no lo he comprobado. Los informes crudos no se guardan en el repo.
 
+**Actualización posterior (2026-11-25):** V3 queda atendido en el flujo de diff para el auditor: los archivos nuevos se incorporan con un índice temporal y solo se adjuntan los autorizados, sin alterar el índice del usuario. V4 también queda endurecido: cualquier parche individual truncado impide PASS. La detección de pruebas y severidad baja se documentan en [informe de lógica de pruebas y auditoría](informe_logica_pruebas-auditor.md).
+
 ## 1. Hallazgos verificados
 
 | # | Sev. | Hallazgo | Dónde |

@@ -124,7 +124,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
                 "schema": "orchestor.mission/v1", "name": format!("Fase {id}"),
                 "project": {"id": contexto.proyecto_id, "repo": contexto.repo,
                     "base_commit": contexto.base_commit,
-                    "test_command": contexto.test_command.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("cargo test")},
+                    "test_command": contexto.test_command.as_deref().filter(|s| !s.trim().is_empty())},
                 "objective": prompt,
                 "assignments": [{"id": format!("{id}-agente"), "agent": agente, "write_scope": archivos}],
                 "authorized_files": archivos,
@@ -280,7 +280,7 @@ mod tests {
                         .collect::<Vec<_>>()
                         .join(", ")
                 )));
-                assert!(m["project"]["test_command"].as_str().is_some());
+                assert!(m["project"]["test_command"].as_str().is_none());
                 assert_eq!(m["budget"]["max_repairs"], 0);
             }
         }

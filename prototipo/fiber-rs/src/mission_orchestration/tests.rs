@@ -317,7 +317,7 @@ fn reparacion_exige_cambios_al_agente_con_hallazgos() {
         }
         fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> { Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "ok".into() }) }
         fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
-            Ok(if ciclo == 0 { RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Falta validar nulo".into() }] } } else { RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] } })
+            Ok(if ciclo == 0 { RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Falta validar nulo".into(), severity: None }] } } else { RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] } })
         }
     }
     let doble = SinCambioEnReparacion(RefCell::new(vec![]));
@@ -335,6 +335,7 @@ fn agota_max_repairs_y_bloquea() {
         findings: vec![HallazgoAuditor {
             file: "src/a.js".into(),
             message: "Sigue fallando".into(),
+            severity: None,
         }],
     };
     let doble = DobleMision {
@@ -367,6 +368,7 @@ fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
             findings: vec![HallazgoAuditor {
                 file: "src/a.js".into(),
                 message: "Riesgo crítico".into(),
+                severity: Some("high".into()),
             }],
         }],
         llamar_fuera_de_scope: false,
