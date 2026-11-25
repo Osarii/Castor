@@ -1,5 +1,5 @@
 //! Implementación de aislamiento en macOS mediante `sandbox-exec` (Seatbelt)
-//! y acceso opt-in al llavero vía `/usr/bin/security` solo para Antigravity.
+//! y acceso opt-in al llavero vía `/usr/bin/security` para agentes compatibles.
 
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -36,7 +36,7 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny network*)".to_string());
     }
 
-    if solicitud.modo == ModoAislamiento::TokenRestringidoAgy && !solicitud.permitir_llavero_agy {
+    if solicitud.modo != ModoAislamiento::NativoDelAgente && !solicitud.permitir_llavero_agy {
         lineas.push("(deny process-exec (literal \"/usr/bin/security\"))".to_string());
     }
 
@@ -206,6 +206,15 @@ mod tests {
         assert!(vistos[0].1 < Duration::from_millis(150));
         assert!(vistos[1].1 < Duration::from_millis(300));
         assert_eq!(salida.stdout, "uno\ndos\ntres\n");
+    }
+
+    #[test]
+    fn perfil_solo_permite_security_con_opt_in_explicito() {
+        let mut sol = solicitud("claude", &[]);
+        let apagado = construir_perfil_seatbelt(&sol);
+        assert!(apagado.contains("(deny process-exec (literal \"/usr/bin/security\"))"));
+        sol.permitir_llavero_agy = true;
+        assert!(!construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
     }
 
     #[test]

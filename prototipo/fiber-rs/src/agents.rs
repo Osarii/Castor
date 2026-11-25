@@ -29,6 +29,7 @@ pub struct ConfigAgentes {
     pub agy_home: PathBuf,
     pub worktree: PathBuf,
     pub permitir_llavero_agy: bool,
+    pub permitir_llavero_claude: bool,
 }
 
 impl ConfigAgentes {
@@ -77,6 +78,7 @@ impl ConfigAgentes {
             .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
             .map(|v| v == "1")
             .unwrap_or(false);
+        let permitir_llavero_claude = env.get("CASTOR_CLAUDE_KEYCHAIN").is_some_and(|v| v == "1");
 
         Ok(Self {
             claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
@@ -88,6 +90,7 @@ impl ConfigAgentes {
             agy_home,
             worktree,
             permitir_llavero_agy,
+            permitir_llavero_claude,
         })
     }
 }
@@ -155,7 +158,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
-        permitir_llavero_agy: false,
+        permitir_llavero_agy: cfg.permitir_llavero_claude,
         env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string()), ("CLAUDE_CONFIG_DIR".into(), cfg.claude_config_dir.to_string_lossy().to_string())],
         timeout_ms: None,
     })
@@ -530,6 +533,18 @@ mod tests {
         assert!(agy.env.iter().any(|(key, value)| key == "HOME" && value == "/tmp/cuenta-agy"));
         assert!(!agy.env.iter().any(|(key, _)| key == "GEMINI_CLI_HOME" || key.starts_with("ANTIGRAVITY_")));
     }
+
+    #[test]
+    fn claude_respeta_ajuste_y_variable_del_llavero() {
+        let mut cfg = cfg_prueba();
+        assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some("/tmp")).unwrap().permitir_llavero_agy);
+        cfg.permitir_llavero_claude = true;
+        assert!(construir_solicitud_claude_con_cache(&cfg, "p", Some("/tmp")).unwrap().permitir_llavero_agy);
+        let mut env = HashMap::from([("HOME".into(), "/tmp".into()), ("ORCHESTOR_AGY_KEYCHAIN_CLI".into(), "1".into())]);
+        assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_agy);
+        env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
+        assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_claude);
+    }
     use crate::isolation::{CanalSalida, SalidaAislada};
     use uuid::Uuid;
 
@@ -545,6 +560,7 @@ mod tests {
             agy_home: base.join("agy-home"),
             worktree: base.join("wt"),
             permitir_llavero_agy: false,
+            permitir_llavero_claude: false,
         }
     }
 

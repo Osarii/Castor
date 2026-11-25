@@ -36,6 +36,9 @@ fn manifiesto_base() -> Result<ManifiestoMision, String> {
 fn ejecutor(manifiesto: ManifiestoMision, data_dir: &std::path::Path) -> Result<Arc<dyn EjecutorMision>, String> {
     let mut entorno: HashMap<String, String> = std::env::vars().collect();
     entorno.entry("ORCHESTOR_DATA_DIR".into()).or_insert_with(|| data_dir.to_string_lossy().into_owned());
+    if crate::config_agentes::permitir_llavero_claude(data_dir).unwrap_or(false) {
+        entorno.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
+    }
     if let Some(dir) = dir_plantillas() {
         entorno.insert("ORCHESTOR_PLANTILLAS_DIR".into(), dir.to_string_lossy().into_owned());
     }

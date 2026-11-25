@@ -194,8 +194,8 @@ fn paso_filtrado(
                     provider_invocations: 0,
                     receipts: Vec::new(),
                     audit_verdict: None,
-                    reason: None,
-                    error: Some(err),
+                    error: Some(err.clone()),
+                    reason: Some(err),
                     extra: json!({}),
                 },
             };

@@ -4,6 +4,7 @@ mod design_agent;
 mod castor;
 mod chat;
 mod cuentas_codex;
+mod config_agentes;
 pub mod escucha;
 mod fiber;
 mod git_resumen;
@@ -62,6 +63,9 @@ pub fn run() {
             cuentas_codex::cuentas_agente_iniciar_sesion,
             cuentas_codex::agy_iniciar_sesion,
             cuentas_codex::agy_estado_sesion,
+            config_agentes::claude_llavero,
+            config_agentes::guardar_claude_llavero,
+            config_agentes::sistema_macos,
             castor::comandos::listar_dispositivos,
             castor::comandos::listar_proyectos,
             castor::comandos::crear_proyecto,

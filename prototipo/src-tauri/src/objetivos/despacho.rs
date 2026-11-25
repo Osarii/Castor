@@ -33,6 +33,9 @@ impl EjecutorPorManifiesto {
         let mut entorno: HashMap<String, String> = std::env::vars().collect();
         entorno.entry("ORCHESTOR_DATA_DIR".into())
             .or_insert_with(|| self.data_dir.to_string_lossy().into_owned());
+        if crate::config_agentes::permitir_llavero_claude(&self.data_dir).unwrap_or(false) {
+            entorno.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
+        }
         entorno
     }
 }

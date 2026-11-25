@@ -43,6 +43,29 @@ fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
     diagnostic_text(&seguro, limite)
 }
 
+pub const ERROR_AUTH_CLAUDE: &str = "Claude no puede leer tu sesión dentro del sandbox. Activa ‘Permitir llavero para Claude’ en Ajustes > Agentes o inicia sesión de nuevo con claude";
+
+pub fn es_error_auth_claude(texto: &str) -> bool {
+    let t = texto.to_ascii_lowercase();
+    ["oauth", "authenticate", "authentication", "login", "401"]
+        .iter().any(|p| t.contains(p))
+        || (t.contains("loggedin") && t.contains("false"))
+}
+
+#[cfg(test)]
+mod auth_claude_tests {
+    use super::*;
+
+    #[test]
+    fn clasifica_senales_de_auth_sin_confundir_salida_normal() {
+        for sample in ["Failed to authenticate: OAuth session expired", "Please login", "HTTP 401", r#"{"loggedIn":false}"#] {
+            assert!(es_error_auth_claude(sample), "{sample}");
+        }
+        assert!(!es_error_auth_claude("plan listo"));
+        assert!(error_supervisor(1, "", "OAuth session expired").contains(ERROR_AUTH_CLAUDE));
+    }
+}
+
 fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
     let salida = diagnostico_sin_secretos(stdout, 1024);
     let error = diagnostico_sin_secretos(stderr, 1024);
@@ -56,6 +79,9 @@ fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
         let mensaje = texto.as_str().map(str::to_string).unwrap_or_else(|| texto.to_string());
         Some(diagnostico_sin_secretos(&mensaje, 1024))
     }).unwrap_or_default();
+    if es_error_auth_claude(&format!("{stdout}\n{stderr}")) {
+        return format!("CLAUDE_AUTH_FAILED: {ERROR_AUTH_CLAUDE}; stdout: {salida}; stderr: {error}; respuesta: {respuesta}");
+    }
     format!("SUPERVISOR_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
 }
 

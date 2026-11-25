@@ -32,6 +32,11 @@ permiten repartir el uso por turnos entre tareas del mismo proyecto.
   Keychain/OAuth, por eso no se usa para el login normal. En macOS, si Claude
   guarda OAuth en Keychain, esa credencial puede seguir siendo compartida por el
   sistema aunque se separen los archivos de configuración. El selector lo advierte.
+  En Ajustes > Agentes, «Permitir que Claude use el llavero de macOS» habilita,
+  solo cuando se activa expresamente, ejecutar `/usr/bin/security` dentro del
+  sandbox. Está apagado por defecto y se guarda en la configuración local de la
+  app. Esto permite leer la sesión de Keychain pero amplía lo que Claude puede
+  consultar en el llavero del usuario. En Windows no aplica.
 - **Gravity (`agy`):** el CLI no ofrece en `agy --help` un comando de login/status
   ni un método documentado para redirigir su estado. Abrir **Iniciar sesión**
   lanza la CLI interactiva (no existe un subcomando de login en su ayuda). Un reporte upstream indica
@@ -40,7 +45,7 @@ permiten repartir el uso por turnos entre tareas del mismo proyecto.
   **no garantiza** que login y ejecución usen una sesión distinta: la UI muestra
   esta limitación y no confirma el estado de la sesión. En macOS el CLI puede
   requerir Keychain; el sandbox bloquea `/usr/bin/security` salvo
-  `ORCHESTOR_AGY_KEYCHAIN_CLI=1`. En Windows `APPDATA` tampoco se separa. El
+  `ORCHESTOR_AGY_KEYCHAIN_CLI=1` (se conserva para compatibilidad). En Windows `APPDATA` tampoco se separa. El
   aislamiento por cuenta Gravity es parcial y la credencial o los datos del
   sistema podrían seguir compartidos.
 

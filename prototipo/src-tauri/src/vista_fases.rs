@@ -244,7 +244,8 @@ fn planificar_fases_bloqueante(
             data.to_string_lossy().into_owned(),
         );
     }
-    let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
+    let mut cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
+    cfg.permitir_llavero_claude |= crate::config_agentes::permitir_llavero_claude(data.unwrap_or_else(|| std::path::Path::new(".")))?;
     let instrucciones = instrucciones_planificacion(&prompt);
     let aislamiento = aislamiento_nativo();
     let agente = if std::path::Path::new(&cfg.claude_bin).is_file() {
@@ -261,6 +262,9 @@ fn planificar_fases_bloqueante(
             .ejecutar_cancelable(&solicitud, &cancelado)
             .map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
         if salida.exit_code != 0 {
+            if agente == "claude" && fiber_rs::proveedor_real::es_error_auth_claude(&format!("{}\n{}", salida.stdout, salida.stderr)) {
+                return Err(format!("CLAUDE_AUTH_FAILED: {}", fiber_rs::proveedor_real::ERROR_AUTH_CLAUDE));
+            }
             return Err(format!(
                 "El agente {agente} terminó con código {}",
                 salida.exit_code
