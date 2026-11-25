@@ -621,6 +621,11 @@ impl Objetivo {
 
     /// Aplica el resultado de un fallo a la tarea `i`, administrando reintentos y política.
     pub fn fallo(&mut self, i: usize, firma: String, bloqueo: bool) {
+        self.fallo_con_motivo(i, firma.clone(), firma, bloqueo);
+    }
+
+    /// Aplica un fallo conservando la firma técnica separada del motivo visible.
+    pub fn fallo_con_motivo(&mut self, i: usize, firma: String, motivo: String, bloqueo: bool) {
         let t = &mut self.tareas[i];
         if t.firma_error.as_deref() == Some(&firma) {
             t.repetidos += 1;
@@ -628,7 +633,15 @@ impl Objetivo {
             t.repetidos = 1;
         }
         t.firma_error = Some(firma.clone());
-        t.motivo = firma;
+        t.motivo = if motivo.starts_with("BLOQUEO:")
+            || motivo.starts_with("CONFLICTO_INTEGRACION")
+            || motivo.starts_with("Fase cancelada")
+            || motivo.starts_with("Límite")
+        {
+            motivo
+        } else {
+            motivo.chars().take(600).collect()
+        };
 
         if bloqueo {
             t.estado = EstadoTarea::Bloqueada;
