@@ -364,6 +364,22 @@ pub fn ejecutar_mision_s0(
                 };
             }
 
+            if salida.archivos_modificados.is_empty()
+                && (ciclo == 0 || hallazgos_reparacion.iter().any(|(archivo, _)| {
+                    dueno_de_archivo(manifiesto, archivo) == Some(asig.agent.as_str())
+                }))
+            {
+                return ResultadoMisionS0 {
+                    status: "BLOCKED".into(),
+                    reason: "IMPLEMENTER_NO_CHANGES".into(),
+                    cycles: ciclo + 1,
+                    provider_invocations: invocaciones,
+                    changed_files: archivos_acumulados.into_iter().collect(),
+                    audit_verdict: None,
+                    error: Some(format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)),
+                };
+            }
+
             let scope = auditar_alcance(&salida.archivos_modificados, &asig.write_scope);
             if !scope.ok {
                 violacion_alcance = Some(format!(
@@ -841,47 +857,51 @@ mod tests {
         }
         let res = ejecutar_mision_s0(&manifiesto_s0(), &SinCambios);
         assert_eq!(res.status, "BLOCKED");
-        assert_eq!(res.reason, "NO_CHANGES");
+        assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES");
         assert_eq!(res.cycles, 1);
-        assert_eq!(res.provider_invocations, 3);
+        assert_eq!(res.provider_invocations, 2);
         assert!(res.changed_files.is_empty());
         assert_eq!(res.audit_verdict, None);
-        assert_eq!(res.error.as_deref(), Some("Los agentes no modificaron ningún archivo."));
+        assert_eq!(res.error.as_deref(), Some("El implementador codex (codex-1) terminó sin modificar archivos"));
     }
 
     #[test]
-    fn reparacion_ruteada_solo_al_dueno_y_pass_en_segundo_ciclo() {
-        let doble = DobleMision {
-            veredictos: vec![
-                RespuestaAuditor {
-                    verdict: VeredictoAuditoria::Repair,
-                    findings: vec![HallazgoAuditor {
-                        file: "src/a.js".into(),
-                        message: "Falta validar nulo".into(),
-                    }],
-                },
-                RespuestaAuditor {
-                    verdict: VeredictoAuditoria::Pass,
-                    findings: vec![],
-                },
-            ],
-            llamar_fuera_de_scope: false,
-            fallar_supervisor: false,
-            llamadas_impl: RefCell::new(vec![]),
-        };
+    fn implementador_sin_cambios_se_detecta_aunque_otro_si_modifique() {
+        struct UnoSinCambios;
+        impl ProveedorMision for UnoSinCambios {
+            fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> { Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() }) }
+            fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> {
+                Ok(SalidaImplementador { archivos_modificados: if a.agent == "antigravity" { vec![] } else { a.write_scope.clone() }, exit_code: 0 })
+            }
+            fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> { panic!("no deben correr pruebas") }
+            fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> { panic!("no debe auditar") }
+        }
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &UnoSinCambios);
+        assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES");
+        assert_eq!(res.error.as_deref(), Some("El implementador antigravity (agy-1) terminó sin modificar archivos"));
+        assert_eq!(res.changed_files, vec!["src/a.js", "tests/a.test.js"]);
+    }
+
+    #[test]
+    fn reparacion_exige_cambios_al_agente_con_hallazgos() {
+        struct SinCambioEnReparacion(RefCell<Vec<(String, u32)>>);
+        impl ProveedorMision for SinCambioEnReparacion {
+            fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> { Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() }) }
+            fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+                self.0.borrow_mut().push((a.agent.clone(), ciclo));
+                Ok(SalidaImplementador { archivos_modificados: if ciclo == 1 { vec![] } else { a.write_scope.clone() }, exit_code: 0 })
+            }
+            fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> { Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "ok".into() }) }
+            fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
+                Ok(if ciclo == 0 { RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Falta validar nulo".into() }] } } else { RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] } })
+            }
+        }
+        let doble = SinCambioEnReparacion(RefCell::new(vec![]));
         let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
-        assert_eq!(res.status, "VERIFIED");
+        assert_eq!(res.status, "BLOCKED");
+        assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES");
         assert_eq!(res.cycles, 2);
-        // Ciclo 0: codex + antigravity; Ciclo 1: SOLO codex
-        let llamadas = doble.llamadas_impl.borrow();
-        assert_eq!(
-            *llamadas,
-            vec![
-                ("codex".into(), 0),
-                ("antigravity".into(), 0),
-                ("codex".into(), 1)
-            ]
-        );
+        assert_eq!(*doble.0.borrow(), vec![("codex".into(), 0), ("antigravity".into(), 0), ("codex".into(), 1)]);
     }
 
     #[test]

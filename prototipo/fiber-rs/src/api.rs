@@ -507,6 +507,7 @@ mod tests {
                     end_ms: None,
                 }],
                 audit_verdict: Some("PASS".into()),
+                reason: None,
                 error: None,
                 extra: json!({}),
             })

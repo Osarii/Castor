@@ -565,8 +565,8 @@ impl Objetivo {
         if t.repetidos >= self.politica.estancamiento {
             t.estado = EstadoTarea::EsperandoAprobacion;
             t.motivo = format!(
-                "Pausa por estancamiento: {} firmas consecutivas iguales. Requiere revisión del operador.",
-                t.repetidos
+                "Pausa por estancamiento: {} firmas consecutivas iguales. Requiere revisión del operador. Último fallo: {}",
+                t.repetidos, t.motivo
             );
             return;
         }

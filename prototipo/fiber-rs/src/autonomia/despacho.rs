@@ -190,6 +190,7 @@ fn paso_filtrado(
                     provider_invocations: 0,
                     receipts: Vec::new(),
                     audit_verdict: None,
+                    reason: None,
                     error: Some(err),
                     extra: json!({}),
                 },
@@ -220,7 +221,12 @@ fn paso_filtrado(
                         obj.pausado = true;
                     }
                 } else {
-                    let err_msg = evidencia.error.clone().unwrap_or_else(|| "Fallo en auditoría o pruebas".into());
+                    let err_msg = match (&evidencia.reason, &evidencia.error) {
+                        (Some(reason), Some(error)) => format!("{reason}: {error}"),
+                        (Some(reason), None) => reason.clone(),
+                        (None, Some(error)) => error.clone(),
+                        (None, None) => "Fallo en auditoría o pruebas".into(),
+                    };
                     let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
                     obj.fallo(i, firma, false);
                     if obj.politica.modo == Modo::Supervisado {

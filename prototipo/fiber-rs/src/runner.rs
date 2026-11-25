@@ -283,6 +283,7 @@ impl LiveRunner {
                         provider_invocations: 0,
                         receipts: vec![],
                         audit_verdict: None,
+                        reason: None,
                         error: Some("Cancelado por el operador".into()),
                         extra: json!({}),
                     },
@@ -325,6 +326,7 @@ impl LiveRunner {
                             provider_invocations: 0,
                             receipts: vec![],
                             audit_verdict: None,
+                            reason: None,
                             error: Some(err),
                             extra: json!({}),
                         },
@@ -477,6 +479,7 @@ mod tests {
                     provider_invocations: 1,
                     receipts: vec![],
                     audit_verdict: Some("PASS".into()),
+                    reason: None,
                     error: None,
                     extra: json!({}),
                 })

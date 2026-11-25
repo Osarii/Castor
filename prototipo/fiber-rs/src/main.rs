@@ -108,7 +108,7 @@ fn ejecutar_cli(
         after_capture_id: None,
         run_id: run_id.clone(), project_id: manifiesto.project.id.clone(), mode: "mission".into(),
         status: "FAILED".into(), objective: manifiesto.objective.clone(), changed_files: vec![],
-        provider_invocations: 0, receipts: vec![], audit_verdict: Some("BLOCK".into()),
+        provider_invocations: 0, receipts: vec![], audit_verdict: Some("BLOCK".into()), reason: None,
         error: Some(error), extra: serde_json::json!({}),
     });
     let data_dir = env.get("ORCHESTOR_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".data"));

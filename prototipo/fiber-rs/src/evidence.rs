@@ -129,6 +129,8 @@ pub struct EvidenciaCorrida {
     #[serde(default)]
     pub audit_verdict: Option<String>,
     #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
     pub extra: Value,
@@ -204,6 +206,7 @@ mod tests {
         let ev: EvidenciaCorrida = serde_json::from_value(old.take()).unwrap();
         assert!(ev.file_diffs.is_empty());
         assert!(ev.before_capture_id.is_none());
+        assert!(ev.reason.is_none());
     }
 
     #[test]
@@ -242,6 +245,7 @@ mod tests {
                 end_ms: None,
             }],
             audit_verdict: Some("PASS".into()),
+            reason: None,
             error: None,
             extra: json!({}),
         };

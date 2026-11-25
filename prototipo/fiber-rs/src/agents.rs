@@ -455,10 +455,10 @@ impl EjecutorMision for EjecutorAgentes {
             provider_invocations: res.provider_invocations,
             receipts: proveedor.recibos(),
             audit_verdict,
+            reason: Some(res.reason),
             error: res.error,
             extra: json!({
                 "isolation": self.aislamiento.nombre(),
-                "reason": res.reason,
                 "cycles": res.cycles,
             }),
         })
