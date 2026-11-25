@@ -147,3 +147,20 @@ Runner self-hosted `pc-osari-windows` (etiquetas `pc-osari`, `windows-pc`) insta
 `.github/workflows/verificar-pc.yml`. Encontró un bug real (`CASTOR_MCP_REPOS_PERMITIDOS` con `:` rompía
 rutas `C:\`); ahora usa el separador del sistema. Todos los demás workflows siguen desactivados
 (facturación de GitHub fallida): la causa del CI rojo era el cobro, no el código.
+
+### Agentes de Codex: partir pruebas y cuentas por fase
+- **partir-tests**: `tests/objetivos_persistentes.rs` (1373 líneas) quedó en `tests/objetivos_persistentes/`
+  (`main`, `ayuda`, `creacion_validacion`, `ciclo_aprobacion`, `recuperacion`, `integracion`); las 30 pruebas
+  son las mismas, sin cambiar aserciones. Ningún archivo pasa de 950 líneas.
+- **paralelo-cuentas**: política `concurrencia_maxima_fases` (1..4, por defecto 1) y límite local en
+  `concurrencia_fases.json`; campo `cuenta` por tarea/fase aplicado al proveedor implementador; módulo
+  `fase_concurrencia.rs` (dependencias transitivas y solape de alcances); controles en Ajustes, selector de
+  cuenta en la tarea guiada e indicador en el resumen de fases.
+- **Límite importante**: valores > 1 se aceptan y guardan pero **todavía no ejecutan fases a la vez**. El
+  despacho conserva la reserva exclusiva por proyecto; faltan worktrees/ramas por fase, scheduler e
+  integración serializada. Con 1 (valor por defecto) el comportamiento es el de antes. `repartir_cuentas`
+  queda guardado sin rotación real.
+- Unión: al fusionar, los campos nuevos (`cuenta`, `concurrencia_maxima_fases`, `repartir_cuentas`) se
+  aplicaron a mano en los módulos de pruebas partidos y se quitaron imports sin usar (clippy `-D warnings`).
+- Verificación local: clippy limpio, fiber-rs todo verde, src-tauri 47, bun test 258, check 0/0, líneas OK.
+  No se corrió `verificar-pc.yml` (Windows).
