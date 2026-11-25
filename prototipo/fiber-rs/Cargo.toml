@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "fiber-rs"
 path = "src/main.rs"
 
+[[bin]]
+name = "castor-mcp"
+path = "src/bin/castor_mcp.rs"
+
 [dependencies]
 flate2 = "1.1"
 base64 = "0.22"
