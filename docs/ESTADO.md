@@ -1,5 +1,7 @@
 # Estado de Castor
 
+**Última sesión documentada:** 2026-11-25 (MCP, puente de UI, rondas de Codex, cuentas multiagente): `docs/SESION_2026-11-25_mcp_ui_cuentas.md`.
+
 ## Navegador propio — P01 (rama `experimentos/servo-lodge`)
 
 La línea base de `d22897f` y la migración obligatoria del host se documentan

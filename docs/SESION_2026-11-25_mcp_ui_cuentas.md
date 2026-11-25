@@ -1,0 +1,118 @@
+# Sesión 2026-11-25: MCP de Castor, puente de UI, rondas de Codex y cuentas multiagente
+
+Resumen de todo lo hecho el 25 de noviembre de 2026. Todo está en `integrado`.
+Reglas del usuario que rigieron el trabajo: **nada de Node** (bun sí está permitido),
+**ningún archivo pasa de 950 líneas y todo modular**, español neutro, y no subir nada
+sin orden.
+
+## 1. Servidor MCP `castor-mcp` (cerrado)
+
+Código en `prototipo/fiber-rs/src/mcp/` (ya dividido en `mod.rs`, `herramientas.rs`,
+`ui.rs`, `captura.rs`, `ejecutor_real.rs` y `tests.rs`). Guía de uso: `docs/mcp-castor.md`.
+
+- **Ejecutor inyectable** (`ServidorMcp`): el estado dejó de ser global; permite pruebas con
+  ejecutor simulado y doble `objetivo_continuar` unificado.
+- **`objetivo_esperar` sin worker**: sondea el estado persistido.
+- **Señales SIGTERM/SIGINT** (`libc`): cierran stdio por la ruta normal, cancelan misiones y
+  esperan a los hilos. Se corrigió que la lectura interrumpida (`Interrupted`) salía por la ruta
+  de error sin cancelar trabajadores.
+- **Captura de pantalla por URL**: Chrome headless con `--use-mock-keychain` y
+  `--password-store=basic`, que eliminó el aviso de macOS «No se encuentra un llavero…».
+  Brave headless no genera imagen en esta Mac.
+- **`objetivo_crear`** ahora documenta un manifiesto de ejemplo completo y las raíces permitidas
+  de `write_scope`: solo `src/`, `tests/`, `workflows/` y `docs/`.
+
+### Primera misión real con agentes por MCP
+
+Repo desechable con Codex como tester: VERIFIED (auditor PASS, ~10 s de agentes).
+
+- La tarea nace «Pendiente de autorización del operador»: hay que llamar `tarea_aprobar`
+  (`confirmado:true`) antes de continuar.
+- **Causa del 401** de `claude` en modo real: el sandbox del motor bloquea `/usr/bin/security`
+  y `claude` caía a un `~/.claude/.credentials.json` viejo. Solución por corrida autorizada:
+  `ORCHESTOR_AGY_KEYCHAIN_CLI=1` en el entorno del MCP (no dejar por defecto).
+- Guía del tester: `docs/tester-codex.md`.
+
+## 2. Puente de UI para pruebas
+
+- **En la app** (`prototipo/src-tauri/src/ui_bridge/{mod,js,servidor,tests}.rs`): solo en builds
+  debug y con `CASTOR_UI_BRIDGE=1`; escucha en `127.0.0.1` con token aleatorio y publica
+  `ui-bridge.json` en la carpeta de datos. Acciones cerradas (sin JS arbitrario): snapshot,
+  click, escribir, tecla, esperar y texto.
+- **En el MCP**: herramientas `ui_snapshot`, `ui_click`, `ui_escribir`, `ui_tecla`, `ui_esperar` y
+  `ui_texto`, con permiso `CASTOR_MCP_PERMITIR_UI=1`.
+- **Mejoras tras las pruebas en vivo**: `ui_esperar` sondea desde Rust (el webview de macOS no
+  resuelve promesas); referencias robustas con `data-castor-ref`; errores claros que piden un
+  nuevo `ui_snapshot`; el cliente MCP muestra el mensaje real del puente (antes «HTTP 400»);
+  `ui_tecla` acepta combinaciones (`Meta+k`, `Control+n`, `Shift+Tab`, alias `ESC`, `Cmd`).
+- **Bug de los atajos**: el cliente MCP descartaba los modificadores y mandaba solo «k»; la
+  prueba lo había dado por bueno. Corregido; el evento se despacha desde el elemento activo y
+  burbujea hasta `window`. Verificado en la app: `Meta+k` abre y cierra la paleta, `Escape` la
+  cierra, `Control+n` abre «Nueva tarea».
+- **Captura de ventana**: en desarrollo el proceso se llama `castor` (`{"tipo":"ventana","app":"castor"}`).
+  Intenta traer la ventana al frente (requiere permiso de Accesibilidad).
+- Inventario de pantallas y flujos para el tester: `docs/tester-ui-casos.md`.
+
+## 3. Rondas de pruebas con Codex como tester
+
+| Ronda | Resultado |
+|---|---|
+| 1 | Navegación, estados vacíos, formularios. Hallazgos: atajos sin soporte de modificadores (H1), captura intermitente (H2). |
+| 2 | A1 («el proyecto abre la paleta») **no se reproduce**; era confusión. Fallas reales del puente. |
+| 3 | Nueva tarea, buscador de la paleta y cambio de tema PASAN; atajos seguían fallando (causa: el cliente MCP). |
+| 4 (corridas reales) | `planificar_fases` real PASA (2 fases coherentes); la corrida real escribe `objetivos-actividad/<RUN>.jsonl` con diff por archivo; la fase quedó `BLOCKED (MAX_REPAIRS_EXCEEDED)`. |
+
+Verificación manual posterior: pestaña **Diseño** con la landing de Empanadas OK («La Esquinita»,
+protecciones activas). Flujo: tarea → Diseño → «Abrir proyecto» → URL local → «Ir».
+
+## 4. Motor y producto
+
+- **Planificador** (`src-tauri/src/vista_fases.rs`): el prompt ahora exige que cada fase de
+  código incluya sus propias pruebas (causa del `BLOCKED`: el plan ponía `src/**` en la fase 1 y
+  `tests/**` en la 2, y el auditor exigía la prueba ya en la fase 1). Con test unitario; **sin
+  reconfirmar con una corrida real**. Queda por decidir `max_repairs` > 0.
+- **UI de reanudación**: botón «Recuperar última entrega / Reanudar fase» y campo «Máximo de fases
+  por corrida» conectados al motor (`recuperar_ultima`, `max_fases_por_corrida`).
+- **Documentos**: `docs/decisiones_auditoria.md` (5 decisiones con opciones y plan),
+  `docs/traspaso_companero_svelte.md` (comandos que debe conectar el compañero).
+
+## 5. Cuentas multiagente (Codex, Claude y Gravity)
+
+Código: `prototipo/fiber-rs/src/cuentas_agente.rs` (módulo común), comandos Tauri
+`cuentas_agente_*` (los `cuentas_codex_*` se conservan), paneles en Ajustes y selectores por
+proveedor al crear objetivos. Guía: `docs/cuentas-agentes.md`; informe del agente:
+`docs/informe_logica_cuentas-multiagente.md`.
+
+- Las dos cuentas de Codex del usuario (Predeterminada y Prueba) tienen sesión y son distintas.
+- Varias cuentas pueden repartirse el mismo proyecto **por turnos**: el motor ejecuta una misión a
+  la vez (candado por proyecto y límite global 1 en `objetivos/despacho.rs`). El selector de cuenta
+  es por objetivo/tarea, no por fase dentro de un plan.
+- **Límites**: Claude usa `CLAUDE_CONFIG_DIR`, pero el llavero de macOS puede seguir compartido;
+  Gravity no tiene variable de aislamiento documentada (aislamiento parcial). Sin probar con login
+  real ni agentes reales.
+- Ese commit quitó `cuenta_codex` del comando `crear_objetivo_por_fases` (cambio de interfaz).
+
+## 6. Repositorio y tablero
+
+- GitHub: solo queda la rama `integrado`. Se borraron `feat/brave-protecciones-castor`,
+  `logica/pulido-fases-mcp`, `logica/roles-modelo` y `docs/integraciones-seguridad-proyecto`, con
+  etiquetas de respaldo `respaldo-20261125/*`. Las ~150 ramas locales viejas no se tocaron.
+- Trello (solo listas «jared»): «realizado» 46 tarjetas; «proceso» 3 (segunda cuenta en Windows,
+  decisiones de la auditoría, informar al compañero); «errores» 3.
+
+## 7. Lecciones
+
+- La **pantalla bloqueada congela el webview** y la captura: probar con la sesión desbloqueada y
+  `caffeinate -d`. Las fallas de `ui_*` de esas rondas no eran bugs.
+- **No mezclar ramas mientras corre `cargo tauri dev`**: recompila y reinicia la app en plena prueba.
+- Los procesos Chrome headless de Diseño quedan huérfanos al matar la app (pendiente menor).
+- Un `vite` aparece como proceso `node` aunque se lance con `bun --bun`.
+
+## 8. Pendientes
+
+- Confirmar con una corrida real que el arreglo del planificador evita el `BLOCKED`; decidir `max_repairs`.
+- Probar con login real las cuentas de Claude y Gravity, y resolver el aislamiento del llavero.
+- Segunda cuenta de Codex en Windows; enviar la guía al compañero.
+- `mission_orchestration.rs` tiene 991 líneas (preexistente) y rompe la regla de 950.
+- CI de GitHub: «Seguridad ISO y Auditoría» falla en 0 s desde antes (configuración); runner de macOS a veces no se asigna.
+- Paralelismo real de cuentas en fases independientes del mismo proyecto (hoy solo por turnos).
