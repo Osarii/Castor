@@ -57,4 +57,4 @@ jobs:
         run: cargo test && cargo clippy --all-targets -- -D warnings
       - name: Probar módulo de seguridad en fiber-rs
         working-directory: prototipo/fiber-rs
-        run: cargo test security::
+        run: 'cargo test security::'

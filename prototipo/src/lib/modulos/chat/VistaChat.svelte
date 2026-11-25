@@ -130,7 +130,7 @@
   }
 
   async function manejarEnvioMensaje(texto: string) {
-    if (!proyecto || enviando) return;
+    if (!proyecto || enviando) return false;
     const esControl = esMensajeControl(texto);
     const val = esControl ? validacionBase : validacionConstruir;
     if (!val.ok) {
@@ -139,7 +139,7 @@
         rol: 'sistema',
         texto: val.mensaje,
       });
-      return;
+      return false;
     }
 
     enviando = true;
@@ -162,11 +162,13 @@
           : null,
       });
       refrescarAvance += 1;
+      return true;
     } catch (err) {
       agregarMensajeChat(proyecto.id, {
         rol: 'sistema',
         texto: `No se pudo completar la consulta: ${err instanceof Error ? err.message : String(err)}`,
       });
+      return false;
     } finally {
       enviando = false;
     }
