@@ -1,5 +1,8 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import SelectorCuentaFase from './SelectorCuentaFase.svelte';
+  import { cuentasElegibles, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
+  import { servicioCuentasCodex, crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
   import {
     planificarFases,
     type AreaFasePrevista,
@@ -9,10 +12,35 @@
   let {
     prompt,
     repo = '',
+    agente = 'codex',
+    cuentasFases = $bindable({}),
   }: {
     prompt: string;
     repo?: string;
+    /** Agente implementador: define de qué proveedor se listan las cuentas. */
+    agente?: string;
+    /** Cuenta explícita por id de fase; ausente = automática. */
+    cuentasFases?: Record<string, string>;
   } = $props();
+
+  const proveedor = $derived(proveedorDeAgente(agente));
+  let todasCuentas = $state<Partial<CuentasPorProveedor>>({});
+  let errorCuentas = $state('');
+  const elegibles = $derived<CuentaCodex[]>(proveedor ? cuentasElegibles(proveedor, todasCuentas) : []);
+
+  async function cargarCuentas(p: 'codex' | 'claude' | 'agy') {
+    errorCuentas = '';
+    try {
+      const lista = p === 'codex' ? await servicioCuentasCodex.listar() : await crearServicioCuentasAgente(p).listar();
+      todasCuentas = { ...todasCuentas, [p]: lista };
+      // Una cuenta que ya no existe no se envía.
+      const validas = new Set(lista.map((c) => c.id));
+      cuentasFases = Object.fromEntries(Object.entries(cuentasFases).filter(([, id]) => validas.has(id)));
+    } catch {
+      errorCuentas = 'No se pudieron cargar las cuentas; las fases usarán la cuenta por defecto.';
+    }
+  }
+  $effect(() => { if (proveedor && fases.length > 0 && !todasCuentas[proveedor]) void cargarCuentas(proveedor); });
 
   let cargando = $state(false);
   let error = $state<string | null>(null);
@@ -88,9 +116,19 @@
               {/each}
             </div>
           {/if}
+          {#if proveedor}
+            <SelectorCuentaFase
+              fase={String(i + 1)}
+              proveedor={NOMBRE_PROVEEDOR[proveedor]}
+              cuentas={elegibles}
+              bind:cuenta={cuentasFases[fase.id]}
+              deshabilitado={cargando}
+            />
+          {/if}
         </li>
       {/each}
     </ol>
+    {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {:else if consultado && !cargando && !error}
     <p class="fp-vacio">No se sugirieron fases adicionales para este objetivo.</p>
   {/if}

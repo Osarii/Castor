@@ -18,9 +18,11 @@ archivos de credenciales.
 
 En formularios guiados, los selectores aparecen solo para los proveedores que
 usan Supervisor, Implementador o Auditor. La selección se fija al guardar el
-objetivo y no cambia si luego cambia la cuenta por defecto. El round-robin aún
-requiere guardar varias cuentas elegibles por proveedor en el objetivo; hoy solo
-se fija una cuenta por proveedor.
+objetivo y no cambia si luego cambia la cuenta por defecto. Cada fase del plan por fases
+puede fijar su propia cuenta (solo se ofrecen las del proveedor implementador). Con
+«Repartir fases entre las cuentas» activo y 2 o más cuentas con sesión del mismo
+proveedor, las fases sin cuenta explícita rotan en orden (round-robin); una
+cuenta explícita siempre gana. Ver [informe_cuentas_por_fase.md](informe_cuentas_por_fase.md).
 
 ## Aislamiento y comprobación
 

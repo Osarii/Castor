@@ -74,6 +74,7 @@
   let cuentaClaude = $state('');
   let cuentaAgy = $state('');
   let cuentaFase = $state('');
+  let cuentasFases = $state<Record<string, string>>({});
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
   const agenteReemplazo = $derived<Agente>(
     AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',

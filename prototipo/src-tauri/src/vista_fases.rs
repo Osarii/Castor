@@ -107,10 +107,12 @@ pub async fn crear_objetivo_por_fases(
     repo: String,
     plantilla: serde_json::Value,
     max_fases_por_corrida: Option<u32>,
+    cuentas_fases: Option<std::collections::BTreeMap<String, String>>,
+    cuentas_reparto: Option<fiber_rs::reparto_cuentas::CuentasDisponibles>,
 ) -> Result<serde_json::Value, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let fases = leer_cache(&data, &prompt, &repo)?
+        let mut fases = leer_cache(&data, &prompt, &repo)?
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
         let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
@@ -118,7 +120,15 @@ pub async fn crear_objetivo_por_fases(
             if max == 0 { return Err("El máximo de fases por corrida debe ser mayor que cero".into()); }
             entrada.politica.max_fases_por_corrida = Some(max);
         }
-        let objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
+        for fase in &mut fases {
+            if let Some(id) = cuentas_fases.as_ref().and_then(|m| m.get(&fase.id)).filter(|c| !c.is_empty()) {
+                fase.cuenta = Some(id.clone());
+            }
+        }
+        let mut objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
+        if let Some(disponibles) = &cuentas_reparto {
+            fiber_rs::reparto_cuentas::repartir(&mut objetivo, disponibles)?;
+        }
         let ejecutor = std::sync::Arc::new(
             crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()),
         );

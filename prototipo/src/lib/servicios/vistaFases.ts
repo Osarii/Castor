@@ -54,6 +54,23 @@ export function planificarFases(prompt: string, repo: string): Promise<FasePrevi
   return invoke<FasePrevista[]>('planificar_fases', { prompt, repo });
 }
 
+/** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */
+export function crearObjetivoPorFases(
+  prompt: string,
+  repo: string,
+  plantilla: unknown,
+  opciones: { maxFasesPorCorrida?: number; cuentasFases?: Record<string, string>; cuentasReparto?: Record<string, string[]> } = {},
+): Promise<unknown> {
+  return invoke('crear_objetivo_por_fases', {
+    prompt,
+    repo,
+    plantilla,
+    maxFasesPorCorrida: opciones.maxFasesPorCorrida ?? null,
+    cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
+    cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
+  });
+}
+
 export const git_head = gitHead;
 export const actividad_corrida = actividadCorrida;
 export const planificar_fases = planificarFases;
