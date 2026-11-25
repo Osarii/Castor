@@ -141,3 +141,38 @@ fn integrar_no_retiene_el_candado_del_almacen_durante_la_fusion() {
     integrar(&e, &id, "a").unwrap();
     assert_eq!(std::fs::read_to_string(&marca).unwrap().trim(), "libre");
 }
+
+#[test]
+fn una_fase_en_conflicto_se_reejecuta_sobre_la_base_nueva_y_se_integra() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("dep", "src/dep.rs", &["a"])]);
+    ejecutar(&e, &id, 4);
+    let reejecutar = |datos: serde_json::Value| {
+        let ejecutor: Arc<dyn EjecutorMision> = EjecutorFases::con_pausa(0);
+        comando(&e.data, ejecutor, "reejecutar_fase", datos)
+    };
+    let pedido = json!({"id": id, "tarea": "a", "confirmado": true});
+    assert!(reejecutar(pedido.clone()).is_err(), "sin conflicto no hay nada que reejecutar");
+
+    std::fs::create_dir_all(e.repo.join("src")).unwrap();
+    std::fs::write(e.repo.join("src/a.rs"), "otro contenido\n").unwrap();
+    git_seguro(&e.repo, &["add", "-A"]).unwrap();
+    git_seguro(&e.repo, &["commit", "-m", "cambio del operador"]).unwrap();
+    let cabeza = head_sha(&e.repo).unwrap();
+    integrar(&e, &id, "a").unwrap_err();
+    let rama_vieja = e.tarea_de(&id, "a").rama_fase.unwrap();
+
+    assert!(reejecutar(json!({"id": id, "tarea": "a"})).unwrap_err().contains("confirmado"));
+    assert!(e.rama_existe(&rama_vieja));
+    reejecutar(pedido).unwrap();
+    assert!(!e.rama_existe(&rama_vieja));
+    let a = e.tarea_de(&id, "a");
+    assert_eq!(a.estado, EstadoTarea::Pendiente);
+    assert_eq!(a.entrada.variantes[0].manifiesto["project"]["base_commit"], cabeza.as_str());
+
+    ejecutar(&e, &id, 4);
+    assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
+    integrar(&e, &id, "a").unwrap();
+    assert_eq!(std::fs::read_to_string(e.repo.join("src/a.rs")).unwrap(), "contenido de a\n");
+    assert_eq!(e.tarea_de(&id, "dep").estado, EstadoTarea::Pendiente);
+}

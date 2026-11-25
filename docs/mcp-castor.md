@@ -26,6 +26,7 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `tarea_aprobar` | `id`, `tarea`, `confirmado: true` | Aprueba una tarea y puede consumir cuota |
 | `integracion_confirmar` | `id`, `tarea`, `base_commit` opcional | Sin `base_commit`, integra la rama de una fase verificada; con él, confirma el SHA integrado a mano |
 | `fase_cancelar` | `id`, `tarea` | Cancela solo esa fase en curso |
+| `fase_reejecutar` | `id`, `tarea`, `confirmado: true` | Tras un conflicto, descarta la rama y ejecuta la fase sobre el HEAD actual |
 | `tarea_recuperar_ultima` | `id`, `tarea` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
 | `captura_pantalla` | `objetivo`, `espera_ms` opcional, `ancho`/`alto` opcional, `etiqueta` opcional | Captura una ventana concreta de macOS o una URL local y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
 | `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1`. Las refs se asocian al DOM y duran mientras exista el elemento. |

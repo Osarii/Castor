@@ -388,6 +388,14 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
         }
         "integracion_confirmar" => modificar(data, "confirmar_integracion", &args, Some("tarea")),
         "fase_cancelar" => cancelar_fase(data, string(&args, "id")?, string(&args, "tarea")?, servidor),
+        "fase_reejecutar" => {
+            confirmar(&args)?;
+            let result = modificar(data, "reejecutar_fase", &args, Some("tarea"))?;
+            if modo_ejecucion().0 == ModoEjecucion::Real {
+                lanzar(data, string(&args, "id")?, servidor)?;
+            }
+            Ok(con_aviso_ejecucion(result))
+        }
         "tarea_recuperar_ultima" => {
             let result = modificar(data, "recuperar_ultima", &args, Some("tarea"))?;
             if modo_ejecucion().0 == ModoEjecucion::Real {

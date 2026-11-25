@@ -70,6 +70,11 @@ pub(super) fn herramientas() -> Vec<Value> {
             obj(json!({"id":{"type":"string"},"tarea":{"type":"string"}}), &["id", "tarea"]),
         ),
         herramienta(
+            "fase_reejecutar",
+            "Tras un conflicto de integración, descarta la rama de la fase y la ejecuta de nuevo sobre el HEAD actual; consume cuota y requiere confirmación.",
+            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"type":"boolean"}}), &["id", "tarea", "confirmado"]),
+        ),
+        herramienta(
             "tarea_aprobar",
             "Aprueba tarea y autoriza consumo; requiere confirmación.",
             obj(

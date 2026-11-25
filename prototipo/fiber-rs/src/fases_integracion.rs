@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::mission::{validar_manifiesto, ManifiestoMision};
 use crate::objetivos::{EstadoTarea, Objetivo};
-use crate::objetivos_store::ObjetivosStore;
+use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
 use crate::safe_git::{archivos_modificados, comprobar_bloqueo_host, git_seguro, head_sha};
 
 static INTEGRACION: Mutex<()> = Mutex::new(());
@@ -112,6 +112,91 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
         Ok(())
     })?;
 
+    match crate::fases_git::listar_fases(data).into_iter().find(|f| f.rama == rama) {
+        Some(fase) => fase.eliminar_todo(data),
+        None => { let _ = git_seguro(repo, &["branch", "-D", &rama]); }
+    }
+    Ok(actualizado)
+}
+
+/// Acciones de la compuerta que abren el almacén solo por operación: integrar tarda (merge y
+/// limpieza) y las fases en curso deben poder guardar su resultado mientras tanto. Devuelve `None`
+/// si la acción no es de una fase con rama (la atiende el flujo general).
+pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Result<Value, String>> {
+    if !matches!(accion, "confirmar_integracion" | "reejecutar_fase") {
+        return None;
+    }
+    let mut store = StorePorOperacion::nuevo(data.to_path_buf());
+    let (id, tid) = (datos.get("id").and_then(Value::as_str), datos.get("tarea").and_then(Value::as_str));
+    let resultado = if accion == "reejecutar_fase" {
+        match (id, tid) {
+            _ if datos.get("confirmado") != Some(&Value::Bool(true)) =>
+                Err("Reejecutar una fase consume cuota y descarta su rama; requiere \"confirmado\": true".into()),
+            (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
+            _ => Err("Faltan los parámetros 'id' y 'tarea'".into()),
+        }
+    } else {
+        let (id, tid) = (id?, tid?);
+        if !es_integracion_de_fase(&store, id, tid) {
+            return None;
+        }
+        integrar_fase(&mut store, data, id, tid)
+    };
+    Some(resultado.and_then(|o| serde_json::to_value(&o).map_err(|e| format!("Error serializando resultado: {e}"))))
+}
+
+/// Salida de un conflicto de integración: descarta la rama de la fase y la deja pendiente para
+/// ejecutarse de nuevo sobre el HEAD actual del repositorio. Respeta los límites de intentos.
+pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
+    let _turno = INTEGRACION.lock().unwrap_or_else(|e| e.into_inner());
+    let o = store.obtener(objetivo_id)?;
+    if o.cancelado || o.vencido {
+        return Err("Objetivo cancelado o vencido".into());
+    }
+    let i = o.tareas.iter().position(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+    let tarea = &o.tareas[i];
+    if !pendiente_de_integrar(&o, tid) || !tarea.motivo.starts_with("CONFLICTO_INTEGRACION") {
+        return Err(format!("La tarea '{tid}' no tiene un conflicto de integración pendiente"));
+    }
+    if tarea.intentos >= o.politica.intentos_totales || tarea.intentos_agente >= o.politica.intentos_por_agente {
+        return Err("No quedan intentos autorizados para esta fase".into());
+    }
+    if !o.permite_intento(i) {
+        return Err("Presupuesto de invocaciones agotado".into());
+    }
+    let rama = tarea.rama_fase.clone().unwrap_or_default();
+    let repo_txt = tarea.entrada.variantes.get(tarea.variante)
+        .and_then(|v| v.manifiesto.pointer("/project/repo")).and_then(Value::as_str)
+        .ok_or("Falta repo en el manifiesto")?.to_string();
+    let repo = Path::new(&repo_txt);
+    let base = head_sha(repo)?;
+    let mut variantes = tarea.entrada.variantes.clone();
+    for v in &mut variantes {
+        v.manifiesto["project"]["base_commit"] = Value::String(base.clone());
+        let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
+        validar_manifiesto(&m)?;
+    }
+
+    let actualizado = store.cambiar(objetivo_id, "reejecutar_fase", &mut |obj| {
+        if !pendiente_de_integrar(obj, tid) {
+            return Err("La fase cambió antes de reejecutarla".into());
+        }
+        let t = obj.tareas.iter_mut().find(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+        t.entrada.variantes = variantes.clone();
+        t.estado = EstadoTarea::Pendiente;
+        t.rama_fase = None;
+        t.commit_fase = None;
+        t.intento_aprobado = true;
+        if !t.entrada.depende_de.is_empty() {
+            t.base_integrada = Some(base.clone());
+        }
+        t.motivo = format!("Reejecución autorizada tras conflicto, sobre la base {base}");
+        obj.pausado = false;
+        obj.revision_plan += 1;
+        Ok(())
+    })?;
+
+    // La rama vieja se borra solo cuando el almacén ya no la referencia.
     match crate::fases_git::listar_fases(data).into_iter().find(|f| f.rama == rama) {
         Some(fase) => fase.eliminar_todo(data),
         None => { let _ = git_seguro(repo, &["branch", "-D", &rama]); }

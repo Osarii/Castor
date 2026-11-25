@@ -56,8 +56,9 @@ defecto del código sigue apagado.
   una corrida real para confirmarlo.
 - El motivo de una fase bloqueada en el estado es `BLOCKED:<hash>`, no la causa; hay que leer
   `fase_resultado`.
-- Una fase verificada con conflicto de integración no se puede volver a ejecutar contra la base nueva:
-  hay que resolver su rama a mano.
+- La salida de un conflicto (`reejecutar_fase` en el motor, `fase_reejecutar` en el MCP, añadida después)
+  se probó solo con ejecutores falsos. Descarta el trabajo de la rama, exige confirmación y gasta un
+  intento; la UI aún no tiene botón.
 - Una fase que estaba en curso durante una integración y luego falla o se cancela conserva la base vieja.
 - El MCP no ejecuta la recuperación y reconciliación al arrancar (la app sí).
 - `cuatro_fases_corren_a_la_vez` falló una vez de unas cinco, con carga alta: su punto de encuentro
