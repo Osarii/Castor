@@ -9,6 +9,9 @@ on:
     branches: [castor-v0.0.1, castor-v0.0.2]
     paths-ignore: ['docs/**', '**.md']
 
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest

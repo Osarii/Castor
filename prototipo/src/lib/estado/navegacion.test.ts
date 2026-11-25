@@ -23,3 +23,15 @@ test('Atrás y Adelante restauran la pestaña y el proyecto', () => {
   avanzar();
   expect(nav.seccion).toBe('hoy');
 });
+
+test('Ajustes se abre sin proyecto ni tarea y permite volver a la tarea', async () => {
+  const { irTarea } = await import('./navegacion.svelte');
+  irTarea('proyecto-1', 'tarea-1', 'fases');
+  irSeccion('ajustes');
+  expect(nav.seccion).toBe('ajustes');
+  expect(nav.proyecto).toBeNull();
+  expect(nav.tarea).toBeNull();
+  retroceder();
+  expect(nav.tarea).toBe('tarea-1');
+  expect(nav.pestana).toBe('fases');
+});

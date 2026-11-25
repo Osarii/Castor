@@ -308,6 +308,15 @@ pub fn verificar_version(ejecutable: &Path, timeout_ms: u64) -> bool {
 /// Solo se devuelve la categoría de diagnóstico. La salida del comando nunca
 /// es devuelta directamente ya que puede contener información de cuenta o tokens.
 pub fn sesion(id: &str, binario: Option<&Path>) -> &'static str {
+    sesion_con_entorno(id, binario, None)
+}
+
+pub fn sesion_codex_en(binario: Option<&Path>, codex_home: &Path) -> &'static str {
+    let env = HashMap::from([("CODEX_HOME".into(), codex_home.to_string_lossy().into_owned())]);
+    sesion_con_entorno("codex", binario, Some(&env))
+}
+
+fn sesion_con_entorno(id: &str, binario: Option<&Path>, env: Option<&HashMap<String, String>>) -> &'static str {
     let Some(ruta) = binario.filter(|r| es_archivo_ejecutable(r)) else {
         return NO_INSTALADO;
     };
@@ -319,7 +328,7 @@ pub fn sesion(id: &str, binario: Option<&Path>) -> &'static str {
         _ => return NO_COMPROBABLE,
     };
 
-    let res = ejecutar_acotado(ruta, args, TIMEOUT_MS_DEFECTO, None);
+    let res = ejecutar_acotado(ruta, args, TIMEOUT_MS_DEFECTO, env);
 
     if res.timed_out {
         return NO_COMPROBABLE;

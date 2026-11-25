@@ -15,7 +15,7 @@
 
   async function cargar(id: string) {
     try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
-    catch (e) { errores[id] = String(e).includes('os error 2') ? 'la corrida sigue en curso; aparece aquí cuando termine.' : String(e); }
+    catch (e) { errores[id] = String(e).includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : String(e); }
   }
   async function abrir(id: string) {
     abierta = abierta === id ? null : id;
@@ -47,12 +47,14 @@
               <article class="corrida">
                 <h3>Corrida <code>{id}</code></h3>
                 {#if errores[id]}
-                  {#if errores[id].startsWith('la corrida')}
-                    <p role="status">La corrida sigue en curso; aparece aquí cuando termine.</p>
-                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} />
+                  {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
+                    <p role="status">No hay evidencia disponible para esta corrida.</p>
+                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                   {:else}
                     <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
+                {:else if tarea.estado === 'en_curso' && !vista}
+                  <ActividadEnVivo mision={id} activa={true} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                 {/if}
                 {#if vista}
                   <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>

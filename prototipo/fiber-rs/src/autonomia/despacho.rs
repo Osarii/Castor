@@ -171,8 +171,8 @@ fn paso_filtrado(
             })?;
 
             // Ejecución de la tarea con EjecutorMision
-            let resultado_ejecucion = ejecutor.ejecutar_manifiesto(
-                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar,
+            let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
+                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar, o.cuenta_codex.as_deref(), data_dir,
             );
 
             let evidencia = match resultado_ejecucion {
@@ -196,7 +196,7 @@ fn paso_filtrado(
             };
 
             // Guardar la evidencia final en `objetivos-resultados/`
-            let _ = guardar_resultado(data_dir, &evidencia);
+            guardar_resultado(data_dir, &evidencia)?;
 
             // Reconciliar y procesar resultado final en el store
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {
@@ -204,6 +204,11 @@ fn paso_filtrado(
                     return Err("La misión cambió antes de reconciliar su resultado".into());
                 }
                 let t = &mut obj.tareas[i];
+                if !evidencia.receipts.is_empty() {
+                    if let Some(uso) = t.uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
+                        uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
+                    }
+                }
                 let exito = evidencia.status == "VERIFIED"
                     && evidencia.audit_verdict.as_deref() == Some("PASS")
                     && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files));

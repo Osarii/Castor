@@ -120,11 +120,13 @@ fn manifiesto(base: &str, sup: &str, imp: &str, aud: &str) -> ManifiestoMision {
         objective: "Cambiar a".into(),
         plantilla: None,
         datos_proyecto: None,
-        assignments: vec![AsignacionMision { id: "uno".into(), agent: imp.into(), write_scope: vec!["src/a.js".into()] }],
+        assignments: vec![AsignacionMision { id: "uno".into(), agent: imp.into(), write_scope: vec!["src/a.js".into()], config: None }],
         authorized_files: vec!["src/a.js".into()],
         budget: Some(PresupuestoManifiesto { max_provider_invocations: 10, max_repairs: Some(0), timeout_per_invocation_ms: None }),
         supervisor: Some(sup.into()),
         auditor: Some(aud.into()),
+        supervisor_config: None,
+        auditor_config: None,
     }
 }
 

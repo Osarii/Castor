@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { servicioCuentasCodex, type CuentaCodex, type ServicioCuentasCodex } from '$lib/servicios/cuentasCodex';
+
+  let { servicio = servicioCuentasCodex }: { servicio?: ServicioCuentasCodex } = $props();
+  let cuentas = $state<CuentaCodex[]>([]);
+  let nombre = $state('');
+  let ocupado = $state(false);
+  let cargado = $state(false);
+  let error = $state('');
+  let aviso = $state('');
+  let esperando = $state<string[]>([]);
+
+  async function refrescar() {
+    cuentas = await servicio.listar();
+    cargado = true;
+  }
+
+  async function ejecutar(accion: () => Promise<void>, fallo: string) {
+    ocupado = true;
+    error = '';
+    aviso = '';
+    try { await accion(); }
+    catch { error = fallo; }
+    finally { ocupado = false; }
+  }
+
+  function cargar() {
+    return ejecutar(refrescar, 'No se pudieron cargar las cuentas. Comprueba que Castor esté actualizado y pulsa «Actualizar».');
+  }
+
+  function crear(event: SubmitEvent) {
+    event.preventDefault();
+    if (!nombre.trim()) { error = 'Escribe un nombre para la cuenta.'; return; }
+    return ejecutar(async () => {
+      const cuenta = await servicio.crear(nombre);
+      cuentas = [...cuentas, cuenta];
+      nombre = '';
+      aviso = `Cuenta «${cuenta.nombre}» creada. Pulsa «Iniciar sesión» para conectarla.`;
+    }, 'No se pudo crear la cuenta. Usa un nombre que genere un identificador de hasta 32 letras, números o guiones y que no esté repetido.');
+  }
+
+  function iniciar(cuenta: CuentaCodex) {
+    return ejecutar(async () => {
+      await servicio.iniciarSesion(cuenta.id);
+      esperando = [...new Set([...esperando, cuenta.id])];
+      aviso = 'Se ha solicitado abrir una Terminal nueva. Completa allí el inicio de sesión, vuelve a Castor y pulsa «Comprobar».';
+    }, 'No se pudo abrir el inicio de sesión. Comprueba que Codex y Terminal estén disponibles y vuelve a intentarlo.');
+  }
+
+  function comprobar(cuenta: CuentaCodex) {
+    return ejecutar(async () => {
+      const estado = await servicio.estado(cuenta.id);
+      cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
+      if (estado.sesion_iniciada) esperando = esperando.filter((id) => id !== cuenta.id);
+      aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : 'La sesión aún no está iniciada. Complétala en Terminal y vuelve a comprobar.';
+    }, 'No se pudo comprobar la sesión. Comprueba que Codex esté instalado y vuelve a pulsar «Comprobar».');
+  }
+
+  function elegir(cuenta: CuentaCodex) {
+    return ejecutar(async () => {
+      await servicio.elegir(cuenta.id);
+      cuentas = cuentas.map((c) => ({ ...c, elegida: c.id === cuenta.id }));
+      aviso = `«${cuenta.nombre}» se usará por defecto para Codex en los nuevos objetivos.`;
+    }, 'No se pudo elegir la cuenta. Pulsa «Actualizar» y vuelve a intentarlo.');
+  }
+
+  function eliminar(cuenta: CuentaCodex) {
+    if (cuenta.predeterminada || !window.confirm(`¿Eliminar la cuenta «${cuenta.nombre}» y su sesión guardada? Esta acción no se puede deshacer.`)) return;
+    return ejecutar(async () => {
+      await servicio.eliminar(cuenta.id);
+      cuentas = cuentas.filter((c) => c.id !== cuenta.id);
+      esperando = esperando.filter((id) => id !== cuenta.id);
+      aviso = `Cuenta «${cuenta.nombre}» eliminada.`;
+      try { await refrescar(); }
+      catch { error = 'La cuenta se eliminó, pero no se pudo actualizar la lista. Pulsa «Actualizar» para comprobar la cuenta por defecto.'; }
+    }, 'No se pudo eliminar la cuenta. Pulsa «Actualizar» para comprobar si sigue disponible y vuelve a intentarlo.');
+  }
+
+  onMount(() => { void cargar(); });
+</script>
+
+<section class="cuentas" aria-labelledby="cuentas-codex-titulo">
+  <header>
+    <div><h2 id="cuentas-codex-titulo">Cuentas de Codex</h2><p>Cada cuenta conserva su propia sesión. Elige cuál usar por defecto o selecciona otra al crear un objetivo.</p></div>
+    <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
+  </header>
+  <p class="instruccion">«Iniciar sesión» abre una Terminal nueva. Completa allí el acceso, vuelve a Castor y pulsa «Comprobar».</p>
+  <form onsubmit={crear}>
+    <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
+    <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
+  </form>
+  {#if error}<p class="error" role="alert"><Icono nombre="alerta" />{error}</p>{/if}
+  <p class="aviso" role="status">{ocupado ? 'Trabajando…' : aviso}</p>
+  {#if cargado && cuentas.length === 0}
+    <p class="vacio">No hay cuentas disponibles. Pulsa «Actualizar» para buscar la predeterminada o crea una cuenta para iniciar sesión.</p>
+  {:else if cargado}
+    <ul aria-label="Cuentas de Codex">
+      {#each cuentas as cuenta (cuenta.id)}
+        <li>
+          <div class="datos">
+            <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Castor</span>{/if}</div>
+            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{cuenta.sesion_iniciada ? 'Sesión iniciada' : 'Sin sesión iniciada'}</p>
+            {#if cuenta.detalle}<p>{cuenta.detalle}</p>{/if}
+            <code>{cuenta.ruta}</code>
+            {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}
+            {#if esperando.includes(cuenta.id)}<p class="instruccion">Completa el acceso en Terminal y pulsa «Comprobar».</p>{/if}
+          </div>
+          <div class="acciones">
+            <button type="button" class="b" disabled={ocupado} aria-label={`Iniciar sesión en ${cuenta.nombre}`} onclick={() => iniciar(cuenta)}>Iniciar sesión</button>
+            <button type="button" class="b" disabled={ocupado} aria-label={`Comprobar ${cuenta.nombre}`} onclick={() => comprobar(cuenta)}>Comprobar</button>
+            <button type="button" class="b" disabled={ocupado || cuenta.elegida} aria-label={`Elegir ${cuenta.nombre} por defecto`} onclick={() => elegir(cuenta)}>Elegir por defecto</button>
+            {#if !cuenta.predeterminada}<button type="button" class="b eliminar" disabled={ocupado} aria-label={`Eliminar ${cuenta.nombre}`} onclick={() => eliminar(cuenta)}>Eliminar</button>{/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  .cuentas { display: grid; gap: 16px; max-width: 960px; color: var(--txt); }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  h2 { margin: 0 0 8px; font-size: 20px; }
+  h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+  p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--txt2); max-width: 72ch; overflow-wrap: anywhere; }
+  .instruccion { padding: 12px; background: var(--campo); border-radius: 8px; }
+  form { display: flex; align-items: flex-end; gap: 12px; }
+  label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; flex: 1; min-width: 0; }
+  input { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); font: inherit; }
+  input::placeholder { color: var(--txt2); }
+  ul { list-style: none; padding: 0; margin: 0; border: 1px solid var(--linea); border-radius: 12px; background: var(--panel); }
+  li { display: grid; gap: 16px; padding: 16px; }
+  li + li { border-top: 1px solid var(--linea); }
+  .datos { display: grid; gap: 8px; min-width: 0; }
+  .nombre, .estado, .elegida, .error { display: flex; align-items: center; gap: 8px; }
+  .nombre, .acciones { flex-wrap: wrap; }
+  .elegida { font-size: 12px; color: var(--txt2); }
+  .conectada { color: var(--ok); }
+  code { font: 12px/1.45 var(--mono); color: var(--txt2); overflow-wrap: anywhere; user-select: text; }
+  .acciones { display: flex; gap: 8px; }
+  .b { min-height: 36px; border-radius: 8px; }
+  .eliminar, .error { color: var(--rojo); }
+  .aviso:empty { display: none; }
+  .vacio { padding: 24px 0; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: default; }
+  @media (max-width: 720px) { form { align-items: stretch; flex-direction: column; } header { flex-wrap: wrap; } }
+</style>

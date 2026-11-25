@@ -10,7 +10,7 @@ use crate::mission::{
     invocation_budget, validar_manifiesto, AsignacionMision, ManifiestoMision, VeredictoAuditoria,
     MAX_REPAIRS,
 };
-use crate::scope_audit::auditar_alcance;
+use crate::scope_audit::{auditar_alcance, coincide_alcance};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanSupervisor {
@@ -215,10 +215,13 @@ pub fn resolver_valores_directos(
 }
 
 fn dueno_de_archivo<'a>(manifiesto: &'a ManifiestoMision, archivo: &str) -> Option<&'a str> {
+    if archivo.trim().starts_with('/') || archivo.replace('\\', "/").split('/').any(|s| s == "..") {
+        return None;
+    }
     manifiesto
         .assignments
         .iter()
-        .find(|a| a.write_scope.iter().any(|p| p == archivo))
+        .find(|a| a.write_scope.iter().any(|p| coincide_alcance(archivo, p)))
         .map(|a| a.agent.as_str())
 }
 
@@ -291,6 +294,7 @@ pub fn ejecutar_mision_s0(
         .map(|a| a.agent.clone())
         .collect();
     let mut archivos_acumulados: BTreeSet<String> = BTreeSet::new();
+    let mut hallazgos_reparacion: Vec<(String, String)> = Vec::new();
 
     // 2. Ciclos de implementación + auditoría + reparaciones
     for ciclo in 0..=max_repairs {
@@ -312,11 +316,24 @@ pub fn ejecutar_mision_s0(
                 };
             }
             invocaciones += 1;
-            let instr = plan
+            let instrucciones = plan
                 .instrucciones_por_agente
                 .get(&asig.agent)
                 .map(String::as_str)
                 .unwrap_or(&manifiesto.objective);
+            let instr_reparacion = if ciclo > 0 {
+                let mut texto = format!("{instrucciones}\n\nHallazgos del auditor a corregir:");
+                for (archivo, mensaje) in &hallazgos_reparacion {
+                    if dueno_de_archivo(manifiesto, archivo) == Some(asig.agent.as_str()) {
+                        let linea = format!("\n- {archivo}: {mensaje}");
+                        let restante = 2000usize.saturating_sub(texto.chars().count());
+                        if restante == 0 { break; }
+                        texto.extend(linea.chars().take(restante));
+                    }
+                }
+                Some(texto)
+            } else { None };
+            let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
 
             let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
@@ -370,6 +387,18 @@ pub fn ejecutar_mision_s0(
                 changed_files: lista_archivos,
                 audit_verdict: Some(VeredictoAuditoria::Block),
                 error: Some(viol),
+            };
+        }
+
+        if archivos_acumulados.is_empty() {
+            return ResultadoMisionS0 {
+                status: "BLOCKED".into(),
+                reason: "NO_CHANGES".into(),
+                cycles: ciclo + 1,
+                provider_invocations: invocaciones,
+                changed_files: lista_archivos,
+                audit_verdict: None,
+                error: Some("Los agentes no modificaron ningún archivo.".into()),
             };
         }
 
@@ -492,6 +521,7 @@ pub fn ejecutar_mision_s0(
                     };
                 }
                 let mut duenos = BTreeSet::new();
+                hallazgos_reparacion = aud.findings.iter().map(|h| (h.file.clone(), h.message.chars().take(2000).collect::<String>())).collect();
                 for h in &aud.findings {
                     match dueno_de_archivo(manifiesto, &h.file) {
                         Some(d) => {
@@ -633,6 +663,7 @@ mod tests {
             id: "codex-1".into(),
             agent: "codex".into(),
             write_scope: vec!["src/index.html".into()],
+                    config: None,
         }];
         m.authorized_files = vec!["src/index.html".into()];
         m.plantilla = Some("crm-basico".into());
@@ -680,16 +711,20 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into(), "tests/a.test.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "agy-1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into(), "tests/b.test.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec![
@@ -785,6 +820,33 @@ mod tests {
         assert_eq!(res.status, "VERIFIED");
         assert_eq!(res.cycles, 1);
         assert_eq!(res.provider_invocations, 4);
+    }
+
+    #[test]
+    fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
+        struct SinCambios;
+        impl ProveedorMision for SinCambios {
+            fn supervisar(&self, _m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+                Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+            }
+            fn implementar(&self, _a: &AsignacionMision, _o: &str, _i: &str, _c: u32) -> Result<SalidaImplementador, String> {
+                Ok(SalidaImplementador { archivos_modificados: vec![], exit_code: 0 })
+            }
+            fn correr_pruebas(&self, _archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+                panic!("no deben ejecutarse pruebas sin cambios")
+            }
+            fn auditar(&self, _archivos: &[String], _pruebas: &ResultadoPruebasAisladas, _ciclo: u32) -> Result<RespuestaAuditor, String> {
+                panic!("no debe ejecutarse auditoría sin cambios")
+            }
+        }
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &SinCambios);
+        assert_eq!(res.status, "BLOCKED");
+        assert_eq!(res.reason, "NO_CHANGES");
+        assert_eq!(res.cycles, 1);
+        assert_eq!(res.provider_invocations, 3);
+        assert!(res.changed_files.is_empty());
+        assert_eq!(res.audit_verdict, None);
+        assert_eq!(res.error.as_deref(), Some("Los agentes no modificaron ningún archivo."));
     }
 
     #[test]

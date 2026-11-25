@@ -7,6 +7,9 @@ on:
       - '.github/workflows/navegador-host.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   estructura:
     runs-on: windows-latest

@@ -1,7 +1,7 @@
 import type { Seccion, PestanaProyecto } from '$lib/estado';
 
 export const secciones: Record<Seccion, string> = {
-  hoy: 'Hoy', entradas: 'Entradas', proyectos: 'Proyectos', biblioteca: 'Biblioteca',
+  hoy: 'Hoy', entradas: 'Entradas', proyectos: 'Proyectos', biblioteca: 'Biblioteca', ajustes: 'Ajustes',
 };
 export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
   { id: 'chat', titulo: 'Chat del agente' },

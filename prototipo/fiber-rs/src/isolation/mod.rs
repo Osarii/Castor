@@ -6,6 +6,9 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanalSalida { Stdout, Stderr }
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "windows")]
@@ -59,6 +62,15 @@ pub trait Aislamiento: Send + Sync {
             return Err("CANCELLED".into());
         }
         self.ejecutar(solicitud)
+    }
+
+    fn ejecutar_cancelable_con_lineas(
+        &self,
+        solicitud: &SolicitudAislada,
+        cancelado: &AtomicBool,
+        _al_linea: &(dyn Fn(CanalSalida, &str) + Send + Sync),
+    ) -> Result<SalidaAislada, String> {
+        self.ejecutar_cancelable(solicitud, cancelado)
     }
 }
 

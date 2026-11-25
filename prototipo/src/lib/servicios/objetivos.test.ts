@@ -96,6 +96,50 @@ describe('servicio Objetivos: validación de manifiesto S0', () => {
     });
     expect(res.ok).toBe(false);
   });
+
+  test('acepta claude como implementador y ConfigModelo válido por rol', () => {
+    const res = validarManifiestoMision({
+      schema: 'orchestor.mission/v1',
+      project: { id: 'p1', repo: '/repo', base_commit: 'a'.repeat(40) },
+      objective: 'Implementar con claude',
+      authorized_files: ['src/index.js'],
+      supervisor: 'codex',
+      supervisor_config: { modelo: 'gpt-5.4', esfuerzo: 'medium' },
+      auditor: 'antigravity',
+      auditor_config: { modelo: 'gemini-3.1-pro', esfuerzo: 'high' },
+      assignments: [
+        {
+          id: 'principal',
+          agent: 'claude',
+          write_scope: ['src/index.js'],
+          config: { modelo: 'claude-sonnet-4-6', esfuerzo: 'high' },
+        },
+      ],
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  test('rechaza modelo inválido, esfuerzo inválido o auditor igual al implementador', () => {
+    const base = {
+      schema: 'orchestor.mission/v1',
+      project: { id: 'p1', repo: '/repo', base_commit: 'a'.repeat(40) },
+      objective: 'Probar validación',
+      authorized_files: ['src/index.js'],
+      supervisor: 'claude',
+      auditor: 'claude',
+      assignments: [{ id: 'principal', agent: 'codex', write_scope: ['src/index.js'] }],
+    };
+
+    expect(
+      validarManifiestoMision({ ...base, supervisor_config: { modelo: '--evil' } }).ok,
+    ).toBe(false);
+    expect(
+      validarManifiestoMision({ ...base, auditor_config: { esfuerzo: 'turbo' } }).ok,
+    ).toBe(false);
+    expect(
+      validarManifiestoMision({ ...base, auditor: 'codex' }).ok,
+    ).toBe(false);
+  });
 });
 
 describe('servicio Objetivos: validación completa de nuevo objetivo', () => {
@@ -142,6 +186,18 @@ describe('servicio Objetivos: validación completa de nuevo objetivo', () => {
     const obj = crearObjetivoValido();
     const res = validarNuevoObjetivo(obj);
     expect(res.ok).toBe(true);
+  });
+
+  test('acepta una cuenta opcional y rechaza rutas o identificadores inválidos', () => {
+    const obj = crearObjetivoValido();
+    obj.cuenta_codex = 'trabajo-2';
+    expect(validarNuevoObjetivo(obj).ok).toBe(true);
+    for (const id of ['', '../otra', 'a/b', '$(id)', 'a'.repeat(33)]) {
+      obj.cuenta_codex = id;
+      expect(validarNuevoObjetivo(obj).error).toContain('cuenta de Codex');
+    }
+    delete obj.cuenta_codex;
+    expect(validarNuevoObjetivo(obj).ok).toBe(true);
   });
 
   test('rechaza solicitud_id inválido', () => {

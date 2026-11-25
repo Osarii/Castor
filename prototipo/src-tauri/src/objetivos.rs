@@ -30,7 +30,7 @@ pub async fn objetivos(
         });
 
     let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
-        Arc::new(despacho::EjecutorPorManifiesto);
+        Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
 
     // Un comando síncrono bloquea la ventana (hilo principal): se ejecuta en un hilo aparte.
     // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;
@@ -49,7 +49,7 @@ pub async fn objetivos(
         let reanudado = accion == "aprobar_tarea" && resultado.get("pausado") == Some(&Value::Bool(false));
         if accion == "continuar" || reanudado {
             if let Err(e) = despacho::despertar(data_dir.clone(), id.unwrap_or_default()) {
-                let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto), "pausar", serde_json::json!({"id":resultado["id"]}));
+                let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone())), "pausar", serde_json::json!({"id":resultado["id"]}));
                 return Err(e);
             }
         } else if accion == "pausar" || accion == "cancelar" {

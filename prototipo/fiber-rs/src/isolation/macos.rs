@@ -5,9 +5,10 @@ use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
-use crate::isolation::{Aislamiento, ModoAislamiento, SalidaAislada, SolicitudAislada};
+use crate::isolation::{Aislamiento, CanalSalida, ModoAislamiento, SalidaAislada, SolicitudAislada};
 
 pub struct AislamientoMacOs;
 
@@ -73,10 +74,11 @@ fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> 
     Ok(())
 }
 
-fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>) -> std::thread::JoinHandle<Vec<u8>> {
+fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>>) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut salida = Vec::new();
         let mut trozo = [0; 8192];
+        let mut linea = Vec::new();
         while let Ok(n) = pipe.read(&mut trozo) {
             if n == 0 { break; }
             let previo = bytes.fetch_add(n, Ordering::SeqCst);
@@ -84,7 +86,16 @@ fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::
             if salida.len() < OUTPUT_LIMIT {
                 salida.extend_from_slice(&trozo[..n.min(OUTPUT_LIMIT - salida.len())]);
             }
+            if let Some(callback) = &callback {
+                for byte in &trozo[..n] {
+                    if *byte == b'\n' {
+                        callback(canal, &String::from_utf8_lossy(&linea));
+                        linea.clear();
+                    } else { linea.push(*byte); }
+                }
+            }
         }
+        if !linea.is_empty() { if let Some(callback) = &callback { callback(canal, &String::from_utf8_lossy(&linea)); } }
         salida
     })
 }
@@ -97,6 +108,22 @@ impl Aislamiento for AislamientoMacOs {
     }
 
     fn ejecutar_cancelable(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool) -> Result<SalidaAislada, String> {
+        self.ejecutar_cancelable_interno(solicitud, cancelado, None)
+    }
+
+    fn ejecutar_cancelable_con_lineas(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+        let (tx, rx) = std::sync::mpsc::channel::<(CanalSalida, String)>();
+        std::thread::scope(|scope| {
+            let lector = scope.spawn(|| for (canal, linea) in rx { callback(canal, &linea); });
+            let salida = self.ejecutar_cancelable_interno(solicitud, cancelado, Some(Arc::new(move |canal, linea| { let _ = tx.send((canal, linea.to_owned())); })));
+            lector.join().map_err(|_| "MACOS_CALLBACK_PANIC")?;
+            salida
+        })
+    }
+}
+
+impl AislamientoMacOs {
+    fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>>) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
         // Codex crea su sandbox; envolverlo en sandbox-exec impide aplicar Seatbelt anidado.
         let mut cmd = if solicitud.modo == ModoAislamiento::NativoDelAgente {
@@ -118,8 +145,8 @@ impl Aislamiento for AislamientoMacOs {
         let pgid = child.id() as i32;
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
-        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone());
-        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone());
+        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone());
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone(), CanalSalida::Stderr, callback);
         let inicio = std::time::Instant::now();
         let estado = loop {
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
@@ -164,6 +191,21 @@ mod tests {
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
             permitir_llavero_agy: false, env: vec![], timeout_ms: None,
         }
+    }
+
+    #[test]
+    fn streaming_emite_lineas_antes_del_fin_y_conserva_stdout() {
+        let sol = solicitud("/bin/sh", &["-c", "printf 'uno\\n'; sleep 0.15; printf 'dos\\n'; sleep 0.15; printf 'tres\\n'"]);
+        let inicio = std::time::Instant::now();
+        let vistos = std::sync::Mutex::new(Vec::new());
+        let salida = AislamientoMacOs.ejecutar_cancelable_con_lineas(&sol, &AtomicBool::new(false), &|canal, linea| {
+            if canal == CanalSalida::Stdout { vistos.lock().unwrap().push((linea.to_owned(), inicio.elapsed())); }
+        }).unwrap();
+        let vistos = vistos.into_inner().unwrap();
+        assert_eq!(vistos.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["uno", "dos", "tres"]);
+        assert!(vistos[0].1 < Duration::from_millis(150));
+        assert!(vistos[1].1 < Duration::from_millis(300));
+        assert_eq!(salida.stdout, "uno\ndos\ntres\n");
     }
 
     #[test]

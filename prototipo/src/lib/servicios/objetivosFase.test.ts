@@ -8,7 +8,7 @@ mock.module('@tauri-apps/api/core', () => ({
   },
 }));
 
-const { leerFase, adjuntarCapturaFase } = await import('./objetivos');
+const { leerFase, adjuntarCapturaFase, servicioObjetivos } = await import('./objetivos');
 
 test('lee y adjunta una captura de fase con el contrato Tauri', async () => {
   invocaciones.length = 0;
@@ -19,4 +19,28 @@ test('lee y adjunta una captura de fase con el contrato Tauri', async () => {
     ['fase_evidencia', { runId: 'run-1', projectId: 'proyecto-1' }],
     ['fase_evidencia', { runId: 'run-1', projectId: 'proyecto-1', captureId: 'captura-1', momento: 'antes' }],
   ]);
+});
+
+test('crear y previsualizar envían la cuenta opcional sin cambiar el valor por defecto', async () => {
+  for (const cuenta of [undefined, 'trabajo']) {
+    const datos = {
+      solicitud_id: '12345678-1234-4234-8234-123456789abc', titulo: 'Prueba sin agentes',
+      ...(cuenta ? { cuenta_codex: cuenta } : {}),
+      politica: { modo: 'supervisado' as const, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
+      tareas: [{ id: 'principal', criterio: 'Prueba', depende_de: [], variantes: [{ agente: 'codex', manifiesto: {
+        schema: 'orchestor.mission/v1', objective: 'Prueba',
+        project: { id: 'demo', repo: '/simulado', base_commit: 'a'.repeat(40) },
+        authorized_files: ['src/**'], assignments: [{ agent: 'codex', write_scope: ['src/**'] }],
+      } }] }],
+    };
+    invocaciones.length = 0;
+    await servicioObjetivos.previsualizar(datos);
+    await servicioObjetivos.crear(datos);
+    expect(invocaciones).toEqual([
+      ['objetivos', { accion: 'previsualizar', datos }],
+      ['objetivos', { accion: 'crear', datos }],
+    ]);
+    if (cuenta) expect(datos.cuenta_codex).toBe(cuenta);
+    else expect(datos).not.toHaveProperty('cuenta_codex');
+  }
 });

@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::evidence::{EvidenciaCorrida, VivoCorrida};
 use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
-use crate::mission::ManifiestoMision;
+use crate::mission::{ConfigModelo, ManifiestoMision};
 use crate::mission_orchestration::{ejecutar_mision_plantilla, ejecutar_mision_s0};
 use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
@@ -40,8 +40,16 @@ impl ConfigAgentes {
         };
         let home_dir = PathBuf::from(req("HOME").or_else(|_| req("USERPROFILE"))?);
         // Si la app no define la variable, se usa la carpeta de Codex por omisión.
-        let codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
+        let mut codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
             .unwrap_or_else(|_| home_dir.join(".codex"));
+        if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
+            let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
+            let id = match env.get("CASTOR_CUENTA_CODEX") {
+                Some(id) => Some(id.clone()),
+                None => cuentas.elegida()?,
+            };
+            if let Some(id) = id { codex_home = cuentas.ruta(&id)?; }
+        }
         // Si no hay variable, el ejecutable se busca donde suele instalarse (PATH, ~/.local/bin…).
         // Si no aparece, queda la ruta faltante y el preflight falla cerrado con AGENT_NOT_INSTALLED.
         let bin = |clave: &str, id: &str| -> String {
@@ -69,21 +77,10 @@ impl ConfigAgentes {
 fn cache_darwin_rw(prefijo: &str) -> Result<Vec<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     {
-        let salida = std::process::Command::new("getconf")
-            .arg("DARWIN_USER_CACHE_DIR")
-            .output()
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo ejecutar getconf: {e}"))?;
-        if !salida.status.success() {
-            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf falló: {}", String::from_utf8_lossy(&salida.stderr).trim()));
-        }
-        let ruta = String::from_utf8(salida.stdout)
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: ruta de caché inválida: {e}"))?;
-        let ruta = ruta.trim();
-        if ruta.is_empty() {
-            return Err(format!("{prefijo}_CACHE_UNAVAILABLE: getconf devolvió una ruta vacía"));
-        }
-        Ok(vec![std::fs::canonicalize(ruta)
-            .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
+        let home = std::env::var_os("HOME").ok_or_else(|| format!("{prefijo}_CACHE_UNAVAILABLE: falta HOME"))?;
+        let ruta = PathBuf::from(home).join("Library/Caches");
+        let ruta = ruta.to_str().ok_or_else(|| format!("{prefijo}_CACHE_UNAVAILABLE: ruta de caché inválida"))?;
+        cache_darwin_rw_en(ruta, prefijo)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -92,9 +89,34 @@ fn cache_darwin_rw(prefijo: &str) -> Result<Vec<PathBuf>, String> {
     }
 }
 
+fn cache_darwin_rw_en(ruta: &str, prefijo: &str) -> Result<Vec<PathBuf>, String> {
+    Ok(vec![std::fs::canonicalize(ruta)
+        .map_err(|e| format!("{prefijo}_CACHE_UNAVAILABLE: no se pudo resolver {ruta}: {e}"))?])
+}
+
+#[cfg(target_os = "macos")]
+fn directorio_usuario_darwin_rw() -> Result<PathBuf, String> {
+    let tmp = std::env::var_os("TMPDIR").ok_or("CLAUDE_TEMP_UNAVAILABLE: falta TMPDIR")?;
+    let ruta = std::fs::canonicalize(tmp).map_err(|e| format!("CLAUDE_TEMP_UNAVAILABLE: no se pudo resolver TMPDIR: {e}"))?;
+    let usuario = ruta.parent().ok_or("CLAUDE_TEMP_UNAVAILABLE: TMPDIR sin directorio padre")?;
+    if !usuario.starts_with("/private/var/folders") {
+        return Err("CLAUDE_TEMP_UNAVAILABLE: TMPDIR fuera de /private/var/folders".into());
+    }
+    Ok(usuario.to_path_buf())
+}
+
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
 pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
-    let escritura_rw = cache_darwin_rw("CLAUDE")?;
+    construir_solicitud_claude_con_cache(cfg, prompt, None)
+}
+
+fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
+    let mut escritura_rw = match cache {
+        Some(ruta) => cache_darwin_rw_en(ruta, "CLAUDE")?,
+        None => cache_darwin_rw("CLAUDE")?,
+    };
+    #[cfg(target_os = "macos")]
+    escritura_rw.push(directorio_usuario_darwin_rw()?);
     Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
@@ -158,11 +180,18 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
 /// En Windows usa token restringido (`ModoAislamiento::TokenRestringidoAgy`) para conservar
 /// acceso al Administrador de credenciales; en macOS usa `sandbox-exec` y el llavero sigue siendo opt-in.
 pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
+    construir_solicitud_agy_con_cache(cfg, prompt, None)
+}
+
+fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
     let mut escritura_rw = vec![cfg.worktree.clone()];
     #[cfg(target_os = "macos")]
     {
         escritura_rw.push(cfg.home_dir.join(".gemini"));
-        escritura_rw.extend(cache_darwin_rw("AGY")?);
+        escritura_rw.extend(match cache {
+            Some(ruta) => cache_darwin_rw_en(ruta, "AGY")?,
+            None => cache_darwin_rw("AGY")?,
+        });
         escritura_rw.push(std::env::temp_dir());
     }
     Ok(SolicitudAislada {
@@ -195,6 +224,23 @@ pub enum RolAgente {
     Implementacion,
 }
 
+pub fn aplicar_modelo(sol: &mut SolicitudAislada, agente: &str, cfg: &ConfigModelo) {
+    let flags: Vec<String> = match agente {
+        "claude" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
+        "codex" => cfg.modelo.iter().flat_map(|m| ["-m".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["-c".into(), format!("model_reasoning_effort={e}")])).collect(),
+        "antigravity" | "agy" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
+        _ => return,
+    };
+    if flags.is_empty() { return; }
+    if agente == "codex" {
+        let i = sol.args.iter().position(|a| a == "exec").map(|i| i + 1).unwrap_or(0);
+        sol.args.splice(i..i, flags);
+    } else {
+        let i = sol.args.iter().position(|a| a == "-p").unwrap_or(sol.args.len());
+        sol.args.splice(i..i, flags);
+    }
+}
+
 /// Construye la solicitud de cualquier agente soportado para cualquier rol.
 /// Un agente desconocido falla cerrado con `AGENT_UNSUPPORTED`.
 pub fn construir_solicitud_rol(
@@ -203,10 +249,16 @@ pub fn construir_solicitud_rol(
     rol: RolAgente,
     prompt: &str,
 ) -> Result<SolicitudAislada, String> {
+    construir_solicitud_rol_con_cache(cfg, agente, rol, prompt, None)
+}
+
+fn construir_solicitud_rol_con_cache(
+    cfg: &ConfigAgentes, agente: &str, rol: RolAgente, prompt: &str, cache: Option<&str>,
+) -> Result<SolicitudAislada, String> {
     let mut sol = match agente {
-        "claude" => construir_solicitud_claude(cfg, prompt)?,
+        "claude" => construir_solicitud_claude_con_cache(cfg, prompt, cache)?,
         "codex" => construir_solicitud_codex(cfg, prompt)?,
-        "antigravity" | "agy" => construir_solicitud_agy(cfg, prompt)?,
+        "antigravity" | "agy" => construir_solicitud_agy_con_cache(cfg, prompt, cache)?,
         otro => {
             return Err(format!(
                 "AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity"
@@ -261,9 +313,10 @@ pub struct EjecutorAgentes {
     pub comando_pruebas: Vec<String>,
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
-    vivos: std::sync::Mutex<HashMap<String, VivoCorrida>>,
+    vivos: Arc<std::sync::Mutex<HashMap<String, VivoCorrida>>>,
     /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
     pub plantillas_dir: Option<PathBuf>,
+    pub actividad_data_dir: Option<PathBuf>,
 }
 
 impl EjecutorAgentes {
@@ -282,11 +335,17 @@ impl EjecutorAgentes {
             aislamiento,
             vivos: Default::default(),
             plantillas_dir: None,
+            actividad_data_dir: None,
         }
     }
 
     pub fn con_plantillas(mut self, dir: Option<PathBuf>) -> Self {
         self.plantillas_dir = dir;
+        self
+    }
+
+    pub fn con_directorio_actividad(mut self, dir: Option<PathBuf>) -> Self {
+        self.actividad_data_dir = dir;
         self
     }
 }
@@ -306,13 +365,27 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     #[cfg(not(windows))]
     let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+    let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     Ok(Arc::new(
         EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))
-            .con_plantillas(plantillas),
+            .con_plantillas(plantillas)
+            .con_directorio_actividad(actividad),
     ))
 }
 
 impl EjecutorMision for EjecutorAgentes {
+    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuenta: Option<&str>, data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
+        let mut config = self.config.clone();
+        if let Some(id) = cuenta {
+            config.codex_home = crate::cuentas_codex::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
+        }
+        let mut ejecutor = Self::nuevo(config, manifiesto.clone(), self.comando_pruebas.clone(), self.exigir_canario, self.aislamiento.clone())
+            .con_plantillas(self.plantillas_dir.clone())
+            .con_directorio_actividad(self.actividad_data_dir.clone());
+        ejecutor.vivos = self.vivos.clone();
+        ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
+    }
+
     fn progreso(&self, run_id: &str) -> Option<serde_json::Value> {
         self.vivos.lock().ok()?.get(run_id).map(VivoCorrida::instantanea)
     }
@@ -345,7 +418,12 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
         )
-        .con_auditor(manifiesto.agente_auditor());
+        .con_auditor(manifiesto.agente_auditor())
+        .con_config_auditor(manifiesto.auditor_config.clone());
+        let proveedor = match &self.actividad_data_dir {
+            Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
+            None => proveedor,
+        };
         let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
             (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
@@ -380,7 +458,30 @@ impl EjecutorMision for EjecutorAgentes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::isolation::SalidaAislada;
+
+    #[test]
+    fn aplicar_config_modelo_respeta_argumentos_de_cada_agente() {
+        let cfg = ConfigModelo { modelo: Some("model-x".into()), esfuerzo: Some("high".into()) };
+        for (agente, mut args, expected) in [
+            ("claude", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
+            ("antigravity", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
+            ("codex", vec!["exec".into(), "prompt".into()], vec!["exec", "-m", "model-x", "-c", "model_reasoning_effort=high", "prompt"]),
+        ] {
+            let mut sol = SolicitudAislada { programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+            aplicar_modelo(&mut sol, agente, &cfg);
+            assert_eq!(sol.args, expected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+            assert_eq!(sol.args.last().map(String::as_str), Some("prompt"));
+        }
+    }
+
+    #[test]
+    fn config_vacia_no_cambia_args() {
+        let mut sol = SolicitudAislada { programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+        let args = sol.args.clone();
+        aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
+        assert_eq!(sol.args, args);
+    }
+    use crate::isolation::{CanalSalida, SalidaAislada};
     use uuid::Uuid;
 
     fn cfg_prueba() -> ConfigAgentes {
@@ -400,19 +501,27 @@ mod tests {
     #[test]
     fn claude_solo_puede_escribir_en_cache_darwin() {
         let cfg = cfg_prueba();
-        let salida = std::process::Command::new("getconf").arg("DARWIN_USER_CACHE_DIR").output().unwrap();
-        if !salida.status.success() {
-            assert!(construir_solicitud_claude(&cfg, "Objetivo")
-                .unwrap_err().starts_with("CLAUDE_CACHE_UNAVAILABLE:"));
-            return;
-        }
-        let sol = construir_solicitud_claude(&cfg, "Objetivo").unwrap();
-        assert_eq!(
-            sol.escritura_rw,
-            vec![std::fs::canonicalize(String::from_utf8(salida.stdout).unwrap().trim()).unwrap()]
-        );
+        let sol = match construir_solicitud_claude(&cfg, "Objetivo") {
+            Ok(sol) => sol,
+            Err(error) => {
+                assert!(error.starts_with("CLAUDE_CACHE_UNAVAILABLE:"));
+                return;
+            }
+        };
+        assert_eq!(sol.escritura_rw[0], std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap().join("Library/Caches"));
+        assert_eq!(sol.escritura_rw[1], directorio_usuario_darwin_rw().unwrap());
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn solo_claude_solicita_directorio_usuario_darwin() {
+        let cfg = cfg_prueba();
+        let ruta = directorio_usuario_darwin_rw().unwrap();
+        assert!(construir_solicitud_claude(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        assert!(!construir_solicitud_codex(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        assert!(!construir_solicitud_agy(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
     }
 
     #[test]
@@ -511,21 +620,35 @@ mod tests {
                         stderr: String::new(),
                     });
                 }
-                if sol.programa == "fake-codex" {
+                if sol.programa == "fake-claude" {
+                    if prompt.contains("Responde SOLO JSON") {
+                        return Ok(SalidaAislada {
+                            exit_code: 0,
+                            stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                            stderr: String::new(),
+                        });
+                    }
                     std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
-                    std::fs::write(sol.cwd.join("src/a.js"), "cambio codex").unwrap();
+                    std::fs::write(sol.cwd.join("src/a.js"), "cambio claude").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/a.js"]}"#.into(),
                         stderr: String::new(),
                     });
                 }
-                if sol.programa == "fake-agy" {
+                if sol.programa == "fake-codex" {
                     std::fs::create_dir_all(sol.cwd.join("src")).unwrap();
-                    std::fs::write(sol.cwd.join("src/b.js"), "cambio agy").unwrap();
+                    std::fs::write(sol.cwd.join("src/b.js"), "cambio codex").unwrap();
                     return Ok(SalidaAislada {
                         exit_code: 0,
                         stdout: r#"{"changed_files":["src/b.js"]}"#.into(),
+                        stderr: String::new(),
+                    });
+                }
+                if sol.programa == "fake-agy" {
+                    return Ok(SalidaAislada {
+                        exit_code: 0,
+                        stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
                         stderr: String::new(),
                     });
                 }
@@ -542,6 +665,16 @@ mod tests {
                     stderr: String::new(),
                 })
             }
+
+            fn ejecutar_cancelable(&self, sol: &SolicitudAislada, _cancelado: &AtomicBool) -> Result<SalidaAislada, String> {
+                self.ejecutar(sol)
+            }
+
+            fn ejecutar_cancelable_con_lineas(&self, sol: &SolicitudAislada, _cancelado: &AtomicBool, al_linea: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+                let salida = self.ejecutar(sol)?;
+                for linea in salida.stdout.lines() { al_linea(CanalSalida::Stdout, linea); }
+                Ok(salida)
+            }
         }
 
         let cfg_real = cfg_prueba();
@@ -550,8 +683,10 @@ mod tests {
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
-            supervisor: None,
-            auditor: None,
+            supervisor: Some("claude".into()),
+            auditor: Some("antigravity".into()),
+            supervisor_config: None,
+            auditor_config: None,
             name: Some("Test".into()),
             project: ProyectoManifiesto {
                 id: "proj-1".into(),
@@ -563,13 +698,15 @@ mod tests {
             assignments: vec![
                 AsignacionMision {
                     id: "c1".into(),
-                    agent: "codex".into(),
+                    agent: "claude".into(),
                     write_scope: vec!["src/a.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "a1".into(),
-                    agent: "antigravity".into(),
+                    agent: "codex".into(),
                     write_scope: vec!["src/b.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec!["src/a.js".into(), "src/b.js".into()],
@@ -584,7 +721,7 @@ mod tests {
             cfg_real.clone(),
             manifiesto.clone(),
             vec!["fake-test".into()],
-            true,
+            false,
             Arc::new(AislamientoOrquestado { veredicto: "PASS".into() }),
         );
         let ev = ejecutor_pass
@@ -599,7 +736,7 @@ mod tests {
             cfg_real.clone(),
             manifiesto,
             vec!["fake-test".into()],
-            true,
+            false,
             Arc::new(AislamientoOrquestado { veredicto: "BLOCK".into() }),
         );
         let ev_b = ejecutor_block

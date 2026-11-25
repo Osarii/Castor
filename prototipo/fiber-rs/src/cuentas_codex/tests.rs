@@ -1,0 +1,215 @@
+use super::*;
+use crate::agents::{construir_solicitud_codex, ConfigAgentes};
+use std::collections::HashMap;
+
+struct Temporal(PathBuf);
+impl Temporal {
+    fn nuevo() -> Self {
+        let dir = std::env::temp_dir().join(format!("cuentas-codex-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+    fn almacen(&self) -> AlmacenCuentas {
+        AlmacenCuentas::nuevo(&self.0.join("data"), &self.0.join("usuario"))
+    }
+    fn entorno(&self) -> HashMap<String, String> {
+        HashMap::from([
+            (
+                "HOME".into(),
+                self.0.join("usuario").to_string_lossy().into_owned(),
+            ),
+            (
+                "ORCHESTOR_DATA_DIR".into(),
+                self.0.join("data").to_string_lossy().into_owned(),
+            ),
+            ("ORCHESTOR_CODEX_BIN".into(), "codex-falso".into()),
+            ("ORCHESTOR_CLAUDE_BIN".into(), "claude-falso".into()),
+            ("ORCHESTOR_AGY_BIN".into(), "agy-falso".into()),
+        ])
+    }
+}
+impl Drop for Temporal {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn crea_slug_y_metadatos_sin_tocar_la_predeterminada() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    let cuenta = store.crear(" Trabajo  2 ").unwrap();
+    assert_eq!(cuenta.id, "trabajo-2");
+    assert_eq!(cuenta.nombre, "Trabajo  2");
+    assert!(!cuenta.creada.is_empty());
+    assert_eq!(store.listar().unwrap(), vec![cuenta]);
+    assert!(store.ruta("trabajo-2").unwrap().is_dir());
+    assert_eq!(
+        store.ruta(PREDETERMINADA).unwrap(),
+        tmp.0.join("usuario/.codex")
+    );
+    assert!(!tmp.0.join("usuario").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(store.ruta("trabajo-2").unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+    }
+}
+
+#[test]
+fn rechaza_id_invalido_duplicados_y_traversal_en_todas_las_operaciones() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    for id in [
+        "",
+        "../fuera",
+        "..",
+        "/tmp/fuera",
+        "a/b",
+        "a\\b",
+        "a_b",
+        "a;echo",
+        "-a",
+        "a-",
+        "á",
+        "AAAAAAAA",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ] {
+        assert!(validar_id(id).is_err(), "{id}");
+        assert!(store.ruta(id).is_err());
+        assert!(store.eliminar(id).is_err());
+        assert!(store.elegir(id).is_err());
+    }
+    for nombre in [
+        "",
+        "../fuera",
+        "cuenta!",
+        "á",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ] {
+        assert!(store.crear(nombre).is_err());
+    }
+    store.crear("Trabajo").unwrap();
+    assert!(store.crear("TRABAJO").unwrap_err().contains("Ya existe"));
+    assert!(store.crear(PREDETERMINADA).is_err());
+    assert!(store.ruta("desconocida").is_err());
+}
+
+#[test]
+fn seleccion_persiste_y_eliminar_borra_solo_su_cuenta_y_limpia_seleccion() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    store.crear("uno").unwrap();
+    store.crear("dos").unwrap();
+    assert_eq!(store.elegida().unwrap(), None);
+    store.elegir("uno").unwrap();
+    assert_eq!(tmp.almacen().elegida().unwrap().as_deref(), Some("uno"));
+    fs::write(
+        store.ruta("uno").unwrap().join("auth.json"),
+        "contenido falso",
+    )
+    .unwrap();
+    store.eliminar("uno").unwrap();
+    assert_eq!(store.elegida().unwrap(), None);
+    assert_eq!(store.listar().unwrap().len(), 1);
+    assert!(store.ruta("dos").unwrap().is_dir());
+    assert!(!tmp.0.join("data/cuentas-codex/uno").exists());
+    store.elegir(PREDETERMINADA).unwrap();
+    assert!(store
+        .eliminar(PREDETERMINADA)
+        .unwrap_err()
+        .contains("no se puede eliminar"));
+    assert_eq!(store.elegida().unwrap().as_deref(), Some(PREDETERMINADA));
+}
+
+#[cfg(unix)]
+#[test]
+fn rechaza_enlaces_de_cuenta_y_de_raiz_hacia_fuera_del_almacen() {
+    use std::os::unix::fs::symlink;
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    store.crear("uno").unwrap();
+    let fuera = tmp.0.join("fuera");
+    fs::create_dir(&fuera).unwrap();
+    fs::write(fuera.join("intacto"), "sí").unwrap();
+    let entrada = tmp.0.join("data/cuentas-codex/uno");
+    fs::remove_dir(&entrada).unwrap();
+    symlink(&fuera, &entrada).unwrap();
+    assert!(store.eliminar("uno").is_err());
+    assert!(store.elegir("uno").is_err());
+    fs::remove_file(&entrada).unwrap();
+    fs::remove_dir(tmp.0.join("data/cuentas-codex")).unwrap();
+    symlink(&fuera, tmp.0.join("data/cuentas-codex")).unwrap();
+    assert!(store.crear("dos").is_err());
+    assert!(fuera.join("intacto").is_file());
+    assert!(!fuera.join("dos").exists());
+}
+
+#[test]
+fn solicitud_codex_usa_elegida_explicita_y_fallback_con_permisos_correctos() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    store.crear("uno").unwrap();
+    store.crear("dos").unwrap();
+    let mut env = tmp.entorno();
+    let alternativa = tmp.0.join("fallback");
+    env.insert(
+        "ORCHESTOR_MISSION_CODEX_HOME".into(),
+        alternativa.to_string_lossy().into_owned(),
+    );
+    let cfg = || ConfigAgentes::desde_env(&env, tmp.0.join("repo")).unwrap();
+    assert_eq!(cfg().codex_home, alternativa);
+    store.elegir("uno").unwrap();
+    let config = cfg();
+    let solicitud = construir_solicitud_codex(&config, "prueba sin ejecutar").unwrap();
+    let ruta = store.ruta("uno").unwrap();
+    assert!(solicitud
+        .env
+        .contains(&("CODEX_HOME".into(), ruta.to_string_lossy().into_owned())));
+    assert!(solicitud.escritura_rw.contains(&ruta));
+    assert!(solicitud.escritura_rw.contains(&ruta.join("auth.json")));
+    assert!(!solicitud.escritura_rw.contains(&store.ruta("dos").unwrap()));
+    assert!(!solicitud
+        .escritura_rw
+        .contains(&store.ruta(PREDETERMINADA).unwrap()));
+    env.insert("CASTOR_CUENTA_CODEX".into(), "dos".into());
+    assert_eq!(
+        ConfigAgentes::desde_env(&env, tmp.0.join("repo"))
+            .unwrap()
+            .codex_home,
+        store.ruta("dos").unwrap()
+    );
+    env.insert("CASTOR_CUENTA_CODEX".into(), "../fuera".into());
+    assert!(ConfigAgentes::desde_env(&env, tmp.0.join("repo")).is_err());
+    env.insert("CASTOR_CUENTA_CODEX".into(), PREDETERMINADA.into());
+    assert_eq!(
+        ConfigAgentes::desde_env(&env, tmp.0.join("repo"))
+            .unwrap()
+            .codex_home,
+        tmp.0.join("usuario/.codex")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn estado_invoca_solo_login_status_en_su_home_y_no_devuelve_salida_sensible() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = Temporal::nuevo();
+    let script = tmp.0.join("codex-falso");
+    fs::write(&script, "#!/bin/sh\n[ \"$1 $2\" = 'login status' ] || exit 9\n[ -d \"$CODEX_HOME\" ] || exit 8\nprintf 'Logged in token-falso-que-no-debe-salir\\n' >&2\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let categoria = crate::objetivo_proveedores::sesion_codex_en(Some(&script), &tmp.0);
+    assert_eq!(categoria, crate::objetivo_proveedores::SESION_ACTIVA);
+    assert!(!categoria.contains("token-falso"));
+    assert_eq!(
+        crate::objetivo_proveedores::sesion_codex_en(None, &tmp.0),
+        crate::objetivo_proveedores::NO_INSTALADO
+    );
+}

@@ -38,11 +38,21 @@ pub struct ProyectoManifiesto {
     pub test_command: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConfigModelo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modelo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub esfuerzo: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AsignacionMision {
     pub id: String,
     pub agent: String,
     pub write_scope: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<ConfigModelo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -75,6 +85,10 @@ pub struct ManifiestoMision {
     /// Agente que hace de auditor (`claude` si falta). Nunca puede ser un implementador.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auditor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor_config: Option<ConfigModelo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auditor_config: Option<ConfigModelo>,
 }
 
 impl ManifiestoMision {
@@ -96,6 +110,21 @@ impl ManifiestoMision {
 
 /// Valida los roles de revisión: agentes soportados y auditor independiente de los implementadores.
 pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
+    let configs = [m.supervisor_config.as_ref(), m.auditor_config.as_ref()]
+        .into_iter()
+        .chain(m.assignments.iter().map(|a| a.config.as_ref()));
+    for cfg in configs.flatten() {
+        for modelo in cfg.modelo.iter() {
+            if !valor_modelo_valido(modelo) {
+                return Err("MANIFEST_MODEL_INVALID: modelo vacío, demasiado largo o con caracteres no permitidos".into());
+            }
+        }
+        for esfuerzo in cfg.esfuerzo.iter() {
+            if !["low", "medium", "high", "xhigh", "max"].contains(&esfuerzo.as_str()) {
+                return Err("MANIFEST_EFFORT_INVALID: esfuerzo debe ser low, medium, high, xhigh o max".into());
+            }
+        }
+    }
     for (rol, agente) in [("supervisor", m.agente_supervisor()), ("auditor", m.agente_auditor())] {
         if !MISSION_REVIEWERS.contains(&agente) {
             return Err(format!(
@@ -111,6 +140,10 @@ pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn valor_modelo_valido(v: &str) -> bool {
+    !v.is_empty() && !v.starts_with('-') && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
 }
 
 /// Presupuesto de invocaciones para una misión S0:
@@ -204,16 +237,20 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             assignments: vec![
                 AsignacionMision {
                     id: "codex-1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into(), "tests/a.test.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "agy-1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into(), "tests/b.test.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec![
@@ -237,6 +274,15 @@ mod tests {
             10
         );
         assert_eq!(invocation_budget(&["codex"], 1), 5);
+    }
+
+    #[test]
+    fn valida_modelo_y_esfuerzo_antes_de_invocar_agentes() {
+        let mut m = manifiesto_valido();
+        m.supervisor_config = Some(ConfigModelo { modelo: Some("--evil".into()), esfuerzo: None });
+        assert!(validar_roles(&m).unwrap_err().starts_with("MANIFEST_MODEL_INVALID:"));
+        m.supervisor_config = Some(ConfigModelo { modelo: None, esfuerzo: Some("turbo".into()) });
+        assert!(validar_roles(&m).unwrap_err().starts_with("MANIFEST_EFFORT_INVALID:"));
     }
 
     #[test]

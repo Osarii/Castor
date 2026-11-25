@@ -3,6 +3,7 @@ mod design;
 mod design_agent;
 mod castor;
 mod chat;
+mod cuentas_codex;
 pub mod escucha;
 mod fiber;
 mod git_resumen;
@@ -43,6 +44,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cuentas_codex::cuentas_codex_listar,
+            cuentas_codex::cuentas_codex_crear,
+            cuentas_codex::cuentas_codex_iniciar_sesion,
+            cuentas_codex::cuentas_codex_estado,
+            cuentas_codex::cuentas_codex_eliminar,
+            cuentas_codex::cuentas_codex_elegir,
             castor::comandos::listar_dispositivos,
             castor::comandos::listar_proyectos,
             castor::comandos::crear_proyecto,
@@ -77,8 +84,11 @@ pub fn run() {
             vista_cambios::resumen_actividad,
             vista_cambios::churn_cuadros,
             vista_fases::git_head,
+            vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            vista_fases::fases_previstas_guardadas,
+            vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,
         ])
         .run(tauri::generate_context!())
