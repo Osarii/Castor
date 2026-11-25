@@ -23,6 +23,8 @@ pub struct PasoActividad {
 pub struct ActividadCorrida { pub pasos: Vec<PasoActividad>, pub total: usize }
 
 pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> Result<(), String> {
+    static ESCRITURA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ESCRITURA.lock().map_err(|e| e.to_string())?;
     if eventos.is_empty() { return Ok(()); }
     let dir = data.join("objetivos-actividad");
     fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear el registro de actividad: {e}"))?;
@@ -31,7 +33,9 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
         .map_err(|e| format!("No se pudo abrir el registro de actividad: {e}"))?;
     for evento in eventos {
         let mut evento = evento.clone();
-        if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }
+        if evento.cuerpo_tipo.as_deref() != Some("diff") {
+            if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }
+        }
         serde_json::to_writer(&mut archivo, &evento).map_err(|e| e.to_string())?;
         archivo.write_all(b"\n").map_err(|e| e.to_string())?;
         archivo.flush().map_err(|e| e.to_string())?;

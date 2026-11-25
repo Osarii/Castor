@@ -148,6 +148,14 @@ pub trait EjecutorMision: Send + Sync {
         self.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
     }
 
+    /// Contexto de cuenta del objetivo; los dobles de prueba conservan la ruta compatible.
+    fn ejecutar_manifiesto_con_cuenta(
+        &self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>,
+        _cuenta: Option<&str>, _data: &Path,
+    ) -> Result<EvidenciaCorrida, String> {
+        self.ejecutar_manifiesto(manifiesto, run_id, cancelado)
+    }
+
     /// Progreso real de la corrida en curso (invocaciones hechas y la activa), si el ejecutor lo lleva.
     fn progreso(&self, _run_id: &str) -> Option<Value> {
         None
@@ -395,10 +403,12 @@ mod tests {
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             name: None,
             project: ProyectoManifiesto { id: "trabajo-1".into(), repo: "/tmp".into(), base_commit: "abc".into(), test_command: None },
             objective: "Implementar".into(),
-            assignments: vec![AsignacionMision { id: "uno".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()] }],
+            assignments: vec![AsignacionMision { id: "uno".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()], config: None }],
             authorized_files: vec!["src/main.rs".into()],
             budget: None,
         };

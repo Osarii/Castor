@@ -107,6 +107,7 @@ pub fn comando(
             filas.push(json!({
                 "id": o.id,
                 "titulo": o.titulo,
+                "cuenta_codex": o.cuenta_codex,
                 "estado": estado_obj,
                 "politica": o.politica,
                 "tareas": tareas_json,
@@ -171,7 +172,7 @@ pub fn comando(
             contratos.push(variantes_info);
         }
 
-        let o = entrada.construir();
+        let mut o = entrada.construir();
         if accion == "previsualizar" {
             return Ok(json!({
                 "politica": o.politica,
@@ -197,6 +198,11 @@ pub fn comando(
                 .map_err(|e| format!("Error serializando objetivo existente: {e}"));
         }
 
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+            .ok_or("No se pudo resolver el directorio de usuario para Codex")?;
+        let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(data, Path::new(&home));
+        if o.cuenta_codex.is_none() { o.cuenta_codex = cuentas.elegida()?; }
+        if let Some(id) = &o.cuenta_codex { cuentas.ruta(id)?; }
         store.crear(&o)?;
         return serde_json::to_value(&o)
             .map_err(|e| format!("Error serializando nuevo objetivo: {e}"));
@@ -492,7 +498,7 @@ pub fn comando(
                     return Err("La tarea está bloqueada y requiere diagnóstico previo del operador".into());
                 }
                 if t.intentos_agente >= o.politica.intentos_por_agente {
-                    if t.variante + 1 >= t.entrada.variantes.len() {
+                    if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {
                         return Err("No quedan más agentes autorizados para esta tarea".into());
                     }
                     t.variante += 1;
@@ -750,6 +756,7 @@ pub fn comando(
                 }
 
                 NuevoObjetivo {
+                    cuenta_codex: o.cuenta_codex.clone(),
                     solicitud_id: o.id.clone(),
                     titulo: o.titulo.clone(),
                     politica: o.politica.clone(),
@@ -797,6 +804,7 @@ mod pruebas_aprobacion {
         let mut politica = Politica::default();
         politica.modo = Modo::Supervisado;
         let objetivo = NuevoObjetivo {
+            cuenta_codex: None,
             solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
             tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
                 variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],

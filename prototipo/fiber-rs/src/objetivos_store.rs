@@ -224,7 +224,7 @@ impl JsonObjetivosStore {
         Ok(doc)
     }
 
-    fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
+    pub(crate) fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
@@ -279,7 +279,7 @@ impl JsonObjetivosStore {
     }
 
     fn registrar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<(), String> {
-        let mut eventos = self.leer_eventos().unwrap_or_default();
+        let mut eventos = self.leer_eventos()?;
         let secuencia = eventos.last().map(|e| e.secuencia + 1).unwrap_or(1);
         eventos.push(RegistroEvento {
             secuencia,
@@ -316,7 +316,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         let mut doc = self.leer_documento()?;
         let pos = doc.objetivos.iter().position(|o| o.id == id)
             .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
-        if !doc.objetivos[pos].cancelado && doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
+        if doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
             return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
         }
         doc.objetivos.remove(pos);
@@ -362,6 +362,7 @@ impl ObjetivosStore for JsonObjetivosStore {
     }
 
     fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
+        self.leer_eventos()?;
         let mut doc = self.leer_documento()?;
         let pos = doc
             .objetivos
@@ -377,7 +378,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
             obj.extend(det.clone());
         }
-        let _ = self.registrar_evento(id, evento_tipo, doc_json);
+        self.registrar_evento(id, evento_tipo, doc_json)?;
         Ok(modificado)
     }
 
@@ -467,6 +468,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         politica.vence_en = None;
 
         let entrada = NuevoObjetivo {
+            cuenta_codex: None,
             solicitud_id: id.clone(),
             titulo: objetivo.titulo.clone(),
             politica,

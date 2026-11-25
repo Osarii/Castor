@@ -1,4 +1,4 @@
-export type Seccion = 'hoy' | 'entradas' | 'proyectos' | 'biblioteca';
+export type Seccion = 'hoy' | 'entradas' | 'proyectos' | 'biblioteca' | 'ajustes';
 export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno';
 export type Pantalla = 'panel' | 'reuniones' | 'escucha' | 'castor' | 'lienzo' | 'chat' | 'trabajos' | 'design' | 'transcripciones';
 

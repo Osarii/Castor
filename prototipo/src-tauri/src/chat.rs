@@ -27,9 +27,13 @@ pub async fn chat_castor(
 ) -> Result<Value, String> {
     let intencion = clasificar(&mensaje);
     if intencion == Intencion::Construir {
-        let plan = plan_por_fases(
-            &mensaje,
-            &ContextoChat {
+        let repo_preparacion = contexto.repo.clone();
+        let prompt_preparacion = mensaje.clone();
+        let data_preparacion = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
+            .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
+            .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("/tmp/castor")).join("fiber"));
+        super::vista_fases::preparar_en_segundo_plano(data_preparacion, prompt_preparacion, repo_preparacion);
+        let contexto_plan = ContextoChat {
                 proyecto_id: contexto.proyecto_id,
                 repo: contexto.repo,
                 base_commit: contexto.base_commit,
@@ -39,8 +43,13 @@ pub async fn chat_castor(
                 carpeta_docs: contexto.carpeta_docs,
                 agente_primario: "codex".into(),
                 agente_reemplazo: "antigravity".into(),
-            },
-        )?;
+            };
+        let mensaje_plan = mensaje.clone();
+        let plan = tauri::async_runtime::spawn_blocking(move || {
+            plan_por_fases(&mensaje_plan, &contexto_plan)
+        })
+        .await
+        .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))??;
         return Ok(
             json!({"intencion":"construir","respuesta":"Plan de seis fases listo para revisar.","plan":plan,"objetivo_id":null}),
         );
@@ -82,7 +91,7 @@ pub async fn chat_castor(
         });
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = super::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto);
+        let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
         let accion = match intencion {
             Intencion::Estado => "listar", Intencion::Informe => "reporte",
             Intencion::Pausar => "pausar", _ => unreachable!(),

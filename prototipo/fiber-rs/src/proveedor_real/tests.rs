@@ -13,6 +13,8 @@
         assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
         assert!(error.contains("stdout:") && error.contains("Error JSON"));
         assert!(error.contains("respuesta: Error JSON"));
+        let error = super::error_supervisor(1, r#"{"is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","error":"exit 1"}"#, "");
+        assert!(error.contains("respuesta: Failed to authenticate: OAuth session expired and could not be refreshed"));
         assert_eq!(super::diagnostico_sin_secretos(&"x".repeat(1500), 1024).chars().count(), 1024);
         assert!(super::diagnostico_sin_secretos("", 1024).is_empty());
     }
@@ -134,6 +136,8 @@
             datos_proyecto: None,
             supervisor: None,
             auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
             name: Some("Prueba real".into()),
             project: ProyectoManifiesto {
                 id: "p1".into(),
@@ -147,11 +151,13 @@
                     id: "codex-1".into(),
                     agent: "codex".into(),
                     write_scope: vec!["src/a.js".into()],
+                    config: None,
                 },
                 AsignacionMision {
                     id: "agy-1".into(),
                     agent: "antigravity".into(),
                     write_scope: vec!["src/b.js".into()],
+                    config: None,
                 },
             ],
             authorized_files: vec!["src/a.js".into(), "src/b.js".into()],
@@ -250,8 +256,8 @@
             ("src/texto.rs", "fuera de alcance"),
         ])));
         let proveedor = ProveedorMisionReal::nuevo(cfg, aislamiento, vec![], false, Arc::new(AtomicBool::new(false)));
-        let agy = AsignacionMision { id: "agy".into(), agent: "antigravity".into(), write_scope: vec!["src/texto.rs".into()] };
-        let codex = AsignacionMision { id: "codex".into(), agent: "codex".into(), write_scope: vec!["src/aritmetica.rs".into()] };
+        let agy = AsignacionMision { id: "agy".into(), agent: "antigravity".into(), write_scope: vec!["src/texto.rs".into()], config: None };
+        let codex = AsignacionMision { id: "codex".into(), agent: "codex".into(), write_scope: vec!["src/aritmetica.rs".into()], config: None };
         let primera = proveedor.implementar(&agy, "", "", 1).unwrap();
         assert!(auditar_alcance(&primera.archivos_modificados, &agy.write_scope).ok);
         let segunda = proveedor.implementar(&codex, "", "", 1).unwrap();
@@ -487,8 +493,9 @@
         assert_eq!(res_sin_diff.status, "BLOCKED");
 
         // Caso 3: Auditor devuelve salida inválida -> fallo cerrado
+        let (cfg_mal, sha_mal, dir_mal) = cfg_con_repo();
         let prov_mal = ProveedorMisionReal::nuevo(
-            cfg.clone(),
+            cfg_mal,
             Arc::new(AislamientoGuion {
                 auditor_stdout: "texto libre sin json".into(),
                 codex_archivos: vec!["src/a.js".into()],
@@ -499,14 +506,15 @@
             true,
             Arc::new(AtomicBool::new(false)),
         )
-        .con_contexto_auditoria(sha.clone(), manifiesto.authorized_files.clone());
+        .con_contexto_auditoria(sha_mal, manifiesto.authorized_files.clone());
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
         assert_eq!(res_mal.status, "BLOCKED");
         assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
+        let (cfg_scope, sha_scope, dir_scope) = cfg_con_repo();
         let prov_scope = ProveedorMisionReal::nuevo(
-            cfg,
+            cfg_scope,
             Arc::new(AislamientoGuion {
                 auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
                 codex_archivos: vec!["src/b.js".into()],
@@ -517,10 +525,45 @@
             true,
             Arc::new(AtomicBool::new(false)),
         )
-        .con_contexto_auditoria(sha, manifiesto.authorized_files.clone());
+        .con_contexto_auditoria(sha_scope, manifiesto.authorized_files.clone());
         let res_scope = ejecutar_mision_s0(&manifiesto, &prov_scope);
         assert_eq!(res_scope.status, "BLOCKED");
         assert_eq!(res_scope.reason, "SCOPE_VIOLATION");
 
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir_mal);
+        let _ = std::fs::remove_dir_all(&dir_scope);
+    }
+
+    #[test]
+    fn actividad_emite_diff_con_agente_falso() {
+        struct Escritor;
+        impl Aislamiento for Escritor {
+            fn nombre(&self) -> &'static str { "falso" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                fs::write(sol.cwd.join("nuevo.txt"), "hola\n".repeat(2000)).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(1100));
+                Ok(SalidaAislada { exit_code: 0, stdout: "listo".into(), stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(Escritor), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec![]).con_registro_actividad(dir.clone(), "fake".into());
+        let sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
+        proveedor.ejecutar_agente(&sol, "codex", "implementer").unwrap();
+        let actividad = crate::actividad_corrida::leer(&dir, "fake", 0).unwrap();
+        let diff = actividad.pasos.iter().find(|p| p.ruta.as_deref() == Some("nuevo.txt")).unwrap();
+        assert_eq!(diff.cuerpo_tipo.as_deref(), Some("diff"));
+        assert!(diff.en_curso);
+        assert!(diff.cuerpo.as_ref().unwrap().len() > 4096);
+        assert!(diff.cuerpo.as_ref().unwrap().contains("+hola"));
+        assert_eq!(actividad.pasos.last().unwrap().tipo, "fin");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn denegacion_se_clasifica_antes_del_json() {
+        assert!(clasificar_denegacion_auditor("{\"error\":\"permission_denied\"}", "").unwrap_err().starts_with("AUDITOR_TOOL_DENIED"));
+        assert!(clasificar_denegacion_auditor("", "Tool permission denied: command").is_err());
+        assert!(clasificar_denegacion_auditor("{\"verdict\":\"PASS\"}", "").is_ok());
     }

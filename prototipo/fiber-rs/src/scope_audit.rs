@@ -23,12 +23,17 @@ fn normalizar_ruta(ruta: &str) -> String {
         .to_string()
 }
 
-/// Comprueba si `ruta` coincide con un patrón de `write_scope` (exacto o prefijo `dir/**`).
+/// Comprueba si `ruta` coincide con un patrón de `write_scope`.
 pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
     let r = normalizar_ruta(ruta);
     let p = normalizar_ruta(patron);
+    if r.is_empty() || r.starts_with('/') || r.split('/').any(|s| s == "..") {
+        return false;
+    }
     if let Some(prefijo) = p.strip_suffix("/**") {
         r == prefijo || r.starts_with(&format!("{prefijo}/"))
+    } else if p.ends_with('/') {
+        r.starts_with(&p)
     } else if let Some(prefijo) = p.strip_suffix("/*") {
         if let Some(resto) = r.strip_prefix(&format!("{prefijo}/")) {
             !resto.contains('/')
@@ -36,7 +41,7 @@ pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
             false
         }
     } else {
-        r == p
+        r == p || r.starts_with(&format!("{p}/"))
     }
 }
 
@@ -115,5 +120,15 @@ mod tests {
         let scope = vec!["src/*".into()];
         assert!(auditar_alcance(&["src/ok.js".into()], &scope).ok);
         assert!(!auditar_alcance(&["src/sub/no.js".into()], &scope).ok);
+    }
+
+    #[test]
+    fn coincide_directorios_y_rechaza_rutas_que_escapan() {
+        assert!(coincide_alcance("src/a.js", "src"));
+        assert!(coincide_alcance("src/a.js", "src/"));
+        assert!(coincide_alcance("src/a.js", "src/**"));
+        assert!(coincide_alcance("src/nested/a.js", "src/**"));
+        assert!(!coincide_alcance("src/../secrets", "src"));
+        assert!(!coincide_alcance("/src/a.js", "src/**"));
     }
 }

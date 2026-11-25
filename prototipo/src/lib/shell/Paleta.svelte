@@ -28,6 +28,7 @@
     { id: 'c-reuniones', grupo: 'Comandos', titulo: 'Ir a Reuniones', icono: 'video', accion: () => ir('reuniones') },
     { id: 'c-reportes', grupo: 'Comandos', titulo: 'Ir a Reportes', icono: 'chat', accion: () => ir('escucha') },
     { id: 'c-biblioteca', grupo: 'Comandos', titulo: 'Ir a Biblioteca', icono: 'libro', accion: () => irSeccion('biblioteca') },
+    { id: 'c-cuentas', grupo: 'Comandos', titulo: 'Ajustes: Cuentas de Codex', icono: 'usuario', accion: () => irSeccion('ajustes') },
     { id: 'c-recorrido', grupo: 'Comandos', titulo: 'Ver el recorrido de la app', icono: 'play', accion: () => iniciarRecorrido() },
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);

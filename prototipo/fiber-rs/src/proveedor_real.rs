@@ -16,11 +16,11 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agents::{
-    construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
+    aplicar_modelo, construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
 use crate::evidence::{es_basura_del_sistema, InvocacionActiva, ReciboInvocacion, VivoCorrida};
-use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
-use crate::mission::{AsignacionMision, ManifiestoMision, VeredictoAuditoria};
+use crate::isolation::{Aislamiento, CanalSalida, ModoAislamiento, SolicitudAislada};
+use crate::mission::{AsignacionMision, ConfigModelo, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,
     SalidaImplementador,
@@ -48,7 +48,11 @@ fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
     let error = diagnostico_sin_secretos(stderr, 1024);
     let respuesta = [stdout, stderr].iter().find_map(|s| {
         let value: Value = serde_json::from_str(s).ok()?;
-        let texto = value.get("error").or_else(|| value.get("result"))?;
+        let texto = if value.get("is_error") == Some(&Value::Bool(true)) {
+            value.get("result").or_else(|| value.get("error"))?
+        } else {
+            value.get("error").or_else(|| value.get("result"))?
+        };
         let mensaje = texto.as_str().map(str::to_string).unwrap_or_else(|| texto.to_string());
         Some(diagnostico_sin_secretos(&mensaje, 1024))
     }).unwrap_or_default();
@@ -179,6 +183,9 @@ pub struct ProveedorMisionReal {
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
     /// Agente que audita; nunca puede implementar en la misma misión.
     auditor: String,
+    auditor_config: Option<ConfigModelo>,
+    registro_actividad: Option<(PathBuf, String)>,
+    siguiente_actividad: std::sync::atomic::AtomicU64,
 }
 
 impl ProveedorMisionReal {
@@ -242,6 +249,9 @@ echo ORCHESTOR_CANARY_V1
             timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
             auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
+            auditor_config: None,
+            registro_actividad: None,
+            siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
         }
     }
 
@@ -263,9 +273,82 @@ echo ORCHESTOR_CANARY_V1
         self
     }
 
+    pub fn con_config_auditor(mut self, config: Option<ConfigModelo>) -> Self {
+        self.auditor_config = config;
+        self
+    }
+
+    pub fn con_registro_actividad(mut self, data: PathBuf, mision: String) -> Self {
+        self.registro_actividad = Some((data, mision));
+        self
+    }
+
+    fn ejecutar_agente(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+        let Some((data, mision)) = &self.registro_actividad else { return self.aislamiento.ejecutar_cancelable(sol, &self.cancelado); };
+        let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
+            let paso = crate::actividad_corrida::PasoActividad {
+                id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
+                titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
+                fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
+                comando: None, codigo_salida: codigo,
+            };
+            if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
+            }
+        };
+        let salida = std::thread::scope(|scope| {
+            let (fin, esperar) = std::sync::mpsc::channel::<()>();
+            scope.spawn(move || {
+                let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
+                loop {
+                    let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+                    if let Some(base) = &self.base_commit {
+                        match crate::evidence::diff_fase(&sol.cwd, base) {
+                            Ok(mut diffs) => {
+                                for (path, patch) in &anteriores {
+                                    if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
+                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
+                                    }
+                                }
+                                for diff in diffs {
+                                    if anteriores.get(&diff.path) == Some(&diff.patch) { continue; }
+                                    anteriores.insert(diff.path.clone(), diff.patch.clone());
+                                    let paso = crate::actividad_corrida::PasoActividad {
+                                        id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+                                        tipo: "archivo".into(), titulo: format!("{agente} · {rol}"),
+                                        subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
+                                        ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
+                                        cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
+                                    };
+                                    if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                                        eprintln!("No se pudo registrar diff de misión {mision}: {e}");
+                                    }
+                                }
+                            },
+                            Err(e) => eprintln!("No se pudo leer diff de misión {mision}: {e}"),
+                        }
+                    }
+                    if terminado { break; }
+                }
+            });
+            let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+                if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
+            });
+            let _ = fin.send(());
+            salida
+        });
+        match &salida {
+            Ok(s) => emitir("fin", None, Some(s.exit_code), false),
+            Err(_) => emitir("fin", None, None, false),
+        }
+        salida
+    }
+
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
         self.vivo.recibos.lock().map(|g| g.clone()).unwrap_or_default()
     }
+
+    pub fn vivo(&self) -> VivoCorrida { self.vivo.clone() }
 
     /// Comparte el estado en vivo con quien necesite ver el progreso mientras la corrida avanza.
     pub fn con_vivo(mut self, vivo: VivoCorrida) -> Self {
@@ -483,14 +566,13 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let agente = manifiesto.agente_supervisor();
         let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
+        aplicar_modelo(&mut sol, agente, manifiesto.supervisor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = manifiesto
             .budget
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
         let t_ini = self.iniciar_invocacion(agente, "supervisor");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
         self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
@@ -523,12 +605,11 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
+        aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, &asignacion.agent, "implementer")?;
         self.registrar_recibo(
             &asignacion.agent,
             "implementer",
@@ -689,12 +770,12 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         let agente = self.auditor.clone();
         let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
+        aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
-        let salida = self
-            .aislamiento
-            .ejecutar_cancelable(&sol, &self.cancelado)?;
+        let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
+        clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
         }
@@ -746,4 +827,14 @@ mod pruebas_extraer_json {
         let t = super::texto_final("antigravity", out);
         assert_eq!(super::extraer_json::<V>(&t).unwrap().verdict, "PASS");
     }
+}
+
+fn clasificar_denegacion_auditor(stdout: &str, stderr: &str) -> Result<(), String> {
+    for texto in [stdout, stderr] {
+        let texto = texto.to_ascii_lowercase();
+        if ["tool permission denied", "permission_denied", "tool execution denied", "denied tool", "permission request denied"].iter().any(|marca| texto.contains(marca)) {
+            return Err("AUDITOR_TOOL_DENIED: el auditor intentó usar una herramienta sin permiso".into());
+        }
+    }
+    Ok(())
 }

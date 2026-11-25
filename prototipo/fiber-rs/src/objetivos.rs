@@ -79,6 +79,8 @@ pub struct TareaInput {
 /// Solicitud de creación de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NuevoObjetivo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta_codex: Option<String>,
     pub solicitud_id: String,
     pub titulo: String,
     #[serde(default)]
@@ -164,6 +166,19 @@ pub struct UsoObservado {
     pub duracion_ms: Option<u64>,
 }
 
+impl UsoObservado {
+    pub fn desde_recibos(recibos: &[crate::evidence::ReciboInvocacion]) -> Self {
+        let mut invocaciones_por_proveedor = BTreeMap::new();
+        let mut duracion_ms = Some(0u64);
+        for recibo in recibos {
+            *invocaciones_por_proveedor.entry(recibo.agent.clone()).or_insert(0) += 1;
+            duracion_ms = duracion_ms.zip(recibo.start_ms.zip(recibo.end_ms))
+                .and_then(|(total, (inicio, fin))| fin.checked_sub(inicio).and_then(|d| total.checked_add(d)));
+        }
+        Self { invocaciones_por_proveedor, duracion_ms }
+    }
+}
+
 /// Representación interna persistente de una tarea.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Tarea {
@@ -196,6 +211,8 @@ pub struct Tarea {
 /// Representación interna persistente de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Objetivo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta_codex: Option<String>,
     pub id: String,
     pub firma_solicitud: String,
     pub titulo: String,
@@ -216,6 +233,7 @@ pub struct Objetivo {
 impl NuevoObjetivo {
     /// Valida exhaustivamente la solicitud de creación de un objetivo.
     pub fn validar(&self) -> Result<(), String> {
+        if let Some(id) = &self.cuenta_codex { crate::cuentas_codex::validar_id(id)?; }
         uuid::Uuid::parse_str(&self.solicitud_id)
             .map_err(|_| "El parámetro 'solicitud_id' debe ser un UUID válido")?;
 
@@ -391,6 +409,7 @@ impl NuevoObjetivo {
         let ahora_rfc3339 = tiempo_actual_rfc3339();
 
         Objetivo {
+            cuenta_codex: self.cuenta_codex,
             id: self.solicitud_id,
             firma_solicitud,
             titulo: self.titulo,
@@ -554,7 +573,7 @@ impl Objetivo {
 
         // Si se agotaron los intentos del agente actual
         if t.intentos_agente >= self.politica.intentos_por_agente {
-            if t.variante + 1 < t.entrada.variantes.len() {
+            if t.variante < self.politica.sustituciones && t.variante + 1 < t.entrada.variantes.len() {
                 if self.politica.modo == Modo::AutonomoControlado {
                     // Sustitución de agente: NO se reinicia el contador total de intentos
                     t.variante += 1;

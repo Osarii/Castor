@@ -15,7 +15,7 @@
     placeholder?: string;
     mostrarSugerencias?: boolean;
     borrador?: string;
-    onEnviar: (texto: string) => Promise<void>;
+    onEnviar: (texto: string) => Promise<boolean>;
   } = $props();
 
   let texto = $state('');
@@ -32,8 +32,7 @@
   async function enviar() {
     const limpio = texto.trim();
     if (!limpio || deshabilitado || enviando) return;
-    texto = '';
-    await onEnviar(limpio);
+    if (await onEnviar(limpio)) texto = '';
     requestAnimationFrame(() => area?.focus());
   }
 

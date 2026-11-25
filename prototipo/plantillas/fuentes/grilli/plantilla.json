@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "nombre": "grilli",
+  "descripcion": "Restaurante con carta de ejemplo, carrito y pedido por WhatsApp. Sin dependencias; requiere teléfono internacional.",
+  "modo": "repo",
+  "salida": "src/grilli",
+  "campos_en": [
+    "index.html",
+    "datos.js"
+  ],
+  "campos": {
+    "empresa.nombre": {
+      "descripcion": "Nombre del restaurante",
+      "fuente": "proyecto.empresa.nombre",
+      "max": 80
+    },
+    "contacto.telefono": {
+      "descripcion": "WhatsApp del restaurante con prefijo internacional (solo dígitos, sin + ni 00)",
+      "fuente": "proyecto.contacto.telefono",
+      "max": 30
+    },
+    "empresa.direccion": {
+      "descripcion": "Dirección del restaurante",
+      "fuente": "proyecto.empresa.direccion",
+      "opcional": true,
+      "max": 180
+    },
+    "empresa.horario": {
+      "descripcion": "Horario del restaurante",
+      "fuente": "proyecto.empresa.horario",
+      "opcional": true,
+      "max": 180
+    }
+  }
+}
