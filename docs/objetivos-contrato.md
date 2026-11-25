@@ -20,17 +20,33 @@ Creación (`previsualizar` y `crear` reciben lo mismo):
   "titulo": "Objetivo verificable",
   "politica": {
     "modo": "supervisado | semiautonomo | autonomo_controlado",
+    "concurrencia_maxima_fases": 1,
+    "repartir_cuentas": false,
     "intentos_por_agente": 3, "intentos_totales": 6, "sustituciones": 1, "estancamiento": 2,
     "max_invocaciones": 18,
     "ventanas_utc": [{"dias":[1,2,3,4,5],"inicio":480,"fin":1080}]
   },
   "tareas": [{
-    "id": "principal", "criterio": "…", "depende_de": [], "revision_manual": true,
+    "id": "principal", "criterio": "…", "depende_de": [], "revision_manual": true, "cuenta": "id-cuenta-opcional",
     "archivos_aceptacion": ["tests/aceptacion.test.js"],
     "variantes": [{"agente":"codex","manifiesto":{ "...ManifiestoMision válido (objeto)..." }}]
   }]
 }
 ```
+
+`concurrencia_maxima_fases` acepta un entero entre 1 y 4; 1 conserva el límite
+actual. `repartir_cuentas` está reservado para cuando el objetivo guarde varias
+cuentas elegibles por proveedor. `cuenta` aplica al proveedor implementador de
+la tarea y aparece en `listar`. El ajuste global local usa
+`concurrencia_fases.json`, también entre 1 y 4 y con valor predeterminado 1.
+
+Para habilitar concurrencia segura en el mismo proyecto, cada fase debe usar una
+rama `castor/fase/<run_id>` y su worktree, creada desde `base_commit`. Solo se
+pueden ejecutar a la vez fases independientes en el DAG y con `write_scope`
+disjuntos. La integración debe seguir la compuerta única
+`confirmar_integracion`: nunca se integran dos fases a la vez. Si la integración
+mueve `base_commit`, las fases aún no iniciadas deben revalidar su manifiesto
+contra la nueva base antes de ejecutarse.
 Estados de objetivo: `pausado`, `en_curso`, `esperando_operador`, `verificado`, `cancelado`, `bloqueado`. Estados de tarea: `pendiente`, `esperando_aprobacion`, `en_curso`, `verificada`, `fallida`, `descartada`, `bloqueada`. Cada fila de `listar` incluye id, titulo, estado, politica, tareas (con intentos por agente y totales) y avisos.
 
 ### Actividad por archivo

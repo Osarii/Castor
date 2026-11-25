@@ -102,6 +102,7 @@ pub fn comando(
                         "uso_intentos": t.uso_intentos,
                         "diagnostico": t.diagnostico,
                         "checkpoint": t.checkpoint,
+                        "cuenta": t.cuenta,
                     })
                 })
                 .collect();
@@ -545,7 +546,7 @@ pub fn comando(
                 .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
             let previo = store.obtener(id)?;
             if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
-                return Ok(serde_json::to_value(previo).map_err(|e| e.to_string())?);
+                return serde_json::to_value(previo).map_err(|e| e.to_string());
             }
             store.cambiar_con_detalle(id, "aprobar_tarea", json!({ "origen": origen, "hora": crate::objetivos::tiempo_actual_rfc3339() }), &mut |o| {
                 if o.cancelado || o.vencio(ahora_secs) {
@@ -672,14 +673,19 @@ pub fn comando(
                     }
                 }
 
-                let t = &mut o.tareas[i];
-                for v in &mut t.entrada.variantes {
-                    v.manifiesto["project"]["base_commit"] = Value::String(base.to_string());
+                for (j, pendiente) in o.tareas.iter_mut().enumerate() {
+                    if pendiente.intentos == 0 && pendiente.entrada.depende_de.is_empty() || j == i {
+                        for variante in &mut pendiente.entrada.variantes {
+                            variante.manifiesto["project"]["base_commit"] = Value::String(base.to_string());
+                        }
+                    }
+                    if j == i {
+                        pendiente.base_integrada = Some(base.to_string());
+                        pendiente.estado = EstadoTarea::Pendiente;
+                        pendiente.motivo = format!("Base Git integrada y autorizada por el operador: {base}");
+                        pendiente.intento_aprobado = false;
+                    }
                 }
-                t.base_integrada = Some(base.to_string());
-                t.estado = EstadoTarea::Pendiente;
-                t.motivo = format!("Base Git integrada y autorizada por el operador: {base}");
-                t.intento_aprobado = false;
                 o.revision_plan += 1;
                 Ok(())
             })?
@@ -894,7 +900,7 @@ mod pruebas_aprobacion {
             solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
             tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
                 variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],
-                revision_manual: true, archivos_aceptacion: vec![], prueba_aceptacion: None }],
+                revision_manual: true, archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None }],
         }.construir();
         store.crear(&objetivo).unwrap();
         drop(store);

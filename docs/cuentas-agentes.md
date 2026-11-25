@@ -2,8 +2,10 @@
 
 Castor permite guardar una carpeta por cuenta para Codex, Claude Code y Gravity
 (`agy`). Se puede escoger una cuenta por proveedor al crear un objetivo o tarea.
-Todos los roles de ese proveedor en el objetivo usan esa selección. Las tareas y
-misiones siguen ejecutándose de una en una; no hay rotación automática.
+Todos los roles de ese proveedor en el objetivo usan esa selección. Cada tarea
+puede fijar además `cuenta`, que sustituye la cuenta del objetivo para el
+proveedor implementador de esa tarea; el identificador queda en el tablero y el
+despacho lo pasa al ejecutor.
 
 ## Uso
 
@@ -16,8 +18,9 @@ archivos de credenciales.
 
 En formularios guiados, los selectores aparecen solo para los proveedores que
 usan Supervisor, Implementador o Auditor. La selección se fija al guardar el
-objetivo y no cambia si luego cambia la cuenta por defecto. Las cuentas separadas
-permiten repartir el uso por turnos entre tareas del mismo proyecto.
+objetivo y no cambia si luego cambia la cuenta por defecto. El round-robin aún
+requiere guardar varias cuentas elegibles por proveedor en el objetivo; hoy solo
+se fija una cuenta por proveedor.
 
 ## Aislamiento y comprobación
 

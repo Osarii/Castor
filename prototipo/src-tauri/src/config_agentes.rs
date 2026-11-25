@@ -2,6 +2,7 @@ use std::path::Path;
 use tauri::Manager;
 
 const AJUSTE: &str = "permitir_llavero_claude.json";
+const CONCURRENCIA: &str = "concurrencia_fases.json";
 
 fn directorio_datos(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(std::env::var_os("ORCHESTOR_DATA_DIR").map(Into::into)
@@ -21,6 +22,28 @@ pub fn guardar_claude_llavero(app: tauri::AppHandle, permitir: bool) -> Result<(
 
 #[tauri::command]
 pub fn sistema_macos() -> bool { cfg!(target_os = "macos") }
+
+#[tauri::command]
+pub fn concurrencia_fases_global(app: tauri::AppHandle) -> Result<u8, String> {
+    let ruta = directorio_datos(&app)?.join(CONCURRENCIA);
+    if !ruta.exists() { return Ok(1); }
+    let valor: u8 = serde_json::from_slice(&std::fs::read(ruta).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("Ajuste de concurrencia inválido: {e}"))?;
+    if !(1..=4).contains(&valor) { return Err("La concurrencia global debe estar entre 1 y 4".into()); }
+    Ok(valor)
+}
+
+#[tauri::command]
+pub fn guardar_concurrencia_fases_global(app: tauri::AppHandle, maximo: u8) -> Result<(), String> {
+    if !(1..=4).contains(&maximo) { return Err("La concurrencia global debe estar entre 1 y 4".into()); }
+    let ruta = directorio_datos(&app)?.join(CONCURRENCIA);
+    std::fs::create_dir_all(ruta.parent().ok_or("Ruta de ajustes inválida")?).map_err(|e| e.to_string())?;
+    let temporal = ruta.with_extension("tmp");
+    std::fs::write(&temporal, serde_json::to_vec(&maximo).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(temporal, ruta).map_err(|e| e.to_string())?;
+    crate::objetivos::despacho::fijar_concurrencia_global(maximo as usize);
+    Ok(())
+}
 
 pub fn permitir_llavero_claude(data: &Path) -> Result<bool, String> {
     if !cfg!(target_os = "macos") { return Ok(false); }

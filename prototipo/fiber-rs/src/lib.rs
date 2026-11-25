@@ -46,6 +46,7 @@ pub mod objetivo_horario;
 pub mod objetivo_division;
 pub mod objetivo_reversion;
 pub mod objetivo_proveedores;
+pub mod fase_concurrencia;
 pub mod objetivo_validacion;
 pub mod cuentas_codex;
 pub mod cuentas_agente;

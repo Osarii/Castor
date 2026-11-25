@@ -48,6 +48,8 @@
   let estancamiento = $state(2);
   let maxInvocaciones = $state<number | undefined>(undefined);
   let maxFasesPorCorrida = $state<number | undefined>(undefined);
+  let concurrenciaFases = $state(1);
+  let repartirCuentas = $state(false);
   let venceEn = $state('');
 
   // Ventana UTC
@@ -71,6 +73,7 @@
   let cuentaCodex = $state('');
   let cuentaClaude = $state('');
   let cuentaAgy = $state('');
+  let cuentaFase = $state('');
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
   const agenteReemplazo = $derived<Agente>(
     AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
@@ -194,6 +197,7 @@
           variantes,
           revision_manual: revisionManual,
           archivos_aceptacion: archs,
+          ...(cuentaFase ? { cuenta: cuentaFase } : {}),
         },
       ];
     }
@@ -224,6 +228,8 @@
         ...(venceEn ? { vence_en: new Date(venceEn).toISOString() } : {}),
         ...(maxInvocaciones ? { max_invocaciones: Number(maxInvocaciones) } : {}),
         ...(maxFasesPorCorrida !== undefined && maxFasesPorCorrida !== null ? { max_fases_por_corrida: Number(maxFasesPorCorrida) } : {}),
+        concurrencia_maxima_fases: Number(concurrenciaFases),
+        repartir_cuentas: repartirCuentas,
       },
       tareas,
     };
@@ -379,6 +385,11 @@
           <span class="etiqueta">Máximo de fases por corrida (opcional):</span>
           <input type="number" min="1" step="1" aria-label="Máximo de fases por corrida" placeholder="Sin límite" bind:value={maxFasesPorCorrida} disabled={guardando || validando} />
         </label>
+        <label class="campo">
+          <span class="etiqueta">Concurrencia máxima de fases (1 a 4):</span>
+          <input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima de fases" bind:value={concurrenciaFases} disabled={guardando || validando} />
+        </label>
+        <label class="casilla"><input type="checkbox" aria-label="Repartir fases entre las cuentas marcadas" bind:checked={repartirCuentas} disabled={guardando || validando} /><span>Repartir fases entre las cuentas marcadas</span></label>
 
         <!-- Ventana UTC -->
         <label class="casilla">
@@ -432,6 +443,9 @@
             ></textarea>
           </label>
         {:else}
+          {#if agentePrimario === 'codex'}<SelectorCuentaCodex bind:cuentaCodex={cuentaFase} deshabilitado={guardando || validando} />
+          {:else if agentePrimario === 'claude'}<SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaFase} deshabilitado={guardando || validando} />
+          {:else}<SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaFase} deshabilitado={guardando || validando} />{/if}
           <div class="grid-2">
             <label class="campo">
               <span class="etiqueta">Identificador de tarea:</span>

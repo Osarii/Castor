@@ -23,6 +23,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
         .setup(|app| {
+            if let Ok(maximo) = config_agentes::concurrencia_fases_global(app.handle().clone()) {
+                objetivos::despacho::fijar_concurrencia_global(maximo as usize);
+            }
             #[cfg(debug_assertions)]
             ui_bridge::iniciar(app.handle().clone());
             if cfg!(debug_assertions) {
@@ -66,6 +69,8 @@ pub fn run() {
             config_agentes::claude_llavero,
             config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,
+            config_agentes::concurrencia_fases_global,
+            config_agentes::guardar_concurrencia_fases_global,
             castor::comandos::listar_dispositivos,
             castor::comandos::listar_proyectos,
             castor::comandos::crear_proyecto,

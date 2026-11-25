@@ -163,7 +163,7 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             ventanas_utc: Vec::new(),
             vence_en: None,
             max_invocaciones: Some(18),
-            max_fases_por_corrida: None,
+            max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false,
         },
         tareas: vec![TareaInput {
             id: "tarea-1".into(),
@@ -175,7 +175,7 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             }],
             revision_manual: false,
             archivos_aceptacion: vec!["tests/aceptacion.test.js".into()],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         }],
     }
 }
@@ -193,6 +193,7 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
             detalle: "Implementar y verificar".into(),
             archivos: vec!["src/main.rs".into()],
             depende_de: None,
+            cuenta: None,
         })
         .collect::<Vec<_>>();
     let entrada =
@@ -391,7 +392,7 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec![],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         },
         TareaInput {
             id: "tarea-b".into(),
@@ -403,7 +404,7 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec![],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         },
     ];
     assert!(
@@ -854,7 +855,7 @@ fn empalme_proponer_y_aplicar_division_real() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec!["tests/aceptacion.test.js".into()],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         }],
     };
 
@@ -1074,7 +1075,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
                 }],
                 revision_manual: false,
                 archivos_aceptacion: vec!["tests/a.js".into()],
-                prueba_aceptacion: None,
+                prueba_aceptacion: None, cuenta: None,
             },
             TareaInput {
                 id: "t-2".into(),
@@ -1086,7 +1087,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
                 }],
                 revision_manual: false,
                 archivos_aceptacion: vec!["tests/b.js".into()],
-                prueba_aceptacion: None,
+                prueba_aceptacion: None, cuenta: None,
             },
         ],
     };
@@ -1321,7 +1322,7 @@ fn parcial_no_desbloquea_y_reanudacion_es_explicita() {
     let mut entrada = crear_entrada_prueba(&sid);
     entrada.tareas.push(TareaInput {
         id: "dependiente".into(), criterio: "esperar verificación".into(), depende_de: vec!["tarea-1".into()],
-        variantes: entrada.tareas[0].variantes.clone(), revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None,
+        variantes: entrada.tareas[0].variantes.clone(), revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
     });
     let mut objetivo = entrada.construir();
     objetivo.pausado = false;

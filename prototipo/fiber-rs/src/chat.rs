@@ -134,7 +134,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         previstas.push(FasePrevista {
             id: (*id).into(), titulo: format!("Fase {id}"), area: "otro".into(),
             detalle: format!("{} Produce el resultado en: {}. Fiber ejecuta las pruebas y la auditoría; el agente no se autoaprueba.", instruccion, archivos.join(", ")),
-            archivos: archivos.clone(), depende_de: None,
+            archivos: archivos.clone(), depende_de: None, cuenta: None,
         });
         variantes_por_fase.push((variantes, *id, archivos));
     }
@@ -156,6 +156,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
             revision_manual: false,
             archivos_aceptacion: vec![],
             prueba_aceptacion: None,
+            cuenta: None,
         }],
     };
     let mut plan = crear_por_fases(plantilla, &previstas)?;

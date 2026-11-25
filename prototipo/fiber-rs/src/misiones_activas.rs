@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -23,7 +23,7 @@ struct EjecucionActiva {
 
 /// Administrador de concurrencia de misiones por proyecto.
 pub struct MisionesActivas {
-    limite: usize,
+    limite: AtomicUsize,
     estado: Mutex<Estado>,
 }
 
@@ -38,19 +38,23 @@ pub struct ReservaMision<'a> {
 impl MisionesActivas {
     pub fn nueva(limite: usize) -> Self {
         Self {
-            limite: limite.clamp(1, 4),
+            limite: AtomicUsize::new(limite.clamp(1, 4)),
             estado: Mutex::new(Estado::default()),
         }
     }
 
     pub fn limite(&self) -> usize {
-        self.limite
+        self.limite.load(Ordering::SeqCst)
+    }
+
+    pub fn fijar_limite(&self, limite: usize) {
+        self.limite.store(limite.clamp(1, 4), Ordering::SeqCst);
     }
 
     pub fn disponible(&self, proyecto: &str) -> bool {
         let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
         !estado.cerrando
-            && estado.proyectos.len() < self.limite
+            && estado.proyectos.len() < self.limite()
             && !estado.proyectos.contains_key(proyecto)
     }
 
@@ -61,7 +65,7 @@ impl MisionesActivas {
         id: &str,
     ) -> Result<ReservaMision<'a>, &'static str> {
         let mut estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
-        if estado.cerrando || estado.proyectos.len() >= self.limite || estado.proyectos.contains_key(proyecto) {
+        if estado.cerrando || estado.proyectos.len() >= self.limite() || estado.proyectos.contains_key(proyecto) {
             return Err("RUN_ALREADY_ACTIVE");
         }
         if estado.proyectos.values().any(|m| m.id == id) {

@@ -23,6 +23,9 @@ pub enum Modo {
 
 /// Ventana UTC permitida para despachar intentos.
 pub use crate::objetivo_horario::VentanaUtc;
+fn concurrencia_uno() -> u8 { 1 }
+fn es_concurrencia_uno(valor: &u8) -> bool { *valor == 1 }
+fn es_falso(valor: &bool) -> bool { !valor }
 
 /// Política de reintentos, límites y autonomía.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -40,6 +43,10 @@ pub struct Politica {
     pub max_invocaciones: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_fases_por_corrida: Option<u32>,
+    #[serde(default = "concurrencia_uno", skip_serializing_if = "es_concurrencia_uno")]
+    pub concurrencia_maxima_fases: u8,
+    #[serde(default, skip_serializing_if = "es_falso")]
+    pub repartir_cuentas: bool,
 }
 
 impl Default for Politica {
@@ -54,6 +61,8 @@ impl Default for Politica {
             vence_en: None,
             max_invocaciones: None,
             max_fases_por_corrida: None,
+            concurrencia_maxima_fases: 1,
+            repartir_cuentas: false,
         }
     }
 }
@@ -79,6 +88,8 @@ pub struct TareaInput {
     pub archivos_aceptacion: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prueba_aceptacion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta: Option<String>,
 }
 
 /// Solicitud de creación de un objetivo.
@@ -218,6 +229,8 @@ pub struct Tarea {
     pub arranque_reserva: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint: Option<CheckpointTarea>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -288,6 +301,9 @@ impl NuevoObjetivo {
         if self.politica.max_fases_por_corrida == Some(0) {
             return Err("max_fases_por_corrida debe ser mayor que 0".into());
         }
+        if !(1..=4).contains(&self.politica.concurrencia_maxima_fases) {
+            return Err("concurrencia_maxima_fases debe ser un entero entre 1 y 4".into());
+        }
 
         if self.tareas.is_empty() || self.tareas.len() > 50 {
             return Err("El objetivo debe tener entre 1 y 50 tareas".into());
@@ -295,6 +311,9 @@ impl NuevoObjetivo {
 
         let mut ids_vistos = HashSet::new();
         for t in &self.tareas {
+            if let Some(id) = &t.cuenta {
+                crate::cuentas_codex::validar_id(id)?;
+            }
             let tid = t.id.trim();
             if tid.is_empty() || tid.len() > 64 {
                 return Err("El id de cada tarea debe tener entre 1 y 64 caracteres".into());
@@ -464,6 +483,7 @@ impl NuevoObjetivo {
 
 impl Tarea {
     pub fn nueva(entrada: TareaInput) -> Self {
+        let cuenta = entrada.cuenta.clone();
         Self {
             entrada,
             estado: EstadoTarea::Pendiente,
@@ -483,6 +503,7 @@ impl Tarea {
             diagnostico: None,
             arranque_reserva: None,
             checkpoint: None,
+            cuenta,
         }
     }
 
