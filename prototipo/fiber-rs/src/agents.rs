@@ -127,6 +127,16 @@ fn directorio_usuario_darwin_rw() -> Result<PathBuf, String> {
 }
 
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
+/// Entorno de Claude Code. `CLAUDE_CONFIG_DIR` solo se fija para cuentas con carpeta propia: aunque apunte
+/// a `~/.claude`, el CLI buscaría otra entrada del llavero y perdería la sesión de la cuenta predeterminada.
+fn entorno_claude(cfg: &ConfigAgentes) -> Vec<(String, String)> {
+    let mut env = vec![("HOME".to_string(), cfg.home_dir.to_string_lossy().to_string())];
+    if cfg.claude_config_dir != cfg.home_dir.join(".claude") {
+        env.push(("CLAUDE_CONFIG_DIR".to_string(), cfg.claude_config_dir.to_string_lossy().to_string()));
+    }
+    env
+}
+
 pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     construir_solicitud_claude_con_cache(cfg, prompt, None)
 }
@@ -159,7 +169,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: cfg.permitir_llavero_claude,
-        env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string()), ("CLAUDE_CONFIG_DIR".into(), cfg.claude_config_dir.to_string_lossy().to_string())],
+        env: entorno_claude(cfg),
         timeout_ms: None,
     })
 }
@@ -532,6 +542,16 @@ mod tests {
         assert!(agy.env.contains(&("HOME".into(), "/tmp/cuenta-agy".into())));
         assert!(agy.env.iter().any(|(key, value)| key == "HOME" && value == "/tmp/cuenta-agy"));
         assert!(!agy.env.iter().any(|(key, _)| key == "GEMINI_CLI_HOME" || key.starts_with("ANTIGRAVITY_")));
+    }
+
+    #[test]
+    fn claude_predeterminado_no_fija_config_dir_y_cuenta_propia_si() {
+        let mut cfg = cfg_prueba();
+        cfg.claude_config_dir = cfg.home_dir.join(".claude");
+        let env = entorno_claude(&cfg);
+        assert!(!env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), "la cuenta predeterminada pierde su sesión del llavero si se fija");
+        cfg.claude_config_dir = PathBuf::from("/tmp/cuenta-claude");
+        assert!(entorno_claude(&cfg).contains(&("CLAUDE_CONFIG_DIR".to_string(), "/tmp/cuenta-claude".to_string())));
     }
 
     #[test]
