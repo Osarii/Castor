@@ -15,7 +15,7 @@ Rama: `logica/roles-modelo` (sin push al momento de escribir esto). Todo lo de a
 
 ### UI: selector por rol y actividad en vivo (`gravity/trello-ui`)
 - Selector de agente, modelo y esfuerzo por rol (supervisor, implementador, auditor) al crear objetivos.
-- Actividad en vivo con `LineaActividad`, `ArchivosCambiados` y `DiffPrompt`, con corte del sondeo tras fallos repetidos. Limitación: el motor emite solo eventos `salida` y `fin`; no hay `ruta` ni diff por archivo durante la ejecución.
+- Actividad en vivo con `LineaActividad`, `ArchivosCambiados` y `DiffPrompt`, con corte del sondeo tras fallos repetidos. (El motor ya emite `ruta` y diff por archivo, ver más abajo; la UI aún debe usarlos.)
 
 ### Varias cuentas de Codex (`codex/cuentas-codex` y `codex/cuentas-ui`)
 - Cada cuenta es un `CODEX_HOME` propio en `<data_dir>/cuentas-codex/<id>/`; la «predeterminada» es `~/.codex`. Diseño y preguntas abiertas en `docs/cuentas-codex-idea.md`; contrato implementado en `docs/cuentas-codex.md`.
