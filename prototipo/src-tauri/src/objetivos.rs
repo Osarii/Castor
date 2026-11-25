@@ -62,8 +62,8 @@ pub async fn objetivos(
 }
 
 fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
-    if matches!(accion, "continuar" | "aprobar_tarea") && datos.get("confirmado") != Some(&Value::Bool(true)) {
-        return Err(if accion == "continuar" { "Continuar requiere confirmación explícita del operador" } else { "Aprobar una tarea requiere confirmación explícita del operador" }.into());
+    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima") && datos.get("confirmado") != Some(&Value::Bool(true)) {
+        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
     }
     Ok(())
 }
@@ -113,6 +113,12 @@ mod tests {
     fn aprobar_tarea_requiere_confirmacion_explicita() {
         assert!(validar_confirmacion("aprobar_tarea", &json!({"id":"uno"})).is_err());
         assert!(validar_confirmacion("aprobar_tarea", &json!({"confirmado":true})).is_ok());
+    }
+
+    #[test]
+    fn recuperar_ultima_requiere_confirmacion_explicita() {
+        assert!(validar_confirmacion("recuperar_ultima", &json!({"id":"uno","tarea":"fase-1"})).is_err());
+        assert!(validar_confirmacion("recuperar_ultima", &json!({"id":"uno","tarea":"fase-1","confirmado":true})).is_ok());
     }
 }
 

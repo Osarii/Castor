@@ -15,6 +15,7 @@
   // Se conservan las tarjetas de kanban guardadas antes para no perder datos, aunque ya no se muestran.
   let notas = $state<Nota[]>([]), pasos = $state<Paso[]>([]), kanban = $state<unknown[]>([]);
   let nuevoPaso = $state(''), error = $state(''), continuando = $state(''), modalTarea = $state(false);
+  let recuperando = $state('');
   let git = $state<{ rama: string; cambios: number; adelante: number; atras: number } | null>(null);
   const tareas = $derived(tareasVisibles().filter((t) => t.proyecto.id === proyecto.id));
   const clave = $derived(`castor:tablero:${proyecto.id}`);
@@ -44,6 +45,13 @@
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { continuando = ''; }
   }
+  async function recuperar(id: string, faseId: string) {
+    if (!window.confirm('Se volverán a comprobar el checkpoint, HEAD y la auditoría de esta entrega sin iniciar agentes. ¿Recuperar última entrega?')) return;
+    recuperando = `${id}:${faseId}`; error = '';
+    try { await servicioObjetivos.recuperarUltima(id, faseId); await cargarTareas(); }
+    catch (e) { error = e instanceof Error ? e.message : String(e); }
+    finally { recuperando = ''; }
+  }
 </script>
 
 <section class="tablero" aria-label={`Proyecto ${proyecto.nombre}`}>
@@ -60,12 +68,18 @@
       <div class="filas">
         {#each tareas as t (t.id)}
           {@const puedeSeguir = t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}
+          {@const recuperables = t.objetivo.tareas.filter((fase) => (fase.estado === 'parcial' || fase.estado === 'fallida') && fase.checkpoint)}
           <div class="fila-lista">
             <IconoEstado estado={t.estado} />
             <button class="t" onclick={() => abrir(t.id)}><strong title={t.titulo}>{t.titulo}</strong><small>{resumenTarea(t.objetivo, t.estado)}</small></button>
             <span class="acc">
               {#if t.agente}<span class="dato">{t.agente}</span>{/if}
               {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Continuando…' : 'Continuar'}</button>{/if}
+              {#each recuperables as fase (fase.id)}
+                <button class="b" aria-label={`${fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'} ${fase.criterio || fase.id}`} disabled={!!recuperando} onclick={() => void recuperar(t.id, fase.id)}>
+                  <Icono nombre="play" />{recuperando === `${t.id}:${fase.id}` ? 'Recuperando…' : fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'}
+                </button>
+              {/each}
               <button class="b fantasma" onclick={() => abrir(t.id)}>Abrir</button>
             </span>
           </div>

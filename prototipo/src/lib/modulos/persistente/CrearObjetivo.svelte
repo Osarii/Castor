@@ -46,6 +46,7 @@
   let intentosTotales = $state(6);
   let estancamiento = $state(2);
   let maxInvocaciones = $state<number | undefined>(undefined);
+  let maxFasesPorCorrida = $state<number | undefined>(undefined);
   let venceEn = $state('');
 
   // Ventana UTC
@@ -217,6 +218,7 @@
         ...(ventanas_utc.length > 0 ? { ventanas_utc } : {}),
         ...(venceEn ? { vence_en: new Date(venceEn).toISOString() } : {}),
         ...(maxInvocaciones ? { max_invocaciones: Number(maxInvocaciones) } : {}),
+        ...(maxFasesPorCorrida !== undefined && maxFasesPorCorrida !== null ? { max_fases_por_corrida: Number(maxFasesPorCorrida) } : {}),
       },
       tareas,
     };
@@ -367,6 +369,11 @@
             />
           </label>
         </div>
+
+        <label class="campo">
+          <span class="etiqueta">Máximo de fases por corrida (opcional):</span>
+          <input type="number" min="1" step="1" aria-label="Máximo de fases por corrida" placeholder="Sin límite" bind:value={maxFasesPorCorrida} disabled={guardando || validando} />
+        </label>
 
         <!-- Ventana UTC -->
         <label class="casilla">

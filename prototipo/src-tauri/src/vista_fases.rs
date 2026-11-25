@@ -107,6 +107,7 @@ pub async fn crear_objetivo_por_fases(
     repo: String,
     plantilla: serde_json::Value,
     cuenta_codex: Option<String>,
+    max_fases_por_corrida: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -116,6 +117,10 @@ pub async fn crear_objetivo_por_fases(
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
         if cuenta_codex.is_some() {
             entrada.cuenta_codex = cuenta_codex;
+        }
+        if let Some(max) = max_fases_por_corrida {
+            if max == 0 { return Err("El máximo de fases por corrida debe ser mayor que cero".into()); }
+            entrada.politica.max_fases_por_corrida = Some(max);
         }
         let objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
         let ejecutor = std::sync::Arc::new(
@@ -148,10 +153,9 @@ pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: Str
     let lanzamiento = std::thread::Builder::new()
         .name("castor-fases-previstas".into())
         .spawn(move || {
-        if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none() {
-                if let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) {
-                    eprintln!("No se pudieron preparar las fases: {e}");
-                }
+        if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none()
+            && let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) {
+            eprintln!("No se pudieron preparar las fases: {e}");
         }
             pendientes()
                 .lock()
@@ -225,10 +229,9 @@ fn planificar_fases_bloqueante(
     let repo = PathBuf::from(repo);
     let head = head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let repo_str = repo.to_string_lossy().into_owned();
-    if let Some(data) = data {
-        if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? {
-            return Ok(fases);
-        }
+    if let Some(data) = data
+        && let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? {
+        return Ok(fases);
     }
     let mut env: HashMap<String, String> = std::env::vars().collect();
     if let Some(data) = data {
@@ -296,7 +299,7 @@ fn extraer_texto(agente: &str, stdout: &str) -> String {
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned)
         })
-        .last()
+        .next_back()
         .unwrap_or_else(|| stdout.to_owned())
 }
 

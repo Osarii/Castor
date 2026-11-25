@@ -41,6 +41,7 @@ export interface PoliticaObjetivo {
   ventanas_utc?: VentanaUtc[];
   vence_en?: string;
   max_invocaciones?: number;
+  max_fases_por_corrida?: number;
 }
 
 export interface VarianteAgente {
@@ -98,6 +99,7 @@ export interface TareaObjetivo {
   historial_misiones?: string[];
   uso_intentos?: UsoIntento[];
   diagnostico?: 'pruebas' | 'auditoria' | null;
+  checkpoint?: { run_id: string } | null;
 }
 
 export interface ObjetivoPersistente {
@@ -385,6 +387,9 @@ export function validarNuevoObjetivo(nuevo: NuevoObjetivoInput): { ok: boolean; 
   if (!pol) {
     return { ok: false, error: 'Falta la política del objetivo' };
   }
+  if (pol.max_fases_por_corrida !== undefined && (!Number.isInteger(pol.max_fases_por_corrida) || pol.max_fases_por_corrida < 1)) {
+    return { ok: false, error: 'El máximo de fases por corrida debe ser un entero mayor que cero' };
+  }
 
   if (!['supervisado', 'semiautonomo', 'autonomo_controlado'].includes(pol.modo)) {
     return { ok: false, error: `Modo de política desconocido: '${pol.modo}'` };
@@ -612,6 +617,10 @@ export const servicioObjetivos = {
 
   async continuar(id: string, confirmado: true): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado });
+  },
+
+  async recuperarUltima(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('recuperar_ultima', { id, tarea, confirmado: true });
   },
 
   async pausar(id: string): Promise<ObjetivoPersistente> {

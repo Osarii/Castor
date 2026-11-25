@@ -247,6 +247,14 @@
     );
   }
 
+  function recuperarUltima(objId: string, tareaId: string) {
+    if (!window.confirm('Se comprobarán el checkpoint, HEAD y la auditoría sin iniciar agentes. ¿Recuperar última entrega?')) return;
+    void ejecutarAccion(
+      () => servicioObjetivos.recuperarUltima(objId, tareaId),
+      `Entrega recuperada para la fase «${tareaId}».`,
+    );
+  }
+
   function reordenarPlan(obj: ObjetivoPersistente, orden: string[]) {
     void ejecutarAccion(
       () => servicioObjetivos.reordenarPlan(obj.id, obj.revision_plan, orden),
@@ -533,6 +541,7 @@
           alRevisarRecuperacion={revisarRecuperacion}
           alConfirmarBase={confirmarIntegracionBase}
           alPrepararReversion={prepararReversionTarea}
+          alRecuperarUltima={recuperarUltima}
           alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
         />
       {/if}

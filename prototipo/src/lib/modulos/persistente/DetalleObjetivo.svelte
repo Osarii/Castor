@@ -27,6 +27,7 @@
     alConfirmarBase,
     alAbrirDivision,
     alPrepararReversion,
+    alRecuperarUltima,
   }: {
     objetivo: ObjetivoPersistente;
     repo?: string;
@@ -43,6 +44,7 @@
     alConfirmarBase: (objId: string, tareaId: string, base: string) => void;
     alAbrirDivision: (objId: string, tareaId: string, revision: number) => void;
     alPrepararReversion: (objId: string, tareaId: string, candidato: string) => void;
+    alRecuperarUltima: (objId: string, tareaId: string) => void;
   } = $props();
 
   let baseCommitInputs = $state<Record<string, string>>({});
@@ -329,6 +331,12 @@
 
           <!-- Acciones específicas de la tarea -->
           <div class="tarea-acciones">
+            {#if (t.estado === 'parcial' || t.estado === 'fallida') && t.checkpoint}
+              <button type="button" class="btn-sec" aria-label={`${t.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'} ${t.criterio || t.id}`} disabled={ocupado} onclick={() => alRecuperarUltima(objetivo.id, t.id)}>
+                <Icono nombre="play" />
+                <span>{t.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'}</span>
+              </button>
+            {/if}
             {#if t.estado === 'bloqueada'}
               <button
                 type="button"
