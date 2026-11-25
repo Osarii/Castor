@@ -18,6 +18,14 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
+# latest.json se comparte entre plataformas y versiones.
+concurrency:
+  group: castor-publicacion
+  cancel-in-progress: false
+
 jobs:
   crear-release:
     name: Preparar release en Osarii/releases
@@ -96,6 +104,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - nombre: Windows x64

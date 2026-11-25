@@ -9,6 +9,8 @@ Cuatro auditorías de solo lectura sobre la rama `claude/ui-logica` (commit `e8a
 | C | Gravity `gemini-4-neon-medium` | Interfaz Svelte/TS y sus contratos con Tauri |
 | D | Gravity `gemini-4-neon-medium` | Puente Tauri, ciclo de vida de la app, CI y análisis de las 12 corridas |
 
+**Estado actual de UI y CI:** véase la sección 7, que sustituye los estados históricos de esas áreas en las secciones 1, 4 y 6.
+
 **Estado de cada hallazgo:** *Verificado* = lo comprobé leyendo el código yo mismo. *Del informe* = lo dijo un auditor y no lo he comprobado. Los informes crudos no se guardan en el repo.
 
 ## 1. Hallazgos verificados
@@ -81,7 +83,7 @@ Estados respecto al código de esta rama (no respecto al commit auditado). Los h
 | Hallazgo | Estado | Evidencia en esta rama |
 |---|---|---|
 | V1, campos omitidos en `listar` | Confirmado y arreglado previamente | `autonomia.rs` serializa los seis campos; aserciones de contrato en su prueba unitaria. |
-| V2, `crear_proyecto` snake_case | Fuera de alcance: interfaz TS llama al comando y no confirmé una discrepancia Rust en este crate | No se editó Svelte ni `../src`, según instrucción. |
+| V2, `crear_proyecto` snake_case | Confirmado y arreglado previamente (§7) | TS ya envía `baseCommit`. |
 | V3, `git add -N` sobre índice del usuario | Confirmado y arreglado previamente | `evidence.rs::diff_fase` usa `GIT_INDEX_FILE` temporal y su prueba comprueba el índice original. |
 | V4, PASS con diff truncado | Confirmado y arreglado previamente | `proveedor_real.rs::bloquear_pass_diff_truncado` impide PASS; prueba dedicada. |
 | V5, supervisor pierde stdout | Confirmado y arreglado previamente | `proveedor_real.rs::error_supervisor` conserva stdout, stderr y respuesta. |
@@ -98,16 +100,47 @@ Estados respecto al código de esta rama (no respecto al commit auditado). Los h
 | Alcance comparado solo entre instantáneas | Confirmado y pendiente | Auditoría de alcance revisa cambios observados durante el turno; no compara contra un diff base durable. |
 | `dueno_de_archivo` no entiende `src/**` | Falso en esta rama | `coincide_alcance` cubre `/**`; pruebas en `scope_audit.rs`. |
 | Independencia del auditor limitada al nombre | Confirmado y pendiente | `validar_roles` separa nombres de agente, pero no entornos de usuario; requiere aislamiento de credenciales. |
-| `TableroProyecto` omite confirmación de `continuar` | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
-| Triple polling, orden de respuestas y errores tragados | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
-| `seguirLanzamientoFiber` deja intervalos vivos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
-| Mensajes de ejecución incorrectos, estado/versionado fijos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
-| Chat re-dispara `gitHead` y compositor borra antes de validar | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
+| `TableroProyecto` omite confirmación de `continuar` | Confirmado y arreglado previamente (§7) | Existe `window.confirm` antes del servicio. |
+| Triple polling, orden de respuestas y errores tragados | Confirmado y pendiente (§7) | Propuestas sobre estado compartido y errores en §7. |
+| `seguirLanzamientoFiber` deja intervalos vivos | Confirmado y pendiente (§7) | Los llamadores descartan el cancelador; propuesta en §7. |
+| Mensajes de ejecución incorrectos, estado/versionado fijos | Confirmado: mensajes arreglados; barra pendiente (§7) | Desglose y propuesta en §7. |
+| Chat re-dispara `gitHead` y compositor borra antes de validar | Confirmado: compositor arreglado; sincronización pendiente (§7) | Desglose y propuesta en §7. |
 | `planificar_fases` bloquea hilo principal | Falso en esta rama | Comando `async` usa `spawn_blocking`; la invocación no tiene cancelación explícita. |
 | Servidor sin enlace y posible Bearer a tercero | Confirmado y pendiente | El servidor no arranca si falla `bind`; el cliente consume endpoint configurado y no autentica identidad del listener. |
-| Condición de carrera `latest.json` en publicación | Fuera de alcance (CI) | No se modificó configuración/workflows. |
-| Versión sin validar, permisos amplios, acciones sin pinning | Fuera de alcance (CI) | No se modificó configuración/workflows. |
+| Condición de carrera `latest.json` en publicación | Confirmado y arreglado (§7) | Serialización de matriz y workflow. |
+| Versión sin validar, permisos amplios, acciones sin pinning | Versión: falso; permisos arreglados; pinning pendiente (§7) | Desglose y propuesta en §7. |
 | Otros comandos Tauri síncronos | Confirmado y pendiente | `git_head` y `actividad_corrida` siguen siendo síncronos; revisar impacto requiere separar trabajo de filesystem/proceso. |
 | `data_dir` con respaldo `/tmp/castor` | Falso en esta rama | Las rutas inspeccionadas usan `app_data_dir` y fallan explícitamente si no está disponible. |
 | Cierre de `tauri dev` cancela corrida | Confirmado y pendiente | Trabajador e indicadores viven en el proceso; setup recupera evidencia al iniciar la siguiente ejecución de la app. |
 | Confirmación de recuperación de huérfanos al arrancar | Falso en esta rama | `src-tauri/src/lib.rs::run` llama `recuperar` desde setup. |
+
+
+## 7. Verificación UI y CI en `codex/trello-auditoria-ui`
+
+Estado frente al código actual. «Arreglado» indica cambio en el árbol de trabajo, **sin commit**: la verificación obligatoria está bloqueada por el entorno. No se modificó Rust, plantillas, Diseño ni las funciones de planificación reservadas.
+
+| Hallazgo | Estado | Evidencia / propuesta |
+|---|---|---|
+| V2, `crear_proyecto` snake_case | Confirmado y arreglado previamente | `servicios/tauri/index.ts` ya envía `baseCommit: datos.base_commit ?? null`. |
+| V6, aprobación desde UI | Confirmado y arreglado previamente | Los botones solicitan confirmación; `servicioObjetivos.aprobarTarea` envía `confirmado` y `origen`. La persistencia Rust queda fuera de esta revisión. |
+| `TableroProyecto` omite confirmación | Confirmado y arreglado previamente | `continuar` retorna si `window.confirm` se rechaza antes de invocar el servicio. |
+| Triple polling y respuestas fuera de orden | Confirmado y pendiente | `App`, `AvanceObjetivo` y `TrabajoPersistente` mantienen consultas independientes; no hay exclusión de solicitudes solapadas. Propuesta: definir un único estado compartido de objetivos y su política de refresco tras mutaciones antes de centralizar el sondeo. |
+| Errores tragados en polling | Confirmado y pendiente | `TrabajoPersistente.recargarSilencioso` ignora errores; los otros dos muestran o guardan error. Propuesta: acordar un indicador de datos desactualizados que conserve la última respuesta y comunique el fallo sin alertas repetidas. |
+| `seguirLanzamientoFiber` sin limpieza | Confirmado y pendiente | El servicio devuelve `detener` y corta tras finalizar o cinco errores, pero `lanzarTrabajoFiber` y `DetalleTrabajo` descartan el cancelador. Propuesta: decidir si el seguimiento pertenece a la sesión global (publicación aunque se cierre el detalle) o a la vista; asignarle un propietario y limpieza explícitos. |
+| `FasesResumen` afirma que sigue en curso ante archivo faltante | Confirmado y arreglado | Mensaje neutral «No hay evidencia disponible»; se conserva la actividad condicionada al estado real de tarea. No se tocaron capturas ni componentes de Diseño. |
+| `DiffTarea` afirma que sigue en curso ante archivo faltante | Confirmado y arreglado | Mensaje neutral para evidencia no disponible; un archivo ausente no prueba ejecución. |
+| `BarraEstado`: «Servidor local» y «v0.1.0» fijos | Confirmado y pendiente | Ambos literales permanecen. Propuesta: usar la versión instalada de Tauri y definir qué conexión representa el indicador (backend local o Supabase); no confundir la conectividad Realtime con salud del servidor. |
+| Chat: efecto vuelve a cargar contexto y puede pisar edición / disparar `gitHead` | Confirmado y pendiente | El efecto inicial lee el contexto reactivo; guardar el SHA vuelve a escribirlo y puede restaurar campos mientras se editan. El efecto `gitHead` sí cancela respuestas antiguas y comprueba que base y repo siguen siendo válidos. Propuesta: definir cuándo sincronizar contexto externo frente a un borrador local y limitar la inicialización al cambio de proyecto. |
+| `CompositorChat` borra antes de validar | Confirmado y arreglado | El callback devuelve aceptación; se borra solo tras resultado positivo, conservando texto en rechazo y fallo. Único consumidor actualizado; tres pruebas ejecutan el manejador real sin DOM ni agentes. |
+| Incidente 6: controles por frases exactas | Confirmado y pendiente | `esMensajeControl` decide si exigir alcance mediante una lista de frases; otras consultas pasan a validación de construcción. Propuesta: distinguir consulta y ejecución explícitamente en el contrato del chat; mantener la validación de alcance al ejecutar. |
+| Carrera `latest.json` | Confirmado y arreglado | Las tres plataformas publicaban en paralelo con `uploadUpdaterJson: true`. `max-parallel: 1` serializa escritores; concurrencia global de publicación sin cancelación impide dos releases simultáneos dentro de este repositorio. |
+| Versión inyectada sin validar formato | Falso en esta rama | El paso `preparar` ya restringe a `/^0\.1\.\d+$/` antes de producir el output usado por el shell; también rechaza modificar releases publicados. |
+| Permisos mínimos de workflows | Confirmado y arreglado | Se añade `contents: read` en lanzamiento, Windows y host. Seguridad ya lo tenía; Diseño queda reservado. Publicación conserva el PAT explícito para el repositorio de releases. |
+| Acciones sin pinning | Confirmado y pendiente | Persisten referencias por tag (`@v4`, `@v2`, `@stable`, etc.). Propuesta: fijar SHA verificados de los upstream y acordar actualizaciones automáticas; sin acceso de red no se inventan hashes. Diseño queda a cargo del compañero. |
+| YAML inválido en seguridad (detectado al validar) | Confirmado y arreglado | `run: cargo test security::` necesita comillas por los dos puntos finales. Se cita el escalar sin alterar el comando. |
+
+**Verificación realizada:** los cinco YAML se parsearon con Ruby/Psych; aserciones locales verificaron `max-parallel`, `cancel-in-progress` y permisos de los cuatro workflows no reservados. No se ejecutó ningún workflow ni script de arranque. Los scripts `puente/arrancar.sh` e `instalar-servicio.sh` se leyeron; no contienen la publicación de `latest.json` ni la inyección de versión auditadas.
+
+Las siete pruebas nuevas pasan (tres del compositor y cuatro de workflows, incluida ejecución del preparador con versiones válidas y maliciosas contra dobles locales). En `prototipo`, `npm run check` supera el límite de líneas pero falla al acceder a la caché externa de Bun (`EPERM`); faltan dependencias. `bun install --cache-dir /tmp/castor-bun-cache` falla por `DNSResolveFailed`. `bun test` completo da 127 pass y 21 fail, con módulos ausentes y fallos en chats; **no se afirma que la suite esté verde**. No se crean commits mientras no pasen ambas comprobaciones obligatorias.
+
+Riesgo de publicación: la serialización alarga la compilación y no coordina escritores externos a este repositorio; mantener un único publicador en `Osarii/releases`. El pinning sigue pendiente.
