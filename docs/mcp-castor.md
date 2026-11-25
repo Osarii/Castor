@@ -27,6 +27,14 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `integracion_confirmar` | `id`, `tarea`, `base_commit` | Confirma integración |
 | `tarea_recuperar_ultima` | `id`, `tarea` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
 | `captura_pantalla` | `objetivo`, `espera_ms` opcional, `ancho`/`alto` opcional, `etiqueta` opcional | Captura una ventana concreta de macOS o una URL local y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
+| `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1` |
+| `ui_click` | `ref` | Activa un elemento del último snapshot |
+| `ui_escribir` | `ref`, `texto`, `enviar` opcional | Escribe en un campo (texto máximo 10000 bytes) |
+| `ui_tecla` | `tecla` | Envía una tecla (por ejemplo, `Enter`) |
+| `ui_esperar` | `texto`, `timeout_ms` opcional (1–30000, predeterminado 5000) | Espera hasta que aparezca texto visible |
+| `ui_texto` | ninguno | Lee el texto visible (máximo 128 KiB de respuesta MCP) |
+
+Las seis herramientas UI requieren `CASTOR_MCP_PERMITIR_UI=1`. Leen `$CASTOR_DATA_DIR/ui-bridge.json` (`{"puerto":N,"token":"..."}`) y envían solicitudes HTTP solo a `127.0.0.1`, con token Bearer. El puente existe únicamente en builds debug de la app cuando `CASTOR_UI_BRIDGE=1`. Sin archivo de configuración, token correcto o permiso, las herramientas devuelven un error claro. Las conexiones tienen límites de tiempo y las respuestas se limitan a 128 KiB.
 
 `captura_pantalla` acepta objetivos como `{"tipo":"ventana","app":"Castor"}` o `{"tipo":"url","url":"http://localhost:5173/","ancho":1280,"alto":800}`. Las URLs solo admiten `http`/`https` con host `localhost`, `127.0.0.1` o `[::1]`; `ancho` va de 320 a 3840, `alto` de 240 a 2400, `espera_ms` de 0 a 10000 y `etiqueta` solo admite `[a-z0-9_-]` hasta 40 caracteres. Se usa Chrome o Brave instalado en `/Applications`, en modo headless con perfil temporal y límite de 30 segundos. Las imágenes se guardan en `capturas-mcp/` dentro de la carpeta de datos, con permisos de directorio 0700; se conservan las 50 más recientes y PNG mayores de 5 MiB se devuelven solo como ruta.
 

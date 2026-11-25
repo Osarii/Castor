@@ -1,7 +1,8 @@
 use std::{
     collections::HashMap,
     fs,
-    io::{self, BufRead, Write},
+    io::{self, BufRead, Read, Write},
+    net::{TcpStream, ToSocketAddrs},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{atomic::{AtomicBool, Ordering}, Arc, Condvar, Mutex},
@@ -391,6 +392,12 @@ fn herramientas() -> Vec<Value> {
                 "etiqueta":{"type":"string","pattern":"^[a-z0-9_-]{1,40}$"}
             }), &["objetivo"]),
         ),
+        herramienta("ui_snapshot", "Lee título, URL y elementos interactivos visibles de la ventana de Castor; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
+        herramienta("ui_click", "Activa un elemento del último ui_snapshot; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32}}), &["ref"])),
+        herramienta("ui_escribir", "Escribe en un campo por referencia; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32},"texto":{"type":"string","maxLength":10000},"enviar":{"type":"boolean"}}), &["ref","texto"])),
+        herramienta("ui_tecla", "Envía una tecla a la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
+        herramienta("ui_esperar", "Espera texto visible hasta timeout_ms (1..=30000); requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"texto":{"type":"string","minLength":1,"maxLength":1000},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000}}), &["texto"])),
+        herramienta("ui_texto", "Lee el texto visible de la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
     ]
 }
 
@@ -491,8 +498,86 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
             Ok(con_aviso_ejecucion(result))
         }
         "captura_pantalla" => capturar(data, &args),
+        "ui_snapshot" | "ui_click" | "ui_escribir" | "ui_tecla" | "ui_esperar" | "ui_texto" => ui_llamar(data, name, &args),
         _ => Err(format!("Herramienta desconocida: {name}")),
     }
+}
+
+const UI_MAX_RESPUESTA: usize = 128 * 1024;
+
+fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, String> {
+    if std::env::var("CASTOR_MCP_PERMITIR_UI").as_deref() != Ok("1") {
+        return Err("Acceso a UI denegado. Configure CASTOR_MCP_PERMITIR_UI=1 para habilitarlo".into());
+    }
+    let accion = match name {
+        "ui_snapshot" => json!({"accion":"snapshot"}),
+        "ui_click" => json!({"accion":"click","ref":ui_ref(args)?}),
+        "ui_escribir" => {
+            let texto = args.get("texto").and_then(Value::as_str).ok_or("Falta argumento válido 'texto'")?;
+            if texto.len() > 10_000 { return Err("texto supera 10000 bytes".into()); }
+            json!({"accion":"escribir","ref":ui_ref(args)?,"texto":texto,"enviar":args.get("enviar").and_then(Value::as_bool).unwrap_or(false)})
+        }
+        "ui_tecla" => {
+            let tecla=string(args,"tecla")?;
+            if tecla.len()>32 || !tecla.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { return Err("tecla inválida".into()); }
+            json!({"accion":"tecla","tecla":tecla})
+        }
+        "ui_esperar" => {
+            let texto=string(args,"texto")?;
+            if texto.len()>1000 { return Err("texto supera 1000 bytes".into()); }
+            let timeout=args.get("timeout_ms").and_then(Value::as_u64).unwrap_or(5000);
+            if !(1..=30_000).contains(&timeout) { return Err("timeout_ms debe estar entre 1 y 30000".into()); }
+            json!({"accion":"esperar","texto":texto,"timeout_ms":timeout})
+        }
+        "ui_texto" => json!({"accion":"texto"}),
+        _ => unreachable!(),
+    };
+    let config = data.join("ui-bridge.json");
+    let metadata=fs::metadata(&config).map_err(|e| format!("No se encontró el puente de UI (ui-bridge.json): {e}"))?;
+    if metadata.len()>4096 { return Err("ui-bridge.json supera 4096 bytes".into()); }
+    let cfg: Value=serde_json::from_slice(&fs::read(&config).map_err(|e|e.to_string())?).map_err(|e|format!("ui-bridge.json inválido: {e}"))?;
+    let port=cfg.get("puerto").and_then(Value::as_u64).filter(|p| (1..=65535).contains(p)).ok_or("Puerto inválido en ui-bridge.json")? as u16;
+    let token=cfg.get("token").and_then(Value::as_str).filter(|s|s.len()==32 && s.bytes().all(|b| b.is_ascii_hexdigit())).ok_or("Token inválido en ui-bridge.json")?;
+    let socket=("127.0.0.1",port).to_socket_addrs().map_err(|e|e.to_string())?.next().ok_or("No se pudo resolver localhost")?;
+    if !socket.ip().is_loopback() { return Err("El puente UI solo admite localhost".into()); }
+    let mut stream=TcpStream::connect_timeout(&socket,Duration::from_secs(2)).map_err(|e|format!("No se pudo conectar al puente de UI en localhost:{port}: {e}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e|e.to_string())?;
+    stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|e|e.to_string())?;
+    let body=serde_json::to_vec(&accion).map_err(|e|e.to_string())?;
+    write!(stream,"POST /ui HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).and_then(|_|stream.write_all(&body)).map_err(|e|e.to_string())?;
+    let mut response=Vec::new();
+    (&mut stream).take((UI_MAX_RESPUESTA+8192) as u64).read_to_end(&mut response).map_err(|e|format!("Error leyendo puente UI: {e}"))?;
+    if response.len()>=UI_MAX_RESPUESTA+8192 { return Err("Respuesta del puente UI demasiado grande".into()); }
+    let split=response.windows(4).position(|w|w==b"\r\n\r\n").ok_or("Respuesta HTTP inválida del puente UI")?;
+    let head=std::str::from_utf8(&response[..split]).map_err(|_|"Cabecera HTTP inválida")?;
+    let status=head.lines().next().unwrap_or("");
+    if status.contains(" 401 ") { return Err("El puente UI rechazó el token (HTTP 401)".into()); }
+    if !status.contains(" 200 ") { return Err(format!("El puente UI respondió HTTP {}",status.split_whitespace().nth(1).unwrap_or("inválido"))); }
+    let raw_payload=&response[split+4..];
+    let payload=if head.to_ascii_lowercase().contains("transfer-encoding: chunked") { ui_dechunk(raw_payload)? } else { raw_payload.to_vec() };
+    if payload.len()>UI_MAX_RESPUESTA { return Err("Respuesta del puente UI supera 128 KiB".into()); }
+    let result:Value=serde_json::from_slice(&payload).map_err(|e|format!("JSON inválido del puente UI: {e}"))?;
+    if result.get("ok") != Some(&Value::Bool(true)) { return Err(result.get("error").and_then(Value::as_str).unwrap_or("El puente UI indicó un error").to_owned()); }
+    Ok(result)
+}
+
+    fn ui_dechunk(mut bytes: &[u8]) -> Result<Vec<u8>,String> {
+    let mut out=Vec::new();
+    loop {
+        let end=bytes.windows(2).position(|w|w==b"\r\n").ok_or("Respuesta HTTP chunked inválida")?;
+        let line=std::str::from_utf8(&bytes[..end]).map_err(|_|"Respuesta HTTP chunked inválida")?;
+        let size=usize::from_str_radix(line.split(';').next().unwrap_or(""),16).map_err(|_|"Tamaño chunk inválido")?;
+        bytes=&bytes[end+2..];
+        if size==0 { return Ok(out); }
+        if out.len().saturating_add(size)>UI_MAX_RESPUESTA || bytes.len()<size+2 || &bytes[size..size+2]!=b"\r\n" { return Err("Respuesta del puente UI demasiado grande o incompleta".into()); }
+        out.extend_from_slice(&bytes[..size]); bytes=&bytes[size+2..];
+    }
+}
+
+fn ui_ref(args: &Value) -> Result<&str,String> {
+    let r=string(args,"ref")?;
+    if r.len()>32 || !r.starts_with('e') || !r[1..].bytes().all(|b| b.is_ascii_alphanumeric()) { return Err("ref debe ser una referencia válida de ui_snapshot".into()); }
+    Ok(r)
 }
 
 #[cfg(test)]
@@ -978,6 +1063,51 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner())
     }
 
+    fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u16 {
+        use std::net::TcpListener;
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+        let port=listener.local_addr().unwrap().port();
+        fs::write(data.join("ui-bridge.json"),json!({"puerto":port,"token":"0123456789abcdef0123456789abcdef"}).to_string()).unwrap();
+        let requests=if status==200 {6} else {1};
+        thread::spawn(move || { for _ in 0..requests {
+            let (mut stream,_)=listener.accept().unwrap();
+            let mut req=Vec::new(); let mut buf=[0;1024]; let mut header_end=None; let mut content_len=0usize;
+            loop { let n=stream.read(&mut buf).unwrap(); if n==0 {break} req.extend_from_slice(&buf[..n]);
+                if header_end.is_none() { if let Some(i)=req.windows(4).position(|w|w==b"\r\n\r\n") { header_end=Some(i+4); let h=String::from_utf8_lossy(&req[..i]); content_len=h.lines().find_map(|l|l.to_ascii_lowercase().strip_prefix("content-length: ").and_then(|v|v.parse().ok())).unwrap_or(0); } }
+                if header_end.is_some_and(|i|req.len()>=i+content_len){break}
+            }
+            let i=header_end.unwrap(); let auth=String::from_utf8_lossy(&req[..i]).contains("Bearer 0123456789abcdef0123456789abcdef");
+            let body:Value=serde_json::from_slice(&req[i..i+content_len]).unwrap(); registro.lock().unwrap().push(body.clone());
+            let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Castor","url":"http://localhost/","elementos":[],"texto":"visible"}))};
+            let payload=payload.to_string(); write!(stream,"HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",if code==200{"OK"}else{"Unauthorized"},payload.len()).unwrap();
+        }}); port
+    }
+
+    #[test]
+    fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
+        let _guard=entorno(); let data=std::env::temp_dir().join(format!("mcp-ui-{}",Uuid::new_v4())); fs::create_dir_all(&data).unwrap();
+        let registro=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,200,registro.clone());
+        std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+        assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("CASTOR_MCP_PERMITIR_UI=1"));
+        std::env::set_var("CASTOR_MCP_PERMITIR_UI","1");
+        for (name,args) in [
+            ("ui_snapshot",json!({})),
+            ("ui_click",json!({"ref":"e1"})),
+            ("ui_escribir",json!({"ref":"e2","texto":"hola","enviar":true})),
+            ("ui_tecla",json!({"tecla":"Enter"})),
+            ("ui_esperar",json!({"texto":"listo","timeout_ms":100})),
+            ("ui_texto",json!({})),
+        ] { assert!(llamar(&data,name,args).unwrap()["ok"].as_bool().unwrap()); }
+        assert_eq!(*registro.lock().unwrap(),vec![json!({"accion":"snapshot"}),json!({"accion":"click","ref":"e1"}),json!({"accion":"escribir","ref":"e2","texto":"hola","enviar":true}),json!({"accion":"tecla","tecla":"Enter"}),json!({"accion":"esperar","texto":"listo","timeout_ms":100}),json!({"accion":"texto"})]);
+        let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,auth);
+        cfg["puerto"]=json!(port); cfg["token"]=json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); fs::write(data.join("ui-bridge.json"),cfg.to_string()).unwrap();
+        assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("401"));
+        fs::remove_file(data.join("ui-bridge.json")).unwrap();
+        assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("ui-bridge.json"));
+        assert!(llamar(&data,"ui_click",json!({"ref":"../../x"})).is_err());
+        std::env::remove_var("CASTOR_MCP_PERMITIR_UI"); let _=fs::remove_dir_all(data);
+    }
+
     fn solicitud_repo(repo: &Path) -> Value {
         let manifiesto = ManifiestoMision {
             schema: MISSION_SCHEMA.into(),
@@ -1021,10 +1151,11 @@ mod tests {
             )["result"]["protocolVersion"],
             "2025-06-18"
         );
-        assert!(
-            procesar(&d, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)["result"]["tools"]
-                .is_array()
-        );
+        let listado=procesar(&d, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)["result"]["tools"].clone();
+        assert!(listado.is_array());
+        for name in ["ui_snapshot","ui_click","ui_escribir","ui_tecla","ui_esperar","ui_texto"] {
+            assert!(listado.as_array().unwrap().iter().any(|tool|tool["name"]==name),"falta {name} en tools/list");
+        }
         assert_eq!(
             procesar(&d, r#"{"id":3,"method":"nope"}"#)["error"]["code"],
             -32601
