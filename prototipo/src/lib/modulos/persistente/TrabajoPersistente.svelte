@@ -525,7 +525,7 @@
 
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
-        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} />
+        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
         <DetalleObjetivo
           objetivo={seleccionado}
           repo={contexto?.repo ?? ''}

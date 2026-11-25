@@ -106,6 +106,9 @@ export interface TareaObjetivo {
   uso_intentos?: UsoIntento[];
   diagnostico?: 'pruebas' | 'auditoria' | null;
   checkpoint?: { run_id: string } | null;
+  rama_fase?: string | null;
+  commit_fase?: string | null;
+  integrada_en?: string | null;
 }
 
 export interface ObjetivoPersistente {
@@ -640,6 +643,10 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('cancelar', { id });
   },
 
+  async cancelarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('cancelar_fase', { id, tarea });
+  },
+
   async aprobarTarea(id: string, tarea: string, origen: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('aprobar_tarea', {
       id,
@@ -662,6 +669,10 @@ export const servicioObjetivos = {
       throw new Error('El base commit Git debe ser un SHA-1 válido de 40 caracteres hexadecimales');
     }
     return await invocarComando<ObjetivoPersistente>('confirmar_integracion', { id, tarea, base_commit });
+  },
+
+  async integrarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('confirmar_integracion', { id, tarea });
   },
 
   async prepararReversion(id: string, tarea: string, candidato: string): Promise<ObjetivoPersistente> {

@@ -10,3 +10,15 @@ export function duracionCorrida(corrida: { receipts: Array<{ start_ms?: number; 
   const completos = corrida.receipts.filter((r) => typeof r.start_ms === 'number' && typeof r.end_ms === 'number');
   return completos.length ? Math.max(...completos.map((r) => r.end_ms!)) - Math.min(...completos.map((r) => r.start_ms!)) : null;
 }
+
+export function puedeIntegrarFase(tarea: TareaObjetivo): boolean {
+  return tarea.estado === 'verificada' && !!tarea.rama_fase && !tarea.integrada_en;
+}
+
+export function puedeCancelarFase(tarea: TareaObjetivo): boolean {
+  return tarea.estado === 'en_curso';
+}
+
+export function esConflictoIntegracion(error: unknown): boolean {
+  return String(error).includes('CONFLICTO_INTEGRACION');
+}

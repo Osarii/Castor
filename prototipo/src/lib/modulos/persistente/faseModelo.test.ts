@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { duracionCorrida, evidenciaDeFase } from './faseModelo';
+import { duracionCorrida, evidenciaDeFase, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase } from './faseModelo';
 import type { Evidencia } from '$lib/modulos/lienzo/orquestacion';
 import type { TareaObjetivo } from '$lib/servicios/objetivos';
 
@@ -11,4 +11,15 @@ test('asocia únicamente misiones registradas en la fase', () => {
 test('calcula duración solo con tiempos reales', () => {
   expect(duracionCorrida(corrida)).toBe(250);
   expect(duracionCorrida({ ...corrida, receipts: [] })).toBeNull();
+});
+test('habilita acciones de fase solo en los estados permitidos', () => {
+  expect(puedeIntegrarFase({ estado: 'verificada', rama_fase: 'castor/fase/a' } as TareaObjetivo)).toBe(true);
+  expect(puedeIntegrarFase({ estado: 'verificada', rama_fase: 'castor/fase/a', integrada_en: 'abc' } as TareaObjetivo)).toBe(false);
+  expect(puedeIntegrarFase({ estado: 'verificada' } as TareaObjetivo)).toBe(false);
+  expect(puedeCancelarFase({ estado: 'en_curso' } as TareaObjetivo)).toBe(true);
+  expect(puedeCancelarFase({ estado: 'verificada' } as TareaObjetivo)).toBe(false);
+});
+test('identifica errores de conflicto de integración', () => {
+  expect(esConflictoIntegracion(new Error('CONFLICTO_INTEGRACION: la base cambió'))).toBe(true);
+  expect(esConflictoIntegracion(new Error('fallo de conexión'))).toBe(false);
 });
