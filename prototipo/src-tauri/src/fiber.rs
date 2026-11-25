@@ -349,7 +349,7 @@ mod pruebas {
             after_capture_id: None,
             run_id: id.into(), project_id: "p1".into(), mode: "mission".into(), status: "VERIFIED".into(),
             objective: "o".into(), changed_files: vec![], provider_invocations: 0, receipts: vec![],
-            audit_verdict: Some("PASS".into()), error: None, extra: json!({}),
+            audit_verdict: Some("PASS".into()), reason: None, error: None, extra: json!({}),
         }
     }
 

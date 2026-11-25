@@ -99,6 +99,7 @@ impl EjecutorMision for EjecutorPrueba {
             ],
             audit_verdict: audit,
             error: err,
+            reason: Some("Fallo de prueba repetido".into()),
             extra: json!({}),
         })
     }
@@ -235,6 +236,7 @@ impl EjecutorMision for EjecutorEnEspera {
             status: "FAILED".into(), objective: objetivo.into(), changed_files: vec![],
             provider_invocations: 0, receipts: vec![], audit_verdict: None,
             error: Some("Cancelada por operador".into()), extra: json!({}),
+            reason: None,
         })
     }
 }
@@ -503,6 +505,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
         }],
         audit_verdict: Some("PASS".into()),
         error: None,
+        reason: None,
         extra: json!({}),
     };
     guardar_resultado(&dir, &ev).unwrap();

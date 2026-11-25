@@ -316,6 +316,11 @@ pub fn sesion_codex_en(binario: Option<&Path>, codex_home: &Path) -> &'static st
     sesion_con_entorno("codex", binario, Some(&env))
 }
 
+/// `agy` no ofrece un comando de estado de autenticación; no se consulta el modelo.
+pub fn sesion_agy(binario: Option<&Path>) -> &'static str {
+    if binario.is_some_and(es_archivo_ejecutable) { NO_COMPROBABLE } else { NO_INSTALADO }
+}
+
 fn sesion_con_entorno(id: &str, binario: Option<&Path>, env: Option<&HashMap<String, String>>) -> &'static str {
     let Some(ruta) = binario.filter(|r| es_archivo_ejecutable(r)) else {
         return NO_INSTALADO;

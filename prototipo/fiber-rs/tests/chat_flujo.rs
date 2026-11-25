@@ -45,6 +45,7 @@ impl EjecutorMision for Guion {
             ],
             audit_verdict: Some(if pasa { "PASS" } else { "REPAIR" }.into()),
             error: (!pasa).then(|| "Fallo de prueba".into()),
+            reason: None,
             extra: json!({}),
         })
     }

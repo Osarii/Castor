@@ -50,6 +50,8 @@ pub fn run() {
             cuentas_codex::cuentas_codex_estado,
             cuentas_codex::cuentas_codex_eliminar,
             cuentas_codex::cuentas_codex_elegir,
+            cuentas_codex::agy_iniciar_sesion,
+            cuentas_codex::agy_estado_sesion,
             castor::comandos::listar_dispositivos,
             castor::comandos::listar_proyectos,
             castor::comandos::crear_proyecto,

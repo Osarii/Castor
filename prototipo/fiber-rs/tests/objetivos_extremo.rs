@@ -51,6 +51,7 @@ impl EjecutorMision for Guion {
             receipts: vec![recibo("claude", "supervisor"), recibo("codex", "implementer"), recibo("claude", "auditor")],
             audit_verdict: Some(if falla { "REPAIR" } else { "PASS" }.into()),
             error: falla.then(|| format!("fallo programado {previas} en {project_id}")),
+            reason: None,
             extra: json!({}),
         })
     }

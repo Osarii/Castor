@@ -68,6 +68,23 @@ fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, cara
     })
 }
 
+fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str) -> String {
+    let restriccion = if matches!(asignacion.agent.as_str(), "agy" | "antigravity") {
+        "\nPara crear o modificar archivos usa solo write_file/edit_file. No ejecutes comandos ni uses run_workflow ni scripts."
+    } else {
+        ""
+    };
+    format!(
+        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
+        objetivo,
+        asignacion.id,
+        asignacion.agent,
+        asignacion.write_scope.join(", "),
+        instrucciones,
+        restriccion
+    )
+}
+
 impl Drop for CandidatoTemporal {
     fn drop(&mut self) {
         let _ = git_seguro(
@@ -290,7 +307,8 @@ echo ORCHESTOR_CANARY_V1
                 id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
                 titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
                 fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
-                comando: None, codigo_salida: codigo,
+                comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
+                ts: None, truncado: false,
             };
             if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
                 eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
@@ -319,6 +337,7 @@ echo ORCHESTOR_CANARY_V1
                                         subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
                                         ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
                                         cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
+                                        rol: Some(rol.into()), agente: Some(agente.into()), ts: None, truncado: diff.truncated,
                                     };
                                     if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
                                         eprintln!("No se pudo registrar diff de misión {mision}: {e}");
@@ -331,15 +350,34 @@ echo ORCHESTOR_CANARY_V1
                     if terminado { break; }
                 }
             });
+            let autenticacion_agy = Arc::new(AtomicBool::new(false));
+            let avisos_agy = Arc::new(AtomicBool::new(false));
             let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+                if agente == "agy" || agente == "antigravity" {
+                    if linea.contains("Authentication required. Please visit the URL to log in:")
+                        || linea.contains("Waiting for authentication (timeout 60s)...")
+                        || linea.contains("Or, paste the authorization code here and press Enter:") {
+                        avisos_agy.store(true, Ordering::SeqCst);
+                    }
+                    if avisos_agy.load(Ordering::SeqCst) && (linea.starts_with("http") || linea.contains("oauth-callback")) {
+                        autenticacion_agy.store(true, Ordering::SeqCst);
+                    }
+                    if autenticacion_agy.load(Ordering::SeqCst) {
+                        self.cancelado.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                }
                 if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
             });
             let _ = fin.send(());
-            salida
+            if autenticacion_agy.load(Ordering::SeqCst) {
+                self.cancelado.store(false, Ordering::SeqCst);
+                Err("AGY_AUTH_REQUIRED: Antigravity no tiene sesión iniciada; inicia sesión una vez y vuelve a lanzar".into())
+            } else { salida }
         });
         match &salida {
             Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(_) => emitir("fin", None, None, false),
+            Err(error) => emitir("fin", Some(error.clone()), None, false),
         }
         salida
     }
@@ -593,14 +631,7 @@ impl ProveedorMision for ProveedorMisionReal {
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = format!(
-            "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
-            objetivo,
-            asignacion.id,
-            asignacion.agent,
-            asignacion.write_scope.join(", "),
-            instrucciones
-        );
+        let prompt = prompt_implementador(asignacion, objetivo, instrucciones);
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }

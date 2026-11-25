@@ -130,3 +130,31 @@ pub fn leer_resultado(
 
     Ok(Some(ev))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evidence::{EvidenciaCorrida, ReciboInvocacion};
+
+    #[test]
+    fn resultado_persistido_conserva_reason_y_error() {
+        let dir = std::env::temp_dir().join(format!("resultado-{}", Uuid::new_v4()));
+        let id = Uuid::new_v4().to_string();
+        let ev = EvidenciaCorrida {
+            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
+            run_id: id.clone(), project_id: "p".into(), mode: "mission".into(),
+            status: "FAILED".into(), objective: "o".into(), changed_files: vec![],
+            provider_invocations: 1,
+            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None }],
+            audit_verdict: None, reason: Some("IMPLEMENTER_NO_CHANGES".into()),
+            error: Some("El implementador codex (a1) terminó sin modificar archivos".into()),
+            extra: serde_json::json!({}),
+        };
+        guardar_resultado(&dir, &ev).unwrap();
+        let ruta = ruta_resultado(&dir, &id).unwrap();
+        let leido: EvidenciaCorrida = serde_json::from_slice(&fs::read(ruta).unwrap()).unwrap();
+        assert_eq!(leido.reason.as_deref(), Some("IMPLEMENTER_NO_CHANGES"));
+        assert_eq!(leido.error.as_deref(), ev.error.as_deref());
+        let _ = fs::remove_dir_all(dir);
+    }
+}
