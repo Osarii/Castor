@@ -17,9 +17,27 @@ pub async fn git_head(repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
+pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize, objetivo_id: Option<String>, tarea_id: Option<String>) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
     let data = directorio_datos(&app)?;
-    tauri::async_runtime::spawn_blocking(move || actividad_corrida::leer(&data, &mision, desde))
+    tauri::async_runtime::spawn_blocking(move || {
+        let patrones = match (objetivo_id, tarea_id) {
+            (Some(objetivo_id), Some(tarea_id)) => {
+                use fiber_rs::objetivos_store::ObjetivosStore;
+                let store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data)?;
+                let objetivo = store.obtener(&objetivo_id)?;
+                let tarea = objetivo.tareas.iter().find(|t| t.entrada.id == tarea_id).ok_or_else(|| format!("Tarea con id '{tarea_id}' no encontrada"))?;
+                let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| "La variante actual de la tarea no existe".to_string())?;
+                let manifiesto: fiber_rs::mission::ManifiestoMision = serde_json::from_value(variante.manifiesto.clone()).map_err(|e| format!("Manifiesto de la variante actual inválido: {e}"))?;
+                let mut patrones = manifiesto.authorized_files;
+                for asignacion in manifiesto.assignments { patrones.extend(asignacion.write_scope); }
+                patrones.sort();
+                patrones.dedup();
+                patrones
+            }
+            _ => vec![],
+        };
+        actividad_corrida::leer_con_alcance(&data, &mision, desde, &patrones)
+    })
         .await.map_err(|e| format!("Fallo interno al leer actividad: {e}"))?
 }
 

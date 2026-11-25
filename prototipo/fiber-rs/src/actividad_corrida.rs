@@ -28,7 +28,20 @@ pub struct PasoActividad {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ActividadCorrida { pub pasos: Vec<PasoActividad>, pub total: usize }
+pub struct ActividadCorrida {
+    pub pasos: Vec<PasoActividad>,
+    pub total: usize,
+    #[serde(default)]
+    pub alcance: AlcanceActividad,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct AlcanceActividad {
+    #[serde(default)]
+    pub definido: bool,
+    #[serde(default)]
+    pub fuera: Vec<String>,
+}
 
 pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> Result<(), String> {
     static ESCRITURA: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -53,11 +66,28 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
 }
 
 pub fn leer(data: &Path, mision: &str, desde: usize) -> Result<ActividadCorrida, String> {
+    leer_con_alcance(data, mision, desde, &[])
+}
+
+pub fn leer_con_alcance(data: &Path, mision: &str, desde: usize, patrones: &[String]) -> Result<ActividadCorrida, String> {
     let ruta = data.join("objetivos-actividad").join(format!("{}.jsonl", nombre_seguro(mision)?));
-    let contenido = match fs::read_to_string(ruta) { Ok(s) => s, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ActividadCorrida { pasos: vec![], total: 0 }), Err(e) => return Err(format!("No se pudo leer actividad: {e}")) };
+    let contenido = match fs::read_to_string(ruta) { Ok(s) => s, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ActividadCorrida { pasos: vec![], total: 0, alcance: AlcanceActividad::default() }), Err(e) => return Err(format!("No se pudo leer actividad: {e}")) };
     let pasos = contenido.lines().filter_map(|l| serde_json::from_str::<PasoActividad>(l).ok()).collect::<Vec<_>>();
     let total = pasos.len();
-    Ok(ActividadCorrida { pasos: pasos.into_iter().skip(desde).collect(), total })
+    let mut alcance = AlcanceActividad { definido: !patrones.is_empty(), fuera: vec![] };
+    if alcance.definido {
+        let mut ultimos = std::collections::HashMap::new();
+        for paso in &pasos {
+            if paso.tipo == "archivo" {
+                if let Some(ruta) = &paso.ruta { ultimos.insert(ruta.clone(), paso.cuerpo.as_deref().is_some_and(|c| !c.is_empty())); }
+            }
+        }
+        alcance.fuera = ultimos.into_iter().filter_map(|(ruta, con_cuerpo)| {
+            (con_cuerpo && !crate::scope_audit::ruta_autorizada(&ruta, patrones)).then_some(ruta)
+        }).collect();
+        alcance.fuera.sort();
+    }
+    Ok(ActividadCorrida { pasos: pasos.into_iter().skip(desde).collect(), total, alcance })
 }
 
 fn truncar(s: &str) -> String { let mut fin = s.len().min(LIMITE); while !s.is_char_boundary(fin) { fin -= 1; } s[..fin].to_owned() }
@@ -72,7 +102,7 @@ mod tests {
         let paso = |id: &str, cuerpo: &str| PasoActividad { id:id.into(), tipo:"texto".into(), titulo:"Texto".into(), subtitulo:None, ruta:None, duracion_ms:None, fallo:false, en_curso:false, cuerpo_tipo:Some("texto".into()), cuerpo:Some(cuerpo.into()), comando:None, codigo_salida:None, rol:None, agente:None, ts:None, truncado:false };
         agregar_eventos(&dir, "m1", &[paso("1", "uno"), paso("2", &"x".repeat(5000))]).unwrap();
         let r = leer(&dir, "m1", 1).unwrap();
-        assert_eq!(r.total, 2); assert_eq!(r.pasos[0].id, "2"); assert_eq!(r.pasos[0].cuerpo.as_ref().unwrap().len(), LIMITE);
+        assert_eq!(r.total, 2); assert_eq!(r.pasos[0].id, "2"); assert_eq!(r.pasos[0].cuerpo.as_ref().unwrap().len(), LIMITE); assert!(!r.alcance.definido);
         assert!(r.pasos[0].ts.is_some());
         let _ = fs::remove_dir_all(dir);
     }
@@ -86,6 +116,25 @@ mod tests {
         let mut p = p; p.ts = Some(1234);
         agregar_eventos(&dir, "m1", &[p]).unwrap();
         assert_eq!(leer(&dir, "m1", 0).unwrap().pasos[0].ts, Some(1234));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn alcance_usa_todo_el_jsonl_estado_final_y_patrones() {
+        let dir = std::env::temp_dir().join(format!("actividad-{}", uuid::Uuid::new_v4()));
+        let archivo = |id: &str, ruta: &str, cuerpo: &str| PasoActividad { id:id.into(), tipo:"archivo".into(), titulo:"Archivo".into(), subtitulo:None, ruta:Some(ruta.into()), duracion_ms:None, fallo:false, en_curso:false, cuerpo_tipo:Some("diff".into()), cuerpo:Some(cuerpo.into()), comando:None, codigo_salida:None, rol:None, agente:None, ts:None, truncado:false };
+        agregar_eventos(&dir, "m1", &[archivo("1", "src/permitido.rs", "diff"), archivo("2", "src/fuera.rs", "diff"), archivo("3", "src/revertido.rs", "diff"), archivo("4", "src/revertido.rs", "")]).unwrap();
+        let patrones = vec!["src/**".into()];
+        let r = leer_con_alcance(&dir, "m1", 3, &patrones).unwrap();
+        assert_eq!(r.pasos.len(), 1);
+        assert!(r.alcance.definido);
+        assert!(r.alcance.fuera.is_empty());
+        let patrones = vec!["src/permitido.rs".into()];
+        let r = leer_con_alcance(&dir, "m1", 0, &patrones).unwrap();
+        assert_eq!(r.alcance.fuera, vec!["src/fuera.rs"]);
+        let r = leer_con_alcance(&dir, "m1", 0, &[]).unwrap();
+        assert!(!r.alcance.definido);
+        assert!(r.alcance.fuera.is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 }
