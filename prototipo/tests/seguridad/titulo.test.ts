@@ -5,6 +5,12 @@ test('el título de un objetivo se renderiza como texto y no como HTML', async (
   const vite = await createServer({
     server: { middlewareMode: true, ws: false, watch: null },
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: {
+      // Keep render() and the component on the same server runtime during a cold Vite start.
+      noExternal: ['svelte'],
+      optimizeDeps: { noDiscovery: true, include: [], exclude: ['svelte'] },
+    },
   });
   try {
     const { render } = await vite.ssrLoadModule('svelte/server');
