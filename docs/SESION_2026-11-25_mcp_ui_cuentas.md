@@ -164,3 +164,16 @@ rutas `C:\`); ahora usa el separador del sistema. Todos los demás workflows sig
   aplicaron a mano en los módulos de pruebas partidos y se quitaron imports sin usar (clippy `-D warnings`).
 - Verificación local: clippy limpio, fiber-rs todo verde, src-tauri 47, bun test 258, check 0/0, líneas OK.
   No se corrió `verificar-pc.yml` (Windows).
+
+### Segunda ronda: concurrencia real y reparto de cuentas
+- **Concurrencia real** (`docs/informe_concurrencia_real.md`): rama `castor/fase/<run_id>` + worktree por fase,
+  scheduler (`autonomia/concurrente.rs`), integración serializada con cerrojo y manejo de conflictos, cancelación
+  por fase y reconciliación al iniciar. **Se activa** con `concurrencia_maxima_fases` 2..4 en el objetivo, límite
+  global local >1 (`concurrencia_fases.json`) y modo semiautónomo/autónomo controlado. Con límite efectivo 1 se
+  usa el código de siempre. Límites: agentes reales sin probar (solo ejecutores falsos con repos Git reales);
+  la UI aún no tiene botón de integrar/cancelar por fase (las acciones `confirmar_integracion` y `cancelar_fase`
+  existen); el lote termina y se vuelve a pulsar continuar.
+- **Cuentas por fase** (`docs/informe_cuentas_por_fase.md`): selector por fila del editor de plan y reparto
+  round-robin determinista (`reparto_cuentas.rs`); la cuenta explícita siempre gana. Falta el botón de la UI que
+  cree el objetivo por fases con estos datos.
+- Windows: `verificar-pc.yml` falló por una prueba con `/tmp` fijo; corregida (usa `temp_dir`) y en verde.
