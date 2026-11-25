@@ -230,3 +230,26 @@ Hallazgos del motor que condicionan la prueba (no del diseño de la UI):
 El último evento identifica quién lo emitió, pero su diff acumulado puede contener trabajo previo de otros agentes. `ts` marca el momento de escritura del evento con resolución aproximada de 500 ms. La unicidad de `run_id` por intento parece darse pero no se ha verificado. El resultado de alcance es informativo y no sustituye la auditoría del motor.
 
 **Retención y privacidad:** el JSONL de actividad persiste en disco la salida cruda de los agentes y los diffs completos (hasta 32 KiB por archivo). El Paso 0 mostró que también guarda URLs de OAuth que agy imprime al pedir login; Codex ya las redacta antes de emitir el evento (`AGY_AUTH_REQUIRED`), pero la salida de otros proveedores o de otros mensajes puede contener secretos (tokens, rutas del usuario, contenido de archivos sensibles). No hay política de retención ni limpieza de `objetivos-actividad/`; es riesgo conocido y queda fuera de esta iteración.
+
+## Resultados del Paso 0 (verificación en vivo, 2026-11-24)
+
+Corridas reales con la app (`tauri dev`) sobre un repo de prueba, leyendo `objetivos-actividad/<mision>.jsonl`.
+
+| Paso | Resultado | Evidencia |
+|---|---|---|
+| 1-3 JSONL, snapshots por archivo, `fin` por agente | Pasa | JSONL se crea; el mismo archivo editado dos veces emite snapshot acumulado; `fin` por agente. |
+| 6 rol/agente/ts | Pasa | Campos presentes, `ts` monotónico; el agente se llama «antigravity» (no «agy»). |
+| 7 cancelar | Pasa | `fin` con `codigo_salida: null` y cuerpo `CANCELLED`, cancelando en supervisor y en implementador; sin eventos posteriores. |
+| 9 diff > 32 KiB | Pasa | Evento `archivo` con `truncado: true`, cuerpo de 32524 caracteres (diff de ~53 KB). |
+| 10 pausar/continuar | Pasa | Pausar cancela la misión (`fin` null/`CANCELLED`); continuar crea una misión nueva con JSONL propio (no reanuda). |
+| 4 revertir ruta a mano | No probado | Riesgo bajo: caso raro; efecto visual menor si el cuerpo vacío no quita la ruta. |
+| 5 alcance en UI | Bloqueado | Requiere que la UI pase `objetivo_id`/`tarea_id` (lado del compañero). |
+| 8 fallo del sondeo | No probado | Depende de la UI. |
+
+Hallazgos:
+- La atribución por diff acumulado es falsa: el auditor re-emite los archivos del implementador y los archivos sin commit previo aparecen atribuidos al supervisor. La UI debe fusionar por posición y atribuir al primer emisor.
+- agy puede fallar al arrancar con «backend returned an empty conversation id» (estado local de su base de datos); no es del motor.
+- agy en el sandbox de Castor exigió permitir el directorio de usuario de `/private/var/folders`, `--settings` con permisos acotados y detección fail-fast de autenticación; `--dangerously-skip-permissions` no se usa.
+- El implementador sin cambios ahora termina como `IMPLEMENTER_NO_CHANGES` (BLOCKED) con `reason`.
+
+Commits del motor relacionados: 45ec61c, 734a6d6, d328342, 4aba5b7, 973a43e, 61c63af, ee59b7a.
