@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import {
     AGENTES,
     ESFUERZOS,
@@ -25,10 +26,12 @@
 
   let {
     roles = $bindable<ConfigRolesMision>(crearConfigRolesPorDefecto()),
+    cuentaCodex = $bindable(''),
     deshabilitado = false,
     compacto = false,
   }: {
     roles?: ConfigRolesMision;
+    cuentaCodex?: string;
     deshabilitado?: boolean;
     compacto?: boolean;
   } = $props();
@@ -195,6 +198,7 @@
       {/if}
     </fieldset>
   {/each}
+  <SelectorCuentaCodex bind:cuentaCodex {deshabilitado} />
 </div>
 
 <style>

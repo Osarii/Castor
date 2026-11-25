@@ -15,6 +15,7 @@
   let proyectoId = $state('');
   let titulo = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
+  let cuentaCodex = $state('');
   let criterio = $state('');
   let repo = $state('');
   let base = $state('');
@@ -100,6 +101,7 @@
       }, roles);
       const objetivo = await servicioObjetivos.crear({
         solicitud_id: crypto.randomUUID(), titulo: nombre,
+        ...(cuentaCodex ? { cuenta_codex: cuentaCodex } : {}),
         politica: { modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
         tareas: [{ id: 'principal', criterio: criterio.trim() || nombre, depende_de: [], revision_manual: true, archivos_aceptacion: aceptacion,
           variantes: [{ agente: roles.implementador.agente, manifiesto }],
@@ -132,7 +134,7 @@
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
-            <SelectorRoles bind:roles deshabilitado={ocupado} compacto />
+            <SelectorRoles bind:roles bind:cuentaCodex deshabilitado={ocupado} compacto />
             <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>

@@ -188,6 +188,18 @@ describe('servicio Objetivos: validación completa de nuevo objetivo', () => {
     expect(res.ok).toBe(true);
   });
 
+  test('acepta una cuenta opcional y rechaza rutas o identificadores inválidos', () => {
+    const obj = crearObjetivoValido();
+    obj.cuenta_codex = 'trabajo-2';
+    expect(validarNuevoObjetivo(obj).ok).toBe(true);
+    for (const id of ['', '../otra', 'a/b', '$(id)', 'a'.repeat(33)]) {
+      obj.cuenta_codex = id;
+      expect(validarNuevoObjetivo(obj).error).toContain('cuenta de Codex');
+    }
+    delete obj.cuenta_codex;
+    expect(validarNuevoObjetivo(obj).ok).toBe(true);
+  });
+
   test('rechaza solicitud_id inválido', () => {
     const obj = crearObjetivoValido();
     obj.solicitud_id = 'no-es-uuid';
