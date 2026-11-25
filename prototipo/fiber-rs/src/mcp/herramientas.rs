@@ -102,7 +102,7 @@ pub(super) fn herramientas() -> Vec<Value> {
         herramienta("ui_snapshot", "Lee título, URL y elementos interactivos visibles de la ventana de Castor; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
         herramienta("ui_click", "Activa un elemento del último ui_snapshot; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32}}), &["ref"])),
         herramienta("ui_escribir", "Escribe en un campo por referencia; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32},"texto":{"type":"string","maxLength":10000},"enviar":{"type":"boolean"}}), &["ref","texto"])),
-        herramienta("ui_tecla", "Envía una tecla a la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
+        herramienta("ui_tecla", "Envía una tecla o combinación de hasta cuatro modificadores (Control/Ctrl, Meta/Cmd/⌘, Shift, Alt) y una tecla permitida; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
         herramienta("ui_esperar", "Espera texto visible hasta timeout_ms (1..=30000); requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"texto":{"type":"string","minLength":1,"maxLength":1000},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000}}), &["texto"])),
         herramienta("ui_texto", "Lee el texto visible de la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
     ]

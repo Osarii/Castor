@@ -17,8 +17,7 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
             json!({"accion":"escribir","ref":ui_ref(args)?,"texto":texto,"enviar":args.get("enviar").and_then(Value::as_bool).unwrap_or(false)})
         }
         "ui_tecla" => {
-            let tecla=string(args,"tecla")?;
-            if tecla.len()>32 || !tecla.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { return Err("tecla inválida".into()); }
+            let tecla=normaliza_tecla(string(args,"tecla")?).ok_or("tecla inválida")?;
             json!({"accion":"tecla","tecla":tecla})
         }
         "ui_esperar" => {
@@ -58,6 +57,36 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
     let result:Value=serde_json::from_slice(&payload).map_err(|e|format!("JSON inválido del puente UI: {e}"))?;
     if result.get("ok") != Some(&Value::Bool(true)) { return Err(result.get("error").and_then(Value::as_str).unwrap_or("El puente UI indicó un error").to_owned()); }
     Ok(result)
+}
+
+// Debe coincidir con la lista cerrada y los alias de src-tauri/src/ui_bridge/js.rs.
+pub(super) fn normaliza_tecla(input: &str) -> Option<String> {
+    if input.is_empty() || input.len() > 32 { return None; }
+    let mut parts = input.split('+').collect::<Vec<_>>();
+    let mut mods = [false; 4];
+    let compact_meta = parts.len() == 1 && parts[0].starts_with('⌘');
+    if compact_meta { parts[0] = &parts[0]["⌘".len()..]; mods[1] = true; }
+    let modifier = |s: &str| match s.to_ascii_lowercase().as_str() {
+        "control"|"ctrl" => Some(0), "meta"|"cmd"|"command"|"⌘" => Some(1),
+        "shift" => Some(2), "alt"|"option" => Some(3), _ => None,
+    };
+    while parts.len() > 1 {
+        let Some(i) = modifier(parts[0]) else { break };
+        if mods[i] { return None; }
+        mods[i] = true;
+        parts.remove(0);
+    }
+    let key = parts.join("+");
+    let key = match key.to_ascii_lowercase().as_str() {
+        "esc" => "Escape".to_owned(), "return" => "Enter".to_owned(),
+        "del" => "Delete".to_owned(), "space" => " ".to_owned(),
+        "control"|"ctrl"|"meta"|"cmd"|"command"|"shift"|"alt"|"option"|"⌘" => return None,
+        _ if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() => key,
+        _ if matches!(key.as_str(), "Enter"|"Tab"|"Escape"|"Backspace"|"Delete"|"Home"|"End"|"PageUp"|"PageDown"|"ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight") => key,
+        _ if key.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=12).contains(&n))) => key,
+        _ => return None,
+    };
+    Some(key)
 }
 
     fn ui_dechunk(mut bytes: &[u8]) -> Result<Vec<u8>,String> {

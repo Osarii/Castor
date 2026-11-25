@@ -30,7 +30,7 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1` |
 | `ui_click` | `ref` | Activa un elemento del último snapshot |
 | `ui_escribir` | `ref`, `texto`, `enviar` opcional | Escribe en un campo (texto máximo 10000 bytes) |
-| `ui_tecla` | `tecla` | Envía una tecla (por ejemplo, `Enter`) |
+| `ui_tecla` | `tecla` | Envía una tecla o combinación (por ejemplo, `Control+n`, `⌘K`, `Shift+Tab`, `Alt+ArrowLeft`). Admite letras, dígitos, F1–F12, flechas, Enter, Tab, Escape, Backspace, Delete, Home, End, PageUp, PageDown y espacio. Alias: `ESC`→`Escape`, `Ctrl`→`Control`, `Cmd`/`Command`/`⌘`→`Meta`, `Return`→`Enter`, `Del`→`Delete`, `Space`→espacio. Máximo cuatro modificadores distintos; no admite modificadores repetidos. La normalización se implementa por separado en fiber-rs y src-tauri con las mismas reglas. |
 | `ui_esperar` | `texto`, `timeout_ms` opcional (1–30000, predeterminado 5000) | Espera hasta que aparezca texto visible |
 | `ui_texto` | ninguno | Lee el texto visible (máximo 128 KiB de respuesta MCP) |
 

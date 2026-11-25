@@ -13,3 +13,27 @@ fn espera_usa_comprobacion_sincrona() {
     let js = js_accion(&json!({"accion":"esperar","texto":"hola","timeout_ms":100})).unwrap();
     assert!(js.contains("includes(\"hola\")") && !js.contains("Promise"));
 }
+
+#[test]
+fn tecla_normaliza_alias_y_modificadores_y_rechaza_entrada_fuera_de_lista() {
+    for (input, key, flags) in [
+        ("Control+n", "n", "ctrlKey:true,metaKey:false,shiftKey:false,altKey:false"),
+        ("Ctrl+N", "N", "ctrlKey:true,metaKey:false,shiftKey:false,altKey:false"),
+        ("Meta+k", "k", "ctrlKey:false,metaKey:true,shiftKey:false,altKey:false"),
+        ("⌘K", "K", "ctrlKey:false,metaKey:true,shiftKey:false,altKey:false"),
+        ("Shift+Tab", "Tab", "ctrlKey:false,metaKey:false,shiftKey:true,altKey:false"),
+        ("Alt+ArrowLeft", "ArrowLeft", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:true"),
+        ("ESC", "Escape", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+        ("Return", "Enter", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+        ("Del", "Delete", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+        ("Space", " ", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+    ] {
+        let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
+        assert!(js.contains(&format!("k={:?}", key)), "{input}: {js}");
+        assert!(js.contains(flags), "{input}: {js}");
+        assert!(js.contains("keydown") && js.contains("keypress") && js.contains("keyup") && js.contains("bubbles:true"));
+    }
+    for input in ["", "Control+", "Control+Control+n", "Ctrl+Meta+Shift+Alt+Control+F1", "alert(1)", "F13", "Control+Control"] {
+        assert!(accion_valida(&json!({"accion":"tecla","tecla":input})).is_err(), "{input}");
+    }
+}
