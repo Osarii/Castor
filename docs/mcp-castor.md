@@ -8,7 +8,7 @@ CASTOR_DATA_DIR=/ruta/a/datos codex mcp add castor -- /ruta/al/target/debug/cast
 
 El servidor acepta `CASTOR_DATA_DIR` o `ORCHESTOR_DATA_DIR`; si faltan, termina con un error en stderr. El MCP puede usar una carpeta de datos distinta de la app: mientras la app tenga abierta su carpeta, configura `CASTOR_DATA_DIR` a otra carpeta para el MCP.
 
-El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real configura `CASTOR_MCP_EJECUTOR=real`, `CASTOR_MCP_PERMITIR_ESCRITURA=1` y `CASTOR_MCP_REPOS_PERMITIDOS=/ruta/absoluta/al/repo` (múltiples rutas separadas por `:`). Sin la confirmación de escritura, el servidor informa en `initialize` y `tools/list` que baja a `fail_closed`. En modo real no se puede crear un objetivo cuyo repo resuelto esté fuera de esas rutas. El motor conserva sus límites, aislamiento y compuertas. Ejecutar agentes consume sus cuotas. `objetivo_continuar` y `tarea_aprobar` requieren `confirmado: true`. Las capturas usan su permiso independiente `CASTOR_MCP_PERMITIR_CAPTURA=1`.
+El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real configura `CASTOR_MCP_EJECUTOR=real`, `CASTOR_MCP_PERMITIR_ESCRITURA=1` y `CASTOR_MCP_REPOS_PERMITIDOS=/ruta/absoluta/al/repo` (varias rutas separadas por `:` en macOS/Linux o `;` en Windows). Sin la confirmación de escritura, el servidor informa en `initialize` y `tools/list` que baja a `fail_closed`. En modo real no se puede crear un objetivo cuyo repo resuelto esté fuera de esas rutas. El motor conserva sus límites, aislamiento y compuertas. Ejecutar agentes consume sus cuotas. `objetivo_continuar` y `tarea_aprobar` requieren `confirmado: true`. Las capturas usan su permiso independiente `CASTOR_MCP_PERMITIR_CAPTURA=1`.
 
 ## Herramientas
 

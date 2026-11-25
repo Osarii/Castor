@@ -447,9 +447,9 @@ fn validar_repo_nuevo(args: &Value) -> Result<(), String> {
                 .ok_or("La tarea no declara project.repo")?;
             let ruta = fs::canonicalize(repo)
                 .map_err(|e| format!("No se pudo resolver el repo permitido: {e}"))?;
-            let permitido = permitidos
-                .split(':')
-                .filter(|p| Path::new(p).is_absolute())
+            // Separador del sistema: `:` en macOS/Linux y `;` en Windows (donde `C:\` contiene dos puntos).
+            let permitido = std::env::split_paths(&permitidos)
+                .filter(|p| p.is_absolute())
                 .filter_map(|p| fs::canonicalize(p).ok())
                 .any(|p| ruta.starts_with(p));
             if !permitido {
