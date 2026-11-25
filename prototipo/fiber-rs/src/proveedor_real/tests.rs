@@ -526,6 +526,7 @@
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
         assert_eq!(res_mal.status, "BLOCKED");
         assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
+        assert!(prov_mal.ultimo_dictamen().unwrap()["audit_response_excerpt"].as_str().unwrap().contains("texto libre sin json"));
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
         let (cfg_scope, sha_scope, dir_scope) = cfg_con_repo();

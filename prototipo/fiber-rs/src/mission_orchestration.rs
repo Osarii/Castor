@@ -45,6 +45,17 @@ pub struct RespuestaAuditor {
     pub findings: Vec<HallazgoAuditor>,
 }
 
+fn resumir_hallazgos(findings: &[HallazgoAuditor]) -> String {
+    if findings.is_empty() {
+        return "El auditor no proporcionó hallazgos.".into();
+    }
+    findings.iter().take(3).map(|h| format!("[{}] {}: {}",
+        h.severity.as_deref().unwrap_or("unknown"),
+        h.file.chars().take(100).collect::<String>(),
+        h.message.chars().take(150).collect::<String>()
+    )).collect::<Vec<_>>().join("; ").chars().take(800).collect()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ResultadoMisionS0 {
     pub status: String, // "VERIFIED" | "BLOCKED" | "FAILED"
@@ -542,7 +553,7 @@ pub fn ejecutar_mision_s0(
                     provider_invocations: invocaciones,
                     changed_files: lista_archivos,
                     audit_verdict: Some(VeredictoAuditoria::Block),
-                    error: aud.findings.first().map(|f| f.message.clone()),
+                    error: Some(resumir_hallazgos(&aud.findings)),
                     test_output: Some(pruebas.output.clone()),
                 };
             }
@@ -555,7 +566,11 @@ pub fn ejecutar_mision_s0(
                         provider_invocations: invocaciones,
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
-                        error: Some("Se alcanzó el límite máximo de reparaciones.".into()),
+                        error: Some(if aud.findings.is_empty() {
+                            "Se alcanzó el límite máximo de reparaciones. El auditor pidió REPAIR sin hallazgos.".into()
+                        } else {
+                            format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&aud.findings))
+                        }),
                         test_output: Some(pruebas.output),
                     };
                 }
@@ -574,7 +589,7 @@ pub fn ejecutar_mision_s0(
                                 provider_invocations: invocaciones,
                                 changed_files: lista_archivos,
                                 audit_verdict: Some(VeredictoAuditoria::Block),
-                                error: Some(format!("Hallazgo fuera de alcance: {}", h.file)),
+                                error: Some(format!("Hallazgo fuera de alcance: {}", resumir_hallazgos(&aud.findings))),
                                 test_output: None,
                             };
                         }

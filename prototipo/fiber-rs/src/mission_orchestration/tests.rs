@@ -347,6 +347,30 @@ fn agota_max_repairs_y_bloquea() {
     let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
     assert_eq!(res.status, "BLOCKED");
     assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert!(res.error.as_deref().unwrap().contains("[unknown] src/a.js: Sigue fallando"));
+}
+
+#[test]
+fn hallazgo_fuera_de_alcance_y_repair_sin_hallazgos_explican_bloqueo() {
+    let crear = |findings| DobleMision {
+        veredictos: vec![RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings }],
+        llamar_fuera_de_scope: false,
+        fallar_supervisor: false,
+        llamadas_impl: RefCell::new(vec![]),
+    };
+    let fuera = crear(vec![HallazgoAuditor {
+        file: "otro/archivo.js".into(), message: "Cambio inseguro".into(), severity: Some("high".into()),
+    }]);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &fuera);
+    assert_eq!(res.reason, "FINDING_OUT_OF_SCOPE");
+    assert!(res.error.as_deref().unwrap().contains("[high] otro/archivo.js: Cambio inseguro"));
+
+    let mut manifiesto = manifiesto_s0();
+    manifiesto.budget.as_mut().unwrap().max_repairs = Some(0);
+    let sin_hallazgos = crear(vec![]);
+    let res = ejecutar_mision_s0(&manifiesto, &sin_hallazgos);
+    assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert!(res.error.as_deref().unwrap().contains("REPAIR sin hallazgos"));
 }
 
 #[test]
@@ -375,10 +399,9 @@ fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
         fallar_supervisor: false,
         llamadas_impl: RefCell::new(vec![]),
     };
-    assert_eq!(
-        ejecutar_mision_s0(&manifiesto_s0(), &doble_block).reason,
-        "AUDITOR_BLOCK"
-    );
+    let bloqueado = ejecutar_mision_s0(&manifiesto_s0(), &doble_block);
+    assert_eq!(bloqueado.reason, "AUDITOR_BLOCK");
+    assert!(bloqueado.error.as_deref().unwrap().contains("[high] src/a.js: Riesgo crítico"));
 
     let doble_sup = DobleMision {
         veredictos: vec![],

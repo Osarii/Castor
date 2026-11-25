@@ -28,6 +28,9 @@ use crate::mission_orchestration::{
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
+mod dictamen;
+use dictamen::{AuditorJson, DictamenAuditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
+
 struct CandidatoTemporal {
     repo: PathBuf,
     ruta: PathBuf,
@@ -206,24 +209,6 @@ struct PlanSupervisorJson {
     instrucciones_por_agente: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct AuditorJson {
-    verdict: String,
-    #[serde(default)]
-    findings: Vec<HallazgoAuditor>,
-}
-
-fn resolver_veredicto_auditor(verdict: &str, findings: &[HallazgoAuditor]) -> Result<VeredictoAuditoria, String> {
-    let estilo_solo = !findings.is_empty() && findings.iter().all(|f| f.severity.as_deref() == Some("low"));
-    match verdict.trim().to_ascii_uppercase().as_str() {
-        "PASS" => Ok(VeredictoAuditoria::Pass),
-        "REPAIR" if estilo_solo => Ok(VeredictoAuditoria::Pass),
-        "REPAIR" => Ok(VeredictoAuditoria::Repair),
-        "BLOCK" => Ok(VeredictoAuditoria::Block),
-        otro => Err(format!("AUDITOR_VERDICT_INVALID: {otro}")),
-    }
-}
-
 pub struct ProveedorMisionReal {
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
@@ -240,6 +225,7 @@ pub struct ProveedorMisionReal {
     auditor_config: Option<ConfigModelo>,
     registro_actividad: Option<(PathBuf, String)>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
+    ultimo_dictamen: Mutex<Option<DictamenAuditor>>,
 }
 
 impl ProveedorMisionReal {
@@ -306,6 +292,7 @@ echo ORCHESTOR_CANARY_V1
             auditor_config: None,
             registro_actividad: None,
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
+            ultimo_dictamen: Mutex::new(None),
         }
     }
 
@@ -330,6 +317,10 @@ echo ORCHESTOR_CANARY_V1
     pub fn con_config_auditor(mut self, config: Option<ConfigModelo>) -> Self {
         self.auditor_config = config;
         self
+    }
+
+    pub(crate) fn ultimo_dictamen(&self) -> Option<serde_json::Value> {
+        self.ultimo_dictamen.lock().ok()?.as_ref().and_then(|d| serde_json::to_value(d).ok())
     }
 
     pub fn con_registro_actividad(mut self, data: PathBuf, mision: String) -> Self {
@@ -846,7 +837,7 @@ impl ProveedorMision for ProveedorMisionReal {
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
-            return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
+            return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, sanear_texto(&salida.stderr, 600)));
         }
         let texto = texto_final(&agente, &salida.stdout);
         // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca
@@ -854,15 +845,23 @@ impl ProveedorMision for ProveedorMisionReal {
         let parsed: AuditorJson = extraer_json(&texto)
             .or_else(|e| textos_jsonl(&salida.stdout).iter().rev().find_map(|t| extraer_json(t).ok()).ok_or(e))
             .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
-            .map_err(|e| format!(
-                "AUDITOR_JSON_INVALID: {e}; exit_code={}; stderr: {}; stdout: {}",
-                salida.exit_code,
-                diagnostic_text(&salida.stderr, 400),
-                diagnostic_text(&salida.stdout, 400),
-            ))?;
-        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings)?;
+            .map_err(|e| {
+                let excerpt = sanear_texto(&texto, 2000);
+                *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                    audit_findings: vec![], audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
+                });
+                format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
+            })?;
+        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
+        let findings = sanear_hallazgos(parsed.findings);
+        let raw_verdict = sanear_texto(&parsed.verdict, 200);
+        *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+            audit_findings: findings.clone(), audit_raw_verdict: Some(raw_verdict.clone()),
+            audit_response_excerpt: sanear_texto(&texto, 2000),
+        });
+        let verdict = verdict?;
         if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
-        Ok(RespuestaAuditor { verdict, findings: parsed.findings })
+        Ok(RespuestaAuditor { verdict, findings })
     }
 }
 
