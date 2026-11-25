@@ -18,6 +18,34 @@ pub fn project_root(path: &Path) -> Result<PathBuf, String> {
     }
     Ok(root)
 }
+pub fn landing_path(root: &Path) -> Result<Option<String>, String> {
+    let root = project_root(root)?;
+    for directory in ["", "public", "src", "dist", "build", "www"] {
+        if !directory.is_empty()
+            && root
+                .join(directory)
+                .symlink_metadata()
+                .is_ok_and(|metadata| metadata.file_type().is_symlink() || !metadata.is_dir())
+        {
+            continue;
+        }
+        let index = root.join(directory).join("index.html");
+        if index.is_file()
+            && !index
+                .symlink_metadata()
+                .map_err(|e| e.to_string())?
+                .file_type()
+                .is_symlink()
+        {
+            return Ok(Some(if directory.is_empty() {
+                "/".into()
+            } else {
+                format!("/{directory}/")
+            }));
+        }
+    }
+    Ok(None)
+}
 pub fn locate(root: &Path, element: &Element) -> Result<Vec<Candidate>, String> {
     let root = project_root(root)?;
     let mut stack = vec![root.clone()];
@@ -237,6 +265,25 @@ pub fn explore(root: &Path) -> Result<Vec<FileEntry>, String> {
     }
     result.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(result)
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    #[test]
+    fn finds_landing_in_priority_order_without_following_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("public")).unwrap();
+        fs::write(root.join("src/index.html"), "").unwrap();
+        fs::write(root.join("public/index.html"), "").unwrap();
+        assert_eq!(landing_path(root).unwrap().as_deref(), Some("/public/"));
+        fs::write(root.join("index.html"), "").unwrap();
+        assert_eq!(landing_path(root).unwrap().as_deref(), Some("/"));
+    }
 }
 pub fn read_source(root: &Path, relative: &str) -> Result<String, String> {
     let root = project_root(root)?;

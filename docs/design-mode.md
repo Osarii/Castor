@@ -7,7 +7,7 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 | Área | Implementación |
 | --- | --- |
 | Workspace | Pantalla Svelte dentro de DEVSEC, proyecto/repositorio activo, exploración de archivos fuente, lectura de código, paneles redimensionables y estilos que reutilizan las variables de Castor. |
-| Navegador | Adaptador Lodge para documentos estáticos y adaptador CDP para Chromium/Chrome/Edge. Navegación, historial, recarga, hasta cinco pestañas, clics, escritura, teclas, desplazamiento y viewports de escritorio/tableta/móvil. |
+| Navegador | Adaptador Lodge para documentos estáticos y adaptador CDP para Chromium/Chrome/Edge. Navegación, historial, recarga, hasta cinco pestañas, clics, escritura, teclas, desplazamiento y viewports de escritorio/tableta/móvil. Al abrir un proyecto, prioriza `index.html` en raíz, `public/`, `src/`, `dist/`, `build/` y `www/`; si la URL raíz muestra un índice, informa y ofrece abrir la ruta encontrada. |
 | Servidor de desarrollo | Rust inicia únicamente el script `dev` de `package.json` con Bun, guarda un log y detiene el proceso que inició. La navegación confirma si el servidor responde. |
 | Selección | Hover con etiqueta y dimensiones, selección por posición o selector, selección del padre y Escape. Las coordenadas se transforman al viewport real. El modo de diseño no envía los clics al proyecto. |
 | Inspector | HTML acotado y saneado, texto visible, atributos permitidos, accesibilidad, selector, rectángulo, contexto padre/hijos y copia del elemento. CDP obtiene estilos computados, inline, valores del padre y reglas CSS accesibles con su procedencia. |
@@ -82,7 +82,7 @@ Para una ejecución real se necesitan los CLI, sesiones y variables que ya exige
 - Los artefactos de contexto se guardan en `docs/design-context/` para que el sandbox lector de Fiber pueda acceder a ellos. Se añade ese directorio a `.git/info/exclude` sin sobrescribir las exclusiones existentes. No se modifican `.gitignore` ni archivos de aplicación para preparar el contexto.
 - La preparación de contexto requiere un checkout con `.git` local como directorio; los linked worktrees requieren una adaptación adicional del almacenamiento de artefactos.
 - La red de los proyectos inspeccionados se limita a HTTP(S) de loopback. Rust valida las redirecciones/subrecursos y el navegador usa un proxy local sin reenvío para impedir salidas de otras pestañas. Los CDN externos no forman parte de la política actual.
-- No se recopilan valores de inputs, textarea, contenteditable, scripts o cookies. Los controles privados se ocultan al capturar. HTML/CSS/textos se tratan como datos no confiables.
+- No se recopilan valores de inputs, textarea, contenteditable, scripts o cookies. Es posible inspeccionar el contenedor de un formulario, pero los controles y sus subárboles se excluyen de texto y HTML; contraseña, tarjetas, tokens y autofill no se exponen. Los controles privados se ocultan al capturar. HTML/CSS/textos se tratan como datos no confiables.
 - Las lecturas/escrituras se restringen al repositorio autorizado. La búsqueda no sigue enlaces fuera del proyecto, no lee `.env` y limita tamaños/número de archivos.
 - Los registros interrumpidos se conservan para inspección; cerrarlos manualmente no habilita una reversión de cambios cuya autoría no se pudo establecer.
 - Las respuestas obsoletas de navegación/inspección se descartan. Las anotaciones pendientes sobreviven a los fallos de comunicación.

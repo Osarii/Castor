@@ -9,6 +9,8 @@
   import ScreenshotEditor from "./ScreenshotEditor.svelte";
   import CaptureGallery from "./CaptureGallery.svelte";
   import HistoryPanel from "./HistoryPanel.svelte";
+  import LandingNotice from "./LandingNotice.svelte";
+  import { isDirectoryListing, landingUrl } from "./landing";
   import type { Capture, Drawing, Operation } from "./service";
   import { proyectos } from "$lib/estado/proyectos.svelte";
   import { chats, seleccionarChatProyecto, agregarMensajeChat } from "$lib/estado/chats.svelte";
@@ -63,6 +65,8 @@
     confirmRun = $state(false),
     agent = $state<Record<string, unknown>>({ status: "idle" }),
     serverStarted = $state(false);
+  let landingPath = $state("");
+  let directoryListing = $derived(page ? isDirectoryListing(page) : false);
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));
@@ -93,6 +97,7 @@
     home = true;
     exportMessage = "";
     enabled = false;
+    landingPath = "";
     styles = null;
     candidates = [];
     history = [];
@@ -127,6 +132,7 @@
       page?: Snapshot | null;
       server_running?: boolean;
       agent?: Record<string, unknown>;
+      landing_path?: string | null;
     }>(project, "open", { repo, engine });
     annotations = await command(project, "annotations");
     captures = await command(project, "captures");
@@ -138,6 +144,10 @@
     page = restored.page ?? null;
     home = !page;
     serverStarted = restored.server_running ?? false;
+    landingPath = restored.landing_path ?? "";
+    if (!restored.page && landingPath) {
+      url = landingUrl(url, landingPath);
+    }
     agent = restored.agent ?? { status: "idle" };
     if (page && engine === "cdp") {
       url = page.url;
@@ -543,6 +553,7 @@
         bind:value={url}
       /><button disabled={!ready || blocked}>Ir</button>
     </form>
+    {#if directoryListing && landingPath}<LandingNotice path={landingPath} disabled={!ready || blocked} open={() => void run(() => navigate(landingUrl(url, landingPath)))} />{/if}
     <button
       disabled={!page}
       aria-pressed={enabled}

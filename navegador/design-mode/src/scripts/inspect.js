@@ -1,7 +1,7 @@
 (point) => {
   const safe = (e) =>
     e &&
-    !e.closest(
+    !e.matches(
       'input,textarea,[contenteditable]:not([contenteditable="false"]),script,style',
     );
   const esc = (value) => CSS.escape(value);
