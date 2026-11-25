@@ -204,6 +204,11 @@ fn paso_filtrado(
                     return Err("La misión cambió antes de reconciliar su resultado".into());
                 }
                 let t = &mut obj.tareas[i];
+                if !evidencia.receipts.is_empty() {
+                    if let Some(uso) = t.uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
+                        uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
+                    }
+                }
                 let exito = evidencia.status == "VERIFIED"
                     && evidencia.audit_verdict.as_deref() == Some("PASS")
                     && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files));

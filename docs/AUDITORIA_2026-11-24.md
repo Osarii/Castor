@@ -86,28 +86,34 @@ Estados respecto al código de esta rama (no respecto al commit auditado). Los h
 | V4, PASS con diff truncado | Confirmado y arreglado previamente | `proveedor_real.rs::bloquear_pass_diff_truncado` impide PASS; prueba dedicada. |
 | V5, supervisor pierde stdout | Confirmado y arreglado previamente | `proveedor_real.rs::error_supervisor` conserva stdout, stderr y respuesta. |
 | V6, aprobación sin confirmación ni origen | Confirmado y arreglado previamente | `objetivos.rs` valida `confirmado`; la acción persistente registra origen (con `desconocido` como respaldo). |
-| Incidente 1, salida vacía por denegación de herramienta | Confirmado y pendiente | El contrato de planificación/revisión falla ante JSON inválido; no clasifica denegación. El cambio está en archivo reservado `agents.rs`/aislamiento. |
+| Incidente 1, salida vacía por denegación de herramienta | Confirmado y arreglado aquí | `proveedor_real` clasifica señales explícitas de denegación en stdout/stderr como `AUDITOR_TOOL_DENIED` antes de exit/JSON; prueba sin agentes reales. |
 | Incidente 3, código 1 de Claude con stderr vacío | No verificable sin lanzar una misión real | Se prohíbe gastar cuota; queda como hipótesis del informe. |
 | Cancelar y eliminar misión en curso | Confirmado y arreglado aquí | `JsonObjetivosStore::eliminar` rechaza toda tarea `EnCurso`, incluso cancelada; prueba de regresión. |
 | Error de lectura del historial sustituido por lista vacía | Confirmado y arreglado aquí | `registrar_evento` propaga el error; `cambiar_con_detalle` comprueba el historial antes de escribir; prueba con JSON corrupto. |
 | Aprobaciones repetidas duplican eventos | Confirmado y arreglado previamente | `autonomia.rs` retorna estado existente si la tarea pendiente ya se aprobó; prueba dedicada. |
-| Reserva sin conciliación con uso observado | Confirmado y pendiente | `UsoIntento.uso_observado` sigue sin poblarse al finalizar despacho; requiere definir fuente de recibos. |
-| `sustituciones` no limita nada | Confirmado y pendiente | El campo se valida/serializa, pero el despacho rota por `intentos_por_agente` y variantes disponibles; no consume `sustituciones`. |
+| Reserva sin conciliación con uso observado | Confirmado y arreglado aquí (observación) | Despacho llena `uso_observado` desde recibos: invocaciones por agente y suma de duraciones conocidas; sin recibos conserva None. La reserva sigue siendo un techo conservador, no se devuelve cuota ni se infieren tokens/coste. |
+| `sustituciones` no limita nada | Confirmado y arreglado aquí | Rotación automática y aprobación manual respetan `variante < sustituciones`; prueba con límite cero y variantes disponibles. |
 | Error al guardar resultado ignorado | Confirmado y arreglado aquí | `autonomia/despacho.rs` propaga el fallo y deja el intento recuperable. |
 | Recuperación marca `Verificada` sin alcance | Falso en esta rama | `objetivo_reinicio.rs` exige `leer_resultado`, que valida PASS, terminación y alcance antes de devolver evidencia VERIFIED. |
-| Alcance comparado solo entre instantáneas | Confirmado y pendiente | Auditoría de alcance revisa cambios observados durante el turno; no compara contra un diff base durable. |
+| Alcance comparado solo entre instantáneas | Confirmado; pendiente de decisión de diseño | Propuesta: validar el diff base contra el alcance global de misión y mantener atribución por turno para cada agente. Aplicarlo por implementador atribuye cambios de agentes anteriores al siguiente y rompe misiones de varios agentes; requiere separar ambos controles. |
 | `dueno_de_archivo` no entiende `src/**` | Falso en esta rama | `coincide_alcance` cubre `/**`; pruebas en `scope_audit.rs`. |
-| Independencia del auditor limitada al nombre | Confirmado y pendiente | `validar_roles` separa nombres de agente, pero no entornos de usuario; requiere aislamiento de credenciales. |
+| Independencia del auditor limitada al nombre | Confirmado; pendiente de decisión de diseño | Propuesta: definir un perfil de credenciales exclusivo de revisión y un HOME aislado con permisos de solo lectura; decidir qué proveedores soportan esa identidad antes de implementarlo. |
 | `TableroProyecto` omite confirmación de `continuar` | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
 | Triple polling, orden de respuestas y errores tragados | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
 | `seguirLanzamientoFiber` deja intervalos vivos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
 | Mensajes de ejecución incorrectos, estado/versionado fijos | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
 | Chat re-dispara `gitHead` y compositor borra antes de validar | Fuera de alcance (Svelte) | No se inspeccionó ni editó `../src`. |
 | `planificar_fases` bloquea hilo principal | Falso en esta rama | Comando `async` usa `spawn_blocking`; la invocación no tiene cancelación explícita. |
-| Servidor sin enlace y posible Bearer a tercero | Confirmado y pendiente | El servidor no arranca si falla `bind`; el cliente consume endpoint configurado y no autentica identidad del listener. |
+| Servidor sin enlace y posible Bearer a tercero | Confirmado; pendiente de decisión de diseño | Propuesta: publicar el endpoint solo tras bind exitoso y verificar identidad por handshake ligado a la instancia antes de enviar Bearer; acordar el contrato cliente/servidor. |
 | Condición de carrera `latest.json` en publicación | Fuera de alcance (CI) | No se modificó configuración/workflows. |
 | Versión sin validar, permisos amplios, acciones sin pinning | Fuera de alcance (CI) | No se modificó configuración/workflows. |
-| Otros comandos Tauri síncronos | Confirmado y pendiente | `git_head` y `actividad_corrida` siguen siendo síncronos; revisar impacto requiere separar trabajo de filesystem/proceso. |
+| Otros comandos Tauri síncronos | Confirmado y arreglado aquí | `git_head` y `actividad_corrida` son async y delegan proceso/filesystem a `spawn_blocking`, conservando sus argumentos y resultados. |
 | `data_dir` con respaldo `/tmp/castor` | Falso en esta rama | Las rutas inspeccionadas usan `app_data_dir` y fallan explícitamente si no está disponible. |
-| Cierre de `tauri dev` cancela corrida | Confirmado y pendiente | Trabajador e indicadores viven en el proceso; setup recupera evidencia al iniciar la siguiente ejecución de la app. |
+| Cierre de `tauri dev` cancela corrida | Confirmado; pendiente de decisión de diseño | Propuesta: elegir entre cancelación ordenada con persistencia al cerrar o trabajador externo al proceso; definir primero si las corridas deben sobrevivir al cierre de la app. |
 | Confirmación de recuperación de huérfanos al arrancar | Falso en esta rama | `src-tauri/src/lib.rs::run` llama `recuperar` desde setup. |
+
+### Verificación de las tareas en `codex/trello-motor`
+
+No se lanzaron misiones reales. `cargo test` en fiber-rs compila; la última ejecución dejó 156 pruebas unitarias correctas, 10 fallidas y 2 ignoradas. Los fallos incluyen bind de sockets y sandbox-exec bloqueados por el sandbox, y disponibilidad de sesión Codex. No se afirma que la suite completa pase. La prueba nueva de actividad usa aislamiento falso y repositorio temporal y pasa por separado; las 10 pruebas de `objetivos_dominio` también pasan. En src-tauri: 32 correctas y 1 fallida por un socket denegado en `castor::transporte`; ambas ejecuciones compilaron.
+
+El sandbox impide escribir el índice Git del worktree (está fuera de las raíces autorizadas), por lo que no se pudieron crear los dos commits solicitados. Cambios de tarea 1: actividad_corrida, emisión y prueba de actividad en proveedor_real, contrato. Tarea 2: resto de cambios Rust y esta auditoría; proveedor_real y sus pruebas contienen cambios de ambas tareas y requieren separar hunks al hacer los commits.

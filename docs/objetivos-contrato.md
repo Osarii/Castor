@@ -32,3 +32,9 @@ Creación (`previsualizar` y `crear` reciben lo mismo):
 }
 ```
 Estados de objetivo: `pausado`, `en_curso`, `esperando_operador`, `verificado`, `cancelado`, `bloqueado`. Estados de tarea: `pendiente`, `esperando_aprobacion`, `en_curso`, `verificada`, `fallida`, `descartada`, `bloqueada`. Cada fila de `listar` incluye id, titulo, estado, politica, tareas (con intentos por agente y totales) y avisos.
+
+### Actividad por archivo
+
+`objetivos-actividad/<run>.jsonl` y `actividad_corrida(mision, desde)` conservan `salida` y `fin`. Durante cada invocación se consulta el diff contra la base cada 500 ms y una vez al terminar. Cada patch distinto agrega un `PasoActividad` con `tipo: "archivo"`, `ruta` relativa al repositorio, `cuerpo_tipo: "diff"` y `cuerpo` con el patch Git. `id` es único en la corrida; `en_curso` indica si el agente seguía ejecutándose al observarlo. La UI debe actualizar el diff por `ruta` con el último evento y avanzar `desde` usando `total`.
+
+Un `cuerpo` vacío indica que el archivo volvió a la base y permite limpiar su diff en la UI. Los patches incluyen archivos nuevos y eliminados, omiten `.DS_Store` y no modifican el índice del usuario. Se limitan a 32 KiB por archivo (UTF-8); `subtitulo` anuncia truncamiento. Son instantáneas acumuladas contra la base, no incrementos para concatenar. Los eventos de texto conservan su límite de 4096 bytes. Los cambios fugaces entre muestras pueden no observarse; errores de lectura se registran en stderr sin interrumpir al agente.

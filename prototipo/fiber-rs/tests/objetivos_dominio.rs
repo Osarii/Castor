@@ -221,3 +221,29 @@ fn paso_no_despacha_objetivo_pausado() {
     fiber_rs::autonomia::paso(&mut db, &SinMision, &dir.0, &misiones).unwrap();
     assert_eq!(db.listar().unwrap()[0].tareas[0].estado, EstadoTarea::Pendiente);
 }
+
+#[test]
+fn cero_sustituciones_impide_rotar_aunque_queden_variantes() {
+    let mut o = entrada().construir();
+    o.politica.sustituciones = 0;
+    for i in 0..3 {
+        reservado(&mut o);
+        o.fallo(0, format!("distinto-{i}"), false);
+    }
+    assert_eq!(o.tareas[0].variante, 0);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::Fallida);
+}
+
+#[test]
+fn uso_observado_cuenta_recibos_y_no_inventa_tiempos() {
+    let recibo = fiber_rs::evidence::ReciboInvocacion {
+        agent: "codex".into(), role: "implementer".into(), executable: "fake".into(),
+        exit_code: 1, termination: "FAILED".into(), start_ms: Some(2), end_ms: Some(7),
+    };
+    let mut recibos = vec![recibo.clone(), recibo];
+    let uso = UsoObservado::desde_recibos(&recibos);
+    assert_eq!(uso.invocaciones_por_proveedor["codex"], 2);
+    assert_eq!(uso.duracion_ms, Some(10));
+    recibos[1].end_ms = None;
+    assert_eq!(UsoObservado::desde_recibos(&recibos).duracion_ms, None);
+}
