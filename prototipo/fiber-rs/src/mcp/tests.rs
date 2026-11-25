@@ -1,3 +1,4 @@
+use std::io::Read;
 use super::*;
 use crate::mission::{
     AsignacionMision, ManifiestoMision, PresupuestoManifiesto, MISSION_SCHEMA,
