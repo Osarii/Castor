@@ -10,6 +10,9 @@ fn respuesta(window: &WebviewWindow, js: String) -> Result<Value, String> {
     window.eval_with_callback(js, move |result| { let _ = tx.send(result); }).map_err(|e| e.to_string())?;
     let raw = rx.recv_timeout(Duration::from_secs(35)).map_err(|_| "Tiempo de espera del webview agotado".to_string())?;
     let value: Value = serde_json::from_str(&raw).map_err(|e| format!("Resultado JS inválido: {e}"))?;
+    if value["ok"] == false {
+        return Err(value["error"].as_str().unwrap_or("Falló la acción UI; ejecute ui_snapshot de nuevo").to_owned());
+    }
     Ok(value)
 }
 

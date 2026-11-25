@@ -40,7 +40,7 @@ fn tecla_normaliza_alias_y_modificadores_y_rechaza_entrada_fuera_de_lista() {
         let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
         assert!(js.contains(&format!("k={:?}", key)), "{input}: {js}");
         assert!(js.contains(flags), "{input}: {js}");
-        assert!(js.contains("keydown") && js.contains("keypress") && js.contains("keyup") && js.contains("bubbles:true"));
+        assert!(js.contains("keydown") && js.contains("keypress") && js.contains("keyup") && js.contains("bubbles:true") && js.contains("catch(e)") && js.contains("ok:true"));
     }
     for input in ["", "Control+", "Control+Control+n", "Ctrl+Meta+Shift+Alt+Control+F1", "alert(1)", "F13", "Control+Control"] {
         assert!(accion_valida(&json!({"accion":"tecla","tecla":input})).is_err(), "{input}");
@@ -53,7 +53,17 @@ fn tecla_emite_eventos_dom_completos_y_alcanza_window_sin_doble_despacho() {
         let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
         assert!(js.contains(&format!("k={key:?},c={code:?}")) && js.contains(&format!("keyCode:{key_code},which:{key_code}")), "{js}");
         assert!(js.contains("location:0,cancelable:true,composed:true"));
-        assert!(js.contains("e=document.activeElement||document.body") && js.contains("bubbles:true"));
-        assert!(!js.contains("window.dispatchEvent"));
+        assert!(js.contains("window.dispatchEvent") && js.contains("bubbles:true") && js.contains("catch(e)"));
+        assert!(!js.contains("document.activeElement"));
     }
+}
+
+#[test]
+fn acciones_de_referencia_devuelven_error_controlado() {
+    for accion in [json!({"accion":"click","ref":"e8"}), json!({"accion":"escribir","ref":"e8","texto":"hola"})] {
+        let js = js_accion(&accion).unwrap();
+        assert!(js.contains("catch(e)") && js.contains("ok:false") && js.contains("ui_snapshot de nuevo"));
+    }
+    assert!(accion_valida(&json!({"accion":"tecla","tecla":"Meta+z"})).is_ok());
+    assert!(js_accion(&json!({"accion":"tecla","tecla":"Meta+Control+Shift+Alt+Meta+z"})).unwrap_err().contains("Combinación no admitida"));
 }

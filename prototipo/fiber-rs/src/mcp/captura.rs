@@ -115,6 +115,14 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
             #[cfg(target_os = "macos")]
             {
                 let app = string(objetivo, "app")?;
+                let activation = Command::new("/usr/bin/osascript")
+                    .args(["-e", &format!("tell application \"System Events\" to set frontmost of first process whose name is {} to true", serde_json::to_string(&app).unwrap_or_default())])
+                    .output()
+                    .map_err(|e| format!("No se pudo activar la ventana de '{app}': {e}"))?;
+                if !activation.status.success() {
+                    return Err(format!("No se pudo traer '{app}' al frente. Comprueba el permiso de Accesibilidad en Ajustes del Sistema > Privacidad y seguridad > Accesibilidad: {}", String::from_utf8_lossy(&activation.stderr)));
+                }
+                thread::sleep(Duration::from_millis(150));
                 let script = format!("var APP={};ObjC.import('CoreGraphics'); var ws=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0))); var a=ws.filter(x=>x.kCGWindowOwnerName===APP && x.kCGWindowIsOnscreen && x.kCGWindowLayer===0).map(x=>({{id:x.kCGWindowNumber,area:(x.kCGWindowBounds.Width||0)*(x.kCGWindowBounds.Height||0)}})).sort((a,b)=>b.area-a.area); JSON.stringify(a[0]||null)", serde_json::to_string(&app).unwrap_or_default());
                 let output = Command::new("/usr/bin/osascript")
                     .args(["-l", "JavaScript", "-e", &script])

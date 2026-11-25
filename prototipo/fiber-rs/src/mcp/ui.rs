@@ -17,7 +17,7 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
             json!({"accion":"escribir","ref":ui_ref(args)?,"texto":texto,"enviar":args.get("enviar").and_then(Value::as_bool).unwrap_or(false)})
         }
         "ui_tecla" => {
-            let tecla=normaliza_tecla(string(args,"tecla")?).ok_or("tecla inválida")?;
+            let tecla=normaliza_tecla(string(args,"tecla")?).ok_or("Combinación no admitida: use una tecla permitida con hasta cuatro modificadores distintos (Control, Meta, Shift, Alt)")?;
             json!({"accion":"tecla","tecla":tecla})
         }
         "ui_esperar" => {
