@@ -29,6 +29,7 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
             detalle: "Implementar y verificar".into(),
             archivos: vec!["src/main.rs".into()],
             depende_de: None,
+            cuenta: None,
         })
         .collect::<Vec<_>>();
     let entrada =
@@ -227,7 +228,7 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec![],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         },
         TareaInput {
             id: "tarea-b".into(),
@@ -239,7 +240,7 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec![],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         },
     ];
     assert!(

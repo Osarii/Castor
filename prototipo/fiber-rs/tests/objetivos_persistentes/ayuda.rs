@@ -154,7 +154,7 @@ pub(crate) fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             ventanas_utc: Vec::new(),
             vence_en: None,
             max_invocaciones: Some(18),
-            max_fases_por_corrida: None,
+            max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false,
         },
         tareas: vec![TareaInput {
             id: "tarea-1".into(),
@@ -166,7 +166,7 @@ pub(crate) fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             }],
             revision_manual: false,
             archivos_aceptacion: vec!["tests/aceptacion.test.js".into()],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         }],
     }
 }

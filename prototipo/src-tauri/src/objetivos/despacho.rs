@@ -22,6 +22,8 @@ fn activos() -> &'static Mutex<HashSet<String>> {
     OBJETIVOS_ACTIVOS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+pub(crate) fn fijar_concurrencia_global(maximo: usize) { misiones().fijar_limite(maximo); }
+
 pub(crate) struct EjecutorPorManifiesto {
     data_dir: PathBuf,
 }
@@ -183,7 +185,7 @@ mod tests {
             politica: Politica {
                 modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,
                 sustituciones: 0, estancamiento: 1, ventanas_utc: vec![],
-                vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None,
+                vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false,
             },
             tareas: vec![],
         }.construir();

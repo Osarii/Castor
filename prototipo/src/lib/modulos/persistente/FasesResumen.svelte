@@ -43,6 +43,7 @@
           <div class="detalle">
             <p><strong>Se pidió:</strong> {tarea.criterio}</p>
             <p><strong>Agentes:</strong> {tarea.agentes.length ? tarea.agentes.join(', ') : 'Sin agente asignado'}</p>
+            {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
             {#each ids as id (id)}
               {@const vista = vistas[id]}
               <article class="corrida">

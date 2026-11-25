@@ -42,6 +42,8 @@ export interface PoliticaObjetivo {
   vence_en?: string;
   max_invocaciones?: number;
   max_fases_por_corrida?: number;
+  concurrencia_maxima_fases?: number;
+  repartir_cuentas?: boolean;
 }
 
 export interface VarianteAgente {
@@ -56,6 +58,7 @@ export interface TareaInput {
   variantes: VarianteAgente[];
   revision_manual?: boolean;
   archivos_aceptacion?: string[];
+  cuenta?: string;
 }
 
 export interface NuevoObjetivoInput {
@@ -84,6 +87,7 @@ export interface UsoIntento {
 export interface TareaObjetivo {
   id: string;
   criterio: string;
+  cuenta?: string | null;
   estado: EstadoTarea;
   intentos: number;
   intentos_agente: number;
@@ -394,6 +398,7 @@ export function validarNuevoObjetivo(nuevo: NuevoObjetivoInput): { ok: boolean; 
   if (pol.max_fases_por_corrida !== undefined && (!Number.isInteger(pol.max_fases_por_corrida) || pol.max_fases_por_corrida < 1)) {
     return { ok: false, error: 'El máximo de fases por corrida debe ser un entero mayor que cero' };
   }
+  if (pol.concurrencia_maxima_fases !== undefined && (!Number.isInteger(pol.concurrencia_maxima_fases) || pol.concurrencia_maxima_fases < 1 || pol.concurrencia_maxima_fases > 4)) return { ok: false, error: 'La concurrencia máxima de fases debe ser un entero entre 1 y 4' };
 
   if (!['supervisado', 'semiautonomo', 'autonomo_controlado'].includes(pol.modo)) {
     return { ok: false, error: `Modo de política desconocido: '${pol.modo}'` };

@@ -128,6 +128,7 @@ fn paso_filtrado(
             let run_id = Uuid::new_v4().to_string();
             let costo = o.costo_intento(i);
             let agente_nombre = variante.agente.clone();
+            let cuentas_tarea = crate::fase_concurrencia::cuenta_para_tarea(o, i);
             let mision_id_para_ejecutar = run_id.clone();
 
             let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
@@ -176,7 +177,7 @@ fn paso_filtrado(
             // Ejecución de la tarea con EjecutorMision
             let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
                 &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar,
-                [o.cuenta_codex.as_deref(), o.cuenta_claude.as_deref(), o.cuenta_agy.as_deref()], data_dir,
+                [cuentas_tarea[0].as_deref(), cuentas_tarea[1].as_deref(), cuentas_tarea[2].as_deref()], data_dir,
             );
 
             let mut evidencia = match resultado_ejecucion {

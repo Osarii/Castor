@@ -12,6 +12,8 @@ pub struct FasePrevista {
     pub archivos: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depende_de: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta: Option<String>,
 }
 
 fn id_a_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {

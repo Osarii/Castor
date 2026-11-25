@@ -63,6 +63,7 @@ pub fn crear_por_fases(
             return Err(format!("La fase {} no tiene archivos de escritura", i + 1));
         }
         let mut tarea = base.clone();
+        tarea.cuenta = fase.cuenta.clone().or_else(|| base.cuenta.clone());
         tarea.id = format!("fase-{}", numeros[i]);
         tarea.criterio = format!("{}: {}", fase.titulo, fase.detalle);
         tarea.depende_de = dependencias[i]
@@ -145,6 +146,8 @@ mod tests {
                 vence_en: None,
                 max_invocaciones: Some(3),
                 max_fases_por_corrida: None,
+                concurrencia_maxima_fases: 1,
+                repartir_cuentas: false,
             },
             tareas: vec![TareaInput {
                 id: "plantilla".into(),
@@ -157,6 +160,7 @@ mod tests {
                 revision_manual: false,
                 archivos_aceptacion: vec![],
                 prueba_aceptacion: None,
+                cuenta: None,
             }],
         }
     }
@@ -173,6 +177,7 @@ mod tests {
                 detalle: "verificar".into(),
                 archivos: vec![format!("src/{area}.rs")],
                 depende_de: None,
+                cuenta: None,
             })
             .collect::<Vec<_>>();
         let objetivo = crear_por_fases(plantilla(), &fases).unwrap();
@@ -208,6 +213,7 @@ mod tests {
             detalle: "x".into(),
             archivos: vec![],
             depende_de: None,
+            cuenta: None,
         };
         assert!(crear_por_fases(plantilla(), &[vacia]).is_err());
         let muchas = (0..51)
@@ -218,6 +224,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec![format!("src/{i}.rs")],
                 depende_de: None,
+                cuenta: None,
             })
             .collect::<Vec<_>>();
         assert!(crear_por_fases(plantilla(), &muchas).is_err());
@@ -233,6 +240,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/d.rs".into()],
                 depende_de: Some(vec!["B".into(), "C".into()]),
+                cuenta: None,
             },
             FasePrevista {
                 id: "C".into(),
@@ -241,6 +249,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/c.rs".into()],
                 depende_de: Some(vec!["A".into()]),
+                cuenta: None,
             },
             FasePrevista {
                 id: "B".into(),
@@ -249,6 +258,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/b.rs".into()],
                 depende_de: Some(vec!["A".into()]),
+                cuenta: None,
             },
             FasePrevista {
                 id: "A".into(),
@@ -257,6 +267,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/a.rs".into()],
                 depende_de: Some(vec![]),
+                cuenta: None,
             },
         ];
         let mut base = plantilla();

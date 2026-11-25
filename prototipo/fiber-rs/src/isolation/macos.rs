@@ -44,6 +44,7 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
 }
 
 const OUTPUT_LIMIT: usize = 8_000_000;
+type OutputCallback = Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>;
 
 unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
@@ -74,7 +75,7 @@ fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> 
     Ok(())
 }
 
-fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>>) -> std::thread::JoinHandle<Vec<u8>> {
+fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut salida = Vec::new();
         let mut trozo = [0; 8192];
@@ -123,7 +124,7 @@ impl Aislamiento for AislamientoMacOs {
 }
 
 impl AislamientoMacOs {
-    fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>>) -> Result<SalidaAislada, String> {
+    fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<OutputCallback>) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
         // Codex crea su sandbox; envolverlo en sandbox-exec impide aplicar Seatbelt anidado.
         let mut cmd = if solicitud.modo == ModoAislamiento::NativoDelAgente {

@@ -44,7 +44,7 @@ fn empalme_proponer_y_aplicar_division_real() {
             }],
             revision_manual: false,
             archivos_aceptacion: vec!["tests/aceptacion.test.js".into()],
-            prueba_aceptacion: None,
+            prueba_aceptacion: None, cuenta: None,
         }],
     };
 
@@ -264,7 +264,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
                 }],
                 revision_manual: false,
                 archivos_aceptacion: vec!["tests/a.js".into()],
-                prueba_aceptacion: None,
+                prueba_aceptacion: None, cuenta: None,
             },
             TareaInput {
                 id: "t-2".into(),
@@ -276,7 +276,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
                 }],
                 revision_manual: false,
                 archivos_aceptacion: vec!["tests/b.js".into()],
-                prueba_aceptacion: None,
+                prueba_aceptacion: None, cuenta: None,
             },
         ],
     };
@@ -511,7 +511,7 @@ fn parcial_no_desbloquea_y_reanudacion_es_explicita() {
     let mut entrada = crear_entrada_prueba(&sid);
     entrada.tareas.push(TareaInput {
         id: "dependiente".into(), criterio: "esperar verificación".into(), depende_de: vec!["tarea-1".into()],
-        variantes: entrada.tareas[0].variantes.clone(), revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None,
+        variantes: entrada.tareas[0].variantes.clone(), revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
     });
     let mut objetivo = entrada.construir();
     objetivo.pausado = false;
