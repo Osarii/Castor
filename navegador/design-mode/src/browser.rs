@@ -44,6 +44,8 @@ pub struct Browser {
     endpoint: String,
     target: String,
     viewport: (u32, u32),
+    pub protections: crate::protections::Protections,
+    source_url: String,
     _network_guard: std::net::TcpListener,
 }
 pub fn validate_url(raw: &str) -> Result<Url, String> {
@@ -231,6 +233,8 @@ impl Browser {
             endpoint,
             target,
             viewport: (1000, 700),
+            protections: crate::protections::Protections::default(),
+            source_url: "http://localhost/".into(),
             _network_guard: network_guard,
         };
         browser.configure()?;
@@ -407,13 +411,26 @@ impl Browser {
                     && value["params"]["frameId"] == self.main_frame)
             {
                 self.navigation_revision += 1;
+                if let Some(url) = value["params"]["frame"]["url"]
+                    .as_str()
+                    .or_else(|| value["params"]["url"].as_str())
+                    .filter(|url| validate_url(url).is_ok())
+                {
+                    self.source_url = url.into();
+                }
             }
             if value["method"] == "Fetch.requestPaused" {
                 let p = &value["params"];
                 let raw = p["request"]["url"].as_str().unwrap_or("");
-                let allowed = raw.starts_with("data:")
+                let policy_allowed = raw.starts_with("data:")
                     || raw.starts_with("blob:")
                     || validate_url(raw).is_ok();
+                let allowed = self.protections.allows(
+                    raw,
+                    &self.source_url,
+                    p["resourceType"].as_str().unwrap_or("Other"),
+                    policy_allowed,
+                );
                 let params = if allowed {
                     json!({"requestId":p["requestId"]})
                 } else {
@@ -454,7 +471,7 @@ impl Browser {
         self.navigation.cancelled.store(false, Ordering::SeqCst);
         if result.is_err() {
             // CDP responses carry unique IDs, so an interrupted reply can be skipped safely.
-            let _ = self.send("Page.stopLoading", json!({}));
+            let _ = self.call("Page.stopLoading", json!({}));
         }
         result
     }
@@ -481,6 +498,7 @@ impl Browser {
     }
     pub fn navigate(&mut self, url: &str) -> Result<Snapshot, String> {
         validate_url(url)?;
+        self.source_url = url.into();
         self.with_navigation(|browser| {
             let revision = browser.prepare_navigation()?;
             browser.generation = uuid::Uuid::new_v4().to_string();
@@ -512,6 +530,7 @@ impl Browser {
         )?;
         self.signature = meta.clone();
         validate_url(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
+        self.source_url = meta["url"].as_str().unwrap_or("http://localhost/").into();
         // Mask private controls for the capture and restore exactly their previous inline styles.
         self.evaluate("(()=>{window.__castorMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__castorMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;
         let capture = self.call(

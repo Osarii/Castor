@@ -20,7 +20,7 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: prototipo
       - name: Install Chromium
-        run: node node_modules/@playwright/test/cli.js install chromium
+        run: node node_modules/@playwright/test/cli.js install --with-deps chromium
         working-directory: prototipo
       - name: Dynamic browser and development process fixtures
         working-directory: prototipo

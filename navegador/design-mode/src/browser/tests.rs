@@ -263,3 +263,77 @@ fn slow_navigation_can_be_cancelled_and_history_waits_for_the_document() {
     stop.store(true, Ordering::SeqCst);
     server_thread.join().unwrap();
 }
+
+#[test]
+#[ignore = "Requires local Chromium; real CDP filtering on an isolated loopback fixture"]
+fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", server.local_addr().unwrap());
+    server.set_nonblocking(true).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let hits = Arc::new(AtomicUsize::new(0));
+    let (worker_stop, worker_hits) = (stop.clone(), hits.clone());
+    let worker = std::thread::spawn(move || {
+        while !worker_stop.load(Ordering::SeqCst) {
+            let Ok((mut stream, _)) = server.accept() else {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            let mut input = [0; 4096];
+            let n = stream.read(&mut input).unwrap_or(0);
+            let request = String::from_utf8_lossy(&input[..n]);
+            let path = request.split_whitespace().nth(1).unwrap_or("");
+            let (kind, body) = if path == "/castor-blocked.js" {
+                worker_hits.fetch_add(1, Ordering::SeqCst);
+                ("application/javascript", "window.adScriptRan=true;")
+            } else if path == "/allowed.js" {
+                ("application/javascript", "window.allowedScriptRan=true;")
+            } else {
+                (
+                    "text/html",
+                    "<html><body><h1>Proyecto</h1><script src='/castor-blocked.js'></script><script src='/allowed.js'></script></body></html>",
+                )
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let mut browser = Browser::launch_inner(dir.path(), true).unwrap();
+    browser
+        .protections
+        .set_rules("/castor-blocked.js$script".into())
+        .unwrap();
+    browser.navigate(&url).unwrap();
+    assert_eq!(
+        browser
+            .evaluate("!!window.allowedScriptRan".into())
+            .unwrap(),
+        json!(true)
+    );
+    assert_eq!(
+        browser.evaluate("!!window.adScriptRan".into()).unwrap(),
+        json!(false)
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+    assert!(browser.protections.status().adblock_blocked >= 1);
+    browser.protections.set_enabled(false);
+    browser.navigate(&url).unwrap();
+    assert_eq!(
+        browser.evaluate("!!window.adScriptRan".into()).unwrap(),
+        json!(true)
+    );
+    assert!(hits.load(Ordering::SeqCst) > 0);
+    assert!(browser.navigate("https://example.org/").is_err());
+    drop(browser);
+    stop.store(true, Ordering::SeqCst);
+    worker.join().unwrap();
+}

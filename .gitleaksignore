@@ -1,0 +1,5 @@
+# Clave pública de Minisign que Tauri usa para verificar las actualizaciones.
+f4708788a3a55e7aa9e18b7a56f986d6dff03a5a:prototipo/src-tauri/tauri.conf.json:generic-api-key:55
+
+# Valor de ejemplo truncado en la documentación de recibir-reporte.
+1e528f7cc0c5f1771f17b01a2c598ad6690879ab:prototipo/supabase/functions/recibir-reporte/README.md:generic-api-key:98

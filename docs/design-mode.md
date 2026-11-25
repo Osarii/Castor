@@ -125,3 +125,7 @@ No se ejecutaron misiones con Claude/Codex/Antigravity reales ni se consumió su
 Las coincidencias de código fuente son candidatas verificables en archivos reales; no se promete identificar de forma inequívoca todos los componentes de cualquier framework. Las reglas CSS de hojas inaccesibles por las políticas del navegador no se inventan. La inspección dinámica se realiza sobre el documento principal; no se afirma soporte completo de todos los documentos internos de iframes.
 
 La integración dinámica usa el adaptador CDP. El prototipo Servo continúa separado y su inspección/embebido nativos siguen pendientes. El SVG estático de Lodge no se presenta como un navegador JavaScript completo. No se certifica el cumplimiento de la instrucción de diseño por el mero hecho de que cambien los píxeles: el historial separa pruebas/auditoría, presencia del elemento y revisión visual del operador.
+
+## Inicio y protecciones de Brave
+
+La vista de proyecto incorpora un inicio y un panel de bloqueo HTTP(S) con el motor `adblock-rust` y los colores actuales de Castor. La navegación continúa limitada a servidores locales. Consulta [alcance, configuración y pruebas](navegador/protecciones-brave.md).
