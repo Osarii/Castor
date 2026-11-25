@@ -73,13 +73,13 @@ Al pasar `activa` a falso, `ActividadEnVivo.svelte` debe conservar los pasos, ha
 
 Rust calcula para cada ruta si coincide con la unión de `authorized_files` y `write_scope` mediante `ruta_autorizada`/`coincide_alcance`, y devuelve el resultado como campo nuevo en la respuesta de `actividad_corrida`. No se porta la semántica a TypeScript ni se agrega un comando. El resultado es orientativo: la auditoría del motor (`auditar_alcance`) decide; puede considerar rutas protegidas y `PATH_ESCAPE` de forma distinta a esta etiqueta visual. Alcance vacío significa «sin alcance definido», sin marcar rutas.
 
-Props/llamadas que deben recibir el alcance y el contexto necesarios: `FasesResumen.svelte:52,57` y `DetalleObjetivo.svelte:297`. El campo nuevo viaja junto a `pasos`/`total` en la respuesta de actividad.
+**Firma (decisión de esta ronda):** hoy `actividad_corrida(app, mision, desde)` (`vista_fases.rs:20`, `actividad_corrida::leer`, `actividad_corrida.rs:36`) solo conoce el `run_id`, y el manifiesto vive en `VarianteTarea.manifiesto` (`objetivos.rs:62`) sin índice misión→manifiesto. Se añaden `objetivo_id` y `tarea_id` al comando; `vista_fases.rs` abre el store, resuelve la variante y calcula la unión. `ActividadCorrida` (hoy `{pasos,total}`, deriva `Eq`) gana `alcance: { definido: bool, fuera: Vec<String> }` (rutas del último estado que no coinciden; `definido=false` = «sin alcance definido»). Props/llamadas que deben recibir el alcance y el contexto necesarios: `FasesResumen.svelte:52,57` y `DetalleObjetivo.svelte:297`. El campo nuevo viaja junto a `pasos`/`total` en la respuesta de actividad.
 
 No usar `detectar_contexto_proyecto`: lista archivos existentes (hasta 200), no define autorización.
 
 ### Modelo por archivo y presentación
 
-La respuesta de actividad se fusiona por posición absoluta: posición = `desde + i`, donde `i` es el índice dentro de la página recibida. No fusionar ni deduplicar por `id`; los IDs pueden repetirse si un contador de proveedor vuelve a empezar en 1. El `run_id` parece nuevo por intento según `despacho.rs:128`, pero esa unicidad no está verificada y debe registrarse como tal, no asumirse como garantía.
+La respuesta de actividad se fusiona por posición absoluta: posición = `desde + i`, donde `i` es el índice dentro de la página recibida. No fusionar ni deduplicar por `id`; los IDs pueden repetirse si un contador de proveedor vuelve a empezar en 1. El `run_id` parece nuevo por intento según `fiber-rs/src/autonomia/despacho.rs:128` (`Uuid::new_v4()` por intento), pero esa unicidad no está verificada y debe registrarse como tal, no asumirse como garantía.
 
 Para cada ruta, el último evento de archivo reemplaza el estado anterior; desempatar por posición absoluta descendente. La atribución visual será «quién emitió el último evento de esa ruta», no autoría exacta del contenido del snapshot. Cuerpo vacío retira la fila y el diff; si luego hay otro diff no vacío, la ruta reaparece. El estado `A/M` se mantiene como `M` en esta iteración (los eventos `archivo` no permiten inferir alta frente a modificación con fiabilidad).
 
@@ -90,12 +90,12 @@ Para cada ruta, el último evento de archivo reemplaza el estado anterior; desem
 La UI de actividad existe, pero estas capacidades son cambios nuevos:
 
 1. En `actividad_corrida`, calcular y devolver el indicador de alcance; adaptar llamadas/props de `FasesResumen.svelte` y `DetalleObjetivo.svelte`.
-2. Agregar rol, agente, `ts` y `truncado` al esquema Rust y a `PasoActividadRust`/`convertirPasoActividad` en `vistaFases.ts` (en particular su conversión de `fin` en línea 98).
+2. Agregar rol, agente, `ts` y `truncado` al esquema Rust y a `PasoActividadRust`/`convertirPasoActividad` en `vistaFases.ts` (en particular su conversión de `fin`: la lógica de fallo está en la línea 99, `falloPorCodigo`, que hoy solo marca `number !== 0`, y el subtítulo en la 103), y añadir los campos a `PasoLineaActividad` (`vistaCambios.ts`) y `RespuestaActividadCorrida` (`vistaFases.ts:30`).
 3. Fusionar eventos por posición absoluta y corregir el resumen por ruta en `actividadModelo.ts`.
 4. Añadir agrupación por rol traducido, mostrar hasta 10 filas por grupo con «ver todos», y estado/última señal por agente.
 5. Actualizar `ArchivosCambiados.svelte` y `LineaActividad.svelte`; la ruta corta muestra sus últimos dos segmentos.
 6. Etiquetar cada fila según quién emitió su último evento y mostrar alcance orientativo, truncamiento y `+/-` parcial cuando corresponda.
-7. Implementar temporizador reactivo de 1 s para «esperando»; al terminar actividad, conservar pasos y realizar un último sondeo.
+7. Implementar temporizador reactivo de 1 s para «esperando». Hoy el `$effect` de `ActividadEnVivo.svelte` depende de `activa` y en cada ejecución hace `pasos = []`, y con `!activa` no sondea: el reinicio de `pasos` debe depender solo de `mision`/`reintento`, y la transición `activa` true→false debe disparar un `consultar()` final. Además `DetalleObjetivo.svelte:296` envuelve el componente en `{#if t.estado === 'en_curso'}` y lo desmonta antes del último sondeo: relajar ese `{#if}`. `FasesResumen.svelte:57` pasa `activa={true}` fijo; calcularlo.
 8. En conexión perdida, conservar los 5 fallos/reintento ya existentes; cambiar solo el texto del aviso a «Se detuvo la lectura» donde corresponda.
 9. Comunicar con precisión que pausar cancela misiones, pausa el objetivo y continuar lo relanza; exponer «cancelar» como acción distinta.
 
@@ -106,13 +106,13 @@ La UI de actividad existe, pero estas capacidades son cambios nuevos:
 - Evento posterior con cuerpo vacío: fila y diff desaparecen; diff posterior no vacío vuelve a mostrarla.
 - Dos eventos con `id` repetido: ambos se conservan y fusionan usando posición absoluta `desde + i`.
 - JSONL antiguo sin rol/agente/ts/truncado: se deserializa; sin `ts` la UI muestra «sin dato de tiempo».
-- `fin` con salida 0, distinta de cero y `None`: estados del grupo agente correspondientes; `None` no debe quedar silenciosamente sin fallo en `vistaFases.ts:98`.
+- `fin` con salida 0, distinta de cero y `None`: estados del grupo agente correspondientes; `None` no debe quedar silenciosamente sin fallo en `vistaFases.ts:99`.
 - Eventos truncados: mostrar aviso y marcar los conteos `+/-` como parciales.
 - Agrupación por rol, traducciones, agente con evento más reciente primero, máximo inicial de 10 filas y «ver todos».
 - Alcance vacío no marca archivos; patrones se evalúan en Rust con la misma función de autorización.
 - Paso inactivo conserva pasos y dispara el último sondeo; mensaje de conexión perdida indica «Se detuvo la lectura».
 
-Los tests Rust que construyen `PasoActividad` con literales deben actualizarse, incluidos `actividad_corrida.rs:61` y `proveedor_real.rs:289,316`, además de cualquier otro literal encontrado por el compilador.
+Los tests Rust que construyen `PasoActividad` con literales deben actualizarse, incluidos `actividad_corrida.rs:61` y `proveedor_real.rs:306` (closure `emitir` de `ejecutar_agente`) y `:333` (evento `archivo`), además de cualquier otro literal encontrado por el compilador.
 
 ## Goals vs. Non-Goals
 
@@ -161,9 +161,34 @@ Los tres revisores (diseño, preparación para implementar y comprensión) seña
 | Paso inactivo borraba eventos o no hacía última lectura. | Conservar pasos, ejecutar último sondeo y parar; texto de conexión cambia a «Se detuvo la lectura». |
 | M6/M7: faltaban deltas específicos de presentación. | Se agregan agrupación por rol, límite de 10, «ver todos», componentes afectados, ruta de dos segmentos, atribución del último emisor, desempate posicional, temporizador 1 s y comportamiento de reversión/re-modificación. |
 | Paso 0 y pruebas no eran reproducibles. | Se detallan arranque real, intervención manual válida, fallo de sondeo, cancelación, diff grande, plantilla de registro descrita y comandos/pruebas. |
-| Referencia de despacho incorrecta. | Las rutas se precisan como `src-tauri/src/objetivos/despacho.rs` y `fiber-rs/src/autonomia.rs`. |
+| Referencia de despacho incorrecta. | Las rutas se precisan como `src-tauri/src/objetivos/despacho.rs` (pausar/cancelar) y `fiber-rs/src/autonomia/despacho.rs:128` (`run_id`). |
 
 No quedan decisiones abiertas dentro de los hallazgos suministrados. Sigue sin estar verificada la unicidad de `run_id` entre reintentos. La corrida real de la app se hizo parcialmente (ver «Hallazgos del Paso 0»).
+
+### Tercera ronda y resolución (2026-11-24, tras el Paso 0 parcial)
+
+Tres revisores goldfish (diseño, implementación, comprensión). Sin bloqueantes de diseño; dos bloqueantes de implementación, ya aplicados arriba (firma del alcance; efecto `activa`/desmontaje en el Delta 7).
+
+| Hallazgo | Resolución |
+|---|---|
+| Implementación B1: Rust no sabe de dónde sacar el alcance. | Firma fijada en «Alcance orientativo»: `objetivo_id`/`tarea_id` en el comando y campo `alcance` en la respuesta. |
+| Implementación B2: `$effect` borra `pasos` y `DetalleObjetivo.svelte:296` desmonta el componente. | Delta 7 reescrito. |
+| Referencias de línea erróneas (`proveedor_real.rs`, `vistaFases.ts`, `despacho.rs`, rutas de `ui/`). | Corregidas; añadidos `PasoLineaActividad` y `RespuestaActividadCorrida`. |
+| Fusión: `fusionarPasosActividad` usa `Map` por `id`; `extraerArchivosCambiados` suma `previo+nuevo` (`actividadModelo.ts:26-34,131-132`). | Ambos son el bug a eliminar. La posición es «índice entre líneas válidas»: `leer` descarta líneas JSON inválidas y `total` cuenta solo válidas; `desde` del cliente es `res.total`, no `pasos.length`. Si `total < desde` (JSONL truncado o reiniciado), el cliente reinicia desde 0. |
+| Los `id` observados no se repiten, pero tampoco hay garantía. | La fusión por posición se mantiene por falta de garantía, no por un reinicio observado. `run_id` es `Uuid::new_v4()` por intento: aleatorio, no es riesgo de colisión. |
+| `ts`: ¿quién lo asigna y con qué reloj? | Se asigna en `agregar_eventos` (único punto de escritura) solo si el evento no trae `ts`. Las pruebas con literales usan `ts: None`. La cifra de ≈500 ms depende del bucle de diff de `proveedor_real.rs`: confirmar o quitar. La antigüedad se calcula con el reloj de la UI contra `ts` del motor (misma máquina); se tolera desfase pequeño. |
+| «Esperando» se aplica a qué. | Por agente, solo si no ha emitido `fin`; tras `fin` o con `tarea.estado` terminal no se muestra «esperando». |
+| `truncado`. | Sale de `diff.truncated`; `#[serde(default)]`. Los eventos no-diff recortados a `LIMITE = 4096` en `agregar_eventos` no marcan `truncado`. Se conserva `subtitulo` como texto de respaldo. |
+| Textos de «Se detuvo la lectura» servían a dos casos. | Fin de actividad: «Lectura finalizada». Fallos del sondeo: «Conexión perdida — reintentar». Unificar además `vacioTexto` y la etiqueta «Sondeo detenido» (hoy el único texto es «Se pausó la lectura en vivo» en `ActividadEnVivo.svelte:229`). |
+
+Decisiones propuestas por los revisores que quedan **abiertas** (no resueltas por el motor; las decide quien lleve la UI):
+
+1. **Atribución en filas de archivo.** En la corrida real el auditor emitió `archivo` de rutas del implementador. Con «último emisor» la UI mostraría `src/a.txt` bajo «auditor». Opciones: atribuir al evento donde el diff cambia respecto al anterior de esa ruta (primer emisor del contenido), o no agrupar archivos por rol y mostrar «cambios acumulados» con el emisor como dato secundario. Se recomienda la segunda.
+2. **`fin` con código 0 no es «hizo su trabajo».** Un implementador con código 0 y sin cambios (p. ej. `run_workflow` denegado) hoy se muestra como terminado bien. El motor ya devuelve BLOCKED/`IMPLEMENTER_NO_CHANGES` (en implementación); la UI debe mostrar ese motivo y no depender solo del código de salida.
+3. **Pausar vs. cancelar.** Ambos cancelan misiones. Copia propuesta: «Pausar cancela los agentes en curso; podrás continuar desde la última fase», con confirmación previa.
+4. **Redacción de secretos en el JSONL.** Redactar URLs de login en `agregar_eventos` para todos los proveedores es una tarea pequeña; hoy solo se redacta el caso de agy. Decidir si entra en esta iteración.
+5. **Estado `A` frente a `M`.** Un diff con `@@ -0,0` o `--- /dev/null` sí permite inferir alta; reconsiderar «no fiable». Las pruebas del Paso 0 muestran `M` para archivos nuevos.
+6. **Paso 0, orden.** Los pasos 4–10 verifican capacidades que aún no existen (6 requiere `rol`/`ts`; 4–5 la UI nueva). Los pasos 1–3 bastan para empezar Rust y el modelo; 4–5 y 6 se verifican después de implementar; 7 y 10 (cancelar/pausar) solo dependen del motor actual y pueden hacerse ya. Para el paso 8, preferir un JSONL ilegible por permisos antes que un nombre inválido (que nunca ocurre en uso real).
 
 ### Hallazgos del Paso 0 (corrida real 2026-11-24, misión c226add4)
 
@@ -197,10 +222,10 @@ Hallazgos del motor que condicionan la prueba (no del diseño de la UI):
 ## Referencias y riesgos conocidos
 
 - `prototipo/fiber-rs/src/actividad_corrida.rs`: estructura y lectura JSONL.
-- `prototipo/fiber-rs/src/proveedor_real.rs:286`: invocación de agente; emisión de eventos en torno a 289 y 316.
+- `prototipo/fiber-rs/src/proveedor_real.rs:303` (`ejecutar_agente`): emisión de eventos en 306 y 333; `truncado` sale de `diff.truncated` (línea ~336, hoy solo en `subtitulo`).
 - `prototipo/fiber-rs/src/scope_audit.rs`: matching de alcance.
 - `prototipo/src-tauri/src/objetivos.rs:55`, `prototipo/src-tauri/src/objetivos/despacho.rs:155`, `prototipo/fiber-rs/src/autonomia.rs:438-448`: pausar/cancelar y estado del objetivo.
-- `prototipo/src/lib/modulos/persistente/ActividadEnVivo.svelte`, `actividadModelo.ts`, `ArchivosCambiados.svelte`, `LineaActividad.svelte`, `prototipo/src/lib/servicios/vistaFases.ts`: UI/modelo/tipos existentes y deltas.
+- `prototipo/src/lib/modulos/persistente/ActividadEnVivo.svelte`, `actividadModelo.ts`, `prototipo/src/lib/ui/ArchivosCambiados.svelte`, `prototipo/src/lib/ui/LineaActividad.svelte`, `vistaCambios.ts` (`PasoLineaActividad`), `prototipo/src/lib/servicios/vistaFases.ts`: UI/modelo/tipos existentes y deltas.
 
 El último evento identifica quién lo emitió, pero su diff acumulado puede contener trabajo previo de otros agentes. `ts` marca el momento de escritura del evento con resolución aproximada de 500 ms. La unicidad de `run_id` por intento parece darse pero no se ha verificado. El resultado de alcance es informativo y no sustituye la auditoría del motor.
 
