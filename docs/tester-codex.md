@@ -16,7 +16,9 @@ codex mcp add castor --env CASTOR_DATA_DIR=/ruta/datos-tester \
 y lanzar Codex con `-c 'mcp_servers.castor.default_tools_approval_mode="approve"'`.
 
 4. Modo real (consume cuota de los agentes): añadir `CASTOR_MCP_EJECUTOR=real`, `CASTOR_MCP_PERMITIR_ESCRITURA=1` y `CASTOR_MCP_REPOS_PERMITIDOS=/ruta/al/repo-de-prueba:...`. Usar solo repos desechables.
-5. Capturas de ventana: Codex debe correr sin sandbox y la app que lo lanza necesita permiso de Grabación de pantalla. Las capturas por URL local funcionan con Chrome headless (Brave headless no genera imagen en macOS).
+5. Si el agente `claude` falla con 401 «OAuth access token has expired» en modo real: el sandbox del motor bloquea `/usr/bin/security`, y `claude` cae a un `~/.claude/.credentials.json` viejo. Para una corrida autorizada, añadir `--env ORCHESTOR_AGY_KEYCHAIN_CLI=1` al registrar el MCP (permite el llavero dentro del sandbox; no dejarlo activo por defecto).
+6. Las tareas nacen «Pendiente de autorización del operador»: hay que llamar `tarea_aprobar` (`confirmado:true`) antes de que corran; `objetivo_esperar` no las avanza. `etiqueta` de capturas solo admite minúsculas.
+7. Capturas de ventana: Codex debe correr sin sandbox y la app que lo lanza necesita permiso de Grabación de pantalla. Las capturas por URL local funcionan con Chrome headless (Brave headless no genera imagen en macOS).
 
 ## Qué probar
 
