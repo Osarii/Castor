@@ -203,3 +203,19 @@ guardarlos para poder diagnosticarlo.
 ```sh
 cd prototipo/fiber-rs && CASTOR_CLAUDE_KEYCHAIN=1 cargo run --example fases_concurrentes_reales
 ```
+
+### Auditor inestable: causa y arreglo
+Con la evidencia ampliada se reprodujo al primer intento (`test_command: "true"`): el auditor devolvió `REPAIR`
+(`medium`: «No hay pruebas: passed=0 y failed=0») sobre un diff correcto; en la otra fase marcó lo mismo como
+`low` y pasó. **Causa:** el prompt no incluía el objetivo, mostraba `passed=0, failed=0` cuando no había conteo
+y decía sin matices que las pruebas ausentes justifican `REPAIR`.
+
+- La evidencia guarda `extra.audit_findings`, `audit_raw_verdict` y `audit_response_excerpt` (saneados y
+  acotados); el motivo de bloqueo muestra los hallazgos (`proveedor_real/dictamen.rs`).
+- El auditor recibe el objetivo, ve «conteo no disponible» / «(sin salida)», y `REPAIR`/`BLOCK` exigen un
+  defecto concreto `medium` o `high`. `BLOCK`, `REPAIR` sin hallazgos y pruebas fallidas siguen bloqueando.
+- Validación: el ejemplo real pasó completo 3 de 3 veces con `test_command: "true"`.
+
+Riesgos: el auditor sigue siendo un modelo (3 corridas no garantizan que no vuelva a pasar; ahora quedan los
+hallazgos para verlo). El saneado de secretos es por patrones y no es exhaustivo. El objetivo (hasta 8000
+caracteres) entra en el prompt del auditor como dato delimitado.
