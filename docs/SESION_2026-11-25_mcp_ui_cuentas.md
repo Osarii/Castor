@@ -116,3 +116,34 @@ proveedor al crear objetivos. Guía: `docs/cuentas-agentes.md`; informe del agen
 - `mission_orchestration.rs` quedó en 599 líneas (pruebas en su propio módulo). Sigue pasando de 950 `prototipo/fiber-rs/tests/objetivos_persistentes.rs` (1373 líneas, archivo de pruebas).
 - CI de GitHub: los jobs ni arrancan («recent account payments have failed or your spending limit needs to be increased»): es facturación de la cuenta, no código. Además los workflows seguían desactivados a mano (solo «CRM Rust and Svelte» activo); runner de macOS a veces no se asigna.
 - Paralelismo real de cuentas en fases independientes del mismo proyecto (hoy solo por turnos).
+
+## 9. Ronda final: corrida real VERIFIED desde la app (tarde)
+
+Tras las rondas 5 y 6 se resolvieron en cadena varias causas y la corrida real de la app terminó
+**VERIFIED (AUDITOR_PASS)** con Claude como supervisor y auditor y Codex como implementador:
+
+1. **Claude 401 en el sandbox**: el sandbox del motor bloquea `/usr/bin/security`. Ahora hay un ajuste
+   persistente «Permitir que Claude use el llavero de macOS» (Ajustes > Agentes, apagado por defecto) y
+   un error accionable `CLAUDE_AUTH_FAILED` en vez de «terminó con código 1».
+2. **Regresión propia** (cuentas multiagente): se fijaba `CLAUDE_CONFIG_DIR=~/.claude` en la cuenta
+   predeterminada y `claude` buscaba otra entrada del llavero, perdiendo la sesión. Ahora solo se fija
+   para cuentas con carpeta propia (`entorno_claude` en `agents.rs`, con prueba de regresión).
+3. **Alcance por defecto** de «Nueva tarea»: incluye `tests/**`.
+4. **Comando de pruebas**: se detecta el real (bun, pytest/unittest, cargo, make, go); ya no se usa un
+   comando de relleno que no ejecutaba nada (`passed=0`). Si no se detecta, la UI avisa y deja editarlo.
+5. **Diff del auditor** incluye archivos nuevos sin seguimiento dentro del alcance, sin tocar el índice
+   git del usuario.
+6. **Auditor**: REPAIR/BLOCK solo para corrección, seguridad, alcance o pruebas; hallazgos de estilo con
+   severidad `low` no cambian el veredicto (REPAIR solo con `low` se normaliza a PASS).
+7. **Diseño**: detecta el `index.html` (raíz, public, src, dist, build, www), avisa ante un listado de
+   directorios y el inspector ya no rechaza contenedores decorativos.
+
+Lección: `cargo tauri dev` solo vigila `src-tauri`; los cambios en `fiber-rs` exigen reiniciar la app.
+También: el título de una tarea admite como máximo 200 caracteres.
+
+### CI propio (runner en el PC)
+Runner self-hosted `pc-osari-windows` (etiquetas `pc-osari`, `windows-pc`) instalado por SSH/Tailscale en
+`C:\actions-runner`, con tarea programada `GitHubRunnerCastor` al iniciar sesión. Workflow manual
+`.github/workflows/verificar-pc.yml`. Encontró un bug real (`CASTOR_MCP_REPOS_PERMITIDOS` con `:` rompía
+rutas `C:\`); ahora usa el separador del sistema. Todos los demás workflows siguen desactivados
+(facturación de GitHub fallida): la causa del CI rojo era el cobro, no el código.
