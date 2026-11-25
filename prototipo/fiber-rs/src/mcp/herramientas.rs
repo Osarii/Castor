@@ -1,0 +1,110 @@
+use serde_json::{json, Value};
+
+pub(super) fn herramienta(name: &str, description: &str, schema: Value) -> Value {
+    json!({"name":name,"description":description,"inputSchema":schema})
+}
+pub(super) fn obj(props: Value, required: &[&str]) -> Value {
+    json!({"type":"object","properties":props,"required":required,"additionalProperties":false})
+}
+pub(super) fn herramientas() -> Vec<Value> {
+    vec![
+        herramienta(
+            "objetivos_listar",
+            "Lista objetivos y estado de tareas.",
+            obj(json!({}), &[]),
+        ),
+        herramienta(
+            "objetivo_estado",
+            "Lee el estado completo de un objetivo.",
+            obj(json!({"id":{"type":"string"}}), &["id"]),
+        ),
+        herramienta("objetivo_esperar", "Espera un cambio de estado o hasta timeout_s (1..=120; predeterminado 30).", obj(json!({"id":{"type":"string"},"timeout_s":{"type":"integer","minimum":1,"maximum":120}}), &["id"])),
+        herramienta(
+            "fase_resultado",
+            "Lee resultado de una corrida por UUID.",
+            obj(json!({"run_id":{"type":"string"}}), &["run_id"]),
+        ),
+        herramienta(
+            "actividad_corrida",
+            "Lee actividad JSONL de una corrida.",
+            obj(
+                json!({"mision":{"type":"string"},"desde":{"type":"integer","minimum":0}}),
+                &["mision"],
+            ),
+        ),
+        herramienta(
+            "objetivo_crear",
+            "Crea objetivo pausado (contrato NuevoObjetivo). Ejemplo: {\"solicitud_id\":\"<uuid v4>\",\"titulo\":\"T\",\"tareas\":[{\"id\":\"principal\",\"criterio\":\"texto\",\"revision_manual\":true,\"variantes\":[{\"agente\":\"codex\",\"manifiesto\":{\"schema\":\"orchestor.mission/v1\",\"project\":{\"id\":\"p\",\"repo\":\"/ruta/abs/repo\",\"base_commit\":\"<sha HEAD de 40 hex>\",\"test_command\":\"python3 -m unittest\"},\"objective\":\"texto\",\"assignments\":[{\"id\":\"a\",\"agent\":\"codex\",\"write_scope\":[\"src/saludo.py\"]}],\"authorized_files\":[\"src/saludo.py\"],\"budget\":{\"max_provider_invocations\":3,\"max_repairs\":0}}}]}]}. Los archivos de write_scope deben empezar por src/, tests/, workflows/ o docs/. El repo debe ser git y base_commit su HEAD.",
+            obj(
+                json!({
+                    "solicitud_id":{"type":"string","format":"uuid"},
+                    "titulo":{"type":"string"},
+                    "politica":{"type":"object"},
+                    "tareas":{"type":"array","items":{"type":"object"}},
+                    "cuenta_codex":{"type":["string","null"]}
+                }),
+                &["solicitud_id", "titulo", "tareas"],
+            ),
+        ),
+        herramienta(
+            "objetivo_continuar",
+            "Reanuda un objetivo; requiere confirmación explícita.",
+            obj(
+                json!({"id":{"type":"string"},"confirmado":{"type":"boolean"}}),
+                &["id", "confirmado"],
+            ),
+        ),
+        herramienta(
+            "objetivo_pausar",
+            "Pausa un objetivo.",
+            obj(json!({"id":{"type":"string"}}), &["id"]),
+        ),
+        herramienta(
+            "objetivo_cancelar",
+            "Cancela un objetivo.",
+            obj(json!({"id":{"type":"string"}}), &["id"]),
+        ),
+        herramienta(
+            "tarea_aprobar",
+            "Aprueba tarea y autoriza consumo; requiere confirmación.",
+            obj(
+                json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"type":"boolean"}}),
+                &["id", "tarea", "confirmado"],
+            ),
+        ),
+        herramienta(
+            "integracion_confirmar",
+            "Confirma SHA base de integración.",
+            obj(
+                json!({"id":{"type":"string"},"tarea":{"type":"string"},"base_commit":{"type":"string"}}),
+                &["id", "tarea", "base_commit"],
+            ),
+        ),
+        herramienta(
+            "tarea_recuperar_ultima",
+            "Recupera una entrega parcial verificando el checkpoint; requiere escritura habilitada.",
+            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"}}), &["id", "tarea"]),
+        ),
+        herramienta(
+            "captura_pantalla",
+            "Captura una ventana nombrada de macOS o una URL local en un navegador headless; requiere CASTOR_MCP_PERMITIR_CAPTURA=1.",
+            obj(json!({
+                "objetivo":{"oneOf":[
+                    {"type":"object","properties":{"tipo":{"const":"ventana"},"app":{"type":"string","minLength":1}},"required":["tipo","app"],"additionalProperties":false},
+                    {"type":"object","properties":{"tipo":{"const":"url"},"url":{"type":"string"},"ancho":{"type":"integer","minimum":320,"maximum":3840},"alto":{"type":"integer","minimum":240,"maximum":2400}},"required":["tipo","url"],"additionalProperties":false}
+                ]},
+                "espera_ms":{"type":"integer","minimum":0,"maximum":10000},
+                "ancho":{"type":"integer","minimum":320,"maximum":3840},
+                "alto":{"type":"integer","minimum":240,"maximum":2400},
+                "etiqueta":{"type":"string","pattern":"^[a-z0-9_-]{1,40}$"}
+            }), &["objetivo"]),
+        ),
+        herramienta("ui_snapshot", "Lee título, URL y elementos interactivos visibles de la ventana de Castor; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
+        herramienta("ui_click", "Activa un elemento del último ui_snapshot; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32}}), &["ref"])),
+        herramienta("ui_escribir", "Escribe en un campo por referencia; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32},"texto":{"type":"string","maxLength":10000},"enviar":{"type":"boolean"}}), &["ref","texto"])),
+        herramienta("ui_tecla", "Envía una tecla a la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
+        herramienta("ui_esperar", "Espera texto visible hasta timeout_ms (1..=30000); requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"texto":{"type":"string","minLength":1,"maxLength":1000},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000}}), &["texto"])),
+        herramienta("ui_texto", "Lee el texto visible de la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
+    ]
+}
+

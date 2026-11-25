@@ -1,0 +1,221 @@
+use std::{fs, path::Path, process::{Command, Stdio}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use base64::Engine;
+use serde_json::{json, Value};
+use super::*;
+
+pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
+    if std::env::var("CASTOR_MCP_PERMITIR_CAPTURA").as_deref() != Ok("1") {
+        return Err(
+            "Capturas deshabilitadas. Para permitirlas, configure CASTOR_MCP_PERMITIR_CAPTURA=1"
+                .into(),
+        );
+    }
+    let objetivo = args.get("objetivo").ok_or("Falta objetivo")?;
+    let espera = args.get("espera_ms").and_then(Value::as_u64).unwrap_or(0);
+    if espera > 10_000 {
+        return Err("espera_ms debe estar entre 0 y 10000".into());
+    }
+    let etiqueta = args
+        .get("etiqueta")
+        .and_then(Value::as_str)
+        .unwrap_or("captura");
+    if etiqueta.is_empty()
+        || etiqueta.len() > 40
+        || !etiqueta
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+    {
+        return Err("etiqueta solo admite [a-z0-9_-] y hasta 40 caracteres".into());
+    }
+    let dir = data.join("capturas-mcp");
+    fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear carpeta de capturas: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = dir.join(format!("{etiqueta}-{stamp}.png"));
+    match objetivo.get("tipo").and_then(Value::as_str) {
+        Some("url") => {
+            let url = string(objetivo, "url")?;
+            validar_url_local(url)?;
+            let ancho = dimension(args, objetivo, "ancho", 1280, 320, 3840)?;
+            let alto = dimension(args, objetivo, "alto", 800, 240, 2400)?;
+            let bin = [
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            ]
+            .iter()
+            .find(|p| Path::new(p).is_file())
+            .ok_or("No se encontró Google Chrome ni Brave en /Applications")?;
+            let perfil = dir.join(format!("perfil-{stamp}"));
+            fs::create_dir(&perfil).map_err(|e| e.to_string())?;
+            let mut comando = Command::new(bin);
+            comando
+                .arg("--headless=new")
+                .arg("--disable-gpu")
+                .arg("--no-proxy-server")
+                .arg("--no-first-run")
+                .arg("--no-default-browser-check")
+                // El perfil es temporal: no hay nada que cifrar, y sin esto macOS abre el aviso
+                // «No se encuentra un llavero para guardar el navegador».
+                .arg("--use-mock-keychain")
+                .arg("--password-store=basic");
+            // Con presupuesto 0 el navegador no termina de cargar la página: solo se usa si se pidió espera.
+            if espera > 0 {
+                comando.arg(format!("--virtual-time-budget={espera}"));
+            }
+            let child = comando
+                .arg(format!("--user-data-dir={}", perfil.display()))
+                .arg(format!("--screenshot={}", path.display()))
+                .arg(format!("--window-size={ancho},{alto}"))
+                .arg(url)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+            let mut child = match child {
+                Ok(child) => child,
+                Err(error) => {
+                    let _ = fs::remove_dir_all(&perfil);
+                    return Err(format!("No se pudo iniciar el navegador: {error}"));
+                }
+            };
+            let inicio = std::time::Instant::now();
+            let status = loop {
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    break Some(status);
+                }
+                if fs::metadata(&path).is_ok_and(|m| m.len() > 8) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                if inicio.elapsed() > Duration::from_secs(30) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = fs::remove_dir_all(&perfil);
+                    return Err("La captura excedió el límite de 30 segundos".into());
+                }
+                thread::sleep(Duration::from_millis(100));
+            };
+            let _ = fs::remove_dir_all(perfil);
+            if let Some(status) = status.filter(|s| !s.success()) {
+                return Err(format!("El navegador terminó con código {}", status));
+            }
+            let png = fs::read(&path).map_err(|e| format!("No se pudo leer la captura: {e}"))?;
+            if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+                return Err("El navegador no generó una captura PNG válida".into());
+            }
+        }
+        Some("ventana") => {
+            #[cfg(target_os = "macos")]
+            {
+                let app = string(objetivo, "app")?;
+                let script = format!("var APP={};ObjC.import('CoreGraphics'); var ws=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0))); var a=ws.filter(x=>x.kCGWindowOwnerName===APP && x.kCGWindowIsOnscreen && x.kCGWindowLayer===0).map(x=>({{id:x.kCGWindowNumber,area:(x.kCGWindowBounds.Width||0)*(x.kCGWindowBounds.Height||0)}})).sort((a,b)=>b.area-a.area); JSON.stringify(a[0]||null)", serde_json::to_string(&app).unwrap_or_default());
+                let output = Command::new("/usr/bin/osascript")
+                    .args(["-l", "JavaScript", "-e", &script])
+                    .output()
+                    .map_err(|e| format!("No se pudo enumerar ventanas de macOS: {e}"))?;
+                if !output.status.success() {
+                    return Err(format!("No se pudo enumerar ventanas. Comprueba el permiso de Grabación de pantalla en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla: {}", String::from_utf8_lossy(&output.stderr)));
+                }
+                let window: Value = serde_json::from_slice(&output.stdout)
+                    .map_err(|e| format!("No se pudo interpretar la ventana: {e}"))?;
+                let id = window.get("id").and_then(Value::as_u64).ok_or_else(|| {
+                    format!("La app '{app}' no está abierta o no tiene una ventana visible")
+                })?;
+                thread::sleep(Duration::from_millis(espera));
+                let output = Command::new("/usr/sbin/screencapture")
+                    .args([
+                        "-l",
+                        &id.to_string(),
+                        "-o",
+                        "-x",
+                        path.to_str().ok_or("Ruta PNG inválida")?,
+                    ])
+                    .output()
+                    .map_err(|e| format!("No se pudo ejecutar screencapture: {e}"))?;
+                if !output.status.success() {
+                    return Err(format!("No se pudo capturar la ventana. Comprueba el permiso de Grabación de pantalla en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla: {}", String::from_utf8_lossy(&output.stderr)));
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                return Err("La captura de ventana solo está disponible en macOS".into());
+            }
+        }
+        _ => return Err("objetivo.tipo debe ser 'ventana' o 'url'".into()),
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("No se pudo leer PNG de captura: {e}"))?;
+    if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let _ = fs::remove_file(&path);
+        return Err("El navegador no produjo una captura PNG válida".into());
+    }
+    let bytes_len = bytes.len();
+    let image = (bytes_len <= 5 * 1024 * 1024).then(|| json!({"type":"image","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(&bytes)}));
+    let ancho = u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as u64;
+    let alto = u32::from_be_bytes(bytes[20..24].try_into().unwrap()) as u64;
+    let content = image.into_iter().chain(std::iter::once(json!({"type":"text","text":format!("{} × {} px; {} bytes; {}", ancho, alto, bytes_len, if bytes_len > 5*1024*1024 { format!("PNG supera 5 MiB; guardado en {}", path.display()) } else { format!("Guardado en {}", path.display()) })}))).collect::<Vec<_>>();
+    let _ = recortar_capturas(&dir);
+    Ok(json!({"_mcp_content":content}))
+}
+
+pub(super) fn dimension(
+    args: &Value,
+    objetivo: &Value,
+    key: &str,
+    default: u64,
+    min: u64,
+    max: u64,
+) -> Result<u64, String> {
+    let n = args
+        .get(key)
+        .or_else(|| objetivo.get(key))
+        .and_then(Value::as_u64)
+        .unwrap_or(default);
+    if !(min..=max).contains(&n) {
+        return Err(format!("{key} debe estar entre {min} y {max}"));
+    }
+    Ok(n)
+}
+pub(super) fn validar_url_local(url: &str) -> Result<(), String> {
+    let (scheme, rest) = url
+        .split_once("://")
+        .ok_or("URL inválida: solo se permiten http:// o https:// locales")?;
+    if !matches!(scheme, "http" | "https") {
+        return Err("URL inválida: solo se permiten http:// o https:// locales".into());
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let local_authority = ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        authority == *host
+            || authority
+                .strip_prefix(&format!("{host}:"))
+                .is_some_and(|port| {
+                    !port.is_empty()
+                        && port.bytes().all(|b| b.is_ascii_digit())
+                        && port.parse::<u16>().is_ok()
+                })
+    });
+    if !local_authority {
+        return Err(
+            "Por seguridad, solo se permiten URLs locales: localhost, 127.0.0.1 o [::1]".into(),
+        );
+    }
+    Ok(())
+}
+pub(super) fn recortar_capturas(dir: &Path) -> Result<(), String> {
+    let mut files = fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+        .collect::<Vec<_>>();
+    files.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    for e in files.into_iter().rev().skip(50) {
+        fs::remove_file(e.path()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

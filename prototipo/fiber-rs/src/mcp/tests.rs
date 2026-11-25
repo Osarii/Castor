@@ -1,0 +1,297 @@
+use super::*;
+use crate::mission::{
+    AsignacionMision, ManifiestoMision, PresupuestoManifiesto, MISSION_SCHEMA,
+};
+use std::sync::{MutexGuard, OnceLock};
+
+static ENTORNO: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn entorno() -> MutexGuard<'static, ()> {
+    ENTORNO
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u16 {
+    use std::net::TcpListener;
+    let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+    let port=listener.local_addr().unwrap().port();
+    fs::write(data.join("ui-bridge.json"),json!({"puerto":port,"token":"0123456789abcdef0123456789abcdef"}).to_string()).unwrap();
+    let requests=if status==200 {6} else {1};
+    thread::spawn(move || { for _ in 0..requests {
+        let (mut stream,_)=listener.accept().unwrap();
+        let mut req=Vec::new(); let mut buf=[0;1024]; let mut header_end=None; let mut content_len=0usize;
+        loop { let n=stream.read(&mut buf).unwrap(); if n==0 {break} req.extend_from_slice(&buf[..n]);
+            if header_end.is_none() { if let Some(i)=req.windows(4).position(|w|w==b"\r\n\r\n") { header_end=Some(i+4); let h=String::from_utf8_lossy(&req[..i]); content_len=h.lines().find_map(|l|l.to_ascii_lowercase().strip_prefix("content-length: ").and_then(|v|v.parse().ok())).unwrap_or(0); } }
+            if header_end.is_some_and(|i|req.len()>=i+content_len){break}
+        }
+        let i=header_end.unwrap(); let auth=String::from_utf8_lossy(&req[..i]).contains("Bearer 0123456789abcdef0123456789abcdef");
+        let body:Value=serde_json::from_slice(&req[i..i+content_len]).unwrap(); registro.lock().unwrap().push(body.clone());
+        let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Castor","url":"http://localhost/","elementos":[],"texto":"visible"}))};
+        let payload=payload.to_string(); write!(stream,"HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",if code==200{"OK"}else{"Unauthorized"},payload.len()).unwrap();
+    }}); port
+}
+
+#[test]
+fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
+    let _guard=entorno(); let data=std::env::temp_dir().join(format!("mcp-ui-{}",Uuid::new_v4())); fs::create_dir_all(&data).unwrap();
+    let registro=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,200,registro.clone());
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("CASTOR_MCP_PERMITIR_UI=1"));
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI","1");
+    for (name,args) in [
+        ("ui_snapshot",json!({})),
+        ("ui_click",json!({"ref":"e1"})),
+        ("ui_escribir",json!({"ref":"e2","texto":"hola","enviar":true})),
+        ("ui_tecla",json!({"tecla":"Enter"})),
+        ("ui_esperar",json!({"texto":"listo","timeout_ms":100})),
+        ("ui_texto",json!({})),
+    ] { assert!(llamar(&data,name,args).unwrap()["ok"].as_bool().unwrap()); }
+    assert_eq!(*registro.lock().unwrap(),vec![json!({"accion":"snapshot"}),json!({"accion":"click","ref":"e1"}),json!({"accion":"escribir","ref":"e2","texto":"hola","enviar":true}),json!({"accion":"tecla","tecla":"Enter"}),json!({"accion":"esperar","texto":"listo","timeout_ms":100}),json!({"accion":"texto"})]);
+    let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,auth);
+    cfg["puerto"]=json!(port); cfg["token"]=json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); fs::write(data.join("ui-bridge.json"),cfg.to_string()).unwrap();
+    assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("401"));
+    fs::remove_file(data.join("ui-bridge.json")).unwrap();
+    assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("ui-bridge.json"));
+    assert!(llamar(&data,"ui_click",json!({"ref":"../../x"})).is_err());
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI"); let _=fs::remove_dir_all(data);
+}
+
+fn solicitud_repo(repo: &Path) -> Value {
+    let manifiesto = ManifiestoMision {
+        schema: MISSION_SCHEMA.into(),
+        name: None,
+        project: crate::mission::ProyectoManifiesto {
+            id: "p".into(),
+            repo: repo.to_string_lossy().into_owned(),
+            base_commit: crate::safe_git::head_sha(repo).unwrap_or_else(|_| "0123456789abcdef0123456789abcdef01234567".into()),
+            test_command: Some("true".into()),
+        },
+        objective: "prueba".into(),
+        plantilla: None,
+        datos_proyecto: None,
+        assignments: vec![AsignacionMision {
+            id: "a".into(),
+            agent: "codex".into(),
+            write_scope: vec!["src/a.rs".into()],
+            config: None,
+        }],
+        authorized_files: vec!["src/a.rs".into()],
+        budget: Some(PresupuestoManifiesto {
+            max_provider_invocations: 1,
+            max_repairs: Some(0),
+            timeout_per_invocation_ms: None,
+        }),
+        supervisor: None,
+        auditor: None,
+        supervisor_config: None,
+        auditor_config: None,
+    };
+    json!({"solicitud_id":Uuid::new_v4().to_string(),"titulo":"test","tareas":[{"id":"principal","criterio":"cambio","variantes":[{"agente":"codex","manifiesto":manifiesto}]}]})
+}
+
+#[test]
+fn protocolo_y_errores() {
+    let d = std::env::temp_dir();
+    assert_eq!(
+        procesar(
+            &d,
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#
+        )["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    let listado=procesar(&d, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)["result"]["tools"].clone();
+    assert!(listado.is_array());
+    for name in ["ui_snapshot","ui_click","ui_escribir","ui_tecla","ui_esperar","ui_texto"] {
+        assert!(listado.as_array().unwrap().iter().any(|tool|tool["name"]==name),"falta {name} en tools/list");
+    }
+    assert_eq!(
+        procesar(&d, r#"{"id":3,"method":"nope"}"#)["error"]["code"],
+        -32601
+    );
+    assert_eq!(procesar(&d, "{")["error"]["code"], -32700);
+    assert_eq!(
+        procesar(&d, &" ".repeat(LIMITE + 1))["error"]["code"],
+        -32600
+    );
+    assert!(llamar(&d, "fase_resultado", json!({"run_id":"../../escape"})).is_err());
+}
+
+#[test]
+fn modo_real_sin_permiso_baja_a_fail_closed_y_avisa() {
+    let _guard = entorno();
+    std::env::set_var("CASTOR_MCP_EJECUTOR", "real");
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA");
+    let data = std::env::temp_dir();
+    assert!(
+        procesar(&data, r#"{"id":1,"method":"initialize"}"#)["result"]["_meta"]["warning"]
+            .as_str()
+            .unwrap()
+            .contains("fail_closed")
+    );
+    assert!(
+        procesar(&data, r#"{"id":2,"method":"tools/list"}"#)["result"]["_meta"]["warning"]
+            .as_str()
+            .unwrap()
+            .contains("fail_closed")
+    );
+    std::env::remove_var("CASTOR_MCP_EJECUTOR");
+}
+
+#[test]
+fn repo_real_exige_ruta_permitida_exacta_y_resuelta() {
+    let _guard = entorno();
+    let root = std::env::temp_dir().join(format!("mcp-repos-{}", Uuid::new_v4()));
+    let repo = root.join("repo");
+    let externo = root.join("otro");
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir_all(&externo).unwrap();
+    std::env::set_var(
+        "CASTOR_MCP_REPOS_PERMITIDOS",
+        repo.to_string_lossy().as_ref(),
+    );
+    assert!(validar_repo_nuevo(&solicitud_repo(&repo)).is_ok());
+    assert!(validar_repo_nuevo(&solicitud_repo(&externo)).is_err());
+    let subrepo = repo.join("subrepo");
+    fs::create_dir_all(&subrepo).unwrap();
+    assert!(validar_repo_nuevo(&solicitud_repo(&subrepo)).is_ok());
+    let traversal = repo.join("..").join("otro");
+    assert!(validar_repo_nuevo(&solicitud_repo(&traversal)).is_err());
+    #[cfg(unix)]
+    {
+        let enlace = root.join("enlace");
+        std::os::unix::fs::symlink(&externo, &enlace).unwrap();
+        assert!(validar_repo_nuevo(&solicitud_repo(&enlace)).is_err());
+    }
+    std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
+    assert!(validar_repo_nuevo(&solicitud_repo(&repo)).is_err());
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn objetivo_esperar_devuelve_estado_actual_y_valida_timeout() {
+    let dir = std::env::temp_dir().join(format!("mcp-esperar-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let id = Uuid::new_v4().to_string();
+    let manifiesto = json!({"schema":MISSION_SCHEMA,"project":{"id":"p","repo":"/tmp/repo","base_commit":"0123456789abcdef0123456789abcdef01234567","test_command":"true"},"objective":"test","assignments":[{"id":"a","agent":"codex","write_scope":["src/a.rs"]}],"authorized_files":["src/a.rs"],"budget":{"max_provider_invocations":1,"max_repairs":0}});
+    let entrada: crate::objetivos::NuevoObjetivo = serde_json::from_value(json!({"solicitud_id":id,"titulo":"espera","tareas":[{"id":"principal","criterio":"test","variantes":[{"agente":"codex","manifiesto":manifiesto}]}]})).unwrap();
+    StorePorOperacion::nuevo(dir.clone())
+        .crear(&entrada.construir())
+        .unwrap();
+    let estado = llamar(&dir, "objetivo_esperar", json!({"id":id,"timeout_s":1})).unwrap();
+    assert_eq!(estado["estado"], "pausado");
+    assert!(llamar(&dir, "objetivo_esperar", json!({"id":id,"timeout_s":0})).is_err());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn objetivo_esperar_sondea_estado_persistido_sin_worker() {
+    let dir=std::env::temp_dir().join(format!("mcp-poll-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
+    let repo=std::env::current_dir().unwrap(); let id=crear_objetivo(&dir,&repo);
+    let d=dir.clone(); let oid=id.clone();
+    let cambio=thread::spawn(move || { thread::sleep(Duration::from_millis(120)); let mut s=StorePorOperacion::nuevo(d); s.cambiar(&oid,"prueba",&mut |o| {o.avisos.push("avance persistido".into());Ok(())}).unwrap(); });
+    let resultado=llamar(&dir,"objetivo_esperar",json!({"id":id,"timeout_s":2})).unwrap();
+    cambio.join().unwrap(); assert!(resultado["avisos"].as_array().unwrap().iter().any(|x|x=="avance persistido"));
+    let _=fs::remove_dir_all(dir);
+}
+
+struct EjecutorSimulado { cancelar: Option<Arc<Mutex<Option<Arc<AtomicBool>>>>> }
+impl EjecutorMision for EjecutorSimulado {
+    fn ejecutar(&self, run_id: &str, project_id: &str, objective: &str, cancelado: &Arc<AtomicBool>) -> Result<crate::evidence::EvidenciaCorrida, String> {
+        if let Some(slot) = &self.cancelar { *slot.lock().unwrap() = Some(cancelado.clone()); }
+        for _ in 0..200 {
+            if cancelado.load(Ordering::SeqCst) { return Err("RUN_CANCELLED".into()); }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(crate::evidence::EvidenciaCorrida { file_diffs:vec![], before_capture_id:None, after_capture_id:None, run_id:run_id.into(), project_id:project_id.into(), mode:"mission".into(), status:"VERIFIED".into(), objective:objective.into(), changed_files:vec![], provider_invocations:0, receipts:vec![], audit_verdict:Some("PASS".into()), reason:None, error:None, extra:json!({}) })
+    }
+}
+
+fn crear_objetivo(dir: &Path, repo: &Path) -> String {
+    let args=solicitud_repo(repo);
+    let solicitud: crate::objetivos::NuevoObjetivo=serde_json::from_value(args).unwrap();
+    let id=solicitud.solicitud_id.clone();
+    StorePorOperacion::nuevo(dir.to_path_buf()).crear(&solicitud.construir()).unwrap(); id
+}
+
+#[test]
+fn servidor_inyecta_ejecutor_y_unifica_doble_continuar() {
+    let _guard=entorno();
+    std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA","1");
+    std::env::set_var("CASTOR_MCP_EJECUTOR","real");
+    let dir=std::env::temp_dir().join(format!("mcp-inyectado-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
+    let repo=std::env::current_dir().unwrap(); let id=crear_objetivo(&dir,&repo);
+    let servidor=ServidorMcp::nuevo(Arc::new(EjecutorSimulado{cancelar:None}));
+    let args=json!({"id":id,"confirmado":true});
+    llamar_con_servidor(&dir,"objetivo_continuar",args.clone(),None,&servidor).unwrap();
+    llamar_con_servidor(&dir,"objetivo_continuar",args,None,&servidor).unwrap();
+    let estado=llamar_con_servidor(&dir,"objetivo_esperar",json!({"id":id,"timeout_s":2}),None,&servidor).unwrap();
+    assert!(matches!(estado["tareas"][0]["estado"].as_str(),Some("en_curso"|"verificada")));
+    assert_eq!(servidor.trabajadores.lock().unwrap().len(),1);
+    while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
+    let estado=llamar_con_servidor(&dir,"objetivo_estado",json!({"id":id}),None,&servidor).unwrap();
+    assert_eq!(estado["tareas"][0]["estado"],"verificada");
+    servidor.activos.cerrar();
+    while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); let _=fs::remove_dir_all(dir);
+}
+
+#[test]
+fn cancelar_mision_activa_llega_al_ejecutor_inyectado() {
+    let _guard=entorno(); std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA","1"); std::env::set_var("CASTOR_MCP_EJECUTOR","real");
+    let dir=std::env::temp_dir().join(format!("mcp-cancel-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
+    let repo=std::env::current_dir().unwrap(); let id=crear_objetivo(&dir,&repo); let slot=Arc::new(Mutex::new(None));
+    let servidor=ServidorMcp::nuevo(Arc::new(EjecutorSimulado{cancelar:Some(slot.clone())}));
+    llamar_con_servidor(&dir,"objetivo_continuar",json!({"id":id,"confirmado":true}),None,&servidor).unwrap();
+    for _ in 0..100 { if slot.lock().unwrap().is_some(){break} thread::sleep(Duration::from_millis(10)); }
+    llamar_con_servidor(&dir,"objetivo_cancelar",json!({"id":id}),None,&servidor).unwrap();
+    cancelar_objetivo(&dir,&id,&servidor);
+    assert!(slot.lock().unwrap().as_ref().unwrap().load(Ordering::SeqCst));
+    servidor.activos.cerrar(); while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); let _=fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn senales_sigterm_y_sigint_cierran_stdio() {
+    use std::process::{Command,Stdio};
+    let exe=std::env::current_exe().unwrap();
+    for signal in [libc::SIGTERM,libc::SIGINT] {
+        let ready=std::env::temp_dir().join(format!("mcp-signal-{}",Uuid::new_v4()));
+        let mut child=Command::new(&exe).arg("--nocapture").arg("signal_child_stdio").env("CASTOR_DATA_DIR",std::env::temp_dir()).env("CASTOR_MCP_SIGNAL_CHILD",&ready).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        for _ in 0..200 { if ready.exists(){break} thread::sleep(Duration::from_millis(10)); }
+        assert!(ready.exists());
+        unsafe { libc::kill(child.id() as i32,signal); }
+        assert!(child.wait().unwrap().success());
+        let _=fs::remove_file(ready);
+    }
+}
+
+#[test]
+fn signal_child_stdio() { if let Some(ready)=std::env::var_os("CASTOR_MCP_SIGNAL_CHILD") { let ready=PathBuf::from(ready); thread::spawn(move || { thread::sleep(Duration::from_millis(150)); let _=fs::write(ready,b"ready"); }); let _=ejecutar_stdio(); } }
+
+#[test]
+fn captura_valida_destino_parametros_y_permiso() {
+    assert!(validar_url_local("http://localhost:5173/").is_ok());
+    assert!(validar_url_local("https://127.0.0.1:8443/").is_ok());
+    assert!(validar_url_local("http://[::1]:5173/").is_ok());
+    assert!(validar_url_local("http://example.com/").is_err());
+    assert!(validar_url_local("http://localhost.example.com/").is_err());
+    assert!(validar_url_local("http://[::1]evil/").is_err());
+    assert!(validar_url_local("file:///etc/passwd").is_err());
+    assert!(validar_url_local("data:text/html,x").is_err());
+    assert!(validar_url_local("javascript:alert(1)").is_err());
+    assert!(dimension(&json!({"ancho":319}), &json!({}), "ancho", 1280, 320, 3840).is_err());
+    assert!(dimension(&json!({}), &json!({"alto":2401}), "alto", 800, 240, 2400).is_err());
+    let args = json!({"objetivo":{"tipo":"url","url":"http://localhost"},"espera_ms":10001});
+    assert!(capturar(&std::env::temp_dir(), &args)
+        .unwrap_err()
+        .contains("CASTOR_MCP_PERMITIR_CAPTURA=1"));
+    assert!(llamar(
+        &std::env::temp_dir(),
+        "captura_pantalla",
+        json!({"objetivo":{"tipo":"url","url":"http://localhost"},"etiqueta":"Bad label"})
+    )
+    .is_err());
+}
