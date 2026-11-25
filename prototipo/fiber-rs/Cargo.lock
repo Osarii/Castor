@@ -82,6 +82,7 @@ dependencies = [
  "flate2",
  "hex",
  "hmac",
+ "libc",
  "rand",
  "serde",
  "serde_json",
