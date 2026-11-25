@@ -41,7 +41,9 @@ pub fn run() {
                 .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")).join("fiber"));
             let recuperacion = (|| -> Result<(), String> {
                 let mut store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data_dir)?;
-                fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)
+                fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)?;
+                // Después de recuperar los intentos: confirma resultados sin commit y borra worktrees de fase sobrantes.
+                fiber_rs::fases_reconciliar::reconciliar(&mut store, &data_dir).map(|_| ())
             })();
             if let Err(error) = recuperacion {
                 eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");

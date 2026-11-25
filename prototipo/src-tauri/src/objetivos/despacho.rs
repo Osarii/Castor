@@ -157,6 +157,20 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Cancela solo la fase `tarea` del objetivo `id`: señala su token y el despacho elimina su worktree.
+pub fn cancelar_fase(data: &Path, datos: &Value) -> Result<Value, String> {
+    let id = datos.get("id").and_then(Value::as_str).ok_or("Falta parámetro 'id'")?;
+    let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+    let objetivo = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id)?;
+    let tarea = objetivo.tareas.iter().find(|t| t.entrada.id == tid)
+        .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
+    if tarea.estado != fiber_rs::objetivos::EstadoTarea::EnCurso {
+        return Err("Solo se puede cancelar una fase en curso".into());
+    }
+    let run = tarea.mision.clone().ok_or("La fase no tiene misión activa")?;
+    Ok(serde_json::json!({"cancelada": misiones().cancelar(&run), "mision": run, "tarea": tid}))
+}
+
 pub fn cancelar_misiones_del_objetivo(objetivo: &Value) {
     let misiones = misiones();
     if let Some(tareas) = objetivo.get("tareas").and_then(Value::as_array) {
@@ -202,6 +216,32 @@ mod tests {
         let final_obj = store.obtener(&id).unwrap();
         assert!(final_obj.pausado);
         assert!(final_obj.avisos.iter().any(|a| a.contains("No había una tarea despachable")));
+        let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn cancelar_fase_senala_solo_el_token_de_esa_fase() {
+        use fiber_rs::objetivos::{EstadoTarea, TareaInput, Variante};
+        let data = std::env::temp_dir().join(format!("castor-cancelar-fase-{}", uuid::Uuid::new_v4()));
+        let id = uuid::Uuid::new_v4().to_string();
+        let tarea = |tid: &str| TareaInput { id: tid.into(), criterio: tid.into(), depende_de: vec![], revision_manual: false,
+            archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
+            variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }] };
+        let mut objetivo = NuevoObjetivo { cuenta_codex: None, cuenta_claude: None, cuenta_agy: None, solicitud_id: id.clone(),
+            titulo: "dos fases".into(), politica: Politica::default(), tareas: vec![tarea("a"), tarea("b")] }.construir();
+        let (run_a, run_b) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+        for (t, run) in objetivo.tareas.iter_mut().zip([&run_a, &run_b]) { t.estado = EstadoTarea::EnCurso; t.mision = Some(run.clone()); }
+        StorePorOperacion::nuevo(data.clone()).crear(&objetivo).unwrap();
+        let misiones = misiones();
+        fijar_concurrencia_global(4);
+        let (ra, rb) = (misiones.reservar_fase("p", &run_a).unwrap(), misiones.reservar_fase("p", &run_b).unwrap());
+        let r = cancelar_fase(&data, &serde_json::json!({"id": id, "tarea": "a"})).unwrap();
+        assert_eq!(r["cancelada"], true);
+        assert!(ra.cancelar.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!rb.cancelar.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(cancelar_fase(&data, &serde_json::json!({"id": id, "tarea": "zzz"})).is_err());
+        drop((ra, rb));
+        fijar_concurrencia_global(1);
         let _ = std::fs::remove_dir_all(data);
     }
 }

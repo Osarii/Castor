@@ -1,0 +1,276 @@
+//! Despacho concurrente: varias fases independientes del mismo objetivo corren a la vez,
+//! cada una en su rama `castor/fase/<run_id>` y su worktree. Solo el hilo que llama toca el
+//! almacén; los hilos de fase ejecutan al agente y devuelven su evidencia por un canal.
+use super::intento::{aplicar_resultado, completar_evidencia, es_exito, evidencia_fallida, registrar_intento, ResultadoFase};
+use super::*;
+use crate::fases_git::FaseWorktree;
+use crate::misiones_activas::ReservaMision;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::time::Duration;
+
+type Identidad = Result<(String, String), String>;
+
+struct Vuelo<'a> {
+    run_id: String,
+    tarea_id: String,
+    manifiesto: ManifiestoMision,
+    fase: FaseWorktree,
+    reserva: ReservaMision<'a>,
+    identidad: Identidad,
+}
+
+struct Terminado {
+    run_id: String,
+    evidencia: EvidenciaCorrida,
+}
+
+enum Lanzamiento {
+    Lanzada,
+    Saltada,
+    SinPlaza,
+}
+
+/// Fases que este objetivo puede ejecutar a la vez. El modo supervisado pausa tras cada tarea,
+/// así que siempre es 1; con límite 1 se usa el despacho serial de siempre.
+pub(super) fn limite_efectivo(o: &Objetivo, misiones: &MisionesActivas) -> usize {
+    if o.politica.modo == Modo::Supervisado {
+        return 1;
+    }
+    usize::from(o.politica.concurrencia_maxima_fases).clamp(1, 4).min(misiones.limite())
+}
+
+fn bloquear(store: &mut dyn ObjetivosStore, objetivo: &str, tid: &str, evento: &str, motivo: String) -> Result<(), String> {
+    store.cambiar(objetivo, evento, &mut |obj| {
+        if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+            t.estado = EstadoTarea::EsperandoAprobacion;
+            t.motivo = motivo.clone();
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+fn ahora() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+/// Despacha fases independientes hasta el límite configurado y espera a que todas terminen.
+/// Devuelve si se lanzó alguna.
+pub(super) fn paso_concurrente(
+    store: &mut dyn ObjetivosStore,
+    ejecutor: &dyn EjecutorMision,
+    data_dir: &Path,
+    misiones: &MisionesActivas,
+    objetivo_id: &str,
+) -> Result<bool, String> {
+    let (tx, rx) = mpsc::channel::<Terminado>();
+    let mut en_vuelo: Vec<Vuelo> = Vec::new();
+    let mut lanzadas = false;
+    let mut error: Option<String> = None;
+
+    std::thread::scope(|s| {
+        loop {
+            if error.is_none() {
+                if let Err(e) = llenar(s, store, ejecutor, data_dir, misiones, objetivo_id, &tx, &mut en_vuelo, &mut lanzadas) {
+                    error = Some(e);
+                }
+            }
+            if en_vuelo.is_empty() {
+                break;
+            }
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(terminado) => {
+                    let Some(pos) = en_vuelo.iter().position(|v| v.run_id == terminado.run_id) else { continue };
+                    let vuelo = en_vuelo.swap_remove(pos);
+                    if let Err(e) = finalizar(store, data_dir, objetivo_id, vuelo, terminado.evidencia) {
+                        error.get_or_insert(e);
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+
+    match error {
+        Some(e) => Err(e),
+        None => Ok(lanzadas),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn llenar<'scope, 'env, 'a>(
+    s: &'scope std::thread::Scope<'scope, 'env>,
+    store: &mut dyn ObjetivosStore,
+    ejecutor: &'env dyn EjecutorMision,
+    data_dir: &'env Path,
+    misiones: &'a MisionesActivas,
+    objetivo_id: &str,
+    tx: &Sender<Terminado>,
+    en_vuelo: &mut Vec<Vuelo<'a>>,
+    lanzadas: &mut bool,
+) -> Result<(), String> {
+    loop {
+        let o = store.obtener(objetivo_id)?;
+        if en_vuelo.len() >= limite_efectivo(&o, misiones) || o.pausado || o.cancelado || o.vencido {
+            return Ok(());
+        }
+        if o.vencio(ahora()) {
+            store.cambiar(objetivo_id, "plazo_vencido", &mut |obj| { obj.vencido = true; obj.pausado = true; Ok(()) })?;
+            return Ok(());
+        }
+        if o.tareas.iter().any(|t| t.estado == EstadoTarea::Bloqueada) {
+            return Ok(());
+        }
+        let ocupados = proyectos_ocupados_por_otros(store, objetivo_id)?;
+        let mut lanzada_en_vuelta = false;
+        for i in 0..o.tareas.len() {
+            if !o.lista(i) || !o.en_horario(ahora()) || !crate::fase_concurrencia::elegible_concurrente(&o, i) {
+                continue;
+            }
+            let t = &o.tareas[i];
+            let Some(pid) = t.entrada.variantes.get(t.variante)
+                .and_then(|v| v.manifiesto.pointer("/project/id")).and_then(Value::as_str) else { continue };
+            if ocupados.contains(pid) {
+                continue;
+            }
+            if !o.permite_intento(i) {
+                bloquear(store, objetivo_id, &t.entrada.id, "presupuesto_agotado", "BLOQUEO: presupuesto de invocaciones agotado".into())?;
+                lanzada_en_vuelta = true;
+                break;
+            }
+            if !t.entrada.depende_de.is_empty() && t.base_integrada.is_none() {
+                bloquear(store, objetivo_id, &t.entrada.id, "integracion_pendiente",
+                    "BLOQUEO: integre la rama de la dependencia con confirmar_integracion antes de ejecutar esta fase".into())?;
+                lanzada_en_vuelta = true;
+                break;
+            }
+            match lanzar(s, store, ejecutor, data_dir, misiones, &o, i, tx, en_vuelo)? {
+                Lanzamiento::Lanzada => { *lanzadas = true; lanzada_en_vuelta = true; break; }
+                Lanzamiento::Saltada => { lanzada_en_vuelta = true; break; }
+                Lanzamiento::SinPlaza => return Ok(()),
+            }
+        }
+        if !lanzada_en_vuelta {
+            return Ok(());
+        }
+    }
+}
+
+/// Proyectos con tareas en curso en OTROS objetivos: allí no se conocen los alcances, así que no se comparten.
+fn proyectos_ocupados_por_otros(store: &dyn ObjetivosStore, objetivo_id: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut ocupados = std::collections::BTreeSet::new();
+    for otro in store.listar()?.into_iter().filter(|x| x.id != objetivo_id) {
+        for t in otro.tareas.iter().filter(|t| t.estado == EstadoTarea::EnCurso) {
+            if let Some(pid) = t.entrada.variantes.get(t.variante).and_then(|v| v.manifiesto.pointer("/project/id")).and_then(Value::as_str) {
+                ocupados.insert(pid.to_string());
+            }
+        }
+    }
+    Ok(ocupados)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn lanzar<'scope, 'env, 'a>(
+    s: &'scope std::thread::Scope<'scope, 'env>,
+    store: &mut dyn ObjetivosStore,
+    ejecutor: &'env dyn EjecutorMision,
+    data_dir: &'env Path,
+    misiones: &'a MisionesActivas,
+    o: &Objetivo,
+    i: usize,
+    tx: &Sender<Terminado>,
+    en_vuelo: &mut Vec<Vuelo<'a>>,
+) -> Result<Lanzamiento, String> {
+    let tarea = &o.tareas[i];
+    let variante = &tarea.entrada.variantes[tarea.variante];
+    let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+        .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
+    validar_manifiesto(&manifiesto)?;
+    let run_id = Uuid::new_v4().to_string();
+
+    let fase = match FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit) {
+        Ok(f) => f,
+        Err(e) => {
+            bloquear(store, &o.id, &tarea.entrada.id, "fase_sin_worktree", format!("BLOQUEO: no se pudo crear el worktree de la fase: {e}"))?;
+            return Ok(Lanzamiento::Saltada);
+        }
+    };
+    let reserva = match misiones.reservar_fase(&manifiesto.project.id, &run_id) {
+        Ok(r) => r,
+        Err(_) => {
+            fase.eliminar_todo(data_dir);
+            return Ok(Lanzamiento::SinPlaza);
+        }
+    };
+    if let Err(e) = registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora()) {
+        fase.eliminar_todo(data_dir);
+        return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
+    }
+
+    let mut manifiesto_fase = manifiesto.clone();
+    manifiesto_fase.project.repo = fase.ruta.clone();
+    let identidad = super::despacho::identidad_git_fase(fase.ruta());
+    let archivos_antes = crate::safe_git::archivos_modificados(fase.ruta());
+    let cuentas = crate::fase_concurrencia::cuenta_para_tarea(o, i);
+    let prueba = tarea.entrada.prueba_aceptacion.clone();
+    let cancelar = reserva.cancelar.clone();
+    let tx = tx.clone();
+    let hilo_run = run_id.clone();
+    let hilo_identidad = identidad.clone();
+    let ruta = fase.ruta.clone();
+
+    let lanzado = std::thread::Builder::new().name("castor-fase".into()).spawn_scoped(s, move || {
+        let cuentas_ref = [cuentas[0].as_deref(), cuentas[1].as_deref(), cuentas[2].as_deref()];
+        let ejecucion = catch_unwind(AssertUnwindSafe(|| {
+            ejecutor.ejecutar_manifiesto_con_cuenta(&manifiesto_fase, &hilo_run, &cancelar, cuentas_ref, data_dir)
+        }));
+        let mut evidencia = match ejecucion {
+            Ok(r) => r.unwrap_or_else(|err| evidencia_fallida(&hilo_run, &manifiesto_fase, err)),
+            Err(_) => evidencia_fallida(&hilo_run, &manifiesto_fase, "FASE_PANIC: el ejecutor de la fase terminó con un pánico".into()),
+        };
+        completar_evidencia(&mut evidencia, Path::new(&ruta), archivos_antes, &hilo_identidad, prueba.as_deref());
+        if let Err(e) = guardar_resultado(data_dir, &evidencia) {
+            evidencia.status = "FAILED".into();
+            evidencia.reason = Some("RESULT_WRITE".into());
+            evidencia.error = Some(e);
+        }
+        let _ = tx.send(Terminado { run_id: hilo_run, evidencia });
+    });
+    if let Err(e) = lanzado {
+        fase.eliminar_todo(data_dir);
+        return Err(format!("No se pudo iniciar el hilo de la fase: {e}"));
+    }
+    en_vuelo.push(Vuelo { run_id, tarea_id: tarea.entrada.id.clone(), manifiesto, fase, reserva, identidad });
+    Ok(Lanzamiento::Lanzada)
+}
+
+fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str, vuelo: Vuelo, mut evidencia: EvidenciaCorrida) -> Result<(), String> {
+    let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
+    let mut commit = None;
+    if es_exito(&evidencia, &vuelo.manifiesto) {
+        match vuelo.fase.confirmar(&format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id)) {
+            Ok(sha) => commit = Some(sha),
+            Err(e) => {
+                evidencia.status = "FAILED".into();
+                evidencia.reason = Some("FASE_COMMIT_FALLIDO".into());
+                evidencia.error = Some(e);
+                guardar_resultado(data_dir, &evidencia)?;
+            }
+        }
+    }
+    if commit.is_some() {
+        vuelo.fase.quitar_worktree(); // la rama conserva el resultado hasta la compuerta de integración
+    } else {
+        vuelo.fase.eliminar_todo(data_dir);
+    }
+    let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit, cancelada };
+    let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {
+        let i = obj.tareas.iter().position(|t| t.entrada.id == vuelo.tarea_id)
+            .ok_or("La tarea desapareció antes de reconciliar su resultado")?;
+        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado))
+    });
+    drop(vuelo.reserva);
+    guardado.map(|_| ())
+}

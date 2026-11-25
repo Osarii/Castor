@@ -30,6 +30,24 @@ pub fn independientes(objetivo: &Objetivo, a: usize, b: usize) -> bool {
     ma.project.id == mb.project.id && write_scopes_disjuntos(&ma, &mb)
 }
 
+/// Dos tareas pueden correr a la vez si no hay dependencia transitiva entre ellas y, de ser
+/// del mismo proyecto, sus alcances de escritura son disjuntos (tareas de otro proyecto no chocan).
+pub fn concurrentes(objetivo: &Objetivo, a: usize, b: usize) -> bool {
+    let (Some(ta), Some(tb)) = (objetivo.tareas.get(a), objetivo.tareas.get(b)) else { return false };
+    if depende_de(objetivo, &ta.entrada.id, &tb.entrada.id, &mut vec![])
+        || depende_de(objetivo, &tb.entrada.id, &ta.entrada.id, &mut vec![]) { return false; }
+    let manifiesto = |t: &crate::objetivos::Tarea| t.entrada.variantes.get(t.variante)
+        .and_then(|v| serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()).ok());
+    let (Some(ma), Some(mb)) = (manifiesto(ta), manifiesto(tb)) else { return false };
+    ma.project.id != mb.project.id || write_scopes_disjuntos(&ma, &mb)
+}
+
+/// La tarea `indice` es compatible con todas las que ya están en curso en el objetivo.
+pub fn elegible_concurrente(objetivo: &Objetivo, indice: usize) -> bool {
+    objetivo.tareas.iter().enumerate().all(|(otro, tarea)|
+        otro == indice || tarea.estado != EstadoTarea::EnCurso || concurrentes(objetivo, indice, otro))
+}
+
 pub fn elegibles(objetivo: &Objetivo, indice: usize) -> bool {
     objetivo.tareas.iter().enumerate().all(|(otro, tarea)|
         otro == indice || tarea.estado != EstadoTarea::EnCurso || independientes(objetivo, indice, otro))

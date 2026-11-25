@@ -14,6 +14,19 @@ use std::sync::{Arc, Mutex};
 struct Estado {
     cerrando: bool,
     proyectos: BTreeMap<String, EjecucionActiva>,
+    /// Fases concurrentes del mismo proyecto, indexadas por su `run_id`.
+    fases: BTreeMap<String, FaseActiva>,
+}
+
+struct FaseActiva {
+    proyecto: String,
+    cancelar: Arc<AtomicBool>,
+}
+
+impl Estado {
+    fn total(&self) -> usize {
+        self.proyectos.len() + self.fases.len()
+    }
 }
 
 struct EjecucionActiva {
@@ -31,6 +44,8 @@ pub struct MisionesActivas {
 pub struct ReservaMision<'a> {
     cola: &'a MisionesActivas,
     proyecto: String,
+    /// Presente solo en reservas de fase: la clave es el `run_id`, no el proyecto.
+    fase: Option<String>,
     pub cancelar: Arc<AtomicBool>,
     lock_path: Option<PathBuf>,
 }
@@ -54,8 +69,30 @@ impl MisionesActivas {
     pub fn disponible(&self, proyecto: &str) -> bool {
         let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
         !estado.cerrando
-            && estado.proyectos.len() < self.limite()
+            && estado.total() < self.limite()
             && !estado.proyectos.contains_key(proyecto)
+            && !estado.fases.values().any(|f| f.proyecto == proyecto)
+    }
+
+    /// Plazas libres para fases concurrentes (0 si se está cerrando).
+    pub fn plazas_libres(&self) -> usize {
+        let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        if estado.cerrando { 0 } else { self.limite().saturating_sub(estado.total()) }
+    }
+
+    /// Reserva una plaza para una fase. Varias fases pueden compartir proyecto, cada una
+    /// con su propio worktree; no toma el candado de carpeta de la reserva exclusiva.
+    pub fn reservar_fase<'a>(&'a self, proyecto: &str, id: &str) -> Result<ReservaMision<'a>, &'static str> {
+        let mut estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        if estado.cerrando || estado.total() >= self.limite() || estado.proyectos.contains_key(proyecto) {
+            return Err("RUN_ALREADY_ACTIVE");
+        }
+        if estado.fases.contains_key(id) || estado.proyectos.values().any(|m| m.id == id) {
+            return Err("RUN_ID_IN_USE");
+        }
+        let cancelar = Arc::new(AtomicBool::new(false));
+        estado.fases.insert(id.to_owned(), FaseActiva { proyecto: proyecto.to_owned(), cancelar: cancelar.clone() });
+        Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), cancelar, lock_path: None })
     }
 
     pub fn reservar<'a>(
@@ -65,10 +102,12 @@ impl MisionesActivas {
         id: &str,
     ) -> Result<ReservaMision<'a>, &'static str> {
         let mut estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
-        if estado.cerrando || estado.proyectos.len() >= self.limite() || estado.proyectos.contains_key(proyecto) {
+        if estado.cerrando || estado.total() >= self.limite() || estado.proyectos.contains_key(proyecto)
+            || estado.fases.values().any(|f| f.proyecto == proyecto)
+        {
             return Err("RUN_ALREADY_ACTIVE");
         }
-        if estado.proyectos.values().any(|m| m.id == id) {
+        if estado.proyectos.values().any(|m| m.id == id) || estado.fases.contains_key(id) {
             return Err("RUN_ID_IN_USE");
         }
 
@@ -139,6 +178,7 @@ impl MisionesActivas {
         Ok(ReservaMision {
             cola: self,
             proyecto: proyecto.to_owned(),
+            fase: None,
             cancelar,
             lock_path: adquirio_lock,
         })
@@ -152,12 +192,18 @@ impl MisionesActivas {
             .values()
             .next()
             .map(|m| m.id.clone())
+            .or_else(|| {
+                self.estado.lock().unwrap_or_else(|e| e.into_inner()).fases.keys().next().cloned()
+            })
     }
 
     pub fn cancelar(&self, id: &str) -> bool {
         let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(mision) = estado.proyectos.values().find(|m| m.id == id) {
             mision.cancelar.store(true, Ordering::SeqCst);
+            true
+        } else if let Some(fase) = estado.fases.get(id) {
+            fase.cancelar.store(true, Ordering::SeqCst);
             true
         } else {
             false
@@ -170,7 +216,10 @@ impl MisionesActivas {
         for mision in estado.proyectos.values() {
             mision.cancelar.store(true, Ordering::SeqCst);
         }
-        estado.proyectos.is_empty()
+        for fase in estado.fases.values() {
+            fase.cancelar.store(true, Ordering::SeqCst);
+        }
+        estado.proyectos.is_empty() && estado.fases.is_empty()
     }
 }
 
@@ -180,6 +229,9 @@ impl Drop for ReservaMision<'_> {
             let _ = fs::remove_file(lock_path);
         }
         let mut estado = self.cola.estado.lock().unwrap_or_else(|e| e.into_inner());
-        estado.proyectos.remove(&self.proyecto);
+        match &self.fase {
+            Some(id) => { estado.fases.remove(id); }
+            None => { estado.proyectos.remove(&self.proyecto); }
+        }
     }
 }

@@ -1,0 +1,108 @@
+use std::sync::Arc;
+
+use fiber_rs::autonomia::{comando, paso_objetivo};
+use fiber_rs::fases_integracion::integrar_fase;
+use fiber_rs::misiones_activas::MisionesActivas;
+use fiber_rs::objetivos::EstadoTarea;
+use fiber_rs::runner::EjecutorMision;
+use fiber_rs::safe_git::{archivos_modificados, git_seguro, head_sha};
+use serde_json::json;
+
+use super::ayuda::*;
+
+fn ejecutar(e: &Entorno, id: &str, limite_global: usize) {
+    let ejecutor = EjecutorFases::con_pausa(50);
+    let mut store = e.store();
+    paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(limite_global), id).unwrap();
+}
+
+fn integrar(e: &Entorno, id: &str, tarea: &str) -> Result<serde_json::Value, String> {
+    let ejecutor: Arc<dyn EjecutorMision> = EjecutorFases::con_pausa(0);
+    comando(&e.data, ejecutor, "confirmar_integracion", json!({"id": id, "tarea": tarea}))
+}
+
+#[test]
+fn la_compuerta_integra_la_rama_y_mueve_la_base_de_las_pendientes() {
+    let e = Entorno::nuevo();
+    let mut manual = e.tarea("manual", "src/manual.rs", &[]);
+    manual.revision_manual = true;
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("dep", "src/dep.rs", &["a"]), manual]);
+    ejecutar(&e, &id, 4);
+    assert_eq!(e.tarea_de(&id, "dep").estado, EstadoTarea::EsperandoAprobacion);
+
+    let rama = e.tarea_de(&id, "a").rama_fase.unwrap();
+    let resultado = integrar(&e, &id, "a").unwrap();
+    let nueva_base = head_sha(&e.repo).unwrap();
+    assert_ne!(nueva_base, e.base);
+    assert_eq!(std::fs::read_to_string(e.repo.join("src/a.rs")).unwrap(), "contenido de a\n");
+    assert!(archivos_modificados(&e.repo).unwrap().is_empty());
+    assert!(!e.rama_existe(&rama), "la rama integrada se elimina");
+    assert!(!e.data.join("fases-meta").join(format!("{}.json", rama.trim_start_matches("castor/fase/"))).exists());
+    assert!(resultado["tareas"].as_array().unwrap().iter().any(|t| t["entrada"]["id"] == "a" && t["integrada_en"] == nueva_base));
+
+    // Los manifiestos que no empezaron se mueven a la nueva base y la dependiente queda confirmada.
+    let manual = e.tarea_de(&id, "manual");
+    assert_eq!(manual.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+    let dep = e.tarea_de(&id, "dep");
+    assert_eq!(dep.base_integrada.as_deref(), Some(nueva_base.as_str()));
+    assert_eq!(dep.estado, EstadoTarea::Pendiente);
+
+    // La dependiente ahora corre sobre la base integrada y ve el archivo de su dependencia.
+    ejecutar(&e, &id, 4);
+    let dep = e.tarea_de(&id, "dep");
+    assert_eq!(dep.estado, EstadoTarea::Verificada, "{}", dep.motivo);
+    assert_eq!(dep.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+    assert!(integrar(&e, &id, "a").is_err(), "una fase ya integrada no se integra dos veces");
+}
+
+#[test]
+fn un_conflicto_con_la_base_que_se_movio_se_detecta_y_no_deja_rastro() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
+    ejecutar(&e, &id, 4);
+    // El operador cambia la base: edita el mismo archivo que la fase `a`.
+    std::fs::create_dir_all(e.repo.join("src")).unwrap();
+    std::fs::write(e.repo.join("src/a.rs"), "otro contenido\n").unwrap();
+    git_seguro(&e.repo, &["add", "-A"]).unwrap();
+    git_seguro(&e.repo, &["commit", "-m", "cambio del operador"]).unwrap();
+    let cabeza = head_sha(&e.repo).unwrap();
+
+    let err = integrar(&e, &id, "a").unwrap_err();
+    assert!(err.contains("CONFLICTO_INTEGRACION"), "{err}");
+    assert_eq!(head_sha(&e.repo).unwrap(), cabeza, "el merge fallido se aborta");
+    assert!(archivos_modificados(&e.repo).unwrap().is_empty());
+    let a = e.tarea_de(&id, "a");
+    assert_eq!(a.estado, EstadoTarea::Verificada);
+    assert!(a.rama_fase.is_some() && a.motivo.contains("CONFLICTO_INTEGRACION"));
+    // La otra fase no depende de la primera y se integra sin problema sobre la base nueva.
+    integrar(&e, &id, "b").unwrap();
+    assert!(e.repo.join("src/b.rs").exists());
+}
+
+#[test]
+fn dos_integraciones_simultaneas_se_serializan() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
+    ejecutar(&e, &id, 4);
+    let (r1, r2) = std::thread::scope(|s| {
+        let h1 = s.spawn(|| integrar_fase(&mut e.store(), &e.data, &id, "a"));
+        let h2 = s.spawn(|| integrar_fase(&mut e.store(), &e.data, &id, "b"));
+        (h1.join().unwrap(), h2.join().unwrap())
+    });
+    r1.unwrap();
+    r2.unwrap();
+    assert!(e.repo.join("src/a.rs").exists() && e.repo.join("src/b.rs").exists());
+    let fusiones = git_seguro(&e.repo, &["rev-list", "--merges", "--count", "HEAD"]).unwrap();
+    assert_eq!(fusiones, "2", "cada fase entra con su propia fusión, una tras otra");
+    assert!(archivos_modificados(&e.repo).unwrap().is_empty());
+}
+
+#[test]
+fn no_se_integra_con_el_repositorio_sucio() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
+    ejecutar(&e, &id, 4);
+    std::fs::write(e.repo.join("suelto.txt"), "x").unwrap();
+    assert!(integrar(&e, &id, "a").unwrap_err().contains("cambios sin confirmar"));
+    assert!(e.tarea_de(&id, "a").rama_fase.is_some());
+}

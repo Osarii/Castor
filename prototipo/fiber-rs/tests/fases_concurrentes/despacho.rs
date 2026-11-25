@@ -1,0 +1,153 @@
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use fiber_rs::autonomia::paso_objetivo;
+use fiber_rs::misiones_activas::MisionesActivas;
+use fiber_rs::objetivos::EstadoTarea;
+use fiber_rs::safe_git::{archivos_modificados, head_sha};
+
+use super::ayuda::*;
+
+fn verificar_aisladas(e: &Entorno, id: &str, ids: &[&str], ejecutor: &EjecutorFases) {
+    for tid in ids {
+        let t = e.tarea_de(id, tid);
+        assert_eq!(t.estado, EstadoTarea::Verificada, "{tid}: {}", t.motivo);
+        let rama = t.rama_fase.clone().expect("la fase deja su rama");
+        assert!(rama.starts_with("castor/fase/"));
+        assert!(e.rama_existe(&rama));
+        assert!(t.commit_fase.is_some());
+        let run = t.mision.unwrap();
+        assert!(!e.data.join("fases-worktrees").join(&run).exists(), "el worktree se quita al terminar");
+    }
+    let repos = ejecutor.repos.lock().unwrap();
+    assert!(repos.iter().all(|r| std::path::Path::new(r) != e.repo), "ninguna fase usa el checkout principal");
+    let mut unicos = repos.clone();
+    unicos.sort();
+    unicos.dedup();
+    assert_eq!(unicos.len(), repos.len(), "cada fase usa su propio worktree");
+    assert_eq!(head_sha(&e.repo).unwrap(), e.base);
+    assert!(archivos_modificados(&e.repo).unwrap().is_empty(), "el checkout principal queda intacto");
+}
+
+fn correr(n_tareas: usize, limite: u8, global: usize, cita: usize) -> (Entorno, String, Arc<EjecutorFases>) {
+    let e = Entorno::nuevo();
+    let tareas = (0..n_tareas).map(|i| e.tarea(&format!("f{i}"), &format!("src/m{i}/lib.rs"), &[])).collect();
+    let id = e.objetivo(limite, tareas);
+    let ejecutor = EjecutorFases::con_cita(cita);
+    let misiones = MisionesActivas::nueva(global);
+    let mut store = e.store();
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &misiones, &id).unwrap());
+    (e, id, ejecutor)
+}
+
+#[test]
+fn dos_fases_disjuntas_corren_a_la_vez_en_worktrees_propios() {
+    let (e, id, ejecutor) = correr(2, 2, 4, 2);
+    assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 2);
+    verificar_aisladas(&e, &id, &["f0", "f1"], &ejecutor);
+}
+
+#[test]
+fn cuatro_fases_corren_a_la_vez() {
+    let (e, id, ejecutor) = correr(4, 4, 4, 4);
+    assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 4);
+    verificar_aisladas(&e, &id, &["f0", "f1", "f2", "f3"], &ejecutor);
+}
+
+#[test]
+fn el_limite_de_la_politica_y_el_global_acotan_la_concurrencia() {
+    let (e, id, ejecutor) = correr(4, 2, 4, 2);
+    assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 2);
+    verificar_aisladas(&e, &id, &["f0", "f1", "f2", "f3"], &ejecutor);
+    // Límite global 1: aunque la política pida 4, se usa el despacho serial de siempre.
+    let (_e2, _id2, ejecutor2) = correr(2, 4, 1, 1);
+    assert_eq!(ejecutor2.maximo.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn con_concurrencia_uno_no_hay_ramas_ni_worktrees_de_fase() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(1, vec![e.tarea("f0", "src/a.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(0);
+    let mut store = e.store();
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(4), &id).unwrap());
+    let t = e.tarea_de(&id, "f0");
+    assert_eq!(t.estado, EstadoTarea::Verificada);
+    assert!(t.rama_fase.is_none() && !e.data.join("fases-worktrees").exists());
+    // El agente trabajó directamente sobre el checkout, como antes.
+    assert_eq!(ejecutor.repos.lock().unwrap()[0], e.repo.to_string_lossy());
+}
+
+#[test]
+fn alcances_solapados_o_dependencias_no_concurren() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(4, vec![
+        e.tarea("dir", "src/shared/", &[]),
+        e.tarea("archivo", "src/shared/a.rs", &[]),
+        e.tarea("otra", "docs/x.md", &["archivo"]),
+    ]);
+    let ejecutor = EjecutorFases::con_pausa(150);
+    let mut store = e.store();
+    paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(4), &id).unwrap();
+    assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 1, "los alcances solapados se serializan");
+    assert_eq!(e.tarea_de(&id, "dir").estado, EstadoTarea::Verificada);
+    assert_eq!(e.tarea_de(&id, "archivo").estado, EstadoTarea::Verificada);
+    // La dependiente espera la integración de su dependencia en la compuerta.
+    let otra = e.tarea_de(&id, "otra");
+    assert_eq!(otra.estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(otra.intentos, 0);
+}
+
+#[test]
+fn una_fase_fallida_se_descarta_sin_tocar_a_las_demas() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(100);
+    ejecutor.fallar.lock().unwrap().insert("mal".into());
+    let mut store = e.store();
+    paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(4), &id).unwrap();
+    assert_eq!(e.tarea_de(&id, "ok").estado, EstadoTarea::Verificada);
+    let mal = e.tarea_de(&id, "mal");
+    assert_ne!(mal.estado, EstadoTarea::Verificada);
+    assert!(mal.rama_fase.is_none());
+    let rama_mal = format!("castor/fase/{}", mal.mision.unwrap());
+    assert!(!e.rama_existe(&rama_mal), "la rama de una fase fallida se elimina");
+}
+
+#[test]
+fn cancelar_una_fase_borra_solo_su_worktree() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(0);
+    ejecutor.esperar_cancelacion.lock().unwrap().insert("a".into());
+    ejecutor.esperar_liberacion.lock().unwrap().insert("b".into());
+    let misiones = MisionesActivas::nueva(4);
+    std::thread::scope(|s| {
+        let hilo = s.spawn(|| {
+            let mut store = e.store();
+            paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &misiones, &id).unwrap()
+        });
+        ejecutor.esperar_activos(2);
+        let run_a = e.tarea_de(&id, "a").mision.unwrap();
+        let run_b = e.tarea_de(&id, "b").mision.unwrap();
+        let wt_a = e.data.join("fases-worktrees").join(&run_a);
+        let wt_b = e.data.join("fases-worktrees").join(&run_b);
+        assert!(wt_a.exists() && wt_b.exists());
+        assert!(misiones.cancelar(&run_a));
+        let limite = Instant::now() + Duration::from_secs(10);
+        while wt_a.exists() {
+            assert!(Instant::now() < limite, "el worktree cancelado debe desaparecer");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(wt_b.exists(), "la otra fase conserva su worktree");
+        ejecutor.liberar.store(true, Ordering::SeqCst);
+        assert!(hilo.join().unwrap());
+    });
+    let a = e.tarea_de(&id, "a");
+    assert_eq!(a.estado, EstadoTarea::EsperandoAprobacion);
+    assert!(a.motivo.contains("cancelada"));
+    assert!(!e.rama_existe(&format!("castor/fase/{}", a.mision.unwrap())));
+    assert_eq!(e.tarea_de(&id, "b").estado, EstadoTarea::Verificada);
+    assert!(e.rama_existe(&e.tarea_de(&id, "b").rama_fase.unwrap()));
+}
