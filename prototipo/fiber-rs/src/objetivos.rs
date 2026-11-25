@@ -74,6 +74,8 @@ pub struct TareaInput {
     pub revision_manual: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archivos_aceptacion: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prueba_aceptacion: Option<String>,
 }
 
 /// Solicitud de creación de un objetivo.
@@ -108,6 +110,7 @@ pub enum EstadoTarea {
     EsperandoAprobacion,
     EnCurso,
     Verificada,
+    Parcial,
     Fallida,
     Descartada,
     Bloqueada,
@@ -206,6 +209,15 @@ pub struct Tarea {
     pub diagnostico: Option<Diagnostico>,
     #[serde(default)]
     pub arranque_reserva: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<CheckpointTarea>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CheckpointTarea {
+    pub run_id: String,
+    pub archivos_tocados: Vec<String>,
+    pub base_commit: String,
 }
 
 /// Representación interna persistente de un objetivo.
@@ -447,7 +459,18 @@ impl Tarea {
             intento_aprobado: false,
             diagnostico: None,
             arranque_reserva: None,
+            checkpoint: None,
         }
+    }
+
+    /// Reanuda explícitamente una tarea parcial conservando su checkpoint para inspección.
+    pub fn reanudar(&mut self) -> Result<(), String> {
+        if self.estado != EstadoTarea::Parcial {
+            return Err("Solo una tarea parcial puede reanudarse".into());
+        }
+        self.estado = EstadoTarea::Pendiente;
+        self.motivo = "Reanudada explícitamente desde su checkpoint".into();
+        Ok(())
     }
 }
 

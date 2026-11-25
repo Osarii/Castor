@@ -133,6 +133,9 @@ fn paso_filtrado(
             let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                 .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
             validar_manifiesto(&manifiesto)?;
+            let repo = Path::new(&manifiesto.project.repo);
+            let identidad_git_antes = identidad_git_fase(repo);
+            let archivos_antes = crate::safe_git::archivos_modificados(repo);
             let reserva = match misiones.reservar(pid, data_dir, &run_id) {
                 Ok(reserva) => reserva,
                 Err(_) => continue,
@@ -175,7 +178,7 @@ fn paso_filtrado(
                 &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar, o.cuenta_codex.as_deref(), data_dir,
             );
 
-            let evidencia = match resultado_ejecucion {
+            let mut evidencia = match resultado_ejecucion {
                 Ok(ev) => ev,
                 Err(err) => EvidenciaCorrida {
                     file_diffs: vec![],
@@ -196,6 +199,31 @@ fn paso_filtrado(
                 },
             };
 
+            if let (Ok(antes), Ok(despues)) = (archivos_antes, crate::safe_git::archivos_modificados(repo)) {
+                for ruta in despues.into_iter().filter(|ruta| !antes.contains(ruta)) {
+                    if !evidencia.changed_files.contains(&ruta) {
+                        evidencia.changed_files.push(ruta);
+                    }
+                }
+            }
+
+            let identidad_git_despues = identidad_git_fase(repo);
+            if !misma_identidad_git(&identidad_git_antes, &identidad_git_despues) {
+                evidencia.status = "FAILED".into();
+                evidencia.reason = Some("HEAD_CAMBIO_DURANTE_FASE".into());
+                evidencia.error = Some("El HEAD o la rama del repositorio cambiaron durante la fase".into());
+            }
+
+            if let Some(nombre) = tarea.entrada.prueba_aceptacion.as_deref() {
+                let aceptada = evidencia.extra.get("test_output").and_then(Value::as_str)
+                    .is_some_and(|salida| salida_prueba_exitosa(salida, nombre));
+                if !aceptada && evidencia.reason.as_deref() != Some("HEAD_CAMBIO_DURANTE_FASE") {
+                    evidencia.status = "FAILED".into();
+                    evidencia.reason = Some("PRUEBA_ACEPTACION_NO_VERIFICADA".into());
+                    evidencia.error = Some(format!("La salida de pruebas no demuestra que '{nombre}' terminó con éxito y no fue ignorada"));
+                }
+            }
+
             // Guardar la evidencia final en `objetivos-resultados/`
             guardar_resultado(data_dir, &evidencia)?;
 
@@ -204,9 +232,8 @@ fn paso_filtrado(
                 if obj.tareas[i].mision.as_deref() != Some(&mision_id_para_ejecutar) {
                     return Err("La misión cambió antes de reconciliar su resultado".into());
                 }
-                let t = &mut obj.tareas[i];
                 if !evidencia.receipts.is_empty() {
-                    if let Some(uso) = t.uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
+                    if let Some(uso) = obj.tareas[i].uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
                         uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
                     }
                 }
@@ -215,7 +242,9 @@ fn paso_filtrado(
                     && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files));
 
                 if exito {
+                    let t = &mut obj.tareas[i];
                     t.estado = EstadoTarea::Verificada;
+                    t.checkpoint = None;
                     t.motivo = "Misión verificada con éxito (PASS)".into();
                     if obj.politica.modo == Modo::Supervisado {
                         obj.pausado = true;
@@ -228,7 +257,22 @@ fn paso_filtrado(
                         (None, None) => "Fallo en auditoría o pruebas".into(),
                     };
                     let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
+                    let archivos_tocados: Vec<String> = evidencia.changed_files.iter()
+                        .filter(|ruta| crate::scope_audit::ruta_autorizada(ruta, &manifiesto.authorized_files))
+                        .cloned()
+                        .collect();
+                    let tiene_parcial = !archivos_tocados.is_empty();
                     obj.fallo(i, firma, false);
+                    // Solo cuando ya no hay reintento ni aprobación pendiente: un fallo con reintentos disponibles sigue siendo Pendiente.
+                    if tiene_parcial && obj.tareas[i].estado == EstadoTarea::Fallida {
+                        let t = &mut obj.tareas[i];
+                        t.estado = EstadoTarea::Parcial;
+                        t.checkpoint = Some(CheckpointTarea {
+                            run_id: mision_id_para_ejecutar.clone(),
+                            archivos_tocados,
+                            base_commit: manifiesto.project.base_commit.clone(),
+                        });
+                    }
                     if obj.politica.modo == Modo::Supervisado {
                         obj.pausado = true;
                     }
@@ -241,4 +285,57 @@ fn paso_filtrado(
     }
 
     Ok(false)
+}
+
+fn misma_identidad_git(antes: &Result<(String, String), String>, despues: &Result<(String, String), String>) -> bool {
+    match (antes, despues) {
+        (Ok(antes), Ok(despues)) => antes == despues,
+        // Sin repositorio legible en ambos momentos no hay nada que comparar; si solo uno falla, la fase se rechaza.
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
+fn identidad_git_fase(repo: &Path) -> Result<(String, String), String> {
+    Ok((
+        crate::safe_git::head_sha(repo)?,
+        crate::safe_git::git_seguro(repo, &["symbolic-ref", "--quiet", "HEAD"])
+            .unwrap_or_else(|_| "(detached)".into()),
+    ))
+}
+
+fn salida_prueba_exitosa(salida: &str, nombre: &str) -> bool {
+    salida.lines().any(|linea| {
+        let linea = linea.trim();
+        linea.contains(nombre)
+            && !linea.to_ascii_lowercase().contains("ignored")
+            && (linea.contains("... ok")
+                || linea.starts_with('✓')
+                || linea.starts_with('√')
+                || linea.to_ascii_lowercase().contains(" passed")
+                || linea.to_ascii_lowercase().contains(" pass "))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{misma_identidad_git, salida_prueba_exitosa};
+
+    #[test]
+    fn parser_solo_acepta_salida_reconocible() {
+        assert!(salida_prueba_exitosa("test fase::aceptacion ... ok", "fase::aceptacion"));
+        assert!(!salida_prueba_exitosa("test fase::aceptacion ... ignored", "fase::aceptacion"));
+        assert!(!salida_prueba_exitosa("texto sin formato reconocible", "fase::aceptacion"));
+    }
+
+    #[test]
+    fn identidad_git_cambiada_o_inconsistente_rechaza_la_fase() {
+        let inicial = Ok(("a".into(), "main".into()));
+        assert!(misma_identidad_git(&inicial, &inicial));
+        assert!(!misma_identidad_git(&inicial, &Ok(("b".into(), "main".into()))));
+        assert!(!misma_identidad_git(&inicial, &Ok(("a".into(), "otra".into()))));
+        assert!(!misma_identidad_git(&inicial, &Err("git no disponible".into())));
+        assert!(!misma_identidad_git(&Err("git no disponible".into()), &inicial));
+        assert!(misma_identidad_git(&Err("a".into()), &Err("b".into())));
+    }
 }

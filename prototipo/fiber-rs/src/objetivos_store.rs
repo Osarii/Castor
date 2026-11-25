@@ -413,6 +413,11 @@ impl ObjetivosStore for JsonObjetivosStore {
             .iter()
             .filter(|t| t.estado == crate::objetivos::EstadoTarea::Fallida)
             .count();
+        let parciales = o
+            .tareas
+            .iter()
+            .filter(|t| t.estado == crate::objetivos::EstadoTarea::Parcial)
+            .count();
         let bloqueadas = o
             .tareas
             .iter()
@@ -438,6 +443,7 @@ impl ObjetivosStore for JsonObjetivosStore {
                 "total_tareas": total_tareas,
                 "verificadas": verificadas,
                 "fallidas": fallidas,
+                "parciales": parciales,
                 "bloqueadas": bloqueadas,
                 "en_curso": en_curso,
             },
@@ -451,6 +457,7 @@ impl ObjetivosStore for JsonObjetivosStore {
                 "firma_error": t.firma_error,
                 "mision": t.mision,
                 "motivo": t.motivo,
+                "checkpoint": t.checkpoint,
                 "historial_misiones": t.historial_misiones,
             })).collect::<Vec<_>>(),
             "avisos": o.avisos,

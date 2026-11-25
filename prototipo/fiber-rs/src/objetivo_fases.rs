@@ -16,6 +16,7 @@ pub fn crear_por_fases(mut plantilla: NuevoObjetivo, fases: &[FasePrevista]) -> 
         tarea.depende_de = if i == 0 { vec![] } else { vec![format!("fase-{i}")] };
         tarea.revision_manual = true;
         tarea.archivos_aceptacion.clear();
+        tarea.prueba_aceptacion = None;
         for variante in &mut tarea.variantes {
             let mut manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
             manifiesto.objective = tarea.criterio.clone();
@@ -47,7 +48,7 @@ mod tests {
             authorized_files: vec!["src/lib.rs".into()],
             budget: Some(PresupuestoManifiesto { max_provider_invocations: 3, max_repairs: Some(0), timeout_per_invocation_ms: Some(1000) }),
         };
-        NuevoObjetivo { cuenta_codex: None, solicitud_id: "123e4567-e89b-42d3-a456-426614174000".into(), titulo: "Plan".into(), politica: Politica { modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3) }, tareas: vec![TareaInput { id: "plantilla".into(), criterio: "base".into(), depende_de: vec![], variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto).unwrap() }], revision_manual: false, archivos_aceptacion: vec![] }] }
+        NuevoObjetivo { cuenta_codex: None, solicitud_id: "123e4567-e89b-42d3-a456-426614174000".into(), titulo: "Plan".into(), politica: Politica { modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3) }, tareas: vec![TareaInput { id: "plantilla".into(), criterio: "base".into(), depende_de: vec![], variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto).unwrap() }], revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None }] }
     }
 
     #[test]

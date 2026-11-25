@@ -144,6 +144,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
             } else {
                 vec![]
             },
+            prueba_aceptacion: None,
         });
     }
     let plan = NuevoObjetivo {

@@ -90,6 +90,7 @@ pub fn comando(
                         "depende_de": t.entrada.depende_de,
                         "revision_manual": t.entrada.revision_manual,
                         "archivos_aceptacion": t.entrada.archivos_aceptacion,
+                        "prueba_aceptacion": t.entrada.prueba_aceptacion,
                         "agentes": t.entrada.variantes.iter().map(|v| &v.agente).collect::<Vec<_>>(),
                         "motivo": t.motivo,
                         "firma_error": t.firma_error,
@@ -100,6 +101,7 @@ pub fn comando(
                         "historial_misiones": t.historial_misiones,
                         "uso_intentos": t.uso_intentos,
                         "diagnostico": t.diagnostico,
+                        "checkpoint": t.checkpoint,
                     })
                 })
                 .collect();
@@ -491,8 +493,15 @@ pub fn comando(
                     o.pausado = false;
                     return Ok(());
                 }
-                if t.estado != EstadoTarea::EsperandoAprobacion || t.intentos >= o.politica.intentos_totales {
+                if !matches!(t.estado, EstadoTarea::EsperandoAprobacion | EstadoTarea::Parcial)
+                    || t.intentos >= o.politica.intentos_totales {
                     return Err("La tarea no admite nuevo intento; límites alcanzados o estado no apto".into());
+                }
+                if t.estado == EstadoTarea::Parcial {
+                    t.reanudar()?;
+                    t.intento_aprobado = true;
+                    o.pausado = false;
+                    return Ok(());
                 }
                 if t.motivo.starts_with("BLOQUEO:") {
                     return Err("La tarea está bloqueada y requiere diagnóstico previo del operador".into());
@@ -520,7 +529,7 @@ pub fn comando(
                     .find(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
-                if !matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida) {
+                if !matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida | EstadoTarea::Parcial) {
                     return Err("Solo se puede descartar una tarea pendiente, esperando aprobación o fallida".into());
                 }
                 t.intento_aprobado = false;
@@ -808,7 +817,7 @@ mod pruebas_aprobacion {
             solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
             tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
                 variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],
-                revision_manual: true, archivos_aceptacion: vec![] }],
+                revision_manual: true, archivos_aceptacion: vec![], prueba_aceptacion: None }],
         }.construir();
         store.crear(&objetivo).unwrap();
         drop(store);
