@@ -1,0 +1,35 @@
+# Verificación en el PC propio (runner self-hosted): no gasta minutos de GitHub Actions.
+# Se lanza a mano: gh workflow run verificar-pc.yml
+name: Verificar en PC propio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Pruebas de Castor (Windows, PC propio)
+    runs-on: [self-hosted, windows-pc]
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          git --version
+          rustc --version
+          cargo --version
+          bun --version
+      - name: Frontend (bun)
+        working-directory: prototipo
+        run: |
+          bun install --frozen-lockfile
+          bun test
+          bun run lineas
+      - name: Motor (fiber-rs)
+        working-directory: prototipo/fiber-rs
+        run: cargo test --locked --lib
