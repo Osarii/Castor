@@ -48,13 +48,12 @@ fn tecla_normaliza_alias_y_modificadores_y_rechaza_entrada_fuera_de_lista() {
 }
 
 #[test]
-fn tecla_emite_eventos_dom_completos_y_alcanza_window_por_burbujeo_sin_doble_despacho() {
+fn tecla_emite_eventos_dom_completos_y_despacha_desde_el_elemento_activo_y_burbujea_a_window() {
     for (input, key, code, key_code) in [("Meta+k", "k", "KeyK", 75), ("Control+n", "n", "KeyN", 78), ("Meta+Shift+j", "j", "KeyJ", 74)] {
         let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
         assert!(js.contains(&format!("k={key:?},c={code:?}")) && js.contains(&format!("keyCode:{key_code},which:{key_code}")), "{js}");
         assert!(js.contains("location:0,cancelable:true,composed:true"));
         assert!(js.contains("(document.activeElement||document.body).dispatchEvent") && js.contains("bubbles:true") && js.contains("catch(e)"));
-        assert!(!js.contains("document.activeElement"));
     }
 }
 
