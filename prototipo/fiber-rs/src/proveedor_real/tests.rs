@@ -562,6 +562,35 @@
     }
 
     #[test]
+    fn agy_sin_sesion_cancela_y_no_registra_url_oauth() {
+        struct LoginPendiente;
+        impl Aislamiento for LoginPendiente {
+            fn nombre(&self) -> &'static str { "agy-login-falso" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> { unreachable!() }
+            fn ejecutar_cancelable_con_lineas(&self, _: &SolicitudAislada, cancelado: &AtomicBool, linea: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+                for l in ["Authentication required. Please visit the URL to log in:", "https://antigravity.google/oauth-callback?code=secreto", "Waiting for authentication (timeout 60s)...", "Or, paste the authorization code here and press Enter:"] {
+                    linea(CanalSalida::Stdout, l);
+                    if cancelado.load(Ordering::SeqCst) { break; }
+                }
+                assert!(cancelado.load(Ordering::SeqCst));
+                Err("CANCELLED".into())
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        let cancelado = Arc::new(AtomicBool::new(false));
+        let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(LoginPendiente), vec![], false, cancelado.clone())
+            .con_registro_actividad(dir.clone(), "agy-login-test".into());
+        let sol = construir_solicitud_rol(&cfg, "agy", RolAgente::Revision, "prueba").unwrap();
+        let error = proveedor.ejecutar_agente(&sol, "agy", "supervisor").unwrap_err();
+        assert!(error.starts_with("AGY_AUTH_REQUIRED:"), "{error}");
+        assert!(!cancelado.load(Ordering::SeqCst));
+        let jsonl = fs::read_to_string(dir.join("objetivos-actividad/agy-login-test.jsonl")).unwrap();
+        assert!(!jsonl.contains("oauth-callback") && !jsonl.contains("code=secreto"));
+        assert!(jsonl.contains("AGY_AUTH_REQUIRED"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn denegacion_se_clasifica_antes_del_json() {
         assert!(clasificar_denegacion_auditor("{\"error\":\"permission_denied\"}", "").unwrap_err().starts_with("AUDITOR_TOOL_DENIED"));
         assert!(clasificar_denegacion_auditor("", "Tool permission denied: command").is_err());

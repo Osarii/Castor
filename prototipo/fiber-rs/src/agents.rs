@@ -192,8 +192,16 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
             Some(ruta) => cache_darwin_rw_en(ruta, "AGY")?,
             None => cache_darwin_rw("AGY")?,
         });
+        escritura_rw.push(directorio_usuario_darwin_rw()?);
         escritura_rw.push(std::env::temp_dir());
     }
+    // Sintaxis `command(<prefijo>)` documentada en ~/.gemini/antigravity-cli/builtin/skills/automation/SKILL.md.
+    const AGY_COMANDOS_SEGUROS: &[&str] = &[
+        "command(ls)", "command(pwd)", "command(cat)", "command(head)", "command(tail)",
+        "command(grep)", "command(git status)", "command(git diff)",
+        "command(git log)", "command(sleep)",
+    ];
+    let configuracion_permisos = serde_json::json!({"permissions": {"allow": AGY_COMANDOS_SEGUROS}});
     Ok(SolicitudAislada {
         programa: cfg.agy_bin.clone(),
         args: vec![
@@ -205,6 +213,8 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
             "accept-edits".into(),
             "--sandbox".into(),
             "--disable-slash-commands".into(),
+            "--settings".into(),
+            serde_json::to_string(&configuracion_permisos).expect("la configuración de permisos es JSON válido"),
         ],
         cwd: cfg.worktree.clone(),
         lectura_rx: vec![cfg.worktree.clone()],
@@ -516,12 +526,12 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn solo_claude_solicita_directorio_usuario_darwin() {
+    fn claude_y_agy_solicitan_directorio_usuario_darwin_pero_codex_no() {
         let cfg = cfg_prueba();
         let ruta = directorio_usuario_darwin_rw().unwrap();
         assert!(construir_solicitud_claude(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        assert!(construir_solicitud_agy(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
         assert!(!construir_solicitud_codex(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
-        assert!(!construir_solicitud_agy(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
     }
 
     #[test]
@@ -561,9 +571,23 @@ mod tests {
         assert!(sol.args.contains(&"accept-edits".to_string()));
     }
 
+    #[test]
+    fn agy_incluye_permisos_seguros_en_settings_json() {
+        let cfg = cfg_prueba();
+        let sol = construir_solicitud_agy_con_cache(&cfg, "Objetivo", None).unwrap();
+        let indice = sol.args.iter().position(|arg| arg == "--settings").unwrap();
+        let settings: serde_json::Value = serde_json::from_str(&sol.args[indice + 1]).unwrap();
+        let permitidos = settings["permissions"]["allow"].as_array().unwrap();
+        for comando in ["ls", "pwd", "cat", "head", "tail", "grep", "git status", "git diff", "git log", "sleep"] {
+            assert!(permitidos.contains(&serde_json::Value::String(format!("command({comando})"))));
+        }
+        assert!(!permitidos.contains(&serde_json::Value::String("command(find)".to_string())));
+        assert!(!sol.args.iter().any(|arg| arg == "--dangerously-skip-permissions"));
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
-    fn agy_solo_puede_escribir_en_worktree_gemini_y_cache_darwin() {
+    fn agy_escribe_solo_en_worktree_gemini_cache_y_directorio_usuario_darwin() {
         let cfg = cfg_prueba();
         let cache = match cache_darwin_rw("AGY") {
             Ok(cache) => cache,
@@ -574,7 +598,7 @@ mod tests {
             }
         };
         let sol = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
-        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone(), std::env::temp_dir()]);
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone(), directorio_usuario_darwin_rw().unwrap(), std::env::temp_dir()]);
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".ssh")));
     }

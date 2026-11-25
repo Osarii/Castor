@@ -8,6 +8,7 @@ Rama: `logica/roles-modelo` (sin push al momento de escribir esto). Todo lo de a
 - **Síntoma:** claude, lanzado con el perfil Seatbelt de `prototipo/fiber-rs/src/isolation/macos.rs`, salía con código 1 y el JSON decía «Failed to authenticate: OAuth session expired and could not be refreshed».
 - **Causa (reproducida a mano):** el perfil no permitía escribir en `/private/var/folders`. Solo esa subruta basta (exit 0); `~/Library/Keychains` o `~/.claude` por sí solos no.
 - **Arreglo:** `agents.rs` añade a la escritura de claude el directorio de usuario derivado de `TMPDIR` (canónico, verificado bajo `/private/var/folders`). Codex y agy no lo reciben. Además `proveedor_real.rs` propaga el campo `result` cuando claude devuelve `is_error=true`, en vez de «exit 1 sin mensaje».
+- **Antigravity (`agy`):** el mismo permiso de escritura al directorio de usuario derivado de `TMPDIR` se añade a su solicitud. `ORCHESTOR_AGY_KEYCHAIN_CLI=1` sigue habilitando `/usr/bin/security`; Codex no recibe el permiso de escritura al directorio de usuario.
 
 ### Plan por fases ejecutable y auditoría (`codex/trello-rust`, `0766b1b`)
 - Comando nuevo `crear_objetivo_por_fases`: toma el plan guardado (`fases_previstas_guardadas`), el prompt, repositorio y HEAD actuales y crea un objetivo pausado con una tarea por fase. La compuerta entre fases sale de la cadena de dependencias y la confirmación de integración. Contrato en `docs/objetivos-contrato.md`; pruebas con ejecutor falso.

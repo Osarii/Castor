@@ -331,15 +331,34 @@ echo ORCHESTOR_CANARY_V1
                     if terminado { break; }
                 }
             });
+            let autenticacion_agy = Arc::new(AtomicBool::new(false));
+            let avisos_agy = Arc::new(AtomicBool::new(false));
             let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+                if agente == "agy" || agente == "antigravity" {
+                    if linea.contains("Authentication required. Please visit the URL to log in:")
+                        || linea.contains("Waiting for authentication (timeout 60s)...")
+                        || linea.contains("Or, paste the authorization code here and press Enter:") {
+                        avisos_agy.store(true, Ordering::SeqCst);
+                    }
+                    if avisos_agy.load(Ordering::SeqCst) && (linea.starts_with("http") || linea.contains("oauth-callback")) {
+                        autenticacion_agy.store(true, Ordering::SeqCst);
+                    }
+                    if autenticacion_agy.load(Ordering::SeqCst) {
+                        self.cancelado.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                }
                 if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
             });
             let _ = fin.send(());
-            salida
+            if autenticacion_agy.load(Ordering::SeqCst) {
+                self.cancelado.store(false, Ordering::SeqCst);
+                Err("AGY_AUTH_REQUIRED: Antigravity no tiene sesión iniciada; inicia sesión una vez y vuelve a lanzar".into())
+            } else { salida }
         });
         match &salida {
             Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(_) => emitir("fin", None, None, false),
+            Err(error) => emitir("fin", Some(error.clone()), None, false),
         }
         salida
     }
