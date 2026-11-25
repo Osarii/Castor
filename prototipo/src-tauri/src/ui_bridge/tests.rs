@@ -37,3 +37,14 @@ fn tecla_normaliza_alias_y_modificadores_y_rechaza_entrada_fuera_de_lista() {
         assert!(accion_valida(&json!({"accion":"tecla","tecla":input})).is_err(), "{input}");
     }
 }
+
+#[test]
+fn tecla_emite_eventos_dom_completos_y_alcanza_window_sin_doble_despacho() {
+    for (input, key, code, key_code) in [("Meta+k", "k", "KeyK", 75), ("Control+n", "n", "KeyN", 78), ("Meta+Shift+j", "j", "KeyJ", 74)] {
+        let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
+        assert!(js.contains(&format!("k={key:?},c={code:?}")) && js.contains(&format!("keyCode:{key_code},which:{key_code}")), "{js}");
+        assert!(js.contains("location:0,cancelable:true,composed:true"));
+        assert!(js.contains("e=document.activeElement||document.body") && js.contains("bubbles:true"));
+        assert!(!js.contains("window.dispatchEvent"));
+    }
+}

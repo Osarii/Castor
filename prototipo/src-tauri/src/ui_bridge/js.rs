@@ -66,7 +66,19 @@ pub(super) fn js_accion(v: &Value) -> Result<String, &'static str> {
         "tecla" => {
             let (key, mods) = normaliza_tecla(v["tecla"].as_str().unwrap_or("")).ok_or("Tecla inválida")?;
             let flags = format!("ctrlKey:{},metaKey:{},shiftKey:{},altKey:{}", mods[0], mods[1], mods[2], mods[3]);
-            format!("(()=>{{const e=document.activeElement||document.body,k={};for(const t of ['keydown','keypress','keyup'])e.dispatchEvent(new KeyboardEvent(t,{{key:k,{flags},bubbles:true}}));return {{}}}})()", serde_json::to_string(&key).unwrap())
+            let code = if key.len() == 1 && key.as_bytes()[0].is_ascii_alphabetic() { format!("Key{}", key.to_ascii_uppercase()) }
+                else if key.len() == 1 && key.as_bytes()[0].is_ascii_digit() { format!("Digit{key}") }
+                else if key == " " { "Space".into() } else { key.clone() };
+            let key_code = match key.as_str() {
+                " " => 32, "Enter" => 13, "Tab" => 9, "Escape" => 27, "Backspace" => 8, "Delete" => 46,
+                "ArrowLeft" => 37, "ArrowUp" => 38, "ArrowRight" => 39, "ArrowDown" => 40,
+                k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphabetic() => k.to_ascii_uppercase().as_bytes()[0] as u32,
+                k if k.len() == 1 => k.as_bytes()[0] as u32,
+                k if k.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok()) => 111 + k[1..].parse::<u32>().unwrap(),
+                _ => 0,
+            };
+            // Los atajos de Castor usan listeners globales `svelte:window onkeydown`; al propagar desde el elemento activo llegan a window una sola vez.
+            format!("(()=>{{const e=document.activeElement||document.body,k={},c={};for(const t of ['keydown','keypress','keyup'])e.dispatchEvent(new KeyboardEvent(t,{{key:k,code:c,keyCode:{key_code},which:{key_code},location:0,cancelable:true,composed:true,{flags},bubbles:true}}));return {{}}}})()", serde_json::to_string(&key).unwrap(), serde_json::to_string(&code).unwrap())
         },
         "texto" => "(()=>({texto:(document.body?.innerText||'').slice(0,20000)}))()".into(),
         "esperar" => js_contiene(&v["texto"]),
