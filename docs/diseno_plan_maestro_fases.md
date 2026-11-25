@@ -41,6 +41,16 @@ Origen: `navegador/orquestar_fases.py` y `navegador/fases_motor.json` (José Arm
 
 Descartado del script: rutas y comandos fijos de Cargo y Windows (en Castor los fija el `test_command` y el proyecto), el límite de 950 líneas por archivo (es política de Lodge, aquí sería opcional por proyecto) y el ajuste de entorno de Codex (ya lo cubre el aislamiento de cuentas).
 
+### 3 ter. Foto del resultado de cada fase (ya existe, se reutiliza)
+Commit 3dedf7c (2026-11-22). Cada resultado persistente guarda `file_diffs` (ruta, líneas añadidas y quitadas, parche de hasta 32 KiB por archivo) y las referencias opcionales `before_capture_id` y `after_capture_id` a capturas del almacén de Diseño. El comando `fase_evidencia` las lee y valida; la pestaña Fases las muestra «antes / después» junto al parche por archivo y permite adjuntar una captura existente. Sin interfaz visible, la fase conserva solo el diff.
+
+Lo que el plan maestro hereda sin cambios: el checkpoint de una fase `parcial` incluye ese mismo diff y esas referencias, así que `recuperar_ultima` y la reanudación muestran la foto de la fase.
+
+**Falta (ya anotado en `docs/rediseno-ui.md`):** la captura automática. Hoy la foto se adjunta a mano, porque Fiber no tiene una sesión visible de Lodge al inicio y al cierre de cada tarea. Para el plan maestro:
+* Capturar «antes» al empezar la fase y «después» al verificarla, solo en proyectos con interfaz visible y con una URL de vista previa configurada. Si no hay sesión, se omite sin fallar la fase.
+* La captura es evidencia de apoyo: no sustituye a `VERIFIED` ni a la auditoría.
+* La toma pertenece al lado de Diseño (del compañero): Fiber solo pide la captura y guarda su id. Se coordina antes de implementar.
+
 ### 4. Presupuesto (después del plan maestro)
 Por corrida se muestra el consumo medido cuando el proveedor lo informe y se marca como estimado lo que no. El freno por umbral es configurable. No se construye hasta cerrar los puntos anteriores.
 
