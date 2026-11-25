@@ -26,5 +26,5 @@ jobs:
           workspaces: navegador
       - run: cargo fmt --all --check
       - run: pwsh -NoProfile -File ../docs/navegador/verificar-modulacion.ps1
-      - run: cargo clippy --workspace --all-features --all-targets -- -D warnings
-      - run: cargo test --workspace --all-features
+      - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --all-features
