@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{empresa.nombre}} · Carta y pedidos</title>
+  <link rel="stylesheet" href="estilos.css">
+  <script src="datos.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="saltar" href="#menu">Saltar a la carta</a>
+  <header>
+    <a class="marca" href="#inicio" id="restaurante">{{empresa.nombre}}</a>
+    <nav aria-label="Principal"><a href="#menu">Carta</a><a href="#carrito">Tu pedido</a><a href="#visita">Visítanos</a></nav>
+  </header>
+  <main id="inicio">
+    <section class="portada" aria-labelledby="titulo">
+      <h1 id="titulo">La mesa empieza<br>por lo que eliges.</h1>
+      <div><p>Explora la carta, prepara tu pedido y compártelo con el restaurante por WhatsApp.</p><a class="boton" href="#menu">Elegir mis platos</a></div>
+    </section>
+    <div class="pedido">
+      <section id="menu" aria-labelledby="titulo-menu">
+        <h2 id="titulo-menu">La carta</h2>
+        <p class="aviso">Carta de ejemplo: platos, precios en EUR y disponibilidad deben confirmarse con el restaurante.</p>
+        <div id="platos"></div>
+        <noscript>Activa JavaScript para ver la carta y preparar el pedido por WhatsApp.</noscript>
+      </section>
+      <aside id="carrito" aria-labelledby="titulo-carrito">
+        <h2 id="titulo-carrito" tabindex="-1">Tu pedido</h2>
+        <p id="vacio">Aún no has elegido platos. Añade uno de la carta para empezar.</p>
+        <ul id="lineas" aria-label="Platos del pedido"></ul>
+        <p class="total">Total de platos <strong id="total">0,00 €</strong></p>
+        <label for="notas">Notas para el restaurante (opcional)</label>
+        <textarea id="notas" rows="3" maxlength="500" placeholder="Por ejemplo: para recoger a las 14:00"></textarea>
+        <p id="estado" role="status" aria-live="polite" aria-atomic="true"></p>
+        <a id="whatsapp" class="boton" aria-disabled="true" tabindex="-1" aria-describedby="confirmacion">Enviar pedido por WhatsApp</a>
+        <p id="confirmacion">Se abrirá WhatsApp con tu pedido. Envíalo allí y espera la confirmación del restaurante. No se realiza ningún cobro.</p>
+      </aside>
+    </div>
+    <section id="visita" aria-labelledby="titulo-visita">
+      <h2 id="titulo-visita">Nos vemos en la mesa</h2>
+      <p>{{empresa.direccion}}</p><p>{{empresa.horario}}</p>
+      <p>Consulta disponibilidad, alérgenos y condiciones del pedido con el restaurante.</p>
+    </section>
+  </main>
+  <footer>{{empresa.nombre}} · Pedidos por WhatsApp</footer>
+</body>
+</html>
