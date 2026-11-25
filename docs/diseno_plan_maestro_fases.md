@@ -49,7 +49,7 @@ Lo que el plan maestro hereda sin cambios: el checkpoint de una fase `parcial` i
 **Falta (ya anotado en `docs/rediseno-ui.md`):** la captura automática. Hoy la foto se adjunta a mano, porque Fiber no tiene una sesión visible de Lodge al inicio y al cierre de cada tarea. Para el plan maestro:
 * Capturar «antes» al empezar la fase y «después» al verificarla, solo en proyectos con interfaz visible y con una URL de vista previa configurada. Si no hay sesión, se omite sin fallar la fase.
 * La captura es evidencia de apoyo: no sustituye a `VERIFIED` ni a la auditoría.
-* La toma pertenece al lado de Diseño (del compañero): Fiber solo pide la captura y guarda su id. Se coordina antes de implementar.
+* La toma pertenece al lado de Diseño (del compañero): Fiber solo pide la captura y guarda su id. Decisión: **automática**. El traspaso está en `docs/traspaso_captura_automatica_fases.md`.
 
 ### 4. Presupuesto (después del plan maestro)
 Por corrida se muestra el consumo medido cuando el proveedor lo informe y se marca como estimado lo que no. El freno por umbral es configurable. No se construye hasta cerrar los puntos anteriores.
