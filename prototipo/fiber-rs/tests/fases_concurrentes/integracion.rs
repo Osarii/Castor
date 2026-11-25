@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use fiber_rs::autonomia::{comando, paso_objetivo};
 use fiber_rs::fases_integracion::integrar_fase;
@@ -6,6 +7,7 @@ use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::objetivos::EstadoTarea;
 use fiber_rs::runner::EjecutorMision;
 use fiber_rs::safe_git::{archivos_modificados, git_seguro, head_sha};
+use std::sync::atomic::Ordering;
 use serde_json::json;
 
 use super::ayuda::*;
@@ -121,6 +123,32 @@ fn integrar_mueve_la_base_de_la_fase_fallida_y_su_reintento_serial_funciona() {
     assert!(mal.intentos > 0);
     assert_ne!(mal.estado, EstadoTarea::Verificada);
     assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+}
+
+#[test]
+fn integrar_mientras_otra_fase_espera_actualiza_la_base_de_su_fallo() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
+    let ejecutor = Arc::new(EjecutorFases { cita: 2, ..Default::default() });
+    ejecutor.esperar_liberacion.lock().unwrap().insert("mal".into());
+    ejecutor.fallar.lock().unwrap().insert("mal".into());
+    let misiones = MisionesActivas::nueva(2);
+    std::thread::scope(|s| {
+        let hilo = s.spawn(|| paso_objetivo(&mut e.store(), ejecutor.as_ref(), &e.data, &misiones, &id).unwrap());
+        ejecutor.esperar_activos(2);
+        let limite = Instant::now() + Duration::from_secs(10);
+        while e.tarea_de(&id, "ok").estado != EstadoTarea::Verificada {
+            assert!(Instant::now() < limite, "la fase exitosa debe terminar mientras la otra espera");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        integrar(&e, &id, "ok").unwrap();
+        let nueva_base = head_sha(&e.repo).unwrap();
+        ejecutor.liberar.store(true, Ordering::SeqCst);
+        assert!(hilo.join().unwrap());
+        let mal = e.tarea_de(&id, "mal");
+        assert_ne!(mal.estado, EstadoTarea::Verificada);
+        assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+    });
 }
 
 #[cfg(unix)]

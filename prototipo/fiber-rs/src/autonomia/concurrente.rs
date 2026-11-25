@@ -265,11 +265,42 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     } else {
         vuelo.fase.eliminar_todo(data_dir);
     }
+    let nueva_base = if commit.is_none() {
+        store.obtener(objetivo_id).ok().and_then(|obj| {
+            obj.tareas.iter().any(|t| t.integrada_en.is_some()).then(|| {
+                let repo = Path::new(&vuelo.manifiesto.project.repo);
+                crate::safe_git::head_sha(repo).ok().filter(|head| {
+                    head != &vuelo.manifiesto.project.base_commit
+                        && crate::safe_git::es_ancestro(repo, &vuelo.manifiesto.project.base_commit, head).unwrap_or(false)
+                })
+            }).flatten()
+        })
+    } else {
+        None
+    };
+    let fallo_sin_commit = commit.is_none();
     let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit, cancelada };
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {
         let i = obj.tareas.iter().position(|t| t.entrada.id == vuelo.tarea_id)
             .ok_or("La tarea desapareció antes de reconciliar su resultado")?;
-        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado))
+        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado))?;
+        if fallo_sin_commit && obj.tareas.iter().any(|t| t.integrada_en.is_some()) {
+            if let Some(base) = &nueva_base {
+                let tarea = &mut obj.tareas[i];
+                let mut invalido = None;
+                for variante in &mut tarea.entrada.variantes {
+                    variante.manifiesto["project"]["base_commit"] = Value::String(base.clone());
+                    let valido = serde_json::from_value::<ManifiestoMision>(variante.manifiesto.clone())
+                        .map_err(|e| e.to_string()).and_then(|m| validar_manifiesto(&m));
+                    if let Err(e) = valido { invalido = Some(e); }
+                }
+                if let Some(e) = invalido {
+                    tarea.estado = EstadoTarea::EsperandoAprobacion;
+                    tarea.motivo = format!("BLOQUEO: el manifiesto no es válido contra la nueva base {base}: {e}");
+                }
+            }
+        }
+        Ok(())
     });
     drop(vuelo.reserva);
     guardado.map(|_| ())
