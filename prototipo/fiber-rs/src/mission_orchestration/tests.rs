@@ -263,6 +263,28 @@ fn flujo_feliz_pass_en_primer_ciclo() {
 }
 
 #[test]
+fn pass_del_auditor_no_verifica_pruebas_fallidas() {
+    struct PruebasFallidas;
+    impl ProveedorMision for PruebasFallidas {
+        fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+        }
+        fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> {
+            Ok(SalidaImplementador { archivos_modificados: a.write_scope.clone(), exit_code: 0 })
+        }
+        fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            Ok(ResultadoPruebasAisladas { ok: false, passed: 0, failed: 1, output: "falló".into() })
+        }
+        fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+            Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+        }
+    }
+    let resultado = ejecutar_mision_s0(&manifiesto_s0(), &PruebasFallidas);
+    assert_eq!(resultado.status, "BLOCKED");
+    assert_eq!(resultado.reason, "TESTS_REQUIRED_FOR_PASS");
+}
+
+#[test]
 fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
     struct SinCambios;
     impl ProveedorMision for SinCambios {

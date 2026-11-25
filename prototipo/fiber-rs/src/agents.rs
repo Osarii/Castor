@@ -472,6 +472,7 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
         )
+        .con_objetivo_auditoria(&manifiesto.objective)
         .con_auditor(manifiesto.agente_auditor())
         .con_config_auditor(manifiesto.auditor_config.clone());
         let proveedor = match &self.actividad_data_dir {

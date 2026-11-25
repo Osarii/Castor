@@ -29,7 +29,7 @@ use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod dictamen;
-use dictamen::{AuditorJson, DictamenAuditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
+use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
 
 struct CandidatoTemporal {
     repo: PathBuf,
@@ -217,6 +217,7 @@ pub struct ProveedorMisionReal {
     cancelado: Arc<AtomicBool>,
     base_commit: Option<String>,
     authorized_files: Vec<String>,
+    objetivo_auditoria: String,
     vivo: VivoCorrida,
     timeout_ms: Option<u64>,
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
@@ -285,6 +286,7 @@ echo ORCHESTOR_CANARY_V1
             cancelado,
             base_commit: None,
             authorized_files: vec![],
+            objetivo_auditoria: String::new(),
             vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
@@ -305,6 +307,11 @@ echo ORCHESTOR_CANARY_V1
     ) -> Self {
         self.base_commit = Some(base_commit);
         self.authorized_files = authorized_files;
+        self
+    }
+
+    pub fn con_objetivo_auditoria(mut self, objetivo: &str) -> Self {
+        self.objetivo_auditoria = objetivo.into();
         self
     }
 
@@ -817,17 +824,7 @@ impl ProveedorMision for ProveedorMisionReal {
         } else {
             return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
         };
-        let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
-        let prompt = format!(
-            "NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado.\nAudita ciclo {ciclo}.\nREPAIR y BLOCK se reservan para errores de corrección, seguridad, alcance, pruebas ausentes o pruebas fallidas. Observaciones de estilo, nombres o simplificación son hallazgos de severidad low y no deben cambiar PASS a REPAIR.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\",\"severity\":\"low|medium|high\"}}]}}.",
-            archivos.join(", "),
-            self.authorized_files.join(", "),
-            pruebas.ok,
-            pruebas.passed,
-            pruebas.failed,
-            pruebas_truncadas,
-            diff_seccion
-        );
+        let prompt = prompt_auditor(&self.objetivo_auditoria, archivos, &self.authorized_files, pruebas, &diff_seccion, ciclo);
         let agente = self.auditor.clone();
         let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
         aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
