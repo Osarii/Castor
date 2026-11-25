@@ -1,19 +1,16 @@
 use super::ayuda::*;
 use std::fs;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use serde_json::json;
 use fiber_rs::evidence::{EvidenciaCorrida, ReciboInvocacion};
 use fiber_rs::mission::{AsignacionMision, ManifiestoMision, PresupuestoManifiesto, ProyectoManifiesto};
-use fiber_rs::planificacion_fases::FasePrevista;
-use fiber_rs::autonomia::{comando, paso, paso_objetivo};
+use fiber_rs::autonomia::{comando, paso};
 use fiber_rs::misiones_activas::MisionesActivas;
-use fiber_rs::objetivo_fases::crear_por_fases;
 use fiber_rs::objetivo_reinicio::{recuperar, recuperar_objetivo};
 use fiber_rs::objetivo_resultado::guardar_resultado;
 use fiber_rs::objetivos::*;
-use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOperacion};
-use fiber_rs::runner::EjecutorMision;
+use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 use uuid::Uuid;
 
 #[test]
