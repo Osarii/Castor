@@ -161,6 +161,7 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
             ventanas_utc: Vec::new(),
             vence_en: None,
             max_invocaciones: Some(18),
+            max_fases_por_corrida: None,
         },
         tareas: vec![TareaInput {
             id: "tarea-1".into(),
@@ -1215,6 +1216,8 @@ fn accion_eliminar_desde_el_comando() {
 #[test]
 fn objetivo_antiguo_sin_campos_nuevos_se_sigue_leyendo() {
     let mut json = serde_json::to_value(crear_entrada_prueba(&Uuid::new_v4().to_string()).construir()).unwrap();
+    json.as_object_mut().unwrap().remove("fases_verificadas_corrida");
+    json["politica"].as_object_mut().unwrap().remove("max_fases_por_corrida");
     for tarea in json["tareas"].as_array_mut().unwrap() {
         tarea.as_object_mut().unwrap().remove("checkpoint");
         tarea["entrada"].as_object_mut().unwrap().remove("prueba_aceptacion");
@@ -1223,6 +1226,87 @@ fn objetivo_antiguo_sin_campos_nuevos_se_sigue_leyendo() {
     assert_eq!(leido.tareas[0].estado, EstadoTarea::Pendiente);
     assert_eq!(leido.tareas[0].checkpoint, None);
     assert_eq!(leido.tareas[0].entrada.prueba_aceptacion, None);
+    let mut politica = serde_json::to_value(Politica::default()).unwrap();
+    politica.as_object_mut().unwrap().remove("max_fases_por_corrida");
+    assert_eq!(serde_json::from_value::<Politica>(politica).unwrap().max_fases_por_corrida, None);
+}
+
+fn preparar_recuperacion(aceptacion: Option<&str>) -> (std::path::PathBuf, std::path::PathBuf, String, String, Arc<EjecutorPrueba>) {
+    let data = std::env::temp_dir().join(format!("recuperar-{}", Uuid::new_v4()));
+    let repo = std::env::temp_dir().join(format!("recuperar-repo-{}", Uuid::new_v4()));
+    let base = fiber_rs::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/main.rs"), "cambio\n").unwrap();
+    let sid = Uuid::new_v4().to_string();
+    let run = Uuid::new_v4().to_string();
+    let mut entrada = crear_entrada_prueba(&sid);
+    let mut manifiesto = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
+    manifiesto.project.repo = repo.to_string_lossy().into_owned();
+    manifiesto.project.base_commit = base.clone();
+    entrada.tareas[0].variantes[0].manifiesto = serde_json::to_value(manifiesto).unwrap();
+    entrada.tareas[0].prueba_aceptacion = aceptacion.map(str::to_string);
+    let mut objetivo = entrada.construir();
+    objetivo.tareas[0].estado = EstadoTarea::Parcial;
+    objetivo.tareas[0].mision = Some(run.clone());
+    objetivo.tareas[0].checkpoint = Some(CheckpointTarea { run_id: run.clone(), archivos_tocados: vec!["src/main.rs".into()], base_commit: base, base_rama: Some("refs/heads/main".into()) });
+    JsonObjetivosStore::abrir(&data).unwrap().crear(&objetivo).unwrap();
+    guardar_resultado(&data, &EvidenciaCorrida {
+        file_diffs: vec![], before_capture_id: None, after_capture_id: None, run_id: run.clone(), project_id: "proyecto-1".into(),
+        mode: "mission".into(), status: "VERIFIED".into(), objective: "Construir persistencia limpia".into(), changed_files: vec!["src/main.rs".into()],
+        provider_invocations: 1, receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None }],
+        audit_verdict: Some("PASS".into()), reason: None, error: None, extra: json!({"test_output":"test fase::aceptacion ... ok"}),
+    }).unwrap();
+    (data, repo, sid, run, Arc::new(EjecutorPrueba::nuevo(true)))
+}
+
+#[test]
+fn recuperar_ultima_verifica_sin_llamar_al_agente() {
+    let (data, repo, sid, _, ejecutor) = preparar_recuperacion(None);
+    let r = comando(&data, ejecutor.clone(), "recuperar_ultima", json!({"id":sid,"tarea":"tarea-1"})).unwrap();
+    assert_eq!(r["tareas"][0]["estado"], "verificada");
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 0);
+    let _ = fs::remove_dir_all(data); let _ = fs::remove_dir_all(repo);
+}
+
+#[test]
+fn recuperar_ultima_rechaza_head_distinto() {
+    let (data, repo, sid, _, ejecutor) = preparar_recuperacion(None);
+    fiber_rs::safe_git::git_seguro(&repo, &["add", "."]).unwrap();
+    fiber_rs::safe_git::git_seguro(&repo, &["commit", "-m", "cambio"] ).unwrap();
+    assert!(comando(&data, ejecutor, "recuperar_ultima", json!({"id":sid,"tarea":"tarea-1"})).unwrap_err().contains("Plan obsoleto"));
+    let _ = fs::remove_dir_all(data); let _ = fs::remove_dir_all(repo);
+}
+
+#[test]
+fn recuperar_ultima_mantiene_parcial_si_falla_una_compuerta() {
+    let (data, repo, sid, _, ejecutor) = preparar_recuperacion(Some("otra::aceptacion"));
+    let r = comando(&data, ejecutor, "recuperar_ultima", json!({"id":sid,"tarea":"tarea-1"})).unwrap();
+    assert_eq!(r["tareas"][0]["estado"], "parcial");
+    assert!(r["tareas"][0]["motivo"].as_str().unwrap().contains("prueba_aceptacion"));
+    assert!(JsonObjetivosStore::abrir(&data).unwrap().obtener(r["id"].as_str().unwrap()).unwrap().tareas[0].checkpoint.is_some());
+    let _ = fs::remove_dir_all(data); let _ = fs::remove_dir_all(repo);
+}
+
+#[test]
+fn max_fases_pausa_el_objetivo_y_continuar_reinicia() {
+    let dir = std::env::temp_dir().join(format!("max-fases-{}", Uuid::new_v4()));
+    let sid = Uuid::new_v4().to_string();
+    let mut entrada = crear_entrada_prueba(&sid);
+    entrada.politica.max_fases_por_corrida = Some(1);
+    let mut objetivo = entrada.construir();
+    objetivo.pausado = false;
+    JsonObjetivosStore::abrir(&dir).unwrap().crear(&objetivo).unwrap();
+    let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
+    assert!(paso_objetivo(&mut JsonObjetivosStore::abrir(&dir).unwrap(), ejecutor.as_ref(), &dir, &MisionesActivas::nueva(1), &sid).unwrap());
+    let pausa = JsonObjetivosStore::abrir(&dir).unwrap().obtener(&sid).unwrap();
+    assert!(pausa.pausado);
+    assert_eq!(pausa.tareas[0].motivo, "Límite de fases por corrida alcanzado");
+    assert_eq!(pausa.fases_verificadas_corrida, 1);
+    comando(&dir, ejecutor, "continuar", json!({"id":sid})).unwrap();
+    let reanudado = JsonObjetivosStore::abrir(&dir).unwrap().obtener(&sid).unwrap();
+    assert!(!reanudado.pausado);
+    assert_eq!(reanudado.fases_verificadas_corrida, 0);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -1239,6 +1323,7 @@ fn parcial_no_desbloquea_y_reanudacion_es_explicita() {
     objetivo.tareas[0].checkpoint = Some(CheckpointTarea {
         run_id: Uuid::new_v4().to_string(), archivos_tocados: vec!["src/main.rs".into()],
         base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
+        base_rama: None,
     });
     assert!(!objetivo.lista(1));
     objetivo.tareas[0].reanudar().unwrap();

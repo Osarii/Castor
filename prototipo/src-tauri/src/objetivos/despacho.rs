@@ -178,7 +178,7 @@ mod tests {
             politica: Politica {
                 modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,
                 sustituciones: 0, estancamiento: 1, ventanas_utc: vec![],
-                vence_en: None, max_invocaciones: Some(1),
+                vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None,
             },
             tareas: vec![],
         }.construir();

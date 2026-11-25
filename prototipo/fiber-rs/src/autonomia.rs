@@ -446,8 +446,76 @@ pub fn comando(
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
             }
             o.pausado = false;
+            o.fases_verificadas_corrida = 0;
             Ok(())
         })?,
+        "recuperar_ultima" => {
+            let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+            let o = store.obtener(id)?;
+            let tarea = o.tareas.iter().find(|t| t.entrada.id == tid).ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
+            if !matches!(tarea.estado, EstadoTarea::Parcial | EstadoTarea::Fallida) {
+                return Err("recuperar_ultima solo admite tareas Parcial o Fallida".into());
+            }
+            let checkpoint = tarea.checkpoint.as_ref().ok_or("La tarea no tiene checkpoint recuperable")?;
+            let manifiesto: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone())
+                .map_err(|e| format!("Manifiesto inválido: {e}"))?;
+            let identidad = crate::autonomia::despacho::identidad_git_fase(Path::new(&manifiesto.project.repo))
+                .map_err(|e| format!("No se pudo comprobar HEAD/rama; plan obsoleto: {e}"))?;
+            if identidad.0 != checkpoint.base_commit {
+                return Err(format!("Plan obsoleto: HEAD actual {} difiere de base_commit {}", identidad.0, checkpoint.base_commit));
+            }
+            if checkpoint.base_rama.as_deref().is_some_and(|rama| rama != identidad.1) {
+                return Err(format!("Plan obsoleto: rama actual {} difiere de la rama del checkpoint", identidad.1));
+            }
+            uuid::Uuid::parse_str(&checkpoint.run_id).map_err(|_| "ID de corrida inválido en checkpoint")?;
+            let resultados_dir = std::fs::canonicalize(data.join("objetivos-resultados")).map_err(|e| format!("No existe el almacén de resultados: {e}"))?;
+            let resultado_path = std::fs::canonicalize(resultados_dir.join(format!("{}.json", checkpoint.run_id)))
+                .map_err(|e| format!("No se pudo leer el resultado guardado: {e}"))?;
+            if resultado_path.parent() != Some(resultados_dir.as_path()) { return Err("El resultado guardado está fuera del almacén".into()); }
+            let bytes = std::fs::read(&resultado_path).map_err(|e| format!("No se pudo leer el resultado guardado: {e}"))?;
+            let resultado: EvidenciaCorrida = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("Resultado guardado inválido: {e}"))?;
+            if resultado.run_id != checkpoint.run_id || resultado.project_id != manifiesto.project.id || resultado.objective != manifiesto.objective {
+                return Err("El resultado guardado no corresponde al checkpoint, proyecto y objetivo".into());
+            }
+            let mut fallos = Vec::new();
+            if let Some(ruta) = resultado.changed_files.iter().find(|r| !crate::scope_audit::ruta_autorizada(r, &manifiesto.authorized_files)) {
+                fallos.push(format!("alcance: archivo '{ruta}' fuera del alcance autorizado"));
+            }
+            if let Some(nombre) = tarea.entrada.prueba_aceptacion.as_deref() {
+                let salida = resultado.extra.get("test_output").and_then(Value::as_str).unwrap_or_default();
+                if !despacho::salida_prueba_exitosa(salida, nombre) {
+                    fallos.push(format!("prueba_aceptacion: la prueba '{nombre}' no terminó con éxito o fue ignorada"));
+                }
+            }
+            if resultado.status != "VERIFIED" || resultado.audit_verdict.as_deref() != Some("PASS") {
+                fallos.push("evidencia: resultado no era VERIFIED con auditoría PASS".into());
+            }
+            let actuales = crate::safe_git::archivos_modificados(Path::new(&manifiesto.project.repo))?;
+            if actuales.iter().any(|r| !checkpoint.archivos_tocados.contains(r))
+                || checkpoint.archivos_tocados.iter().any(|r| !actuales.contains(r))
+                || resultado.changed_files.iter().any(|r| !checkpoint.archivos_tocados.contains(r)) {
+                fallos.push("diff: archivos modificados no coinciden con archivos_tocados del checkpoint".into());
+            }
+            if fallos.is_empty() {
+                store.cambiar(id, "recuperar_ultima", &mut |obj| {
+                    let t = obj.tareas.iter_mut().find(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+                    if !matches!(t.estado, EstadoTarea::Parcial | EstadoTarea::Fallida) { return Err("El estado de la tarea cambió durante recuperación".into()); }
+                    t.estado = EstadoTarea::Verificada;
+                    t.checkpoint = None;
+                    t.motivo = "Entrega recuperada y verificada con compuertas deterministas".into();
+                    Ok(())
+                })?
+            } else {
+                store.cambiar_con_detalle(id, "recuperar_ultima", json!({"fallos": fallos}), &mut |obj| {
+                    if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+                        if t.estado == EstadoTarea::Fallida { t.estado = EstadoTarea::Parcial; }
+                        t.motivo = fallos.join("; ");
+                    }
+                    Ok(())
+                })?
+            }
+        }
         "cancelar" => store.cambiar(id, "cancelar", &mut |o| {
             o.cancelado = true;
             o.pausado = true;
