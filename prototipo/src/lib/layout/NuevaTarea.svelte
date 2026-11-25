@@ -26,7 +26,8 @@
   let comando = $state('');
   let error = $state('');
   /** Alcance si el proyecto no definió uno: el código y la documentación del repositorio (raíces que Fiber permite). */
-  const ALCANCE_POR_DEFECTO = ['src/**', 'docs/**'];
+  // Incluye tests/**: sin él el auditor exige pruebas que el implementador no puede escribir y la fase queda BLOQUEADA.
+  const ALCANCE_POR_DEFECTO = ['src/**', 'tests/**', 'docs/**'];
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
