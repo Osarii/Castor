@@ -14,6 +14,8 @@
   import ModalEventos from './ModalEventos.svelte';
   import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
   import MemoriaSemantica from './MemoriaSemantica.svelte';
+  import { capturarTransiciones, leerSesionDiseno, transicionesCaptura } from '$lib/servicios/capturaFase';
+  import { nav } from '$lib/estado/navegacion.svelte';
 
   let {
     trabajoId,
@@ -55,6 +57,36 @@
     tareaId: string;
     revision: number;
   } | null>(null);
+  const capturasHechas = new Set<string>();
+  const capturasEnCurso = new Set<string>();
+  const avisosCaptura = $state<Record<string, string[]>>({});
+  let objetivoAnterior: ObjetivoPersistente | null = null;
+
+  async function actualizarObjetivos(nuevos: ObjetivoPersistente[]) {
+    const anteriorSeleccionado = objetivoAnterior;
+    const seleccionadoNuevo = nuevos.find((o) => o.id === (seleccionadoId ?? nuevos[0]?.id));
+    for (const objetivo of nuevos) {
+      const prev = anteriorSeleccionado?.id === objetivo.id ? anteriorSeleccionado : null;
+      if (prev) {
+        const transiciones = transicionesCaptura(prev, objetivo);
+        const avisos = await capturarTransiciones(transiciones, leerSesionDiseno(nav.proyecto ?? trabajoId ?? ''), capturasHechas, capturasEnCurso);
+        if (avisos.length) avisosCaptura[objetivo.id] = [...(avisosCaptura[objetivo.id] ?? []), ...avisos];
+      }
+    }
+    objetivos = nuevos;
+    if (seleccionadoNuevo) objetivoAnterior = seleccionadoNuevo;
+  }
+
+  $effect(() => {
+    const actual = seleccionado;
+    if (!actual) return;
+    const anterior = objetivoAnterior?.id === actual.id ? objetivoAnterior : null;
+    if (!anterior) { objetivoAnterior = actual; return; }
+    const transiciones = transicionesCaptura(anterior, actual);
+    if (transiciones.length) void capturarTransiciones(transiciones, leerSesionDiseno(nav.proyecto ?? trabajoId ?? ''), capturasHechas, capturasEnCurso)
+      .then((avisos) => { if (avisos.length) avisosCaptura[actual.id] = [...(avisosCaptura[actual.id] ?? []), ...avisos]; });
+    objetivoAnterior = actual;
+  });
 
   const objetivosDelProyecto = $derived.by(() => {
     if (!objetivoId) return trabajoId ? [] : objetivos;
@@ -106,7 +138,7 @@
     cargando = true;
     errorGeneral = null;
     try {
-      objetivos = await servicioObjetivos.listar();
+      await actualizarObjetivos(await servicioObjetivos.listar());
       if (objetivos.length > 0 && !seleccionadoId) {
         seleccionadoId = objetivos[0].id;
       }
@@ -120,7 +152,7 @@
   async function recargarSilencioso() {
     try {
       const res = await servicioObjetivos.listar();
-      objetivos = res;
+      await actualizarObjetivos(res);
     } catch {
       // Ignorar errores transitorios en recarga periódica silenciosa
     }
@@ -485,7 +517,7 @@
 
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
-        <FasesResumen objetivo={seleccionado} />
+        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} />
         <DetalleObjetivo
           objetivo={seleccionado}
           repo={contexto?.repo ?? ''}

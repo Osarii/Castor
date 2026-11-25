@@ -20,6 +20,7 @@
     type Annotation,
     type Candidate,
   } from "./service";
+  import { publicarSesionDiseno } from "$lib/servicios/capturaFase";
   let project = $state(""),
     repo = $state(""),
     url = $state("http://127.0.0.1:5173"),
@@ -28,6 +29,7 @@
     selected = $state<Element | null>(null),
     annotations = $state<Annotation[]>([]),
     candidates = $state<Candidate[]>([]);
+  $effect(() => publicarSesionDiseno(project, page, url));
   let comment = $state(""),
     error = $state(""),
     busy = $state(false),

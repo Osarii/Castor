@@ -23,7 +23,8 @@ export type EstadoTarea =
   | 'verificada'
   | 'fallida'
   | 'descartada'
-  | 'bloqueada';
+  | 'bloqueada'
+  | 'parcial';
 
 export interface VentanaUtc {
   dias: number[];
@@ -501,6 +502,7 @@ export const ETIQUETAS_ESTADO_TAREA: Record<EstadoTarea, string> = {
   fallida: 'Fallida',
   descartada: 'Descartada',
   bloqueada: 'Bloqueada (Recuperación)',
+  parcial: 'Parcial (cambios sin verificar)',
 };
 
 export const ETIQUETAS_MODO_OBJETIVO: Record<ModoObjetivo, string> = {
