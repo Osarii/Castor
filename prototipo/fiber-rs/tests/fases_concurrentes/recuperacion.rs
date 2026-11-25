@@ -1,5 +1,6 @@
 use fiber_rs::fases_git::{listar_fases, FaseWorktree};
 use fiber_rs::fases_reconciliar::reconciliar;
+use fiber_rs::fases_reconciliar::recuperar_fases_muertas;
 use fiber_rs::objetivo_reinicio::recuperar;
 use fiber_rs::objetivo_resultado::guardar_resultado;
 use fiber_rs::objetivos::EstadoTarea;
@@ -66,4 +67,40 @@ fn al_iniciar_se_reconcilian_intentos_huerfanos_y_worktrees_sobrantes() {
     assert!(!suelta.exists());
     assert_eq!(listar_fases(&e.data).len(), 1, "solo queda el metadato de la fase pendiente de integrar");
     assert_eq!(reconciliar(&mut store, &e.data).unwrap(), Default::default(), "es idempotente");
+}
+
+#[cfg(unix)]
+#[test]
+fn recuperacion_mcp_solo_toca_fases_con_pid_muerto() {
+    use std::process::Command;
+    let e = Entorno::nuevo();
+    let id = e.objetivo(3, vec![e.tarea("muerta", "src/muerta.rs", &[]), e.tarea("viva", "src/viva.rs", &[]), e.tarea("antigua", "src/antigua.rs", &[])]);
+    let crear = |tid: &str| {
+        let run = Uuid::new_v4().to_string();
+        let fase = FaseWorktree::crear(&e.data, &e.repo, &run, &e.base).unwrap();
+        en_curso(&e, &id, tid, &run);
+        (run, fase)
+    };
+    let (_run_muerta, fase_muerta) = crear("muerta");
+    let (run_viva, fase_viva) = crear("viva");
+    let (run_antigua, fase_antigua) = crear("antigua");
+
+    let hijo = Command::new("sh").arg("-c").arg("exit 0").spawn().unwrap();
+    let pid_muerto = hijo.id();
+    assert!(hijo.wait_with_output().unwrap().status.success());
+    for (fase, pid) in [(&fase_muerta, Some(pid_muerto)), (&fase_viva, Some(std::process::id())), (&fase_antigua, None)] {
+        let ruta = e.data.join("fases-meta").join(format!("{}.json", fase.run_id));
+        let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&ruta).unwrap()).unwrap();
+        if let Some(pid) = pid { meta["pid"] = pid.into(); } else { meta.as_object_mut().unwrap().remove("pid"); }
+        std::fs::write(ruta, serde_json::to_vec(&meta).unwrap()).unwrap();
+    }
+
+    recuperar_fases_muertas(&mut e.store(), &e.data).unwrap();
+    assert_eq!(e.tarea_de(&id, "muerta").estado, EstadoTarea::EsperandoAprobacion);
+    assert!(!fase_muerta.ruta().exists() && !e.rama_existe(&fase_muerta.rama));
+    for (run, fase, tid) in [(run_viva, fase_viva, "viva"), (run_antigua, fase_antigua, "antigua")] {
+        assert_eq!(e.tarea_de(&id, tid).estado, EstadoTarea::EnCurso);
+        assert_eq!(e.tarea_de(&id, tid).mision.as_deref(), Some(run.as_str()));
+        assert!(fase.ruta().exists() && e.rama_existe(&fase.rama));
+    }
 }
