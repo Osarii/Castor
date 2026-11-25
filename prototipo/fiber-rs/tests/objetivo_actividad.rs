@@ -11,7 +11,7 @@ use fiber_rs::{
 use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}}};
 use uuid::Uuid;
 
-struct AislamientoFalso;
+struct AislamientoFalso { codex_home: PathBuf }
 impl Aislamiento for AislamientoFalso {
     fn nombre(&self) -> &'static str { "falso-actividad" }
 
@@ -21,6 +21,8 @@ impl Aislamiento for AislamientoFalso {
         } else if solicitud.programa == "fake-claude" && solicitud.args.last().is_some_and(|s| s.starts_with("Genera el plan")) {
             r#"{"result":"{\"instrucciones_por_agente\":{}}"}"#.into()
         } else if solicitud.programa == "fake-codex" {
+            assert!(solicitud.env.contains(&("CODEX_HOME".into(), self.codex_home.to_string_lossy().into_owned())));
+            assert!(solicitud.escritura_rw.contains(&self.codex_home));
             std::fs::create_dir_all(solicitud.cwd.join("src")).unwrap();
             std::fs::write(solicitud.cwd.join("src/main.rs"), "cambio falso").unwrap();
             r#"{"changed_files":["src/main.rs"]}"#.into()
@@ -57,7 +59,10 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
         authorized_files: vec!["src/main.rs".into()], budget: Some(PresupuestoManifiesto { max_provider_invocations: 3, max_repairs: Some(0), timeout_per_invocation_ms: Some(1000) }),
         supervisor: Some("codex".into()), auditor: Some("antigravity".into()), supervisor_config: None, auditor_config: None };
     let id = Uuid::new_v4().to_string();
-    let objetivo = NuevoObjetivo { solicitud_id: id.clone(), titulo: "Actividad".into(),
+    let cuentas = fiber_rs::cuentas_codex::AlmacenCuentas::nuevo(&data, &data.join("home"));
+    cuentas.crear("trabajo").unwrap();
+    let codex_home = cuentas.ruta("trabajo").unwrap();
+    let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), solicitud_id: id.clone(), titulo: "Actividad".into(),
         politica: Politica { modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3) },
         tareas: vec![TareaInput { id: "tarea".into(), criterio: "verificado".into(), depende_de: vec![],
             variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto.clone()).unwrap() }], revision_manual: false, archivos_aceptacion: vec![] }] }.construir();
@@ -66,7 +71,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
 
     let cfg = ConfigAgentes { claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(),
         home_dir: data.join("home"), codex_home: data.join("codex-home"), worktree: PathBuf::from(&manifiesto.project.repo), permitir_llavero_agy: false };
-    let ejecutor = EjecutorAgentes::nuevo(cfg, manifiesto, vec!["true".into()], false, Arc::new(AislamientoFalso))
+    let ejecutor = EjecutorAgentes::nuevo(cfg, manifiesto, vec!["true".into()], false, Arc::new(AislamientoFalso { codex_home }))
         .con_directorio_actividad(Some(data.clone()));
     assert!(paso_objetivo(&mut store, &ejecutor, &data, &fiber_rs::misiones_activas::MisionesActivas::nueva(1), &id).unwrap());
     let run_id = store.obtener(&id).unwrap().tareas[0].mision.clone().unwrap();

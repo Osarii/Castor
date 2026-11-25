@@ -79,6 +79,8 @@ pub struct TareaInput {
 /// Solicitud de creación de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NuevoObjetivo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta_codex: Option<String>,
     pub solicitud_id: String,
     pub titulo: String,
     #[serde(default)]
@@ -196,6 +198,8 @@ pub struct Tarea {
 /// Representación interna persistente de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Objetivo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuenta_codex: Option<String>,
     pub id: String,
     pub firma_solicitud: String,
     pub titulo: String,
@@ -216,6 +220,7 @@ pub struct Objetivo {
 impl NuevoObjetivo {
     /// Valida exhaustivamente la solicitud de creación de un objetivo.
     pub fn validar(&self) -> Result<(), String> {
+        if let Some(id) = &self.cuenta_codex { crate::cuentas_codex::validar_id(id)?; }
         uuid::Uuid::parse_str(&self.solicitud_id)
             .map_err(|_| "El parámetro 'solicitud_id' debe ser un UUID válido")?;
 
@@ -391,6 +396,7 @@ impl NuevoObjetivo {
         let ahora_rfc3339 = tiempo_actual_rfc3339();
 
         Objetivo {
+            cuenta_codex: self.cuenta_codex,
             id: self.solicitud_id,
             firma_solicitud,
             titulo: self.titulo,

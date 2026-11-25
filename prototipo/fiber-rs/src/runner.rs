@@ -148,6 +148,14 @@ pub trait EjecutorMision: Send + Sync {
         self.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
     }
 
+    /// Contexto de cuenta del objetivo; los dobles de prueba conservan la ruta compatible.
+    fn ejecutar_manifiesto_con_cuenta(
+        &self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>,
+        _cuenta: Option<&str>, _data: &Path,
+    ) -> Result<EvidenciaCorrida, String> {
+        self.ejecutar_manifiesto(manifiesto, run_id, cancelado)
+    }
+
     /// Progreso real de la corrida en curso (invocaciones hechas y la activa), si el ejecutor lo lleva.
     fn progreso(&self, _run_id: &str) -> Option<Value> {
         None

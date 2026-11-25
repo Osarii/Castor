@@ -171,8 +171,8 @@ fn paso_filtrado(
             })?;
 
             // Ejecución de la tarea con EjecutorMision
-            let resultado_ejecucion = ejecutor.ejecutar_manifiesto(
-                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar,
+            let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
+                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar, o.cuenta_codex.as_deref(), data_dir,
             );
 
             let evidencia = match resultado_ejecucion {

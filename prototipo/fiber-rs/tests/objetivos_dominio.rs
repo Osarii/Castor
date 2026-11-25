@@ -63,6 +63,32 @@ impl EjecutorMision for SinMision {
 }
 
 #[test]
+fn crear_objetivo_fija_cuenta_elegida_respeta_explicita_y_es_idempotente() {
+    use fiber_rs::cuentas_codex::AlmacenCuentas;
+    let tmp = Temporal::nuevo();
+    let cuentas = AlmacenCuentas::nuevo(&tmp.0, &tmp.0.join("usuario-falso"));
+    cuentas.crear("uno").unwrap();
+    cuentas.crear("dos").unwrap();
+    cuentas.elegir("uno").unwrap();
+    let datos = serde_json::to_value(entrada()).unwrap();
+    let resultado = comando(&tmp.0, Arc::new(SinMision), "crear", datos.clone()).unwrap();
+    assert_eq!(resultado["cuenta_codex"], "uno");
+    assert_eq!(resultado["pausado"], true);
+    cuentas.elegir("dos").unwrap();
+    let repetido = comando(&tmp.0, Arc::new(SinMision), "crear", datos).unwrap();
+    assert_eq!(repetido, resultado);
+    let mut explicita = entrada();
+    explicita.cuenta_codex = Some("uno".into());
+    let resultado = comando(&tmp.0, Arc::new(SinMision), "crear", serde_json::to_value(explicita).unwrap()).unwrap();
+    assert_eq!(resultado["cuenta_codex"], "uno");
+    let mut invalida = entrada();
+    invalida.cuenta_codex = Some("../fuera".into());
+    assert!(comando(&tmp.0, Arc::new(SinMision), "crear", serde_json::to_value(&invalida).unwrap()).is_err());
+    invalida.cuenta_codex = Some("inexistente".into());
+    assert!(comando(&tmp.0, Arc::new(SinMision), "crear", serde_json::to_value(&invalida).unwrap()).is_err());
+}
+
+#[test]
 fn tres_fallos_sustituyen_y_seis_detienen_sin_reiniciar_total() {
     let mut o = entrada().construir();
     for i in 0..3 {
