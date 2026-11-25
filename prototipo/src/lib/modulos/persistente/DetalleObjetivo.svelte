@@ -28,6 +28,7 @@
     alAbrirDivision,
     alPrepararReversion,
     alRecuperarUltima,
+    alCrearObjetivoPorFases,
   }: {
     objetivo: ObjetivoPersistente;
     repo?: string;
@@ -45,6 +46,7 @@
     alAbrirDivision: (objId: string, tareaId: string, revision: number) => void;
     alPrepararReversion: (objId: string, tareaId: string, candidato: string) => void;
     alRecuperarUltima: (objId: string, tareaId: string) => void;
+    alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) => Promise<void>;
   } = $props();
 
   let baseCommitInputs = $state<Record<string, string>>({});
@@ -235,7 +237,22 @@
     </div>
 
     {#if objetivo.tareas.length === 1 && promptFaseUnica}
-      <FasesPrevistas prompt={promptFaseUnica} {repo} />
+      <FasesPrevistas
+        prompt={promptFaseUnica}
+        {repo}
+        agente={objetivo.tareas[0]?.agentes[0] ?? 'codex'}
+        onCrear={(opciones) => alCrearObjetivoPorFases({
+          solicitud_id: crypto.randomUUID(), titulo: objetivo.titulo, politica: {
+            ...objetivo.politica,
+            concurrencia_maxima_fases: opciones.concurrenciaMaximaFases,
+            repartir_cuentas: opciones.repartirCuentas,
+          },
+          tareas: [{ id: 'plantilla', criterio: objetivo.tareas[0].criterio, depende_de: [], revision_manual: true,
+            cuenta: objetivo.tareas[0].cuenta ?? undefined, variantes: objetivo.tareas[0].variantes ?? [] }],
+        }, opciones)}
+        concurrenciaMaximaFases={objetivo.politica.concurrencia_maxima_fases ?? 1}
+        repartirCuentas={objetivo.politica.repartir_cuentas ?? false}
+      />
     {/if}
 
     <ol class="lista-tareas">

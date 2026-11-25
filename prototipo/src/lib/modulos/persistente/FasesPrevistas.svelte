@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
-  import { cuentasElegibles, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
+  import { cuentasElegibles, cuentasFasesParaEnvio, cuentasParaReparto, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
   import { servicioCuentasCodex, crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
   import {
     planificarFases,
@@ -13,12 +13,18 @@
     prompt,
     repo = '',
     agente = 'codex',
+    onCrear,
+    concurrenciaMaximaFases = 1,
+    repartirCuentas = false,
     cuentasFases = $bindable({}),
   }: {
     prompt: string;
     repo?: string;
     /** Agente implementador: define de qué proveedor se listan las cuentas. */
     agente?: string;
+    onCrear?: (opciones: { cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]>; concurrenciaMaximaFases: number; repartirCuentas: boolean }) => Promise<void>;
+    concurrenciaMaximaFases?: number;
+    repartirCuentas?: boolean;
     /** Cuenta explícita por id de fase; ausente = automática. */
     cuentasFases?: Record<string, string>;
   } = $props();
@@ -26,10 +32,12 @@
   const proveedor = $derived(proveedorDeAgente(agente));
   let todasCuentas = $state<Partial<CuentasPorProveedor>>({});
   let errorCuentas = $state('');
+  let cargandoCuentas = $state(false);
   const elegibles = $derived<CuentaCodex[]>(proveedor ? cuentasElegibles(proveedor, todasCuentas) : []);
 
   async function cargarCuentas(p: 'codex' | 'claude' | 'agy') {
     errorCuentas = '';
+    cargandoCuentas = true;
     try {
       const lista = p === 'codex' ? await servicioCuentasCodex.listar() : await crearServicioCuentasAgente(p).listar();
       todasCuentas = { ...todasCuentas, [p]: lista };
@@ -38,6 +46,8 @@
       cuentasFases = Object.fromEntries(Object.entries(cuentasFases).filter(([, id]) => validas.has(id)));
     } catch {
       errorCuentas = 'No se pudieron cargar las cuentas; las fases usarán la cuenta por defecto.';
+    } finally {
+      cargandoCuentas = false;
     }
   }
   $effect(() => { if (proveedor && fases.length > 0 && !todasCuentas[proveedor]) void cargarCuentas(proveedor); });
@@ -46,6 +56,8 @@
   let error = $state<string | null>(null);
   let fases = $state<FasePrevista[]>([]);
   let consultado = $state(false);
+  let creando = $state(false);
+  let errorCrear = $state('');
 
   const ETIQUETA_AREA: Record<AreaFasePrevista, string> = {
     backend: 'Backend',
@@ -72,6 +84,35 @@
       cargando = false;
     }
   }
+
+  async function crearObjetivo() {
+    if (creando) return;
+    errorCrear = '';
+    const concurrencia = Number(concurrenciaMaximaFases);
+    if (!onCrear || !Number.isInteger(concurrencia) || concurrencia < 1 || concurrencia > 4) {
+      errorCrear = 'Configura una concurrencia entre 1 y 4.';
+      return;
+    }
+    if (repartirCuentas && proveedor && !todasCuentas[proveedor]) await cargarCuentas(proveedor);
+    if (repartirCuentas && proveedor && errorCuentas) {
+      errorCrear = errorCuentas;
+      return;
+    }
+    creando = true;
+    try {
+      const opciones = {
+        concurrenciaMaximaFases: concurrencia,
+        repartirCuentas,
+        cuentasFases: cuentasFasesParaEnvio(cuentasFases, fases.map((fase) => fase.id)),
+        cuentasReparto: repartirCuentas ? cuentasParaReparto(todasCuentas) : undefined,
+      };
+      await onCrear?.(opciones);
+    } catch (e) {
+      errorCrear = e instanceof Error ? e.message : String(e);
+    } finally {
+      creando = false;
+    }
+  }
 </script>
 
 <div class="fases-previstas">
@@ -79,7 +120,7 @@
     <button
       type="button"
       class="btn-detallar"
-      disabled={cargando || !prompt.trim()}
+      disabled={cargando || creando || !prompt.trim()}
       onclick={() => void detallar()}
     >
       <Icono nombre={cargando ? 'girando' : 'nodo'} clase={cargando ? 'gira' : ''} />
@@ -98,6 +139,7 @@
   {/if}
 
   {#if fases.length > 0}
+    {#if errorCrear}<p class="fp-error" role="alert">No se pudo crear el objetivo: {errorCrear}</p>{/if}
     <ol class="fp-lista" aria-label="Fases previstas">
       {#each fases as fase, i (fase.id || i)}
         <li class="fp-item">
@@ -122,12 +164,16 @@
               proveedor={NOMBRE_PROVEEDOR[proveedor]}
               cuentas={elegibles}
               bind:cuenta={cuentasFases[fase.id]}
-              deshabilitado={cargando}
+              deshabilitado={cargando || creando || cargandoCuentas}
             />
           {/if}
         </li>
       {/each}
     </ol>
+    <button type="button" class="btn-detallar" disabled={creando || cargando || cargandoCuentas} onclick={() => void crearObjetivo()}>
+      <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
+      <span>{creando ? 'Creando objetivo…' : 'Crear objetivo con estas fases'}</span>
+    </button>
     {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {:else if consultado && !cargando && !error}
     <p class="fp-vacio">No se sugirieron fases adicionales para este objetivo.</p>

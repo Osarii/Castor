@@ -88,6 +88,7 @@ export interface TareaObjetivo {
   id: string;
   criterio: string;
   cuenta?: string | null;
+  variantes?: VarianteAgente[];
   estado: EstadoTarea;
   intentos: number;
   intentos_agente: number;

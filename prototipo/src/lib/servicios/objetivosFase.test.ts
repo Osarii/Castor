@@ -9,6 +9,22 @@ mock.module('@tauri-apps/api/core', () => ({
 }));
 
 const { leerFase, adjuntarCapturaFase, servicioObjetivos } = await import('./objetivos');
+const { crearObjetivoPorFases } = await import('./vistaFases');
+
+test('crea el objetivo por fases con cuentas y política', async () => {
+  invocaciones.length = 0;
+  await crearObjetivoPorFases('Plan', '/repo', { tareas: [] }, {
+    concurrenciaMaximaFases: 3,
+    repartirCuentas: true,
+    cuentasFases: { fase1: 'cuenta-a' },
+    cuentasReparto: { codex: ['cuenta-a', 'cuenta-b'] },
+  });
+  expect(invocaciones).toEqual([['crear_objetivo_por_fases', {
+    prompt: 'Plan', repo: '/repo', plantilla: { tareas: [] }, maxFasesPorCorrida: null,
+    concurrenciaMaximaFases: 3, repartirCuentas: true,
+    cuentasFases: { fase1: 'cuenta-a' }, cuentasReparto: { codex: ['cuenta-a', 'cuenta-b'] },
+  }]]);
+});
 
 test('lee y adjunta una captura de fase con el contrato Tauri', async () => {
   invocaciones.length = 0;
