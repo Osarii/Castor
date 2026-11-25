@@ -78,6 +78,12 @@ pub fn ejecutar_stdio() -> Result<(), String> {
 }
 
 fn ejecutar_stdio_con_servidor(data: PathBuf, servidor: ServidorMcp) -> Result<(), String> {
+    if std::env::var("CASTOR_MCP_PERMITIR_ESCRITURA").as_deref() == Ok("1") {
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        if let Err(error) = crate::fases_reconciliar::recuperar_fases_muertas(&mut store, &data) {
+            eprintln!("No se pudieron recuperar fases con dueño terminado: {error}");
+        }
+    }
     let stdin = io::stdin();
     let mut input = stdin.lock();
     let cancelaciones: Cancelaciones = Arc::new(Mutex::new(HashMap::new()));

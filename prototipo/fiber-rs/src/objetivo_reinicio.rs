@@ -54,21 +54,26 @@ pub fn cambio_arranque(reserva: Option<&str>, actual: Option<&str>) -> bool {
 
 /// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
 pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {
-    recuperar_filtrado(store, dir_resultados, None)
+    recuperar_filtrado(store, dir_resultados, None, None)
+}
+
+/// Recupera únicamente la tarea cuyo intento coincide con la misión indicada.
+pub fn recuperar_mision(store: &mut dyn ObjetivosStore, dir_resultados: &Path, mision_id: &str) -> Result<(), String> {
+    recuperar_filtrado(store, dir_resultados, None, Some(mision_id))
 }
 
 /// Reconcilia sólo el objetivo que el operador acaba de autorizar.
 pub fn recuperar_objetivo(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: &str) -> Result<(), String> {
-    recuperar_filtrado(store, dir_resultados, Some(objetivo_id))
+    recuperar_filtrado(store, dir_resultados, Some(objetivo_id), None)
 }
 
-fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: Option<&str>) -> Result<(), String> {
+fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: Option<&str>, mision_id: Option<&str>) -> Result<(), String> {
     let objetivos = store.listar()?;
 
     for o in objetivos {
         if objetivo_id.is_some_and(|id| o.id != id) { continue; }
         for (i, t) in o.tareas.iter().enumerate() {
-            if t.estado == EstadoTarea::EnCurso {
+            if t.estado == EstadoTarea::EnCurso && mision_id.is_none_or(|id| t.mision.as_deref() == Some(id)) {
                 let tid = t.entrada.id.clone();
                 let mision_id = match t.mision.clone() {
                     Some(id) => id,
