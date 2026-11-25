@@ -676,6 +676,10 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('confirmar_integracion', { id, tarea });
   },
 
+  async reejecutarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('reejecutar_fase', { id, tarea, confirmado: true });
+  },
+
   async prepararReversion(id: string, tarea: string, candidato: string): Promise<ObjetivoPersistente> {
     if (!validarShaGit(candidato)) {
       throw new Error('El commit candidato de reversión debe ser un SHA-1 válido de 40 caracteres hexadecimales');

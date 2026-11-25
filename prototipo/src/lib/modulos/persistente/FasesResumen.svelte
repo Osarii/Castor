@@ -3,7 +3,7 @@
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase } from './faseModelo';
+  import { duracionCorrida, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
 
@@ -23,6 +23,11 @@
         throw error;
       }
     }, `Fase «${tareaId}» integrada.`);
+  }
+
+  function reejecutar(tareaId: string) {
+    if (!window.confirm(`¿Reejecutar la fase «${tareaId}»? Se descarta el trabajo de su rama, se ejecuta de nuevo sobre la base actual y consume cuota.`)) return;
+    ejecutarAccion(() => servicioObjetivos.reejecutarFase(objetivo.id, tareaId), `Fase «${tareaId}» enviada a reejecutar.`);
   }
 
   function cancelar(tareaId: string) {
@@ -63,6 +68,9 @@
             {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
             {#if puedeIntegrarFase(tarea)}
               <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Integrar fase ${tarea.criterio || tarea.id}`} onclick={() => integrar(tarea.id)}>Integrar fase</button>
+              {#if puedeReejecutarFase(tarea)}
+                <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Reejecutar fase ${tarea.criterio || tarea.id}`} onclick={() => reejecutar(tarea.id)}>Reejecutar fase</button>
+              {/if}
             {:else if puedeCancelarFase(tarea)}
               <button type="button" class="accion-fase cancelar-fase" disabled={ocupado} aria-label={`Cancelar fase ${tarea.criterio || tarea.id}`} onclick={() => cancelar(tarea.id)}>Cancelar fase</button>
             {/if}

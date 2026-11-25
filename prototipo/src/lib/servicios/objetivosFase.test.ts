@@ -60,3 +60,9 @@ test('crear y previsualizar envían la cuenta opcional sin cambiar el valor por 
     else expect(datos).not.toHaveProperty('cuenta_codex');
   }
 });
+
+test('reejecutar una fase envía la confirmación explícita', async () => {
+  invocaciones.length = 0;
+  await servicioObjetivos.reejecutarFase('obj-1', 'fase1');
+  expect(invocaciones).toEqual([['objetivos', { accion: 'reejecutar_fase', datos: { id: 'obj-1', tarea: 'fase1', confirmado: true } }]]);
+});

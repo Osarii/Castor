@@ -19,6 +19,11 @@ export function puedeCancelarFase(tarea: TareaObjetivo): boolean {
   return tarea.estado === 'en_curso';
 }
 
+/** Solo una fase que ya chocó al integrarse puede descartar su rama y ejecutarse otra vez. */
+export function puedeReejecutarFase(tarea: TareaObjetivo): boolean {
+  return puedeIntegrarFase(tarea) && !!tarea.motivo?.startsWith('CONFLICTO_INTEGRACION');
+}
+
 export function esConflictoIntegracion(error: unknown): boolean {
   return String(error).includes('CONFLICTO_INTEGRACION');
 }

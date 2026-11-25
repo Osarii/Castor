@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { duracionCorrida, evidenciaDeFase, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase } from './faseModelo';
+import { duracionCorrida, evidenciaDeFase, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
 import type { Evidencia } from '$lib/modulos/lienzo/orquestacion';
 import type { TareaObjetivo } from '$lib/servicios/objetivos';
 
@@ -22,4 +22,10 @@ test('habilita acciones de fase solo en los estados permitidos', () => {
 test('identifica errores de conflicto de integración', () => {
   expect(esConflictoIntegracion(new Error('CONFLICTO_INTEGRACION: la base cambió'))).toBe(true);
   expect(esConflictoIntegracion(new Error('fallo de conexión'))).toBe(false);
+});
+test('solo ofrece reejecutar tras un conflicto de integración', () => {
+  const fase = { estado: 'verificada', rama_fase: 'castor/fase/a', motivo: 'CONFLICTO_INTEGRACION: conflicto en src/a.rs' } as TareaObjetivo;
+  expect(puedeReejecutarFase(fase)).toBe(true);
+  expect(puedeReejecutarFase({ ...fase, motivo: 'Misión verificada' })).toBe(false);
+  expect(puedeReejecutarFase({ ...fase, integrada_en: 'abc' })).toBe(false);
 });
