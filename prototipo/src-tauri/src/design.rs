@@ -60,6 +60,7 @@ pub async fn design_mode(
         let root = source::project_root(&PathBuf::from(
             data["repo"].as_str().ok_or("Repositorio requerido")?,
         ))?;
+        let landing_path = source::landing_path(&root)?;
         {
             let sessions = state.0.lock().map_err(|e| e.to_string())?;
             if let Some(existing) = sessions.get(&project)
@@ -79,7 +80,7 @@ pub async fn design_mode(
                     .map(|r| r.status())
                     .unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"page":existing.page,"server_running":running,"agent":agent,"reused":true}),
+                    json!({"ready":true,"page":existing.page,"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true}),
                 );
             }
         }
@@ -130,7 +131,7 @@ pub async fn design_mode(
             },
         );
         return Ok(
-            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic}),
+            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path}),
         );
     }
     if action == "cancel" {

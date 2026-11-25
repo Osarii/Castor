@@ -19,7 +19,7 @@ fn real_dynamic_dom_css_screenshot_and_input() {
                 .unwrap();
             let mut buf = [0; 4096];
             let _ = stream.read(&mut buf);
-            let html = "<html><style>button{padding:20px;color:rgb(255,0,0)}</style><body><button id='save' onclick=\"this.textContent='Saved'\">Save</button><input value='PRIVATE'><div style='display:none'><span>HIDDEN_PRIVATE</span></div><script>document.querySelector('button').dataset.testid='dynamic-button'</script></body></html>";
+            let html = "<html><style>button{padding:20px;color:rgb(255,0,0)}</style><body><button id='save' onclick=\"this.textContent='Saved'\">Save</button><input value='PRIVATE'><div id='decoration' aria-label='Decoración dorada'><span>Decorativo</span></div><section id='form'><input type='password' value='PASSWORD_SECRET'><input type='text' value='TEXT_SECRET'></section><div style='display:none'><span>HIDDEN_PRIVATE</span></div><script>document.querySelector('button').dataset.testid='dynamic-button'</script></body></html>";
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -43,6 +43,28 @@ fn real_dynamic_dom_css_screenshot_and_input() {
     assert!(!data.to_string().contains("PRIVATE"));
     let body = b.inspect(json!({"selector":"body"})).unwrap().to_string();
     assert!(!body.contains("PRIVATE"));
+    let decoration = b.inspect(json!({"selector":"#decoration"})).unwrap();
+    assert_eq!(decoration["element"]["text"], "Decorativo");
+    assert!(
+        decoration["element"]["html"]
+            .as_str()
+            .unwrap()
+            .contains("aria-label")
+    );
+    let form = b.inspect(json!({"selector":"#form"})).unwrap().to_string();
+    assert!(!form.contains("PASSWORD_SECRET"));
+    assert!(!form.contains("TEXT_SECRET"));
+    assert!(!form.contains("<input"));
+    assert_eq!(
+        b.inspect(json!({"selector":"input[type=password]"}))
+            .unwrap_err(),
+        "No se puede inspeccionar este elemento o contiene campos privados"
+    );
+    assert_eq!(
+        b.inspect(json!({"selector":"input[type=text]"}))
+            .unwrap_err(),
+        "No se puede inspeccionar este elemento o contiene campos privados"
+    );
     let e: Element = serde_json::from_value(data["element"].clone()).unwrap();
     b.input("click", json!({"x":e.rect.x+5.,"y":e.rect.y+5.}))
         .unwrap();

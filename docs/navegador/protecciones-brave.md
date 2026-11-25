@@ -41,6 +41,8 @@ La configuración, los contadores, los dominios y los accesos son de sesión; no
 
 Las operaciones `protection_status`, `protection_enabled`, `protection_rules` y `protection_reset` no reemplazan la página ni su identificador de selección. Requieren una sesión CDP de proyecto abierta y mantienen las restricciones de la ventana principal del puente Tauri.
 
+La inspección de Diseño no bloquea un contenedor solo porque tenga controles en su interior. Excluye el propio input, textarea, contenido editable y elementos de script/estilo, junto con sus textos y nodos HTML; así se puede revisar el diseño alrededor de un formulario sin recoger valores de texto, contraseña, tarjeta, token o autofill.
+
 ## Validación
 
 Desde la raíz, con Rust y Chromium instalados:
