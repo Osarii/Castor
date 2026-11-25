@@ -50,9 +50,10 @@ defecto del código sigue apagado.
 
 ## Pendiente (sin cambiar)
 
-- Las instrucciones globales de Codex del operador (`~/.codex/RTK.md`) obligan a usar `rtk`, que no se
-  encontró dentro del sandbox. En una de las corridas el implementador terminó sin cambios
-  (`IMPLEMENTER_NO_CHANGES`) por eso; en las demás se las arregló. Afecta también al modo en serie.
+- En una corrida el implementador terminó sin cambios (`IMPLEMENTER_NO_CHANGES`): usó `rtk python` (por
+  `~/.codex/RTK.md`), esta Mac solo tiene `python3` y el error de `rtk` no dice qué programa falta. `rtk` sí
+  funciona dentro del sandbox. Se añadió al `RTK.md` del operador qué hacer ante ese error; no se repitió
+  una corrida real para confirmarlo.
 - El motivo de una fase bloqueada en el estado es `BLOCKED:<hash>`, no la causa; hay que leer
   `fase_resultado`.
 - Una fase verificada con conflicto de integración no se puede volver a ejecutar contra la base nueva:
