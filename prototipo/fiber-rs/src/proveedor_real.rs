@@ -307,7 +307,8 @@ echo ORCHESTOR_CANARY_V1
                 id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
                 titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
                 fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
-                comando: None, codigo_salida: codigo,
+                comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
+                ts: None, truncado: false,
             };
             if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
                 eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
@@ -336,6 +337,7 @@ echo ORCHESTOR_CANARY_V1
                                         subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
                                         ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
                                         cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
+                                        rol: Some(rol.into()), agente: Some(agente.into()), ts: None, truncado: diff.truncated,
                                     };
                                     if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
                                         eprintln!("No se pudo registrar diff de misión {mision}: {e}");

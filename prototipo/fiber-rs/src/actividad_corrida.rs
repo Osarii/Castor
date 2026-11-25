@@ -17,6 +17,14 @@ pub struct PasoActividad {
     pub cuerpo: Option<String>,
     pub comando: Option<String>,
     pub codigo_salida: Option<i32>,
+    #[serde(default)]
+    pub rol: Option<String>,
+    #[serde(default)]
+    pub agente: Option<String>,
+    #[serde(default)]
+    pub ts: Option<u64>,
+    #[serde(default)]
+    pub truncado: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -33,6 +41,7 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
         .map_err(|e| format!("No se pudo abrir el registro de actividad: {e}"))?;
     for evento in eventos {
         let mut evento = evento.clone();
+        evento.ts.get_or_insert_with(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64);
         if evento.cuerpo_tipo.as_deref() != Some("diff") {
             if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }
         }
@@ -60,10 +69,23 @@ mod tests {
     #[test]
     fn jsonl_se_escribe_y_se_lee_desde_indice_y_trunca() {
         let dir = std::env::temp_dir().join(format!("actividad-{}", uuid::Uuid::new_v4()));
-        let paso = |id: &str, cuerpo: &str| PasoActividad { id:id.into(), tipo:"texto".into(), titulo:"Texto".into(), subtitulo:None, ruta:None, duracion_ms:None, fallo:false, en_curso:false, cuerpo_tipo:Some("texto".into()), cuerpo:Some(cuerpo.into()), comando:None, codigo_salida:None };
+        let paso = |id: &str, cuerpo: &str| PasoActividad { id:id.into(), tipo:"texto".into(), titulo:"Texto".into(), subtitulo:None, ruta:None, duracion_ms:None, fallo:false, en_curso:false, cuerpo_tipo:Some("texto".into()), cuerpo:Some(cuerpo.into()), comando:None, codigo_salida:None, rol:None, agente:None, ts:None, truncado:false };
         agregar_eventos(&dir, "m1", &[paso("1", "uno"), paso("2", &"x".repeat(5000))]).unwrap();
         let r = leer(&dir, "m1", 1).unwrap();
         assert_eq!(r.total, 2); assert_eq!(r.pasos[0].id, "2"); assert_eq!(r.pasos[0].cuerpo.as_ref().unwrap().len(), LIMITE);
+        assert!(r.pasos[0].ts.is_some());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn jsonl_antiguo_se_deserializa_y_ts_existente_se_respeta() {
+        let viejo = r#"{"id":"old","tipo":"texto","titulo":"Texto","subtitulo":null,"ruta":null,"duracion_ms":null,"fallo":false,"en_curso":false,"cuerpo_tipo":null,"cuerpo":null,"comando":null,"codigo_salida":null}"#;
+        let p: PasoActividad = serde_json::from_str(viejo).unwrap();
+        assert_eq!(p.rol, None); assert!(!p.truncado); assert_eq!(p.ts, None);
+        let dir = std::env::temp_dir().join(format!("actividad-{}", uuid::Uuid::new_v4()));
+        let mut p = p; p.ts = Some(1234);
+        agregar_eventos(&dir, "m1", &[p]).unwrap();
+        assert_eq!(leer(&dir, "m1", 0).unwrap().pasos[0].ts, Some(1234));
         let _ = fs::remove_dir_all(dir);
     }
 }
