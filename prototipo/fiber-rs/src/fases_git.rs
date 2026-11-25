@@ -1,0 +1,126 @@
+//! Rama y worktree aislados por fase: `castor/fase/<run_id>` creada desde el `base_commit`.
+//!
+//! Cada fase concurrente trabaja en su propio worktree bajo `<data>/fases-worktrees/<run_id>`.
+//! Un archivo `<data>/fases-meta/<run_id>.json` guarda lo necesario para limpiarlo o
+//! reconciliarlo tras un reinicio. Solo se borra el worktree (y la rama) de la fase indicada.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::safe_git::{es_sha_git, git_seguro, head_sha};
+
+const IDENTIDAD: [&str; 4] = ["-c", "user.name=Castor Fiber", "-c", "user.email=fiber@local.invalid"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FaseWorktree {
+    pub run_id: String,
+    pub repo: String,
+    pub ruta: String,
+    pub rama: String,
+    pub base_commit: String,
+}
+
+pub fn nombre_rama(run_id: &str) -> String {
+    format!("castor/fase/{run_id}")
+}
+
+fn dir_worktrees(data: &Path) -> PathBuf { data.join("fases-worktrees") }
+fn dir_meta(data: &Path) -> PathBuf { data.join("fases-meta") }
+
+fn ruta_meta(data: &Path, run_id: &str) -> Result<PathBuf, String> {
+    Uuid::parse_str(run_id).map_err(|e| format!("FASE_RUN_ID_INVALIDO: {e}"))?;
+    Ok(dir_meta(data).join(format!("{run_id}.json")))
+}
+
+impl FaseWorktree {
+    /// Crea la rama y el worktree de la fase a partir de `base_commit` y registra su metadato.
+    pub fn crear(data: &Path, repo: &Path, run_id: &str, base_commit: &str) -> Result<Self, String> {
+        if !es_sha_git(base_commit) {
+            return Err("FASE_BASE_INVALIDA: el base_commit no es un SHA de Git".into());
+        }
+        let meta = ruta_meta(data, run_id)?;
+        let ruta = dir_worktrees(data).join(run_id);
+        if ruta.exists() {
+            return Err("FASE_WORKTREE_EXISTE: el worktree de esta fase ya existe".into());
+        }
+        fs::create_dir_all(dir_worktrees(data)).map_err(|e| format!("FASE_MKDIR: {e}"))?;
+        fs::create_dir_all(dir_meta(data)).map_err(|e| format!("FASE_MKDIR: {e}"))?;
+        let rama = nombre_rama(run_id);
+        let ruta_txt = ruta.to_string_lossy().into_owned();
+        git_seguro(repo, &["worktree", "add", "-b", &rama, &ruta_txt, base_commit])?;
+        let fase = Self {
+            run_id: run_id.into(),
+            repo: repo.to_string_lossy().into_owned(),
+            ruta: ruta_txt,
+            rama,
+            base_commit: base_commit.into(),
+        };
+        let bytes = serde_json::to_vec_pretty(&fase).map_err(|e| format!("FASE_META: {e}"))?;
+        if let Err(e) = fs::write(&meta, bytes) {
+            fase.eliminar_todo(data);
+            return Err(format!("FASE_META_ESCRITURA: {e}"));
+        }
+        Ok(fase)
+    }
+
+    pub fn ruta(&self) -> &Path { Path::new(&self.ruta) }
+
+    /// Registra en la rama de la fase lo que dejó el agente y devuelve el SHA del commit.
+    pub fn confirmar(&self, mensaje: &str) -> Result<String, String> {
+        let wt = self.ruta();
+        git_seguro(wt, &["add", "-A"])?;
+        let mut args: Vec<&str> = IDENTIDAD.to_vec();
+        args.extend(["commit", "--allow-empty", "-m", mensaje]);
+        git_seguro(wt, &args)?;
+        head_sha(wt)
+    }
+
+    /// Quita únicamente el worktree de esta fase; la rama (con el resultado) se conserva.
+    pub fn quitar_worktree(&self) {
+        let repo = Path::new(&self.repo);
+        let _ = git_seguro(repo, &["worktree", "remove", "--force", &self.ruta]);
+        let _ = fs::remove_dir_all(&self.ruta);
+        let _ = git_seguro(repo, &["worktree", "prune"]);
+    }
+
+    /// Quita worktree y rama de esta fase y su metadato (cancelación, fallo o descarte).
+    pub fn eliminar_todo(&self, data: &Path) {
+        self.quitar_worktree();
+        let _ = git_seguro(Path::new(&self.repo), &["branch", "-D", &self.rama]);
+        self.olvidar(data);
+    }
+
+    pub fn olvidar(&self, data: &Path) {
+        if let Ok(meta) = ruta_meta(data, &self.run_id) {
+            let _ = fs::remove_file(meta);
+        }
+    }
+}
+
+/// Fases registradas en disco (con o sin worktree vivo).
+pub fn listar_fases(data: &Path) -> Vec<FaseWorktree> {
+    let Ok(entradas) = fs::read_dir(dir_meta(data)) else { return Vec::new() };
+    let mut fases: Vec<FaseWorktree> = entradas
+        .flatten()
+        .filter_map(|e| fs::read(e.path()).ok())
+        .filter_map(|b| serde_json::from_slice(&b).ok())
+        .collect();
+    fases.sort_by(|a, b| a.run_id.cmp(&b.run_id));
+    fases
+}
+
+/// Carpetas de `fases-worktrees/` que no tienen metadato (restos de un fallo a medias).
+pub fn carpetas_sin_meta(data: &Path) -> Vec<PathBuf> {
+    let Ok(entradas) = fs::read_dir(dir_worktrees(data)) else { return Vec::new() };
+    entradas
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str())
+                .is_some_and(|n| ruta_meta(data, n).map(|m| !m.exists()).unwrap_or(true))
+        })
+        .collect()
+}

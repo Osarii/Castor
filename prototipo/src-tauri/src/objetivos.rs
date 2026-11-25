@@ -39,6 +39,9 @@ pub async fn objetivos(
         if accion == "comprobar_proveedores" {
             return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
         }
+        if accion == "cancelar_fase" {
+            return despacho::cancelar_fase(&data_dir, &datos);
+        }
         let id = datos.get("id").and_then(Value::as_str).map(str::to_owned);
         if accion == "continuar" {
             despacho::prevalidar(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;

@@ -1,5 +1,6 @@
 //! Despacho y reconciliación de tareas autorizadas.
 use super::*;
+use super::intento::{aplicar_resultado, completar_evidencia, evidencia_fallida, registrar_intento};
 
 /// Ejecuta una iteración completa del trabajador de objetivos persistentes.
 pub fn paso(
@@ -29,6 +30,13 @@ fn paso_filtrado(
     misiones: &MisionesActivas,
     objetivo_id: Option<&str>,
 ) -> Result<bool, String> {
+    // Con concurrencia mayor que 1 (y no supervisado) las fases corren en worktrees propios.
+    if let Some(id) = objetivo_id {
+        if store.obtener(id).is_ok_and(|o| super::concurrente::limite_efectivo(&o, misiones) > 1) {
+            return super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, id);
+        }
+    }
+
     let ahora_secs = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
@@ -142,37 +150,7 @@ fn paso_filtrado(
                 Err(_) => continue,
             };
 
-            store.cambiar(&o.id, "intento_reservado", &mut |obj| {
-                if obj.pausado || obj.cancelado || obj.vencido || !obj.lista(i)
-                    || !obj.en_horario(ahora_secs) || !obj.permite_intento(i)
-                {
-                    return Err("El objetivo cambió antes del despacho; no se inició misión".into());
-                }
-                obj.invocaciones_reservadas += costo;
-                let t = &mut obj.tareas[i];
-                t.intento_aprobado = false;
-                t.arranque_reserva = identidad_arranque();
-                t.intentos += 1;
-                t.intentos_agente += 1;
-                t.mision = Some(mision_id_para_ejecutar.clone());
-                t.historial_misiones.push(mision_id_para_ejecutar.clone());
-                t.estado = EstadoTarea::EnCurso;
-                t.motivo = "Ejecutando misión autorizada".into();
-
-                let mut por_prov = BTreeMap::new();
-                if costo == 3 {
-                    por_prov.insert("claude".to_string(), 2);
-                    por_prov.insert(agente_nombre.clone(), 1);
-                }
-                t.uso_intentos.push(UsoIntento {
-                    mision: mision_id_para_ejecutar.clone(),
-                    agente: agente_nombre.clone(),
-                    reservadas: costo,
-                    reservadas_por_proveedor: por_prov,
-                    uso_observado: None,
-                });
-                Ok(())
-            })?;
+            registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs)?;
 
             // Ejecución de la tarea con EjecutorMision
             let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
@@ -180,112 +158,18 @@ fn paso_filtrado(
                 [cuentas_tarea[0].as_deref(), cuentas_tarea[1].as_deref(), cuentas_tarea[2].as_deref()], data_dir,
             );
 
-            let mut evidencia = match resultado_ejecucion {
-                Ok(ev) => ev,
-                Err(err) => EvidenciaCorrida {
-                    file_diffs: vec![],
-                    before_capture_id: None,
-                    after_capture_id: None,
-                    run_id: mision_id_para_ejecutar.clone(),
-                    project_id: manifiesto.project.id.clone(),
-                    mode: "mission".into(),
-                    status: "FAILED".into(),
-                    objective: manifiesto.objective.clone(),
-                    changed_files: Vec::new(),
-                    provider_invocations: 0,
-                    receipts: Vec::new(),
-                    audit_verdict: None,
-                    error: Some(err.clone()),
-                    reason: Some(err),
-                    extra: json!({}),
-                },
-            };
-
-            if let (Ok(antes), Ok(despues)) = (archivos_antes, crate::safe_git::archivos_modificados(repo)) {
-                for ruta in despues.into_iter().filter(|ruta| !antes.contains(ruta)) {
-                    if !evidencia.changed_files.contains(&ruta) {
-                        evidencia.changed_files.push(ruta);
-                    }
-                }
-            }
-
-            let identidad_git_despues = identidad_git_fase(repo);
-            if !misma_identidad_git(&identidad_git_antes, &identidad_git_despues) {
-                evidencia.status = "FAILED".into();
-                evidencia.reason = Some("HEAD_CAMBIO_DURANTE_FASE".into());
-                evidencia.error = Some("El HEAD o la rama del repositorio cambiaron durante la fase".into());
-            }
-
-            if let Some(nombre) = tarea.entrada.prueba_aceptacion.as_deref() {
-                let aceptada = evidencia.extra.get("test_output").and_then(Value::as_str)
-                    .is_some_and(|salida| salida_prueba_exitosa(salida, nombre));
-                if !aceptada && evidencia.reason.as_deref() != Some("HEAD_CAMBIO_DURANTE_FASE") {
-                    evidencia.status = "FAILED".into();
-                    evidencia.reason = Some("PRUEBA_ACEPTACION_NO_VERIFICADA".into());
-                    evidencia.error = Some(format!("La salida de pruebas no demuestra que '{nombre}' terminó con éxito y no fue ignorada"));
-                }
-            }
+            let mut evidencia = resultado_ejecucion.unwrap_or_else(|err| {
+                evidencia_fallida(&mision_id_para_ejecutar, &manifiesto, err)
+            });
+            completar_evidencia(&mut evidencia, repo, archivos_antes, &identidad_git_antes,
+                tarea.entrada.prueba_aceptacion.as_deref());
 
             // Guardar la evidencia final en `objetivos-resultados/`
             guardar_resultado(data_dir, &evidencia)?;
 
             // Reconciliar y procesar resultado final en el store
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {
-                if obj.tareas[i].mision.as_deref() != Some(&mision_id_para_ejecutar) {
-                    return Err("La misión cambió antes de reconciliar su resultado".into());
-                }
-                if !evidencia.receipts.is_empty() {
-                    if let Some(uso) = obj.tareas[i].uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
-                        uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
-                    }
-                }
-                let exito = evidencia.status == "VERIFIED"
-                    && evidencia.audit_verdict.as_deref() == Some("PASS")
-                    && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files));
-
-                if exito {
-                    let t = &mut obj.tareas[i];
-                    t.estado = EstadoTarea::Verificada;
-                    t.checkpoint = None;
-                    t.motivo = "Misión verificada con éxito (PASS)".into();
-                    if obj.politica.modo == Modo::Supervisado {
-                        obj.pausado = true;
-                    }
-                    obj.fases_verificadas_corrida = obj.fases_verificadas_corrida.saturating_add(1);
-                    if obj.politica.max_fases_por_corrida.is_some_and(|max| obj.fases_verificadas_corrida >= max) {
-                        obj.pausado = true;
-                        obj.tareas[i].motivo = "Límite de fases por corrida alcanzado".into();
-                    }
-                } else {
-                    let err_msg = match (&evidencia.reason, &evidencia.error) {
-                        (Some(reason), Some(error)) => format!("{reason}: {error}"),
-                        (Some(reason), None) => reason.clone(),
-                        (None, Some(error)) => error.clone(),
-                        (None, None) => "Fallo en auditoría o pruebas".into(),
-                    };
-                    let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
-                    let archivos_tocados: Vec<String> = evidencia.changed_files.iter()
-                        .filter(|ruta| crate::scope_audit::ruta_autorizada(ruta, &manifiesto.authorized_files))
-                        .cloned()
-                        .collect();
-                    let tiene_parcial = !archivos_tocados.is_empty();
-                    obj.fallo(i, firma, false);
-                    // Solo cuando ya no hay reintento ni aprobación pendiente: un fallo con reintentos disponibles sigue siendo Pendiente.
-                    if tiene_parcial && obj.tareas[i].estado == EstadoTarea::Fallida {
-                        let t = &mut obj.tareas[i];
-                        t.estado = EstadoTarea::Parcial;
-                        t.checkpoint = Some(CheckpointTarea {
-                            run_id: mision_id_para_ejecutar.clone(),
-                            archivos_tocados,
-                            base_commit: manifiesto.project.base_commit.clone(),
-                            base_rama: identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.clone()),
-                        });
-                    }
-                    if obj.politica.modo == Modo::Supervisado {
-                        obj.pausado = true;
-                    }
-                }
-                Ok(())
+                aplicar_resultado(obj, i, &evidencia, &manifiesto, &mision_id_para_ejecutar, &identidad_git_antes, None)
             })?;
 
             return Ok(true);
@@ -295,7 +179,7 @@ fn paso_filtrado(
     Ok(false)
 }
 
-fn misma_identidad_git(antes: &Result<(String, String), String>, despues: &Result<(String, String), String>) -> bool {
+pub(super) fn misma_identidad_git(antes: &Result<(String, String), String>, despues: &Result<(String, String), String>) -> bool {
     match (antes, despues) {
         (Ok(antes), Ok(despues)) => antes == despues,
         // Sin repositorio legible en ambos momentos no hay nada que comparar; si solo uno falla, la fase se rechaza.

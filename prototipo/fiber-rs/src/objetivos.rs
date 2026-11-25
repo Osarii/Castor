@@ -231,6 +231,14 @@ pub struct Tarea {
     pub checkpoint: Option<CheckpointTarea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuenta: Option<String>,
+    /// Rama `castor/fase/<run_id>` con el resultado verificado, pendiente de integrar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rama_fase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_fase: Option<String>,
+    /// HEAD resultante cuando la compuerta `confirmar_integracion` integró la rama.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrada_en: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -504,6 +512,9 @@ impl Tarea {
             arranque_reserva: None,
             checkpoint: None,
             cuenta,
+            rama_fase: None,
+            commit_fase: None,
+            integrada_en: None,
         }
     }
 

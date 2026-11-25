@@ -47,6 +47,11 @@ disjuntos. La integración debe seguir la compuerta única
 `confirmar_integracion`: nunca se integran dos fases a la vez. Si la integración
 mueve `base_commit`, las fases aún no iniciadas deben revalidar su manifiesto
 contra la nueva base antes de ejecutarse.
+Implementación: con `concurrencia_maxima_fases` > 1, límite global > 1 y modo no supervisado, `continuar` ejecuta
+fases independientes a la vez, cada una en `castor/fase/<run_id>`; `listar` incluye `rama_fase`, `commit_fase` e
+`integrada_en`. `confirmar_integracion { id, tarea }` (sin `base_commit`) integra la rama de una fase verificada, serializada
+y con detección de conflictos; `cancelar_fase { id, tarea }` cancela solo esa fase. Detalle en `informe_concurrencia_real.md`.
+
 Estados de objetivo: `pausado`, `en_curso`, `esperando_operador`, `verificado`, `cancelado`, `bloqueado`. Estados de tarea: `pendiente`, `esperando_aprobacion`, `en_curso`, `verificada`, `fallida`, `descartada`, `bloqueada`. Cada fila de `listar` incluye id, titulo, estado, politica, tareas (con intentos por agente y totales) y avisos.
 
 ### Actividad por archivo

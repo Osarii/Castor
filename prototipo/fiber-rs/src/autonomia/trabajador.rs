@@ -30,6 +30,7 @@ pub fn iniciar(
 ) -> Result<Trabajador, String> {
     let mut store = JsonObjetivosStore::abrir(&data_dir)?;
     recuperar(&mut store, &data_dir)?;
+    crate::fases_reconciliar::reconciliar(&mut store, &data_dir)?;
 
     let parar = Arc::new(AtomicBool::new(false));
     let parar_hilo = parar.clone();
