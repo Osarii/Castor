@@ -107,6 +107,8 @@ pub async fn crear_objetivo_por_fases(
     repo: String,
     plantilla: serde_json::Value,
     max_fases_por_corrida: Option<u32>,
+    concurrencia_maxima_fases: Option<u8>,
+    repartir_cuentas: Option<bool>,
     cuentas_fases: Option<std::collections::BTreeMap<String, String>>,
     cuentas_reparto: Option<fiber_rs::reparto_cuentas::CuentasDisponibles>,
 ) -> Result<serde_json::Value, String> {
@@ -119,6 +121,13 @@ pub async fn crear_objetivo_por_fases(
         if let Some(max) = max_fases_por_corrida {
             if max == 0 { return Err("El máximo de fases por corrida debe ser mayor que cero".into()); }
             entrada.politica.max_fases_por_corrida = Some(max);
+        }
+        if let Some(max) = concurrencia_maxima_fases {
+            if !(1..=4).contains(&max) { return Err("La concurrencia máxima de fases debe ser un entero entre 1 y 4".into()); }
+            entrada.politica.concurrencia_maxima_fases = max;
+        }
+        if let Some(repartir) = repartir_cuentas {
+            entrada.politica.repartir_cuentas = repartir;
         }
         for fase in &mut fases {
             if let Some(id) = cuentas_fases.as_ref().and_then(|m| m.get(&fase.id)).filter(|c| !c.is_empty()) {
