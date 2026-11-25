@@ -177,3 +177,16 @@ rutas `C:\`); ahora usa el separador del sistema. Todos los demás workflows sig
   round-robin determinista (`reparto_cuentas.rs`); la cuenta explícita siempre gana. Falta el botón de la UI que
   cree el objetivo por fases con estos datos.
 - Windows: `verificar-pc.yml` falló por una prueba con `/tmp` fijo; corregida (usa `temp_dir`) y en verde.
+
+### Tercera ronda (agentes de Codex)
+- UI: botones de integrar y cancelar por fase; botón «Crear objetivo con estas fases» con cuentas, reparto y
+  concurrencia. Sin probar en la app abierta.
+- Prueba con agentes reales (`prototipo/fiber-rs/examples/fases_concurrentes_reales.rs`, Codex `gpt-6-sol` medium,
+  auditor Claude): **incompleta**.
+  1. Bug encontrado y corregido: un ejecutor reutilizado ignoraba el `repo` del manifiesto de la fase y los agentes
+     escribían en el checkout principal (violación de alcance cruzada). La app y el MCP crean un ejecutor por
+     manifiesto, así que no les afectaba.
+  2. Tras el arreglo el auditor termina con `AUDITOR_EXIT_NONZERO` sin mensaje. Causa probable (sin confirmar): el
+     acceso de Claude al llavero está desactivado. Para repetir, activarlo en la app o usar `CASTOR_CLAUDE_KEYCHAIN=1`
+     (decisión del usuario) y correr `cargo run --example fases_concurrentes_reales`.
+  Integración, conflicto y cancelación con agentes reales siguen sin probar.
