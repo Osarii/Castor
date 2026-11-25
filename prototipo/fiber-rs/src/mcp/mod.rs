@@ -1,10 +1,11 @@
 use std::{
+    collections::HashMap,
     fs,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Arc,
-    thread,
+    sync::{atomic::{AtomicBool, Ordering}, Arc, Condvar, Mutex, OnceLock},
+    thread::{self, JoinHandle},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -17,8 +18,49 @@ use crate::{
     runner::{EjecutorFailClosed, EjecutorMision},
 };
 
+mod ejecutor_real;
+use crate::misiones_activas::MisionesActivas;
+use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
+
 const LIMITE: usize = 256 * 1024;
 const PROTOCOL: &str = "2025-11-25";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModoEjecucion {
+    FailClosed,
+    Real,
+}
+
+fn modo_ejecucion() -> (ModoEjecucion, Option<&'static str>) {
+    match std::env::var("CASTOR_MCP_EJECUTOR").as_deref() {
+        Ok("real") if std::env::var("CASTOR_MCP_PERMITIR_ESCRITURA").as_deref() == Ok("1") => (ModoEjecucion::Real, None),
+        Ok("real") => (ModoEjecucion::FailClosed, Some("CASTOR_MCP_EJECUTOR=real requiere CASTOR_MCP_PERMITIR_ESCRITURA=1; el MCP está en fail_closed.")),
+        Ok("fail_closed") | Err(_) => (ModoEjecucion::FailClosed, None),
+        _ => (ModoEjecucion::FailClosed, Some("CASTOR_MCP_EJECUTOR inválido; el MCP está en fail_closed.")),
+    }
+}
+
+type ControlWorker = Arc<(Mutex<u64>, Condvar)>;
+type Cancelaciones = Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>;
+type Solicitudes = Arc<Mutex<Vec<JoinHandle<()>>>>;
+
+#[derive(Clone)]
+struct ServidorMcp {
+    ejecutor: Arc<dyn EjecutorMision>,
+    activos: Arc<MisionesActivas>,
+    trabajadores: Arc<Mutex<HashMap<String, ControlWorker>>>,
+}
+impl ServidorMcp {
+    fn nuevo(ejecutor: Arc<dyn EjecutorMision>) -> Self {
+        Self { ejecutor, activos: Arc::new(MisionesActivas::nueva(1)), trabajadores: Arc::new(Mutex::new(HashMap::new())) }
+    }
+    fn configurado() -> Self {
+        let ejecutor: Arc<dyn EjecutorMision> = if modo_ejecucion().0 == ModoEjecucion::Real {
+            Arc::new(ejecutor_real::EjecutorReal::nuevo(std::env::var_os("CASTOR_DATA_DIR").or_else(|| std::env::var_os("ORCHESTOR_DATA_DIR")).unwrap_or_default().into()))
+        } else { Arc::new(EjecutorFailClosed) };
+        Self::nuevo(ejecutor)
+    }
+}
 
 pub fn ejecutar_stdio() -> Result<(), String> {
     let data = std::env::var_os("CASTOR_DATA_DIR")
@@ -28,7 +70,13 @@ pub fn ejecutar_stdio() -> Result<(), String> {
         .ok_or("Falta CASTOR_DATA_DIR (o ORCHESTOR_DATA_DIR)")?;
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let mut stdout = io::BufWriter::new(io::stdout().lock());
+    ejecutar_stdio_con_servidor(data, ServidorMcp::configurado())
+}
+
+fn ejecutar_stdio_con_servidor(data: PathBuf, servidor: ServidorMcp) -> Result<(), String> {
+    let cancelaciones: Cancelaciones = Arc::new(Mutex::new(HashMap::new()));
+    let solicitudes: Solicitudes = Arc::new(Mutex::new(Vec::new()));
+    let stdout = Arc::new(Mutex::new(()));
     loop {
         let mut bytes = Vec::with_capacity(1024);
         let mut grande = false;
@@ -64,28 +112,112 @@ pub fn ejecutar_stdio() -> Result<(), String> {
                 -32600,
                 "Mensaje JSON demasiado grande (máximo 256 KiB)",
             );
-            serde_json::to_writer(&mut stdout, &value).map_err(|e| e.to_string())?;
-            stdout.write_all(b"\n").map_err(|e| e.to_string())?;
-            stdout.flush().map_err(|e| e.to_string())?;
+            let _guard = stdout.lock().unwrap_or_else(|e| e.into_inner());
+            let mut out = io::stdout().lock();
+            serde_json::to_writer(&mut out, &value).map_err(|e| e.to_string())?;
+            out.write_all(b"\n").map_err(|e| e.to_string())?;
+            out.flush().map_err(|e| e.to_string())?;
             continue;
         }
-        if serde_json::from_str::<Value>(&line)
-            .ok()
-            .and_then(|v| v.get("method").and_then(Value::as_str).map(str::to_owned))
-            .as_deref()
-            == Some("notifications/initialized")
-        {
+        let request: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        if request.get("method").and_then(Value::as_str) == Some("notifications/initialized") {
             continue;
         }
-        let value = procesar(&data, &line);
-        serde_json::to_writer(&mut stdout, &value).map_err(|e| e.to_string())?;
-        stdout.write_all(b"\n").map_err(|e| e.to_string())?;
-        stdout.flush().map_err(|e| e.to_string())?;
+        if request.get("method").and_then(Value::as_str) == Some("notifications/cancelled") {
+            if let Some(id) = request.pointer("/params/requestId").map(Value::to_string) {
+                if let Some(cancel) = cancelaciones
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&id)
+                {
+                    cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            continue;
+        }
+        if request.pointer("/params/name").and_then(Value::as_str) != Some("objetivo_esperar") {
+            let value = procesar_con_servidor(&data, &line, None, &servidor);
+            let _guard = stdout.lock().unwrap_or_else(|e| e.into_inner());
+            let mut writer = io::stdout().lock();
+            serde_json::to_writer(&mut writer, &value).map_err(|e| e.to_string())?;
+            writer.write_all(b"\n").map_err(|e| e.to_string())?;
+            writer.flush().map_err(|e| e.to_string())?;
+            continue;
+        }
+        let id = request.get("id").map(|v| v.to_string()).unwrap_or_default();
+        let cancelada = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        cancelaciones
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), cancelada.clone());
+        let thread_output = stdout.clone();
+        let thread_cancels = cancelaciones.clone();
+        let thread_data = data.clone();
+        let line = line.into_owned();
+        let handle = thread::spawn(move || {
+            let value = procesar_con_servidor(&thread_data, &line, Some(&cancelada), &servidor);
+            let _guard = thread_output.lock().unwrap_or_else(|e| e.into_inner());
+            let mut writer = io::stdout().lock();
+            let _ = serde_json::to_writer(&mut writer, &value);
+            let _ = writer.write_all(b"\n");
+            let _ = writer.flush();
+            thread_cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+        });
+        solicitudes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(handle);
+    }
+    let cancels = cancelaciones.lock().unwrap_or_else(|e| e.into_inner());
+    for cancel in cancels.values() {
+        cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    drop(cancels);
+    servidor.activos.cerrar();
+    for handle in solicitudes
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .drain(..)
+    {
+        let _ = handle.join();
+    }
+    let controles: Vec<_> = servidor.trabajadores
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .cloned()
+        .collect();
+    for control in controles {
+        let mut version = control.0.lock().unwrap_or_else(|e| e.into_inner());
+        *version += 1;
+        control.1.notify_all();
+    }
+    while !servidor.trabajadores
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_empty()
+    {
+        thread::sleep(Duration::from_millis(20));
     }
     Ok(())
 }
 
 pub fn procesar(data: &Path, raw: &str) -> Value {
+    procesar_con_servidor(data, raw, None, &ServidorMcp::configurado())
+}
+
+fn procesar_cancelable(
+    data: &Path,
+    raw: &str,
+    cancelada: Option<&std::sync::atomic::AtomicBool>,
+) -> Value {
+    procesar_con_servidor(data, raw, cancelada, &ServidorMcp::configurado())
+}
+
+fn procesar_con_servidor(data: &Path, raw: &str, cancelada: Option<&AtomicBool>, servidor: &ServidorMcp) -> Value {
     if raw.len() > LIMITE {
         return error(
             Value::Null,
@@ -102,18 +234,18 @@ pub fn procesar(data: &Path, raw: &str) -> Value {
     let params = &req["params"];
     let result: Result<Value, String> = match method {
         "initialize" => Ok(
-            json!({"protocolVersion": params["protocolVersion"].as_str().filter(|v| conocido(v)).unwrap_or(PROTOCOL), "capabilities":{"tools":{}}, "serverInfo":{"name":"castor-mcp","version":env!("CARGO_PKG_VERSION")}}),
+            json!({"protocolVersion": params["protocolVersion"].as_str().filter(|v| conocido(v)).unwrap_or(PROTOCOL), "capabilities":{"tools":{}}, "serverInfo":{"name":"castor-mcp","version":env!("CARGO_PKG_VERSION")},"_meta":{"warning":modo_ejecucion().1}}),
         ),
         "notifications/initialized" => return Value::Null,
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": herramientas()})),
+        "tools/list" => Ok(json!({"tools": herramientas(),"_meta":{"warning":modo_ejecucion().1}})),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or("");
             let args = params
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            match llamar(data, name, args) {
+            match llamar_con_servidor(data, name, args, cancelada, servidor) {
                 Ok(v) if v.get("_mcp_content").is_some() => {
                     Ok(json!({"content":v["_mcp_content"],"isError":false}))
                 }
@@ -155,6 +287,7 @@ fn herramientas() -> Vec<Value> {
             "Lee el estado completo de un objetivo.",
             obj(json!({"id":{"type":"string"}}), &["id"]),
         ),
+        herramienta("objetivo_esperar", "Espera un cambio de estado o hasta timeout_s (1..=120; predeterminado 30).", obj(json!({"id":{"type":"string"},"timeout_s":{"type":"integer","minimum":1,"maximum":120}}), &["id"])),
         herramienta(
             "fase_resultado",
             "Lee resultado de una corrida por UUID.",
@@ -238,7 +371,16 @@ fn herramientas() -> Vec<Value> {
     ]
 }
 
-fn llamar(data: &Path, name: &str, args: Value) -> Result<Value, String> {
+fn llamar_cancelable(
+    data: &Path,
+    name: &str,
+    args: Value,
+    cancelada: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Value, String> {
+    llamar_con_servidor(data, name, args, cancelada, &ServidorMcp::configurado())
+}
+
+fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&AtomicBool>, servidor: &ServidorMcp) -> Result<Value, String> {
     let args_size = serde_json::to_vec(&args).map_err(|e| e.to_string())?.len();
     if args_size > LIMITE {
         return Err("Argumentos demasiado grandes (máximo 256 KiB)".into());
@@ -257,6 +399,7 @@ fn llamar(data: &Path, name: &str, args: Value) -> Result<Value, String> {
                 .map(|o| resumen(&o))
                 .ok_or_else(|| format!("Objetivo '{id}' no encontrado"))
         }
+        "objetivo_esperar" => esperar(data, &args, cancelada, servidor),
         "fase_resultado" => {
             let id = string(&args, "run_id")?;
             Uuid::parse_str(id).map_err(|_| "run_id debe ser un UUID válido")?;
@@ -293,22 +436,50 @@ fn llamar(data: &Path, name: &str, args: Value) -> Result<Value, String> {
             serde_json::to_value(crate::actividad_corrida::leer(data, mision, desde)?)
                 .map_err(|e| e.to_string())
         }
-        "objetivo_crear" => escribir(data, "crear", args),
+        "objetivo_crear" => {
+            if modo_ejecucion().0 == ModoEjecucion::Real {
+                validar_repo_nuevo(&args)?;
+            }
+            escribir(data, "crear", args)
+        }
         "objetivo_continuar" => {
             confirmar(&args)?;
-            modificar(data, "continuar", &args, None)
+            let result = modificar(data, "continuar", &args, None)?;
+            if modo_ejecucion().0 == ModoEjecucion::Real {
+                lanzar(data, string(&args, "id")?, servidor)?;
+            }
+            Ok(con_aviso_ejecucion(result))
         }
         "objetivo_pausar" => modificar(data, "pausar", &args, None),
-        "objetivo_cancelar" => modificar(data, "cancelar", &args, None),
+        "objetivo_cancelar" => {
+            let result = modificar(data, "cancelar", &args, None)?;
+            cancelar_objetivo(data, string(&args, "id")?, servidor);
+            Ok(con_aviso_ejecucion(result))
+        }
         "tarea_aprobar" => {
             confirmar(&args)?;
-            modificar(data, "aprobar_tarea", &args, Some("tarea"))
+            let result = modificar(data, "aprobar_tarea", &args, Some("tarea"))?;
+            if modo_ejecucion().0 == ModoEjecucion::Real {
+                lanzar(data, string(&args, "id")?, servidor)?;
+            }
+            Ok(con_aviso_ejecucion(result))
         }
         "integracion_confirmar" => modificar(data, "confirmar_integracion", &args, Some("tarea")),
-        "tarea_recuperar_ultima" => modificar(data, "recuperar_ultima", &args, Some("tarea")),
+        "tarea_recuperar_ultima" => {
+            let result = modificar(data, "recuperar_ultima", &args, Some("tarea"))?;
+            if modo_ejecucion().0 == ModoEjecucion::Real {
+                lanzar(data, string(&args, "id")?, servidor)?;
+            }
+            Ok(con_aviso_ejecucion(result))
+        }
         "captura_pantalla" => capturar(data, &args),
         _ => Err(format!("Herramienta desconocida: {name}")),
     }
+}
+
+#[cfg(test)]
+fn llamar(data: &Path, name: &str, args: Value) -> Result<Value, String> {
+    llamar_cancelable(data, name, args, None)
 }
 
 fn escribir(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
@@ -338,6 +509,174 @@ fn modificar(
     }
     escribir(data, accion, datos)
 }
+
+fn validar_repo_nuevo(args: &Value) -> Result<(), String> {
+    let permitidos = std::env::var("CASTOR_MCP_REPOS_PERMITIDOS").unwrap_or_default();
+    let solicitud: crate::objetivos::NuevoObjetivo =
+        serde_json::from_value(args.clone()).map_err(|e| format!("NuevoObjetivo inválido: {e}"))?;
+    solicitud.validar()?;
+    for tarea in &solicitud.tareas {
+        for variante in &tarea.variantes {
+            let repo = variante
+                .manifiesto
+                .pointer("/project/repo")
+                .and_then(Value::as_str)
+                .ok_or("La tarea no declara project.repo")?;
+            let ruta = fs::canonicalize(repo)
+                .map_err(|e| format!("No se pudo resolver el repo permitido: {e}"))?;
+            let permitido = permitidos
+                .split(':')
+                .filter(|p| Path::new(p).is_absolute())
+                .filter_map(|p| fs::canonicalize(p).ok())
+                .any(|p| ruta.starts_with(p));
+            if !permitido {
+                return Err(format!("Repo no permitido para modo real: {repo}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn lanzar(data: &Path, id: &str) -> Result<(), String> {
+    let control = {
+        let mut activos = trabajadores().lock().unwrap_or_else(|e| e.into_inner());
+        if activos.contains_key(id) {
+            return Ok(());
+        }
+        let control = Arc::new((Mutex::new(0), Condvar::new()));
+        activos.insert(id.to_owned(), control.clone());
+        control
+    };
+    let data = data.to_path_buf();
+    let id = id.to_owned();
+    let id_thread = id.clone();
+    if let Err(e) = thread::Builder::new()
+        .name("castor-mcp-objetivo".into())
+        .spawn(move || {
+            let mut store = StorePorOperacion::nuevo(data.clone());
+            let ejecutor = ejecutor_real::EjecutorReal::nuevo(data.clone());
+            let misiones = misiones_globales();
+            while let Ok(previo) = store.obtener(&id_thread) {
+                if previo.pausado
+                    || previo.cancelado
+                    || previo.vencido
+                    || matches!(
+                        previo.estado(),
+                        crate::objetivos::EstadoObjetivo::Verificado
+                            | crate::objetivos::EstadoObjetivo::Bloqueado
+                    )
+                {
+                    break;
+                }
+                match crate::autonomia::paso_objetivo(
+                    &mut store, &ejecutor, &data, misiones, &id_thread,
+                ) {
+                    Ok(true) => {
+                        let mut version = control.0.lock().unwrap_or_else(|e| e.into_inner());
+                        *version += 1;
+                        control.1.notify_all();
+                        drop(version);
+                        thread::sleep(Duration::from_millis(100));
+                    }
+                    Ok(false) => break,
+                    Err(error) => {
+                        let _ = store.cambiar(&id_thread, "fallo_despacho", &mut |o| {
+                            o.pausado = true;
+                            if o.avisos.len() < 100 {
+                                o.avisos.push(format!("Despacho detenido: {error}"));
+                            }
+                            Ok(())
+                        });
+                        break;
+                    }
+                }
+            }
+            trabajadores()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id_thread);
+            let mut version = control.0.lock().unwrap_or_else(|e| e.into_inner());
+            *version += 1;
+            control.1.notify_all();
+        })
+    {
+        trabajadores()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&id);
+        return Err(format!("No se pudo iniciar el trabajador: {e}"));
+    }
+    Ok(())
+}
+
+fn cancelar_objetivo(data: &Path, id: &str) {
+    if let Ok(o) = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id) {
+        for tarea in o.tareas {
+            if let Some(mision) = tarea.mision {
+                misiones_globales().cancelar(&mision);
+            }
+        }
+    }
+    let control = trabajadores()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id)
+        .cloned();
+    if let Some(control) = control {
+        let mut v = control.0.lock().unwrap_or_else(|e| e.into_inner());
+        *v += 1;
+        control.1.notify_all();
+    }
+}
+
+fn esperar(
+    data: &Path,
+    args: &Value,
+    cancelada: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Value, String> {
+    let id = string(args, "id")?;
+    validar_id_obj(id)?;
+    let inicial = leer_objetivos(data)?
+        .into_iter()
+        .find(|o| o.id == id)
+        .ok_or_else(|| format!("Objetivo '{id}' no encontrado"))?;
+    let timeout = args.get("timeout_s").and_then(Value::as_u64).unwrap_or(30);
+    if !(1..=120).contains(&timeout) {
+        return Err("timeout_s debe estar entre 1 y 120".into());
+    }
+    let control = trabajadores()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id)
+        .cloned();
+    let Some(control) = control else {
+        return Ok(resumen(&inicial));
+    };
+    let mut version = control.0.lock().unwrap_or_else(|e| e.into_inner());
+    let version_inicial = *version;
+    let fin = std::time::Instant::now() + Duration::from_secs(timeout);
+    while *version == version_inicial {
+        if cancelada.is_some_and(|c| c.load(std::sync::atomic::Ordering::SeqCst)) {
+            return Err("Espera cancelada por el cliente".into());
+        }
+        let queda = fin.saturating_duration_since(std::time::Instant::now());
+        if queda.is_zero() {
+            break;
+        }
+        let (v, _) = control
+            .1
+            .wait_timeout(version, queda.min(Duration::from_millis(100)))
+            .unwrap_or_else(|e| e.into_inner());
+        version = v;
+    }
+    drop(version);
+    leer_objetivos(data)?
+        .into_iter()
+        .find(|o| o.id == id)
+        .map(|o| resumen(&o))
+        .ok_or_else(|| format!("Objetivo '{id}' no encontrado"))
+}
+
 fn confirmar(args: &Value) -> Result<(), String> {
     if args.get("confirmado") != Some(&Value::Bool(true)) {
         Err(
@@ -348,6 +687,18 @@ fn confirmar(args: &Value) -> Result<(), String> {
         Ok(())
     }
 }
+fn con_aviso_ejecucion(mut resultado: Value) -> Value {
+    if let Some(obj) = resultado.as_object_mut() {
+        obj.insert(
+            "aviso".into(),
+            Value::String(
+                "El objetivo está ejecutándose en segundo plano; consulte objetivo_esperar.".into(),
+            ),
+        );
+    }
+    resultado
+}
+
 fn string<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> {
     v.get(k)
         .and_then(Value::as_str)
@@ -461,9 +812,9 @@ fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
             #[cfg(target_os = "macos")]
             {
                 let app = string(objetivo, "app")?;
-                let script = "ObjC.import('CoreGraphics'); var ws=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0))); var a=ws.filter(x=>x.kCGWindowOwnerName===ARGV[0] && x.kCGWindowIsOnscreen && x.kCGWindowLayer===0).map(x=>({id:x.kCGWindowNumber,area:(x.kCGWindowBounds.Width||0)*(x.kCGWindowBounds.Height||0)})).sort((a,b)=>b.area-a.area); JSON.stringify(a[0]||null)";
+                let script = format!("var APP={};ObjC.import('CoreGraphics'); var ws=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0))); var a=ws.filter(x=>x.kCGWindowOwnerName===APP && x.kCGWindowIsOnscreen && x.kCGWindowLayer===0).map(x=>({{id:x.kCGWindowNumber,area:(x.kCGWindowBounds.Width||0)*(x.kCGWindowBounds.Height||0)}})).sort((a,b)=>b.area-a.area); JSON.stringify(a[0]||null)", serde_json::to_string(&app).unwrap_or_default());
                 let output = Command::new("/usr/bin/osascript")
-                    .args(["-l", "JavaScript", "-e", script, "--", app])
+                    .args(["-l", "JavaScript", "-e", &script])
                     .output()
                     .map_err(|e| format!("No se pudo enumerar ventanas de macOS: {e}"))?;
                 if !output.status.success() {
@@ -583,6 +934,53 @@ fn leer_objetivos(data: &Path) -> Result<Vec<Objetivo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mission::{
+        AsignacionMision, ManifiestoMision, PresupuestoManifiesto, MISSION_SCHEMA,
+    };
+    use std::sync::MutexGuard;
+
+    static ENTORNO: OnceLock<Mutex<()>> = OnceLock::new();
+
+    fn entorno() -> MutexGuard<'static, ()> {
+        ENTORNO
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn solicitud_repo(repo: &Path) -> Value {
+        let manifiesto = ManifiestoMision {
+            schema: MISSION_SCHEMA.into(),
+            name: None,
+            project: crate::mission::ProyectoManifiesto {
+                id: "p".into(),
+                repo: repo.to_string_lossy().into_owned(),
+                base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
+                test_command: Some("true".into()),
+            },
+            objective: "prueba".into(),
+            plantilla: None,
+            datos_proyecto: None,
+            assignments: vec![AsignacionMision {
+                id: "a".into(),
+                agent: "codex".into(),
+                write_scope: vec!["src/a.rs".into()],
+                config: None,
+            }],
+            authorized_files: vec!["src/a.rs".into()],
+            budget: Some(PresupuestoManifiesto {
+                max_provider_invocations: 1,
+                max_repairs: Some(0),
+                timeout_per_invocation_ms: None,
+            }),
+            supervisor: None,
+            auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
+        };
+        json!({"solicitud_id":Uuid::new_v4().to_string(),"titulo":"test","tareas":[{"id":"principal","criterio":"cambio","variantes":[{"agente":"codex","manifiesto":manifiesto}]}]})
+    }
+
     #[test]
     fn protocolo_y_errores() {
         let d = std::env::temp_dir();
@@ -607,6 +1005,73 @@ mod tests {
             -32600
         );
         assert!(llamar(&d, "fase_resultado", json!({"run_id":"../../escape"})).is_err());
+    }
+
+    #[test]
+    fn modo_real_sin_permiso_baja_a_fail_closed_y_avisa() {
+        let _guard = entorno();
+        std::env::set_var("CASTOR_MCP_EJECUTOR", "real");
+        std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA");
+        let data = std::env::temp_dir();
+        assert!(
+            procesar(&data, r#"{"id":1,"method":"initialize"}"#)["result"]["_meta"]["warning"]
+                .as_str()
+                .unwrap()
+                .contains("fail_closed")
+        );
+        assert!(
+            procesar(&data, r#"{"id":2,"method":"tools/list"}"#)["result"]["_meta"]["warning"]
+                .as_str()
+                .unwrap()
+                .contains("fail_closed")
+        );
+        std::env::remove_var("CASTOR_MCP_EJECUTOR");
+    }
+
+    #[test]
+    fn repo_real_exige_ruta_permitida_exacta_y_resuelta() {
+        let _guard = entorno();
+        let root = std::env::temp_dir().join(format!("mcp-repos-{}", Uuid::new_v4()));
+        let repo = root.join("repo");
+        let externo = root.join("otro");
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&externo).unwrap();
+        std::env::set_var(
+            "CASTOR_MCP_REPOS_PERMITIDOS",
+            repo.to_string_lossy().as_ref(),
+        );
+        assert!(validar_repo_nuevo(&solicitud_repo(&repo)).is_ok());
+        assert!(validar_repo_nuevo(&solicitud_repo(&externo)).is_err());
+        let subrepo = repo.join("subrepo");
+        fs::create_dir_all(&subrepo).unwrap();
+        assert!(validar_repo_nuevo(&solicitud_repo(&subrepo)).is_ok());
+        let traversal = repo.join("..").join("otro");
+        assert!(validar_repo_nuevo(&solicitud_repo(&traversal)).is_err());
+        #[cfg(unix)]
+        {
+            let enlace = root.join("enlace");
+            std::os::unix::fs::symlink(&externo, &enlace).unwrap();
+            assert!(validar_repo_nuevo(&solicitud_repo(&enlace)).is_err());
+        }
+        std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
+        assert!(validar_repo_nuevo(&solicitud_repo(&repo)).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn objetivo_esperar_devuelve_estado_actual_y_valida_timeout() {
+        let dir = std::env::temp_dir().join(format!("mcp-esperar-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let id = Uuid::new_v4().to_string();
+        let manifiesto = json!({"schema":MISSION_SCHEMA,"project":{"id":"p","repo":"/tmp/repo","base_commit":"0123456789abcdef0123456789abcdef01234567","test_command":"true"},"objective":"test","assignments":[{"id":"a","agent":"codex","write_scope":["src/a.rs"]}],"authorized_files":["src/a.rs"],"budget":{"max_provider_invocations":1,"max_repairs":0}});
+        let entrada: crate::objetivos::NuevoObjetivo = serde_json::from_value(json!({"solicitud_id":id,"titulo":"espera","tareas":[{"id":"principal","criterio":"test","variantes":[{"agente":"codex","manifiesto":manifiesto}]}]})).unwrap();
+        StorePorOperacion::nuevo(dir.clone())
+            .crear(&entrada.construir())
+            .unwrap();
+        let estado = llamar(&dir, "objetivo_esperar", json!({"id":id,"timeout_s":1})).unwrap();
+        assert_eq!(estado["estado"], "pausado");
+        assert!(llamar(&dir, "objetivo_esperar", json!({"id":id,"timeout_s":0})).is_err());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -6,7 +6,9 @@
 CASTOR_DATA_DIR=/ruta/a/datos codex mcp add castor -- /ruta/al/target/debug/castor-mcp
 ```
 
-El servidor acepta `CASTOR_DATA_DIR` o `ORCHESTOR_DATA_DIR`; si faltan, termina con un error en stderr. Para habilitar escrituras, define `CASTOR_MCP_PERMITIR_ESCRITURA=1` en el entorno del servidor. En otro caso las herramientas de escritura fallan de forma explícita. `objetivo_continuar` y `tarea_aprobar` requieren `confirmado: true`. Las capturas usan su permiso independiente `CASTOR_MCP_PERMITIR_CAPTURA=1`.
+El servidor acepta `CASTOR_DATA_DIR` o `ORCHESTOR_DATA_DIR`; si faltan, termina con un error en stderr. El MCP puede usar una carpeta de datos distinta de la app: mientras la app tenga abierta su carpeta, configura `CASTOR_DATA_DIR` a otra carpeta para el MCP.
+
+El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real configura `CASTOR_MCP_EJECUTOR=real`, `CASTOR_MCP_PERMITIR_ESCRITURA=1` y `CASTOR_MCP_REPOS_PERMITIDOS=/ruta/absoluta/al/repo` (múltiples rutas separadas por `:`). Sin la confirmación de escritura, el servidor informa en `initialize` y `tools/list` que baja a `fail_closed`. En modo real no se puede crear un objetivo cuyo repo resuelto esté fuera de esas rutas. El motor conserva sus límites, aislamiento y compuertas. Ejecutar agentes consume sus cuotas. `objetivo_continuar` y `tarea_aprobar` requieren `confirmado: true`. Las capturas usan su permiso independiente `CASTOR_MCP_PERMITIR_CAPTURA=1`.
 
 ## Herramientas
 
@@ -14,6 +16,7 @@ El servidor acepta `CASTOR_DATA_DIR` o `ORCHESTOR_DATA_DIR`; si faltan, termina 
 |---|---|---|
 | `objetivos_listar` | ninguno | Estado de objetivos y tareas |
 | `objetivo_estado` | `id` UUID | Estado y detalle de un objetivo |
+| `objetivo_esperar` | `id`, `timeout_s` opcional (1–120, predeterminado 30) | Espera un avance de la ejecución o devuelve el estado al vencer el plazo |
 | `fase_resultado` | `run_id` UUID | Estado, reason, archivos cambiados, diffs y capturas |
 | `actividad_corrida` | `mision`, `desde` opcional | Eventos de actividad desde el índice indicado |
 | `objetivo_crear` | argumentos de `NuevoObjetivo` (`solicitud_id`, `titulo`, `tareas`; política opcional) | Crea un objetivo pausado |
@@ -39,6 +42,10 @@ Usa tarea_recuperar_ultima con el id del objetivo y tarea "principal" (requiere 
 
 Los IDs `before_capture_id` y `after_capture_id` de `fase_resultado` se muestran si existen, pero `captura_fase` no está disponible: `fiber-rs` no tiene una ruta de lectura reutilizable al almacén de imágenes del módulo Diseño y los IDs guardados no señalan archivos accesibles aquí.
 
-Las consultas leen JSON/JSONL directamente y no adquieren el lock exclusivo del almacén. El almacén escribe JSON mediante reemplazo atómico; por tanto se observa el documento anterior o el nuevo completo. Las escrituras delegan el intento de lock a `autonomia::comando`, cuyo lock `create_new` falla rápido si la app u otro trabajador lo tiene abierto. Para creación, el servidor usa `EjecutorFailClosed`: no lanza agentes reales.
+En modo real, Codex puede seguir este ciclo: crea el objetivo pausado con `objetivo_crear`; revisa su plan con `objetivo_estado`; llama `objetivo_continuar` con `confirmado:true`; recibe una respuesta inmediata con el aviso de ejecución y espera un cambio con `objetivo_esperar`; lee `fase_resultado` y los diffs filtrados; aprueba la tarea siguiente con `tarea_aprobar` y `confirmado:true`; revisa la integración y confirma el SHA base con `integracion_confirmar`. Las acciones de continuación, aprobación y recuperación avisan que pueden ejecutar en segundo plano y consumir cuota. Para detener consumo, llama `objetivo_cancelar`; al cerrar stdin el MCP solicita cancelación de las misiones activas y espera el cierre de los trabajadores. `notifications/cancelled` interrumpe la espera del cliente.
+
+`objetivo_esperar` admite `timeout_s` de 1 a 120 (predeterminado 30). La cancelación enviada con `notifications/cancelled` deja de esperar sin detener la misión; para detener una misión usa `objetivo_cancelar`.
+
+Las consultas leen JSON/JSONL directamente y no adquieren el lock exclusivo del almacén. El almacén escribe JSON mediante reemplazo atómico; por tanto se observa el documento anterior o el nuevo completo. Las escrituras delegan el intento de lock a `autonomia::comando`, cuyo lock `create_new` falla rápido si la app u otro trabajador lo tiene abierto. `CASTOR_MCP_EJECUTOR` permite mantener `fail_closed` como configuración segura.
 
 Mensajes JSON-RPC se intercambian una línea por mensaje. La entrada está limitada a 256 KiB. No se expone caché de fases previstas porque no se encontró función reutilizable de lectura. No se implementaron herramientas generales de reporte ni consultas ajenas a las solicitadas.

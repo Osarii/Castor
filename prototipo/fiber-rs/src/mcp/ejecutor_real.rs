@@ -1,0 +1,136 @@
+use crate::{
+    agents::ejecutor_desde_env, evidence::EvidenciaCorrida, mission::ManifiestoMision,
+    runner::EjecutorMision,
+};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{atomic::AtomicBool, Arc},
+};
+
+pub struct EjecutorReal {
+    data: PathBuf,
+}
+impl EjecutorReal {
+    pub fn nuevo(data: PathBuf) -> Self {
+        Self { data }
+    }
+}
+impl EjecutorMision for EjecutorReal {
+    fn ejecutar(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &Arc<AtomicBool>,
+    ) -> Result<EvidenciaCorrida, String> {
+        Err("El despacho MCP requiere manifiesto validado".into())
+    }
+    fn ejecutar_manifiesto_con_cuenta(
+        &self,
+        m: &ManifiestoMision,
+        run: &str,
+        c: &Arc<AtomicBool>,
+        cuenta: Option<&str>,
+        _: &Path,
+    ) -> Result<EvidenciaCorrida, String> {
+        let mut env: HashMap<String, String> = std::env::vars().collect();
+        env.insert(
+            "ORCHESTOR_DATA_DIR".into(),
+            self.data.to_string_lossy().into_owned(),
+        );
+        if let Some(id) = cuenta {
+            env.insert("CASTOR_CUENTA_CODEX".into(), id.into());
+        }
+        ejecutor_desde_env(m.clone(), &env)?.ejecutar(run, &m.project.id, &m.objective, c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::mission::{
+        AsignacionMision, ManifiestoMision, PresupuestoManifiesto, ProyectoManifiesto,
+        MISSION_SCHEMA,
+    };
+    use std::{collections::HashMap, process::Command};
+
+    #[test]
+    fn preflight_real_falla_cerrado_si_repo_o_agente_no_estan_disponibles() {
+        let repo = std::env::temp_dir().join(format!("castor-mcp-real-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).unwrap();
+        assert!(Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "base"
+            ])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success());
+        let head = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        let base = String::from_utf8(head.stdout).unwrap().trim().to_owned();
+        let manifiesto = ManifiestoMision {
+            schema: MISSION_SCHEMA.into(),
+            name: None,
+            project: ProyectoManifiesto {
+                id: "p".into(),
+                repo: repo.to_string_lossy().into_owned(),
+                base_commit: base,
+                test_command: Some("true".into()),
+            },
+            objective: "prueba MCP".into(),
+            plantilla: None,
+            datos_proyecto: None,
+            assignments: vec![AsignacionMision {
+                id: "a".into(),
+                agent: "codex".into(),
+                write_scope: vec!["src/a.rs".into()],
+                config: None,
+            }],
+            authorized_files: vec!["src/a.rs".into()],
+            budget: Some(PresupuestoManifiesto {
+                max_provider_invocations: 1,
+                max_repairs: Some(0),
+                timeout_per_invocation_ms: None,
+            }),
+            supervisor: None,
+            auditor: None,
+            supervisor_config: None,
+            auditor_config: None,
+        };
+        let mut env = HashMap::new();
+        env.insert("HOME".into(), repo.to_string_lossy().into_owned());
+        env.insert("ORCHESTOR_CODEX_BIN".into(), "/missing/codex".into());
+        env.insert("ORCHESTOR_CLAUDE_BIN".into(), "/missing/claude".into());
+        env.insert("PATH".into(), "/missing".into());
+        let error = match crate::agents::ejecutor_desde_env(manifiesto.clone(), &env) {
+            Ok(_) => panic!("agente inexistente fue aceptado"),
+            Err(e) => e,
+        };
+        assert!(error.contains("AGENT_NOT_INSTALLED"));
+        let mut cambiado = manifiesto;
+        cambiado.project.base_commit = "0000000000000000000000000000000000000000".into();
+        let error = match crate::agents::ejecutor_desde_env(cambiado, &env) {
+            Ok(_) => panic!("repo cambiado fue aceptado"),
+            Err(e) => e,
+        };
+        assert!(error.contains("repositorio cambió"));
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
