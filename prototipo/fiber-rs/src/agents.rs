@@ -417,9 +417,17 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     ))
 }
 
+/// El agente trabaja en el repo del manifiesto (en una fase concurrente, su worktree propio),
+/// no en el que tenía el ejecutor al crearse.
+fn config_para_manifiesto(base: &ConfigAgentes, manifiesto: &ManifiestoMision) -> ConfigAgentes {
+    let mut config = base.clone();
+    config.worktree = PathBuf::from(&manifiesto.project.repo);
+    config
+}
+
 impl EjecutorMision for EjecutorAgentes {
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
-        let mut config = self.config.clone();
+        let mut config = config_para_manifiesto(&self.config, manifiesto);
         if let Some(id) = cuentas[0] {
             config.codex_home = crate::cuentas_codex::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
         }
@@ -552,6 +560,20 @@ mod tests {
         assert!(!env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), "la cuenta predeterminada pierde su sesión del llavero si se fija");
         cfg.claude_config_dir = PathBuf::from("/tmp/cuenta-claude");
         assert!(entorno_claude(&cfg).contains(&("CLAUDE_CONFIG_DIR".to_string(), "/tmp/cuenta-claude".to_string())));
+    }
+
+    #[test]
+    fn el_ejecutor_reutilizado_trabaja_en_el_repo_de_cada_manifiesto() {
+        let cfg = cfg_prueba();
+        let manifiesto: ManifiestoMision = serde_json::from_value(serde_json::json!({
+            "schema":"orchestor.mission/v1",
+            "project":{"id":"p","repo":"fase-propia","base_commit":"a".repeat(40),"test_command":"true"},
+            "objective":"o", "supervisor":"codex", "auditor":"claude",
+            "assignments":[{"id":"a","agent":"codex","write_scope":["src/a.rs"]}],
+            "authorized_files":["src/a.rs"],
+            "budget":{"max_provider_invocations":3,"max_repairs":0,"timeout_per_invocation_ms":1000}
+        })).unwrap();
+        assert_eq!(config_para_manifiesto(&cfg, &manifiesto).worktree, PathBuf::from("fase-propia"));
     }
 
     #[test]
