@@ -113,6 +113,6 @@ proveedor al crear objetivos. Guía: `docs/cuentas-agentes.md`; informe del agen
 - Confirmar con una corrida real que el arreglo del planificador evita el `BLOCKED`; decidir `max_repairs`.
 - Probar con login real las cuentas de Claude y Gravity, y resolver el aislamiento del llavero.
 - Segunda cuenta de Codex en Windows; enviar la guía al compañero.
-- `mission_orchestration.rs` tiene 991 líneas (preexistente) y rompe la regla de 950.
-- CI de GitHub: «Seguridad ISO y Auditoría» falla en 0 s desde antes (configuración); runner de macOS a veces no se asigna.
+- `mission_orchestration.rs` quedó en 599 líneas (pruebas en su propio módulo). Sigue pasando de 950 `prototipo/fiber-rs/tests/objetivos_persistentes.rs` (1373 líneas, archivo de pruebas).
+- CI de GitHub: los jobs ni arrancan («recent account payments have failed or your spending limit needs to be increased»): es facturación de la cuenta, no código. Además los workflows seguían desactivados a mano (solo «CRM Rust and Svelte» activo); runner de macOS a veces no se asigna.
 - Paralelismo real de cuentas en fases independientes del mismo proyecto (hoy solo por turnos).
