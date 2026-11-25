@@ -14,9 +14,10 @@ Hoy `crear_objetivo_por_fases` crea un objetivo pausado con una tarea por fase g
 Una fase debe poder verificarse sola: alcance de escritura acotado, pocos archivos y criterios de aceptación propios. Si `planificar_fases` produce una fase mayor que el tope, debe dividirla. El tope inicial de archivos por fase es un parámetro configurable; se ajusta con corridas reales, no se fija por teoría.
 
 ### 2. Dependencias
-La cadena lineal sigue siendo el valor por defecto. Se añade un campo opcional `depende_de: [id de fase]` por fase.
-* Sin el campo, rige el comportamiento actual (depende de la fase anterior). Retrocompatible.
-* Con el campo, una fase queda bloqueada solo hasta que **sus** dependencias estén verificadas e integradas.
+**Ya existe en el motor:** `depende_de: Vec<String>` en cada tarea (`fiber-rs/src/objetivos.rs`), con validación de ciclos y de ids inexistentes, y una tarea solo avanza cuando todas sus dependencias están `Verificada`. Falta que `planificar_fases` y `crear_objetivo_por_fases` lo aprovechen: hoy solo generan la cadena lineal (y el chat de seis fases, `fiber-rs/src/chat.rs`, también).
+* Que el planificador pueda emitir `depende_de` no lineal cuando las fases sean independientes (alcances de escritura disjuntos).
+* Reutilizar un solo planificador para el chat y para `planificar_fases`, sin duplicarlo.
+* Una fase queda bloqueada solo hasta que **sus** dependencias estén verificadas e integradas.
 * Fases sin dependencia mutua pueden avanzar; las que comparten archivos de escritura no deben correr a la vez (se valida al planificar).
 * Una fase bloqueada por un fallo bloquea a sus descendientes, no a las ramas independientes.
 
@@ -32,7 +33,7 @@ Por corrida se muestra el consumo medido cuando el proveedor lo informe y se mar
 
 ## Orden de construcción
 
-1. Dependencias y estado por fase (`depende_de`, estado `parcial`).
+1. Planificador con dependencias no lineales y estado `parcial` (el campo `depende_de` ya existe).
 2. Checkpoints y reanudación.
 3. Contexto compacto por fase (requisitos, decisiones y evidencia previa, con enlace a fuente y versión).
 4. Entrevista guiada opcional (solo flujo cliente).
