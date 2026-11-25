@@ -1,5 +1,6 @@
 <script lang="ts">
   import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
+  import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
   import {
     AGENTES,
     ESFUERZOS,
@@ -27,11 +28,15 @@
   let {
     roles = $bindable<ConfigRolesMision>(crearConfigRolesPorDefecto()),
     cuentaCodex = $bindable(''),
+    cuentaClaude = $bindable(''),
+    cuentaAgy = $bindable(''),
     deshabilitado = false,
     compacto = false,
   }: {
     roles?: ConfigRolesMision;
     cuentaCodex?: string;
+    cuentaClaude?: string;
+    cuentaAgy?: string;
     deshabilitado?: boolean;
     compacto?: boolean;
   } = $props();
@@ -198,7 +203,9 @@
       {/if}
     </fieldset>
   {/each}
-  <SelectorCuentaCodex bind:cuentaCodex {deshabilitado} />
+  {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'codex' && rol !== 'auditor')}<SelectorCuentaCodex bind:cuentaCodex {deshabilitado} />{/if}
+  {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'claude' && rol !== 'auditor')}<SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaClaude} {deshabilitado} />{/if}
+  {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'antigravity' && rol !== 'auditor')}<SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaAgy} {deshabilitado} />{/if}
 </div>
 
 <style>

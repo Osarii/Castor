@@ -48,4 +48,5 @@ pub mod objetivo_reversion;
 pub mod objetivo_proveedores;
 pub mod objetivo_validacion;
 pub mod cuentas_codex;
+pub mod cuentas_agente;
 pub mod mcp;

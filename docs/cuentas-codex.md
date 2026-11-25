@@ -1,5 +1,8 @@
 # Cuentas de Codex: contrato Rust / Tauri
 
+El soporte multiagente se documenta en [cuentas-agentes.md](cuentas-agentes.md),
+que incluye Claude Code y Gravity además de Codex.
+
 Castor permite seleccionar manualmente una cuenta de Codex por objetivo. No rota
 cuentas ni lanza misiones al crear, elegir o comprobar una cuenta.
 

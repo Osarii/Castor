@@ -38,9 +38,9 @@ impl EjecutorPorManifiesto {
 }
 
 impl EjecutorMision for EjecutorPorManifiesto {
-    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuenta: Option<&str>, _: &Path) -> Result<EvidenciaCorrida, String> {
+    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], _: &Path) -> Result<EvidenciaCorrida, String> {
         let mut entorno = self.entorno();
-        if let Some(id) = cuenta { entorno.insert("CASTOR_CUENTA_CODEX".into(), id.into()); }
+        for (clave, id) in [("CASTOR_CUENTA_CODEX", cuentas[0]), ("CASTOR_CUENTA_CLAUDE", cuentas[1]), ("CASTOR_CUENTA_AGY", cuentas[2])] { if let Some(id) = id { entorno.insert(clave.into(), id.into()); } }
         let ejecutor = fiber_rs::agents::ejecutor_desde_env(manifiesto.clone(), &entorno)?;
         ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelar)
     }
@@ -50,7 +50,7 @@ impl EjecutorMision for EjecutorPorManifiesto {
     }
 
     fn ejecutar_manifiesto(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
-        self.ejecutar_manifiesto_con_cuenta(manifiesto, run_id, cancelar, None, &self.data_dir)
+        self.ejecutar_manifiesto_con_cuenta(manifiesto, run_id, cancelar, [None; 3], &self.data_dir)
     }
 }
 
@@ -131,7 +131,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
         return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
     }
     let mut entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
-    if let Some(id) = &objetivo.cuenta_codex { entorno.insert("CASTOR_CUENTA_CODEX".into(), id.clone()); }
+    for (clave, id) in [("CASTOR_CUENTA_CODEX", objetivo.cuenta_codex.as_ref()), ("CASTOR_CUENTA_CLAUDE", objetivo.cuenta_claude.as_ref()), ("CASTOR_CUENTA_AGY", objetivo.cuenta_agy.as_ref())] { if let Some(id) = id { entorno.insert(clave.into(), id.clone()); } }
     let mut candidato = objetivo.clone();
     candidato.pausado = false;
     let mut hay_lista = false;
@@ -174,6 +174,8 @@ mod tests {
         let id = uuid::Uuid::new_v4().to_string();
         let objetivo = NuevoObjetivo {
             cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
             solicitud_id: id.clone(), titulo: "Prueba sin agente".into(),
             politica: Politica {
                 modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,

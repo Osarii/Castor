@@ -110,6 +110,8 @@ pub fn comando(
                 "id": o.id,
                 "titulo": o.titulo,
                 "cuenta_codex": o.cuenta_codex,
+                "cuenta_claude": o.cuenta_claude,
+                "cuenta_agy": o.cuenta_agy,
                 "estado": estado_obj,
                 "politica": o.politica,
                 "tareas": tareas_json,
@@ -205,6 +207,10 @@ pub fn comando(
         let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(data, Path::new(&home));
         if o.cuenta_codex.is_none() { o.cuenta_codex = cuentas.elegida()?; }
         if let Some(id) = &o.cuenta_codex { cuentas.ruta(id)?; }
+        if o.cuenta_claude.is_none() { o.cuenta_claude = crate::cuentas_agente::AlmacenCuentas::para(data, Path::new(&home), crate::cuentas_agente::Proveedor::Claude).elegida()?; }
+        if let Some(id) = &o.cuenta_claude { crate::cuentas_agente::AlmacenCuentas::para(data, Path::new(&home), crate::cuentas_agente::Proveedor::Claude).ruta(id)?; }
+        if o.cuenta_agy.is_none() { o.cuenta_agy = crate::cuentas_agente::AlmacenCuentas::para(data, Path::new(&home), crate::cuentas_agente::Proveedor::Agy).elegida()?; }
+        if let Some(id) = &o.cuenta_agy { crate::cuentas_agente::AlmacenCuentas::para(data, Path::new(&home), crate::cuentas_agente::Proveedor::Agy).ruta(id)?; }
         store.crear(&o)?;
         return serde_json::to_value(&o)
             .map_err(|e| format!("Error serializando nuevo objetivo: {e}"));
@@ -834,6 +840,8 @@ pub fn comando(
 
                 NuevoObjetivo {
                     cuenta_codex: o.cuenta_codex.clone(),
+                    cuenta_claude: o.cuenta_claude.clone(),
+                    cuenta_agy: o.cuenta_agy.clone(),
                     solicitud_id: o.id.clone(),
                     titulo: o.titulo.clone(),
                     politica: o.politica.clone(),
@@ -878,10 +886,11 @@ mod pruebas_aprobacion {
     fn aprobar_tarea_registra_origen_y_es_idempotente() {
         let dir = std::env::temp_dir().join(format!("aprobar-{}", Uuid::new_v4()));
         let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
-        let mut politica = Politica::default();
-        politica.modo = Modo::Supervisado;
+        let politica = Politica { modo: Modo::Supervisado, ..Politica::default() };
         let objetivo = NuevoObjetivo {
             cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
             solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
             tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
                 variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],

@@ -60,6 +60,8 @@ export interface TareaInput {
 
 export interface NuevoObjetivoInput {
   cuenta_codex?: string;
+  cuenta_claude?: string;
+  cuenta_agy?: string;
   solicitud_id: string;
   titulo: string;
   politica: PoliticaObjetivo;
@@ -374,6 +376,8 @@ export function validarNuevoObjetivo(nuevo: NuevoObjetivoInput): { ok: boolean; 
   if (nuevo.cuenta_codex !== undefined && !idCuentaCodexValido(nuevo.cuenta_codex)) {
     return { ok: false, error: 'La cuenta de Codex no es válida. Elige una cuenta en el selector o usa la cuenta por defecto.' };
   }
+  if (nuevo.cuenta_claude !== undefined && !idCuentaCodexValido(nuevo.cuenta_claude)) return { ok: false, error: 'El ID de cuenta Claude no es válido.' };
+  if (nuevo.cuenta_agy !== undefined && !idCuentaCodexValido(nuevo.cuenta_agy)) return { ok: false, error: 'El ID de cuenta Gravity no es válido.' };
   if (!nuevo.solicitud_id || !REGEX_UUID.test(nuevo.solicitud_id.trim())) {
     return { ok: false, error: "El parámetro 'solicitud_id' debe ser un UUID válido" };
   }

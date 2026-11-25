@@ -131,6 +131,8 @@ mod tests {
         };
         NuevoObjetivo {
             cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
             solicitud_id: "123e4567-e89b-42d3-a456-426614174000".into(),
             titulo: "Plan".into(),
             politica: Politica {

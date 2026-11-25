@@ -175,7 +175,8 @@ fn paso_filtrado(
 
             // Ejecución de la tarea con EjecutorMision
             let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
-                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar, o.cuenta_codex.as_deref(), data_dir,
+                &manifiesto, &mision_id_para_ejecutar, &reserva.cancelar,
+                [o.cuenta_codex.as_deref(), o.cuenta_claude.as_deref(), o.cuenta_agy.as_deref()], data_dir,
             );
 
             let mut evidencia = match resultado_ejecucion {

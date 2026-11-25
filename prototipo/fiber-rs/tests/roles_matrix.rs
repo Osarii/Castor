@@ -106,6 +106,8 @@ fn preparar() -> (ConfigAgentes, String, PathBuf) {
         agy_bin: "fake-agy".into(),
         home_dir: PathBuf::from("/tmp"),
         codex_home: PathBuf::from("/tmp/codex-home"),
+        claude_config_dir: PathBuf::from("/tmp/claude-config"),
+        agy_home: PathBuf::from("/tmp/agy-home"),
         worktree: dir.clone(),
         permitir_llavero_agy: false,
     };

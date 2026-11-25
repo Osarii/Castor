@@ -25,6 +25,8 @@ pub struct ConfigAgentes {
     pub agy_bin: String,
     pub home_dir: PathBuf,
     pub codex_home: PathBuf,
+    pub claude_config_dir: PathBuf,
+    pub agy_home: PathBuf,
     pub worktree: PathBuf,
     pub permitir_llavero_agy: bool,
 }
@@ -42,6 +44,8 @@ impl ConfigAgentes {
         // Si la app no define la variable, se usa la carpeta de Codex por omisión.
         let mut codex_home = req("ORCHESTOR_MISSION_CODEX_HOME").map(PathBuf::from)
             .unwrap_or_else(|_| home_dir.join(".codex"));
+        let mut claude_config_dir = home_dir.join(".claude");
+        let mut agy_home = home_dir.clone();
         if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
             let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
             let id = match env.get("CASTOR_CUENTA_CODEX") {
@@ -49,6 +53,18 @@ impl ConfigAgentes {
                 None => cuentas.elegida()?,
             };
             if let Some(id) = id { codex_home = cuentas.ruta(&id)?; }
+            for (proveedor, clave) in [
+                (crate::cuentas_agente::Proveedor::Claude, "CASTOR_CUENTA_CLAUDE"),
+                (crate::cuentas_agente::Proveedor::Agy, "CASTOR_CUENTA_AGY"),
+            ] {
+                let cuentas = crate::cuentas_agente::AlmacenCuentas::para(std::path::Path::new(data), &home_dir, proveedor);
+                let id = match env.get(clave) { Some(id) => Some(id.clone()), None => cuentas.elegida()? };
+                if let Some(id) = id {
+                    let ruta = cuentas.ruta(&id)?;
+                    if proveedor == crate::cuentas_agente::Proveedor::Agy { agy_home = ruta; }
+                    else { claude_config_dir = ruta; }
+                }
+            }
         }
         // Si no hay variable, el ejecutable se busca donde suele instalarse (PATH, ~/.local/bin…).
         // Si no aparece, queda la ruta faltante y el preflight falla cerrado con AGENT_NOT_INSTALLED.
@@ -68,6 +84,8 @@ impl ConfigAgentes {
             agy_bin: bin("ORCHESTOR_AGY_BIN", "agy"),
             home_dir,
             codex_home,
+            claude_config_dir,
+            agy_home,
             worktree,
             permitir_llavero_agy,
         })
@@ -115,6 +133,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         Some(ruta) => cache_darwin_rw_en(ruta, "CLAUDE")?,
         None => cache_darwin_rw("CLAUDE")?,
     };
+    escritura_rw.push(cfg.claude_config_dir.clone());
     #[cfg(target_os = "macos")]
     escritura_rw.push(directorio_usuario_darwin_rw()?);
     Ok(SolicitudAislada {
@@ -137,7 +156,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         permitir_llavero_agy: false,
-        env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
+        env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string()), ("CLAUDE_CONFIG_DIR".into(), cfg.claude_config_dir.to_string_lossy().to_string())],
         timeout_ms: None,
     })
 }
@@ -187,7 +206,7 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
     let mut escritura_rw = vec![cfg.worktree.clone()];
     #[cfg(target_os = "macos")]
     {
-        escritura_rw.push(cfg.home_dir.join(".gemini"));
+        escritura_rw.push(cfg.agy_home.join(".gemini"));
         escritura_rw.extend(match cache {
             Some(ruta) => cache_darwin_rw_en(ruta, "AGY")?,
             None => cache_darwin_rw("AGY")?,
@@ -217,12 +236,14 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
             serde_json::to_string(&configuracion_permisos).expect("la configuración de permisos es JSON válido"),
         ],
         cwd: cfg.worktree.clone(),
-        lectura_rx: vec![cfg.worktree.clone()],
+        lectura_rx: vec![cfg.worktree.clone(), cfg.agy_home.join(".gemini")],
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::TokenRestringidoAgy,
         permitir_llavero_agy: cfg.permitir_llavero_agy,
-        env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().to_string())],
+        env: vec![
+            ("HOME".into(), cfg.agy_home.to_string_lossy().to_string()),
+        ],
         timeout_ms: None,
     })
 }
@@ -384,11 +405,13 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
 }
 
 impl EjecutorMision for EjecutorAgentes {
-    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuenta: Option<&str>, data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
+    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
         let mut config = self.config.clone();
-        if let Some(id) = cuenta {
+        if let Some(id) = cuentas[0] {
             config.codex_home = crate::cuentas_codex::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
         }
+        if let Some(id) = cuentas[1] { config.claude_config_dir = crate::cuentas_agente::AlmacenCuentas::para(data, &config.home_dir, crate::cuentas_agente::Proveedor::Claude).ruta(id)?; }
+        if let Some(id) = cuentas[2] { config.agy_home = crate::cuentas_agente::AlmacenCuentas::para(data, &config.home_dir, crate::cuentas_agente::Proveedor::Agy).ruta(id)?; }
         let mut ejecutor = Self::nuevo(config, manifiesto.clone(), self.comando_pruebas.clone(), self.exigir_canario, self.aislamiento.clone())
             .con_plantillas(self.plantillas_dir.clone())
             .con_directorio_actividad(self.actividad_data_dir.clone());
@@ -492,6 +515,21 @@ mod tests {
         aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
         assert_eq!(sol.args, args);
     }
+
+    #[test]
+    fn proveedor_usa_directorio_de_cuenta_en_entorno_y_permisos() {
+        let mut cfg = cfg_prueba();
+        cfg.claude_config_dir = PathBuf::from("/tmp/cuenta-claude");
+        cfg.agy_home = PathBuf::from("/tmp/cuenta-agy");
+        let claude = construir_solicitud_rol(&cfg, "claude", RolAgente::Revision, "p").unwrap();
+        assert!(claude.env.contains(&("CLAUDE_CONFIG_DIR".into(), "/tmp/cuenta-claude".into())));
+        assert!(claude.escritura_rw.contains(&cfg.claude_config_dir));
+        let cache = std::env::temp_dir();
+        let agy = construir_solicitud_rol_con_cache(&cfg, "agy", RolAgente::Revision, "p", Some(cache.to_str().unwrap())).unwrap();
+        assert!(agy.env.contains(&("HOME".into(), "/tmp/cuenta-agy".into())));
+        assert!(agy.env.iter().any(|(key, value)| key == "HOME" && value == "/tmp/cuenta-agy"));
+        assert!(!agy.env.iter().any(|(key, _)| key == "GEMINI_CLI_HOME" || key.starts_with("ANTIGRAVITY_")));
+    }
     use crate::isolation::{CanalSalida, SalidaAislada};
     use uuid::Uuid;
 
@@ -503,6 +541,8 @@ mod tests {
             agy_bin: "fake-agy".into(),
             home_dir: base.join("home"),
             codex_home: base.join("codex-home"),
+            claude_config_dir: base.join("claude-config"),
+            agy_home: base.join("agy-home"),
             worktree: base.join("wt"),
             permitir_llavero_agy: false,
         }
@@ -520,7 +560,7 @@ mod tests {
             }
         };
         assert_eq!(sol.escritura_rw[0], std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap().join("Library/Caches"));
-        assert_eq!(sol.escritura_rw[1], directorio_usuario_darwin_rw().unwrap());
+        assert!(sol.escritura_rw.contains(&cfg.claude_config_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".claude")));
     }
@@ -599,7 +639,7 @@ mod tests {
             }
         };
         let sol = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
-        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.home_dir.join(".gemini"), cache[0].clone(), directorio_usuario_darwin_rw().unwrap(), std::env::temp_dir()]);
+        assert_eq!(sol.escritura_rw, vec![cfg.worktree, cfg.agy_home.join(".gemini"), cache[0].clone(), directorio_usuario_darwin_rw().unwrap(), std::env::temp_dir()]);
         assert!(!sol.escritura_rw.contains(&cfg.home_dir));
         assert!(!sol.escritura_rw.contains(&cfg.home_dir.join(".ssh")));
     }

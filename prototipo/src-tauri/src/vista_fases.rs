@@ -106,7 +106,6 @@ pub async fn crear_objetivo_por_fases(
     prompt: String,
     repo: String,
     plantilla: serde_json::Value,
-    cuenta_codex: Option<String>,
     max_fases_por_corrida: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     let data = directorio_datos(&app)?;
@@ -115,9 +114,6 @@ pub async fn crear_objetivo_por_fases(
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
         let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
-        if cuenta_codex.is_some() {
-            entrada.cuenta_codex = cuenta_codex;
-        }
         if let Some(max) = max_fases_por_corrida {
             if max == 0 { return Err("El máximo de fases por corrida debe ser mayor que cero".into()); }
             entrada.politica.max_fases_por_corrida = Some(max);

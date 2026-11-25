@@ -140,6 +140,8 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
     }
     let plantilla = NuevoObjetivo {
         cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
         solicitud_id: Uuid::new_v4().to_string(),
         titulo: pedido.chars().take(200).collect(),
         politica: Politica {

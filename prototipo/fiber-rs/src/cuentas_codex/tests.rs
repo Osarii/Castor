@@ -1,4 +1,5 @@
 use super::*;
+use std::{fs, path::PathBuf};
 use crate::agents::{construir_solicitud_codex, ConfigAgentes};
 use std::collections::HashMap;
 
@@ -60,6 +61,22 @@ fn crea_slug_y_metadatos_sin_tocar_la_predeterminada() {
                 & 0o777,
             0o700
         );
+    }
+}
+
+#[test]
+fn almacen_parametrizado_conserva_nombres_de_cuenta_y_permisos() {
+    let tmp = Temporal::nuevo();
+    for (proveedor, directorio) in [(crate::cuentas_agente::Proveedor::Claude, "cuentas-claude"), (crate::cuentas_agente::Proveedor::Agy, "cuentas-agy")] {
+        let store = crate::cuentas_agente::AlmacenCuentas::para(&tmp.0.join("data"), &tmp.0.join("usuario"), proveedor);
+        let creada = store.crear("Trabajo B").unwrap();
+        assert_eq!(creada.id, "trabajo-b");
+        let ruta = store.ruta(&creada.id).unwrap();
+        assert_eq!(ruta.file_name().unwrap(), "trabajo-b");
+        assert!(ruta.ends_with(PathBuf::from(directorio).join("trabajo-b")));
+        assert_eq!(store.elegida().unwrap(), None);
+        store.elegir(&creada.id).unwrap();
+        assert_eq!(store.elegida().unwrap().as_deref(), Some("trabajo-b"));
     }
 }
 

@@ -1,0 +1,57 @@
+# Cuentas de agentes en Castor
+
+Castor permite guardar una carpeta por cuenta para Codex, Claude Code y Gravity
+(`agy`). Se puede escoger una cuenta por proveedor al crear un objetivo o tarea.
+Todos los roles de ese proveedor en el objetivo usan esa selección. Las tareas y
+misiones siguen ejecutándose de una en una; no hay rotación automática.
+
+## Uso
+
+En **Ajustes · Agentes**, crea una cuenta con un nombre, pulsa **Iniciar sesión**
+y completa el acceso en la Terminal nueva. Vuelve a Castor y pulsa **Comprobar**.
+Puedes fijar una cuenta por defecto o elegir otra en el formulario de objetivo.
+Eliminar pide confirmación y borra solo la carpeta propia de Castor. La cuenta
+predeterminada del usuario no se puede eliminar. Castor no copia sesiones ni lee
+archivos de credenciales.
+
+En formularios guiados, los selectores aparecen solo para los proveedores que
+usan Supervisor, Implementador o Auditor. La selección se fija al guardar el
+objetivo y no cambia si luego cambia la cuenta por defecto. Las cuentas separadas
+permiten repartir el uso por turnos entre tareas del mismo proyecto.
+
+## Aislamiento y comprobación
+
+- **Codex:** cada cuenta usa `CODEX_HOME` propio (`~/.codex` para la
+  predeterminada). `codex login status` comprueba el estado sin devolver salida
+  sensible. El formato y los comandos Tauri históricos se conservan; los datos
+  existentes siguen en `cuentas-codex/`, `cuentas_codex.json` y
+  `cuentas_codex_elegida.json`.
+- **Claude Code:** el CLI acepta `CLAUDE_CONFIG_DIR`; Castor lo apunta a
+  `cuentas-claude/<id>`. `claude auth status --json` comprueba el estado y Castor
+  solo conserva el booleano. La ayuda local indica que `--bare` omite lecturas de
+  Keychain/OAuth, por eso no se usa para el login normal. En macOS, si Claude
+  guarda OAuth en Keychain, esa credencial puede seguir siendo compartida por el
+  sistema aunque se separen los archivos de configuración. El selector lo advierte.
+- **Gravity (`agy`):** el CLI no ofrece en `agy --help` un comando de login/status
+  ni un método documentado para redirigir su estado. Abrir **Iniciar sesión**
+  lanza la CLI interactiva (no existe un subcomando de login en su ayuda). Un reporte upstream indica
+  que `agy` no respeta un directorio de configuración alternativo; por eso Castor
+  no pasa variables de ruta no documentadas y solo intenta cambiar `HOME`. Esto
+  **no garantiza** que login y ejecución usen una sesión distinta: la UI muestra
+  esta limitación y no confirma el estado de la sesión. En macOS el CLI puede
+  requerir Keychain; el sandbox bloquea `/usr/bin/security` salvo
+  `ORCHESTOR_AGY_KEYCHAIN_CLI=1`. En Windows `APPDATA` tampoco se separa. El
+  aislamiento por cuenta Gravity es parcial y la credencial o los datos del
+  sistema podrían seguir compartidos.
+
+Fuentes técnicas: [ajustes de Claude Code](https://code.claude.com/docs/en/settings)
+documenta `CLAUDE_CONFIG_DIR`; el [reporte upstream de agy](https://github.com/google-antigravity/antigravity-cli/issues/155)
+describe la falta de un equivalente compatible para redirigir el directorio de configuración.
+
+Las carpetas nuevas se crean con permisos `0700` en Unix. IDs se restringen a
+`[a-z0-9-]`, entre 1 y 32 caracteres; las rutas se canonizan y se rechazan
+enlaces simbólicos. En macOS el sandbox solo concede escritura a la configuración
+del proveedor activo; Gravity mantiene su perfil de token restringido.
+
+Para más detalle del formato histórico de Codex y sus comandos, consulta
+[cuentas-codex.md](cuentas-codex.md).

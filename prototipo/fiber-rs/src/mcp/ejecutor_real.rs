@@ -31,7 +31,7 @@ impl EjecutorMision for EjecutorReal {
         m: &ManifiestoMision,
         run: &str,
         c: &Arc<AtomicBool>,
-        cuenta: Option<&str>,
+        cuentas: [Option<&str>; 3],
         _: &Path,
     ) -> Result<EvidenciaCorrida, String> {
         let mut env: HashMap<String, String> = std::env::vars().collect();
@@ -39,9 +39,7 @@ impl EjecutorMision for EjecutorReal {
             "ORCHESTOR_DATA_DIR".into(),
             self.data.to_string_lossy().into_owned(),
         );
-        if let Some(id) = cuenta {
-            env.insert("CASTOR_CUENTA_CODEX".into(), id.into());
-        }
+        for (clave, id) in [("CASTOR_CUENTA_CODEX", cuentas[0]), ("CASTOR_CUENTA_CLAUDE", cuentas[1]), ("CASTOR_CUENTA_AGY", cuentas[2])] { if let Some(id) = id { env.insert(clave.into(), id.into()); } }
         ejecutor_desde_env(m.clone(), &env)?.ejecutar(run, &m.project.id, &m.objective, c)
     }
 }

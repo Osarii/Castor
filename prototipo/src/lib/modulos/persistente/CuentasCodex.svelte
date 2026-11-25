@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import { servicioCuentasCodex, type CuentaCodex, type ServicioCuentasCodex } from '$lib/servicios/cuentasCodex';
+  import { servicioCuentasCodex, type CuentaCodex, type ServicioCuentasCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
 
-  let { servicio = servicioCuentasCodex }: { servicio?: ServicioCuentasCodex } = $props();
+  let { servicio = servicioCuentasCodex, proveedor = 'Codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasCodex | ServicioCuentasAgente; proveedor?: string; titulo?: string; limitacion?: string } = $props();
   let cuentas = $state<CuentaCodex[]>([]);
   let nombre = $state('');
   let ocupado = $state(false);
@@ -46,7 +46,7 @@
       await servicio.iniciarSesion(cuenta.id);
       esperando = [...new Set([...esperando, cuenta.id])];
       aviso = 'Se ha solicitado abrir una Terminal nueva. Completa allí el inicio de sesión, vuelve a Castor y pulsa «Comprobar».';
-    }, 'No se pudo abrir el inicio de sesión. Comprueba que Codex y Terminal estén disponibles y vuelve a intentarlo.');
+    }, `No se pudo abrir el inicio de sesión. Comprueba que ${proveedor} y Terminal estén disponibles y vuelve a intentarlo.`);
   }
 
   function comprobar(cuenta: CuentaCodex) {
@@ -55,14 +55,14 @@
       cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
       if (estado.sesion_iniciada) esperando = esperando.filter((id) => id !== cuenta.id);
       aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : 'La sesión aún no está iniciada. Complétala en Terminal y vuelve a comprobar.';
-    }, 'No se pudo comprobar la sesión. Comprueba que Codex esté instalado y vuelve a pulsar «Comprobar».');
+    }, `No se pudo comprobar la sesión de ${proveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
   }
 
   function elegir(cuenta: CuentaCodex) {
     return ejecutar(async () => {
       await servicio.elegir(cuenta.id);
       cuentas = cuentas.map((c) => ({ ...c, elegida: c.id === cuenta.id }));
-      aviso = `«${cuenta.nombre}» se usará por defecto para Codex en los nuevos objetivos.`;
+      aviso = `«${cuenta.nombre}» se usará por defecto para ${proveedor} en los nuevos objetivos.`;
     }, 'No se pudo elegir la cuenta. Pulsa «Actualizar» y vuelve a intentarlo.');
   }
 
@@ -83,10 +83,10 @@
 
 <section class="cuentas" aria-labelledby="cuentas-codex-titulo">
   <header>
-    <div><h2 id="cuentas-codex-titulo">Cuentas de Codex</h2><p>Cada cuenta conserva su propia sesión. Elige cuál usar por defecto o selecciona otra al crear un objetivo.</p></div>
+    <div><h2 id="cuentas-codex-titulo">{titulo}</h2><p>Cada cuenta conserva su propia sesión. Elige cuál usar por defecto o selecciona otra al crear un objetivo.</p></div>
     <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
   </header>
-  <p class="instruccion">«Iniciar sesión» abre una Terminal nueva. Completa allí el acceso, vuelve a Castor y pulsa «Comprobar».</p>
+  <p class="instruccion">«Iniciar sesión» abre una Terminal nueva. Completa allí el acceso, vuelve a Castor y pulsa «Comprobar». {limitacion}</p>
   <form onsubmit={crear}>
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
@@ -96,7 +96,7 @@
   {#if cargado && cuentas.length === 0}
     <p class="vacio">No hay cuentas disponibles. Pulsa «Actualizar» para buscar la predeterminada o crea una cuenta para iniciar sesión.</p>
   {:else if cargado}
-    <ul aria-label="Cuentas de Codex">
+    <ul aria-label={titulo}>
       {#each cuentas as cuenta (cuenta.id)}
         <li>
           <div class="datos">

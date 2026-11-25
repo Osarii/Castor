@@ -2,6 +2,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
   import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
+  import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
   import {
     servicioObjetivos,
     type ModoObjetivo,
@@ -68,6 +69,8 @@
   let dependenciasTexto = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
   let cuentaCodex = $state('');
+  let cuentaClaude = $state('');
+  let cuentaAgy = $state('');
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
   const agenteReemplazo = $derived<Agente>(
     AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
@@ -209,6 +212,8 @@
       solicitud_id: solicitudId,
       titulo: titulo.trim(),
       ...(cuentaCodex ? { cuenta_codex: cuentaCodex } : {}),
+      ...(cuentaClaude ? { cuenta_claude: cuentaClaude } : {}),
+      ...(cuentaAgy ? { cuenta_agy: cuentaAgy } : {}),
       politica: {
         modo,
         intentos_por_agente: Number(intentosAgente),
@@ -413,7 +418,9 @@
         </div>
 
         {#if modoAvanzadoJson}
-          <SelectorCuentaCodex bind:cuentaCodex deshabilitado={guardando || validando} />
+          <SelectorCuentaCodex bind:cuentaCodex proveedor="Codex" deshabilitado={guardando || validando} />
+          <SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaClaude} deshabilitado={guardando || validando} />
+          <SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaAgy} deshabilitado={guardando || validando} />
           <label class="campo">
             <span class="etiqueta">Arreglo JSON de tareas con variantes y contratos:</span>
             <textarea
@@ -481,7 +488,7 @@
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
-            <SelectorRoles bind:roles bind:cuentaCodex deshabilitado={guardando || validando} />
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={guardando || validando} />
           </div>
 
           <label class="casilla">

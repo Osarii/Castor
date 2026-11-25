@@ -62,7 +62,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     let cuentas = fiber_rs::cuentas_codex::AlmacenCuentas::nuevo(&data, &data.join("home"));
     cuentas.crear("trabajo").unwrap();
     let codex_home = cuentas.ruta("trabajo").unwrap();
-    let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), solicitud_id: id.clone(), titulo: "Actividad".into(),
+    let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), cuenta_claude: None, cuenta_agy: None, solicitud_id: id.clone(), titulo: "Actividad".into(),
         politica: Politica { modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3), max_fases_por_corrida: None },
         tareas: vec![TareaInput { id: "tarea".into(), criterio: "verificado".into(), depende_de: vec![],
             variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto.clone()).unwrap() }], revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None }] }.construir();
@@ -70,7 +70,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     store.cambiar(&id, "continuar_test", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
 
     let cfg = ConfigAgentes { claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(),
-        home_dir: data.join("home"), codex_home: data.join("codex-home"), worktree: PathBuf::from(&manifiesto.project.repo), permitir_llavero_agy: false };
+        home_dir: data.join("home"), codex_home: data.join("codex-home"), claude_config_dir: data.join("claude-config"), agy_home: data.join("agy-home"), worktree: PathBuf::from(&manifiesto.project.repo), permitir_llavero_agy: false };
     let ejecutor = EjecutorAgentes::nuevo(cfg, manifiesto, vec!["true".into()], false, Arc::new(AislamientoFalso { codex_home }))
         .con_directorio_actividad(Some(data.clone()));
     assert!(paso_objetivo(&mut store, &ejecutor, &data, &fiber_rs::misiones_activas::MisionesActivas::nueva(1), &id).unwrap());

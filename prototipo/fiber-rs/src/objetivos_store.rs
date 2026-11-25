@@ -476,6 +476,8 @@ impl ObjetivosStore for JsonObjetivosStore {
 
         let entrada = NuevoObjetivo {
             cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
             solicitud_id: id.clone(),
             titulo: objetivo.titulo.clone(),
             politica,

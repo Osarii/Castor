@@ -127,10 +127,10 @@ fn correr(e: Escenario) -> Corrida {
     let path_simulacion = format!("{}:{}", bin.display(), path_original.as_deref().unwrap_or_default().to_string_lossy());
     std::env::set_var("PATH", path_simulacion);
     fs::write(dir.join("src/a.js"), "export const a = 0;\n").unwrap();
-    let sha = inicializar_repo_desechable(&dir).unwrap();
+    let _ = inicializar_repo_desechable(&dir).unwrap();
     git_seguro(&dir, &["add", "src/a.js"]).unwrap(); git_seguro(&dir, &["commit", "-m", "Base del escenario"]).unwrap();
     let sha = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
-    let cfg = ConfigAgentes { claude_bin:"fake-claude".into(), codex_bin:"fake-codex".into(), agy_bin:"fake-agy".into(), home_dir:PathBuf::from("/tmp"), codex_home:PathBuf::from("/tmp/codex-home"), worktree:dir.clone(), permitir_llavero_agy:false };
+    let cfg = ConfigAgentes { claude_bin:"fake-claude".into(), codex_bin:"fake-codex".into(), agy_bin:"fake-agy".into(), home_dir:PathBuf::from("/tmp"), codex_home:PathBuf::from("/tmp/codex-home"), claude_config_dir:PathBuf::from("/tmp/claude-config"), agy_home:PathBuf::from("/tmp/agy-home"), worktree:dir.clone(), permitir_llavero_agy:false };
     let (scope, imp, aud, repairs) = match e {
         Escenario::ScopeDirectorioRepair => (vec!["src/**".into()], "codex", "claude", 1),
         Escenario::AuditorImplementador => (vec!["src/a.js".into()], "claude", "claude", 1),

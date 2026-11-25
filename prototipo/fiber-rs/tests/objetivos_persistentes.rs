@@ -150,6 +150,8 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
     let m = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
     NuevoObjetivo {
         cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
         solicitud_id: solicitud_id.to_string(),
         titulo: "Objetivo Principal Persistente".into(),
         politica: Politica {
@@ -837,6 +839,8 @@ fn empalme_proponer_y_aplicar_division_real() {
     );
     let obj = NuevoObjetivo {
         cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
         solicitud_id: sid.clone(),
         titulo: "Objetivo Divisible".into(),
         politica: Politica::default(),
@@ -1054,6 +1058,8 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
 
     let obj = NuevoObjetivo {
         cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
         solicitud_id: sid.clone(),
         titulo: "Objetivo Reversión".into(),
         politica: Politica::default(),

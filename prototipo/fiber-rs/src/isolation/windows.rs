@@ -5,6 +5,7 @@
 //! Reutiliza el diseño y llamadas Win32 probadas en `prototipo/puente-windows/src/main.rs`.
 
 use std::ffi::c_void;
+use std::collections::BTreeMap;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,7 +95,19 @@ fn construir_linea_comando(solicitud: &SolicitudAislada) -> String {
         .join(" ")
 }
 
-unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> WinResult<SalidaAislada> {
+fn bloque_entorno(overrides: &[(String, String)]) -> Vec<u16> {
+    let mut entorno: BTreeMap<String, String> = std::env::vars()
+        .map(|(k, v)| (k.to_uppercase(), format!("{k}={v}")))
+        .collect();
+    for (clave, valor) in overrides {
+        entorno.insert(clave.to_uppercase(), format!("{clave}={valor}"));
+    }
+    let mut bloque: Vec<u16> = entorno.values().flat_map(|par| par.encode_utf16().chain(Some(0))).collect();
+    bloque.push(0);
+    bloque
+}
+
+unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16]) -> WinResult<SalidaAislada> {
     let mut actual = HANDLE::default();
     OpenProcessToken(
         GetCurrentProcess(),
@@ -132,8 +145,8 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> WinResult<SalidaAisl
         None,
         None,
         true,
-        CREATE_NO_WINDOW,
-        None,
+        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        Some(entorno.as_ptr() as *const c_void),
         wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
         &si,
         &mut pi,
@@ -169,6 +182,7 @@ unsafe fn lanzar_appcontainer(
     red: bool,
     comando: &str,
     cwd: Option<&str>,
+    entorno: &[u16],
 ) -> WinResult<SalidaAislada> {
     let mut caps: Vec<SID_AND_ATTRIBUTES> = vec![];
     if red {
@@ -224,8 +238,8 @@ unsafe fn lanzar_appcontainer(
         None,
         None,
         true,
-        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-        None,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        Some(entorno.as_ptr() as *const c_void),
         wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
         &si.StartupInfo,
         &mut pi,
@@ -307,9 +321,10 @@ impl AislamientoWindows {
         let _ = esperar_o_cancelar;
         let comando = construir_linea_comando(solicitud);
         let cwd = solicitud.cwd.to_string_lossy().to_string();
+        let entorno = bloque_entorno(&solicitud.env);
 
         if solicitud.modo == ModoAislamiento::TokenRestringidoAgy {
-            return unsafe { lanzar_token(&comando, Some(&cwd)) }
+            return unsafe { lanzar_token(&comando, Some(&cwd), &entorno) }
                 .map_err(|e| format!("WIN_TOKEN_ERROR: {e}"));
         }
 
@@ -336,7 +351,13 @@ impl AislamientoWindows {
                     modificar_acl(&s, sid_ac, FILE_ALL_ACCESS.0, GRANT_ACCESS)?;
                     aplicados.push(s);
                 }
-                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd))
+                for (clave, valor) in &solicitud.env {
+                    if clave == "CLAUDE_CONFIG_DIR" || (clave == "HOME" && solicitud.modo == ModoAislamiento::TokenRestringidoAgy) {
+                        let s = valor.clone();
+                        if !aplicados.contains(&s) { modificar_acl(&s, sid_ac, FILE_ALL_ACCESS.0, GRANT_ACCESS)?; aplicados.push(s); }
+                    }
+                }
+                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd), &entorno)
             })();
 
             for d in &aplicados {

@@ -1,5 +1,6 @@
 use fiber_rs::{
     cuentas_codex::{AlmacenCuentas, PREDETERMINADA},
+    cuentas_agente::{AlmacenCuentas as AlmacenAgente, Proveedor},
     objetivo_proveedores as proveedores,
 };
 use serde::Serialize;
@@ -26,6 +27,12 @@ pub struct CuentaCodex {
     elegida: bool,
 }
 
+#[derive(Serialize)]
+pub struct CuentaAgente {
+    id: String, nombre: String, ruta: String, sesion_iniciada: bool, detalle: String,
+    predeterminada: bool, elegida: bool,
+}
+
 fn almacen(app: &tauri::AppHandle) -> Result<AlmacenCuentas, String> {
     let data = std::env::var_os("ORCHESTOR_DATA_DIR")
         .map(PathBuf::from)
@@ -41,6 +48,67 @@ fn almacen(app: &tauri::AppHandle) -> Result<AlmacenCuentas, String> {
         .ok_or("No se pudo resolver el directorio de usuario")?;
     Ok(AlmacenCuentas::nuevo(&data, Path::new(&home)))
 }
+
+fn almacen_agente(app: &tauri::AppHandle, proveedor: Proveedor) -> Result<AlmacenAgente, String> {
+    let data = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from).or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from)).unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("No se pudo resolver el directorio de usuario")?;
+    Ok(AlmacenAgente::para(&data, Path::new(&home), proveedor))
+}
+
+fn bin_agente(proveedor: Proveedor) -> (&'static str, &'static str) { match proveedor { Proveedor::Claude => ("claude", "Claude Code"), Proveedor::Agy => ("agy", "Gravity"), Proveedor::Codex => ("codex", "Codex") } }
+
+fn estado_agente(proveedor: Proveedor, ruta: &Path) -> EstadoCuenta {
+    let (id, nombre) = bin_agente(proveedor);
+    let bin = proveedores::resolver_binario(id, None);
+    let categoria = match proveedor {
+        Proveedor::Codex => proveedores::sesion_codex_en(bin.as_deref(), ruta),
+        Proveedor::Claude => { let env = std::collections::HashMap::from([("CLAUDE_CONFIG_DIR".into(), ruta.to_string_lossy().into_owned())]); proveedores::sesion_con_entorno(id, bin.as_deref(), Some(&env)) },
+        Proveedor::Agy => if ruta.join(".gemini/antigravity-cli").is_dir() || ruta.join(".gemini/antigravity").is_dir() { proveedores::NO_COMPROBABLE } else { proveedores::sesion_agy(bin.as_deref()) },
+    };
+    let (sesion_iniciada, detalle) = match categoria {
+        proveedores::SESION_ACTIVA => (true, "Sesión iniciada".into()),
+        proveedores::SIN_SESION => (false, "Sin sesión iniciada".into()),
+        proveedores::NO_INSTALADO => (false, format!("{nombre} no está instalado")),
+        proveedores::NO_COMPROBABLE if proveedor == Proveedor::Agy => (false, "Se detectó configuración local; Gravity no permite confirmar la sesión. En macOS puede requerir el llavero del sistema.".into()),
+        _ if proveedor == Proveedor::Agy => (false, "Gravity no ofrece un comando de estado de sesión.".into()),
+        _ => (false, format!("No se pudo comprobar la sesión de {nombre}")),
+    };
+    EstadoCuenta { sesion_iniciada, detalle }
+}
+
+fn cuenta_agente(store: &AlmacenAgente, proveedor: Proveedor, id: String, nombre: String, elegida: Option<&str>) -> Result<CuentaAgente, String> {
+    let ruta = store.ruta(&id)?; let estado = estado_agente(proveedor, &ruta);
+    Ok(CuentaAgente { predeterminada: id == PREDETERMINADA, elegida: elegida == Some(id.as_str()), id, nombre, ruta: ruta.to_string_lossy().into_owned(), sesion_iniciada: estado.sesion_iniciada, detalle: estado.detalle })
+}
+
+#[tauri::command]
+pub async fn cuentas_agente_listar(app: tauri::AppHandle, proveedor: String) -> Result<Vec<CuentaAgente>, String> {
+    let proveedor = proveedor_agente(&proveedor)?; let store = almacen_agente(&app, proveedor)?;
+    tauri::async_runtime::spawn_blocking(move || { let elegida = store.elegida()?; let mut filas = vec![cuenta_agente(&store, proveedor, PREDETERMINADA.into(), "Predeterminada".into(), elegida.as_deref())?]; for c in store.listar()? { filas.push(cuenta_agente(&store, proveedor, c.id, c.nombre, elegida.as_deref())?); } Ok(filas) }).await.map_err(|_| "Fallo interno al listar cuentas del agente")?
+}
+#[tauri::command]
+pub async fn cuentas_agente_crear(app: tauri::AppHandle, proveedor: String, nombre: String) -> Result<CuentaAgente, String> {
+    let proveedor = proveedor_agente(&proveedor)?; let store = almacen_agente(&app, proveedor)?;
+    tauri::async_runtime::spawn_blocking(move || { let c = store.crear(&nombre)?; cuenta_agente(&store, proveedor, c.id, c.nombre, store.elegida()?.as_deref()) }).await.map_err(|_| "Fallo interno al crear cuenta del agente")?
+}
+#[tauri::command]
+pub async fn cuentas_agente_estado(app: tauri::AppHandle, proveedor: String, id: String) -> Result<EstadoCuenta, String> {
+    let proveedor = proveedor_agente(&proveedor)?; let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
+    tauri::async_runtime::spawn_blocking(move || Ok(estado_agente(proveedor, &ruta))).await.map_err(|_| "Fallo interno al comprobar la cuenta")?
+}
+#[tauri::command]
+pub fn cuentas_agente_elegir(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> { almacen_agente(&app, proveedor_agente(&proveedor)?)?.elegir(&id) }
+#[tauri::command]
+pub fn cuentas_agente_eliminar(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> { almacen_agente(&app, proveedor_agente(&proveedor)?)?.eliminar(&id) }
+#[tauri::command]
+pub fn cuentas_agente_iniciar_sesion(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> {
+    let proveedor = proveedor_agente(&proveedor)?; let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
+    let bin = proveedores::resolver_binario(bin_agente(proveedor).0, None).ok_or("El CLI del agente no está instalado")?;
+    let mut comando = comando_terminal_agente(proveedor, &bin, &ruta)?; comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = comando.spawn().map_err(|_| "No se pudo abrir Terminal para el inicio de sesión")?; std::thread::spawn(move || { let _ = child.wait(); }); Ok(())
+}
+
+fn proveedor_agente(nombre: &str) -> Result<Proveedor, String> { match nombre { "codex" => Ok(Proveedor::Codex), "claude" => Ok(Proveedor::Claude), "agy" => Ok(Proveedor::Agy), _ => Err("Proveedor de agente inválido".into()) } }
 
 fn estado(ruta: &Path) -> EstadoCuenta {
     let bin = proveedores::resolver_binario("codex", None);
@@ -183,7 +251,7 @@ fn comando_terminal_agy(bin: &Path) -> Result<Command, String> {
 fn comando_terminal_agy(bin: &Path) -> Result<Command, String> {
     use std::os::windows::process::CommandExt;
     let mut comando = Command::new("cmd");
-    comando.raw_arg(argumentos_terminal_windows(bin)?);
+    comando.raw_arg(argumentos_terminal_windows(bin, "")?);
     Ok(comando)
 }
 
@@ -208,6 +276,29 @@ fn comando_terminal(bin: &Path, ruta: &Path) -> Result<Command, String> {
     Ok(comando)
 }
 
+#[cfg(target_os = "macos")]
+fn comando_terminal_agente(proveedor: Proveedor, bin: &Path, ruta: &Path) -> Result<Command, String> {
+    let (clave, extra) = match proveedor {
+        Proveedor::Claude => ("CLAUDE_CONFIG_DIR", " auth login"),
+        Proveedor::Agy => ("HOME", ""),
+        Proveedor::Codex => ("CODEX_HOME", " login"),
+    };
+    let shell = format!("env {clave}={} {}{extra}", citar_shell(&ruta.to_string_lossy()), citar_shell(&bin.to_string_lossy()));
+    let script = format!("tell application \"Terminal\"\nactivate\ndo script {}\nend tell", citar_applescript(&shell));
+    let mut cmd = Command::new("/usr/bin/osascript"); cmd.args(["-e", &script]); Ok(cmd)
+}
+
+#[cfg(windows)]
+fn comando_terminal_agente(proveedor: Proveedor, bin: &Path, ruta: &Path) -> Result<Command, String> {
+    use std::os::windows::process::CommandExt;
+    let clave = match proveedor { Proveedor::Claude => "CLAUDE_CONFIG_DIR", Proveedor::Agy => "HOME", Proveedor::Codex => "CODEX_HOME" };
+    let subcomando = match proveedor { Proveedor::Claude => " auth login", Proveedor::Codex => " login", Proveedor::Agy => "" };
+    let mut cmd = Command::new("cmd"); cmd.env(clave, ruta).raw_arg(argumentos_terminal_windows(bin, subcomando)?); Ok(cmd)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn comando_terminal_agente(_: Proveedor, _: &Path, _: &Path) -> Result<Command, String> { Err("Inicio de sesión en Terminal disponible solo en macOS y Windows".into()) }
+
 #[cfg(any(target_os = "macos", test))]
 fn citar_shell(texto: &str) -> String {
     format!("'{}'", texto.replace('\'', "'\\''"))
@@ -231,12 +322,12 @@ fn comando_terminal(bin: &Path, ruta: &Path) -> Result<Command, String> {
     let mut comando = Command::new("cmd");
     comando
         .env("CODEX_HOME", ruta)
-        .raw_arg(argumentos_terminal_windows(bin)?);
+        .raw_arg(argumentos_terminal_windows(bin, " login")?);
     Ok(comando)
 }
 
 #[cfg(any(windows, test))]
-fn argumentos_terminal_windows(bin: &Path) -> Result<String, String> {
+fn argumentos_terminal_windows(bin: &Path, subcomando: &str) -> Result<String, String> {
     let bin = bin.to_str().ok_or("Ruta de Codex inválida")?;
     // cmd expande estos caracteres incluso entre comillas; fallar antes de abrir la shell.
     if bin
@@ -248,7 +339,7 @@ fn argumentos_terminal_windows(bin: &Path) -> Result<String, String> {
         );
     }
     Ok(format!(
-        r#"/D /V:OFF /C start "" cmd /D /V:OFF /K ""{bin}" login""#
+        r#"/D /V:OFF /C start "" cmd /D /V:OFF /K ""{bin}"{subcomando}""#
     ))
 }
 
@@ -273,7 +364,7 @@ mod tests {
     #[test]
     fn windows_cita_binario_y_rechaza_expansion_de_shell() {
         assert!(
-            argumentos_terminal_windows(Path::new(r"C:\Program Files\Codex\codex.exe"))
+            argumentos_terminal_windows(Path::new(r"C:\Program Files\Codex\codex.exe"), " login")
                 .unwrap()
                 .contains(r#""C:\Program Files\Codex\codex.exe" login"#)
         );
@@ -284,7 +375,7 @@ mod tests {
             "codex&otro.exe",
             "codex\n.exe",
         ] {
-            assert!(argumentos_terminal_windows(Path::new(ruta)).is_err());
+            assert!(argumentos_terminal_windows(Path::new(ruta), " login").is_err());
         }
     }
 
@@ -301,5 +392,15 @@ mod tests {
         assert_eq!(args[0], "-e");
         assert!(args[1].to_string_lossy().contains("CODEX_HOME="));
         assert!(args[1].to_string_lossy().contains(" login"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn login_claude_usa_auth_login_y_su_directorio() {
+        let cmd = comando_terminal_agente(Proveedor::Claude, Path::new("/usr/bin/claude"), Path::new("/tmp/claude-cuenta")).unwrap();
+        let args: Vec<_> = cmd.get_args().collect();
+        let script = args[1].to_string_lossy();
+        assert!(script.contains("CLAUDE_CONFIG_DIR='/tmp/claude-cuenta'"));
+        assert!(script.contains("/usr/bin/claude' auth login"));
     }
 }

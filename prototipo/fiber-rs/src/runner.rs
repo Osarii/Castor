@@ -151,7 +151,7 @@ pub trait EjecutorMision: Send + Sync {
     /// Contexto de cuenta del objetivo; los dobles de prueba conservan la ruta compatible.
     fn ejecutar_manifiesto_con_cuenta(
         &self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>,
-        _cuenta: Option<&str>, _data: &Path,
+        _cuentas: [Option<&str>; 3], _data: &Path,
     ) -> Result<EvidenciaCorrida, String> {
         self.ejecutar_manifiesto(manifiesto, run_id, cancelado)
     }

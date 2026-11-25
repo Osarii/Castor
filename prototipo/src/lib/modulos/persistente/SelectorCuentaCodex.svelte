@@ -4,9 +4,10 @@
 
   let {
     cuentaCodex = $bindable(''),
+    proveedor = 'Codex',
     deshabilitado = false,
     servicio = servicioCuentasCodex,
-  }: { cuentaCodex?: string; deshabilitado?: boolean; servicio?: ServicioCuentasCodex } = $props();
+  }: { cuentaCodex?: string; deshabilitado?: boolean; servicio?: ServicioCuentasCodex; proveedor?: string } = $props();
 
   let cuentas = $state<CuentaCodex[]>([]);
   let cargando = $state(true);
@@ -26,15 +27,15 @@
 
 <div class="selector-cuenta">
   <label>
-    <span>Cuenta de Codex (opcional)</span>
-    <select bind:value={cuentaCodex} disabled={deshabilitado || cargando}>
+    <span>Cuenta de {proveedor} (opcional)</span>
+    <select aria-label={`Cuenta de ${proveedor}`} bind:value={cuentaCodex} disabled={deshabilitado || cargando}>
       <option value="">Por defecto de Castor{elegida ? ` · ${elegida.nombre}` : ''}</option>
       {#each cuentas as cuenta (cuenta.id)}
         <option value={cuenta.id}>{cuenta.nombre} · {cuenta.sesion_iniciada ? 'Sesión iniciada' : 'Sin sesión'}</option>
       {/each}
     </select>
   </label>
-  <p>Se aplica a todos los roles que usen Codex en este objetivo. Gestiona las cuentas en Ajustes · Agentes.</p>
+  <p>Se aplica a los roles que usen {proveedor} en este objetivo. Gestiona las cuentas en Ajustes · Agentes.</p>
   {#if cargando}<p role="status">Cargando cuentas…</p>
   {:else if error}<p class="error" role="alert">{error} <button type="button" disabled={deshabilitado} onclick={cargar}>Reintentar</button></p>
   {:else if cuentas.length === 0}<p>No hay cuentas disponibles. Crea una en Ajustes · Agentes o conserva el comportamiento por defecto.</p>{/if}
