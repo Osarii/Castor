@@ -460,6 +460,7 @@ impl EjecutorMision for EjecutorAgentes {
             extra: json!({
                 "isolation": self.aislamiento.nombre(),
                 "cycles": res.cycles,
+                "test_output": res.test_output,
             }),
         })
     }

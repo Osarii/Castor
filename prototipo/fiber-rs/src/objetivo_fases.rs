@@ -71,6 +71,7 @@ pub fn crear_por_fases(
             .collect();
         tarea.revision_manual = true;
         tarea.archivos_aceptacion.clear();
+        tarea.prueba_aceptacion = None;
         for variante in &mut tarea.variantes {
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
@@ -152,6 +153,7 @@ mod tests {
                 }],
                 revision_manual: false,
                 archivos_aceptacion: vec![],
+                prueba_aceptacion: None,
             }],
         }
     }

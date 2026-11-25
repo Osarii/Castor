@@ -153,6 +153,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
             variantes: variantes_por_fase[0].0.clone(),
             revision_manual: false,
             archivos_aceptacion: vec![],
+            prueba_aceptacion: None,
         }],
     };
     let mut plan = crear_por_fases(plantilla, &previstas)?;

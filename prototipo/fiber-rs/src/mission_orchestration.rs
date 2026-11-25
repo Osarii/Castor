@@ -52,6 +52,7 @@ pub struct ResultadoMisionS0 {
     pub changed_files: Vec<String>,
     pub audit_verdict: Option<VeredictoAuditoria>,
     pub error: Option<String>,
+    pub test_output: Option<String>,
 }
 
 /// Contrato inyectable para los proveedores de la misión (agentes reales o dobles en pruebas).
@@ -95,6 +96,7 @@ pub fn ejecutar_mision_plantilla(
         changed_files: vec![],
         audit_verdict: None,
         error: Some(error),
+        test_output: None,
     };
     if let Err(e) = validar_manifiesto(manifiesto) {
         return failed("MANIFEST_INVALID", e, 0);
@@ -179,6 +181,7 @@ pub fn ejecutar_mision_plantilla(
         changed_files: changed,
         audit_verdict: Some(audit.verdict),
         error: None,
+        test_output: Some(tests.output),
     }
 }
 
@@ -239,6 +242,7 @@ pub fn ejecutar_mision_s0(
             changed_files: vec![],
             audit_verdict: None,
             error: Some(e),
+            test_output: None,
         };
     }
 
@@ -270,6 +274,7 @@ pub fn ejecutar_mision_s0(
             changed_files: vec![],
             audit_verdict: None,
             error: Some("Presupuesto agotado antes del Supervisor.".into()),
+            test_output: None,
         };
     }
     invocaciones += 1;
@@ -284,6 +289,7 @@ pub fn ejecutar_mision_s0(
                 changed_files: vec![],
                 audit_verdict: None,
                 error: Some(e),
+                test_output: None,
             };
         }
     };
@@ -313,6 +319,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: archivos_acumulados.into_iter().collect(),
                     audit_verdict: None,
                     error: Some("Presupuesto de invocaciones agotado.".into()),
+                    test_output: None,
                 };
             }
             invocaciones += 1;
@@ -346,6 +353,7 @@ pub fn ejecutar_mision_s0(
                         changed_files: archivos_acumulados.into_iter().collect(),
                         audit_verdict: None,
                         error: Some(e),
+                        test_output: None,
                     };
                 }
             };
@@ -361,6 +369,7 @@ pub fn ejecutar_mision_s0(
                         "Implementador {} salió con {}",
                         asig.agent, salida.exit_code
                     )),
+                    test_output: None,
                 };
             }
 
@@ -377,6 +386,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: archivos_acumulados.into_iter().collect(),
                     audit_verdict: None,
                     error: Some(format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)),
+                    test_output: None,
                 };
             }
 
@@ -403,6 +413,7 @@ pub fn ejecutar_mision_s0(
                 changed_files: lista_archivos,
                 audit_verdict: Some(VeredictoAuditoria::Block),
                 error: Some(viol),
+                test_output: None,
             };
         }
 
@@ -415,6 +426,7 @@ pub fn ejecutar_mision_s0(
                 changed_files: lista_archivos,
                 audit_verdict: None,
                 error: Some("Los agentes no modificaron ningún archivo.".into()),
+                test_output: None,
             };
         }
 
@@ -436,6 +448,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: lista_archivos,
                     audit_verdict: sin_diff.then_some(VeredictoAuditoria::Block),
                     error: Some(e),
+                    test_output: None,
                 };
             }
         };
@@ -450,6 +463,7 @@ pub fn ejecutar_mision_s0(
                 changed_files: lista_archivos,
                 audit_verdict: None,
                 error: Some("Presupuesto agotado antes del Auditor.".into()),
+                test_output: None,
             };
         }
         invocaciones += 1;
@@ -464,6 +478,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: lista_archivos,
                     audit_verdict: Some(VeredictoAuditoria::Block),
                     error: Some(e),
+                    test_output: Some(pruebas.output),
                 };
             }
         };
@@ -479,6 +494,7 @@ pub fn ejecutar_mision_s0(
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Block),
                         error: aud.findings.iter().find(|h| h.message.starts_with("AUDIT_DIFF_TRUNCADO:")).map(|h| h.message.clone()),
+                        test_output: Some(pruebas.output),
                     };
                 }
                 if !pruebas.ok {
@@ -490,6 +506,7 @@ pub fn ejecutar_mision_s0(
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Block),
                         error: Some("El auditor aprobó pero las pruebas no pasaron.".into()),
+                        test_output: Some(pruebas.output),
                     };
                 }
                 return ResultadoMisionS0 {
@@ -500,6 +517,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: lista_archivos,
                     audit_verdict: Some(VeredictoAuditoria::Pass),
                     error: None,
+                    test_output: Some(pruebas.output),
                 };
             }
             VeredictoAuditoria::Block => {
@@ -512,6 +530,7 @@ pub fn ejecutar_mision_s0(
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Block),
                         error: Some(mensaje.to_string()),
+                        test_output: Some(pruebas.output),
                     };
                 }
                 return ResultadoMisionS0 {
@@ -522,6 +541,7 @@ pub fn ejecutar_mision_s0(
                     changed_files: lista_archivos,
                     audit_verdict: Some(VeredictoAuditoria::Block),
                     error: aud.findings.first().map(|f| f.message.clone()),
+                    test_output: Some(pruebas.output.clone()),
                 };
             }
             VeredictoAuditoria::Repair => {
@@ -534,6 +554,7 @@ pub fn ejecutar_mision_s0(
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
                         error: Some("Se alcanzó el límite máximo de reparaciones.".into()),
+                        test_output: Some(pruebas.output),
                     };
                 }
                 let mut duenos = BTreeSet::new();
@@ -552,6 +573,7 @@ pub fn ejecutar_mision_s0(
                                 changed_files: lista_archivos,
                                 audit_verdict: Some(VeredictoAuditoria::Block),
                                 error: Some(format!("Hallazgo fuera de alcance: {}", h.file)),
+                                test_output: None,
                             };
                         }
                     }
@@ -569,6 +591,7 @@ pub fn ejecutar_mision_s0(
         changed_files: archivos_acumulados.into_iter().collect(),
         audit_verdict: None,
         error: None,
+        test_output: None,
     }
 }
 

@@ -65,7 +65,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), solicitud_id: id.clone(), titulo: "Actividad".into(),
         politica: Politica { modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3) },
         tareas: vec![TareaInput { id: "tarea".into(), criterio: "verificado".into(), depende_de: vec![],
-            variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto.clone()).unwrap() }], revision_manual: false, archivos_aceptacion: vec![] }] }.construir();
+            variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto.clone()).unwrap() }], revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None }] }.construir();
     let mut store = StorePorOperacion::nuevo(data.clone()); store.crear(&objetivo).unwrap();
     store.cambiar(&id, "continuar_test", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
 
