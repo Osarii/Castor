@@ -107,6 +107,7 @@ pub fn comando(
                         "diagnostico": t.diagnostico,
                         "checkpoint": t.checkpoint,
                         "cuenta": t.cuenta,
+                        "variantes": t.entrada.variantes,
                         "rama_fase": t.rama_fase, "commit_fase": t.commit_fase, "integrada_en": t.integrada_en,
                     })
                 })

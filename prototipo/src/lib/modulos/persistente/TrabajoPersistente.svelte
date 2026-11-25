@@ -268,6 +268,20 @@
       `Plantilla «${nombre}» guardada con éxito.`,
     );
   }
+
+  async function crearObjetivoPorFases(plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) {
+    ocupado = true;
+    try {
+      const { crearObjetivoPorFases: crear } = await import('$lib/servicios/vistaFases');
+      const tarea = (plantilla.tareas as Array<{ criterio: string }>)[0];
+      await crear((tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
+      await cargarObjetivos();
+      avisoExito = 'Objetivo por fases creado en pausa.';
+    } catch (err) {
+      errorGeneral = err instanceof Error ? err.message : String(err);
+      throw err;
+    } finally { ocupado = false; }
+  }
 </script>
 
 <div class="modulo-persistente">
@@ -525,10 +539,11 @@
 
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
-        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} />
+        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
         <DetalleObjetivo
           objetivo={seleccionado}
           repo={contexto?.repo ?? ''}
+          alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
           {ocupado}
           alContinuar={autorizarYContinuar}
           alPausar={pausarObjetivo}

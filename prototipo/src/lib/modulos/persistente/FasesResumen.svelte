@@ -3,15 +3,32 @@
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida } from './faseModelo';
+  import { duracionCorrida, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase } from './faseModelo';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
 
-  let { objetivo, avisos = [] }: { objetivo: ObjetivoPersistente; avisos?: string[] } = $props();
+  let { objetivo, avisos = [], ocupado = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
   let abierta = $state<string | null>(null);
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
   const proyecto = $derived(nav.proyecto ?? '');
+
+  function integrar(tareaId: string) {
+    if (!window.confirm(`¿Integrar la fase «${tareaId}» en la rama actual del repositorio?`)) return;
+    ejecutarAccion(async () => {
+      try { await servicioObjetivos.integrarFase(objetivo.id, tareaId); }
+      catch (error) {
+        if (esConflictoIntegracion(error)) throw new Error(`CONFLICTO_INTEGRACION: ${String(error)}`);
+        throw error;
+      }
+    }, `Fase «${tareaId}» integrada.`);
+  }
+
+  function cancelar(tareaId: string) {
+    if (!window.confirm(`¿Cancelar la fase en curso «${tareaId}»?`)) return;
+    ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tareaId), `Fase «${tareaId}» cancelada.`);
+  }
 
   async function cargar(id: string) {
     try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
@@ -44,6 +61,11 @@
             <p><strong>Se pidió:</strong> {tarea.criterio}</p>
             <p><strong>Agentes:</strong> {tarea.agentes.length ? tarea.agentes.join(', ') : 'Sin agente asignado'}</p>
             {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
+            {#if puedeIntegrarFase(tarea)}
+              <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Integrar fase ${tarea.criterio || tarea.id}`} onclick={() => integrar(tarea.id)}>Integrar fase</button>
+            {:else if puedeCancelarFase(tarea)}
+              <button type="button" class="accion-fase cancelar-fase" disabled={ocupado} aria-label={`Cancelar fase ${tarea.criterio || tarea.id}`} onclick={() => cancelar(tarea.id)}>Cancelar fase</button>
+            {/if}
             {#each ids as id (id)}
               {@const vista = vistas[id]}
               <article class="corrida">
@@ -89,5 +111,5 @@
 </section>
 
 <style>
-  .fases{margin:18px 0;padding:18px;background:var(--panel);border:1px solid var(--linea);border-radius:12px}h2{margin:0 0 10px}.aviso-captura{margin:4px 0;padding:7px 9px;border-radius:7px;background:var(--atnf);color:var(--atn);font-size:var(--f-sec)}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--linea2)}ol>li{margin-left:10px;padding:0 0 6px}.fase{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 8px;border:1px solid transparent;border-radius:var(--r-panel);color:var(--txt)}.fase:hover{background:var(--hover)}.fase[aria-expanded=true]{background:var(--campo);border-color:var(--linea)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase strong{font-weight:600;font-size:var(--f-base)}.fase small{color:var(--txt3);margin-top:1px;font-size:var(--f-sec)}.numero{width:22px;height:22px;display:grid;place-items:center;background:var(--hover);color:var(--txt2);border-radius:50%;font:600 11px var(--mono);flex:none}.numero.verificada{background:var(--okf);color:var(--ok)}.numero.esperando_aprobacion,.numero.bloqueada{background:var(--atnf);color:var(--atn)}.numero.en_curso{background:var(--prif);color:var(--pri-t)}.numero.fallida{background:var(--rojof);color:var(--rojo)}.numero.parcial{background:var(--atnf);color:var(--atn)}.detalle{padding:8px 10px 12px;overflow-wrap:anywhere;font-size:var(--f-sec);user-select:text}.corrida{border-top:1px solid var(--linea);padding-top:12px;margin-top:12px}.corrida h3{font-size:15px}.corrida h4{margin:20px 0 8px}.comparacion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparacion figure{margin:0;min-width:0;border:1px solid var(--linea);border-radius:8px;overflow:hidden;background:var(--campo)}figcaption{padding:8px;font-weight:700}.capturar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.capturar label{display:grid;gap:4px}.capturar select,.capturar button{padding:8px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo)}button:disabled{opacity:.5}details{border-top:1px solid var(--linea);padding:10px 0}summary{cursor:pointer;overflow-wrap:anywhere}.sumas{color:var(--pri);margin-left:8px}pre{overflow:auto;max-height:360px;padding:12px;background:var(--campo);font-size:12px;line-height:1.5}.fase:focus-visible,summary:focus-visible,select:focus-visible,.capturar button:focus-visible{outline:2px solid var(--pri);outline-offset:3px}@media(max-width:720px){.fases{padding:12px}.detalle{padding:10px}.comparacion{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
+  .fases{margin:18px 0;padding:18px;background:var(--panel);border:1px solid var(--linea);border-radius:12px}h2{margin:0 0 10px}.aviso-captura{margin:4px 0;padding:7px 9px;border-radius:7px;background:var(--atnf);color:var(--atn);font-size:var(--f-sec)}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--linea2)}ol>li{margin-left:10px;padding:0 0 6px}.fase{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 8px;border:1px solid transparent;border-radius:var(--r-panel);color:var(--txt)}.fase:hover{background:var(--hover)}.fase[aria-expanded=true]{background:var(--campo);border-color:var(--linea)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase strong{font-weight:600;font-size:var(--f-base)}.fase small{color:var(--txt3);margin-top:1px;font-size:var(--f-sec)}.numero{width:22px;height:22px;display:grid;place-items:center;background:var(--hover);color:var(--txt2);border-radius:50%;font:600 11px var(--mono);flex:none}.numero.verificada{background:var(--okf);color:var(--ok)}.numero.esperando_aprobacion,.numero.bloqueada{background:var(--atnf);color:var(--atn)}.numero.en_curso{background:var(--prif);color:var(--pri-t)}.numero.fallida{background:var(--rojof);color:var(--rojo)}.numero.parcial{background:var(--atnf);color:var(--atn)}.detalle{padding:8px 10px 12px;overflow-wrap:anywhere;font-size:var(--f-sec);user-select:text}.accion-fase{margin:0 0 8px;padding:8px 12px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo);cursor:pointer}.accion-fase.cancelar-fase{color:var(--rojo)}.accion-fase:focus-visible{outline:2px solid var(--pri);outline-offset:3px}.corrida{border-top:1px solid var(--linea);padding-top:12px;margin-top:12px}.corrida h3{font-size:15px}.corrida h4{margin:20px 0 8px}.comparacion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparacion figure{margin:0;min-width:0;border:1px solid var(--linea);border-radius:8px;overflow:hidden;background:var(--campo)}figcaption{padding:8px;font-weight:700}.capturar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.capturar label{display:grid;gap:4px}.capturar select,.capturar button{padding:8px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo)}button:disabled{opacity:.5}details{border-top:1px solid var(--linea);padding:10px 0}summary{cursor:pointer;overflow-wrap:anywhere}.sumas{color:var(--pri);margin-left:8px}pre{overflow:auto;max-height:360px;padding:12px;background:var(--campo);font-size:12px;line-height:1.5}.fase:focus-visible,summary:focus-visible,select:focus-visible,.capturar button:focus-visible{outline:2px solid var(--pri);outline-offset:3px}@media(max-width:720px){.fases{padding:12px}.detalle{padding:10px}.comparacion{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
 </style>

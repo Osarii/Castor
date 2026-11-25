@@ -177,3 +177,29 @@ rutas `C:\`); ahora usa el separador del sistema. Todos los demás workflows sig
   round-robin determinista (`reparto_cuentas.rs`); la cuenta explícita siempre gana. Falta el botón de la UI que
   cree el objetivo por fases con estos datos.
 - Windows: `verificar-pc.yml` falló por una prueba con `/tmp` fijo; corregida (usa `temp_dir`) y en verde.
+
+### Tercera ronda (agentes de Codex)
+- UI: botones de integrar y cancelar por fase; botón «Crear objetivo con estas fases» con cuentas, reparto y
+  concurrencia. Sin probar en la app abierta.
+- Prueba con agentes reales (`prototipo/fiber-rs/examples/fases_concurrentes_reales.rs`, Codex `gpt-6-sol` medium,
+  auditor Claude): **incompleta**.
+  1. Bug encontrado y corregido: un ejecutor reutilizado ignoraba el `repo` del manifiesto de la fase y los agentes
+     escribían en el checkout principal (violación de alcance cruzada). La app y el MCP crean un ejecutor por
+     manifiesto, así que no les afectaba.
+  2. Tras el arreglo el auditor termina con `AUDITOR_EXIT_NONZERO` sin mensaje. Causa probable (sin confirmar): el
+     acceso de Claude al llavero está desactivado. Para repetir, activarlo en la app o usar `CASTOR_CLAUDE_KEYCHAIN=1`
+     (decisión del usuario) y correr `cargo run --example fases_concurrentes_reales`.
+  Integración, conflicto y cancelación con agentes reales siguen sin probar.
+
+### Prueba con agentes reales: completa
+Con `CASTOR_CLAUDE_KEYCHAIN=1` (autorizado por el usuario, solo para la ejecución; el ajuste de la app no se tocó)
+pasaron las cuatro comprobaciones: dos fases simultáneas en dos worktrees, dos integraciones simultáneas
+serializadas (2 merges), conflicto detectado y cancelación de una fase real. Reemplaza el «incompleta» anterior.
+Observación: con `test_command: "true"` el auditor Claude devolvió `REPAIR` de forma intermitente sobre un diff
+correcto (y la tarea queda bloqueada porque los objetivos exigen `max_repairs: 0`); con una comprobación que
+imprime salida pasó. Fue una sola corrida verde y la evidencia no guarda los hallazgos del auditor: conviene
+guardarlos para poder diagnosticarlo.
+
+```sh
+cd prototipo/fiber-rs && CASTOR_CLAUDE_KEYCHAIN=1 cargo run --example fases_concurrentes_reales
+```
