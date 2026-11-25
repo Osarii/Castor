@@ -1,5 +1,9 @@
 //! Planificador determinista del chat.
-use crate::objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante};
+use crate::{
+    objetivo_fases::crear_por_fases,
+    objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante},
+    planificacion_fases::FasePrevista,
+};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -95,7 +99,8 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         ("auditoria", "Revisa el código contra el plan; documenta hallazgos y riesgos. No cambies código ni pruebas."),
         ("entrega", "Redacta guía de uso, cómo ejecutar y verificar, y limitaciones conocidas. No cambies código ni pruebas."),
     ];
-    let mut tareas = Vec::with_capacity(fases.len());
+    let mut previstas = Vec::with_capacity(fases.len());
+    let mut variantes_por_fase = Vec::with_capacity(fases.len());
     for (i, (id, instruccion)) in fases.iter().enumerate() {
         let archivos = match *id {
             "implementacion" => contexto.archivos_codigo.clone(),
@@ -113,7 +118,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         if prompt.chars().count() > 1200 {
             return Err(format!("El prompt de {id} excede 1200 caracteres"));
         }
-        let variantes = [&contexto.agente_primario, &contexto.agente_reemplazo].iter().map(|agente| Variante {
+        let variantes: Vec<Variante> = [&contexto.agente_primario, &contexto.agente_reemplazo].iter().map(|agente| Variante {
             agente: (*agente).clone(),
             manifiesto: json!({
                 "schema": "orchestor.mission/v1", "name": format!("Fase {id}"),
@@ -126,27 +131,14 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
                 "budget": {"max_provider_invocations": 3, "max_repairs": 0, "timeout_per_invocation_ms": 60000}
             }),
         }).collect();
-        tareas.push(TareaInput {
-            id: (*id).into(),
-            criterio: format!(
-                "Fase {id} entregada en {}; pruebas y auditoría de Fiber en PASS.",
-                archivos.join(", ")
-            ),
-            depende_de: if i == 0 {
-                vec![]
-            } else {
-                vec![fases[i - 1].0.into()]
-            },
-            variantes,
-            revision_manual: *id == "entrega",
-            archivos_aceptacion: if *id == "implementacion" {
-                contexto.archivos_pruebas.clone()
-            } else {
-                vec![]
-            },
+        previstas.push(FasePrevista {
+            id: (*id).into(), titulo: format!("Fase {id}"), area: "otro".into(),
+            detalle: format!("{} Produce el resultado en: {}. Fiber ejecuta las pruebas y la auditoría; el agente no se autoaprueba.", instruccion, archivos.join(", ")),
+            archivos: archivos.clone(), depende_de: None,
         });
+        variantes_por_fase.push((variantes, *id, archivos));
     }
-    let plan = NuevoObjetivo {
+    let plantilla = NuevoObjetivo {
         cuenta_codex: None,
         solicitud_id: Uuid::new_v4().to_string(),
         titulo: pedido.chars().take(200).collect(),
@@ -154,8 +146,43 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
             modo: Modo::AutonomoControlado,
             ..Politica::default()
         },
-        tareas,
+        tareas: vec![TareaInput {
+            id: "plantilla".into(),
+            criterio: "base".into(),
+            depende_de: vec![],
+            variantes: variantes_por_fase[0].0.clone(),
+            revision_manual: false,
+            archivos_aceptacion: vec![],
+        }],
     };
+    let mut plan = crear_por_fases(plantilla, &previstas)?;
+    for (tarea, (variantes, id, _)) in plan.tareas.iter_mut().zip(variantes_por_fase) {
+        tarea.id = id.into();
+        tarea.variantes = variantes;
+        tarea.criterio = format!(
+            "Fase {id} entregada en {}; pruebas y auditoría de Fiber en PASS.",
+            tarea.variantes[0].manifiesto["authorized_files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        tarea.revision_manual = id == "entrega";
+        tarea.archivos_aceptacion = if id == "implementacion" {
+            contexto.archivos_pruebas.clone()
+        } else {
+            vec![]
+    };
+    }
+    for (i, tarea) in plan.tareas.iter_mut().enumerate() {
+        tarea.depende_de = if i == 0 {
+            vec![]
+        } else {
+            vec![fases[i - 1].0.into()]
+        };
+    }
     plan.validar()?;
     Ok(plan)
 }

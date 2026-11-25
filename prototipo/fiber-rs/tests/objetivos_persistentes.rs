@@ -10,12 +10,12 @@ use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::mission::{
     AsignacionMision, ManifiestoMision, PresupuestoManifiesto, ProyectoManifiesto,
 };
+use fiber_rs::objetivo_fases::crear_por_fases;
 use fiber_rs::objetivo_reinicio::{recuperar, recuperar_objetivo};
 use fiber_rs::objetivo_resultado::guardar_resultado;
-use fiber_rs::objetivo_fases::crear_por_fases;
-use fiber_rs::planificacion_fases::FasePrevista;
 use fiber_rs::objetivos::*;
 use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOperacion};
+use fiber_rs::planificacion_fases::FasePrevista;
 use fiber_rs::runner::EjecutorMision;
 use serde_json::json;
 use uuid::Uuid;
@@ -60,11 +60,17 @@ impl EjecutorMision for EjecutorPrueba {
         let err = self.error_personalizado.lock().unwrap().clone();
 
         Ok(EvidenciaCorrida {
-            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
+            file_diffs: vec![],
+            before_capture_id: None,
+            after_capture_id: None,
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
-            status: if pasa { "VERIFIED".into() } else { "FAILED".into() },
+            status: if pasa {
+                "VERIFIED".into()
+            } else {
+                "FAILED".into()
+            },
             objective: objetivo.to_string(),
             changed_files: vec![arch],
             provider_invocations: 3,
@@ -170,27 +176,57 @@ fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
 #[test]
 fn fases_exigen_aprobacion_y_base_entre_misiones() {
     let dir = std::env::temp_dir().join(format!("castor-fases-{}", Uuid::new_v4()));
-    let fases = ["Backend", "Frontend", "Pruebas"].iter().enumerate().map(|(i, titulo)| FasePrevista {
-        id: (i + 1).to_string(), titulo: (*titulo).into(), area: "backend".into(),
-        detalle: "Implementar y verificar".into(), archivos: vec!["src/main.rs".into()],
-    }).collect::<Vec<_>>();
-    let entrada = crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &fases).unwrap();
+    let fases = ["Backend", "Frontend", "Pruebas"]
+        .iter()
+        .enumerate()
+        .map(|(i, titulo)| FasePrevista {
+            id: (i + 1).to_string(),
+            titulo: (*titulo).into(),
+            area: "backend".into(),
+            detalle: "Implementar y verificar".into(),
+            archivos: vec!["src/main.rs".into()],
+            depende_de: None,
+        })
+        .collect::<Vec<_>>();
+    let entrada =
+        crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &fases).unwrap();
     let objetivo = entrada.construir();
     let id = objetivo.id.clone();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     store.crear(&objetivo).unwrap();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
     let misiones = MisionesActivas::nueva(1);
-    store.cambiar(&id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
+    store
+        .cambiar(&id, "continuar", &mut |o| {
+            o.pausado = false;
+            Ok(())
+        })
+        .unwrap();
     assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
     for i in 1..=3 {
-        store.cambiar(&id, "aprobar_tarea", &mut |o| { o.tareas[i - 1].intento_aprobado = true; o.pausado = false; Ok(()) }).unwrap();
+        store
+            .cambiar(&id, "aprobar_tarea", &mut |o| {
+                o.tareas[i - 1].intento_aprobado = true;
+                o.pausado = false;
+                Ok(())
+            })
+            .unwrap();
         if i > 1 {
             assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
-            store.cambiar(&id, "confirmar_integracion", &mut |o| { o.tareas[i - 1].base_integrada = Some("0123456789abcdef0123456789abcdef01234567".into()); o.tareas[i - 1].estado = EstadoTarea::Pendiente; Ok(()) }).unwrap();
+            store
+                .cambiar(&id, "confirmar_integracion", &mut |o| {
+                    o.tareas[i - 1].base_integrada =
+                        Some("0123456789abcdef0123456789abcdef01234567".into());
+                    o.tareas[i - 1].estado = EstadoTarea::Pendiente;
+                    Ok(())
+                })
+                .unwrap();
         }
         assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
-        assert_eq!(store.obtener(&id).unwrap().tareas[i - 1].estado, EstadoTarea::Verificada);
+        assert_eq!(
+            store.obtener(&id).unwrap().tareas[i - 1].estado,
+            EstadoTarea::Verificada
+        );
     }
     assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 3);
     drop(store);
@@ -226,16 +262,36 @@ struct EjecutorEnEspera {
 }
 
 impl EjecutorMision for EjecutorEnEspera {
-    fn ejecutar(&self, run_id: &str, project_id: &str, objetivo: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+    fn ejecutar(
+        &self,
+        run_id: &str,
+        project_id: &str,
+        objetivo: &str,
+        cancelar: &Arc<AtomicBool>,
+    ) -> Result<EvidenciaCorrida, String> {
         self.inicio.send(()).unwrap();
-        self.liberar.lock().unwrap().recv_timeout(std::time::Duration::from_secs(3)).unwrap();
-        self.vio_cancelacion.store(cancelar.load(Ordering::SeqCst), Ordering::SeqCst);
+        self.liberar
+            .lock()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap();
+        self.vio_cancelacion
+            .store(cancelar.load(Ordering::SeqCst), Ordering::SeqCst);
         Ok(EvidenciaCorrida {
-            file_diffs: vec![], before_capture_id: None, after_capture_id: None,
-            run_id: run_id.into(), project_id: project_id.into(), mode: "mission".into(),
-            status: "FAILED".into(), objective: objetivo.into(), changed_files: vec![],
-            provider_invocations: 0, receipts: vec![], audit_verdict: None,
-            error: Some("Cancelada por operador".into()), extra: json!({}),
+            file_diffs: vec![],
+            before_capture_id: None,
+            after_capture_id: None,
+            run_id: run_id.into(),
+            project_id: project_id.into(),
+            mode: "mission".into(),
+            status: "FAILED".into(),
+            objective: objetivo.into(),
+            changed_files: vec![],
+            provider_invocations: 0,
+            receipts: vec![],
+            audit_verdict: None,
+            error: Some("Cancelada por operador".into()),
+            extra: json!({}),
             reason: None,
         })
     }
@@ -246,12 +302,15 @@ fn control_durante_mision(accion: &str) {
     let id = Uuid::new_v4().to_string();
     let mut objetivo = crear_entrada_prueba(&id).construir();
     objetivo.pausado = false;
-    StorePorOperacion::nuevo(dir.clone()).crear(&objetivo).unwrap();
+    StorePorOperacion::nuevo(dir.clone())
+        .crear(&objetivo)
+        .unwrap();
     let (inicio_tx, inicio_rx) = std::sync::mpsc::channel();
     let (liberar_tx, liberar_rx) = std::sync::mpsc::channel();
     let vio_cancelacion = Arc::new(AtomicBool::new(false));
     let ejecutor = Arc::new(EjecutorEnEspera {
-        inicio: inicio_tx, liberar: std::sync::Mutex::new(liberar_rx),
+        inicio: inicio_tx,
+        liberar: std::sync::Mutex::new(liberar_rx),
         vio_cancelacion: vio_cancelacion.clone(),
     });
     let misiones = Arc::new(MisionesActivas::nueva(1));
@@ -261,12 +320,23 @@ fn control_durante_mision(accion: &str) {
     let ejecutor_hilo = ejecutor.clone();
     let hilo = std::thread::spawn(move || {
         let mut store = StorePorOperacion::nuevo(dir_hilo.clone());
-        paso_objetivo(&mut store, ejecutor_hilo.as_ref(), &dir_hilo, &misiones_hilo, &id_hilo)
+        paso_objetivo(
+            &mut store,
+            ejecutor_hilo.as_ref(),
+            &dir_hilo,
+            &misiones_hilo,
+            &id_hilo,
+        )
     });
-    inicio_rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+    inicio_rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
     let inicio = std::time::Instant::now();
     let modificado = comando(&dir, ejecutor, accion, json!({"id":id})).unwrap();
-    assert!(inicio.elapsed() < std::time::Duration::from_secs(1), "el store quedó bloqueado durante la misión");
+    assert!(
+        inicio.elapsed() < std::time::Duration::from_secs(1),
+        "el store quedó bloqueado durante la misión"
+    );
     let run_id = modificado["tareas"][0]["mision"].as_str().unwrap();
     assert!(misiones.cancelar(run_id));
     liberar_tx.send(()).unwrap();
@@ -279,10 +349,14 @@ fn control_durante_mision(accion: &str) {
 }
 
 #[test]
-fn pausa_libera_store_y_cancela_mision_activa() { control_durante_mision("pausar"); }
+fn pausa_libera_store_y_cancela_mision_activa() {
+    control_durante_mision("pausar");
+}
 
 #[test]
-fn cancelar_libera_store_y_cancela_mision_activa() { control_durante_mision("cancelar"); }
+fn cancelar_libera_store_y_cancela_mision_activa() {
+    control_durante_mision("cancelar");
+}
 
 #[test]
 fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
@@ -291,7 +365,10 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
     // 1. Archivo de aceptación dentro del alcance de escritura
     let mut entrada_invalida = crear_entrada_prueba(&sid);
     entrada_invalida.tareas[0].archivos_aceptacion = vec!["src/main.rs".into()];
-    assert!(entrada_invalida.validar().unwrap_err().contains("alcance de escritura"));
+    assert!(entrada_invalida
+        .validar()
+        .unwrap_err()
+        .contains("alcance de escritura"));
 
     // 2. Dependencia con ciclo (A depende de B, B depende de A)
     let m = crear_manifiesto_prueba("p1", "src/main.rs");
@@ -301,7 +378,10 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             id: "tarea-a".into(),
             criterio: "A".into(),
             depende_de: vec!["tarea-b".into()],
-            variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(&m).unwrap() }],
+            variantes: vec![Variante {
+                agente: "codex".into(),
+                manifiesto: serde_json::to_value(&m).unwrap(),
+            }],
             revision_manual: false,
             archivos_aceptacion: vec![],
         },
@@ -309,18 +389,25 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
             id: "tarea-b".into(),
             criterio: "B".into(),
             depende_de: vec!["tarea-a".into()],
-            variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(&m).unwrap() }],
+            variantes: vec![Variante {
+                agente: "codex".into(),
+                manifiesto: serde_json::to_value(&m).unwrap(),
+            }],
             revision_manual: false,
             archivos_aceptacion: vec![],
         },
     ];
-    assert!(entrada_ciclo.validar().unwrap_err().contains("ciclo") || entrada_ciclo.validar().unwrap_err().contains("después"));
+    assert!(
+        entrada_ciclo.validar().unwrap_err().contains("ciclo")
+            || entrada_ciclo.validar().unwrap_err().contains("después")
+    );
 
     // 3. Manifiesto inválido (objetivo vacío)
     let mut m_invalido = m.clone();
     m_invalido.objective = "".into();
     let mut entrada_manif_invalido = crear_entrada_prueba(&sid);
-    entrada_manif_invalido.tareas[0].variantes[0].manifiesto = serde_json::to_value(&m_invalido).unwrap();
+    entrada_manif_invalido.tareas[0].variantes[0].manifiesto =
+        serde_json::to_value(&m_invalido).unwrap();
     assert!(entrada_manif_invalido.validar().is_err());
 }
 
@@ -372,8 +459,14 @@ fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
     entrada.politica.intentos_totales = 6;
     entrada.politica.estancamiento = 2;
     entrada.tareas[0].variantes = vec![
-        Variante { agente: "codex".into(), manifiesto: serde_json::to_value(m1).unwrap() },
-        Variante { agente: "antigravity".into(), manifiesto: serde_json::to_value(m2).unwrap() },
+        Variante {
+            agente: "codex".into(),
+            manifiesto: serde_json::to_value(m1).unwrap(),
+        },
+        Variante {
+            agente: "antigravity".into(),
+            manifiesto: serde_json::to_value(m2).unwrap(),
+        },
     ];
 
     let mut obj = entrada.construir();
@@ -401,7 +494,13 @@ fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
 
     // Operador aprueba nuevo intento con error distinto
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
+    comando(
+        &dir,
+        ejecutor.clone(),
+        "aprobar_tarea",
+        json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" }),
+    )
+    .unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     *ejecutor.error_personalizado.lock().unwrap() = Some("Error 2 diferente".into());
 
@@ -435,11 +534,20 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
     // 1. Si el auditor no emite PASS (ej. REPAIR) -> no se verifica
     *ejecutor.veredicto_auditoria.lock().unwrap() = Some("REPAIR".into());
     paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
-    assert_ne!(store.obtener(&sid).unwrap().tareas[0].estado, EstadoTarea::Verificada);
+    assert_ne!(
+        store.obtener(&sid).unwrap().tareas[0].estado,
+        EstadoTarea::Verificada
+    );
 
     // Reautorizar tarea y continuar objetivo en modo supervisado
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
+    comando(
+        &dir,
+        ejecutor.clone(),
+        "aprobar_tarea",
+        json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" }),
+    )
+    .unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -447,11 +555,20 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
     *ejecutor.veredicto_auditoria.lock().unwrap() = Some("PASS".into());
     *ejecutor.archivo_modificado.lock().unwrap() = "src/fuera_de_alcance.rs".into();
     paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
-    assert_ne!(store.obtener(&sid).unwrap().tareas[0].estado, EstadoTarea::Verificada);
+    assert_ne!(
+        store.obtener(&sid).unwrap().tareas[0].estado,
+        EstadoTarea::Verificada
+    );
 
     // Reautorizar tarea y continuar objetivo
     drop(store);
-    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" })).unwrap();
+    comando(
+        &dir,
+        ejecutor.clone(),
+        "aprobar_tarea",
+        json!({ "id": sid, "tarea": "tarea-1", "confirmado": true, "origen": "prueba" }),
+    )
+    .unwrap();
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -486,7 +603,9 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
     // Guardar evidencia válida en objetivos-resultados/
     let m = crear_manifiesto_prueba("proyecto-1", "src/main.rs");
     let ev = EvidenciaCorrida {
-        file_diffs: vec![], before_capture_id: None, after_capture_id: None,
+        file_diffs: vec![],
+        before_capture_id: None,
+        after_capture_id: None,
         run_id: run_id.clone(),
         project_id: m.project.id.clone(),
         mode: "mission".into(),
@@ -512,7 +631,10 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
 
     // Ejecutar recuperación
     recuperar_objetivo(&mut store, &dir, &sid).unwrap();
-    assert_eq!(store.obtener(&otro_id).unwrap().tareas[0].estado, EstadoTarea::EnCurso);
+    assert_eq!(
+        store.obtener(&otro_id).unwrap().tareas[0].estado,
+        EstadoTarea::EnCurso
+    );
 
     let o = store.obtener(&sid).unwrap();
     assert_eq!(o.tareas[0].estado, EstadoTarea::Verificada);
@@ -541,7 +663,10 @@ fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
     // No se crea otro intento ni se reanuda sin autorización humana.
     assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
     assert_eq!(o.tareas[0].intentos, 0);
-    assert_eq!(o.tareas[0].motivo, "Corrida interrumpida por reinicio de la app");
+    assert_eq!(
+        o.tareas[0].motivo,
+        "Corrida interrumpida por reinicio de la app"
+    );
 
     // El trabajador no debe despacharla de nuevo
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
@@ -554,7 +679,8 @@ fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
 
 #[test]
 fn eliminar_objetivo_cancelado_con_tarea_en_curso_conserva_resultado() {
-    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
+    let dir =
+        std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let mut objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     objetivo.tareas[0].estado = EstadoTarea::EnCurso;
@@ -574,7 +700,12 @@ fn historial_corrupto_no_se_sobrescribe() {
     store.crear(&objetivo).unwrap();
     let ruta = dir.join("objetivos_eventos.json");
     fs::write(&ruta, "{corrupto").unwrap();
-    assert!(store.cambiar(&objetivo.id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).is_err());
+    assert!(store
+        .cambiar(&objetivo.id, "continuar", &mut |o| {
+            o.pausado = false;
+            Ok(())
+        })
+        .is_err());
     assert!(store.obtener(&objetivo.id).unwrap().pausado);
     assert_eq!(fs::read_to_string(&ruta).unwrap(), "{corrupto");
     drop(store);
@@ -593,14 +724,20 @@ fn concurrencia_por_proyecto_distintos_avanzan_mismo_espera() {
     assert!(misiones.disponible("proyecto-A"));
     assert!(misiones.disponible("proyecto-B"));
 
-    let res_a = misiones.reservar("proyecto-A", &repo_a, "mision-1").unwrap();
+    let res_a = misiones
+        .reservar("proyecto-A", &repo_a, "mision-1")
+        .unwrap();
     // proyecto-A ya no está disponible; segundo intento para el mismo proyecto falla
     assert!(!misiones.disponible("proyecto-A"));
-    assert!(misiones.reservar("proyecto-A", &repo_a, "mision-1b").is_err());
+    assert!(misiones
+        .reservar("proyecto-A", &repo_a, "mision-1b")
+        .is_err());
 
     // proyecto-B sigue disponible (concurrencia 2)
     assert!(misiones.disponible("proyecto-B"));
-    let res_b = misiones.reservar("proyecto-B", &repo_b, "mision-2").unwrap();
+    let res_b = misiones
+        .reservar("proyecto-B", &repo_b, "mision-2")
+        .unwrap();
     // Capacidad agotada (2/2)
     assert!(!misiones.disponible("proyecto-C"));
 
@@ -632,7 +769,13 @@ fn flujo_pausar_continuar_cancelar_y_descartar_tarea() {
     assert_eq!(res["pausado"], true);
 
     // Descartar tarea
-    let res = comando(&dir, ejecutor.clone(), "descartar_tarea", json!({ "id": sid, "tarea": "tarea-1" })).unwrap();
+    let res = comando(
+        &dir,
+        ejecutor.clone(),
+        "descartar_tarea",
+        json!({ "id": sid, "tarea": "tarea-1" }),
+    )
+    .unwrap();
     assert_eq!(res["tareas"][0]["estado"], "descartada");
 
     // Cancelar objetivo
@@ -681,7 +824,10 @@ fn empalme_proponer_y_aplicar_division_real() {
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
-    let m = crear_manifiesto_multi_archivos("p-div", vec!["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"]);
+    let m = crear_manifiesto_multi_archivos(
+        "p-div",
+        vec!["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"],
+    );
     let obj = NuevoObjetivo {
         cuenta_codex: None,
         solicitud_id: sid.clone(),
@@ -703,43 +849,66 @@ fn empalme_proponer_y_aplicar_division_real() {
     comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
 
     // Proponer división en 2 grupos
-    let prop = comando(&dir, ejecutor.clone(), "proponer_division", json!({
+    let prop = comando(
+        &dir,
+        ejecutor.clone(),
+        "proponer_division",
+        json!({
         "id": sid,
         "tarea": "principal",
         "revision": 0,
         "grupos": 2
-    })).unwrap();
+        }),
+    )
+    .unwrap();
 
     let huella = prop["huella"].as_str().unwrap().to_string();
     assert_ne!(huella, fiber_rs::contracts::sha256_hex("division-vacia"));
     assert_eq!(prop["subtareas"].as_array().unwrap().len(), 1);
     assert_eq!(prop["subtareas"][0]["id"], "principal-r0-p1");
-    assert!(!prop["archivos_para_el_cierre"].as_array().unwrap().is_empty());
+    assert!(!prop["archivos_para_el_cierre"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 
     // Intentar aplicar con huella incorrecta debe fallar
-    let err_huella = comando(&dir, ejecutor.clone(), "aplicar_division", json!({
+    let err_huella = comando(
+        &dir,
+        ejecutor.clone(),
+        "aplicar_division",
+        json!({
         "id": sid,
         "tarea": "principal",
         "revision": 0,
         "huella": "huella_falsa_12345",
         "subtareas": prop["subtareas"],
-    }));
+        }),
+    );
     assert!(err_huella.is_err());
 
     // Aplicar con huella legítima
-    let aplicado = comando(&dir, ejecutor.clone(), "aplicar_division", json!({
+    let aplicado = comando(
+        &dir,
+        ejecutor.clone(),
+        "aplicar_division",
+        json!({
         "id": sid,
         "tarea": "principal",
         "revision": 0,
         "huella": huella,
         "subtareas": prop["subtareas"],
-    })).unwrap();
+        }),
+    )
+    .unwrap();
 
     assert_eq!(aplicado["revision_plan"], 1);
     assert_eq!(aplicado["tareas"].as_array().unwrap().len(), 2);
     assert_eq!(aplicado["tareas"][0]["entrada"]["id"], "principal-r0-p1");
     assert_eq!(aplicado["tareas"][1]["entrada"]["id"], "principal");
-    assert_eq!(aplicado["tareas"][1]["entrada"]["depende_de"][0], "principal-r0-p1");
+    assert_eq!(
+        aplicado["tareas"][1]["entrada"]["depende_de"][0],
+        "principal-r0-p1"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -762,7 +931,13 @@ fn empalme_comprobar_proveedores_y_plan_host() {
     assert!(diag_prov.get("detalles").is_some());
 
     // Comprobar plan host con id
-    let plan_host = comando(&dir, ejecutor.clone(), "comprobar_plan_host", json!({ "id": sid })).unwrap();
+    let plan_host = comando(
+        &dir,
+        ejecutor.clone(),
+        "comprobar_plan_host",
+        json!({ "id": sid }),
+    )
+    .unwrap();
     assert!(plan_host.get("host_ok").is_some());
     assert!(plan_host.get("proveedores").is_some());
     assert!(plan_host.get("observaciones_host").is_some());
@@ -780,28 +955,39 @@ fn empalme_registrar_validacion_host() {
     comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
 
     // Registrar observación válida
-    let res = comando(&dir, ejecutor.clone(), "registrar_validacion_host", json!({
+    let res = comando(
+        &dir,
+        ejecutor.clone(),
+        "registrar_validacion_host",
+        json!({
         "id": sid,
         "observacion": {
             "comprobacion": "recuperacion",
             "aprobada": true,
             "notas": "Recuperación tras cierre probada correctamente"
         }
-    })).unwrap();
+        }),
+    )
+    .unwrap();
 
     assert_eq!(res["observaciones_host"].as_array().unwrap().len(), 1);
     assert_eq!(res["observaciones_host"][0]["comprobacion"], "recuperacion");
     assert_eq!(res["observaciones_host"][0]["aprobada"], true);
 
     // Intentar registrar con caracteres de control debe fallar
-    let err_control = comando(&dir, ejecutor.clone(), "registrar_validacion_host", json!({
+    let err_control = comando(
+        &dir,
+        ejecutor.clone(),
+        "registrar_validacion_host",
+        json!({
         "id": sid,
         "observacion": {
             "comprobacion": "continuidad",
             "aprobada": false,
             "notas": "Texto con control \u{0007} inválido"
         }
-    }));
+        }),
+    );
     assert!(err_control.is_err());
 
     let _ = fs::remove_dir_all(&dir);
@@ -898,27 +1084,44 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
             o.tareas[0].estado = EstadoTarea::Verificada;
             o.tareas[0].mision = Some(mision_id.clone());
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
     // Preparar reversión para t-1 con el candidato
-    let res_rev = comando(&dir, ejecutor.clone(), "preparar_reversion", json!({
+    let res_rev = comando(
+        &dir,
+        ejecutor.clone(),
+        "preparar_reversion",
+        json!({
         "id": sid,
         "tarea": "t-1",
         "candidato": cand,
-    })).unwrap();
+        }),
+    )
+    .unwrap();
 
-    let rev_commit = res_rev["tareas"][0]["candidato_reversion"]["commit"].as_str().unwrap().to_string();
+    let rev_commit = res_rev["tareas"][0]["candidato_reversion"]["commit"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert!(fiber_rs::safe_git::es_sha_git(&rev_commit));
 
     // Confirmar integración para t-2 con una base que incluye la reversión debe ser rechazada
-    let err_integ = comando(&dir, ejecutor.clone(), "confirmar_integracion", json!({
+    let err_integ = comando(
+        &dir,
+        ejecutor.clone(),
+        "confirmar_integracion",
+        json!({
         "id": sid,
         "tarea": "t-2",
         "base_commit": rev_commit,
-    }));
+        }),
+    );
     assert!(err_integ.is_err());
-    assert!(err_integ.unwrap_err().contains("reversión de una dependencia"));
+    assert!(err_integ
+        .unwrap_err()
+        .contains("reversión de una dependencia"));
 
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&repo_dir);
@@ -940,13 +1143,20 @@ fn empalme_memoria_soluciones_integradas() {
             o.tareas[0].estado = EstadoTarea::Verificada;
             o.tareas[0].mision = Some(Uuid::new_v4().to_string());
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
     }
 
-    let mem = comando(&dir, ejecutor.clone(), "memoria", json!({
+    let mem = comando(
+        &dir,
+        ejecutor.clone(),
+        "memoria",
+        json!({
         "proyecto": "proyecto-1",
         "base_commit": "0123456789abcdef0123456789abcdef01234567",
-    })).unwrap();
+        }),
+    )
+    .unwrap();
 
     let lista = mem.as_array().unwrap();
     assert_eq!(lista.len(), 1);
@@ -965,7 +1175,10 @@ fn eliminar_quita_el_objetivo_salvo_con_agente_trabajando() {
     ocupado.tareas[0].estado = EstadoTarea::EnCurso;
     store.crear(&ocupado).unwrap();
 
-    assert!(store.eliminar(&ocupado.id).unwrap_err().contains("cancélala"));
+    assert!(store
+        .eliminar(&ocupado.id)
+        .unwrap_err()
+        .contains("cancélala"));
     store.eliminar(&o.id).unwrap();
     let ids: Vec<_> = store.listar().unwrap().into_iter().map(|x| x.id).collect();
     assert_eq!(ids, vec![ocupado.id.clone()]);
@@ -982,6 +1195,10 @@ fn accion_eliminar_desde_el_comando() {
     let ejecutor: Arc<dyn EjecutorMision> = Arc::new(EjecutorPrueba::nuevo(true));
     let r = comando(&dir, ejecutor.clone(), "eliminar", json!({ "id": o.id })).unwrap();
     assert_eq!(r["eliminado"], true);
-    assert!(JsonObjetivosStore::abrir(&dir).unwrap().listar().unwrap().is_empty());
+    assert!(JsonObjetivosStore::abrir(&dir)
+        .unwrap()
+        .listar()
+        .unwrap()
+        .is_empty());
     let _ = fs::remove_dir_all(&dir);
 }

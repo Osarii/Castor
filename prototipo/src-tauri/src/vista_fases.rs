@@ -1,10 +1,23 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{atomic::AtomicBool, Mutex, OnceLock}};
+use fiber_rs::{
+    actividad_corrida,
+    agents::{ConfigAgentes, RolAgente, construir_solicitud_rol},
+    isolation::aislamiento_nativo,
+    safe_git::head_sha,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::{Mutex, OnceLock, atomic::AtomicBool},
+};
 use tauri::Manager;
-use fiber_rs::{agents::{construir_solicitud_rol, ConfigAgentes, RolAgente}, isolation::aislamiento_nativo, safe_git::head_sha, actividad_corrida};
 
 #[tauri::command]
-pub async fn detectar_contexto_proyecto(repo: String) -> Result<fiber_rs::contexto_proyecto::ContextoProyecto, String> {
-    tauri::async_runtime::spawn_blocking(move || fiber_rs::contexto_proyecto::detectar_contexto(&PathBuf::from(repo)))
+pub async fn detectar_contexto_proyecto(
+    repo: String,
+) -> Result<fiber_rs::contexto_proyecto::ContextoProyecto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        fiber_rs::contexto_proyecto::detectar_contexto(&PathBuf::from(repo))
+    })
         .await
         .map_err(|e| format!("Fallo interno al detectar el contexto del proyecto: {e}"))?
 }
@@ -12,12 +25,19 @@ pub async fn detectar_contexto_proyecto(repo: String) -> Result<fiber_rs::contex
 #[tauri::command]
 pub async fn git_head(repo: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || head_sha(&PathBuf::from(repo)))
-        .await.map_err(|e| format!("Fallo interno al leer HEAD: {e}"))?
+        .await
+        .map_err(|e| format!("Fallo interno al leer HEAD: {e}"))?
         .map_err(|e| format!("No se pudo obtener HEAD: {e}"))
 }
 
 #[tauri::command]
-pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize, objetivo_id: Option<String>, tarea_id: Option<String>) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
+pub async fn actividad_corrida(
+    app: tauri::AppHandle,
+    mision: String,
+    desde: usize,
+    objetivo_id: Option<String>,
+    tarea_id: Option<String>,
+) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let patrones = match (objetivo_id, tarea_id) {
@@ -25,11 +45,23 @@ pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usi
                 use fiber_rs::objetivos_store::ObjetivosStore;
                 let store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data)?;
                 let objetivo = store.obtener(&objetivo_id)?;
-                let tarea = objetivo.tareas.iter().find(|t| t.entrada.id == tarea_id).ok_or_else(|| format!("Tarea con id '{tarea_id}' no encontrada"))?;
-                let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| "La variante actual de la tarea no existe".to_string())?;
-                let manifiesto: fiber_rs::mission::ManifiestoMision = serde_json::from_value(variante.manifiesto.clone()).map_err(|e| format!("Manifiesto de la variante actual inválido: {e}"))?;
+                let tarea = objetivo
+                    .tareas
+                    .iter()
+                    .find(|t| t.entrada.id == tarea_id)
+                    .ok_or_else(|| format!("Tarea con id '{tarea_id}' no encontrada"))?;
+                let variante = tarea
+                    .entrada
+                    .variantes
+                    .get(tarea.variante)
+                    .ok_or_else(|| "La variante actual de la tarea no existe".to_string())?;
+                let manifiesto: fiber_rs::mission::ManifiestoMision =
+                    serde_json::from_value(variante.manifiesto.clone())
+                        .map_err(|e| format!("Manifiesto de la variante actual inválido: {e}"))?;
                 let mut patrones = manifiesto.authorized_files;
-                for asignacion in manifiesto.assignments { patrones.extend(asignacion.write_scope); }
+                for asignacion in manifiesto.assignments {
+                    patrones.extend(asignacion.write_scope);
+                }
                 patrones.sort();
                 patrones.dedup();
                 patrones
@@ -38,103 +70,246 @@ pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usi
         };
         actividad_corrida::leer_con_alcance(&data, &mision, desde, &patrones)
     })
-        .await.map_err(|e| format!("Fallo interno al leer actividad: {e}"))?
+    .await
+    .map_err(|e| format!("Fallo interno al leer actividad: {e}"))?
 }
 
 #[tauri::command]
-pub async fn planificar_fases(app: tauri::AppHandle, prompt: String, repo: String) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+pub async fn planificar_fases(
+    app: tauri::AppHandle,
+    prompt: String,
+    repo: String,
+) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
     let data = directorio_datos(&app)?;
-    tauri::async_runtime::spawn_blocking(move || planificar_fases_bloqueante(prompt, repo, Some(&data)))
+    tauri::async_runtime::spawn_blocking(move || {
+        planificar_fases_bloqueante(prompt, repo, Some(&data))
+    })
         .await
         .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))?
 }
 
 #[tauri::command]
-pub async fn fases_previstas_guardadas(app: tauri::AppHandle, prompt: String, repo: String) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+pub async fn fases_previstas_guardadas(
+    app: tauri::AppHandle,
+    prompt: String,
+    repo: String,
+) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || leer_cache(&data, &prompt, &repo))
-        .await.map_err(|e| format!("Fallo interno al leer la caché de fases: {e}"))?
+        .await
+        .map_err(|e| format!("Fallo interno al leer la caché de fases: {e}"))?
 }
 
 #[tauri::command]
-pub async fn crear_objetivo_por_fases(app: tauri::AppHandle, prompt: String, repo: String, plantilla: serde_json::Value, cuenta_codex: Option<String>) -> Result<serde_json::Value, String> {
+pub async fn crear_objetivo_por_fases(
+    app: tauri::AppHandle,
+    prompt: String,
+    repo: String,
+    plantilla: serde_json::Value,
+    cuenta_codex: Option<String>,
+) -> Result<serde_json::Value, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let fases = leer_cache(&data, &prompt, &repo)?.ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
-        let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla).map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
-        if cuenta_codex.is_some() { entrada.cuenta_codex = cuenta_codex; }
+        let fases = leer_cache(&data, &prompt, &repo)?
+            .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
+        let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
+            .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
+        if cuenta_codex.is_some() {
+            entrada.cuenta_codex = cuenta_codex;
+        }
         let objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
-        let ejecutor = std::sync::Arc::new(crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()));
-        fiber_rs::autonomia::comando(&data, ejecutor, "crear", serde_json::to_value(objetivo).map_err(|e| e.to_string())?)
-    }).await.map_err(|e| format!("Fallo interno al crear objetivo por fases: {e}"))?
+        let ejecutor = std::sync::Arc::new(
+            crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()),
+        );
+        fiber_rs::autonomia::comando(
+            &data,
+            ejecutor,
+            "crear",
+            serde_json::to_value(objetivo).map_err(|e| e.to_string())?,
+        )
+    })
+    .await
+    .map_err(|e| format!("Fallo interno al crear objetivo por fases: {e}"))?
 }
 
 pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: String) {
-    let Ok(head) = head_sha(&PathBuf::from(&repo)) else { return };
+    let Ok(head) = head_sha(&PathBuf::from(&repo)) else {
+        return;
+    };
     let key = clave_cache(&prompt, &repo, &head);
-    if !pendientes().lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) { return; }
+    if !pendientes()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key.clone())
+    {
+        return;
+    }
     let key_hilo = key.clone();
-    let lanzamiento = std::thread::Builder::new().name("castor-fases-previstas".into()).spawn(move || {
+    let lanzamiento = std::thread::Builder::new()
+        .name("castor-fases-previstas".into())
+        .spawn(move || {
         if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none() {
-            if let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) { eprintln!("No se pudieron preparar las fases: {e}"); }
+                if let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) {
+                    eprintln!("No se pudieron preparar las fases: {e}");
+                }
         }
-        pendientes().lock().unwrap_or_else(|e| e.into_inner()).remove(&key_hilo);
+            pendientes()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&key_hilo);
     });
-    if let Err(e) = lanzamiento { pendientes().lock().unwrap_or_else(|p| p.into_inner()).remove(&key); eprintln!("No se pudo iniciar preparación de fases: {e}"); }
+    if let Err(e) = lanzamiento {
+        pendientes()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&key);
+        eprintln!("No se pudo iniciar preparación de fases: {e}");
+    }
 }
 
 static PLANES_PENDIENTES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-fn pendientes() -> &'static Mutex<HashSet<String>> { PLANES_PENDIENTES.get_or_init(|| Mutex::new(HashSet::new())) }
+fn pendientes() -> &'static Mutex<HashSet<String>> {
+    PLANES_PENDIENTES.get_or_init(|| Mutex::new(HashSet::new()))
+}
 
 fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
     use sha2::{Digest, Sha256};
-    format!("{:x}", Sha256::digest(serde_json::to_vec(&(prompt, repo, head)).expect("tupla serializable")))
+    format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&(prompt, repo, head)).expect("tupla serializable"))
+    )
 }
-fn ruta_cache(data: &std::path::Path, key: &str) -> PathBuf { data.join("fases-previstas").join(format!("{key}.json")) }
-fn leer_cache_clave(data: &std::path::Path, key: &str) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+fn ruta_cache(data: &std::path::Path, key: &str) -> PathBuf {
+    data.join("fases-previstas").join(format!("{key}.json"))
+}
+fn leer_cache_clave(
+    data: &std::path::Path,
+    key: &str,
+) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
     let path = ruta_cache(data, key);
-    match std::fs::read(path) { Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| e.to_string()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(e) => Err(e.to_string()) }
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
-fn leer_cache(data: &std::path::Path, prompt: &str, repo: &str) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
-    let head = head_sha(&PathBuf::from(repo)).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
+fn leer_cache(
+    data: &std::path::Path,
+    prompt: &str,
+    repo: &str,
+) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    let head = head_sha(&PathBuf::from(repo))
+        .map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     leer_cache_clave(data, &clave_cache(prompt, repo, &head))
 }
-fn escribir_cache(data: &std::path::Path, prompt: &str, repo: &str, head: &str, fases: &[fiber_rs::planificacion_fases::FasePrevista]) -> Result<(), String> {
+fn escribir_cache(
+    data: &std::path::Path,
+    prompt: &str,
+    repo: &str,
+    head: &str,
+    fases: &[fiber_rs::planificacion_fases::FasePrevista],
+) -> Result<(), String> {
     let path = ruta_cache(data, &clave_cache(prompt, repo, head));
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::write(path, serde_json::to_vec(fases).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(path, serde_json::to_vec(fases).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
-fn planificar_fases_bloqueante(prompt: String, repo: String, data: Option<&std::path::Path>) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+fn planificar_fases_bloqueante(
+    prompt: String,
+    repo: String,
+    data: Option<&std::path::Path>,
+) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
     let repo = PathBuf::from(repo);
     let head = head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let repo_str = repo.to_string_lossy().into_owned();
-    if let Some(data) = data { if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? { return Ok(fases); } }
+    if let Some(data) = data {
+        if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? {
+            return Ok(fases);
+        }
+    }
     let mut env: HashMap<String, String> = std::env::vars().collect();
-    if let Some(data) = data { env.insert("ORCHESTOR_DATA_DIR".into(), data.to_string_lossy().into_owned()); }
+    if let Some(data) = data {
+        env.insert(
+            "ORCHESTOR_DATA_DIR".into(),
+            data.to_string_lossy().into_owned(),
+        );
+    }
     let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
-    let instrucciones = format!("Descompón esta solicitud en 2 a 6 fases ordenadas. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Solicitud: {prompt}");
+    let instrucciones = format!(
+        "Descompón esta solicitud en 2 a 6 fases. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Incluye depende_de como lista de ids solo cuando existan fases realmente independientes que puedan avanzar en paralelo; omítelo en las fases que sigan una secuencia, para conservar la dependencia de la fase anterior. Solicitud: {prompt}"
+    );
     let aislamiento = aislamiento_nativo();
-    let agente = if std::path::Path::new(&cfg.claude_bin).is_file() { "claude" } else if std::path::Path::new(&cfg.codex_bin).is_file() { "codex" } else { "agy" };
+    let agente = if std::path::Path::new(&cfg.claude_bin).is_file() {
+        "claude"
+    } else if std::path::Path::new(&cfg.codex_bin).is_file() {
+        "codex"
+    } else {
+        "agy"
+    };
     let cancelado = AtomicBool::new(false);
     for intento in 0..2 {
         let solicitud = construir_solicitud_rol(&cfg, agente, RolAgente::Revision, &instrucciones)?;
-        let salida = aislamiento.ejecutar_cancelable(&solicitud, &cancelado).map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
-        if salida.exit_code != 0 { return Err(format!("El agente {agente} terminó con código {}", salida.exit_code)); }
+        let salida = aislamiento
+            .ejecutar_cancelable(&solicitud, &cancelado)
+            .map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
+        if salida.exit_code != 0 {
+            return Err(format!(
+                "El agente {agente} terminó con código {}",
+                salida.exit_code
+            ));
+        }
         let texto = extraer_texto(agente, &salida.stdout);
-        match fiber_rs::planificacion_fases::validar_fases(&texto) { Ok(f) => { if let Some(data) = data { escribir_cache(data, &prompt, &repo_str, &head, &f)?; } return Ok(f) }, Err(e) => { if intento == 1 { return Err(format!("El agente devolvió fases inválidas tras un reintento: {e}")); } } }
+        match fiber_rs::planificacion_fases::validar_fases(&texto) {
+            Ok(f) => {
+                if let Some(data) = data {
+                    escribir_cache(data, &prompt, &repo_str, &head, &f)?;
+                }
+                return Ok(f);
+            }
+            Err(e) => {
+                if intento == 1 {
+                    return Err(format!(
+                        "El agente devolvió fases inválidas tras un reintento: {e}"
+                    ));
+                }
+            }
+        }
     }
     Err("No se pudo validar el plan de fases".into())
 }
 
 fn extraer_texto(agente: &str, stdout: &str) -> String {
-    if agente == "claude" { return fiber_rs::runner::claude_final_text(stdout); }
-    stdout.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .filter_map(|v| v.pointer("/item/text").or_else(|| v.pointer("/msg/message")).or_else(|| v.get("text")).or_else(|| v.pointer("/result/response")).and_then(serde_json::Value::as_str).map(str::to_owned)).last().unwrap_or_else(|| stdout.to_owned())
+    if agente == "claude" {
+        return fiber_rs::runner::claude_final_text(stdout);
+    }
+    stdout
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            v.pointer("/item/text")
+                .or_else(|| v.pointer("/msg/message"))
+                .or_else(|| v.get("text"))
+                .or_else(|| v.pointer("/result/response"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .last()
+        .unwrap_or_else(|| stdout.to_owned())
 }
 
 fn directorio_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from).or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from)).unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber")))
+    Ok(std::env::var_os("ORCHESTOR_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
+        .unwrap_or(
+            app.path()
+                .app_data_dir()
+                .map_err(|e| e.to_string())?
+                .join("fiber"),
+        ))
 }
 
 #[cfg(test)]
@@ -155,9 +330,21 @@ mod tests {
         let data = std::env::temp_dir().join(format!("fases-cache-{}", uuid::Uuid::new_v4()));
         let fases: Vec<fiber_rs::planificacion_fases::FasePrevista> = serde_json::from_str(r#"[{"id":"a","titulo":"A","area":"backend","detalle":"detalle","archivos":["src/a.rs"]}]"#).unwrap();
         escribir_cache(&data, "pedido", "/repo", "head", &fases).unwrap();
-        assert_eq!(leer_cache_clave(&data, &clave_cache("pedido", "/repo", "head")).unwrap(), Some(fases));
-        assert_eq!(leer_cache_clave(&data, &clave_cache("otro", "/repo", "head")).unwrap(), None);
+        assert_eq!(
+            leer_cache_clave(&data, &clave_cache("pedido", "/repo", "head")).unwrap(),
+            Some(fases)
+        );
+        assert_eq!(
+            leer_cache_clave(&data, &clave_cache("otro", "/repo", "head")).unwrap(),
+            None
+        );
         let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn cache_antigua_sin_depende_de_se_sigue_leyendo() {
+        let fases: Vec<fiber_rs::planificacion_fases::FasePrevista> = serde_json::from_str(r#"[{"id":"a","titulo":"A","area":"backend","detalle":"detalle","archivos":["src/a.rs"]}]"#).unwrap();
+        assert_eq!(fases[0].depende_de, None);
     }
 
     #[test]
