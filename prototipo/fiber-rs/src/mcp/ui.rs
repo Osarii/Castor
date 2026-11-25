@@ -90,7 +90,13 @@ pub(super) fn normaliza_tecla(input: &str) -> Option<String> {
         _ if key.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=12).contains(&n))) => key,
         _ => return None,
     };
-    Some(key)
+    // Se conservan los modificadores: el puente los interpreta (Control, Meta, Shift, Alt).
+    let mut salida = String::new();
+    for (activo, nombre) in mods.iter().zip(["Control", "Meta", "Shift", "Alt"]) {
+        if *activo { salida.push_str(nombre); salida.push('+'); }
+    }
+    salida.push_str(&key);
+    Some(salida)
 }
 
     fn ui_dechunk(mut bytes: &[u8]) -> Result<Vec<u8>,String> {

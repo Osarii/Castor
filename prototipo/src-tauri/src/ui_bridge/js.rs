@@ -78,7 +78,7 @@ pub(super) fn js_accion(v: &Value) -> Result<String, &'static str> {
                 k if k.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok()) => 111 + k[1..].parse::<u32>().unwrap(),
                 _ => 0,
             };
-            format!("(()=>{{try{{const k={},c={};for(const t of ['keydown','keypress','keyup'])window.dispatchEvent(new KeyboardEvent(t,{{key:k,code:c,keyCode:{key_code},which:{key_code},location:0,cancelable:true,composed:true,{flags},bubbles:true}}));return {{ok:true}}}}catch(e){{return {{ok:false,error:String(e?.message||e)}}}}}})()", serde_json::to_string(&key).unwrap(), serde_json::to_string(&code).unwrap())
+            format!("(()=>{{try{{const k={},c={};for(const t of ['keydown','keypress','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{{key:k,code:c,keyCode:{key_code},which:{key_code},location:0,cancelable:true,composed:true,{flags},bubbles:true}}));return {{ok:true}}}}catch(e){{return {{ok:false,error:String(e?.message||e)}}}}}})()", serde_json::to_string(&key).unwrap(), serde_json::to_string(&code).unwrap())
         },
         "texto" => "(()=>({texto:(document.body?.innerText||'').slice(0,20000)}))()".into(),
         "esperar" => js_contiene(&v["texto"]),

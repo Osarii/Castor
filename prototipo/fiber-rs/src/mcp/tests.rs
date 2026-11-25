@@ -49,7 +49,7 @@ fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
         ("ui_esperar",json!({"texto":"listo","timeout_ms":100})),
         ("ui_texto",json!({})),
     ] { assert!(llamar(&data,name,args).unwrap()["ok"].as_bool().unwrap()); }
-    assert_eq!(*registro.lock().unwrap(),vec![json!({"accion":"snapshot"}),json!({"accion":"click","ref":"e1"}),json!({"accion":"escribir","ref":"e2","texto":"hola","enviar":true}),json!({"accion":"tecla","tecla":"N"}),json!({"accion":"esperar","texto":"listo","timeout_ms":100}),json!({"accion":"texto"})]);
+    assert_eq!(*registro.lock().unwrap(),vec![json!({"accion":"snapshot"}),json!({"accion":"click","ref":"e1"}),json!({"accion":"escribir","ref":"e2","texto":"hola","enviar":true}),json!({"accion":"tecla","tecla":"Control+N"}),json!({"accion":"esperar","texto":"listo","timeout_ms":100}),json!({"accion":"texto"})]);
     let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,auth);
     cfg["puerto"]=json!(port); cfg["token"]=json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); fs::write(data.join("ui-bridge.json"),cfg.to_string()).unwrap();
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("401"));
@@ -65,9 +65,9 @@ fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
 #[test]
 fn ui_tecla_normaliza_alias_y_rechaza_combinaciones_invalidas() {
     for (input, expected) in [
-        ("Control+n", "n"), ("Ctrl+N", "N"), ("Meta+k", "k"),
-        ("Cmd+K", "K"), ("⌘K", "K"), ("Shift+Tab", "Tab"),
-        ("Alt+ArrowLeft", "ArrowLeft"), ("ESC", "Escape"),
+        ("Control+n", "Control+n"), ("Ctrl+N", "Control+N"), ("Meta+k", "Meta+k"),
+        ("Cmd+K", "Meta+K"), ("⌘K", "Meta+K"), ("Shift+Tab", "Shift+Tab"),
+        ("Alt+ArrowLeft", "Alt+ArrowLeft"), ("ESC", "Escape"), ("Shift+Meta+j", "Meta+Shift+j"),
         ("Return", "Enter"), ("Del", "Delete"), ("Space", " "),
     ] { assert_eq!(super::ui::normaliza_tecla(input).as_deref(), Some(expected), "{input}"); }
     for input in ["", "Control+", "Control+Control+n", "Ctrl+Meta+Shift+Alt+Control+F1", "alert(1)", "F13", "Control+Control"] {
