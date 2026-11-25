@@ -39,8 +39,8 @@ fn modelo() -> ConfigModelo {
 fn manifiesto(repo: &Path, base: &str, id: &str, archivo: &str) -> Value {
     json!({
         "schema":"orchestor.mission/v1",
-        "project":{"id":"prueba-real-fases","repo":repo,"base_commit":base,"test_command":"true"},
-        "objective":format!("{id}: crea {archivo} con una función Rust mínima y válida."),
+        "project":{"id":"prueba-real-fases","repo":repo,"base_commit":base,"test_command":"grep -r 'pub fn uno' src && echo 'PRUEBAS OK'"},
+        "objective":format!("{id}: crea solo el archivo {archivo} con exactamente una función pública `pub fn uno() -> u8 {{ 1 }}`. Es un repositorio de prueba sin Cargo: no hacen falta pruebas, módulos, documentación ni otros archivos; si el archivo existe con esa función, el trabajo está completo."),
         "supervisor":"codex", "auditor":"claude",
         "supervisor_config":modelo(), "auditor_config":{"modelo":"sonnet","esfuerzo":"low"},
         "assignments":[{"id":id,"agent":"codex","write_scope":[archivo],"config":modelo()}],
@@ -185,6 +185,7 @@ fn ejecutar() -> Result<(), String> {
                 })
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
                 .unwrap_or(Value::Null);
+            eprintln!("Evidencia completa: {evidencia}");
             return Err(format!(
                 "{} no terminó verificada ({:?}): {}; evidencia: {} / {}",
                 t.entrada.id,
