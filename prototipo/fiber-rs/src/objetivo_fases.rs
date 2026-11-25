@@ -142,6 +142,7 @@ mod tests {
                 ventanas_utc: vec![],
                 vence_en: None,
                 max_invocaciones: Some(3),
+                max_fases_por_corrida: None,
             },
             tareas: vec![TareaInput {
                 id: "plantilla".into(),

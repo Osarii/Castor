@@ -38,6 +38,8 @@ pub struct Politica {
     pub vence_en: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_invocaciones: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_fases_por_corrida: Option<u32>,
 }
 
 impl Default for Politica {
@@ -51,6 +53,7 @@ impl Default for Politica {
             ventanas_utc: Vec::new(),
             vence_en: None,
             max_invocaciones: None,
+            max_fases_por_corrida: None,
         }
     }
 }
@@ -218,6 +221,8 @@ pub struct CheckpointTarea {
     pub run_id: String,
     pub archivos_tocados: Vec<String>,
     pub base_commit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_rama: Option<String>,
 }
 
 /// Representación interna persistente de un objetivo.
@@ -240,6 +245,8 @@ pub struct Objetivo {
     pub tareas: Vec<Tarea>,
     #[serde(default)]
     pub avisos: Vec<String>,
+    #[serde(default)]
+    pub fases_verificadas_corrida: u32,
 }
 
 impl NuevoObjetivo {
@@ -267,6 +274,9 @@ impl NuevoObjetivo {
         }
         if self.politica.estancamiento == 0 {
             return Err("El umbral de estancamiento debe ser al menos 1".into());
+        }
+        if self.politica.max_fases_por_corrida == Some(0) {
+            return Err("max_fases_por_corrida debe ser mayor que 0".into());
         }
 
         if self.tareas.is_empty() || self.tareas.len() > 50 {
@@ -435,6 +445,7 @@ impl NuevoObjetivo {
             observaciones_host: Vec::new(),
             tareas: self.tareas.into_iter().map(Tarea::nueva).collect(),
             avisos: Vec::new(),
+            fases_verificadas_corrida: 0,
         }
     }
 }

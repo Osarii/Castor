@@ -249,6 +249,11 @@ fn paso_filtrado(
                     if obj.politica.modo == Modo::Supervisado {
                         obj.pausado = true;
                     }
+                    obj.fases_verificadas_corrida = obj.fases_verificadas_corrida.saturating_add(1);
+                    if obj.politica.max_fases_por_corrida.is_some_and(|max| obj.fases_verificadas_corrida >= max) {
+                        obj.pausado = true;
+                        obj.tareas[i].motivo = "Límite de fases por corrida alcanzado".into();
+                    }
                 } else {
                     let err_msg = match (&evidencia.reason, &evidencia.error) {
                         (Some(reason), Some(error)) => format!("{reason}: {error}"),
@@ -271,6 +276,7 @@ fn paso_filtrado(
                             run_id: mision_id_para_ejecutar.clone(),
                             archivos_tocados,
                             base_commit: manifiesto.project.base_commit.clone(),
+                            base_rama: identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.clone()),
                         });
                     }
                     if obj.politica.modo == Modo::Supervisado {
@@ -296,7 +302,7 @@ fn misma_identidad_git(antes: &Result<(String, String), String>, despues: &Resul
     }
 }
 
-fn identidad_git_fase(repo: &Path) -> Result<(String, String), String> {
+pub(super) fn identidad_git_fase(repo: &Path) -> Result<(String, String), String> {
     Ok((
         crate::safe_git::head_sha(repo)?,
         crate::safe_git::git_seguro(repo, &["symbolic-ref", "--quiet", "HEAD"])
@@ -304,7 +310,7 @@ fn identidad_git_fase(repo: &Path) -> Result<(String, String), String> {
     ))
 }
 
-fn salida_prueba_exitosa(salida: &str, nombre: &str) -> bool {
+pub(super) fn salida_prueba_exitosa(salida: &str, nombre: &str) -> bool {
     salida.lines().any(|linea| {
         let linea = linea.trim();
         linea.contains(nombre)
