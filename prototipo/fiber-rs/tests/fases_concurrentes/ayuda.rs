@@ -90,7 +90,7 @@ pub struct EjecutorFases {
     pub liberar: AtomicBool,
     pub fallar: Mutex<HashSet<String>>,
     pub pausa_ms: u64,
-    /// Cada misión espera (hasta 8 s) a que haya al menos tantas en ejecución a la vez.
+    /// Cada misión espera (hasta 30 s) a que se alcance la cita de concurrencia.
     pub cita: usize,
 }
 
@@ -123,8 +123,8 @@ impl EjecutorMision for EjecutorFases {
         std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
         std::fs::write(&destino, format!("contenido de {}\n", m.objective)).unwrap();
         std::thread::sleep(Duration::from_millis(self.pausa_ms));
-        let tope = Instant::now() + Duration::from_secs(8);
-        while self.activos.load(Ordering::SeqCst) < self.cita && Instant::now() < tope {
+        let tope = Instant::now() + Duration::from_secs(30);
+        while self.maximo.load(Ordering::SeqCst) < self.cita && Instant::now() < tope {
             std::thread::sleep(Duration::from_millis(10));
         }
         let cancelable = self.esperar_cancelacion.lock().unwrap().contains(&m.objective);

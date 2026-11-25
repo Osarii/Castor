@@ -123,6 +123,19 @@ fn seguridad_y_estancamiento_bloquean_antes_del_limite() {
 }
 
 #[test]
+fn fallo_mantiene_firma_tecnica_y_expone_motivo_legible_limitado_en_utf8() {
+    let mut o = entrada().construir();
+    reservado(&mut o);
+    let causa = format!("FAILED: razón {}", "á".repeat(700));
+    let firma = format!("FAILED:{}", fiber_rs::contracts::sha256_hex(&causa));
+    o.fallo_con_motivo(0, firma.clone(), causa, false);
+    assert_eq!(o.tareas[0].firma_error.as_deref(), Some(firma.as_str()));
+    assert_eq!(o.tareas[0].motivo.chars().count(), 600);
+    assert!(o.tareas[0].motivo.starts_with("FAILED: razón"));
+    assert!(!o.tareas[0].motivo.contains("BLOCKED:"));
+}
+
+#[test]
 fn semiautonomo_no_reintenta_y_dependencias_exigen_verificacion() {
     let mut input = entrada();
     input.politica.modo = Modo::Semiautonomo;

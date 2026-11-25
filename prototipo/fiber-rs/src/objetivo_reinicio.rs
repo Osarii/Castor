@@ -99,11 +99,14 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                                     obj.pausado = true;
                                 }
                             } else {
-                                let firma = format!(
-                                    "{}:recuperado",
-                                    ev.error.as_deref().unwrap_or(&ev.status)
-                                );
-                                obj.fallo(i, firma, false);
+                                let err_msg = match (&ev.reason, &ev.error) {
+                                    (Some(reason), Some(error)) => format!("{reason}: {error}"),
+                                    (Some(reason), None) => reason.clone(),
+                                    (None, Some(error)) => error.clone(),
+                                    (None, None) => "Fallo en auditoría o pruebas".into(),
+                                };
+                                let firma = format!("{}:{}", ev.status, crate::contracts::sha256_hex(&err_msg));
+                                obj.fallo_con_motivo(i, firma, format!("{}: {err_msg}", ev.status), false);
                             }
                             Ok(())
                         })?;
