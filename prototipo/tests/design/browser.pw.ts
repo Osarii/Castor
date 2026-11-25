@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { prepareWorkspace } from "./workspaceFixture";
 test.beforeEach(async ({ page }) => {
   await page.goto("/tests/design/harness.html");
 });
@@ -71,103 +72,7 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   page,
   browser,
 }, testInfo) => {
-  const fixture = await browser.newPage({
-    viewport: { width: 1000, height: 700 },
-  });
-  await fixture.setContent(
-    "<style>body{font-family:Arial;background:#faf9f6;padding:70px}h1{font-size:48px;color:#263f35}button{padding:16px;background:#263f35;color:white;border:0;border-radius:8px}</style><small>ESTUDIO ROBLE / PROYECTOS</small><h1>Ideas que toman forma.</h1><p>Un espacio para construir algo propio.</p><button>Explorar proyectos</button>",
-  );
-  const png = (await fixture.screenshot()).toString("base64");
-  await fixture.close();
-  await page.addInitScript(
-    ({ png }) => {
-      let session = 0;
-      let previous: any = null;
-      const notes: any[] = [];
-      const element = {
-        node: 1,
-        parent: null,
-        tag: "button",
-        selector: "#cta",
-        attributes: { id: "cta" },
-        text: "Explorar proyectos",
-        html: '<button id="cta">Explorar proyectos</button>',
-        rect: { x: 70, y: 240, width: 170, height: 50 },
-        computed: {
-          color: "rgb(255,255,255)",
-          "font-size": "16px",
-          padding: "16px",
-        },
-        inline: "",
-      };
-      const calls: unknown[] = [];
-      (window as any).__calls = calls;
-      (window as any).__TAURI_INTERNALS__ = {
-        invoke: async (cmd: string, args: any) => {
-          if (cmd !== "design_mode") return 1;
-          calls.push(args);
-          const snapshot = () =>
-            (previous = {
-              session_id: String(++session),
-              url: "http://127.0.0.1:5173/",
-              title: "Estudio Roble",
-              width: 1000,
-              height: 700,
-              elements: [],
-              paint: [],
-              capabilities: ["cdp"],
-              screenshot: png,
-            });
-          switch (args.action) {
-            case "open":
-              return { ready: true, page: previous, reused: !!previous };
-            case "files":
-              return [{ path: "src/App.svelte", bytes: 100 }];
-            case "annotations":
-              return structuredClone(notes);
-            case "inspect":
-              return { element, styles: { computed: element.computed } };
-            case "annotate": {
-              const note = {
-                id: "note-" + notes.length,
-                project_id: "fixture",
-                session_id: args.data.session_id,
-                page_url: "http://127.0.0.1:5173/",
-                element,
-                comment: args.data.comment,
-                status: "pending",
-                created_at: 1,
-                updated_at: 1,
-              };
-              notes.push(note);
-              return note;
-            }
-            case "captures":
-            case "operations":
-              return [];
-            case "tabs":
-              return [
-                {
-                  id: "tab",
-                  title: "Estudio Roble",
-                  url: "http://127.0.0.1:5173/",
-                  active: true,
-                },
-              ];
-            case "navigate":
-            case "input":
-              return snapshot();
-            case "poll":
-              return null;
-            default:
-              return true;
-          }
-        },
-      };
-    },
-    { png },
-  );
-  await page.goto("/tests/design/workspace.html");
+  await prepareWorkspace(page, browser);
   await page
     .getByRole("combobox", { name: "Proyecto", exact: true })
     .selectOption("fixture");
@@ -364,4 +269,43 @@ test("desktop exports report native failures and allow retry", async ({ page }) 
   expect(calls).toHaveLength(2);
   expect(calls[1].command).toBe("export_design_capture");
   expect(Buffer.from(calls[1].args.png, "base64").subarray(0, 8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]));
+});
+
+test("browser home and Brave controls preserve project navigation and real status contract", async ({ page, browser }, testInfo) => {
+  await prepareWorkspace(page, browser);
+  const home = page.getByRole("region", { name: "Inicio del navegador" });
+  await expect(home).toBeVisible();
+  await expect(home.getByRole("button", { name: "Abrir dirección local", exact: true })).toBeDisabled();
+  await page.getByRole("combobox", { name: "Proyecto", exact: true }).selectOption("fixture");
+  await page.getByRole("button", { name: "Abrir proyecto", exact: true }).click();
+  await expect(home.getByText("0", { exact: true })).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath("brave-home.png") });
+  await page.getByLabel("Protecciones del navegador", { exact: true }).click();
+  const shields = page.getByRole("region", { name: "Panel de protecciones" });
+  await expect(shields.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await page.evaluate(() => (window as any).__failPrivacy = true);
+  await shields.getByRole("switch").click();
+  await expect(shields.getByRole("alert")).toContainText("No se pudo actualizar la protección");
+  await expect(shields.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await shields.getByRole("switch").click();
+  await expect(shields.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await expect(shields.getByText(/El acceso sigue limitado/)).toBeVisible();
+  await shields.getByText("Filtros adicionales", { exact: true }).click();
+  await shields.getByRole("textbox", { name: "Reglas de red Adblock" }).fill("/publicidad.js$script");
+  await shields.getByRole("button", { name: "Guardar filtros" }).click();
+  await expect(shields.getByRole("status")).toContainText("Protecciones actualizadas");
+  await expect.poll(() => page.evaluate(() => (window as any).__calls.filter((c: any) => c.action === "protection_rules").at(-1)?.data.rules)).toBe("/publicidad.js$script");
+  await page.screenshot({ path: testInfo.outputPath("brave-protections.png") });
+  await page.keyboard.press("Escape");
+  await expect(shields).not.toBeVisible();
+  await home.getByRole("button", { name: "Abrir dirección local", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Navegador del proyecto" })).toBeVisible();
+  await page.getByRole("button", { name: "Inicio del navegador", exact: true }).click();
+  await expect(home).toBeVisible();
+  await expect(home.getByRole("navigation", { name: "Visitados en esta sesión" })).toBeVisible();
+  await home.getByRole("button", { name: /Continuar en el proyecto/ }).click();
+  await expect(page.getByRole("button", { name: "Navegador del proyecto" })).toBeVisible();
+  await page.getByRole("button", { name: "Inicio del navegador", exact: true }).click();
+  await page.setViewportSize({ width: 800, height: 1000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

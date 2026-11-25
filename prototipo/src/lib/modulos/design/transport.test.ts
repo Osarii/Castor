@@ -39,3 +39,22 @@ test("a failed browser operation does not poison the project queue", async () =>
   await expect(send("p", "navigate")).rejects.toThrow("Unavailable");
   expect(await send("p", "refresh")).toBe("ok");
 });
+
+test("protection changes wait for navigation in the same project", async () => {
+  const started: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => release = resolve);
+  const send = createDesignTransport(async <T>(_cmd: string, args?: Record<string, unknown>) => {
+    started.push(String(args?.action));
+    if (args?.action === "navigate") await gate;
+    return {} as T;
+  });
+  const navigation = send("project", "navigate");
+  await Promise.resolve();
+  const toggle = send("project", "protection_enabled", { enabled: false });
+  const status = send("project", "protection_status");
+  expect(started).toEqual(["navigate"]);
+  release();
+  await Promise.all([navigation, toggle, status]);
+  expect(started).toEqual(["navigate", "protection_enabled", "protection_status"]);
+});

@@ -20,6 +20,10 @@ const browserActions = new Set([
   "history_back",
   "history_forward",
   "element_capture",
+  "protection_status",
+  "protection_enabled",
+  "protection_rules",
+  "protection_reset",
 ]);
 export function createDesignTransport(invoke: Invoker) {
   const queues = new Map<string, Promise<void>>();

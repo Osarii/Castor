@@ -1,5 +1,6 @@
 <script lang="ts">
   import "./design-mode.css";
+  import BrowserHub from "./BrowserHub.svelte";
   import VisualStyles from "./VisualStyles.svelte";
   import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
@@ -40,7 +41,7 @@
   let previewInteracting = $state(false);
   let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
-  let focusBrowser = $state(false);
+  let focusBrowser = $state(false), home = $state(true);
   let viewport = $state("1000x700");
   let files = $state<{ path: string; bytes: number }[]>([]),
     fileText = $state(""),
@@ -89,6 +90,7 @@
   }
   function resetView() {
     ready = false;
+    home = true;
     exportMessage = "";
     enabled = false;
     styles = null;
@@ -134,6 +136,7 @@
     filePath = "";
     ready = true;
     page = restored.page ?? null;
+    home = !page;
     serverStarted = restored.server_running ?? false;
     agent = restored.agent ?? { status: "idle" };
     if (page && engine === "cdp") {
@@ -151,6 +154,8 @@
       width: 1000,
     });
     page = next;
+    home = false;
+    filePath = "";
     url = next.url;
     selected = null;
     candidates = [];
@@ -223,6 +228,7 @@
     action: string,
     data: Record<string, unknown> = {},
   ) {
+    home = false;
     page = await command<Snapshot>(project, action, data);
     url = page.url;
     viewport = `${page.width}x${page.height}`;
@@ -320,6 +326,7 @@
         busy ||
         engine !== "cdp" ||
         !page ||
+        home ||
         draw ||
         polling ||
         previewInteracting ||
@@ -619,6 +626,7 @@
                   path: file.path,
                 });
                 filePath = file.path;
+                home = false;
               })}><code>{file.path}</code></button
           >{/each}{:else}<h2>Elementos</h2>
         {#if page}{#each page.elements as element}<button
@@ -634,7 +642,8 @@
           </p>{/if}
       {/if}
     </aside>
-    <main>
+    <main><BrowserHub {project} {ready} {blocked} bind:home hasPage={!!page || !!filePath} name={source?.nombre ?? ""} address={url} {history} onopen={(target) => run(() => navigate(target))}>
+      {#snippet children()}
       {#if filePath}<section class="source-view">
           <header>
             <code>{filePath}</code><button
@@ -658,20 +667,8 @@
           }}
           onerror={(e) => (error = e)}
           onactivity={(active) => (previewInteracting = active)}
-        />{:else}<div class="empty">
-          <div class="empty-window" aria-hidden="true">
-            <i></i><i></i><i></i>
-            <div>↗</div>
-          </div>
-          <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
-          <h2>Todavía no hay vista previa</h2>
-          <p>
-            Escribe la dirección del servidor local del proyecto arriba y pulsa
-            Enter. Luego activa el modo Diseño para elegir un elemento y pedir
-            cambios.
-          </p>
-          <span class="empty-hint"></span>
-        </div>{/if}
+        />{/if}
+      {/snippet}</BrowserHub>
     </main>
     <aside class="inspector">
       <nav aria-label="Panel de diseño">
