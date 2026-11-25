@@ -57,6 +57,15 @@ mod auth_claude_tests {
     use super::*;
 
     #[test]
+    fn el_fallo_del_auditor_no_queda_vacio_y_senala_la_sesion() {
+        let stdout = r#"{"is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed"}"#;
+        let e = error_de_salida("AUDITOR", 1, stdout, "");
+        assert!(e.starts_with("CLAUDE_AUTH_FAILED") && e.contains("OAuth session expired"), "{e}");
+        let otro = error_de_salida("AUDITOR", 2, r#"{"is_error":true,"result":"cuota agotada"}"#, "");
+        assert!(otro.starts_with("AUDITOR_EXIT_NONZERO: 2") && otro.contains("cuota agotada"), "{otro}");
+    }
+
+    #[test]
     fn clasifica_senales_de_auth_sin_confundir_salida_normal() {
         for sample in ["Failed to authenticate: OAuth session expired", "Please login", "HTTP 401", r#"{"loggedIn":false}"#] {
             assert!(es_error_auth_claude(sample), "{sample}");
@@ -67,6 +76,11 @@ mod auth_claude_tests {
 }
 
 fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
+    error_de_salida("SUPERVISOR", exit_code, stdout, stderr)
+}
+
+/// Claude informa sus fallos en el JSON de stdout, no en stderr: se muestran ambos.
+fn error_de_salida(rol: &str, exit_code: i32, stdout: &str, stderr: &str) -> String {
     let salida = diagnostico_sin_secretos(stdout, 1024);
     let error = diagnostico_sin_secretos(stderr, 1024);
     let respuesta = [stdout, stderr].iter().find_map(|s| {
@@ -82,7 +96,7 @@ fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
     if es_error_auth_claude(&format!("{stdout}\n{stderr}")) {
         return format!("CLAUDE_AUTH_FAILED: {ERROR_AUTH_CLAUDE}; stdout: {salida}; stderr: {error}; respuesta: {respuesta}");
     }
-    format!("SUPERVISOR_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
+    format!("{rol}_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
 }
 
 fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, caracteres: usize) -> Option<RespuestaAuditor> {
@@ -846,7 +860,7 @@ impl ProveedorMision for ProveedorMisionReal {
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
-            return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
+            return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));
         }
         let texto = texto_final(&agente, &salida.stdout);
         // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca

@@ -387,6 +387,7 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
             Ok(con_aviso_ejecucion(result))
         }
         "integracion_confirmar" => modificar(data, "confirmar_integracion", &args, Some("tarea")),
+        "fase_cancelar" => cancelar_fase(data, string(&args, "id")?, string(&args, "tarea")?, servidor),
         "tarea_recuperar_ultima" => {
             let result = modificar(data, "recuperar_ultima", &args, Some("tarea"))?;
             if modo_ejecucion().0 == ModoEjecucion::Real {
@@ -467,6 +468,10 @@ fn lanzar(data: &Path, id: &str, servidor: &ServidorMcp) -> Result<(), String> {
             return Ok(());
         }
         let control = Arc::new((Mutex::new(0), Condvar::new()));
+        // El límite se relee al despertar al primer trabajador, igual que el ajuste de la app.
+        if activos.is_empty() {
+            servidor.activos.fijar_limite(crate::fase_concurrencia::limite_global(data));
+        }
         activos.insert(id.to_owned(), control.clone());
         control
     };
@@ -555,6 +560,22 @@ fn cancelar_objetivo(data: &Path, id: &str, servidor: &ServidorMcp) {
     }
 }
 
+/// Cancela solo la fase en curso indicada; las demás del objetivo siguen.
+fn cancelar_fase(data: &Path, id: &str, tarea: &str, servidor: &ServidorMcp) -> Result<Value, String> {
+    if std::env::var("CASTOR_MCP_PERMITIR_ESCRITURA").as_deref() != Ok("1") {
+        return Err("Servidor de solo lectura. Para permitir cambios, configure CASTOR_MCP_PERMITIR_ESCRITURA=1".into());
+    }
+    validar_id_obj(id)?;
+    let objetivo = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id)?;
+    let t = objetivo.tareas.iter().find(|t| t.entrada.id == tarea)
+        .ok_or_else(|| format!("Tarea '{tarea}' desconocida"))?;
+    if t.estado != crate::objetivos::EstadoTarea::EnCurso {
+        return Err("Solo se puede cancelar una fase en curso".into());
+    }
+    let run = t.mision.clone().ok_or("La fase no tiene misión activa")?;
+    Ok(json!({"cancelada": servidor.activos.cancelar(&run), "mision": run, "tarea": tarea}))
+}
+
 fn esperar(
     data: &Path,
     args: &Value,
@@ -632,7 +653,7 @@ fn validar_id_obj(s: &str) -> Result<(), String> {
         .map_err(|_| "id debe ser un UUID válido".into())
 }
 fn resumen(o: &Objetivo) -> Value {
-    json!({"id":o.id,"titulo":o.titulo,"estado":o.estado(),"politica":o.politica,"tareas":o.tareas.iter().map(|t|json!({"id":t.entrada.id,"criterio":t.entrada.criterio,"estado":t.estado,"depende_de":t.entrada.depende_de,"intentos":t.intentos,"intentos_agente":t.intentos_agente,"motivo":t.motivo,"mision":t.mision,"checkpoint":t.checkpoint})).collect::<Vec<_>>(),"avisos":o.avisos,"pausado":o.pausado,"cancelado":o.cancelado})
+    json!({"id":o.id,"titulo":o.titulo,"estado":o.estado(),"politica":o.politica,"tareas":o.tareas.iter().map(|t|json!({"id":t.entrada.id,"criterio":t.entrada.criterio,"estado":t.estado,"depende_de":t.entrada.depende_de,"intentos":t.intentos,"intentos_agente":t.intentos_agente,"motivo":t.motivo,"mision":t.mision,"checkpoint":t.checkpoint,"rama_fase":t.rama_fase,"commit_fase":t.commit_fase,"integrada_en":t.integrada_en})).collect::<Vec<_>>(),"avisos":o.avisos,"pausado":o.pausado,"cancelado":o.cancelado})
 }
 
 fn leer_objetivos(data: &Path) -> Result<Vec<Objetivo>, String> {

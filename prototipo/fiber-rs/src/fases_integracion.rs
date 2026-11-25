@@ -3,8 +3,8 @@
 //! Integra la rama `castor/fase/<run_id>` de una fase verificada en la rama actual del
 //! repositorio. Es serial para todo el proceso: nunca hay dos integraciones a la vez. Como cada
 //! integración mueve la base, un conflicto con una fase ya integrada se detecta aquí (el merge
-//! falla y se aborta sin dejar rastro) y los manifiestos que aún no empezaron se actualizan a la
-//! nueva base y se revalidan.
+//! falla y se aborta sin dejar rastro) y los manifiestos sin trabajo conservado (sin empezar,
+//! cancelados o fallidos) se actualizan a la nueva base y se revalidan.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -63,8 +63,12 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
     let fusion = git_seguro(repo, &["-c", "user.name=Castor Fiber", "-c", "user.email=fiber@local.invalid",
         "merge", "--no-ff", "-m", &mensaje, &rama]);
     if let Err(e) = fusion {
+        // Git escribe el conflicto en stdout: se anotan los archivos antes de abortar.
+        let choques = git_seguro(repo, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
+        let choques = choques.lines().collect::<Vec<_>>().join(", ");
+        let detalle = if choques.is_empty() { e } else { format!("conflicto en {choques}") };
         let _ = git_seguro(repo, &["merge", "--abort"]);
-        let motivo = format!("CONFLICTO_INTEGRACION: la base se movió y la rama {rama} no se integra limpiamente: {e}");
+        let motivo = format!("CONFLICTO_INTEGRACION: la base se movió y la rama {rama} no se integra limpiamente: {detalle}");
         let m = motivo.clone();
         let _ = store.cambiar(objetivo_id, "conflicto_integracion", &mut |obj| {
             if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) { t.motivo = m.clone(); }
@@ -80,7 +84,11 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
         obj.tareas[i].rama_fase = None;
         obj.tareas[i].motivo = format!("Fase integrada; la base vigente es {nueva_base}");
         let integradas: Vec<String> = obj.tareas.iter().filter(|t| t.integrada_en.is_some()).map(|t| t.entrada.id.clone()).collect();
-        for t in obj.tareas.iter_mut().filter(|t| t.intentos == 0 && matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion)) {
+        // Todo lo que no conserva trabajo sobre la base vieja (sin empezar, cancelado o fallido) pasa a
+        // la nueva: un reintento serial exige que la base sea el HEAD actual.
+        for t in obj.tareas.iter_mut().filter(|t| t.checkpoint.is_none() && t.rama_fase.is_none()
+            && matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida))
+        {
             let mut invalido = None;
             for v in &mut t.entrada.variantes {
                 v.manifiesto["project"]["base_commit"] = Value::String(nueva_base.clone());

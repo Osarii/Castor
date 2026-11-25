@@ -24,7 +24,8 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `objetivo_pausar` | `id` | Pausa |
 | `objetivo_cancelar` | `id` | Cancela |
 | `tarea_aprobar` | `id`, `tarea`, `confirmado: true` | Aprueba una tarea y puede consumir cuota |
-| `integracion_confirmar` | `id`, `tarea`, `base_commit` | Confirma integración |
+| `integracion_confirmar` | `id`, `tarea`, `base_commit` opcional | Sin `base_commit`, integra la rama de una fase verificada; con él, confirma el SHA integrado a mano |
+| `fase_cancelar` | `id`, `tarea` | Cancela solo esa fase en curso |
 | `tarea_recuperar_ultima` | `id`, `tarea` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
 | `captura_pantalla` | `objetivo`, `espera_ms` opcional, `ancho`/`alto` opcional, `etiqueta` opcional | Captura una ventana concreta de macOS o una URL local y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
 | `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1`. Las refs se asocian al DOM y duran mientras exista el elemento. |
@@ -59,3 +60,7 @@ En modo real, Codex puede seguir este ciclo: crea el objetivo pausado con `objet
 Las consultas leen JSON/JSONL directamente y no adquieren el lock exclusivo del almacén. El almacén escribe JSON mediante reemplazo atómico; por tanto se observa el documento anterior o el nuevo completo. Las escrituras delegan el intento de lock a `autonomia::comando`, cuyo lock `create_new` falla rápido si la app u otro trabajador lo tiene abierto. `CASTOR_MCP_EJECUTOR` permite mantener `fail_closed` como configuración segura.
 
 Mensajes JSON-RPC se intercambian una línea por mensaje. La entrada está limitada a 256 KiB. No se expone caché de fases previstas porque no se encontró función reutilizable de lectura. No se implementaron herramientas generales de reporte ni consultas ajenas a las solicitadas.
+
+## Fases a la vez
+
+El MCP usa el mismo límite global que la app: `concurrencia_fases.json` (un número de 1 a 4) en la carpeta de datos; sin archivo es 1. Además el objetivo necesita `politica.concurrencia_maxima_fases` mayor que 1 y modo no supervisado. En macOS respeta también `permitir_llavero_claude.json` (`true`) de esa carpeta, el ajuste que permite a Claude leer el llavero dentro del sandbox.

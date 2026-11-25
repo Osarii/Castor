@@ -69,6 +69,7 @@ fn un_conflicto_con_la_base_que_se_movio_se_detecta_y_no_deja_rastro() {
 
     let err = integrar(&e, &id, "a").unwrap_err();
     assert!(err.contains("CONFLICTO_INTEGRACION"), "{err}");
+    assert!(err.contains("conflicto en src/a.rs"), "{err}");
     assert_eq!(head_sha(&e.repo).unwrap(), cabeza, "el merge fallido se aborta");
     assert!(archivos_modificados(&e.repo).unwrap().is_empty());
     let a = e.tarea_de(&id, "a");
@@ -105,4 +106,38 @@ fn no_se_integra_con_el_repositorio_sucio() {
     std::fs::write(e.repo.join("suelto.txt"), "x").unwrap();
     assert!(integrar(&e, &id, "a").unwrap_err().contains("cambios sin confirmar"));
     assert!(e.tarea_de(&id, "a").rama_fase.is_some());
+}
+
+#[test]
+fn integrar_mueve_la_base_de_la_fase_fallida_y_su_reintento_serial_funciona() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(50);
+    ejecutor.fallar.lock().unwrap().insert("mal".into());
+    paso_objetivo(&mut e.store(), ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+    integrar(&e, &id, "ok").unwrap();
+    let nueva_base = head_sha(&e.repo).unwrap();
+    let mal = e.tarea_de(&id, "mal");
+    assert!(mal.intentos > 0);
+    assert_ne!(mal.estado, EstadoTarea::Verificada);
+    assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+}
+
+#[cfg(unix)]
+#[test]
+fn integrar_no_retiene_el_candado_del_almacen_durante_la_fusion() {
+    use std::os::unix::fs::PermissionsExt;
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
+    ejecutar(&e, &id, 4);
+    // Un hook de la fusión anota si el candado del almacén está tomado en ese momento.
+    let marca = e.data.join("candado-durante-fusion");
+    let hook = e.repo.join(".git/hooks/pre-merge-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, format!(
+        "#!/bin/sh\nif [ -e '{}' ]; then echo tomado > '{}'; else echo libre > '{}'; fi\n",
+        e.data.join("objetivos.worker.lock").display(), marca.display(), marca.display())).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    integrar(&e, &id, "a").unwrap();
+    assert_eq!(std::fs::read_to_string(&marca).unwrap().trim(), "libre");
 }

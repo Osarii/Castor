@@ -65,6 +65,11 @@ pub(super) fn herramientas() -> Vec<Value> {
             obj(json!({"id":{"type":"string"}}), &["id"]),
         ),
         herramienta(
+            "fase_cancelar",
+            "Cancela solo una fase en curso de un objetivo y elimina su worktree.",
+            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"}}), &["id", "tarea"]),
+        ),
+        herramienta(
             "tarea_aprobar",
             "Aprueba tarea y autoriza consumo; requiere confirmación.",
             obj(
@@ -74,10 +79,10 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta(
             "integracion_confirmar",
-            "Confirma SHA base de integración.",
+            "Integra la rama de una fase concurrente verificada (sin base_commit) o confirma el SHA base integrado a mano.",
             obj(
                 json!({"id":{"type":"string"},"tarea":{"type":"string"},"base_commit":{"type":"string"}}),
-                &["id", "tarea", "base_commit"],
+                &["id", "tarea"],
             ),
         ),
         herramienta(

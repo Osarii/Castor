@@ -69,6 +69,20 @@ pub fn comando(
         }));
     }
 
+    // Integrar la rama de una fase tarda (merge y limpieza): se abre el almacén solo por operación,
+    // para que las fases que siguen en curso puedan guardar su resultado mientras tanto.
+    if accion == "confirmar_integracion" {
+        let mut por_operacion = crate::objetivos_store::StorePorOperacion::nuevo(data.to_path_buf());
+        let id = datos.get("id").and_then(Value::as_str);
+        let tid = datos.get("tarea").and_then(Value::as_str);
+        if let (Some(id), Some(tid)) = (id, tid) {
+            if crate::fases_integracion::es_integracion_de_fase(&por_operacion, id, tid) {
+                let o = crate::fases_integracion::integrar_fase(&mut por_operacion, data, id, tid)?;
+                return serde_json::to_value(&o).map_err(|e| format!("Error serializando resultado: {e}"));
+            }
+        }
+    }
+
     let mut store = JsonObjetivosStore::abrir(data)?;
 
     if accion == "listar" {
@@ -633,11 +647,6 @@ pub fn comando(
         }
         "confirmar_integracion" => {
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-            // Fase concurrente con rama propia: la compuerta integra la rama (serializada y sin base_commit).
-            if crate::fases_integracion::es_integracion_de_fase(&store, id, tid) {
-                let o = crate::fases_integracion::integrar_fase(&mut store, data, id, tid)?;
-                return serde_json::to_value(&o).map_err(|e| format!("Error serializando resultado: {e}"));
-            }
             let base = datos.get("base_commit").and_then(Value::as_str).ok_or("Falta base_commit")?;
             if !crate::safe_git::es_sha_git(base) {
                 return Err("Base commit Git inválido (debe ser un SHA-1 de 40 caracteres hexadecimales)".into());

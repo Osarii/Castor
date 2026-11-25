@@ -11,7 +11,8 @@ pub struct StorePorOperacion {
 impl StorePorOperacion {
     pub fn nuevo(data: PathBuf) -> Self { Self { data } }
     fn abrir(&self) -> Result<JsonObjetivosStore, String> {
-        for _ in 0..20 {
+        // Hasta 5 s: perder el resultado de una fase por un candado ocupado es peor que esperar.
+        for _ in 0..250 {
             match JsonObjetivosStore::abrir(&self.data) {
                 Err(e) if e.starts_with("STORE_LOCKED:") => std::thread::sleep(std::time::Duration::from_millis(20)),
                 resultado => return resultado,
@@ -37,4 +38,22 @@ impl ObjetivosStore for StorePorOperacion {
     fn guardar_plantilla(&mut self, nombre: &str, objetivo: &Objetivo) -> Result<Value, String> { self.abrir()?.guardar_plantilla(nombre, objetivo) }
     fn listar_plantillas(&self) -> Result<Value, String> { self.abrir()?.listar_plantillas() }
     fn obtener_plantilla(&self, id: &str) -> Result<NuevoObjetivo, String> { self.abrir()?.obtener_plantilla(id) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn espera_a_un_candado_ocupado_mas_de_medio_segundo() {
+        let data = std::env::temp_dir().join(format!("castor-candado-{}", uuid::Uuid::new_v4()));
+        let ocupado = JsonObjetivosStore::abrir(&data).unwrap();
+        let soltar = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            drop(ocupado);
+        });
+        assert!(StorePorOperacion::nuevo(data.clone()).listar().is_ok());
+        soltar.join().unwrap();
+        let _ = std::fs::remove_dir_all(data);
+    }
 }
