@@ -39,12 +39,13 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
     let socket=("127.0.0.1",port).to_socket_addrs().map_err(|e|e.to_string())?.next().ok_or("No se pudo resolver localhost")?;
     if !socket.ip().is_loopback() { return Err("El puente UI solo admite localhost".into()); }
     let mut stream=TcpStream::connect_timeout(&socket,Duration::from_secs(2)).map_err(|e|format!("No se pudo conectar al puente de UI en localhost:{port}: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e|e.to_string())?;
+    // El puente espera hasta 35 s al webview (y ui_esperar hasta 30 s): el cliente debe esperar más que eso.
+    stream.set_read_timeout(Some(Duration::from_secs(45))).map_err(|e|e.to_string())?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|e|e.to_string())?;
     let body=serde_json::to_vec(&accion).map_err(|e|e.to_string())?;
     write!(stream,"POST /ui HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).and_then(|_|stream.write_all(&body)).map_err(|e|e.to_string())?;
     let mut response=Vec::new();
-    (&mut stream).take((UI_MAX_RESPUESTA+8192) as u64).read_to_end(&mut response).map_err(|e|format!("Error leyendo puente UI: {e}"))?;
+    (&mut stream).take((UI_MAX_RESPUESTA+8192) as u64).read_to_end(&mut response).map_err(|e|if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) { "El puente UI no respondió a tiempo: el webview no contesta (¿pantalla bloqueada o la app cargando?). Reintenta en unos segundos".to_string() } else { format!("Error leyendo puente UI: {e}") })?;
     if response.len()>=UI_MAX_RESPUESTA+8192 { return Err("Respuesta del puente UI demasiado grande".into()); }
     let split=response.windows(4).position(|w|w==b"\r\n\r\n").ok_or("Respuesta HTTP inválida del puente UI")?;
     let head=std::str::from_utf8(&response[..split]).map_err(|_|"Cabecera HTTP inválida")?;
