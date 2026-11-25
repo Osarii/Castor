@@ -557,9 +557,9 @@ mod tests {
     #[test]
     fn claude_respeta_ajuste_y_variable_del_llavero() {
         let mut cfg = cfg_prueba();
-        assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some("/tmp")).unwrap().permitir_llavero_agy);
+        assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
         cfg.permitir_llavero_claude = true;
-        assert!(construir_solicitud_claude_con_cache(&cfg, "p", Some("/tmp")).unwrap().permitir_llavero_agy);
+        assert!(construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
         let mut env = HashMap::from([("HOME".into(), "/tmp".into()), ("ORCHESTOR_AGY_KEYCHAIN_CLI".into(), "1".into())]);
         assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_agy);
         env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
