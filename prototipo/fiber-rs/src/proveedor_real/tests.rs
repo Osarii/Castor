@@ -534,3 +534,36 @@
         let _ = std::fs::remove_dir_all(&dir_mal);
         let _ = std::fs::remove_dir_all(&dir_scope);
     }
+
+    #[test]
+    fn actividad_emite_diff_con_agente_falso() {
+        struct Escritor;
+        impl Aislamiento for Escritor {
+            fn nombre(&self) -> &'static str { "falso" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                fs::write(sol.cwd.join("nuevo.txt"), "hola\n".repeat(2000)).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(1100));
+                Ok(SalidaAislada { exit_code: 0, stdout: "listo".into(), stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(Escritor), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec![]).con_registro_actividad(dir.clone(), "fake".into());
+        let sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
+        proveedor.ejecutar_agente(&sol, "codex", "implementer").unwrap();
+        let actividad = crate::actividad_corrida::leer(&dir, "fake", 0).unwrap();
+        let diff = actividad.pasos.iter().find(|p| p.ruta.as_deref() == Some("nuevo.txt")).unwrap();
+        assert_eq!(diff.cuerpo_tipo.as_deref(), Some("diff"));
+        assert!(diff.en_curso);
+        assert!(diff.cuerpo.as_ref().unwrap().len() > 4096);
+        assert!(diff.cuerpo.as_ref().unwrap().contains("+hola"));
+        assert_eq!(actividad.pasos.last().unwrap().tipo, "fin");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn denegacion_se_clasifica_antes_del_json() {
+        assert!(clasificar_denegacion_auditor("{\"error\":\"permission_denied\"}", "").unwrap_err().starts_with("AUDITOR_TOOL_DENIED"));
+        assert!(clasificar_denegacion_auditor("", "Tool permission denied: command").is_err());
+        assert!(clasificar_denegacion_auditor("{\"verdict\":\"PASS\"}", "").is_ok());
+    }

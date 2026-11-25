@@ -296,8 +296,46 @@ echo ORCHESTOR_CANARY_V1
                 eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
             }
         };
-        let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
-            if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
+        let salida = std::thread::scope(|scope| {
+            let (fin, esperar) = std::sync::mpsc::channel::<()>();
+            scope.spawn(move || {
+                let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
+                loop {
+                    let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+                    if let Some(base) = &self.base_commit {
+                        match crate::evidence::diff_fase(&sol.cwd, base) {
+                            Ok(mut diffs) => {
+                                for (path, patch) in &anteriores {
+                                    if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
+                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
+                                    }
+                                }
+                                for diff in diffs {
+                                    if anteriores.get(&diff.path) == Some(&diff.patch) { continue; }
+                                    anteriores.insert(diff.path.clone(), diff.patch.clone());
+                                    let paso = crate::actividad_corrida::PasoActividad {
+                                        id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+                                        tipo: "archivo".into(), titulo: format!("{agente} · {rol}"),
+                                        subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
+                                        ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
+                                        cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
+                                    };
+                                    if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                                        eprintln!("No se pudo registrar diff de misión {mision}: {e}");
+                                    }
+                                }
+                            },
+                            Err(e) => eprintln!("No se pudo leer diff de misión {mision}: {e}"),
+                        }
+                    }
+                    if terminado { break; }
+                }
+            });
+            let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+                if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
+            });
+            let _ = fin.send(());
+            salida
         });
         match &salida {
             Ok(s) => emitir("fin", None, Some(s.exit_code), false),
@@ -737,6 +775,7 @@ impl ProveedorMision for ProveedorMisionReal {
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
         self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
+        clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));
         }
@@ -788,4 +827,14 @@ mod pruebas_extraer_json {
         let t = super::texto_final("antigravity", out);
         assert_eq!(super::extraer_json::<V>(&t).unwrap().verdict, "PASS");
     }
+}
+
+fn clasificar_denegacion_auditor(stdout: &str, stderr: &str) -> Result<(), String> {
+    for texto in [stdout, stderr] {
+        let texto = texto.to_ascii_lowercase();
+        if ["tool permission denied", "permission_denied", "tool execution denied", "denied tool", "permission request denied"].iter().any(|marca| texto.contains(marca)) {
+            return Err("AUDITOR_TOOL_DENIED: el auditor intentó usar una herramienta sin permiso".into());
+        }
+    }
+    Ok(())
 }

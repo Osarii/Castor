@@ -10,15 +10,17 @@ pub async fn detectar_contexto_proyecto(repo: String) -> Result<fiber_rs::contex
 }
 
 #[tauri::command]
-pub fn git_head(repo: String) -> Result<String, String> {
-    let ruta = PathBuf::from(repo);
-    head_sha(&ruta).map_err(|e| format!("No se pudo obtener HEAD. Verifica que la ruta sea un repositorio Git con commits: {e}"))
+pub async fn git_head(repo: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || head_sha(&PathBuf::from(repo)))
+        .await.map_err(|e| format!("Fallo interno al leer HEAD: {e}"))?
+        .map_err(|e| format!("No se pudo obtener HEAD: {e}"))
 }
 
 #[tauri::command]
-pub fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
+pub async fn actividad_corrida(app: tauri::AppHandle, mision: String, desde: usize) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
     let data = directorio_datos(&app)?;
-    actividad_corrida::leer(&data, &mision, desde)
+    tauri::async_runtime::spawn_blocking(move || actividad_corrida::leer(&data, &mision, desde))
+        .await.map_err(|e| format!("Fallo interno al leer actividad: {e}"))?
 }
 
 #[tauri::command]

@@ -498,7 +498,7 @@ pub fn comando(
                     return Err("La tarea está bloqueada y requiere diagnóstico previo del operador".into());
                 }
                 if t.intentos_agente >= o.politica.intentos_por_agente {
-                    if t.variante + 1 >= t.entrada.variantes.len() {
+                    if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {
                         return Err("No quedan más agentes autorizados para esta tarea".into());
                     }
                     t.variante += 1;
