@@ -27,9 +27,9 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `integracion_confirmar` | `id`, `tarea`, `base_commit` | Confirma integración |
 | `tarea_recuperar_ultima` | `id`, `tarea` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
 | `captura_pantalla` | `objetivo`, `espera_ms` opcional, `ancho`/`alto` opcional, `etiqueta` opcional | Captura una ventana concreta de macOS o una URL local y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
-| `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1` |
-| `ui_click` | `ref` | Activa un elemento del último snapshot |
-| `ui_escribir` | `ref`, `texto`, `enviar` opcional | Escribe en un campo (texto máximo 10000 bytes) |
+| `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Castor; requiere `CASTOR_MCP_PERMITIR_UI=1`. Las refs se asocian al DOM y duran mientras exista el elemento. |
+| `ui_click` | `ref` | Desplaza y activa un elemento visible del snapshot. Si la referencia ya no existe o no está visible, solicita ejecutar otro `ui_snapshot`. |
+| `ui_escribir` | `ref`, `texto`, `enviar` opcional | Escribe en inputs, textareas o contenido editable y dispara `input`/`change` (texto máximo 10000 bytes). Si la referencia ya no existe o no está visible, solicita ejecutar otro `ui_snapshot`. |
 | `ui_tecla` | `tecla` | Envía una tecla o combinación (por ejemplo, `Control+n`, `⌘K`, `Shift+Tab`, `Alt+ArrowLeft`). Admite letras, dígitos, F1–F12, flechas, Enter, Tab, Escape, Backspace, Delete, Home, End, PageUp, PageDown y espacio. Alias: `ESC`→`Escape`, `Ctrl`→`Control`, `Cmd`/`Command`/`⌘`→`Meta`, `Return`→`Enter`, `Del`→`Delete`, `Space`→espacio. Máximo cuatro modificadores distintos; no admite modificadores repetidos. La normalización se implementa por separado en fiber-rs y src-tauri con las mismas reglas. |
 | `ui_esperar` | `texto`, `timeout_ms` opcional (1–30000, predeterminado 5000) | Espera hasta que aparezca texto visible |
 | `ui_texto` | ninguno | Lee el texto visible (máximo 128 KiB de respuesta MCP) |

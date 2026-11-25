@@ -49,12 +49,16 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
     let split=response.windows(4).position(|w|w==b"\r\n\r\n").ok_or("Respuesta HTTP inválida del puente UI")?;
     let head=std::str::from_utf8(&response[..split]).map_err(|_|"Cabecera HTTP inválida")?;
     let status=head.lines().next().unwrap_or("");
-    if status.contains(" 401 ") { return Err("El puente UI rechazó el token (HTTP 401)".into()); }
-    if !status.contains(" 200 ") { return Err(format!("El puente UI respondió HTTP {}",status.split_whitespace().nth(1).unwrap_or("inválido"))); }
+    let status_code=status.split_whitespace().nth(1).unwrap_or("inválido");
     let raw_payload=&response[split+4..];
     let payload=if head.to_ascii_lowercase().contains("transfer-encoding: chunked") { ui_dechunk(raw_payload)? } else { raw_payload.to_vec() };
     if payload.len()>UI_MAX_RESPUESTA { return Err("Respuesta del puente UI supera 128 KiB".into()); }
     let result:Value=serde_json::from_slice(&payload).map_err(|e|format!("JSON inválido del puente UI: {e}"))?;
+    if status_code == "401" { return Err("El puente UI rechazó el token (HTTP 401)".into()); }
+    if status_code != "200" {
+        let error=result.get("error").and_then(Value::as_str).unwrap_or("El puente UI indicó un error");
+        return Err(format!("El puente UI respondió HTTP {status_code}: {error}"));
+    }
     if result.get("ok") != Some(&Value::Bool(true)) { return Err(result.get("error").and_then(Value::as_str).unwrap_or("El puente UI indicó un error").to_owned()); }
     Ok(result)
 }

@@ -5,6 +5,15 @@ use serde_json::json;
 #[test] fn token_constante_y_valido() { assert!(valida_token("0123456789abcdef0123456789abcdef","0123456789abcdef0123456789abcdef")); assert!(!valida_token("x","0123456789abcdef0123456789abcdef")); }
 #[test] fn limita_parametros() { assert!(accion_valida(&json!({"accion":"escribir","ref":"e1","texto":"ok"})).is_ok()); assert!(accion_valida(&json!({"accion":"escribir","ref":"e1","texto":"x".repeat(MAX_TEXT+1)})).is_err()); }
 #[test] fn js_fijo_y_escapado() { let input=json!({"accion":"escribir","ref":"e1","texto":"'); alert(1)//"}); let js=js_accion(&input).unwrap(); assert!(js.contains("e.textContent=s") || js.contains("e.value=s")); assert!(!js.contains("eval(")); assert!(js_accion(&json!({"accion":"arbitrario","js":"alert(1)"})).is_err()); }
+#[test] fn referencias_dom_persisten_por_atributo_y_validan_elementos() {
+    let snapshot=js_accion(&json!({"accion":"snapshot"})).unwrap();
+    assert!(snapshot.contains("data-castor-ref") && !snapshot.contains("__castorRefs"));
+    let click=js_accion(&json!({"accion":"click","ref":"e31"})).unwrap();
+    assert!(click.contains("document.querySelector") && click.contains("isConnected") && click.contains("scrollIntoView"));
+    assert!(click.contains("ejecute ui_snapshot de nuevo"));
+    let write=js_accion(&json!({"accion":"escribir","ref":"e27","texto":"buscar"})).unwrap();
+    assert!(write.contains("HTMLInputElement") && write.contains("HTMLTextAreaElement") && write.contains("input") && write.contains("change"));
+}
 #[test] fn limite_cuerpo() { assert_eq!(MAX_WAIT,30_000); }
 
 

@@ -29,7 +29,7 @@ fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u
         }
         let i=header_end.unwrap(); let auth=String::from_utf8_lossy(&req[..i]).contains("Bearer 0123456789abcdef0123456789abcdef");
         let body:Value=serde_json::from_slice(&req[i..i+content_len]).unwrap(); registro.lock().unwrap().push(body.clone());
-        let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Castor","url":"http://localhost/","elementos":[],"texto":"visible"}))};
+        let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else if status==400 {(400,json!({"ok":false,"error":"La referencia e27 caducó; ejecute ui_snapshot de nuevo"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Castor","url":"http://localhost/","elementos":[],"texto":"visible"}))};
         let payload=payload.to_string(); write!(stream,"HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",if code==200{"OK"}else{"Unauthorized"},payload.len()).unwrap();
     }}); port
 }
@@ -53,6 +53,9 @@ fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
     let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,auth);
     cfg["puerto"]=json!(port); cfg["token"]=json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); fs::write(data.join("ui-bridge.json"),cfg.to_string()).unwrap();
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("401"));
+    let errors=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,400,errors);
+    let error=llamar(&data,"ui_click",json!({"ref":"e27"})).unwrap_err();
+    assert!(error.contains("HTTP 400") && error.contains("referencia e27") && error.contains("ui_snapshot"),"{error}");
     fs::remove_file(data.join("ui-bridge.json")).unwrap();
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("ui-bridge.json"));
     assert!(llamar(&data,"ui_click",json!({"ref":"../../x"})).is_err());
