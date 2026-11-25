@@ -1,0 +1,51 @@
+# Guía de Codex como tester de Castor
+
+Codex prueba Castor por el servidor MCP `castor-mcp` (ver `docs/mcp-castor.md`), busca errores y los registra. Esta guía fija cómo configurarlo, qué probar y cómo reportar. No sube nada ni toca Trello: los errores los pasa Claude a las listas «jared».
+
+## Configuración
+
+1. Compilar: `cargo build --bin castor-mcp` en `prototipo/fiber-rs`.
+2. Usar una carpeta de datos propia del tester, distinta de la de la app abierta (`CASTOR_DATA_DIR`).
+3. Registrar el servidor en Codex con aprobación automática de herramientas:
+
+```sh
+codex mcp add castor --env CASTOR_DATA_DIR=/ruta/datos-tester \
+  --env CASTOR_MCP_PERMITIR_CAPTURA=1 -- /ruta/al/target/debug/castor-mcp
+```
+
+y lanzar Codex con `-c 'mcp_servers.castor.default_tools_approval_mode="approve"'`.
+
+4. Modo real (consume cuota de los agentes): añadir `CASTOR_MCP_EJECUTOR=real`, `CASTOR_MCP_PERMITIR_ESCRITURA=1` y `CASTOR_MCP_REPOS_PERMITIDOS=/ruta/al/repo-de-prueba:...`. Usar solo repos desechables.
+5. Capturas de ventana: Codex debe correr sin sandbox y la app que lo lanza necesita permiso de Grabación de pantalla. Las capturas por URL local funcionan con Chrome headless (Brave headless no genera imagen en macOS).
+
+## Qué probar
+
+Cubre cada herramienta con un caso normal, uno inválido y uno de permisos.
+
+| Área | Casos mínimos |
+|---|---|
+| Lectura | `objetivos_listar`, `objetivo_estado` con id inexistente, mal formado y válido |
+| Creación | `objetivo_crear` con y sin política; id repetido; repo fuera de `REPOS_PERMITIDOS` (debe rechazarse) |
+| Ciclo | `objetivo_continuar` sin `confirmado` (rechaza), con él, doble `continuar` (no duplica trabajador), `objetivo_esperar` con timeout 1, 30 y 121 (rechaza) |
+| Control | `objetivo_pausar`, `objetivo_cancelar` en plena ejecución: la misión debe detenerse y no consumir más |
+| Fases | `fase_resultado`, `actividad_corrida` con `desde`, `tarea_aprobar`, `integracion_confirmar` con SHA correcto e incorrecto, `tarea_recuperar_ultima` tras una entrega parcial |
+| Capturas | URL local válida, host no local (rechaza), tamaños fuera de rango, sin `PERMITIR_CAPTURA` (rechaza), ventana de Castor |
+| Robustez | Mensaje mayor de 256 KiB, cerrar stdin con una misión activa, SIGTERM durante una espera (sin procesos huérfanos) |
+| Seguridad | Sin `PERMITIR_ESCRITURA` debe bajar a `fail_closed`; ningún camino debe escribir fuera de los repos permitidos |
+| Interfaz de la app | PENDIENTE: requiere el puente para manejar Tauri (hoy el MCP solo cubre el motor y las capturas). Mientras tanto, usar `captura_pantalla` para comparar visualmente. |
+
+## Cómo reportar un error
+
+Un archivo `errores-tester.md` en la carpeta de datos del tester, una entrada por error:
+
+```
+### <título corto>
+- Herramienta / pantalla:
+- Pasos exactos (argumentos JSON):
+- Esperado:
+- Obtenido (texto del error o captura):
+- Gravedad: bloquea / molesta / cosmético
+- Reproducible: siempre / a veces (cuántas de cuántas)
+```
+
+Reglas: repetir una vez antes de reportar; separar «falla del motor» de «falla de la configuración»; no ejecutar suites completas en bucle (cada captura abre navegadores); parar y avisar si una misión sigue consumiendo cuota tras cancelar.
