@@ -10,6 +10,8 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+#[cfg(debug_assertions)]
+mod ui_bridge;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -20,6 +22,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
         .setup(|app| {
+            #[cfg(debug_assertions)]
+            ui_bridge::iniciar(app.handle().clone());
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
