@@ -68,6 +68,23 @@ fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, cara
     })
 }
 
+fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str) -> String {
+    let restriccion = if matches!(asignacion.agent.as_str(), "agy" | "antigravity") {
+        "\nPara crear o modificar archivos usa solo write_file/edit_file. No ejecutes comandos ni uses run_workflow ni scripts."
+    } else {
+        ""
+    };
+    format!(
+        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
+        objetivo,
+        asignacion.id,
+        asignacion.agent,
+        asignacion.write_scope.join(", "),
+        instrucciones,
+        restriccion
+    )
+}
+
 impl Drop for CandidatoTemporal {
     fn drop(&mut self) {
         let _ = git_seguro(
@@ -612,14 +629,7 @@ impl ProveedorMision for ProveedorMisionReal {
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = format!(
-            "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
-            objetivo,
-            asignacion.id,
-            asignacion.agent,
-            asignacion.write_scope.join(", "),
-            instrucciones
-        );
+        let prompt = prompt_implementador(asignacion, objetivo, instrucciones);
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }

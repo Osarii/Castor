@@ -8,6 +8,19 @@
     use uuid::Uuid;
 
     #[test]
+    fn instruccion_de_edicion_de_archivos_solo_para_agy() {
+        let asignacion = |agent: &str| AsignacionMision {
+            id: "tarea-1".into(),
+            agent: agent.into(),
+            write_scope: vec!["src/lib.rs".into()],
+            config: None,
+        };
+        let instruccion = "Para crear o modificar archivos usa solo write_file/edit_file. No ejecutes comandos ni uses run_workflow ni scripts.";
+        assert!(prompt_implementador(&asignacion("agy"), "objetivo", "hazlo").contains(instruccion));
+        assert!(!prompt_implementador(&asignacion("codex"), "objetivo", "hazlo").contains(instruccion));
+    }
+
+    #[test]
     fn diagnostico_supervisor_incluye_stdout_json_y_limita_salida() {
         let error = super::error_supervisor(1, r#"{"result":"Error JSON"}"#, "");
         assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
