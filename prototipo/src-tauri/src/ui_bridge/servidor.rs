@@ -33,7 +33,15 @@ pub(super) fn atender(mut stream: TcpStream, token: &str, window: &WebviewWindow
         let input: Value = serde_json::from_slice(&request[head_end..head_end+longitud]).map_err(|e| e.to_string())?;
         let action = accion_valida(&input).map_err(str::to_owned)?;
         let _guard = lock.lock().map_err(|e| e.to_string())?;
-        let out = respuesta(window, js_accion(&input).map_err(str::to_owned)?)?;
+        let out = if action == "esperar" {
+            // El sondeo vive en Rust: cada comprobación es un eval síncrono corto.
+            let fin = std::time::Instant::now() + Duration::from_millis(input["timeout_ms"].as_u64().unwrap_or(0));
+            loop {
+                let r = respuesta(window, js_accion(&input).map_err(str::to_owned)?)?;
+                if r["encontrado"] == true || std::time::Instant::now() >= fin { break r; }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        } else { respuesta(window, js_accion(&input).map_err(str::to_owned)?)? };
         if action == "snapshot" { Ok(json!({"ok":true,"titulo":out["titulo"],"url":out["url"],"elementos":out["elementos"]})) }
         else if action == "texto" { Ok(json!({"ok":true,"texto":out["texto"].as_str().unwrap_or("").chars().take(20000).collect::<String>()})) }
         else { let mut value=out; if let Some(o)=value.as_object_mut(){o.insert("ok".into(),json!(true));} Ok(value) }

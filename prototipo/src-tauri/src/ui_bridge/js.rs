@@ -31,9 +31,15 @@ pub(super) fn js_accion(v: &Value) -> Result<String, &'static str> {
         "escribir" => format!("(()=>{{const e=window.__castorRefs?.get({});if(!e)throw Error('Referencia caducada');e.focus();const s={};if(e.isContentEditable)e.textContent=s;else{{const p=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value')?.set;p?p.call(e,s):e.value=s}}e.dispatchEvent(new Event('input',{{bubbles:true}}));e.dispatchEvent(new Event('change',{{bubbles:true}}));{}return {{}}}})()", literal("ref"), literal("texto"), if v["enviar"]==true { "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));e.form?.requestSubmit();" } else { "" }),
         "tecla" => format!("(()=>{{const e=document.activeElement||document.body,k={};for(const t of ['keydown','keypress','keyup'])e.dispatchEvent(new KeyboardEvent(t,{{key:k,bubbles:true}}));return {{}}}})()", literal("tecla")),
         "texto" => "(()=>({texto:(document.body?.innerText||'').slice(0,20000)}))()".into(),
-        "esperar" => format!("(()=>new Promise(resolve=>{{const t={},end=Date.now()+{};const check=()=>{{if((document.body?.innerText||'').includes(t)){{resolve({{encontrado:true}});return}}if(Date.now()>=end){{resolve({{encontrado:false}});return}}setTimeout(check,100)}};check()}}))()", literal("texto"), v["timeout_ms"].as_u64().unwrap_or(0)),
+        "esperar" => js_contiene(&v["texto"]),
         _ => return Err("Acción inválida"),
     };
     Ok(script)
 }
 
+
+/// Comprobación síncrona (sin Promise: `eval_with_callback` no resuelve promesas en WKWebView).
+pub(super) fn js_contiene(texto: &Value) -> String {
+    let t = serde_json::to_string(texto).unwrap_or_else(|_| "\"\"".into());
+    format!("(()=>({{encontrado:(document.body?.innerText||'').includes({t})}}))()")
+}
