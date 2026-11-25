@@ -221,6 +221,14 @@ fn escribir_cache(
         .map_err(|e| e.to_string())
 }
 
+
+/// Instrucciones que recibe el agente que descompone una solicitud en fases.
+/// Cada fase debe poder verificarse sola: el auditor exige pruebas dentro del alcance autorizado de la fase.
+fn instrucciones_planificacion(prompt: &str) -> String {
+    format!(
+        "Descompón esta solicitud en 2 a 6 fases. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Cada fase de código debe poder verificarse por sí sola: incluye en sus archivos las pruebas que la cubren (por ejemplo tests/...) junto al código que cambia, y valida en el detalle los casos límite; no dejes las pruebas de una fase para otra posterior. Reserva la fase de area pruebas solo para pruebas de integración o de varios módulos que ya existen. Incluye depende_de como lista de ids solo cuando existan fases realmente independientes que puedan avanzar en paralelo; omítelo en las fases que sigan una secuencia, para conservar la dependencia de la fase anterior. Solicitud: {prompt}"
+    )
+}
 fn planificar_fases_bloqueante(
     prompt: String,
     repo: String,
@@ -241,9 +249,7 @@ fn planificar_fases_bloqueante(
         );
     }
     let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
-    let instrucciones = format!(
-        "Descompón esta solicitud en 2 a 6 fases. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Incluye depende_de como lista de ids solo cuando existan fases realmente independientes que puedan avanzar en paralelo; omítelo en las fases que sigan una secuencia, para conservar la dependencia de la fase anterior. Solicitud: {prompt}"
-    );
+    let instrucciones = instrucciones_planificacion(&prompt);
     let aislamiento = aislamiento_nativo();
     let agente = if std::path::Path::new(&cfg.claude_bin).is_file() {
         "claude"
@@ -357,5 +363,18 @@ mod tests {
         assert!(pending.insert(key.clone()));
         assert!(!pending.insert(key.clone()));
         pending.remove(&key);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_instrucciones {
+    use super::instrucciones_planificacion;
+
+    #[test]
+    fn el_plan_pide_pruebas_dentro_de_cada_fase_de_codigo() {
+        let t = instrucciones_planificacion("añadir repetir");
+        assert!(t.contains("incluye en sus archivos las pruebas"));
+        assert!(t.contains("no dejes las pruebas de una fase para otra posterior"));
+        assert!(t.ends_with("Solicitud: añadir repetir"));
     }
 }
