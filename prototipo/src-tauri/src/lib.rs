@@ -11,6 +11,7 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod preparacion;
 #[cfg(debug_assertions)]
 mod ui_bridge;
 use tauri::Manager;
@@ -107,6 +108,9 @@ pub fn run() {
             vista_cambios::resumen_actividad,
             vista_cambios::churn_cuadros,
             vista_fases::git_head,
+            preparacion::preparacion_estado,
+            preparacion::preparacion_aprobar,
+            preparacion::preparacion_revocar,
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,

@@ -328,7 +328,7 @@ fn extraer_texto(agente: &str, stdout: &str) -> String {
         .unwrap_or_else(|| stdout.to_owned())
 }
 
-fn directorio_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn directorio_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(std::env::var_os("ORCHESTOR_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))

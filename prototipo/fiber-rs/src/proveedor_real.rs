@@ -28,12 +28,14 @@ use crate::mission_orchestration::{
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
+mod preparacion;
+
 struct CandidatoTemporal {
     repo: PathBuf,
     ruta: PathBuf,
 }
 
-fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
+pub(crate) fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
     let mut seguro = texto.to_string();
     for nombre in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"] {
         if let Ok(valor) = std::env::var(nombre) {
@@ -240,6 +242,7 @@ pub struct ProveedorMisionReal {
     auditor_config: Option<ConfigModelo>,
     registro_actividad: Option<(PathBuf, String)>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
+    preparacion: Option<crate::preparacion::Plan>,
 }
 
 impl ProveedorMisionReal {
@@ -306,6 +309,7 @@ echo ORCHESTOR_CANARY_V1
             auditor_config: None,
             registro_actividad: None,
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
+            preparacion: None,
         }
     }
 
@@ -707,10 +711,7 @@ impl ProveedorMision for ProveedorMisionReal {
         if !es_sha_git(base) {
             return Err("CANDIDATE_BASE_INVALID".into());
         }
-        let (programa, args) = self
-            .comando_pruebas
-            .split_first()
-            .ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        if self.comando_pruebas.is_empty() { return Err("TESTS_COMMAND_EMPTY".into()); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
@@ -730,74 +731,10 @@ impl ProveedorMision for ProveedorMisionReal {
                 .canonicalize()
                 .map_err(|e| format!("CANDIDATE_CANONICALIZE: {e}"))?,
         };
-        let rastreados = git_seguro_crudo(&candidato.ruta, &["ls-files", "-z"])?;
-        let mut rutas: Vec<String> = rastreados
-            .split_terminator('\0')
-            .map(str::to_string)
-            .collect();
-        for archivo in archivos {
-            let origen = ruta_segura(repo, archivo)?;
-            let destino = ruta_segura(&candidato.ruta, archivo)?;
-            match fs::read(&origen) {
-                Ok(bytes) => {
-                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
-                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    if destino.exists() {
-                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
-                    }
-                }
-                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
-            }
-            rutas.push(archivo.clone());
-        }
-        rutas.sort();
-        rutas.dedup();
-        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
-        let antes = huella_candidato(&candidato.ruta, &rutas)?;
-        let tmp = candidato.ruta.join(".fiber-tmp");
-        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
-        self.verificar_no_cancelado()?;
-        let sol = SolicitudAislada {
-            programa: programa.clone(),
-            args: args.to_vec(),
-            cwd: candidato.ruta.clone(),
-            lectura_rx: vec![candidato.ruta.clone()],
-            escritura_rw: vec![candidato.ruta.clone()],
-            permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
-            env: vec![
-                ("LANG".into(), "C".into()),
-                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
-                (
-                    "CARGO_TARGET_DIR".into(),
-                    candidato.ruta.join("target").to_string_lossy().into_owned(),
-                ),
-            ],
-            timeout_ms: self.timeout_ms,
-        };
-        if self.exigir_canario { self.sonda_canario(&candidato.ruta, &tmp, &sol)?; }
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
-        if huella_candidato(&candidato.ruta, &rutas)? != antes {
-            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
-        }
-        let salida = resultado?;
-        let texto_pruebas = if salida.stdout.is_empty() {
-            salida.stderr
-        } else {
-            salida.stdout
-        };
-        let ok = salida.exit_code == 0;
-        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
-        Ok(ResultadoPruebasAisladas {
-            ok,
-            passed,
-            failed,
-            output: texto_pruebas,
-        })
+        // La preparación va antes de copiar nada del agente: la instalación solo ve el commit base.
+        let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, archivos))?;
+        if let Some(e) = cierre.error_limpieza { pruebas.output.push_str(&format!("\nLimpieza: {e}")); }
+        Ok(pruebas)
     }
 
     fn auditar(
@@ -863,6 +800,80 @@ impl ProveedorMision for ProveedorMisionReal {
         let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings)?;
         if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
         Ok(RespuestaAuditor { verdict, findings: parsed.findings })
+    }
+}
+
+impl ProveedorMisionReal {
+    fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        let (programa, args) = self.comando_pruebas.split_first().ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
+        let mut rutas: Vec<String> = rastreados
+            .split_terminator('\0')
+            .map(str::to_string)
+            .collect();
+        for archivo in archivos {
+            let origen = ruta_segura(repo, archivo)?;
+            let destino = ruta_segura(ruta_candidato, archivo)?;
+            match fs::read(&origen) {
+                Ok(bytes) => {
+                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
+                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if destino.exists() {
+                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
+                    }
+                }
+                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
+            }
+            rutas.push(archivo.clone());
+        }
+        rutas.sort();
+        rutas.dedup();
+        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
+        let antes = huella_candidato(ruta_candidato, &rutas)?;
+        let tmp = ruta_candidato.join(".fiber-tmp");
+        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
+        self.verificar_no_cancelado()?;
+        let sol = SolicitudAislada {
+            programa: programa.clone(),
+            args: args.to_vec(),
+            cwd: ruta_candidato.to_path_buf(),
+            lectura_rx: vec![ruta_candidato.to_path_buf()],
+            escritura_rw: vec![ruta_candidato.to_path_buf()],
+            permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto,
+            permitir_llavero_agy: false,
+            env: vec![
+                ("LANG".into(), "C".into()),
+                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
+                (
+                    "CARGO_TARGET_DIR".into(),
+                    ruta_candidato.join("target").to_string_lossy().into_owned(),
+                ),
+            ],
+            timeout_ms: self.timeout_ms,
+        };
+        if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        if huella_candidato(ruta_candidato, &rutas)? != antes {
+            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+        }
+        let salida = resultado?;
+        let texto_pruebas = if salida.stdout.is_empty() {
+            salida.stderr
+        } else {
+            salida.stdout
+        };
+        let ok = salida.exit_code == 0;
+        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
+        Ok(ResultadoPruebasAisladas {
+            ok,
+            passed,
+            failed,
+            output: texto_pruebas,
+        })
     }
 }
 
