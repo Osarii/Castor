@@ -21,6 +21,7 @@ pub mod mission;
 pub mod mission_orchestration;
 pub mod plantillas;
 pub mod proveedor_real;
+pub mod preparacion;
 pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;

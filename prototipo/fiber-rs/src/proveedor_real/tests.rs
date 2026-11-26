@@ -304,6 +304,89 @@
         cancelar: bool,
     }
 
+    #[test]
+    fn preparacion_antes_de_copia_y_limpieza_tras_pruebas_fallidas() {
+        struct Orden(Mutex<Vec<&'static str>>, bool);
+        impl Aislamiento for Orden {
+            fn nombre(&self) -> &'static str { "orden" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let (paso, codigo) = if sol.programa == "/bin/sh" && sol.args[1] == "preparar" {
+                    assert_eq!(fs::read_to_string(sol.cwd.join("src/a.js")).unwrap(), "base");
+                    assert!(sol.permitir_red);
+                    fs::create_dir_all(sol.cwd.join("node_modules")).unwrap();
+                    fs::write(sol.cwd.join("node_modules/listo"), "ok").unwrap();
+                    ("preparacion", 0)
+                } else if sol.programa == "fake-test" {
+                    assert_eq!(fs::read_to_string(sol.cwd.join("src/a.js")).unwrap(), "agente");
+                    assert!(sol.cwd.join("node_modules/listo").exists());
+                    assert!(!sol.permitir_red);
+                    if self.1 {
+                        self.0.lock().unwrap().push("pruebas");
+                        return Err("CANCELLED".into());
+                    }
+                    ("pruebas", 1)
+                } else {
+                    assert_eq!(sol.args[1], "limpiar");
+                    assert!(!sol.permitir_red);
+                    fs::remove_file(sol.cwd.join("node_modules/listo")).unwrap();
+                    ("limpieza", 0)
+                };
+                self.0.lock().unwrap().push(paso);
+                Ok(SalidaAislada { exit_code: codigo, stdout: String::new(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        fs::write(dir.join("src/a.js"), "base").unwrap();
+        fs::write(dir.join(".gitignore"), "node_modules/\n").unwrap();
+        git_seguro(&dir, &["add", "."]).unwrap();
+        git_seguro(&dir, &["commit", "-m", "base"] ).unwrap();
+        let base = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(dir.join("src/a.js"), "agente").unwrap();
+        for cancelar in [false, true] {
+            let orden = Arc::new(Orden(Mutex::new(vec![]), cancelar));
+            let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), orden.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+                .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()])
+                .con_preparacion(Some(crate::preparacion::Plan { preparacion: vec!["preparar".into()], limpieza: vec!["limpiar".into()], red: true, timeout_segundos: 10 }));
+            let resultado = proveedor.correr_pruebas(&["src/a.js".into()]);
+            if cancelar { assert!(resultado.unwrap_err().contains("CANCELLED")); }
+            else { assert!(!resultado.unwrap().ok); }
+            assert_eq!(*orden.0.lock().unwrap(), vec!["preparacion", "pruebas", "limpieza"]);
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn preparacion_que_ensucia_candidato_falla_y_limpia() {
+        struct Ensucia(Mutex<Vec<&'static str>>, bool);
+        impl Aislamiento for Ensucia {
+            fn nombre(&self) -> &'static str { "ensucia" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                if sol.args.get(1).map(String::as_str) == Some("preparar") {
+                    if self.1 { fs::write(sol.cwd.join(".git"), "indebido").unwrap(); }
+                    else { fs::write(sol.cwd.join("src/a.js"), "indebido").unwrap(); }
+                    self.0.lock().unwrap().push("preparacion");
+                } else {
+                    assert_eq!(sol.args.get(1).map(String::as_str), Some("limpiar"));
+                    self.0.lock().unwrap().push("limpieza");
+                }
+                Ok(SalidaAislada { exit_code: 0, stdout: String::new(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        git_seguro(&dir, &["add", "."]).unwrap();
+        git_seguro(&dir, &["commit", "-m", "base"]).unwrap();
+        let base = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
+        for cambia_git in [false, true] {
+            let iso = Arc::new(Ensucia(Mutex::new(vec![]), cambia_git));
+            let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), iso.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+                .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()])
+                .con_preparacion(Some(crate::preparacion::Plan { preparacion: vec!["preparar".into()], limpieza: vec!["limpiar".into()], red: false, timeout_segundos: 10 }));
+            assert!(proveedor.correr_pruebas(&["src/a.js".into()]).unwrap_err().contains("PREPARACION_INTEGRIDAD"));
+            assert_eq!(*iso.0.lock().unwrap(), vec!["preparacion", "limpieza"]);
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
     impl Aislamiento for CargoLocal {
         fn nombre(&self) -> &'static str {
             "cargo-local"
