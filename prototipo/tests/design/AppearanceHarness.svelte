@@ -6,6 +6,7 @@
   iniciarAccesibilidad();
   import { onMount } from 'svelte';
   import Ventana from '../../src/lib/shell/Ventana.svelte';
+  import Paleta from '../../src/lib/shell/Paleta.svelte';
   import BarraTitulo from '../../src/lib/shell/BarraTitulo.svelte';
   import BarraEstado from '../../src/lib/shell/BarraEstado.svelte';
   import Riel from '../../src/lib/shell/Riel.svelte';
@@ -69,6 +70,7 @@
       {:else}<Lista />{/if}
     </div></main>
   </Ventana>
+  <Paleta />
 {/if}
 
 <style>

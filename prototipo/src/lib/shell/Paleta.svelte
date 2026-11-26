@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buscarEnNavegador } from './estadoInternet.svelte';
   import { tick } from 'svelte';
   import { tareasUI, tareasVisibles, proyectos, ir, irSeccion, irProyecto, irTarea, abrirPestanaTarea, cambiarTema, tema, nav, cerrarMenuMovil } from '$lib/estado';
   import { siguienteQueNecesita, resumenTarea } from '$lib/estado/tareasModelo';
@@ -21,6 +22,7 @@
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
 
   const comandos = $derived<Opcion[]>([
+    { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'buscar', accion: () => buscarEnNavegador() },
     { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', tecla: '⌘N', accion: () => (modalTarea = true) },
     { id: 'c-proyecto', grupo: 'Comandos', titulo: 'Nuevo proyecto', icono: 'maletin', accion: () => (modalProyecto = true) },
     { id: 'c-siguiente', grupo: 'Comandos', titulo: 'Ir a la siguiente que me necesita', icono: 'campana', tecla: '⌘⇧J', accion: () => { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrirTarea(t.id, t.proyecto.id); } },
@@ -33,12 +35,13 @@
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);
   const opciones = $derived.by<Opcion[]>(() => {
-    const q = norm(consulta.trim());
+    const busqueda = consulta.trim();
+    const q = norm(busqueda);
     const t: Opcion[] = tareas.map((x) => ({ id: `t-${x.id}`, grupo: 'Tareas', titulo: x.titulo, detalle: `${x.proyecto.nombre} · ${resumenTarea(x.objetivo, x.estado)}`, estado: x.estado, accion: () => abrirTarea(x.id, x.proyecto.id) }));
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
     const todas = [...t, ...p, ...comandos];
     if (!q) return [...t.slice(0, 6), ...comandos];
-    return todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q));
+    return [{ id:'internet-search', grupo:'Comandos', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
   });
   const grupos = $derived(['Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
 

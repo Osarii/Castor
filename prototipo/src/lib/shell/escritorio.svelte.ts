@@ -1,6 +1,7 @@
 import type { NombreIcono } from '$lib/iconos';
 
 export const aplicaciones = [
+  { id: 'navegador', nombre: 'Navegador', icono: 'buscar' },
   { id: 'ajustes', nombre: 'Configuración', icono: 'ajustar' },
   { id: 'reuniones', nombre: 'Reuniones', icono: 'video' },
   { id: 'reportes', nombre: 'Reportes', icono: 'chat' },

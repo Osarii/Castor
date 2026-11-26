@@ -1,3 +1,4 @@
+mod internet;
 mod capture_export;
 mod design;
 mod design_agent;
@@ -28,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
+        .manage(internet::InternetState::default())
         .setup(|app| {
             if let Ok(maximo) = config_agentes::concurrencia_fases_global(app.handle().clone()) {
                 objetivos::despacho::fijar_concurrencia_global(maximo as usize);
@@ -61,6 +63,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             secretos::secretos,
+            internet::internet_browser,
             cuentas_codex::cuentas_codex_listar,
             cuentas_codex::cuentas_codex_crear,
             cuentas_codex::cuentas_codex_iniciar_sesion,
