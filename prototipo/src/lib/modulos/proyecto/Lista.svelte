@@ -9,7 +9,12 @@
 
   type Tarea = ReturnType<typeof tareasVisibles>[number];
   let modalProyecto = $state(false), modalTarea = $state(false), sel = $state(0);
-  const tareas = $derived(tareasVisibles());
+  let busqueda = $state(''), filtro = $state('todas');
+  const todas = $derived(tareasVisibles());
+  const tareas = $derived(todas.filter((t) =>
+    (filtro === 'todas' || t.estado === filtro) &&
+    `${t.titulo} ${t.proyecto.nombre}`.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
+  ));
   const sinVer = (t: Tarea) => t.estado === 'hecha' && tareasUI.vistas[t.id] !== t.firma;
   const grupos = $derived([
     { id: 'necesita', titulo: 'Te necesita', color: 'var(--atn)', tareas: tareas.filter((t) => t.estado === 'necesita' || t.estado === 'error') },
@@ -18,6 +23,7 @@
     { id: 'reposo', titulo: 'En reposo', color: 'var(--txt3)', tareas: tareas.filter((t) => t.estado === 'dormida' || (t.estado === 'hecha' && !sinVer(t))) },
   ].filter((g) => g.tareas.length));
   const plana = $derived(grupos.flatMap((g) => g.tareas));
+  $effect(() => { sel = Math.min(sel, Math.max(0, plana.length - 1)); });
   const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
 
   let menu = $state<DatosMenuTarea | null>(null);
@@ -49,6 +55,11 @@
     </div>
   </header>
 
+  <div class="work-filters">
+    <label class="work-search"><Icono nombre="buscar" /><input aria-label="Buscar tareas" placeholder="Buscar una tarea o proyecto…" bind:value={busqueda} /></label>
+    <select aria-label="Filtrar tareas por estado" bind:value={filtro}><option value="todas">Todos los estados</option><option value="necesita">Te necesita</option><option value="trabajando">Trabajando</option><option value="hecha">Terminadas</option><option value="dormida">En pausa</option><option value="error">Con errores</option></select>
+    <span>{tareas.length} {tareas.length === 1 ? 'tarea' : 'tareas'}</span>
+  </div>
   <div class="lista" data-recorrido="bandeja" role="listbox" aria-label="Tareas por estado" tabindex="-1">
     {#if !proyectos.cargado && !proyectos.lista.length}
       <div class="esqueleto" role="status" aria-label="Cargando tareas"><i></i><i></i><i></i></div>
@@ -56,6 +67,8 @@
       <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>Revisa la conexión con el servidor local.</span></div></div>
     {:else if !proyectos.lista.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Todavía no hay proyectos</strong><p>Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.</p><button class="b primario" onclick={() => (modalProyecto = true)}><Icono nombre="mas" />Añadir proyecto</button></div>
+    {:else if !tareas.length && todas.length}
+      <div class="vacio"><span class="circ"><Icono nombre="buscar" /></span><strong>No hay coincidencias</strong><p>Prueba otra búsqueda o cambia el filtro de estado.</p><button class="b" onclick={() => { busqueda = ''; filtro = 'todas'; }}>Limpiar filtros</button></div>
     {:else if !tareas.length}
       <div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>No hay tareas</strong><p>Crea una tarea: Castor propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
@@ -101,4 +114,25 @@
   .agente { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
   .punto { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ok); }
   @media (max-width: 720px) { .trabajo { margin: -14px; height: calc(100% + 28px); } .barra-vista .acciones .fantasma { display: none; } }
+
+  .trabajo .barra-vista { flex-wrap:wrap; min-height:96px; gap:12px; padding:22px 24px 16px; border:0; background:transparent; }
+  .trabajo .barra-vista h1 { font-size:clamp(28px,3vw,44px); letter-spacing:-.055em; line-height:1.1; }
+  .work-filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:0 24px 20px; }
+  .work-search { position:relative; display:flex; align-items:center; width:min(340px,100%); }
+  .work-search :global(.ic) { position:absolute; left:12px; width:15px; height:15px; color:var(--txt3); }
+  .work-search input, .work-filters select { border:1px solid var(--linea2); border-radius:8px; background:var(--panel); color:var(--txt); font:inherit; min-height:36px; padding:7px 11px; max-width:100%; }
+  .work-search input { width:100%; padding-left:36px; }
+  .work-filters > span { color:var(--txt3); font-size:12px; margin-left:auto; }
+  .lista { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); align-content:start; align-items:start; gap:14px; padding:0 24px 24px; }
+  .lista > .vacio, .lista > .esqueleto, .lista > .banda { grid-column:1/-1; }
+  .grupo, .grupo + .grupo { margin:0; min-height:180px; padding:8px; border:1px solid var(--lane-border); border-radius:12px; background:var(--lane-surface); animation:none; }
+  .grupo-cab { justify-content:space-between; height:36px; padding:4px 6px 10px; }
+  .grupo-cab .lbl { font:650 11px var(--sans); letter-spacing:.01em; }
+  .cnt { background:var(--panel); border:1px solid var(--linea); border-radius:6px; padding:1px 5px; }
+  .fila { grid-template-columns:16px minmax(0,1fr); gap:9px; padding:12px 10px; min-height:76px; margin-bottom:8px; border:1px solid var(--ticket-line); background:var(--ticket-surface); border-radius:9px; animation:none; }
+  .fila.sel { box-shadow:none; border-color:var(--focus-line); background:var(--focus-surface); }
+  .fila .t strong { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+  .fila .t small { margin-top:5px; font-size:11px; }
+  .fila .agente { grid-column:2; justify-self:start; font-size:10px; border-radius:5px; padding:2px 5px; background:var(--panel-2); }
+  @media(max-width:720px) { .trabajo .barra-vista { padding:18px 14px 12px; } .work-filters { padding:0 14px 14px; } .lista { padding:0 14px 14px; grid-template-columns:1fr; } }
 </style>

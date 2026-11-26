@@ -58,9 +58,9 @@
     color: var(--ok);
   }
   .escucha-ambito .alerta.error {
-    background: rgba(181, 58, 42, 0.14);
-    color: #b53a2a;
-    border: 1px solid rgba(181, 58, 42, 0.3);
+    background: var(--rojof);
+    color: var(--rojo);
+    border: 1px solid color-mix(in srgb, var(--rojo) 35%, transparent);
   }
   :root[data-theme='dark'] .escucha-ambito .alerta.error {
     color: #f08a7e;
@@ -441,7 +441,7 @@
   }
   .escucha-ambito .badge-tipo.bug {
     background: rgba(181, 58, 42, 0.12);
-    color: #b53a2a;
+    color: var(--rojo);
   }
   :root[data-theme='dark'] .escucha-ambito .badge-tipo.bug {
     color: #f08a7e;
@@ -481,7 +481,7 @@
 
   .escucha-ambito .badge-prioridad.alta {
     background: rgba(181, 58, 42, 0.12);
-    color: #b53a2a;
+    color: var(--rojo);
   }
   .escucha-ambito .badge-prioridad.media {
     background: var(--panel);
@@ -636,7 +636,7 @@
     border-radius: 6px;
   }
   .escucha-ambito .btn-elim-adj {
-    color: #b53a2a;
+    color: var(--rojo);
     font-size: 12px;
   }
 

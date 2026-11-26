@@ -115,21 +115,7 @@
   }}
 />
 <div class="browser-hub">
-  <aside class="browser-rail" aria-label="Espacio del navegador">
-    <div class="rail-brand"><span>C</span><strong>Castor</strong><small>EXPLORAR</small></div>
-    <div class="rail-project"><Icono nombre="maletin" /><span>{name || "Tu proyecto"}<small>{ready ? "Conectado" : "Por conectar"}</small></span></div>
-    <nav aria-label="Navegación del espacio">
-      <button class:current={home || !hasPage} aria-pressed={home || !hasPage} onclick={() => (home = true)}><Icono nombre="panel" />Inicio</button>
-      <button class:current={!home && hasPage} disabled={!hasPage} aria-pressed={!home && hasPage} onclick={() => (home = false)}><Icono nombre="portatil" />Página abierta</button>
-    </nav>
-    <div class="rail-recent"><small>RECIENTES · ESTA SESIÓN</small>
-      {#each [...new Set(history)].slice(-6).reverse() as target}
-        <button disabled={!ready || blocked} title={target} onclick={() => void onopen(target)}><Icono nombre="reloj" /><span>{target.replace(/^https?:\/\//, "")}</span></button>
-      {:else}<p>Las páginas que abras aparecerán aquí.</p>{/each}
-    </div>
-    <div class="rail-foot"><Icono nombre="candado" /><span>Espacio del proyecto<small>Servidores locales</small></span></div>
-  </aside>
-  <div class="privacy-bar">
+  <div class="privacy-bar" hidden={!ready}>
     <button
       class="home"
       aria-label="Inicio del navegador"
@@ -263,32 +249,11 @@
   .browser-hub {
     height: 100%;
     min-height: 0;
-    display: grid;
-    grid-template-columns: 184px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     background: var(--bg);
     color: var(--txt);
   }
-  .browser-rail { grid-row: 1 / 3; display: flex; flex-direction: column; min-height: 0; padding: 20px 12px 14px; border-right: 1px solid var(--linea); background: var(--panel); gap: 22px; }
-  .rail-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-inline: 6px; }
-  .rail-brand > span { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid var(--linea2); border-radius: 8px; font: italic 20px Georgia, serif; }
-  .rail-brand strong { font-size: 17px; font-weight: 500; letter-spacing: -.04em; }
-  .rail-brand > small { width: 100%; padding-top: 4px; font-size: 8px; letter-spacing: .2em; color: var(--txt3); }
-  .rail-project, .rail-foot { display: flex; align-items: center; gap: 8px; padding-inline: 6px; font-size: 11px; }
-  .rail-project > span { overflow-wrap: anywhere; }
-  .rail-project small, .rail-foot small { display: block; font-size: 9px; color: var(--txt3); margin-top: 3px; }
-  .browser-rail nav { display: flex; flex-direction: column; gap: 4px; }
-  .browser-rail button { display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; border: 0; font-size: 11px; padding: 10px; border-radius: 10px; }
-  .browser-rail button.current { background: var(--sel); color: var(--pri-t); }
-  .browser-rail button:hover:not(:disabled) { background: var(--hover); }
-  .browser-rail button:focus-visible { outline: 2px solid var(--pri-t); outline-offset: 2px; }
-  .browser-rail :global(.ic) { width: 15px; height: 15px; flex-shrink: 0; }
-  .rail-recent { overflow: auto; flex: 1; min-height: 40px; }
-  .rail-recent > small { display: block; font-size: 8px; color: var(--txt3); letter-spacing: .08em; padding: 0 6px 10px; }
-  .rail-recent button { width: 100%; }
-  .rail-recent button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rail-recent p { font-size: 10px; color: var(--txt3); padding: 0 6px; line-height: 1.6; }
-  .rail-foot { padding-top: 14px; border-top: 1px solid var(--linea); color: var(--txt2); font-size: 10px; }
   .privacy-bar {
     display: flex;
     align-items: center;
@@ -349,7 +314,6 @@
     background: var(--hover);
   }
   .canvas {
-    grid-column: 2;
     min-width: 0;
     flex: 1;
     min-height: 0;
@@ -536,11 +500,6 @@
   }
   .shield-panel .failure {
     color: var(--rojo);
-  }
-  @media (max-width: 850px) {
-    .browser-hub { grid-template-columns: minmax(0, 1fr); }
-    .browser-rail { display: none; }
-    .canvas { grid-column: 1; }
   }
   @media (max-width: 600px) {
     .privacy-bar {

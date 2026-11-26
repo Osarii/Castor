@@ -59,11 +59,11 @@
   .proyecto-pagina{display:flex;flex-direction:column;height:calc(100% + 42px);min-width:0;margin:-18px -24px -24px}
   .cab{gap:6px}.cab h1{min-width:0}.miga{color:var(--txt2);padding:0 6px;max-width:220px;overflow:hidden;text-overflow:ellipsis}.sep{color:var(--txt3)}
   .cab .pil{flex:none;margin-left:4px}.cab .pil :global(.estado){width:12px;height:12px}
-  .pestanas{display:flex;gap:2px;flex:none;padding:0 12px;border-bottom:1px solid var(--linea);overflow-x:auto}
+  .pestanas{background:var(--panel);display:flex;gap:2px;flex:none;padding:0 12px;border-bottom:1px solid var(--linea);overflow-x:auto}
   .pestanas button{height:34px;padding:0 10px;white-space:nowrap;color:var(--txt2);font-size:var(--f-base);box-shadow:inset 0 -2px transparent}
   .pestanas button:hover{color:var(--txt)}
   .pestanas button[aria-current]{color:var(--txt);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
-  .vista{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px}
+  .vista{flex:1;min-height:0;overflow:auto;padding:28px 36px 32px}
   :global(.tarea-fases .cabecera),:global(.tarea-fases .herramientas),:global(.tarea-fases .col-lista){display:none}:global(.tarea-fases .modulo-persistente){padding:0}:global(.tarea-fases .panel-contenido){display:block}:global(.tarea-fases .fases),:global(.tarea-fases .banner-operador),:global(.tarea-fases .blq-cab){display:none}
   @media(max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
 </style>

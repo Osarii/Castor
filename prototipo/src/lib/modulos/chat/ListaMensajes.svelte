@@ -240,8 +240,8 @@
     margin-top: 10px;
     padding: 10px 12px;
     border-radius: 10px;
-    background: rgba(217, 119, 111, 0.12);
-    box-shadow: inset 0 0 0 1px rgba(217, 119, 111, 0.35);
+    background: var(--rojof);
+    border: 1px solid color-mix(in srgb, var(--rojo) 35%, transparent);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -259,11 +259,11 @@
     flex-wrap: wrap;
   }
   .btn-peligro {
-    background: #c84b41;
+    background: var(--rojo);
     color: #fff;
   }
   .btn-peligro:hover {
-    background: #b03d34;
+    background: color-mix(in srgb, var(--rojo) 85%, black);
   }
   .estado-accion {
     margin: 8px 0 0;

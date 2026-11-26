@@ -4,74 +4,102 @@
 @import '@fontsource/jetbrains-mono/600.css';
 @import './lib/ui/base.css';
 
-/* Paleta única: Medianoche. El azul es el color principal; el lima queda para la marca y los estados «ok». */
+/* Sistema visual de las vistas claro/oscuro: superficies planas y foco visible. */
 :root,
-:root[data-theme='dark'],
-:root[data-tema='oscuro'] {
-  --bg: #060A12;
-  --riel: rgba(5, 9, 16, 0.66);
-  --lado: rgba(11, 18, 29, 0.55);
-  --centro: rgba(10, 16, 26, 0.72);
-  --panel: #101A29;
-  --panel-2: #142034;
-  --campo: rgba(4, 8, 14, 0.6);
-  --brillo-1: rgba(90, 130, 200, 0.07);
-  --brillo-2: rgba(90, 130, 200, 0.04);
-  --resalte: rgba(255, 255, 255, 0.06);
-  --sombra-tarjeta: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
-  --hover: rgba(160, 190, 235, 0.08);
-  --sel: rgba(91, 141, 239, 0.18);
-  --linea: rgba(160, 190, 235, 0.09);
-  --linea2: rgba(160, 190, 235, 0.17);
-  --txt: #E8EEF7;
-  --txt2: #9DAEC4;
-  --txt3: #74879E; /* Ajustado de #6A7D95 para cumplir WCAG AA >= 4.5:1 sobre centro y panel */
-  --pri: #3570E8; /* Ajustado de #4C82F2 para cumplir WCAG AA >= 4.5:1 con --sobre-pri */
-  --pri-t: #7FA8FF;
-  --sobre-pri: #FFFFFF;
-  --a1: rgba(76, 130, 242, 0.20);
-  --a2: rgba(34, 70, 140, 0.34);
-  --atn: #F0C078;
-  --atnf: rgba(224, 170, 92, 0.14);
-  --ok: #5FD1A3;
-  --rojo: #F2A0A0;
-
-  --blur: blur(20px);
-  color-scheme: dark;
-}
-
 :root[data-theme='light'],
 :root[data-tema='claro'] {
-  --bg: #E6ECF6;
-  --riel: rgba(226, 233, 244, 0.7);
-  --lado: rgba(243, 246, 252, 0.62);
-  --centro: rgba(255, 255, 255, 0.78);
-  --panel: #FFFFFF;
-  --panel-2: #F4F7FC;
-  --campo: rgba(255, 255, 255, 0.9);
-  --brillo-1: rgba(70, 110, 180, 0.06);
-  --brillo-2: rgba(70, 110, 180, 0.04);
-  --resalte: rgba(255, 255, 255, 0.9);
-  --sombra-tarjeta: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 1px 2px rgba(20, 40, 80, 0.06), 0 8px 24px -12px rgba(20, 40, 80, 0.18);
-  --hover: rgba(20, 45, 90, 0.06);
-  --sel: rgba(31, 79, 208, 0.12);
-  --linea: rgba(20, 45, 90, 0.10);
-  --linea2: rgba(20, 45, 90, 0.20);
-  --txt: #0F1B2E;
-  --txt2: #41536C;
-  --txt3: #5A6C85;
-  --pri: #1F4FD0;
-  --pri-t: #1F4FD0;
-  --sobre-pri: #FFFFFF;
-  --a1: rgba(76, 130, 242, 0.28);
-  --a2: rgba(31, 79, 208, 0.12);
-  --atn: #8A5A12;
-  --atnf: rgba(185, 121, 30, 0.12);
-  --ok: #117A58;
-  --rojo: #A13A3A;
-
-  --blur: blur(20px);
   color-scheme: light;
+  --bg: #f3f4fa;
+  --riel: #fefeff;
+  --lado: #fefeff;
+  --centro: #f3f4fa;
+  --panel: #ffffff;
+  --panel-2: #eceefa;
+  --campo: #ffffff;
+  --hover: #e7e5fc;
+  --sel: #e7e5fc;
+  --linea: #dadeef;
+  --linea2: #cdd1e7;
+  --txt: #222342;
+  --txt2: #474a69;
+  --txt3: #555b77;
+  --pri: #493bbb;
+  --pri-t: #4335a8;
+  --sobre-pri: #ffffff;
+  --atn: #784a14;
+  --atnf: #f8ebd2;
+  --ok: #285b44;
+  --rojo: #b42335;
+  --resalte: transparent;
+  --brillo-1: transparent;
+  --brillo-2: transparent;
+  --a1: #e7e5fc;
+  --a2: #eceafa;
+  --sombra-tarjeta: none;
+  --blur: none;
+  --workspace: #f3f4fa;
+  --workspace-nav: #fefeff;
+  --lane-surface: #eceefa;
+  --lane-border: #dadeef;
+  --focus-surface: #e7e5fc;
+  --focus-line: #c4bff3;
+  --focus-ink: #4335a8;
+  --ticket-line: #dadeef;
+  --ticket-surface: #ffffff;
+  --sidebar-texto: #474a69;
+  --sidebar-activo: #e7e5fc;
+  --sidebar-activo-texto: #4335a8;
+  --sidebar-aviso: #493bbb;
+  --sidebar-aviso-texto: #ffffff;
+  --shadow-raised: 0 8px 28px #22234212;
+}
+
+:root[data-theme='dark'],
+:root[data-tema='oscuro'] {
+  color-scheme: dark;
+  --bg: oklch(0.145 0 0);
+  --riel: oklch(0.205 0 0);
+  --lado: oklch(0.205 0 0);
+  --centro: oklch(0.145 0 0);
+  --panel: oklch(0.205 0 0);
+  --panel-2: oklch(0.269 0 0);
+  --campo: oklch(0.145 0 0);
+  --linea: oklch(1 0 0 / 10%);
+  --linea2: oklch(1 0 0 / 15%);
+  --txt: oklch(0.985 0 0);
+  --txt2: oklch(0.922 0 0);
+  --txt3: oklch(0.708 0 0);
+  --pri: oklch(0.922 0 0);
+  --pri-t: oklch(0.922 0 0);
+  --sobre-pri: oklch(0.205 0 0);
+  --hover: oklch(0.3 0 0);
+  --sel: oklch(0.269 0 0);
+  --rojo: oklch(0.704 0.191 22.216);
+  --atn: #eac894;
+  --atnf: #41372a;
+  --ok: #aadebe;
+  --resalte: transparent;
+  --brillo-1: transparent;
+  --brillo-2: transparent;
+  --a1: oklch(1 0 0 / 7%);
+  --a2: oklch(1 0 0 / 10%);
+  --sombra-tarjeta: none;
+  --blur: none;
+  --workspace: oklch(0.145 0 0);
+  --workspace-nav: oklch(0.205 0 0);
+  --lane-surface: oklch(0.2 0 0);
+  --lane-border: oklch(1 0 0 / 10%);
+  --focus-surface: oklch(0.269 0 0);
+  --focus-line: oklch(1 0 0 / 15%);
+  --focus-ink: oklch(0.985 0 0);
+  --ticket-line: oklch(1 0 0 / 10%);
+  --ticket-surface: oklch(0.205 0 0);
+  --sidebar-texto: oklch(0.985 0 0);
+  --sidebar-activo: oklch(0.269 0 0);
+  --sidebar-activo-texto: oklch(0.985 0 0);
+  --sidebar-aviso: #1447e6;
+  --sidebar-aviso-texto: #ffffff;
+  --shadow-raised: 0 8px 28px #0005;
 }
 
 :root[data-solido],
@@ -84,17 +112,17 @@
   --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
-  --r-control: 6px; --r-panel: 8px; --r-dialogo: 10px;
-  --r-sm: 6px; --r-md: 8px; --r-lg: 10px;
+  --r-control: 8px; --r-panel: 12px; --r-dialogo: 16px;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
   /* Alturas de app de escritorio */
-  --h-fila: 28px; --h-control: 28px; --h-control-g: 32px; --h-barra: 44px;
+  --h-fila: 36px; --h-control: 32px; --h-control-g: 36px; --h-barra: 52px;
   /* Escala tipográfica fija */
   --f-etiqueta: 11px; --f-sec: 12px; --f-base: 13px; --f-vista: 15px; --f-dialogo: 18px;
   /* Fondos suaves por estado */
   --okf: color-mix(in srgb, var(--ok) 14%, transparent);
   --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
   --prif: color-mix(in srgb, var(--pri) 16%, transparent);
-  --sombra-menu: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--linea2);
+  --sombra-menu: var(--shadow-raised);
   --e-out: cubic-bezier(.2, .8, .2, 1);
   --e-resorte: cubic-bezier(.34, 1.4, .64, 1);
   --t-rapido: 150ms; --t-medio: 200ms;
@@ -121,7 +149,7 @@
   --error: var(--rojo);
   --error-fondo: var(--rojof);
   --foco: var(--pri);
-  --sombra-panel: 0 4px 16px rgba(0, 0, 0, 0.25);
+  --sombra-panel: var(--shadow-raised);
 
   --marca-bosque: #1e6b43;
   --marca-hoja: #1e6b43;
@@ -129,6 +157,8 @@
   --marca-crema: #f6f3e8;
   --marca-salvia: #8fa89a;
   --dot: var(--linea);
+  --inspeccion: #6d4bd8;
+  --sobre-inspeccion: #ffffff;
 }
 
 * {
@@ -145,10 +175,7 @@ html, body {
 body {
   color: var(--txt);
   font: 13px/1.45 var(--sans);
-  background:
-    radial-gradient(1100px 700px at 8% -12%, var(--brillo-1), transparent 62%),
-    radial-gradient(900px 700px at 105% 110%, var(--brillo-2), transparent 60%),
-    var(--bg);
+  background: var(--bg);
   background-attachment: fixed;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -240,8 +267,8 @@ svg.lucide {
   color: var(--sobre-pri);
   white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--pri) 70%, black);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--pri) 92%, white), var(--pri));
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 1px 2px rgba(0, 0, 0, .2);
+  background: var(--pri);
+  box-shadow: none;
   transition: transform .16s var(--e-resorte), filter .16s, box-shadow .16s;
 }
 
@@ -299,3 +326,12 @@ svg.lucide {
     scroll-behavior: auto !important;
   }
 }
+
+/* Native form controls share the theme in every Svelte module. */
+input, textarea, select { accent-color: var(--pri); caret-color: var(--pri-t); }
+input::placeholder, textarea::placeholder { color: var(--txt3); opacity: 1; }
+input:disabled, textarea:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
+input, textarea, pre, code { user-select: text; }
+button:disabled { cursor: not-allowed; }
+button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+:where(h1, h2, h3, h4) { color: var(--txt); text-wrap: balance; }

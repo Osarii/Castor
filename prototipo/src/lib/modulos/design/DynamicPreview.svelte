@@ -235,15 +235,15 @@
     position: absolute;
     box-sizing: border-box;
     pointer-events: none;
-    border: 2px solid #2563eb;
-    background: #2563eb22;
+    border: 2px solid var(--inspeccion);
+    background: color-mix(in srgb, var(--inspeccion) 14%, transparent);
   }
   .highlight span {
     position: absolute;
     bottom: 100%;
     left: 0;
-    background: #2563eb;
-    color: white;
+    background: var(--inspeccion);
+    color: var(--sobre-inspeccion);
     font: 11px monospace;
     padding: 4px;
     white-space: nowrap;
@@ -251,7 +251,7 @@
     overflow: hidden;
   }
   .viewport:focus-within {
-    outline: 2px solid #35956d;
+    outline: 2px solid var(--inspeccion);
     outline-offset: -2px;
   }
 </style>

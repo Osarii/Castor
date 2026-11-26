@@ -45,7 +45,10 @@
   }
 </script>
 
-<section class="start" aria-label="Inicio del navegador">
+<section class="start" class:start-empty={!ready} aria-label="Inicio del navegador">
+  {#if !ready}
+    <div class="unconnected"><span><Icono nombre="panel" /></span><h2>Abre el proyecto para ver la página</h2><p>Al abrirlo se cargará la vista previa.</p></div>
+  {:else}
   <header class="start-top">
     <span class="session"><span class:connected={ready}></span>{name || "Tu espacio de trabajo"}</span>
     <span class="connection">{ready ? "Proyecto conectado" : "Sin conexión al proyecto"}</span>
@@ -85,18 +88,15 @@
     </div>
     <p class="protection"><Icono nombre="escudo" />{status ? status.enabled ? "Protecciones activas" : "Bloqueo de anuncios pausado" : "Actividad disponible al abrir el proyecto"}<span>Esta sesión · Acceso local</span></p>
   </footer>
+  {/if}
 </section>
 
 <style>
   .start {
-    min-height: 540px; height: 100%; box-sizing: border-box;
+    min-height: 440px; height: 100%; box-sizing: border-box;
     display: flex; flex-direction: column; padding: 24px clamp(20px, 4vw, 60px);
     color: var(--txt); background: var(--bg); position: relative; isolation: isolate;
     overflow: auto;
-  }
-  .start::before {
-    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background: radial-gradient(ellipse at 20% 5%, #8ba7c128, transparent 65%), radial-gradient(ellipse at 90% 65%, #bd9f7520, transparent 60%);
   }
   .start-top { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 11px; color: var(--txt2); }
   .session { display: flex; gap: 8px; align-items: center; }
@@ -105,12 +105,12 @@
   .connection { font-size: 10px; color: var(--txt3); }
   .center { width: min(100%, 650px); margin: auto; padding: 44px 0; text-align: center; }
   .eyebrow { font-size: 10px; letter-spacing: .22em; color: var(--txt2); }
-  h2 { font-size: clamp(28px, 3.2vw, 48px); font-weight: 450; line-height: 1.15; letter-spacing: -.055em; margin: 24px 0; }
+  h2 { font-size: clamp(24px, 2.6vw, 38px); font-weight: 450; line-height: 1.15; letter-spacing: -.055em; margin: 24px 0; }
   h2 em { font-family: Georgia, serif; font-weight: 400; color: var(--txt2); }
   .clock { display: flex; flex-direction: column; gap: 4px; margin-bottom: 26px; }
   time { font-size: 27px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
   .clock > span { font-size: 11px; color: var(--txt3); }
-  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: 18px; background: var(--panel); box-shadow: 0 8px 28px #00000008; }
+  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: 18px; background: var(--panel); box-shadow: none; }
   form:focus-within { outline: 2px solid var(--pri-t); outline-offset: 3px; }
   form :global(.ic) { color: var(--txt2); flex-shrink: 0; }
   input { min-width: 0; width: 100%; background: transparent !important; border: 0 !important; padding: 10px 0 !important; outline: 0; font: inherit; font-size: 12px; }
@@ -130,5 +130,10 @@
   .protection { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--txt2); margin: 0; padding-bottom: 2px; flex-wrap: wrap; }
   .protection :global(.ic) { width: 14px; height: 14px; color: var(--ok); }
   .protection > span { margin-left: auto; color: var(--txt3); }
+  .start-empty { min-height:320px; display:grid; place-items:center; padding:24px; }
+  .unconnected { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+  .unconnected > span { width:48px; height:48px; display:grid; place-items:center; background:var(--sel); border:1px solid var(--focus-line); color:var(--pri-t); border-radius:14px; }
+  .unconnected h2 { font:650 18px/1.3 var(--sans); letter-spacing:-.03em; margin:0; }
+  .unconnected p { font-size:13px; color:var(--txt2); margin:0; }
   @media (max-width: 600px) { .connection { display: none; } .start { padding: 18px; } .stats { gap: 12px; } .center { padding-block: 30px; } .protection > span { margin-left: 0; } }
 </style>
