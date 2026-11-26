@@ -8,6 +8,7 @@
   import AppFdeMovil from './fde/AppFdeMovil.svelte';
   import FaltaSupabase from './vistas/FaltaSupabase.svelte';
   import IngresoMovil from './vistas/IngresoMovil.svelte';
+  import { abrirActualizacion, actualizacion, consultarActualizacion, descartarActualizacion } from './servicios/actualizaciones.svelte';
 
   let sinConexion = $state(false);
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
@@ -16,9 +17,17 @@
     document.documentElement.dataset.theme = tema.actual;
     sinConexion = typeof navigator !== 'undefined' && navigator.onLine === false;
     void iniciarAuthMovil();
+    void consultarActualizacion();
+    const alVolver = () => { if (!document.hidden) void consultarActualizacion(); };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans'))
     );
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+    };
   });
 
   onDestroy(() => detenerAuthMovil());
@@ -55,6 +64,17 @@
       </button>
     </div>
   </header>
+
+  {#if actualizacion.disponible}
+    <section class="movil-card aviso-actualizacion" role="status" aria-live="polite">
+      <span class="mono">Actualización disponible · {actualizacion.disponible.version}</span>
+      <p class="movil-sub">{actualizacion.disponible.notas}</p>
+      <div class="acciones-actualizacion">
+        <button type="button" class="movil-cta" onclick={() => void abrirActualizacion()}>Actualizar</button>
+        <button type="button" class="movil-sec" onclick={descartarActualizacion}>Ahora no</button>
+      </div>
+    </section>
+  {/if}
 
   {#if !sesion.configurado}
     <main class="movil-cuerpo sin-barra">
@@ -122,4 +142,7 @@
   }
   .btn-tema:hover { color: var(--txt); background: var(--panel-2); }
   .cargando { text-align: center; padding: 32px 18px; }
+  .aviso-actualizacion { margin: 12px 14px 0; display: grid; gap: 10px; }
+  .acciones-actualizacion { display: flex; gap: 8px; }
+  .acciones-actualizacion button { flex: 1; }
 </style>

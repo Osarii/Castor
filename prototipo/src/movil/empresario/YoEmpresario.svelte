@@ -2,6 +2,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { borrarAudioEmpresario, reiniciarEstadoEmpresario } from '../estado/empresario.svelte';
   import { cerrarSesionMovil, sesion } from '../estado/sesion.svelte';
+  import { actualizacion } from '../servicios/actualizaciones.svelte';
 
   let avisoBorrado = $state<string | null>(null);
 
@@ -24,6 +25,7 @@
       {sesion.perfil?.negocio || 'Tu negocio'}
       {#if sesion.auth?.correo} · {sesion.auth.correo}{/if}
     </p>
+    {#if actualizacion.instalada}<p class="movil-sub">Versión instalada: {actualizacion.instalada}</p>{/if}
   </section>
 
   <section class="movil-card">

@@ -2,5 +2,11 @@
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
   "windows": ["main"],
-  "permissions": ["core:default", "notification:default"]
+  "permissions": [
+    "core:default",
+    "notification:default",
+    { "identifier": "opener:allow-open-url", "allow": [
+      { "url": "https://gtfgzdrdlaviiflsxanb.supabase.co/storage/v1/object/public/actualizaciones/*.apk" }
+    ] }
+  ]
 }

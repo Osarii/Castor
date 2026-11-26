@@ -3,6 +3,7 @@
   import { desvincularDispositivoFde, fde, reiniciarEstadoFde } from '../estado/fde.svelte';
   import { cerrarSesionMovil, sesion } from '../estado/sesion.svelte';
   import { estadoPermisoAlertas, pedirPermisoAlertas, type PermisoAlertas } from '../servicios/alertas';
+  import { actualizacion } from '../servicios/actualizaciones.svelte';
 
   let permiso = $state<PermisoAlertas>('no_soportado');
   $effect(() => {
@@ -25,6 +26,7 @@
     <span class="mono">Consultor FDE</span>
     <h1 class="movil-h1">{sesion.perfil?.nombre || 'Consultor'}</h1>
     <p class="movil-sub">{sesion.auth?.correo ?? ''}</p>
+    {#if actualizacion.instalada}<p class="movil-sub">Versión instalada: {actualizacion.instalada}</p>{/if}
   </section>
 
   <section class="movil-card">
