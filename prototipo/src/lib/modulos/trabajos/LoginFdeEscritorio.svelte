@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { authFde, entrarFdeEscritorio } from '$lib/estado/authEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
@@ -21,7 +22,7 @@
   <div class="cab">
     <span class="logo-e" aria-hidden="true"><Logo /></span>
     <div>
-      <h1 class="tit">Castor</h1>
+      <h1 class="tit"><NombreMarca /></h1>
       <span class="sub">Escritorio del consultor FDE</span>
     </div>
   </div>

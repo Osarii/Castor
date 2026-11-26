@@ -6,7 +6,7 @@
 
   let recientes = $state<{ q: string; sim: string }[]>([]);
   let cargado = $state(false);
-  // Casos reales de tu biblioteca privada (búsqueda del servidor Castor).
+  // Casos reales de tu biblioteca privada (búsqueda del servidor Quimera).
   onMount(async () => {
     try {
       const casos = await servicios.recientesCastor();
@@ -17,7 +17,7 @@
 </script>
 
 <div class="blq castor">
-  <div class="blq-cab"><h2>Castor</h2><span class="mono">PRIVADO</span></div>
+  <div class="blq-cab"><h2>Quimera</h2><span class="mono">PRIVADO</span></div>
   <button class="bus" onclick={() => ir('castor')}><Icono nombre="buscar" />Describe el problema del cliente…</button>
   <div class="lista">
     {#each recientes as r (r.q)}

@@ -24,15 +24,15 @@
   ]);
 
   async function borrarTarea(m: DatosMenuTarea) {
-    if (!(await ask(`¿Eliminar la tarea «${m.titulo ?? m.id}»? Desaparece de Castor; los cambios que ya estén en el repositorio no se tocan.`, { title: 'Eliminar tarea', kind: 'warning', okLabel: 'Eliminar', cancelLabel: 'Cancelar' }))) return;
+    if (!(await ask(`¿Eliminar la tarea «${m.titulo ?? m.id}»? Desaparece de Quimera; los cambios que ya estén en el repositorio no se tocan.`, { title: 'Eliminar tarea', kind: 'warning', okLabel: 'Eliminar', cancelLabel: 'Cancelar' }))) return;
     try { await eliminarTarea(m.id); if (nav.tarea === m.id) irProyecto(m.proyecto); }
-    catch (e) { await message(`No se pudo eliminar: ${e instanceof Error ? e.message : String(e)}`, { title: 'Castor', kind: 'error' }); }
+    catch (e) { await message(`No se pudo eliminar: ${e instanceof Error ? e.message : String(e)}`, { title: 'Quimera', kind: 'error' }); }
   }
   async function borrarProyecto(m: DatosMenuTarea) {
     const n = m.tareas?.length ?? 0;
     if (!(await ask(`¿Eliminar el proyecto «${m.titulo ?? m.proyecto}»${n ? ` y sus ${n} tarea${n === 1 ? '' : 's'}` : ''}? No se puede deshacer. La carpeta del repositorio no se toca.`, { title: 'Eliminar proyecto', kind: 'warning', okLabel: 'Eliminar', cancelLabel: 'Cancelar' }))) return;
     try { await eliminarProyecto(m.proyecto, m.tareas ?? [], eliminarTarea); if (nav.proyecto === m.proyecto) irSeccion('proyectos'); }
-    catch (e) { await message(`No se pudo eliminar: ${e instanceof Error ? e.message : String(e)}`, { title: 'Castor', kind: 'error' }); }
+    catch (e) { await message(`No se pudo eliminar: ${e instanceof Error ? e.message : String(e)}`, { title: 'Quimera', kind: 'error' }); }
   }
 
   function ir(m: DatosMenuTarea, p: 'chat' | 'fases' | 'diff') { abrirPestanaTarea(m.id); irTarea(m.proyecto, m.id, p); cerrarMenuMovil(); }

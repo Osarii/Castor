@@ -373,7 +373,7 @@
     <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
-        <strong>No se pudo hablar con el motor de Castor</strong>
+        <strong>No se pudo hablar con el motor de Quimera</strong>
         <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
         <details><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
       </div>

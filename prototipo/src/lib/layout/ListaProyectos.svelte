@@ -27,15 +27,15 @@
   function textoDetalleError(tipo: string | undefined): string {
     switch (tipo) {
       case 'sin_conexion':
-        return 'El servidor local en 127.0.0.1:8080 no responde. Comprueba que el servicio de Castor esté activo.';
+        return 'El servidor local en 127.0.0.1:8080 no responde. Comprueba que el servicio de Quimera esté activo.';
       case 'sin_token':
         return 'Esperando la inicialización del servidor embebido.';
       case 'no_autorizado':
-        return 'El servidor de Castor no autorizó la conexión. Se intentará renovar el acceso.';
+        return 'El servidor de Quimera no autorizó la conexión. Se intentará renovar el acceso.';
       case 'servidor':
         return errorActivo?.mensaje || 'El servidor devolvió un error inesperado.';
       default:
-        return 'No fue posible comunicar con el servidor de Castor.';
+        return 'No fue posible comunicar con el servidor de Quimera.';
     }
   }
 </script>
@@ -44,7 +44,7 @@
   <div class="aviso-servidor" role="alert">
     <div class="aviso-cab">
       <Icono nombre="alerta" />
-      <span class="tit-aviso">No se pudo conectar con el servidor de Castor</span>
+      <span class="tit-aviso">No se pudo conectar con el servidor de Quimera</span>
     </div>
     <p class="det-aviso">{textoDetalleError(errorActivo.tipo)}</p>
     <button

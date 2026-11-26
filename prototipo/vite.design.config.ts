@@ -5,7 +5,7 @@ import base from "./vite.config.ts";
 // already requested by Chromium and produces 504 Outdated Optimize Dep errors.
 export default mergeConfig(base, defineConfig({
   optimizeDeps: {
-    entries: ["tests/design/*.html"],
+    entries: ["tests/design/*.html", "movil.html"],
     include: ["@xyflow/svelte"],
   },
 }));

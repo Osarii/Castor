@@ -3,7 +3,7 @@
   import type { SectorTrabajo } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
 
-  const RESPONSABLES = ['Ana Mora (yo)', 'Castor con mi revisión', 'Por asignar'];
+  const RESPONSABLES = ['Ana Mora (yo)', 'Quimera con mi revisión', 'Por asignar'];
   const SECTORES: readonly SectorTrabajo[] = ['Comercio', 'Salud', 'Logística', 'Servicios'];
 
   let cliente = $state('');

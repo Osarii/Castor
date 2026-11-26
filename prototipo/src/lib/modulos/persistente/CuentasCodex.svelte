@@ -27,7 +27,7 @@
   }
 
   function cargar() {
-    return ejecutar(refrescar, 'No se pudieron cargar las cuentas. Comprueba que Castor esté actualizado y pulsa «Actualizar».');
+    return ejecutar(refrescar, 'No se pudieron cargar las cuentas. Comprueba que Quimera esté actualizado y pulsa «Actualizar».');
   }
 
   function crear(event: SubmitEvent) {
@@ -45,7 +45,7 @@
     return ejecutar(async () => {
       await servicio.iniciarSesion(cuenta.id);
       esperando = [...new Set([...esperando, cuenta.id])];
-      aviso = 'Se ha solicitado abrir una Terminal nueva. Completa allí el inicio de sesión, vuelve a Castor y pulsa «Comprobar».';
+      aviso = 'Se ha solicitado abrir una Terminal nueva. Completa allí el inicio de sesión, vuelve a Quimera y pulsa «Comprobar».';
     }, `No se pudo abrir el inicio de sesión. Comprueba que ${proveedor} y Terminal estén disponibles y vuelve a intentarlo.`);
   }
 
@@ -86,7 +86,7 @@
     <div><h2 id="cuentas-codex-titulo">{titulo}</h2><p>Cada cuenta conserva su propia sesión. Elige cuál usar por defecto o selecciona otra al crear un objetivo.</p></div>
     <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
   </header>
-  <p class="instruccion">«Iniciar sesión» abre una Terminal nueva. Completa allí el acceso, vuelve a Castor y pulsa «Comprobar». {limitacion}</p>
+  <p class="instruccion">«Iniciar sesión» abre una Terminal nueva. Completa allí el acceso, vuelve a Quimera y pulsa «Comprobar». {limitacion}</p>
   <form onsubmit={crear}>
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
@@ -100,7 +100,7 @@
       {#each cuentas as cuenta (cuenta.id)}
         <li>
           <div class="datos">
-            <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Castor</span>{/if}</div>
+            <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Quimera</span>{/if}</div>
             <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{cuenta.sesion_iniciada ? 'Sesión iniciada' : 'Sin sesión iniciada'}</p>
             {#if cuenta.detalle}<p>{cuenta.detalle}</p>{/if}
             <code>{cuenta.ruta}</code>

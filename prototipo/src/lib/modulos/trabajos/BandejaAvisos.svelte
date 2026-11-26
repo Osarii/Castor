@@ -34,7 +34,7 @@
       <span class="badge-total mono">{pendientes.length} pendientes</span>
     </div>
     <p class="trab-guia">
-      Castor te avisa solo cuando hace falta una persona: al agotar 3 reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta.
+      Quimera te avisa solo cuando hace falta una persona: al agotar 3 reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta.
     </p>
 
     <div class="herramientas-av">

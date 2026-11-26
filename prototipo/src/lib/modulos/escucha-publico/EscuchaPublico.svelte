@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Logo from '$lib/ui/Logo.svelte';
+  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import "./escucha-publico.css";
   import { onDestroy, onMount } from 'svelte';
   import {
@@ -291,9 +293,9 @@
   <!-- Cabecera principal -->
   <header class="portal-header">
     <div class="portal-marca">
-      <span class="marca-icono" aria-hidden="true"><Icono nombre="campana" /></span>
+      <span class="marca-icono" aria-hidden="true"><Logo /></span>
       <div>
-        <h1 class="marca-titulo">Castor · Escucha</h1>
+        <h1 class="marca-titulo"><NombreMarca /> · Escucha</h1>
         <p class="marca-sub">Portal público de reportes y seguimiento anónimo</p>
       </div>
     </div>
@@ -611,7 +613,7 @@
 
             <label class="checkbox-label">
               <input type="checkbox" bind:checked={consent} />
-              <span>Autorizo a que el equipo de Castor se comunique conmigo respecto a este reporte.</span>
+              <span>Autorizo a que el equipo de Quimera se comunique conmigo respecto a este reporte.</span>
             </label>
           </fieldset>
 

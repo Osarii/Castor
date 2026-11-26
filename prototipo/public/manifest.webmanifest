@@ -1,23 +1,23 @@
 {
-  "name": "Castor",
-  "short_name": "Castor",
-  "description": "Castor móvil para empresarios y consultores FDE",
+  "name": "Quimera",
+  "short_name": "Quimera",
+  "description": "Quimera móvil para empresarios y consultores FDE",
   "lang": "es",
   "start_url": "./movil.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ece8da",
-  "theme_color": "#0b3d2e",
+  "background_color": "#f6faf9",
+  "theme_color": "#8c0e03",
   "icons": [
     {
-      "src": "./iconos/castor-192.png",
+      "src": "./iconos/quimera-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./iconos/castor-512.png",
+      "src": "./iconos/quimera-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

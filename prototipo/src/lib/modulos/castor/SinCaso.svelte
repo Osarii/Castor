@@ -11,7 +11,7 @@
   <span class="ring"><Icono nombre="buscar" /></span>
   <div>
     <h2>No encontramos un caso parecido</h2>
-    <p>Ningún caso de tu biblioteca supera la similitud mínima ({umbral}) para <q>{consulta}</q>. Es terreno nuevo: cuando lo resuelvas, guárdalo y Castor lo tendrá para la próxima.</p>
+    <p>Ningún caso de tu biblioteca supera la similitud mínima ({umbral}) para <q>{consulta}</q>. Es terreno nuevo: cuando lo resuelvas, guárdalo y Quimera lo tendrá para la próxima.</p>
     <button class="btn btn-pri"><Icono nombre="mas" />Crear caso nuevo</button>
   </div>
 </div>

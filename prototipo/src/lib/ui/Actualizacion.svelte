@@ -74,7 +74,7 @@
     <aside class="actualizador actualizador-al-dia" aria-live="polite">
       <div class="actualizador-fila">
         <Icono nombre="check" clase="icono-exito" />
-        <span class="actualizador-texto">Castor está al día.</span>
+        <span class="actualizador-texto">Quimera está al día.</span>
         <button type="button" class="btn-cerrar" onclick={descartar} title="Cerrar">✕</button>
       </div>
     </aside>

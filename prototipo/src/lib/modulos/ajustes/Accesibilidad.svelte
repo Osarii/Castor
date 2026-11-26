@@ -16,7 +16,7 @@
 </script>
 
 <section class="accesibilidad" aria-labelledby="titulo-accesibilidad">
-  <header><div><h2 id="titulo-accesibilidad">Accesibilidad</h2><p>Adapta la lectura, los colores y el movimiento de Castor.</p></div><button class="b chico" onclick={restablecerAccesibilidad}>Restablecer accesibilidad</button></header>
+  <header><div><h2 id="titulo-accesibilidad">Accesibilidad</h2><p>Adapta la lectura, los colores y el movimiento de Quimera.</p></div><button class="b chico" onclick={restablecerAccesibilidad}>Restablecer accesibilidad</button></header>
   <div class="opcion">
     <div><label for="tamanio-texto">Tamaño del texto</label><p>Haz las letras más pequeñas o más grandes en toda la interfaz.</p></div>
     <div class="tamanio">
@@ -34,7 +34,7 @@
     </select>
   </div>
   <div class="opcion movimiento">
-    <div><label for="baja-estimulacion">Reducir movimiento y destellos</label><p>Modo de baja estimulación para sensibilidad al movimiento o a los destellos. Desactiva las animaciones de Castor; las páginas externas mantienen sus propios ajustes. También se respeta el movimiento reducido del sistema.</p></div>
+    <div><label for="baja-estimulacion">Reducir movimiento y destellos</label><p>Modo de baja estimulación para sensibilidad al movimiento o a los destellos. Desactiva las animaciones de Quimera; las páginas externas mantienen sus propios ajustes. También se respeta el movimiento reducido del sistema.</p></div>
     <input id="baja-estimulacion" type="checkbox" role="switch" checked={accesibilidad.reducirMovimiento} onchange={(e) => actualizarAccesibilidad({ reducirMovimiento: e.currentTarget.checked })} />
   </div>
   <div class="muestra" aria-label="Vista previa de accesibilidad">

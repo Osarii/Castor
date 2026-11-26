@@ -10,7 +10,8 @@
     "check": "bun scripts/lineas.ts && bunx --bun svelte-check --tsconfig ./tsconfig.json",
     "lineas": "bun scripts/lineas.ts",
     "puente": "bun puente/main.ts",
-    "test:design": "node node_modules/@playwright/test/cli.js test --config playwright.design.config.ts"
+    "test:design": "node node_modules/@playwright/test/cli.js test --config playwright.design.config.ts",
+    "iconos": "bun scripts/iconos-quimera.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "@tauri-apps/api": "^2",

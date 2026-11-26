@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { cambiarTema, tema } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -33,7 +34,7 @@
   <header class="top-movil">
     <div class="top-marca">
       <span class="top-logo" aria-hidden="true"><Logo /></span>
-      <strong>Castor</strong>
+      <strong><NombreMarca /></strong>
       {#if sesion.perfil}
         <span class="rol-pill mono">
           {sesion.perfil.rol === 'empresario' ? 'Empresario' : 'FDE'}
@@ -63,7 +64,7 @@
   {:else if sesion.cargando}
     <main class="movil-cuerpo sin-barra">
       <section class="movil-card cargando" role="status" aria-live="polite">
-        <span class="mono">Castor móvil</span>
+        <span class="mono">Quimera móvil</span>
         <h1 class="movil-h1">Cargando tu sesión…</h1>
         <p class="movil-sub">Conectando con tu cuenta.</p>
       </section>

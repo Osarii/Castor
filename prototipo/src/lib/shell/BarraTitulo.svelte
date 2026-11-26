@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, alternarMenuMovil, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
   import { tema, cambiarTema } from '$lib/estado/tema.svelte';
   import Logo from '$lib/ui/Logo.svelte';
@@ -19,7 +20,7 @@
   }
 </script>
 <div class="titulo">
-  <a class="marca-app" href="#contenido" aria-label="Castor"><span><Logo /></span><strong>Castor</strong></a>
+  <a class="marca-app" href="#contenido" aria-label="Quimera"><span><Logo /></span><strong><NombreMarca /></strong></a>
   <button class="ib menu" aria-label={nav.menuMovil ? 'Cerrar navegación' : 'Mostrar u ocultar la barra lateral'} aria-expanded={nav.menuMovil || nav.arbolVisible} onclick={alternarArbol}><Icono nombre="menu" /></button>
   <button class="ib" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
   <button class="ib" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>

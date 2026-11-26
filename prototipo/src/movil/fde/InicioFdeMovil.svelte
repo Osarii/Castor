@@ -32,7 +32,7 @@
     <div class="marca-row">
       <span class="logo-sm" aria-hidden="true"><Logo /></span>
       <div>
-        <span class="mono">Control remoto · Castor</span>
+        <span class="mono">Control remoto · Quimera</span>
         <h1 class="movil-h1">Bienvenido de nuevo, {primerNombre}</h1>
       </div>
     </div>
