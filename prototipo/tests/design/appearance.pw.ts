@@ -72,7 +72,32 @@ test('login and client portal inherit both themes without changing authenticatio
     await page.screenshot({ path: info.outputPath(`${screen}-light.png`) });
     await page.getByRole('button', { name: 'Cambiar tema de entrada' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    if (screen === 'portal') await expect(page.locator('.marca-titulo')).toHaveCSS('color', 'oklch(0.985 0 0)');
+    if (screen === 'portal') {
+      const foreground = await page.evaluate(() => {
+        const probe = document.createElement('span'); probe.style.color = 'var(--txt)'; document.body.append(probe);
+        const color = getComputedStyle(probe).color; probe.remove(); return color;
+      });
+      await expect(page.locator('.marca-titulo')).toHaveCSS('color', foreground);
+    }
     await page.screenshot({ path: info.outputPath(`${screen}-dark.png`) });
   }
+});
+
+test('workspace defaults to the dark dock and preserves saved appearance preferences', async ({ page }, info) => {
+  await page.goto('/tests/design/appearance.html');
+  await expect(page.getByRole('heading', { name: 'Trabajo', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.riel')).toHaveCSS('width', '52px');
+  await page.screenshot({ path: info.outputPath('workspace-dark-dock.png') });
+  await page.evaluate(() => {
+    localStorage.setItem('castor-tema', 'light');
+    localStorage.setItem('castor-menu-compacto', '0');
+    localStorage.setItem('castor-accesibilidad-v1', JSON.stringify({ texto: 125, colores: 'rojo-verde', reducirMovimiento: true }));
+  });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.riel')).toHaveCSS('width', '166px');
+  await expect(page.locator('html')).toHaveCSS('font-size', '20px');
+  await expect(page.locator('html')).toHaveAttribute('data-daltonismo', 'rojo-verde');
+  await expect(page.locator('html')).toHaveAttribute('data-estimulacion', 'reducida');
 });

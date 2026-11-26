@@ -45,7 +45,7 @@
 </section>
 
 <style>
-  .accesibilidad { padding:24px; border:1px solid var(--linea); border-radius:14px; background:var(--panel); min-width:0; }
+  .accesibilidad { padding:24px; border:1px solid var(--linea); border-radius:11px; background:var(--panel); box-shadow:var(--sombra-tarjeta); min-width:0; }
   header { display:flex; align-items:flex-start; flex-wrap:wrap; justify-content:space-between; gap:16px; margin-bottom:8px; }
   h2 { margin:0 0 8px; font-size: 1.125rem; }
   p { margin:0; font-size: .8125rem; line-height:1.6; color:var(--txt2); max-width:65ch; }

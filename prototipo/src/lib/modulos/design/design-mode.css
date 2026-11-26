@@ -632,3 +632,12 @@
   .design-workspace .workspace-status { margin-left:0; }
   .design-workspace .project-setup summary > span:nth-child(2) { font-size: 1rem; }
 }
+
+/* Window surfaces inside the design workspace retain the existing tools. */
+.design-workspace .project-setup { background:var(--panel); border-radius:10px; box-shadow:var(--sombra-tarjeta); }
+.design-workspace .project-setup summary { min-height:64px; padding:14px; }
+.design-workspace .project-setup summary > span:nth-child(2) { font-size:1rem; letter-spacing:-.02em; }
+.design-workspace .project-mark { width:32px; height:32px; border-radius:8px; font-size:.875rem; }
+.design-workspace .panels > main, .design-workspace .panels > aside { border-radius:10px; box-shadow:var(--sombra-tarjeta); }
+.design-workspace .inspector > nav { background:var(--campo); }
+.design-workspace .browser-tabs button[aria-pressed="true"] { background:var(--sel); border-color:var(--focus-line); outline:0; }

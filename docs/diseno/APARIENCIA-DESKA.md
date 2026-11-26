@@ -1,0 +1,49 @@
+# Apariencia de Castor inspirada en Deska
+
+Alcance solicitado: la apariencia de toda la aplicación. Implementación en los
+componentes Svelte existentes y sus estilos compartidos. Se mantienen los
+contratos de servicios, la autenticación, el motor del navegador y las acciones
+de los programas conectados.
+
+## Referencia y límites de la inspección
+
+La referencia visual es la captura suministrada: escritorio cálido, paneles
+oscuros elevados, bordes finos, navegación tipo dock y acentos coral.
+
+El archivo `Deska-2.7.0-win.zip` supera el límite de transferencia de 32 MiB de
+la herramienta disponible. No se inspeccionó su contenido, no se ejecutaron
+sus binarios y no se determinó si utiliza Node, Electron u otra tecnología.
+Esta entrega es una recreación visual original a partir de la imagen; no es
+una conversión ni ingeniería inversa verificada del código de Deska.
+
+## Implementación
+
+- Paleta oscura en carbón con acento coral y alternativa clara en tonos cálidos.
+- Marco de trabajo con fondo texturado estático, barra superior compacta,
+  paneles con relieve y navegación lateral independiente.
+- Tablero de tareas, chat, diseño, ajustes, tarjetas y controles comparten
+  superficies, bordes y colores. Los datos que muestran siguen siendo los de Castor.
+- El tema oscuro y el dock compacto son valores iniciales cuando no existe una
+  preferencia guardada; se respetan las elecciones previas del usuario.
+- Se mantienen el tamaño de texto, paletas para daltonismo y movimiento reducido.
+- `workspace-grain.svg` es una textura decorativa original, sin scripts ni animación.
+  No se incorporaron recursos del archivo de Deska ni sus marcas de producto.
+- No se añadieron controles decorativos que aparenten cerrar o minimizar ventanas
+  nativas, ni paneles con datos de personas o agentes inventados.
+
+## Verificación
+
+Desde `prototipo/`:
+
+```sh
+bun test
+bun --bun svelte-check --tsconfig ./tsconfig.json
+bun run build
+CASTOR_TEST_CHROMIUM_BIN=/usr/bin/chromium bun run test:design
+```
+
+Las pruebas de navegador cubren ambos temas, navegación, tareas, chat, diseño,
+login, portal, móvil, accesibilidad, valores iniciales y conservación de
+preferencias. Utilizan componentes de producción con datos y respuestas
+aislados exclusivamente en los archivos de prueba. No verifican la ejecución
+nativa de agentes ni sustituyen pruebas de integración en Windows/macOS.

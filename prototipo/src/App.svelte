@@ -165,7 +165,7 @@
   .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
   :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
-  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel)}.app-next p{flex:1;min-width:0;margin:0;font-size: var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel-2)}.app-next p{flex:1;min-width:0;margin:0;font-size: var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;
@@ -174,7 +174,7 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background: var(--bg);
+    background: radial-gradient(ellipse at 10% 5%,var(--halo-escritorio),transparent 60%),var(--escritorio);
   }
   .puerta-tema {
     position: fixed;

@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 export async function prepareAppearance(page: Page, theme: 'light' | 'dark') {
   await page.addInitScript((theme) => {
     localStorage.setItem('castor-tema', theme);
+    if (localStorage.getItem('castor-menu-compacto') === null) localStorage.setItem('castor-menu-compacto', '0');
     (window as any).__appearanceCalls = [];
     (window as any).__TAURI_INTERNALS__ = {
       invoke: async (command: string, args: any) => {

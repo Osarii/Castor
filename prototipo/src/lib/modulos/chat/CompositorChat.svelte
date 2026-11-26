@@ -119,7 +119,7 @@
     gap: 8px;
     padding: 14px 16px;
     border-radius: var(--r-md);
-    background: var(--panel);
+    background: var(--campo);
     border: 1px solid var(--linea2);
     box-shadow: none;
   }

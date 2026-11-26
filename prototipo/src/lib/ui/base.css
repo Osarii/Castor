@@ -177,3 +177,11 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.luci
 @media (max-width: 720px) { .barra-vista { padding-inline: 14px; } .vista-app > .cuerpo-vista { padding: 14px; } }
 
 .entrada > button { color: var(--txt2); }
+
+/* Compact desktop controls and inset panels share the warm workspace palette. */
+.barra-vista { background:var(--panel); border-bottom:1px solid var(--linea); }
+.b { border-radius:7px; font-weight:550; }
+.pil { border:1px solid color-mix(in srgb,currentColor 20%,transparent); }
+.tarjeta { box-shadow:var(--sombra-tarjeta); }
+.banda { background:var(--panel); border-color:color-mix(in srgb,var(--rojo) 35%,var(--linea)); }
+.banda.aviso { background:var(--atnf); }

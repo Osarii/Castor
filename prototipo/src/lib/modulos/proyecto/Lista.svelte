@@ -115,22 +115,22 @@
   .punto { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ok); }
   @media (max-width: 720px) { .trabajo { margin: -14px; height: calc(100% + 28px); } .barra-vista .acciones .fantasma { display: none; } }
 
-  .trabajo .barra-vista { flex-wrap:wrap; min-height:96px; gap:12px; padding:22px 24px 16px; border:0; background:transparent; }
-  .trabajo .barra-vista h1 { font-size: clamp(1.75rem,calc(3vw * var(--escala-texto, 1)),2.75rem); letter-spacing:-.055em; line-height:1.1; }
-  .work-filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:0 24px 20px; }
+  .trabajo .barra-vista { flex-wrap:wrap; min-height:68px; gap:10px; padding:18px 20px 12px; border:0; background:transparent; }
+  .trabajo .barra-vista h1 { font-size:1.5rem; letter-spacing:-.055em; line-height:1.1; }
+  .work-filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:0 20px 16px; }
   .work-search { position:relative; display:flex; align-items:center; width:min(340px,100%); }
   .work-search :global(.ic) { position:absolute; left:12px; width:15px; height:15px; color:var(--txt3); }
   .work-search input, .work-filters select { border:1px solid var(--linea2); border-radius:8px; background:var(--panel); color:var(--txt); font: inherit; min-height:36px; padding:7px 11px; max-width:100%; }
   .work-search input { width:100%; padding-left:36px; }
   .work-filters > span { color:var(--txt3); font-size: 0.75rem; margin-left:auto; }
-  .lista { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); align-content:start; align-items:start; gap:14px; padding:0 24px 24px; }
+  .lista { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); align-content:start; align-items:start; gap:14px; padding:0 20px 20px; }
   .lista > .vacio, .lista > .esqueleto, .lista > .banda { grid-column:1/-1; }
-  .grupo, .grupo + .grupo { margin:0; min-height:180px; padding:8px; border:1px solid var(--lane-border); border-radius:12px; background:var(--lane-surface); animation:none; }
+  .grupo, .grupo + .grupo { margin:0; min-height:220px; padding:8px; border:1px solid var(--lane-border); border-radius:9px; background:var(--lane-surface); animation:none; }
   .grupo-cab { justify-content:space-between; height:36px; padding:4px 6px 10px; }
   .grupo-cab .lbl { font: 650 0.6875rem var(--sans); letter-spacing:.01em; }
   .cnt { background:var(--panel); border:1px solid var(--linea); border-radius:6px; padding:1px 5px; }
-  .fila { grid-template-columns:16px minmax(0,1fr); gap:9px; padding:12px 10px; min-height:76px; margin-bottom:8px; border:1px solid var(--ticket-line); background:var(--ticket-surface); border-radius:9px; animation:none; }
-  .fila.sel { box-shadow:none; border-color:var(--focus-line); background:var(--focus-surface); }
+  .fila { grid-template-columns:16px minmax(0,1fr); gap:9px; padding:13px 11px; min-height:84px; margin-bottom:8px; border:1px solid var(--ticket-line); background:var(--ticket-surface); border-radius:8px; box-shadow:0 1px 0 var(--resalte) inset; animation:none; }
+  .fila.sel { box-shadow:0 0 0 1px var(--focus-line) inset; border-color:var(--focus-line); background:var(--focus-surface); }
   .fila .t strong { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
   .fila .t small { margin-top:5px; font-size: 0.6875rem; }
   .fila .agente { grid-column:2; justify-self:start; font-size: 0.625rem; border-radius:5px; padding:2px 5px; background:var(--panel-2); }

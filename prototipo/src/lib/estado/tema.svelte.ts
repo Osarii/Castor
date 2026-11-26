@@ -9,7 +9,7 @@ function guardado(): Tema {
     const t = localStorage.getItem(CLAVE);
     if (t === 'light' || t === 'dark') return t;
   } catch {}
-  return 'light';
+  return 'dark';
 }
 
 export const tema = $state({ actual: guardado() });

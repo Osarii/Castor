@@ -1,5 +1,8 @@
 # Apariencia global de Castor
 
+La dirección visual actual está descrita en `APARIENCIA-DESKA.md`. Este documento
+conserva la referencia de la base clara/oscura anterior y sus comprobaciones.
+
 Implementación en Svelte 5 a partir de las vistas suministradas en
 `Castor-vistas-claro-oscuro.zip`. Los HTML se utilizaron como referencia visual;
 no se incorporaron sus datos de ejemplo, código compilado o conexiones simuladas

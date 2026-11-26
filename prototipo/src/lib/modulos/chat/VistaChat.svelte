@@ -271,7 +271,12 @@
   .chat-panel {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid var(--linea2);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--sombra-tarjeta);
     min-height: 360px;
     max-height: 62vh;
   }

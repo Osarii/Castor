@@ -208,7 +208,7 @@
   }
   header b {
     font-size: 0.625rem;
-    background: #35956d18;
+    background: var(--okf);
     color: var(--txt);
     padding: 4px 6px;
     border-radius: 5px;
@@ -307,7 +307,7 @@
   }
   .changed input,
   .changed select {
-    border-color: #35956d;
+    border-color: var(--pri-t);
   }
   .change-list > div {
     display: flex;
@@ -326,8 +326,8 @@
     gap: 7px;
   }
   .save-visual {
-    background: #35956d1c;
-    border-color: #35956d60;
+    background: var(--sel);
+    border-color: var(--focus-line);
   }
   button {
     cursor: pointer;
@@ -338,13 +338,13 @@
   }
   .visual-error {
     color: var(--txt);
-    background: #b2222218;
+    background: var(--rojof);
     padding: 10px;
     border-radius: 6px;
   }
   .visual-saved {
     color: var(--txt);
-    background: #35956d18;
+    background: var(--okf);
     padding: 10px;
     border-radius: 6px;
     line-height: 1.5;
@@ -357,7 +357,7 @@
   }
   .visual-empty > div {
     font-size: 1.75rem;
-    color: #35956d;
+    color: var(--pri-t);
   }
   .visual-empty h3 {
     color: var(--txt);
@@ -370,7 +370,7 @@
   input:focus-visible,
   select:focus-visible,
   button:focus-visible {
-    outline: 2px solid #35956d;
+    outline: 2px solid var(--pri-t);
     outline-offset: 2px;
   }
 </style>

@@ -41,7 +41,7 @@
 <style>
   .ajustes { display: grid; gap: 20px; max-width: 1040px; margin: 0 auto; padding: 12px 0 32px; }
   .ajustes > header { border-bottom: 1px solid var(--linea); padding-bottom: 20px; }
-  .ajustes > section { background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 24px; }
+  .ajustes > section { background: var(--panel); border: 1px solid var(--linea); border-radius: 11px; box-shadow: var(--sombra-tarjeta); padding: 24px; }
   .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 0.8125rem; }
   .ajustes input[type="number"] { border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px 10px; width: 80px; }
   .ajustes input[type="checkbox"] { width: 16px; height: 16px; }

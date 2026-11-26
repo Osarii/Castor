@@ -8,6 +8,7 @@
   const necesitan = $derived(tareasVisibles().filter((t) => t.estado === 'necesita').length);
 </script>
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
+  <span class="dock-title" aria-hidden="true">Vistas</span>
   <div class="accesos">
     <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => irSeccion('proyectos')}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
     <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /><span>Proyectos</span></button>
@@ -21,9 +22,10 @@
   </div>
 </nav>
 <style>
-  .riel { display:flex; flex-direction:column; gap:12px; padding:12px 9px; background:var(--riel); border-right:1px solid var(--linea); min-height:0; color:var(--sidebar-texto); }
+  .riel { display:flex; flex-direction:column; align-self:center; height:fit-content; max-height:100%; gap:9px; padding:10px 8px; background:var(--riel); border:1px solid var(--linea2); border-radius:14px; box-shadow:var(--sombra-ventana); min-height:0; color:var(--sidebar-texto); }
+  .dock-title { font-size:.5625rem; color:var(--txt3); text-align:center; letter-spacing:.03em; }
   .accesos { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; overflow:auto; }
-  .riel button { position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:8px; border:1px solid transparent; border-radius:8px; color:inherit; font-size: 0.8125rem; text-align:left; transition:background-color .15s,color .15s; }
+  .riel button { position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:8px; border:1px solid transparent; border-radius:9px; color:inherit; font-size: 0.8125rem; text-align:left; transition:background-color .15s,color .15s; }
   .riel button:hover { background:var(--hover); color:var(--txt); }
   .riel button.on { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--focus-line); }
   .riel :global(.ic) { width:16px; height:16px; }
@@ -35,7 +37,8 @@
   :global(.menu-compacto) .riel button > span { display:none; }
   :global(.menu-compacto) .riel small { position:absolute; top:0; right:0; }
   @media(max-width:720px) {
-    .riel { flex-direction:row; align-items:center; gap:2px; padding:3px 5px; border:0; border-top:1px solid var(--linea); }
+    .dock-title { display:none; }
+    .riel { height:100%; align-self:stretch; flex-direction:row; align-items:center; gap:2px; padding:3px 5px; border:1px solid var(--linea2); border-radius:14px; }
     .accesos { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; overflow:visible; }
     .menu-footer { display:flex; border:0; padding:0; }
     .riel button { flex-direction:column; justify-content:center; gap:3px; min-width:0; min-height:max(46px, calc(46px * var(--escala-texto, 1))); height:auto; padding:3px; font-size: 0.5625rem; }
