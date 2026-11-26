@@ -102,7 +102,7 @@
     padding: 0 6px;
     border-radius: 99px;
     background: var(--atn);
-    color: var(--sobre-pri);
+    color: #fff;
     font: 700 0.6875rem var(--mono);
     display: grid;
     place-items: center;

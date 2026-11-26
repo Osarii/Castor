@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icono from '$lib/ui/Icono.svelte';
   import { fde, resolverAvisoFde } from '../estado/fde.svelte';
 
   const pendientes = $derived(fde.avisos.filter((a) => !a.resuelto));
@@ -14,50 +15,85 @@
 </script>
 
 <div class="bandeja">
-  <header><h1 class="movil-h1">Bandeja</h1><p class="movil-sub">Lo que espera una decisión tuya.</p></header>
-  {#if !fde.escritorioConectado}
-    <p class="nota">Reconectá el escritorio para resolver avisos.</p>
-  {/if}
-  {#if fde.cargando}
-    <p class="vacio">Cargando avisos…</p>
-  {:else if pendientes.length === 0}
-    <p class="vacio">No tenés avisos pendientes.</p>
-  {:else}
-    <div class="grupo">
-      {#each pendientes as aviso (aviso.id)}
-        <article class="aviso">
-          <div class="meta"><span class="tipo">{aviso.tipo.replaceAll('_', ' ')}</span><time datetime={aviso.creado}>{new Date(aviso.creado).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}</time></div>
-          <h2>{aviso.titulo}</h2>
-          {#if aviso.detalle}<p>{aviso.detalle}</p>{/if}
-          <button type="button" class="resolver" disabled={!fde.escritorioConectado || procesandoId === aviso.id} onclick={() => void resolver(aviso.id)}>{procesandoId === aviso.id ? 'Guardando…' : 'Marcar como resuelto'}</button>
-        </article>
-      {/each}
+  <section class="movil-card">
+    <div class="cab">
+      <div>
+        <span class="mono">Tiempo real · Supabase</span>
+        <h1 class="movil-h1">Necesitan tu decisión</h1>
+      </div>
+      <span class="badge mono">{pendientes.length} pendientes</span>
     </div>
-  {/if}
+
+    {#if !fde.escritorioConectado}
+      <p class="off-nota">Escritorio desconectado: reconecta para resolver avisos.</p>
+    {/if}
+
+    {#if fde.cargando}
+      <p class="movil-sub">Cargando avisos…</p>
+    {:else if pendientes.length === 0}
+      <div class="vacio">
+        <Icono nombre="hecho" />
+        <p>No tienes avisos pendientes. Cuando llegue uno nuevo, aparecerá aquí al instante.</p>
+      </div>
+    {:else}
+      <div class="lista">
+        {#each pendientes as av (av.id)}
+          <article class="card">
+            <div class="meta">
+              <span class="mono">{av.tipo}</span>
+              <span class="mono">{new Date(av.creado).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+            <h2>{av.titulo}</h2>
+            {#if av.detalle}<p>{av.detalle}</p>{/if}
+            <button
+              type="button"
+              class="movil-cta"
+              disabled={!fde.escritorioConectado || procesandoId === av.id}
+              onclick={() => void resolver(av.id)}
+            >
+              {procesandoId === av.id ? 'Guardando…' : 'Marcar como resuelto'}
+            </button>
+          </article>
+        {/each}
+      </div>
+    {/if}
+  </section>
 
   {#if resueltos.length > 0}
-    <section><h2 class="seccion">Resueltos</h2><div class="grupo">
-      {#each resueltos as aviso (aviso.id)}
-        <article class="resuelto"><strong>{aviso.titulo}</strong>{#if aviso.detalle}<p>{aviso.detalle}</p>{/if}</article>
-      {/each}
-    </div></section>
+    <section class="movil-card">
+      <span class="mono">Resueltos</span>
+      <ul class="resueltos">
+        {#each resueltos as r (r.id)}
+          <li>
+            <strong>{r.titulo}</strong>
+            {#if r.detalle}<small>{r.detalle}</small>{/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 </div>
 
 <style>
-  .bandeja { display: grid; gap: 16px; }
-  .bandeja header p { margin-top: 3px; }
-  .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
-  .aviso { padding: 16px; display: grid; gap: 12px; }
-  .aviso + .aviso, .resuelto + .resuelto { border-top: 1px solid var(--m-linea); }
-  .meta { display: flex; justify-content: space-between; gap: 8px; color: var(--m-suave); font-size: 0.75rem; }
-  .tipo { color: var(--m-acento); text-transform: capitalize; }
-  h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
-  p { margin: 0; color: var(--m-suave); font-size: 0.8125rem; line-height: 1.45; }
-  .resolver { min-height: 46px; padding: 0 16px; border-radius: 999px; background: var(--pri); color: var(--sobre-pri); font-weight: 600; text-align: center; }
-  .resolver:disabled { opacity: .5; }
-  .seccion { margin: 0 0 10px 4px; font-size: 1.0625rem; }
-  .resuelto { padding: 14px 16px; display: grid; gap: 4px; }
-  .resuelto strong { font-size: 0.875rem; }
-  .nota, .vacio { padding: 14px 16px; border-radius: 14px; background: var(--m-caja); }
+  .bandeja { display: grid; gap: 12px; }
+  .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+  .badge { padding: 4px 10px; border-radius: 99px; background: var(--atnf); color: var(--atn); font-weight: 600; }
+  .off-nota { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 0.8125rem; }
+  .vacio {
+    padding: 20px 12px; border-radius: 14px; background: var(--panel-2);
+    text-align: center; color: var(--txt2); display: grid; justify-items: center; gap: 8px;
+  }
+  .vacio :global(.ic) { width: 28px; height: 28px; color: var(--pri); }
+  .vacio p { margin: 0; font-size: 0.84375rem; }
+  .lista { display: grid; gap: 10px; }
+  .card {
+    padding: 14px; border-radius: 15px; background: var(--panel-2);
+    border: 1px solid var(--linea); display: grid; gap: 8px;
+  }
+  .meta { display: flex; justify-content: space-between; color: var(--txt3); }
+  .card h2 { margin: 0; font-size: 0.96875rem; }
+  .card p { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
+  .resueltos { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+  .resueltos li { padding: 10px 12px; border-radius: 11px; background: var(--panel-2); display: grid; gap: 2px; font-size: 0.8125rem; }
+  .resueltos small { color: var(--txt3); }
 </style>

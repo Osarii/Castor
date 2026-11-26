@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { NombreIcono } from '$lib/iconos';
   import Icono from '$lib/ui/Icono.svelte';
-  import Logo from '$lib/ui/Logo.svelte';
 
   export type DestinoBarra = {
     id: string;
@@ -14,12 +13,10 @@
     items,
     activo,
     onelegir,
-    oncastor,
   }: {
     items: readonly DestinoBarra[];
     activo: string;
     onelegir: (id: string) => void;
-    oncastor?: () => void;
   } = $props();
 </script>
 
@@ -44,46 +41,37 @@
       </button>
     {/each}
   </div>
-  {#if oncastor}
-    <button type="button" class="boton-castor" aria-label="Nuevo trabajo con Castor" onclick={oncastor}>
-      <span aria-hidden="true"><Logo /></span>
-    </button>
-  {/if}
 </nav>
 
 <style>
   .barra-inf {
     position: fixed;
-    left: 50%;
-    bottom: calc(14px + env(safe-area-inset-bottom));
-    transform: translateX(-50%);
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 30;
-    width: min(452px, calc(100% - 28px));
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    background: var(--panel);
+    border-top: 1px solid var(--linea);
+    box-shadow: 0 -4px 18px -10px rgba(0, 0, 0, 0.2);
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
   }
   .barra-inner {
-    flex: 1;
-    min-width: 0;
-    background: var(--m-elevado);
-    border: 1px solid var(--linea2);
-    border-radius: 999px;
-    padding: 5px;
+    max-width: 480px;
+    margin-inline: auto;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
   }
   .tab-inf {
     min-height: 50px;
-    padding: 5px 1px;
-    border-radius: 999px;
+    padding: 6px 4px;
+    border-radius: 13px;
     color: var(--txt2);
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font-size: 0.75rem;
+    font-size: 0.71875rem;
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
@@ -92,6 +80,10 @@
     background: var(--prif);
     color: var(--pri);
     font-weight: 700;
+  }
+  :global([data-theme='dark']) .tab-inf.activa {
+    background: var(--prif);
+    color: var(--pri);
   }
   .ic-wrap { position: relative; display: grid; place-items: center; }
   .insignia {
@@ -103,20 +95,10 @@
     padding: 0 5px;
     border-radius: 99px;
     background: var(--atn);
-    color: var(--bg);
+    color: #fff;
     font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;
   }
   .etq { line-height: 1; }
-  .boton-castor {
-    width: 58px;
-    height: 58px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--pri);
-    display: grid;
-    place-items: center;
-  }
-  .boton-castor span { width: 40px; height: 40px; }
 </style>

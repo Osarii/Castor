@@ -446,7 +446,7 @@
     justify-content: center;
     gap: 8px;
   }
-  .btn-voz.on { background: var(--rojo); color: var(--bg); }
+  .btn-voz.on { background: var(--rojo); color: #fff; }
   .ondas-vivas { padding: 10px 12px; border-radius: 12px; background: var(--prif); }
   .nota-mic {
     margin: 0;

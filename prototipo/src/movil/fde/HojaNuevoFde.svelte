@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { crearTrabajoDesdeHojaFde, fde } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
@@ -9,11 +8,10 @@
   let cliente = $state('');
   let nombre = $state('');
   let guardando = $state(false);
-  const enLinea = $derived(estaEnLinea());
 
   async function enviar(e: SubmitEvent) {
     e.preventDefault();
-    if (!sesion.perfil?.id || !enLinea || guardando) return;
+    if (!sesion.perfil?.id || !fde.escritorioConectado || guardando) return;
     guardando = true;
     const res = await crearTrabajoDesdeHojaFde(sesion.perfil.id, cliente, nombre);
     guardando = false;
@@ -55,7 +53,7 @@
         <input type="text" placeholder="Ej. Control de pedidos diarios" bind:value={nombre} />
       </label>
 
-      <button type="submit" class="movil-cta" disabled={guardando || !enLinea}>
+      <button type="submit" class="movil-cta" disabled={guardando || !fde.escritorioConectado}>
         {guardando ? 'Creando…' : 'Crear trabajo'}
       </button>
     </form>
@@ -67,7 +65,7 @@
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: color-mix(in srgb, var(--txt) 45%, transparent);
+    background: rgba(0, 0, 0, 0.45);
   }
   .hoja-panel {
     position: fixed;
@@ -76,8 +74,7 @@
     transform: translateX(-50%);
     z-index: 41;
     width: min(480px, 100%);
-    background: var(--m-caja, var(--panel));
-    color: var(--m-texto, var(--txt));
+    background: var(--panel);
     border-radius: 24px 24px 0 0;
     padding: 12px 18px calc(24px + env(safe-area-inset-bottom));
     box-shadow: var(--sombra-panel);
@@ -87,7 +84,7 @@
   .hoja-cab h2 { font-size: 1.1875rem; margin: 2px 0 0; }
   .btn-x {
     width: 44px; height: 44px; border-radius: 12px;
-    background: var(--m-elevado, var(--panel-2)); color: var(--m-texto, var(--txt2)); display: grid; place-items: center;
+    background: var(--panel-2); color: var(--txt2); display: grid; place-items: center;
   }
   .form { display: grid; gap: 12px; }
   .campo { display: grid; gap: 5px; font-size: 0.84375rem; font-weight: 600; }

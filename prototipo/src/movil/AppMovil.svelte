@@ -30,7 +30,6 @@
 />
 
 <div class="movil-marco">
-  {#if sesion.perfil?.rol !== 'fde'}
   <header class="top-movil">
     <div class="top-marca">
       <span class="top-logo" aria-hidden="true"><Logo /></span>
@@ -56,7 +55,6 @@
       </button>
     </div>
   </header>
-  {/if}
 
   {#if !sesion.configurado}
     <main class="movil-cuerpo sin-barra">

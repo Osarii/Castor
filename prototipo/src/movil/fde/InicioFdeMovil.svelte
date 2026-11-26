@@ -1,101 +1,180 @@
 <script lang="ts">
+  import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
   import { tituloCorto } from '$lib/util/tituloCorto';
-  import { fde, resumenCifrasFde } from '../estado/fde.svelte';
+  import { cargarDatosFde, fde, resumenCifrasFde, trabajoRecienteFde } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
 
-  let { onirTab, onabrirTrabajo, onnuevo }: {
-    onirTab: (tab: 'inicio' | 'compus' | 'trabajos' | 'avisos' | 'yo') => void;
+  let {
+    onirTab,
+    onabrirTrabajo,
+  }: {
+    onirTab: (tab: 'inicio' | 'trabajos' | 'avisos' | 'yo') => void;
     onabrirTrabajo: (id: string) => void;
-    onnuevo: () => void;
   } = $props();
 
   const cifras = $derived(resumenCifrasFde());
-  const recientes = $derived([...fde.trabajos].sort((a, b) => b.actualizado.localeCompare(a.actualizado)).slice(0, 3));
-  const primerNombre = $derived(sesion.perfil?.nombre.trim().split(' ')[0] || '');
+  const reciente = $derived(trabajoRecienteFde());
+  const enLinea = $derived(estaEnLinea());
+  const primerNombre = $derived(sesion.perfil?.nombre.trim().split(' ')[0] || 'consultor');
+
+  async function reintentar() {
+    await reintentarConexion(async () => {
+      if (sesion.perfil?.id) await cargarDatosFde(sesion.perfil.id);
+    });
+  }
 </script>
 
-<div class="inicio-fde">
-  <header class="cabecera">
-    <span class="logo" aria-label="Castor"><Logo /></span>
-    <div class="acciones">
-      <button type="button" class="redondo" aria-label="Nuevo trabajo" onclick={onnuevo}><Icono nombre="mas" /></button>
-      <button type="button" class="avatar" aria-label="Abrir cuenta" onclick={() => onirTab('yo')}><Icono nombre="usuario" /></button>
+<div class="fde-ini">
+  <section class="movil-card">
+    <div class="marca-row">
+      <span class="logo-sm" aria-hidden="true"><Logo /></span>
+      <div>
+        <span class="mono">Control remoto · Castor</span>
+        <h1 class="movil-h1">Bienvenido de nuevo, {primerNombre}</h1>
+      </div>
     </div>
-  </header>
 
-  <h1 class="movil-h1">Bienvenido de nuevo{primerNombre ? `, ${primerNombre}` : ''}.</h1>
+    <div class="cifras" aria-label="Resumen de tus trabajos">
+      <button type="button" class="cifra" onclick={() => onirTab('trabajos')}>
+        <b>{cifras.activos}</b>
+        <span>Activos</span>
+      </button>
+      <button type="button" class="cifra alerta" onclick={() => onirTab('avisos')}>
+        <b>{cifras.esperando}</b>
+        <span>Esperando</span>
+      </button>
+      <button type="button" class="cifra" onclick={() => onirTab('trabajos')}>
+        <b>{cifras.terminados}</b>
+        <span>Terminados</span>
+      </button>
+    </div>
+  </section>
 
-  <section class="resumen" aria-label="Resumen de trabajos">
-    <button type="button" class="principal" onclick={() => onirTab('trabajos')}>
-      <strong>{cifras.activos}</strong><span>trabajos activos</span><Icono nombre="sig" />
+  <section class="movil-card pc-card" aria-label="Estado de conexión">
+    <div class="pc-top">
+      <div class="pc-id">
+        <span class="pc-ic"><Icono nombre="wifi" /></span>
+        <div>
+          <strong>{enLinea ? 'En línea' : 'Sin conexión'}</strong>
+          <small>Supabase · {cifras.activos} trabajos activos</small>
+        </div>
+      </div>
+      <span class="pill-pc" class:vivo={enLinea}>
+        {enLinea ? 'En línea' : 'Solo lectura'}
+      </span>
+    </div>
+    <p class="pc-nota">
+      {#if enLinea}
+        Los cambios y avisos se sincronizan con Supabase en tiempo real.
+      {:else}
+        Sin conexión con Supabase. Puedes consultar tus trabajos en solo lectura o reintentar.
+      {/if}
+    </p>
+    {#if !enLinea}
+      <button
+        type="button"
+        class="movil-sec"
+        style="margin-top:10px"
+        onclick={() => void reintentar()}
+      >
+        <Icono nombre="wifi" />Reintentar
+      </button>
+    {/if}
+  </section>
+
+  <section class="movil-card" aria-label="Retomar último trabajo">
+    <span class="mono">Retomar</span>
+    {#if reciente}
+      <button type="button" class="retomar-btn" onclick={() => onabrirTrabajo(reciente.id)}>
+        <div class="ret-top">
+          <strong>{tituloCorto(reciente.titulo) || reciente.titulo}</strong>
+          <Icono nombre="sig" />
+        </div>
+        <small>{etiquetaEmpresario(reciente.empresario_nombre, reciente.empresario_negocio)} · {etiquetaEstadoTrabajo(reciente.estado)}</small>
+      </button>
+    {:else}
+      <p class="movil-sub" style="margin-top:6px">
+        Aún no tienes trabajos. Crea uno nuevo o espera a que un empresario envíe un problema.
+      </p>
+    {/if}
+  </section>
+
+  <div class="rapidas">
+    <button type="button" class="movil-sec" onclick={() => onirTab('yo')}>
+      <Icono nombre="qr" />Vincular escritorio
     </button>
-    <div class="dos-cifras">
-      <button type="button" onclick={() => onirTab('avisos')}><strong class="acento">{cifras.esperando}</strong><span>esperan tu respuesta</span></button>
-      <button type="button" onclick={() => onirTab('trabajos')}><strong>{cifras.terminados}</strong><span>terminados</span></button>
-    </div>
-  </section>
+    <button
+      type="button"
+      class="movil-cta"
+      disabled={!enLinea}
+      onclick={() => (fde.hojaNuevoAbierta = true)}
+    >
+      <Icono nombre="mas" />Nuevo trabajo
+    </button>
+  </div>
 
-  <section>
-    <h2>Trabajos recientes</h2>
-    <div class="grupo">
-      {#if fde.cargando}
-        <p class="vacio">Cargando trabajos…</p>
-      {:else if recientes.length === 0}
-        <p class="vacio">Todavía no hay trabajos.</p>
-      {:else}
-        {#each recientes as trabajo (trabajo.id)}
-          <button type="button" class="fila" onclick={() => onabrirTrabajo(trabajo.id)}>
-            <span class="inicial" aria-hidden="true">{(trabajo.empresario_negocio || trabajo.titulo).charAt(0).toUpperCase()}</span>
-            <span class="texto"><strong>{etiquetaEmpresario(trabajo.empresario_nombre, trabajo.empresario_negocio)}</strong><small>{tituloCorto(trabajo.titulo) || trabajo.titulo} · {etiquetaEstadoTrabajo(trabajo.estado)}</small></span>
-            <Icono nombre="sig" />
-          </button>
-        {/each}
-      {/if}
-    </div>
-  </section>
-
-  <section>
-    <h2>Dispositivos</h2>
-    <div class="grupo">
-      {#if fde.dispositivos.length === 0}
-        <button type="button" class="fila" onclick={() => onirTab('compus')}><span class="compu"><Icono nombre="portatil" /></span><span class="texto"><strong>Sin dispositivos vinculados</strong><small>Ver dispositivos</small></span><Icono nombre="sig" /></button>
-      {:else}
-        {#each fde.dispositivos.slice(0, 2) as dispositivo (dispositivo.id)}
-          <button type="button" class="fila" onclick={() => onirTab('compus')}><span class="compu"><Icono nombre="portatil" /></span><span class="texto"><strong>{dispositivo.nombre}</strong><small>Dispositivo vinculado</small></span><Icono nombre="sig" /></button>
-        {/each}
-      {/if}
-    </div>
-  </section>
+  <div class="movil-priv">
+    <Icono nombre="candado" />
+    <span>Sin analíticas. Tu audio no se comparte.</span>
+  </div>
 </div>
 
 <style>
-  .inicio-fde { display: grid; gap: 18px; }
-  .cabecera, .acciones { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
-  .logo { display: block; width: 44px; height: 44px; }
-  .redondo, .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--m-elevado); display: grid; place-items: center; }
-  .avatar { background: var(--m-caja); color: var(--m-acento); }
-  .resumen, .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
-  .principal { width: 100%; min-height: 76px; padding: 12px 16px; display: flex; align-items: center; gap: 13px; text-align: left; }
-  .principal strong { font-size: 1.875rem; font-weight: 600; }
-  .principal span { flex: 1; color: var(--m-suave); font-size: 0.8125rem; }
-  .dos-cifras { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--m-linea); }
-  .dos-cifras button { padding: 12px 16px; display: grid; gap: 2px; text-align: left; }
-  .dos-cifras button + button { border-left: 1px solid var(--m-linea); }
-  .dos-cifras strong { font-size: 1.25rem; font-weight: 600; }
-  .dos-cifras .acento { color: var(--m-acento); }
-  .dos-cifras span { color: var(--m-suave); font-size: 0.75rem; }
-  h2 { margin: 0 0 9px 4px; font-size: 1.0625rem; font-weight: 600; }
-  .fila { width: 100%; min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
-  .fila + .fila { border-top: 1px solid var(--m-linea); }
-  .fila > :global(.ic) { color: var(--m-suave); }
-  .inicial, .compu { width: 38px; height: 38px; flex: none; border-radius: 11px; background: var(--pri); color: var(--sobre-pri); display: grid; place-items: center; font-weight: 600; }
-  .compu { background: var(--m-elevado); color: var(--m-texto); }
-  .texto { min-width: 0; flex: 1; display: grid; gap: 3px; }
-  .texto strong, .texto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .texto strong { font-size: 0.875rem; font-weight: 600; }
-  .texto small, .vacio { color: var(--m-suave); font-size: 0.75rem; }
-  .vacio { margin: 0; padding: 18px 14px; }
+  .fde-ini { display: grid; gap: 12px; }
+  .marca-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .logo-sm { width: 38px; height: 38px; flex: none; }
+  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cifra {
+    min-height: 74px;
+    padding: 10px 8px;
+    border-radius: 14px;
+    background: var(--panel-2);
+    border: 1px solid var(--linea);
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+  }
+  .cifra b { font-size: 1.5625rem; font-weight: 700; color: var(--pri); font-variant-numeric: tabular-nums; }
+  :global([data-theme='dark']) .cifra b { color: var(--pri-t); }
+  .cifra.alerta b { color: var(--atn); }
+  .cifra span { font-size: 0.75rem; color: var(--txt2); }
+
+  .pc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pc-id { display: flex; align-items: center; gap: 10px; }
+  .pc-ic {
+    width: 38px; height: 38px; border-radius: 11px; background: var(--panel-2);
+    color: var(--pri); display: grid; place-items: center; flex: none;
+  }
+  .pc-id strong { display: block; font-size: 0.90625rem; }
+  .pc-id small { display: block; font-size: 0.75rem; color: var(--txt2); }
+  .pill-pc {
+    padding: 4px 10px; border-radius: 99px;
+    background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
+  }
+  .pill-pc.vivo { background: var(--prif); color: var(--pri); }
+  :global([data-theme='dark']) .pill-pc.vivo { color: var(--pri-t); }
+  .pc-nota { margin: 8px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
+
+  .retomar-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--panel-2);
+    border: 1px solid var(--linea);
+    text-align: left;
+    display: grid;
+    gap: 4px;
+  }
+  .ret-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .retomar-btn small { font-size: 0.78125rem; color: var(--txt2); }
+
+  .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 380px) {
+    .rapidas { grid-template-columns: 1fr; }
+  }
 </style>

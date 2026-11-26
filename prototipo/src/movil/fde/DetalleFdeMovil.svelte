@@ -40,6 +40,9 @@
   const esFdeAsignado = $derived(
     Boolean(trabajo?.fde_id && sesion.perfil?.id && trabajo.fde_id === sesion.perfil.id)
   );
+  const conteoEmpresario = $derived(
+    trabajo ? fde.trabajos.filter((t) => t.empresario_id === trabajo.empresario_id).length : 0
+  );
   let texto = $state('');
   let enviando = $state(false);
   let aceptando = $state(false);
@@ -229,12 +232,15 @@
     <p class="mono">
       Reparaciones automáticas: {trabajo.reparaciones} de 3 usadas{#if trabajo.estado === 'pausado'} · Pausado{/if}
     </p>
+    <p class="mono">
+      {conteoEmpresario} {conteoEmpresario === 1 ? 'trabajo' : 'trabajos'} · Sin calificaciones todavía
+    </p>
 
     {#if !trabajo.fde_id}
       <button
         type="button"
         class="movil-cta"
-        style="margin-top:0.75rem"
+        style="margin-top:12px"
         disabled={aceptando || !enLinea}
         onclick={() => void aceptar()}
       >
@@ -256,22 +262,17 @@
       </div>
     {/if}
 
-    {#if esFdeAsignado}
+    {#if esFdeAsignado && enLinea}
       {#if abriendoLanzar}
-        <div class="lanz-fondo" role="presentation" onclick={() => (abriendoLanzar = false)}></div>
-        <div class="lanz-hoja" role="dialog" aria-modal="true" aria-labelledby="fde-lanzar-titulo">
         <form class="renombrar-form" onsubmit={enviarLanzamiento}>
-          <h2 id="fde-lanzar-titulo">Nueva tarea</h2>
-          <label for="fde-lanzar-obj" class="mono">¿Qué querés lograr? (1–1200 caracteres)</label>
+          <label for="fde-lanzar-obj" class="mono">Objetivo del lanzamiento (1–1200 caracteres)</label>
           <textarea
             id="fde-lanzar-obj"
             rows="4"
             maxlength={1200}
             bind:value={objetivoLanzar}
             disabled={fde.lanzando}
-            required
           ></textarea>
-          <div class="lanz-trabajo"><strong>Trabajo</strong><span>{trabajo.titulo}</span></div>
           <div class="renombrar-acciones">
             <button type="submit" class="btn-ren-ok" disabled={fde.lanzando || !enLinea}>
               {fde.lanzando ? 'Lanzando…' : 'Confirmar lanzamiento'}
@@ -284,10 +285,9 @@
             <p class="renombrar-err" role="alert">{errorLanzar}</p>
           {/if}
         </form>
-        </div>
       {:else}
-        <button type="button" class="movil-cta" style="margin-top:0.5rem" disabled={!enLinea} onclick={abrirLanzar}>
-          Lanzar con Castor
+        <button type="button" class="movil-cta" style="margin-top:8px" onclick={abrirLanzar}>
+          Lanzar
         </button>
       {/if}
     {/if}
@@ -364,7 +364,6 @@
 
 <style>
   .det { display: grid; gap: 8px; }
-  .det { background: var(--m-caja, var(--panel)); color: var(--m-texto, var(--txt)); }
   .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tomado-pill {
     margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;
@@ -408,7 +407,7 @@
   }
   .btn-mic, .btn-send { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
   .btn-mic { background: var(--panel-2); border: 1px solid var(--linea2); color: var(--txt2); }
-  .btn-mic.on { background: var(--rojo); color: var(--bg); border-color: transparent; }
+  .btn-mic.on { background: var(--rojo); color: #fff; border-color: transparent; }
   .btn-send { background: var(--pri); color: var(--sobre-pri); }
   .btn-send:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz { margin: 0; font-size: 0.78125rem; color: var(--txt2); }
@@ -421,12 +420,6 @@
   }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 4px 0; }
-  .lanz-fondo { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--txt) 45%, transparent); }
-  .lanz-hoja { position: fixed; z-index: 41; left: 50%; bottom: 0; transform: translateX(-50%); width: min(480px, 100%); margin: 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--m-caja); box-shadow: var(--sombra-panel); }
-  .lanz-hoja .renombrar-form { gap: 14px; }
-  .lanz-hoja h2 { margin: 0; font-size: 1.375rem; }
-  .lanz-trabajo { display: grid; gap: 3px; padding: 13px 14px; border-radius: 15px; background: var(--m-elevado); font-size: 0.8125rem; }
-  .lanz-trabajo span { color: var(--m-suave, var(--txt2)); }
   .renombrar-form input, .renombrar-form textarea {
     width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
     border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
@@ -434,7 +427,7 @@
   }
   .lanz-estado {
     margin-top: 8px; padding: 10px 12px; border-radius: 11px;
-    background: var(--m-elevado, var(--panel-2)); border: 1px solid var(--m-linea, var(--linea)); display: grid; gap: 4px;
+    background: var(--panel-2); border: 1px solid var(--linea); display: grid; gap: 4px;
   }
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
