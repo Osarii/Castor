@@ -1,0 +1,65 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { nav } from '$lib/estado';
+  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
+  let abierto = $state(false);
+  let lanzador: HTMLDivElement;
+  let boton: HTMLButtonElement;
+  async function alternar() {
+    abierto = !abierto;
+    if (abierto) { await tick(); lanzador?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus(); }
+  }
+  function abrir(id: Aplicacion) {
+    abierto = false;
+    const actual = !nav.proyecto && (nav.seccion === id || (nav.seccion === 'entradas' && nav.entrada === id));
+    if (actual) mostrarPrincipal(); else abrirPanel(id);
+  }
+  function teclado(e: KeyboardEvent) {
+    const bs = [...lanzador.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') { e.preventDefault(); abierto = false; boton.focus(); }
+    if (e.key === 'Tab') abierto = false;
+    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); (e.key === 'Home' ? bs[0] : bs.at(-1))?.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+  }
+  function mostrarEscritorio() {
+    minimizarVentana('principal');
+    for (const p of escritorio.paneles) minimizarVentana(p.id);
+  }
+</script>
+
+<svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node)) abierto = false; }} />
+<nav class="barra-escritorio" aria-label="Ventanas del escritorio">
+  <div class="lanzador" bind:this={lanzador}>
+    <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
+    {#if abierto}
+      <!-- svelte-ignore a11y_interactive_supports_focus -->
+      <div class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
+        {#each aplicaciones as app (app.id)}<button role="menuitem" onclick={() => abrir(app.id)}><Icono nombre={app.icono} />{app.nombre}</button>{/each}
+      </div>
+    {/if}
+  </div>
+  <div class="ventanas-abiertas">
+    <button class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={mostrarPrincipal}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
+    {#each escritorio.paneles as panel (panel.id)}
+      {@const app = aplicaciones.find(a => a.id === panel.id)!}
+      <button class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirPanel(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span>{#if panel.minimizada}<i aria-hidden="true"></i>{/if}</button>
+    {/each}
+  </div>
+  <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => escritorio.organizar++}><Icono nombre="panel" /></button>
+  <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
+</nav>
+
+<style>
+  .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; justify-self:center; border:1px solid var(--linea2); border-radius:13px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
+  button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:30px; padding:3px 9px; border:1px solid transparent; border-radius:8px; font-size:.6875rem; color:var(--txt2); white-space:nowrap; }
+  button:hover, .seleccionada { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
+  button :global(.ic) { width:14px; height:14px; }
+  .anadir-panel { border-color:var(--linea2); background:var(--panel); }
+  .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
+  .ventanas-abiertas i { width:4px; height:4px; border-radius:50%; background:var(--txt3); }
+  .menu-paneles { position:absolute; bottom:calc(100% + 9px); left:0; min-width:200px; padding:6px; background:color-mix(in srgb,var(--bg) 95%,var(--txt)); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); }
+  .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
+  @media(max-width:720px) { .barra-escritorio { justify-self:stretch; } .anadir-panel span, .ventanas-abiertas span, .ordenar { display:none; } button { padding-inline:7px; } }
+</style>

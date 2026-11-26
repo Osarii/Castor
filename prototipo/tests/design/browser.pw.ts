@@ -230,6 +230,7 @@ test("projects collapse and retain bottom navigation", async ({ page }, testInfo
   const shell = await page.locator(".riel").boundingBox();
   const navigation = await page.locator(".menu-footer").boundingBox();
   expect(shell?.width).toBe(52);
+  await page.getByRole("button", { name: "Maximizar Área de trabajo", exact: true }).click();
   expect((await page.locator("main").boundingBox())!.width).toBeGreaterThan(1000);
   expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
   await page.screenshot({ path: testInfo.outputPath("projects-collapsed.png") });
