@@ -49,7 +49,7 @@ pub async fn objetivos(
         let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
-        let reanudado = accion == "aprobar_tarea" && resultado.get("pausado") == Some(&Value::Bool(false));
+        let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reejecutar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
         if accion == "continuar" || reanudado {
             if let Err(e) = despacho::despertar(data_dir.clone(), id.unwrap_or_default()) {
                 let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone())), "pausar", serde_json::json!({"id":resultado["id"]}));
@@ -65,8 +65,8 @@ pub async fn objetivos(
 }
 
 fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
-    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima") && datos.get("confirmado") != Some(&Value::Bool(true)) {
-        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
+    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima" | "reejecutar_fase") && datos.get("confirmado") != Some(&Value::Bool(true)) {
+        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", "reejecutar_fase" => "Reejecutar una fase requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
     }
     Ok(())
 }
@@ -116,6 +116,12 @@ mod tests {
     fn aprobar_tarea_requiere_confirmacion_explicita() {
         assert!(validar_confirmacion("aprobar_tarea", &json!({"id":"uno"})).is_err());
         assert!(validar_confirmacion("aprobar_tarea", &json!({"confirmado":true})).is_ok());
+    }
+
+    #[test]
+    fn reejecutar_fase_requiere_confirmacion_explicita() {
+        assert!(validar_confirmacion("reejecutar_fase", &json!({"id":"uno","tarea":"a"})).is_err());
+        assert!(validar_confirmacion("reejecutar_fase", &json!({"id":"uno","tarea":"a","confirmado":true})).is_ok());
     }
 
     #[test]

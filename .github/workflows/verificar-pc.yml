@@ -33,3 +33,12 @@ jobs:
       - name: Motor (fiber-rs)
         working-directory: prototipo/fiber-rs
         run: cargo test --locked --lib
+      - name: Fases concurrentes (fiber-rs)
+        working-directory: prototipo/fiber-rs
+        run: cargo test --locked --test fases_concurrentes
+      - name: Interfaz compilada (la necesita src-tauri)
+        working-directory: prototipo
+        run: bun run build
+      - name: App (src-tauri)
+        working-directory: prototipo/src-tauri
+        run: cargo test --locked --lib

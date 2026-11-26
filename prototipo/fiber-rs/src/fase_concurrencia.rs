@@ -2,6 +2,15 @@
 use crate::mission::ManifiestoMision;
 use crate::objetivos::{EstadoTarea, Objetivo};
 
+/// Límite global local de fases a la vez (`concurrencia_fases.json`, el mismo ajuste de la app).
+/// Sin archivo, o con un valor ilegible o fuera de 1..=4, no hay concurrencia.
+pub fn limite_global(data: &std::path::Path) -> usize {
+    std::fs::read(data.join("concurrencia_fases.json")).ok()
+        .and_then(|b| serde_json::from_slice::<u8>(&b).ok())
+        .filter(|n| (1..=4).contains(n))
+        .map_or(1, usize::from)
+}
+
 pub fn write_scopes_disjuntos(a: &ManifiestoMision, b: &ManifiestoMision) -> bool {
     let cubre = |patron: &str, ruta: &str| {
         let patron = patron.trim_end_matches('*');

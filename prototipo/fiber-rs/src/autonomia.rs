@@ -69,6 +69,10 @@ pub fn comando(
         }));
     }
 
+    if let Some(resultado) = crate::fases_integracion::comando_de_fase(data, accion, &datos) {
+        return resultado;
+    }
+
     let mut store = JsonObjetivosStore::abrir(data)?;
 
     if accion == "listar" {
@@ -638,11 +642,6 @@ pub fn comando(
         }
         "confirmar_integracion" => {
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-            // Fase concurrente con rama propia: la compuerta integra la rama (serializada y sin base_commit).
-            if crate::fases_integracion::es_integracion_de_fase(&store, id, tid) {
-                let o = crate::fases_integracion::integrar_fase(&mut store, data, id, tid)?;
-                return serde_json::to_value(&o).map_err(|e| format!("Error serializando resultado: {e}"));
-            }
             let base = datos.get("base_commit").and_then(Value::as_str).ok_or("Falta base_commit")?;
             if !crate::safe_git::es_sha_git(base) {
                 return Err("Base commit Git inválido (debe ser un SHA-1 de 40 caracteres hexadecimales)".into());

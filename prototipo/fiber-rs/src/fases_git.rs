@@ -21,6 +21,8 @@ pub struct FaseWorktree {
     pub ruta: String,
     pub rama: String,
     pub base_commit: String,
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 pub fn nombre_rama(run_id: &str) -> String {
@@ -57,6 +59,7 @@ impl FaseWorktree {
             ruta: ruta_txt,
             rama,
             base_commit: base_commit.into(),
+            pid: Some(std::process::id()),
         };
         let bytes = serde_json::to_vec_pretty(&fase).map_err(|e| format!("FASE_META: {e}"))?;
         if let Err(e) = fs::write(&meta, bytes) {

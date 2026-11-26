@@ -28,28 +28,8 @@ fn dueno<'a>(objetivos: &'a [Objetivo], run_id: &str) -> Option<(&'a Objetivo, u
 
 pub fn reconciliar(store: &mut dyn ObjetivosStore, data: &Path) -> Result<InformeReconciliacion, String> {
     let mut informe = InformeReconciliacion::default();
-    let objetivos = store.listar()?;
     for fase in listar_fases(data) {
-        let Some((o, i)) = dueno(&objetivos, &fase.run_id) else {
-            fase.eliminar_todo(data);
-            informe.eliminadas.push(fase.run_id);
-            continue;
-        };
-        let t = &o.tareas[i];
-        let es_su_intento = t.mision.as_deref() == Some(fase.run_id.as_str());
-        match t.estado {
-            EstadoTarea::EnCurso => {}
-            _ if t.integrada_en.is_some() || !es_su_intento => {
-                fase.eliminar_todo(data);
-                informe.eliminadas.push(fase.run_id);
-            }
-            EstadoTarea::Verificada if t.rama_fase.is_none() => confirmar_huerfana(store, data, &o.id, &t.entrada.id, &fase, &mut informe)?,
-            EstadoTarea::Verificada => fase.quitar_worktree(),
-            _ => {
-                fase.eliminar_todo(data);
-                informe.eliminadas.push(fase.run_id);
-            }
-        }
+        reconciliar_fase(store, data, &fase, &mut informe)?;
     }
     for carpeta in carpetas_sin_meta(data) {
         if std::fs::remove_dir_all(&carpeta).is_ok() {
@@ -58,6 +38,49 @@ pub fn reconciliar(store: &mut dyn ObjetivosStore, data: &Path) -> Result<Inform
     }
     Ok(informe)
 }
+
+/// Recupera y reconcilia solo las fases con PID ausente.
+pub fn recuperar_fases_muertas(store: &mut dyn ObjetivosStore, data: &Path) -> Result<(), String> {
+    for fase in listar_fases(data) {
+        if fase.pid.is_none_or(proceso_vivo) { continue; }
+        crate::objetivo_reinicio::recuperar_mision(store, data, &fase.run_id)?;
+        reconciliar_fase(store, data, &fase, &mut InformeReconciliacion::default())?;
+    }
+    Ok(())
+}
+
+fn reconciliar_fase(store: &mut dyn ObjetivosStore, data: &Path, fase: &FaseWorktree, informe: &mut InformeReconciliacion) -> Result<(), String> {
+    let objetivos = store.listar()?;
+    let Some((o, i)) = dueno(&objetivos, &fase.run_id) else {
+        fase.eliminar_todo(data);
+        informe.eliminadas.push(fase.run_id.clone());
+        return Ok(());
+    };
+    let t = &o.tareas[i];
+    let es_su_intento = t.mision.as_deref() == Some(fase.run_id.as_str());
+    match t.estado {
+        EstadoTarea::EnCurso => {}
+        _ if t.integrada_en.is_some() || !es_su_intento => {
+            fase.eliminar_todo(data);
+            informe.eliminadas.push(fase.run_id.clone());
+        }
+        EstadoTarea::Verificada if t.rama_fase.is_none() => confirmar_huerfana(store, data, &o.id, &t.entrada.id, fase, informe)?,
+        EstadoTarea::Verificada => fase.quitar_worktree(),
+        _ => {
+            fase.eliminar_todo(data);
+            informe.eliminadas.push(fase.run_id.clone());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn proceso_vivo(pid: u32) -> bool {
+    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) }
+}
+
+#[cfg(not(unix))]
+fn proceso_vivo(_: u32) -> bool { true }
 
 /// El resultado se verificó pero el proceso murió antes del commit: se confirma ahora o se pide revisión.
 fn confirmar_huerfana(

@@ -180,12 +180,13 @@ pub(super) fn aplicar_resultado(
         (None, None) => "Fallo en auditoría o pruebas".into(),
     };
     let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
+    let motivo = format!("{}: {err_msg}", evidencia.status);
     let archivos_tocados: Vec<String> = evidencia.changed_files.iter()
         .filter(|ruta| crate::scope_audit::ruta_autorizada(ruta, &manifiesto.authorized_files))
         .cloned()
         .collect();
     let tiene_parcial = !archivos_tocados.is_empty();
-    obj.fallo(i, firma, false);
+    obj.fallo_con_motivo(i, firma, motivo, false);
     // Solo cuando ya no hay reintento ni aprobación pendiente: un fallo con reintentos disponibles sigue siendo Pendiente.
     // Una fase concurrente descarta su worktree, así que no deja un checkpoint con archivos inexistentes.
     if fase.is_none() && tiene_parcial && obj.tareas[i].estado == EstadoTarea::Fallida {

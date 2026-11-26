@@ -312,3 +312,78 @@ fn captura_valida_destino_parametros_y_permiso() {
     )
     .is_err());
 }
+
+/// Escribe su archivo en el worktree recibido y espera a que haya dos fases a la vez; la de
+/// `src/a.rs` además espera a que la cancelen.
+#[derive(Default)]
+struct EjecutorParalelo { activas: std::sync::atomic::AtomicUsize }
+impl EjecutorMision for EjecutorParalelo {
+    fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<crate::evidence::EvidenciaCorrida, String> {
+        Err("sin manifiesto".into())
+    }
+    fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, cancelado: &Arc<AtomicBool>) -> Result<crate::evidence::EvidenciaCorrida, String> {
+        let archivo = m.authorized_files[0].clone();
+        let destino = Path::new(&m.project.repo).join(&archivo);
+        fs::create_dir_all(destino.parent().unwrap()).unwrap();
+        fs::write(destino, "listo\n").unwrap();
+        self.activas.fetch_add(1, Ordering::SeqCst);
+        let fin = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < fin && !cancelado.load(Ordering::SeqCst)
+            && (archivo == "src/a.rs" || self.activas.load(Ordering::SeqCst) < 2)
+        {
+            thread::sleep(Duration::from_millis(10));
+        }
+        if cancelado.load(Ordering::SeqCst) { return Err("RUN_CANCELLED".into()); }
+        if self.activas.load(Ordering::SeqCst) < 2 { return Err("la fase corrió sola".into()); }
+        Ok(crate::evidence::EvidenciaCorrida { file_diffs:vec![], before_capture_id:None, after_capture_id:None, run_id:run.into(), project_id:m.project.id.clone(), mode:"mission".into(), status:"VERIFIED".into(), objective:m.objective.clone(), changed_files:vec![archivo], provider_invocations:0, receipts:vec![], audit_verdict:Some("PASS".into()), reason:None, error:None, extra:json!({}) })
+    }
+}
+
+#[test]
+fn mcp_corre_fases_a_la_vez_cancela_una_e_integra_la_otra() {
+    let _guard = entorno();
+    std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA", "1");
+    std::env::set_var("CASTOR_MCP_EJECUTOR", "real");
+    let raiz = std::env::temp_dir().join(format!("mcp-fases-{}", Uuid::new_v4()));
+    let (data, repo) = (raiz.join("data"), raiz.join("repo"));
+    crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("concurrencia_fases.json"), "2").unwrap();
+    let tarea = |id: &str| {
+        let mut t = solicitud_repo(&repo)["tareas"][0].clone();
+        let archivo = format!("src/{id}.rs");
+        t["id"] = json!(id);
+        t["variantes"][0]["manifiesto"]["assignments"][0]["write_scope"] = json!([archivo]);
+        t["variantes"][0]["manifiesto"]["authorized_files"] = json!([archivo]);
+        t
+    };
+    let mut pedido = solicitud_repo(&repo);
+    pedido["politica"] = json!({"modo":"semiautonomo","intentos_por_agente":2,"intentos_totales":2,"sustituciones":0,"estancamiento":2,"concurrencia_maxima_fases":2});
+    pedido["tareas"] = json!([tarea("a"), tarea("b")]);
+    let solicitud: crate::objetivos::NuevoObjetivo = serde_json::from_value(pedido).unwrap();
+    let id = solicitud.solicitud_id.clone();
+    StorePorOperacion::nuevo(data.clone()).crear(&solicitud.construir()).unwrap();
+    let ejecutor = Arc::new(EjecutorParalelo::default());
+    let servidor = ServidorMcp::nuevo(ejecutor.clone());
+    let mcp = |nombre: &str, args: Value| llamar_con_servidor(&data, nombre, args, None, &servidor);
+
+    mcp("objetivo_continuar", json!({"id":id,"confirmado":true})).unwrap();
+    for _ in 0..500 { if ejecutor.activas.load(Ordering::SeqCst) == 2 { break; } thread::sleep(Duration::from_millis(10)); }
+    assert_eq!(ejecutor.activas.load(Ordering::SeqCst), 2, "el límite guardado permite dos fases");
+    assert_eq!(mcp("fase_cancelar", json!({"id":id,"tarea":"a"})).unwrap()["cancelada"], true);
+    for _ in 0..500 { if servidor.trabajadores.lock().unwrap().is_empty() { break; } thread::sleep(Duration::from_millis(10)); }
+
+    let estado = mcp("objetivo_estado", json!({"id":id})).unwrap();
+    assert_eq!(estado["tareas"][0]["estado"], "esperando_aprobacion");
+    assert_eq!(estado["tareas"][1]["estado"], "verificada", "{estado}");
+    assert!(estado["tareas"][1]["rama_fase"].as_str().unwrap().starts_with("castor/fase/"));
+    mcp("integracion_confirmar", json!({"id":id,"tarea":"b"})).unwrap();
+    let estado = mcp("objetivo_estado", json!({"id":id})).unwrap();
+    assert!(estado["tareas"][1]["integrada_en"].is_string());
+    assert!(repo.join("src/b.rs").exists() && !repo.join("src/a.rs").exists());
+    assert!(mcp("fase_cancelar", json!({"id":id,"tarea":"b"})).is_err());
+
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA");
+    std::env::remove_var("CASTOR_MCP_EJECUTOR");
+    let _ = fs::remove_dir_all(raiz);
+}

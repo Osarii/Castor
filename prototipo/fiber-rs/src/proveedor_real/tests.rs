@@ -200,7 +200,8 @@
         let (cfg, base, dir) = cfg_con_repo();
         let doble = Arc::new(Doble(Mutex::new(Vec::new())));
         let proveedor = ProveedorMisionReal::nuevo(cfg, doble.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
-            .con_contexto_auditoria(base, vec!["src/nuevo.html".into()]);
+            .con_contexto_auditoria(base, vec!["src/nuevo.html".into()])
+            .con_objetivo_auditoria("Crear un saludo; no hacen falta pruebas.");
         let changed = proveedor.preparar_plantilla(&[("src/nuevo.html".into(), b"<h1>Hola</h1>\n".to_vec())]).unwrap();
         assert_eq!(changed, vec!["src/nuevo.html"]);
         let candidato = proveedor.candidato_plantilla.lock().unwrap();
@@ -212,6 +213,11 @@
         assert!(pruebas.ok);
         assert_eq!(proveedor.auditar(&changed, &pruebas, 0).unwrap().verdict, VeredictoAuditoria::Pass);
         assert_eq!(doble.0.lock().unwrap().len(), 1);
+        let prompts = doble.0.lock().unwrap();
+        let prompt = &prompts[0];
+        assert!(prompt.contains("<objetivo_mision>\nCrear un saludo; no hacen falta pruebas.\n</objetivo_mision>"));
+        assert!(prompt.contains("Pruebas: éxito (passed=1, failed=0)"));
+        drop(prompts);
         assert!(!dir.join("src/nuevo.html").exists());
         drop(proveedor);
         assert_eq!(git_seguro(&dir, &["worktree", "list"]).unwrap().lines().count(), 1);
@@ -391,6 +397,53 @@
             Some((4, 1))
         );
         assert_eq!(parsear_conteo_pruebas("salida libre sin conteo"), None);
+        assert_eq!(parsear_conteo_pruebas("test result: ok. 0 passed; 0 failed;"), Some((0, 0)));
+    }
+
+    #[test]
+    fn auditor_ve_objetivo_y_salida_vacia_sin_conteo_inventado() {
+        struct AuditorFalso {
+            prompts: Mutex<Vec<String>>,
+            respuestas: Mutex<Vec<String>>,
+        }
+        impl Aislamiento for AuditorFalso {
+            fn nombre(&self) -> &'static str { "auditor-falso" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                self.prompts.lock().unwrap().push(sol.args.last().unwrap().clone());
+                let respuesta = self.respuestas.lock().unwrap().remove(0);
+                Ok(SalidaAislada { exit_code: 0, stdout: serde_json::json!({ "result": respuesta }).to_string(), stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let falso = Arc::new(AuditorFalso {
+            prompts: Mutex::new(Vec::new()),
+            respuestas: Mutex::new(vec![
+                r#"{"verdict":"PASS","findings":[]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"medium"}]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"high"}]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":" LOW "}]}"#.into(),
+                r#"{"verdict":"BLOCK","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":"low"}]}"#.into(),
+            ]),
+        });
+        let proveedor = ProveedorMisionReal::nuevo(cfg, falso.clone(), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec!["src/nuevo.html".into()])
+            .con_objetivo_auditoria("Una línea basta; no hacen falta pruebas.");
+        let changed = proveedor.preparar_plantilla(&[("src/nuevo.html".into(), b"hola\n".to_vec())]).unwrap();
+        let pruebas = ResultadoPruebasAisladas { ok: true, passed: 0, failed: 0, output: String::new() };
+        assert_eq!(proveedor.auditar(&changed, &pruebas, 0).unwrap().verdict, VeredictoAuditoria::Pass);
+        for esperado in [VeredictoAuditoria::Repair, VeredictoAuditoria::Repair, VeredictoAuditoria::Repair, VeredictoAuditoria::Pass, VeredictoAuditoria::Block] {
+            assert_eq!(proveedor.auditar(&changed, &pruebas, 0).unwrap().verdict, esperado);
+        }
+        let prompts = falso.prompts.lock().unwrap();
+        let prompt = &prompts[0];
+        assert!(prompt.contains("Una línea basta; no hacen falta pruebas."));
+        assert!(prompt.contains("Pruebas: éxito (conteo no disponible)"));
+        assert!(prompt.contains("Salida pruebas:\n(sin salida)"));
+        assert!(!prompt.contains("passed=0"));
+        drop(prompts);
+        drop(proveedor);
+        let _ = fs::remove_dir_all(dir);
     }
 
     struct CargoLocal {
@@ -702,6 +755,7 @@
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
         assert_eq!(res_mal.status, "BLOCKED");
         assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
+        assert!(prov_mal.ultimo_dictamen().unwrap()["audit_response_excerpt"].as_str().unwrap().contains("texto libre sin json"));
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
         let (cfg_scope, sha_scope, dir_scope) = cfg_con_repo();
