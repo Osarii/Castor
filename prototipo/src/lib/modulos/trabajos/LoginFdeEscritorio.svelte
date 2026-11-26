@@ -62,12 +62,12 @@
 </div>
 
 <style>
-  .login-esc { display: grid; gap: 20px; }
+  .login-esc { display: grid; gap: 28px; }
   .cab { display: flex; align-items: center; gap: 12px; }
-  .logo-e { width: 36px; height: 36px; flex: none; }
-  .tit { margin: 0; font-size: var(--f-dialogo); font-weight: 700; letter-spacing: -.01em; }
+  .logo-e { width: 44px; height: 44px; flex: none; }
+  .tit { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
   .sub { font-size: var(--f-sec); color: var(--txt3); }
-  .form { display: grid; gap: 12px; }
+  .form { display: grid; gap: 18px; }
   .form .ayuda { margin: 0; }
   .entrada :global(.ic) { width: 15px; height: 15px; }
 </style>

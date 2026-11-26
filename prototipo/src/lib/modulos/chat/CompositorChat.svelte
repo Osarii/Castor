@@ -102,7 +102,7 @@
   }
   .chip {
     padding: 5px 10px;
-    border-radius: 999px;
+    border-radius: 8px;
     background: var(--panel);
     box-shadow: inset 0 0 0 1px var(--linea);
     color: var(--txt2);
@@ -117,10 +117,11 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 14px 16px;
     border-radius: var(--r-md);
     background: var(--panel);
-    box-shadow: 0 0 0 1px var(--linea2);
+    border: 1px solid var(--linea2);
+    box-shadow: none;
   }
   .caja textarea {
     width: 100%;
@@ -153,4 +154,6 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
+  .caja:focus-within { outline: 2px solid var(--pri-t); outline-offset: 2px; }
+  .caja textarea { min-height: 68px; }
 </style>

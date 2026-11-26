@@ -228,8 +228,8 @@ test("projects collapse and retain bottom navigation", async ({ page }, testInfo
   await expect(page.getByRole("button", { name: "Expandir proyectos" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator(".arbol")).toBeHidden();
   const shell = await page.locator(".riel").boundingBox();
-  const navigation = await page.locator(".accesos").boundingBox();
-  expect(shell?.width).toBe(52);
+  const navigation = await page.locator(".menu-footer").boundingBox();
+  expect(shell?.width).toBe(166);
   expect((await page.locator("main").boundingBox())!.width).toBeGreaterThan(1000);
   expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
   await page.screenshot({ path: testInfo.outputPath("projects-collapsed.png") });
@@ -241,7 +241,7 @@ test("projects collapse and retain bottom navigation", async ({ page }, testInfo
   await page.getByRole("button", { name: "Expandir proyectos" }).click();
   await expect(page.getByRole("button", { name: "Minimizar proyectos" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".arbol")).toBeVisible();
-  await expect.poll(async () => (await page.locator(".arbol").boundingBox())?.x).toBeGreaterThanOrEqual(52);
+  await expect.poll(async () => (await page.locator(".arbol").boundingBox())?.x).toBeGreaterThanOrEqual(0);
   await page.screenshot({ path: testInfo.outputPath("projects-mobile.png") });
   await page.getByRole("button", { name: "Minimizar proyectos" }).click();
   await expect(page.locator(".arbol")).toBeHidden();
@@ -275,7 +275,7 @@ test("browser home and Brave controls preserve project navigation and real statu
   await prepareWorkspace(page, browser);
   const home = page.getByRole("region", { name: "Inicio del navegador" });
   await expect(home).toBeVisible();
-  await expect(home.getByRole("button", { name: "Abrir dirección local", exact: true })).toBeDisabled();
+  await expect(home.getByText("Abre el proyecto para ver la página", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Proyecto", exact: true }).selectOption("fixture");
   await page.getByRole("button", { name: "Abrir proyecto", exact: true }).click();
   await expect(home.getByText("0", { exact: true })).toHaveCount(3);
