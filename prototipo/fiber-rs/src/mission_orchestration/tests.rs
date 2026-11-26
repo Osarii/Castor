@@ -263,6 +263,28 @@ fn flujo_feliz_pass_en_primer_ciclo() {
 }
 
 #[test]
+fn pass_del_auditor_no_verifica_pruebas_fallidas() {
+    struct PruebasFallidas;
+    impl ProveedorMision for PruebasFallidas {
+        fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+        }
+        fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> {
+            Ok(SalidaImplementador { archivos_modificados: a.write_scope.clone(), exit_code: 0 })
+        }
+        fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            Ok(ResultadoPruebasAisladas { ok: false, passed: 0, failed: 1, output: "falló".into() })
+        }
+        fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+            Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+        }
+    }
+    let resultado = ejecutar_mision_s0(&manifiesto_s0(), &PruebasFallidas);
+    assert_eq!(resultado.status, "BLOCKED");
+    assert_eq!(resultado.reason, "TESTS_REQUIRED_FOR_PASS");
+}
+
+#[test]
 fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
     struct SinCambios;
     impl ProveedorMision for SinCambios {
@@ -347,6 +369,30 @@ fn agota_max_repairs_y_bloquea() {
     let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
     assert_eq!(res.status, "BLOCKED");
     assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert!(res.error.as_deref().unwrap().contains("[unknown] src/a.js: Sigue fallando"));
+}
+
+#[test]
+fn hallazgo_fuera_de_alcance_y_repair_sin_hallazgos_explican_bloqueo() {
+    let crear = |findings| DobleMision {
+        veredictos: vec![RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings }],
+        llamar_fuera_de_scope: false,
+        fallar_supervisor: false,
+        llamadas_impl: RefCell::new(vec![]),
+    };
+    let fuera = crear(vec![HallazgoAuditor {
+        file: "otro/archivo.js".into(), message: "Cambio inseguro".into(), severity: Some("high".into()),
+    }]);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &fuera);
+    assert_eq!(res.reason, "FINDING_OUT_OF_SCOPE");
+    assert!(res.error.as_deref().unwrap().contains("[high] otro/archivo.js: Cambio inseguro"));
+
+    let mut manifiesto = manifiesto_s0();
+    manifiesto.budget.as_mut().unwrap().max_repairs = Some(0);
+    let sin_hallazgos = crear(vec![]);
+    let res = ejecutar_mision_s0(&manifiesto, &sin_hallazgos);
+    assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert!(res.error.as_deref().unwrap().contains("REPAIR sin hallazgos"));
 }
 
 #[test]
@@ -375,10 +421,9 @@ fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
         fallar_supervisor: false,
         llamadas_impl: RefCell::new(vec![]),
     };
-    assert_eq!(
-        ejecutar_mision_s0(&manifiesto_s0(), &doble_block).reason,
-        "AUDITOR_BLOCK"
-    );
+    let bloqueado = ejecutar_mision_s0(&manifiesto_s0(), &doble_block);
+    assert_eq!(bloqueado.reason, "AUDITOR_BLOCK");
+    assert!(bloqueado.error.as_deref().unwrap().contains("[high] src/a.js: Riesgo crítico"));
 
     let doble_sup = DobleMision {
         veredictos: vec![],

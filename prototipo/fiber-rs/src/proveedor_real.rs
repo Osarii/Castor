@@ -28,19 +28,16 @@ use crate::mission_orchestration::{
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
+mod dictamen;
+use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
+
 struct CandidatoTemporal {
     repo: PathBuf,
     ruta: PathBuf,
 }
 
 fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
-    let mut seguro = texto.to_string();
-    for nombre in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"] {
-        if let Ok(valor) = std::env::var(nombre) {
-            if !valor.is_empty() { seguro = seguro.replace(&valor, "[REDACTADO]"); }
-        }
-    }
-    diagnostic_text(&seguro, limite)
+    sanear_texto(texto, limite)
 }
 
 pub const ERROR_AUTH_CLAUDE: &str = "Claude no puede leer tu sesión dentro del sandbox. Activa ‘Permitir llavero para Claude’ en Ajustes > Agentes o inicia sesión de nuevo con claude";
@@ -220,24 +217,6 @@ struct PlanSupervisorJson {
     instrucciones_por_agente: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct AuditorJson {
-    verdict: String,
-    #[serde(default)]
-    findings: Vec<HallazgoAuditor>,
-}
-
-fn resolver_veredicto_auditor(verdict: &str, findings: &[HallazgoAuditor]) -> Result<VeredictoAuditoria, String> {
-    let estilo_solo = !findings.is_empty() && findings.iter().all(|f| f.severity.as_deref() == Some("low"));
-    match verdict.trim().to_ascii_uppercase().as_str() {
-        "PASS" => Ok(VeredictoAuditoria::Pass),
-        "REPAIR" if estilo_solo => Ok(VeredictoAuditoria::Pass),
-        "REPAIR" => Ok(VeredictoAuditoria::Repair),
-        "BLOCK" => Ok(VeredictoAuditoria::Block),
-        otro => Err(format!("AUDITOR_VERDICT_INVALID: {otro}")),
-    }
-}
-
 pub struct ProveedorMisionReal {
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
@@ -246,6 +225,7 @@ pub struct ProveedorMisionReal {
     cancelado: Arc<AtomicBool>,
     base_commit: Option<String>,
     authorized_files: Vec<String>,
+    objetivo_auditoria: String,
     vivo: VivoCorrida,
     timeout_ms: Option<u64>,
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
@@ -254,6 +234,7 @@ pub struct ProveedorMisionReal {
     auditor_config: Option<ConfigModelo>,
     registro_actividad: Option<(PathBuf, String)>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
+    ultimo_dictamen: Mutex<Option<DictamenAuditor>>,
 }
 
 impl ProveedorMisionReal {
@@ -313,6 +294,7 @@ echo ORCHESTOR_CANARY_V1
             cancelado,
             base_commit: None,
             authorized_files: vec![],
+            objetivo_auditoria: String::new(),
             vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
@@ -320,6 +302,7 @@ echo ORCHESTOR_CANARY_V1
             auditor_config: None,
             registro_actividad: None,
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
+            ultimo_dictamen: Mutex::new(None),
         }
     }
 
@@ -335,6 +318,11 @@ echo ORCHESTOR_CANARY_V1
         self
     }
 
+    pub fn con_objetivo_auditoria(mut self, objetivo: &str) -> Self {
+        self.objetivo_auditoria = objetivo.into();
+        self
+    }
+
     /// Fija el agente auditor (sale del manifiesto).
     pub fn con_auditor(mut self, agente: &str) -> Self {
         self.auditor = agente.into();
@@ -344,6 +332,10 @@ echo ORCHESTOR_CANARY_V1
     pub fn con_config_auditor(mut self, config: Option<ConfigModelo>) -> Self {
         self.auditor_config = config;
         self
+    }
+
+    pub(crate) fn ultimo_dictamen(&self) -> Option<serde_json::Value> {
+        self.ultimo_dictamen.lock().ok()?.as_ref().and_then(|d| serde_json::to_value(d).ok())
     }
 
     pub fn con_registro_actividad(mut self, data: PathBuf, mision: String) -> Self {
@@ -840,17 +832,7 @@ impl ProveedorMision for ProveedorMisionReal {
         } else {
             return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
         };
-        let pruebas_truncadas = diagnostic_text(&pruebas.output, MAX_SALIDA_PRUEBAS_AUDITOR_CHARS);
-        let prompt = format!(
-            "NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado.\nAudita ciclo {ciclo}.\nREPAIR y BLOCK se reservan para errores de corrección, seguridad, alcance, pruebas ausentes o pruebas fallidas. Observaciones de estilo, nombres o simplificación son hallazgos de severidad low y no deben cambiar PASS a REPAIR.\nArchivos modificados: {}\nAlcance autorizado: {}\nPruebas ok={} (passed={}, failed={})\nSalida pruebas:\n{}\nDiff real:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"verdict\":\"PASS|REPAIR|BLOCK\",\"findings\":[{{\"file\":\"...\",\"message\":\"...\",\"severity\":\"low|medium|high\"}}]}}.",
-            archivos.join(", "),
-            self.authorized_files.join(", "),
-            pruebas.ok,
-            pruebas.passed,
-            pruebas.failed,
-            pruebas_truncadas,
-            diff_seccion
-        );
+        let prompt = prompt_auditor(&self.objetivo_auditoria, archivos, &self.authorized_files, pruebas, &diff_seccion, ciclo);
         let agente = self.auditor.clone();
         let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
         aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
@@ -868,15 +850,23 @@ impl ProveedorMision for ProveedorMisionReal {
         let parsed: AuditorJson = extraer_json(&texto)
             .or_else(|e| textos_jsonl(&salida.stdout).iter().rev().find_map(|t| extraer_json(t).ok()).ok_or(e))
             .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
-            .map_err(|e| format!(
-                "AUDITOR_JSON_INVALID: {e}; exit_code={}; stderr: {}; stdout: {}",
-                salida.exit_code,
-                diagnostic_text(&salida.stderr, 400),
-                diagnostic_text(&salida.stdout, 400),
-            ))?;
-        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings)?;
+            .map_err(|e| {
+                let excerpt = sanear_texto(&texto, 2000);
+                *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                    audit_findings: vec![], audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
+                });
+                format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
+            })?;
+        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
+        let findings = sanear_hallazgos(parsed.findings);
+        let raw_verdict = sanear_texto(&parsed.verdict, 200);
+        *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+            audit_findings: findings.clone(), audit_raw_verdict: Some(raw_verdict.clone()),
+            audit_response_excerpt: sanear_texto(&texto, 2000),
+        });
+        let verdict = verdict?;
         if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
-        Ok(RespuestaAuditor { verdict, findings: parsed.findings })
+        Ok(RespuestaAuditor { verdict, findings })
     }
 }
 

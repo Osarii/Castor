@@ -472,6 +472,7 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.project.base_commit.clone(),
             manifiesto.authorized_files.clone(),
         )
+        .con_objetivo_auditoria(&manifiesto.objective)
         .con_auditor(manifiesto.agente_auditor())
         .con_config_auditor(manifiesto.auditor_config.clone());
         let proveedor = match &self.actividad_data_dir {
@@ -484,6 +485,9 @@ impl EjecutorMision for EjecutorAgentes {
             (None, _) => ejecutar_mision_s0(&manifiesto, &proveedor),
         };
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
+        let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
+            "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",
+        }));
         let file_diffs = crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit)?;
 
         Ok(EvidenciaCorrida {
@@ -505,6 +509,9 @@ impl EjecutorMision for EjecutorAgentes {
                 "isolation": self.aislamiento.nombre(),
                 "cycles": res.cycles,
                 "test_output": res.test_output,
+                "audit_findings": dictamen["audit_findings"],
+                "audit_raw_verdict": dictamen["audit_raw_verdict"],
+                "audit_response_excerpt": dictamen["audit_response_excerpt"],
             }),
         })
     }
@@ -736,6 +743,11 @@ mod tests {
                     });
                 }
                 let prompt = sol.args.last().cloned().unwrap_or_default();
+                let respuesta_auditor = if self.veredicto.starts_with('{') {
+                    self.veredicto.clone()
+                } else {
+                    format!(r#"{{"verdict":"{}","findings":[]}}"#, self.veredicto)
+                };
                 if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
                     return Ok(SalidaAislada {
                         exit_code: 0,
@@ -747,7 +759,7 @@ mod tests {
                     if prompt.contains("Responde SOLO JSON") {
                         return Ok(SalidaAislada {
                             exit_code: 0,
-                            stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                            stdout: json!({"result": respuesta_auditor}).to_string(),
                             stderr: String::new(),
                         });
                     }
@@ -771,7 +783,7 @@ mod tests {
                 if sol.programa == "fake-agy" {
                     return Ok(SalidaAislada {
                         exit_code: 0,
-                        stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                        stdout: json!({"result": respuesta_auditor}).to_string(),
                         stderr: String::new(),
                     });
                 }
@@ -784,7 +796,7 @@ mod tests {
                 }
                 Ok(SalidaAislada {
                     exit_code: 0,
-                    stdout: format!(r#"{{"result":"{{\"verdict\":\"{}\",\"findings\":[]}}"}}"#, self.veredicto),
+                    stdout: json!({"result": respuesta_auditor}).to_string(),
                     stderr: String::new(),
                 })
             }
@@ -857,7 +869,7 @@ mod tests {
 
         let ejecutor_block = EjecutorAgentes::nuevo(
             cfg_real.clone(),
-            manifiesto,
+            manifiesto.clone(),
             vec!["fake-test".into()],
             false,
             Arc::new(AislamientoOrquestado { veredicto: "BLOCK".into() }),
@@ -867,6 +879,32 @@ mod tests {
             .unwrap();
         assert_eq!(ev_b.status, "BLOCKED");
         assert_ne!(ev_b.status, "VERIFIED");
+        let cfg_hallazgos = cfg_prueba();
+        let sha_hallazgos = crate::safe_git::inicializar_repo_desechable(&cfg_hallazgos.worktree).unwrap();
+        let mut manifiesto_hallazgos = manifiesto.clone();
+        manifiesto_hallazgos.project.repo = cfg_hallazgos.worktree.to_string_lossy().into();
+        manifiesto_hallazgos.project.base_commit = sha_hallazgos;
+        manifiesto_hallazgos.budget.as_mut().unwrap().max_repairs = Some(0);
+        let secreto = "sk-secreto-prueba-123";
+        let respuesta = json!({"verdict":"REPAIR","findings":[{
+            "severity":"HIGH", "file":format!("src/a.js/{secreto}"),
+            "message":format!("Falta validar; Bearer abc.def.ghi; api_key=oculto; {secreto}")
+        }]}).to_string();
+        let ejecutor_hallazgos = EjecutorAgentes::nuevo(
+            cfg_hallazgos.clone(), manifiesto_hallazgos, vec!["fake-test".into()], false,
+            Arc::new(AislamientoOrquestado { veredicto: respuesta }),
+        );
+        let ev_h = ejecutor_hallazgos.ejecutar("run-3", "proj-1", "Objetivo prueba", &Arc::new(AtomicBool::new(false))).unwrap();
+        assert_eq!(ev_h.reason.as_deref(), Some("MAX_REPAIRS_EXCEEDED"));
+        assert_eq!(ev_h.extra["audit_raw_verdict"], "REPAIR");
+        assert_eq!(ev_h.extra["audit_findings"][0]["severity"], "high");
+        assert!(ev_h.error.as_deref().unwrap().contains("Falta validar"));
+        assert!(ev_h.error.as_deref().unwrap().contains("[high] src/a.js"));
+        let serializado = serde_json::to_string(&ev_h).unwrap();
+        assert!(!serializado.contains(secreto));
+        assert!(!serializado.contains("abc.def.ghi"));
+        assert!(!serializado.contains("oculto"));
+        let _ = std::fs::remove_dir_all(&cfg_hallazgos.worktree);
         let _ = std::fs::remove_dir_all(&cfg_real.worktree);
     }
 }
