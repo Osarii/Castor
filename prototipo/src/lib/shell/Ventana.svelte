@@ -21,11 +21,11 @@
     .derecho { display:none; }
   }
   @media(max-width:720px) {
-    .ventana { grid-template-rows:52px minmax(0,1fr) 28px; }
-    .ventana.ventana .cuerpo { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) 56px; position:relative; }
+    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); grid-template-rows:52px minmax(0,1fr) 28px; }
+    .ventana.ventana .cuerpo { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) var(--h-navegacion); position:relative; }
     .cuerpo :global(> .riel) { grid-row:2; }
     .cuerpo :global(> main) { grid-area:1/1; }
-    .cuerpo > aside:first-of-type { position:absolute; z-index:30; inset:0 auto 56px 0; width:min(288px,85vw); pointer-events:none; overflow:hidden; }
+    .cuerpo > aside:first-of-type { position:absolute; z-index:30; inset:0 auto var(--h-navegacion) 0; width:min(288px,85vw); pointer-events:none; overflow:hidden; }
     .cuerpo > aside.derecho { display:none; }
   }
 </style>

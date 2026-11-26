@@ -202,13 +202,13 @@
     align-items: flex-start;
   }
   .modal-cab h2 {
-    font-size: 20px;
+    font-size: 1.25rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
   .modal-desc {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -218,7 +218,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .alerta.error {
     background: var(--atnf);
@@ -234,7 +234,7 @@
     gap: 6px;
   }
   .etiqueta {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--txt);
   }
@@ -246,7 +246,7 @@
     border: 1px solid var(--linea2);
     background: var(--panel);
     color: var(--txt);
-    font: 14px var(--mono);
+    font: 0.875rem var(--mono);
   }
   .propuesta-resultado {
     background: var(--panel);
@@ -257,13 +257,13 @@
     gap: 12px;
   }
   .huella {
-    font: 11.5px var(--mono);
+    font: 0.71875rem var(--mono);
     word-break: break-all;
     color: var(--pri);
   }
   .prop-subt {
     margin: 8px 0 4px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .lista-subtareas {
     margin: 0;
@@ -274,7 +274,7 @@
   .lista-archivos {
     margin: 4px 0 0;
     padding-left: 16px;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
   .prop-pie {
@@ -289,7 +289,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
@@ -300,7 +300,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .btn-pri:disabled, .btn-sec:disabled {
     opacity: 0.5;

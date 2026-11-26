@@ -26,11 +26,11 @@
     box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea); transition: box-shadow 0.25s;
   }
   .fila { display: flex; align-items: center; gap: 12px; }
-  .ini { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font: 700 14px var(--sans); color: #fff; flex: none; }
-  .nombre { flex: 1; font-weight: 700; font-size: 18px; line-height: 1.15; letter-spacing: -0.025em; }
+  .ini { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font: 700 0.875rem var(--sans); color: #fff; flex: none; }
+  .nombre { flex: 1; font-weight: 700; font-size: 1.125rem; line-height: 1.15; letter-spacing: -0.025em; }
   .proy-card :global(.flecha) { width: 18px; height: 18px; color: var(--txt3); transition: transform 0.4s var(--e-out), color 0.2s; }
   .proy-card:hover :global(.flecha) { transform: translateX(3px); color: var(--pri); }
-  .estado { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 52px; font: 500 11px var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--txt2); }
+  .estado { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 52px; font: 500 0.6875rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--txt2); }
   .estado i { width: 8px; height: 8px; border-radius: 50%; }
   .e-curso i { background: var(--atn); }
   .e-ok i { background: var(--ok); }

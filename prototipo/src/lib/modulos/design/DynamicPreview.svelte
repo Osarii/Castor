@@ -244,7 +244,7 @@
     left: 0;
     background: var(--inspeccion);
     color: var(--sobre-inspeccion);
-    font: 11px monospace;
+    font: 0.6875rem monospace;
     padding: 4px;
     white-space: nowrap;
     max-width: 300px;

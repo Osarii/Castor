@@ -629,13 +629,13 @@
     align-items: flex-start;
   }
   .modal-cab h2 {
-    font-size: 20px;
+    font-size: 1.25rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
   .modal-desc {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -647,7 +647,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .form-crear {
     display: grid;
@@ -667,7 +667,7 @@
     align-items: center;
   }
   .sec-titulo {
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     margin: 0;
     color: var(--txt2);
     text-transform: uppercase;
@@ -675,7 +675,7 @@
     font-family: var(--mono);
   }
   .btn-toggle-modo {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--pri);
     font-weight: 600;
   }
@@ -696,7 +696,7 @@
     gap: 8px;
   }
   .etiqueta {
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
     color: var(--txt);
   }
@@ -706,18 +706,18 @@
     border: 1px solid var(--linea2);
     background: var(--bg);
     color: var(--txt);
-    font: 13.5px var(--sans);
+    font: 0.84375rem var(--sans);
     padding: 8px 10px;
   }
   .mono-area {
-    font: 11.5px var(--mono);
+    font: 0.71875rem var(--mono);
     line-height: 1.4;
   }
   .casilla {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt);
     cursor: pointer;
   }
@@ -733,7 +733,7 @@
     gap: 10px;
   }
   .badge-ok {
-    font: 11px var(--mono);
+    font: 0.6875rem var(--mono);
     background: color-mix(in srgb, var(--ok) 20%, transparent);
     color: var(--ok);
     padding: 2px 6px;
@@ -747,14 +747,14 @@
   }
   .criterio-previa {
     margin: 2px 0;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
   }
   .contratos-previa {
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
   }
   .modal-pie {
@@ -771,7 +771,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
@@ -782,7 +782,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .btn-pri:disabled, .btn-sec:disabled {
     opacity: 0.5;

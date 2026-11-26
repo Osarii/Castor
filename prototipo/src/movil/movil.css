@@ -38,7 +38,7 @@ body.app-movil-body {
 }
 
 .movil-h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -48,7 +48,7 @@ body.app-movil-body {
 .movil-sub {
   margin: 0;
   color: var(--txt2);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -64,7 +64,7 @@ body.app-movil-body {
   background: var(--pri);
   color: var(--sobre-pri);
   font-weight: 700;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   transition: background-color 0.16s, transform 0.12s;
 }
 
@@ -85,7 +85,7 @@ body.app-movil-body {
   color: var(--txt);
   border: 1px solid var(--linea2);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .movil-sec:hover { background: var(--hover); }
@@ -98,7 +98,7 @@ body.app-movil-body {
   min-height: 44px;
   padding: 0 8px;
   color: var(--txt2);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -113,7 +113,7 @@ body.app-movil-body {
   background: var(--panel-2);
   border: 1px solid var(--linea);
   color: var(--txt2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .movil-priv .ic {

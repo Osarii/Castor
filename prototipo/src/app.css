@@ -3,6 +3,7 @@
 @import '@fontsource/jetbrains-mono/500.css';
 @import '@fontsource/jetbrains-mono/600.css';
 @import './lib/ui/base.css';
+@import './lib/ui/accesibilidad.css';
 
 /* Sistema visual de las vistas claro/oscuro: superficies planas y foco visible. */
 :root,
@@ -117,7 +118,7 @@
   /* Alturas de app de escritorio */
   --h-fila: 36px; --h-control: 32px; --h-control-g: 36px; --h-barra: 52px;
   /* Escala tipográfica fija */
-  --f-etiqueta: 11px; --f-sec: 12px; --f-base: 13px; --f-vista: 15px; --f-dialogo: 18px;
+  --f-etiqueta: 0.6875rem; --f-sec: 0.75rem; --f-base: 0.8125rem; --f-vista: 0.9375rem; --f-dialogo: 1.125rem;
   /* Fondos suaves por estado */
   --okf: color-mix(in srgb, var(--ok) 14%, transparent);
   --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
@@ -174,7 +175,7 @@ html, body {
 
 body {
   color: var(--txt);
-  font: 13px/1.45 var(--sans);
+  font: 0.8125rem/1.45 var(--sans);
   background: var(--bg);
   background-attachment: fixed;
   user-select: none;
@@ -244,12 +245,12 @@ svg.lucide {
 }
 
 .mono {
-  font: 500 12px/1.4 var(--mono);
+  font: 500 0.75rem/1.4 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
 .lbl {
-  font: 600 10.5px var(--mono);
+  font: 600 0.65625rem var(--mono);
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--txt3);

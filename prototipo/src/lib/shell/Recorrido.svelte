@@ -89,7 +89,7 @@
     animation: emerger .22s var(--e-resorte) both;
   }
   .contenido { display: grid; gap: 6px; animation: entrar .25s var(--e-out) both; }
-  h2 { margin: 2px 0 0; font-size: 16px; letter-spacing: -.015em; }
+  h2 { margin: 2px 0 0; font-size: 1rem; letter-spacing: -.015em; }
   p { margin: 0; color: var(--txt2); font-size: var(--f-base); line-height: 1.55; }
   .teclas { display: flex; gap: 4px; margin-top: 2px; }
   .pie { display: flex; align-items: center; gap: 6px; }

@@ -267,7 +267,7 @@
   .cuerpo {
     overflow: auto;
     max-height: 420px;
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.5;
     user-select: text;
   }

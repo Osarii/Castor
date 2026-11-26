@@ -84,7 +84,7 @@
 
 <style>
   h2 {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   article {
     border: 1px solid var(--linea);
@@ -94,12 +94,12 @@
   }
   p,
   small {
-    font-size: 12px;
+    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
   label {
     display: block;
-    font-size: 12px;
+    font-size: 0.75rem;
     margin: 8px 0;
   }
   select,
@@ -121,6 +121,6 @@
     margin: 0;
   }
   figcaption {
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { onDestroy } from 'svelte';
 
   let {
@@ -59,6 +60,11 @@
     const datos = new Uint8Array(analyser.frequencyBinCount);
     const paso = () => {
       if (!analyser) return;
+      if (movimientoReducido()) {
+        if (alturas.some(altura => altura !== 4)) reposo();
+        rafId = requestAnimationFrame(paso);
+        return;
+      }
       analyser.getByteFrequencyData(datos);
       alturas = Array.from({ length: NUM_BARRAS }, (_, i) => {
         const idx = Math.floor((i * datos.length) / NUM_BARRAS / 2);
@@ -174,7 +180,7 @@
     transition: height 0.09s;
   }
   .tiempo {
-    font: 600 22px var(--mono);
+    font: 600 1.375rem var(--mono);
     font-variant-numeric: tabular-nums;
   }
   .rec-btn {
@@ -210,7 +216,7 @@
   .ayuda {
     margin: 0;
     color: var(--txt3);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     text-align: center;
   }
   @media (prefers-reduced-motion: reduce) {

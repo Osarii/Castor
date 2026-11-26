@@ -264,13 +264,13 @@
     align-items: flex-start;
   }
   .modal-cab h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
   .modal-desc {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -280,7 +280,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .alerta.exito {
     background: color-mix(in srgb, var(--ok) 16%, transparent);
@@ -305,7 +305,7 @@
     gap: 8px;
   }
   .sec-titulo {
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     margin: 0 0 6px;
     color: var(--txt2);
     text-transform: uppercase;
@@ -334,7 +334,7 @@
     align-items: center;
   }
   .badge {
-    font: 11px var(--mono);
+    font: 0.6875rem var(--mono);
     padding: 2px 6px;
     border-radius: 99px;
     background: var(--atnf);
@@ -346,13 +346,13 @@
   }
   .card-prov p {
     margin: 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
     line-height: 1.35;
   }
   .aviso-detalle {
     margin: 6px 0 0;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
   }
   .card-host {
@@ -362,7 +362,7 @@
     padding: 12px 14px;
     display: grid;
     gap: 6px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .fila-host {
     display: flex;
@@ -373,7 +373,7 @@
   }
   .aviso-turno {
     margin: 6px 0 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--atn);
   }
   .plegable-obs {
@@ -384,7 +384,7 @@
     padding: 12px;
   }
   .plegable-obs summary {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -398,7 +398,7 @@
     gap: 4px;
   }
   .etiqueta {
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
   }
   select, textarea {
@@ -407,7 +407,7 @@
     border: 1px solid var(--linea2);
     background: var(--bg);
     color: var(--txt);
-    font: 13px var(--sans);
+    font: 0.8125rem var(--sans);
     padding: 8px 10px;
   }
   .modal-pie {
@@ -425,7 +425,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
@@ -436,7 +436,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;

@@ -60,7 +60,7 @@
     padding-left: 18px;
     display: grid;
     gap: 6px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -70,7 +70,7 @@
     border-radius: 11px;
     background: var(--prif);
     color: var(--pri);
-    font-size: 13px;
+    font-size: 0.8125rem;
     text-align: center;
   }
   .btn-salir {
@@ -81,7 +81,7 @@
     color: var(--rojo);
     border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent);
     font-weight: 700;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 </style>

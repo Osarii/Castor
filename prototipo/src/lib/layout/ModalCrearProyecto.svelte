@@ -185,12 +185,12 @@
     margin-bottom: 18px;
   }
   .mono-etiqueta {
-    font: 600 11px var(--mono);
+    font: 600 0.6875rem var(--mono);
     letter-spacing: 0.08em;
     color: var(--pri);
   }
   .modal-cab h2 {
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     margin: 2px 0 0;
@@ -221,7 +221,7 @@
   .campo {
     display: grid;
     gap: 5px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
   }
   .campo .opcional {
@@ -236,7 +236,7 @@
     border: 1px solid var(--linea2);
     background: var(--campo);
     color: var(--txt);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 400;
     outline: none;
     transition: border-color 0.2s, box-shadow 0.2s;
@@ -247,7 +247,7 @@
   }
   .campo small {
     font-weight: 400;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
     line-height: 1.3;
   }
@@ -260,7 +260,7 @@
     background: rgba(217, 119, 111, 0.12);
     border: 1px solid rgba(217, 119, 111, 0.3);
     color: #d9776f;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .aviso-error :global(.ic) {
     width: 16px;
@@ -283,7 +283,7 @@
     min-height: 38px;
     padding: 0 14px;
     border-radius: 10px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.2s, opacity 0.2s;

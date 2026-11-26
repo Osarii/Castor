@@ -24,5 +24,5 @@
   </section>
 </main>
 <style>
-  .hoy{display:grid;align-content:start;gap:22px}.hoy header p:first-child{color:var(--pri)}.bloque{background:var(--panel);border:1px solid var(--linea);border-radius:18px;padding:20px;max-width:920px}.bloque h2{font-size:17px;margin:0 0 12px}.bloque h2 span{font:600 12px var(--mono);color:var(--atn);margin-left:8px}.bloque button{display:grid;text-align:left;width:100%;padding:12px 0;border-top:1px solid var(--linea);gap:3px}.bloque button:hover strong{color:var(--pri)}.bloque small,.bloque p{color:var(--txt2);font-size:13px}.bloque p{margin:12px 0 0}button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+  .hoy{display:grid;align-content:start;gap:22px}.hoy header p:first-child{color:var(--pri)}.bloque{background:var(--panel);border:1px solid var(--linea);border-radius:18px;padding:20px;max-width:920px}.bloque h2{font-size: 1.0625rem;margin:0 0 12px}.bloque h2 span{font: 600 0.75rem var(--mono);color:var(--atn);margin-left:8px}.bloque button{display:grid;text-align:left;width:100%;padding:12px 0;border-top:1px solid var(--linea);gap:3px}.bloque button:hover strong{color:var(--pri)}.bloque small,.bloque p{color:var(--txt2);font-size: 0.8125rem}.bloque p{margin:12px 0 0}button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style>

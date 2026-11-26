@@ -186,7 +186,7 @@
 
 <style>
   .visual-styles {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt);
   }
   header {
@@ -196,18 +196,18 @@
     margin: 16px 0;
   }
   header span {
-    font-size: 9px;
+    font-size: 0.5625rem;
     letter-spacing: 0.13em;
     color: var(--txt2);
   }
   header h2 {
-    font-size: 16px;
+    font-size: 1rem;
     margin: 4px 0;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
   header b {
-    font-size: 10px;
+    font-size: 0.625rem;
     background: #35956d18;
     color: var(--txt);
     padding: 4px 6px;
@@ -223,12 +223,12 @@
   }
   .element-badge code {
     overflow-wrap: anywhere;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   small,
   .visual-help {
     color: var(--txt2);
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.6;
   }
   .visual-help {
@@ -240,7 +240,7 @@
   }
   summary {
     cursor: pointer;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 550;
   }
   .fields {
@@ -251,7 +251,7 @@
   label > span {
     display: block;
     color: var(--txt2);
-    font-size: 11px;
+    font-size: 0.6875rem;
     margin-bottom: 5px;
   }
   .field-input {
@@ -314,7 +314,7 @@
     justify-content: space-between;
     gap: 8px;
     margin-top: 9px;
-    font-size: 11px;
+    font-size: 0.6875rem;
     overflow-wrap: anywhere;
   }
   .visual-actions {
@@ -356,16 +356,16 @@
     line-height: 1.6;
   }
   .visual-empty > div {
-    font-size: 28px;
+    font-size: 1.75rem;
     color: #35956d;
   }
   .visual-empty h3 {
     color: var(--txt);
-    font-size: 14px;
+    font-size: 0.875rem;
     margin: 10px 0;
   }
   .visual-empty p {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   input:focus-visible,
   select:focus-visible,

@@ -105,11 +105,11 @@
     color: var(--txt);
     padding: 8px 10px;
     font: inherit;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     min-height: 40px;
   }
-  .plantilla-desc { margin: 0; font-size: 13px; color: var(--txt2); }
-  .plantilla-err { margin: 0; font-size: 12.5px; color: var(--atn); }
+  .plantilla-desc { margin: 0; font-size: 0.8125rem; color: var(--txt2); }
+  .plantilla-err { margin: 0; font-size: 0.78125rem; color: var(--atn); }
   .huecos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .hueco {
     display: grid;
@@ -124,12 +124,12 @@
   .hueco.falta { border-left-color: var(--atn); background: var(--atnf); }
   .hueco.opcional, .hueco.redactar { border-left-color: var(--linea2); }
   .hueco-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .hueco-nombre { font-size: 12px; color: var(--txt); }
-  .hueco-estado { font: 600 11px var(--mono); color: var(--txt3); }
+  .hueco-nombre { font-size: 0.75rem; color: var(--txt); }
+  .hueco-estado { font: 600 0.6875rem var(--mono); color: var(--txt3); }
   .hueco.falta .hueco-estado { color: var(--atn); }
   .hueco.listo .hueco-estado { color: var(--pri); }
-  .hueco-desc { font-size: 12.5px; color: var(--txt2); }
-  .hueco-valor { font-size: 13.5px; color: var(--txt); }
+  .hueco-desc { font-size: 0.78125rem; color: var(--txt2); }
+  .hueco-valor { font-size: 0.84375rem; color: var(--txt); }
   .hueco-valor small { color: var(--txt3); }
-  .plantilla-resumen { margin: 0; font-size: 12px; color: var(--txt2); }
+  .plantilla-resumen { margin: 0; font-size: 0.75rem; color: var(--txt2); }
 </style>

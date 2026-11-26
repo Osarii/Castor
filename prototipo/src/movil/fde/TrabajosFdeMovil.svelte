@@ -147,7 +147,7 @@
   .btn-nuevo {
     min-height: 44px; padding: 0 14px; border-radius: 12px;
     background: var(--pri); color: var(--sobre-pri);
-    font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; flex: none;
+    font-weight: 700; font-size: 0.84375rem; display: inline-flex; align-items: center; gap: 6px; flex: none;
   }
   .btn-nuevo:disabled { opacity: 0.55; cursor: not-allowed; }
   .buscar-wrap { position: relative; display: flex; align-items: center; margin: 12px 0 10px; }
@@ -160,7 +160,7 @@
   .chip {
     min-height: 44px; padding: 0 12px; border-radius: 99px;
     background: var(--panel-2); border: 1px solid var(--linea); color: var(--txt2);
-    font-size: 12.5px; font-weight: 600;
+    font-size: 0.78125rem; font-weight: 600;
   }
   .chip[aria-pressed='true'] { background: var(--prif); color: var(--pri); border-color: var(--pri); }
   :global([data-theme='dark']) .chip[aria-pressed='true'] { color: var(--pri-t); }
@@ -179,8 +179,8 @@
   .punto.activo { background: var(--pri); }
   .punto.esperando { background: var(--atn); }
   .fila-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .fila-txt strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fila-sub { font-size: 12px; color: var(--txt3); }
+  .fila-txt strong { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fila-sub { font-size: 0.75rem; color: var(--txt3); }
   .cont { padding: 2px 7px; border-radius: 7px; background: var(--panel); color: var(--txt2); border: 1px solid var(--linea); }
   .btn-pin { width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--txt3); border-left: 1px solid var(--linea); }
   .btn-pin.on { color: var(--pri); background: var(--prif); }

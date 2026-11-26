@@ -138,10 +138,10 @@
     align-content: center;
     gap: 2px;
   }
-  .cifra b { font-size: 25px; font-weight: 700; color: var(--pri); font-variant-numeric: tabular-nums; }
+  .cifra b { font-size: 1.5625rem; font-weight: 700; color: var(--pri); font-variant-numeric: tabular-nums; }
   :global([data-theme='dark']) .cifra b { color: var(--pri-t); }
   .cifra.alerta b { color: var(--atn); }
-  .cifra span { font-size: 12px; color: var(--txt2); }
+  .cifra span { font-size: 0.75rem; color: var(--txt2); }
 
   .pc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pc-id { display: flex; align-items: center; gap: 10px; }
@@ -149,15 +149,15 @@
     width: 38px; height: 38px; border-radius: 11px; background: var(--panel-2);
     color: var(--pri); display: grid; place-items: center; flex: none;
   }
-  .pc-id strong { display: block; font-size: 14.5px; }
-  .pc-id small { display: block; font-size: 12px; color: var(--txt2); }
+  .pc-id strong { display: block; font-size: 0.90625rem; }
+  .pc-id small { display: block; font-size: 0.75rem; color: var(--txt2); }
   .pill-pc {
     padding: 4px 10px; border-radius: 99px;
-    background: var(--atnf); color: var(--atn); font: 600 11.5px var(--mono);
+    background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
   }
   .pill-pc.vivo { background: var(--prif); color: var(--pri); }
   :global([data-theme='dark']) .pill-pc.vivo { color: var(--pri-t); }
-  .pc-nota { margin: 8px 0 0; font-size: 13px; color: var(--txt2); line-height: 1.45; }
+  .pc-nota { margin: 8px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
 
   .retomar-btn {
     width: 100%;
@@ -171,7 +171,7 @@
     gap: 4px;
   }
   .ret-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .retomar-btn small { font-size: 12.5px; color: var(--txt2); }
+  .retomar-btn small { font-size: 0.78125rem; color: var(--txt2); }
 
   .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   @media (max-width: 380px) {

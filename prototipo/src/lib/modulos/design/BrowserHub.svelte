@@ -264,7 +264,7 @@
   }
   .privacy-bar button {
     padding: 5px 8px;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   .home {
     display: flex;
@@ -272,7 +272,7 @@
     gap: 6px;
   }
   .context {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
     overflow: hidden;
     white-space: nowrap;
@@ -288,7 +288,7 @@
     gap: 6px;
     cursor: pointer;
     list-style: none;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt2);
     padding: 5px 7px;
     border-radius: 8px;
@@ -308,7 +308,7 @@
     text-align: center;
     padding: 1px 4px;
     border-radius: 5px;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .shields[open] > summary {
     background: var(--hover);
@@ -342,7 +342,7 @@
     align-items: center;
   }
   .shield-panel header small {
-    font-size: 9px;
+    font-size: 0.5625rem;
     letter-spacing: 0.1em;
     color: var(--txt3);
   }
@@ -352,13 +352,13 @@
     color: var(--pri-t);
   }
   .shield-panel h2 {
-    font-size: 21px;
+    font-size: 1.3125rem;
     margin: 6px 0;
     font-weight: 600;
     letter-spacing: -0.03em;
   }
   .shield-panel p {
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.6;
     color: var(--txt2);
     margin: 10px 0;
@@ -374,12 +374,12 @@
   }
   .toggle-row strong {
     display: block;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .toggle-row small {
     display: block;
     color: var(--txt3);
-    font-size: 10px;
+    font-size: 0.625rem;
     margin-top: 4px;
   }
   .toggle-row [role="switch"] {
@@ -415,7 +415,7 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   .shield-panel dd {
     margin: 0;
@@ -426,7 +426,7 @@
   .shield-panel .boundary {
     display: flex;
     gap: 7px;
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--txt3);
   }
   .boundary :global(.ic) {
@@ -441,12 +441,12 @@
   }
   .shield-panel details > summary {
     cursor: pointer;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt2);
   }
   .shield-panel label {
     display: block;
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--txt3);
     margin-top: 12px;
   }
@@ -455,10 +455,10 @@
     box-sizing: border-box;
     margin-top: 6px;
     background: var(--campo);
-    font: 11px/1.6 var(--mono);
+    font: 0.6875rem/1.6 var(--mono);
   }
   .shield-panel small {
-    font-size: 9px;
+    font-size: 0.5625rem;
     line-height: 1.6;
     color: var(--txt3);
   }
@@ -474,14 +474,14 @@
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .activity code {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .activity b {
     color: var(--txt2);
@@ -496,7 +496,7 @@
     border-top: 1px solid var(--linea);
   }
   .shield-panel footer button {
-    font-size: 10px;
+    font-size: 0.625rem;
   }
   .shield-panel .failure {
     color: var(--rojo);

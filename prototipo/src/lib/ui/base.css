@@ -42,7 +42,7 @@
 }
 
 kbd, .tecla {
-  font: 500 var(--f-etiqueta)/16px var(--mono); color: var(--txt3);
+  font: 500 var(--f-etiqueta)/1rem var(--mono); color: var(--txt3);
   padding: 0 5px; border: 1px solid var(--linea2); border-radius: 4px; white-space: nowrap;
 }
 .b.primario kbd { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
@@ -73,7 +73,7 @@ kbd, .tecla {
 /* ---------- Pildora de estado ---------- */
 .pil {
   display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px;
-  border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  border-radius: 10px; font-size: 0.71875rem; font-weight: 600; white-space: nowrap;
 }
 .pil .ic, .pil svg { width: 12px; height: 12px; }
 .pil { box-shadow: 0 0 0 1px currentColor inset; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset; }
@@ -90,7 +90,7 @@ kbd, .tecla {
   border-bottom: 1px solid var(--linea); flex: none; min-width: 0;
   min-height: 52px;
 }
-.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
 .barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
 .barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
 
@@ -98,7 +98,7 @@ kbd, .tecla {
 .vacio { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--txt2); }
 .vacio { animation: entrar .4s var(--e-out) both; }
 .vacio .circ { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--txt2); background: var(--panel); border: 1px solid var(--linea2); box-shadow: var(--sombra-tarjeta); margin-bottom: 4px; }
-.vacio strong { color: var(--txt); font-size: 14px; letter-spacing: -.01em; }
+.vacio strong { color: var(--txt); font-size: 0.875rem; letter-spacing: -.01em; }
 .vacio p { margin: 0; font-size: var(--f-sec); max-width: 40ch; }
 .esqueleto { display: grid; gap: 6px; }
 .esqueleto i {
@@ -113,7 +113,7 @@ kbd, .tecla {
 .banda.aviso { background: var(--atnf); border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
 .banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .banda .tx span { color: var(--txt2); }
-.banda details { color: var(--txt3); font: 11px var(--mono); }
+.banda details { color: var(--txt3); font: 0.6875rem var(--mono); }
 .banda details pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
 
 /* ---------- Vista de app: barra fija arriba y cuerpo que desplaza ---------- */
@@ -166,14 +166,14 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.luci
 
 /* Shared presentation used by the library, reports, meetings and dialogs. */
 .barra-vista { background: var(--workspace); padding-inline: 22px; }
-.barra-vista h1, .barra-vista h2 { font-size: 17px; font-weight: 650; }
+.barra-vista h1, .barra-vista h2 { font-size: 1.0625rem; font-weight: 650; }
 .vista-app > .cuerpo-vista { padding: 22px; }
 .fila-lista { min-height: 58px; padding: 10px 14px; border: 1px solid var(--linea); background: var(--panel); }
 .filas { gap: 8px; }
 .banda { border-radius: 10px; padding: 14px 16px; }
 .vacio { min-height: 240px; align-content: center; gap: 12px; }
 .vacio .circ { width: 48px; height: 48px; border-radius: 14px; background: var(--sel); color: var(--pri-t); border-color: var(--focus-line); }
-.pil { border-radius: 999px; font-size: 11px; }
+.pil { border-radius: 999px; font-size: 0.6875rem; }
 @media (max-width: 720px) { .barra-vista { padding-inline: 14px; } .vista-app > .cuerpo-vista { padding: 14px; } }
 
 .entrada > button { color: var(--txt2); }

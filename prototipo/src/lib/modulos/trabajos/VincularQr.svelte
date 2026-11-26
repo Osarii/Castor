@@ -174,7 +174,7 @@
   .btn-salir {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
     background: var(--panel); border: 1px solid var(--linea2);
-    color: var(--txt2); font-size: 13px; font-weight: 600;
+    color: var(--txt2); font-size: 0.8125rem; font-weight: 600;
   }
   .qr-panel { display: grid; justify-items: center; gap: 14px; text-align: center; }
   .qr-marco {
@@ -184,8 +184,8 @@
   .qr-marco.vencido { opacity: 0.35; }
   .qr-svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
   .codigo-box { display: grid; gap: 3px; }
-  .codigo { font-size: 22px; font-weight: 700; letter-spacing: 0.1em; color: var(--t-punt); }
-  .cuenta { font-size: 12.5px; color: var(--txt2); font-variant-numeric: tabular-nums; }
+  .codigo { font-size: 1.375rem; font-weight: 700; letter-spacing: 0.1em; color: var(--t-punt); }
+  .cuenta { font-size: 0.78125rem; color: var(--txt2); font-variant-numeric: tabular-nums; }
   .cuenta.alerta { color: var(--atn); font-weight: 600; }
 
   .exito { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 12px 6px; }
@@ -194,12 +194,12 @@
     background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); display: grid; place-items: center;
   }
   .exito-ic :global(.ic) { width: 28px; height: 28px; }
-  .exito h3 { margin: 0; font-size: 20px; }
-  .exito p { margin: 0; color: var(--txt2); font-size: 14px; }
+  .exito h3 { margin: 0; font-size: 1.25rem; }
+  .exito p { margin: 0; color: var(--txt2); font-size: 0.875rem; }
 
   .lista-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .lista-cab h3 { margin: 0; font-size: 15.5px; }
-  .vacio-eq { margin: 0; font-size: 13.5px; color: var(--txt2); }
+  .lista-cab h3 { margin: 0; font-size: 0.96875rem; }
+  .vacio-eq { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
   .equipos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .equipo {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px;
@@ -210,12 +210,12 @@
     color: var(--pri); display: grid; place-items: center; flex: none;
   }
   .eq-txt { flex: 1; min-width: 0; display: grid; }
-  .eq-txt strong { font-size: 14px; }
-  .eq-txt small { font-size: 12px; color: var(--txt3); }
+  .eq-txt strong { font-size: 0.875rem; }
+  .eq-txt small { font-size: 0.75rem; color: var(--txt3); }
   .btn-desv {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
-    background: var(--t-peligro-bg); color: var(--t-peligro); font-size: 12.5px; font-weight: 600; flex: none;
+    background: var(--t-peligro-bg); color: var(--t-peligro); font-size: 0.78125rem; font-weight: 600; flex: none;
   }
-  .err { margin: 0 0 12px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
+  .err { margin: 0 0 12px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 0.8125rem; }
   .priv-link { min-height: 36px; padding: 0 4px; }
 </style>

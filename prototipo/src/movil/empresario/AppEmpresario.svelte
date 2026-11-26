@@ -66,6 +66,6 @@
     border-radius: 11px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 </style>

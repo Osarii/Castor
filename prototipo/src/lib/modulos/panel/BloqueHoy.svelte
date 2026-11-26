@@ -28,7 +28,7 @@
   .r:hover { background: var(--hover); }
   .r.ahora { background: var(--panel); }
   b { font-weight: 600; display: block; }
-  .r span:not(.mono) { color: var(--txt3); font-size: 12.5px; }
+  .r span:not(.mono) { color: var(--txt3); font-size: 0.78125rem; }
   .pronto { color: var(--pri); }
 .vacio-h { margin: 0; padding: 10px; color: var(--txt3); }
 </style>

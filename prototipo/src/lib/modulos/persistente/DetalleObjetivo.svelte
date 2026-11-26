@@ -454,14 +454,14 @@
     gap: 16px;
   }
   .detalle-h2 {
-    font-size: 20px;
+    font-size: 1.25rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
   .badge-est {
     padding: 3px 8px;
     border-radius: 99px;
-    font: 600 11px var(--mono);
+    font: 600 0.6875rem var(--mono);
     background: var(--panel);
     color: var(--txt2);
   }
@@ -491,7 +491,7 @@
     gap: 2px;
   }
   .dato-pol strong {
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt);
   }
 
@@ -500,7 +500,7 @@
     border: 1px solid rgba(185, 121, 30, 0.25);
     border-radius: var(--r-sm);
     padding: 10px 14px;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .avisos-caja ul {
     margin: 4px 0 0;
@@ -522,7 +522,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -537,7 +537,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -550,7 +550,7 @@
     min-height: 36px;
     height: auto;
     padding: 0 10px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: #e05252;
   }
 
@@ -561,7 +561,7 @@
     padding: 10px 12px;
   }
   .plegable-plan summary, .plegable-plantilla summary {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -583,7 +583,7 @@
     border: 1px solid var(--linea2);
     background: var(--bg);
     color: var(--txt);
-    font: 13px var(--mono);
+    font: 0.8125rem var(--mono);
   }
 
   .seccion-tareas {
@@ -598,7 +598,7 @@
   }
   .sec-cab h3 {
     margin: 0;
-    font-size: 16px;
+    font-size: 1rem;
   }
   .lista-tareas {
     list-style: none;
@@ -632,17 +632,17 @@
     gap: 8px;
   }
   .tarea-nombre {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .tarea-intentos {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
     display: flex;
     gap: 4px;
   }
   .tarea-criterio {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt);
     line-height: 1.4;
   }
@@ -655,14 +655,14 @@
     background: var(--bg);
     border-radius: 6px;
     padding: 2px 6px;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt2);
   }
   .tarea-motivo {
     background: var(--bg);
     border-radius: 6px;
     padding: 8px 10px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .tarea-motivo p {
     margin: 2px 0 0;
@@ -673,18 +673,18 @@
     align-items: center;
     gap: 6px;
     color: var(--atn);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 500;
   }
   .plegable-uso summary {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
     cursor: pointer;
   }
   .lista-uso {
     margin: 6px 0 0;
     padding-left: 18px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt2);
   }
   .tarea-acciones {
@@ -708,7 +708,7 @@
     border: 1px solid var(--linea2);
     background: var(--bg);
     color: var(--txt);
-    font: 11.5px var(--mono);
+    font: 0.71875rem var(--mono);
     flex: 1;
   }
 </style>

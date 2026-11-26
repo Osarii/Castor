@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { duracionAccesible } from '$lib/estado/accesibilidad.svelte';
   import {
     SvelteFlow, Background, BackgroundVariant, MiniMap, useSvelteFlow, getViewportForBounds,
     type Node, type Viewport,
@@ -63,9 +64,9 @@
     cerrarMenu();
     if (proyectos.lista.length) {
       const b = limites(proyectos.lista);
-      setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: 1, duration: 400 });
+      setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: 1, duration: duracionAccesible(400) });
     } else {
-      setCenter(0, 0, { zoom: 1, duration: 400 });
+      setCenter(0, 0, { zoom: 1, duration: duracionAccesible(400) });
     }
   }
 
@@ -134,7 +135,7 @@
   function encuadrar(animar = true) {
     if (!ancho || !alto || !proyectos.lista.length) return;
     const vp = getViewportForBounds(limites(proyectos.lista), ancho, alto, 0.35, 1, MARGEN);
-    setViewport(vp, { duration: animar ? 700 : 0 });
+    setViewport(vp, { duration: animar ? duracionAccesible(700) : 0 });
   }
 
   function reconstruir() {
@@ -206,8 +207,8 @@
 
   <Herramientas
     zoom={Math.round(viewport.zoom * 100)}
-    onalejar={() => { cerrarMenu(); zoomOut({ duration: 200 }); }}
-    onacercar={() => { cerrarMenu(); zoomIn({ duration: 200 }); }}
+    onalejar={() => { cerrarMenu(); zoomOut({ duration: duracionAccesible(200) }); }}
+    onacercar={() => { cerrarMenu(); zoomIn({ duration: duracionAccesible(200) }); }}
     onencuadrar={() => { cerrarMenu(); encuadrar(); }}
   />
 

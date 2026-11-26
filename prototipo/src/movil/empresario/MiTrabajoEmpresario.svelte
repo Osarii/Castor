@@ -166,7 +166,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -180,7 +180,7 @@
     padding: 12px;
     border-radius: 13px;
     background: var(--panel-2);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     line-height: 1.45;
     color: var(--txt2);
   }
@@ -193,7 +193,7 @@
     border-radius: 12px;
     background: var(--panel-2);
     color: var(--txt3);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 500;
   }
   .etapa-item.hecha { color: var(--txt); }
@@ -202,7 +202,7 @@
   .bolita {
     width: 24px; height: 24px; border-radius: 50%;
     background: var(--panel); border: 1px solid var(--linea2);
-    display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none;
+    display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; flex: none;
   }
   .etapa-item.hecha .bolita { background: var(--pri); color: var(--sobre-pri); border-color: transparent; }
   .etapa-item.actual .bolita { border: 2px solid var(--pri); }
@@ -216,7 +216,7 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 600;
   }
   :global([data-theme='dark']) .confirmacion { color: var(--pri-t); }
@@ -232,16 +232,16 @@
     display: grid;
     gap: 4px;
   }
-  .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
-  .lista-ev p { margin: 0; font-size: 13.5px; color: var(--txt2); }
+  .ev-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.78125rem; }
+  .lista-ev p { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
 
   .av-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
-  .av-cab h2 { margin: 2px 0 0; font-size: 17px; }
+  .av-cab h2 { margin: 2px 0 0; font-size: 1.0625rem; }
   .badge-av {
     padding: 4px 10px; border-radius: 99px;
     background: var(--atnf); color: var(--atn); font-weight: 600;
   }
-  .todo-ok { margin: 0; color: var(--txt2); font-size: 13.5px; }
+  .todo-ok { margin: 0; color: var(--txt2); font-size: 0.84375rem; }
   .lista-av { display: grid; gap: 10px; }
   .card-av {
     padding: 14px; border-radius: 14px;
@@ -249,6 +249,6 @@
     display: grid; gap: 8px;
   }
   .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .card-av p { margin: 0; font-size: 13.5px; color: var(--txt2); }
-  .btn-sm { min-height: 44px; font-size: 13.5px; }
+  .card-av p { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
+  .btn-sm { min-height: 44px; font-size: 0.84375rem; }
 </style>

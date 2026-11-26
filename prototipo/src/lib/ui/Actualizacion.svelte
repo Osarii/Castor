@@ -165,7 +165,7 @@
 {/if}
 
 <style>
-  .actualizador-detalle { font: 11px var(--mono); color: var(--txt3); }
+  .actualizador-detalle { font: 0.6875rem var(--mono); color: var(--txt3); }
   .actualizador-detalle pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
 
   .actualizador {

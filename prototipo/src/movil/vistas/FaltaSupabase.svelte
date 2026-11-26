@@ -39,10 +39,10 @@ VITE_SUPABASE_ANON_KEY=tu_clave_publica_anon</pre>
     border-radius: 12px;
     background: var(--panel-2);
     border: 1px solid var(--linea2);
-    font: 500 12px/1.5 var(--mono);
+    font: 500 0.75rem/1.5 var(--mono);
     overflow-x: auto;
     color: var(--txt);
   }
-  .nota { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.45; }
-  code { font-family: var(--mono); font-size: 12px; }
+  .nota { margin: 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
+  code { font-family: var(--mono); font-size: 0.75rem; }
 </style>

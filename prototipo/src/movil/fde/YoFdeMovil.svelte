@@ -74,31 +74,31 @@
 <style>
   .yo-fde { display: grid; gap: 12px; }
   .cab-eq { display: flex; justify-content: space-between; align-items: baseline; }
-  .cab-eq h2 { margin: 2px 0 0; font-size: 16.5px; }
+  .cab-eq h2 { margin: 2px 0 0; font-size: 1.03125rem; }
   .equipos { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
   .equipos li {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 10px 12px; border-radius: 13px; background: var(--panel-2); border: 1px solid var(--linea);
   }
   .eq-txt { display: grid; min-width: 0; }
-  .eq-txt strong { font-size: 14px; }
-  .eq-txt small { font-size: 12px; color: var(--txt3); }
+  .eq-txt strong { font-size: 0.875rem; }
+  .eq-txt small { font-size: 0.75rem; color: var(--txt3); }
   .btn-desv {
     min-height: 44px; padding: 0 12px; border-radius: 10px;
-    background: var(--rojof); color: var(--rojo); font-size: 12.5px; font-weight: 600;
+    background: var(--rojof); color: var(--rojo); font-size: 0.78125rem; font-weight: 600;
   }
   :global([data-theme='dark']) .btn-desv { color: var(--rojo); }
   .qr-pronto {
     margin-top: 12px; width: 100%; min-height: 44px; border-radius: 12px;
     background: var(--panel-2); border: 1px dashed var(--linea2); color: var(--txt3);
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    font-size: 13px; font-weight: 600; opacity: 0.72; cursor: not-allowed;
+    font-size: 0.8125rem; font-weight: 600; opacity: 0.72; cursor: not-allowed;
   }
-  .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--txt2); }
+  .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.84375rem; color: var(--txt2); }
   .btn-salir {
     width: 100%; min-height: 46px; border-radius: 13px;
     background: var(--rojof); color: var(--rojo);
-    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 14px;
+    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 0.875rem;
   }
   :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 </style>

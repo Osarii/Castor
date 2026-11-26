@@ -641,14 +641,14 @@
     align-items: center;
     gap: 4px;
     color: var(--txt2);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
   }
   .btn-volver:hover {
     color: var(--txt);
   }
   .titulo {
-    font-size: 32px;
+    font-size: 2rem;
     font-weight: 700;
     margin: 0;
     letter-spacing: -0.02em;
@@ -656,7 +656,7 @@
   }
   .sub {
     margin: 6px 0 0;
-    font-size: 14px;
+    font-size: 0.875rem;
     color: var(--txt2);
     line-height: 1.45;
     max-width: 800px;
@@ -691,7 +691,7 @@
   }
   .banner-texto {
     flex: 1;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
   }
   .banner-texto strong {
     color: var(--atn);
@@ -699,7 +699,7 @@
   .banner-texto p {
     margin: 2px 0 0;
     color: var(--txt2);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .btn-banner {
     padding: 6px 12px;
@@ -707,7 +707,7 @@
     background: var(--atn);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     flex: none;
   }
 
@@ -717,7 +717,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .alerta.exito {
     background: color-mix(in srgb, var(--ok) 16%, transparent);
@@ -726,7 +726,7 @@
   }
   .btn-cerrar-alerta {
     margin-left: auto;
-    font-size: 14px;
+    font-size: 0.875rem;
     color: inherit;
     opacity: 0.7;
   }
@@ -757,12 +757,12 @@
     background: transparent;
     width: 100%;
     outline: none;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt);
   }
   .btn-limpiar {
     color: var(--txt3);
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .filtros {
     display: flex;
@@ -775,7 +775,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     color: var(--txt2);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
   }
   .btn-filtro.activo {
@@ -837,25 +837,25 @@
     align-items: center;
   }
   .id-corto {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
   }
   .titulo-obj {
-    font-size: 14.5px;
+    font-size: 0.90625rem;
     color: var(--txt);
     line-height: 1.35;
   }
   .pie-tarjeta {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
   .aviso-urgente {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--atn);
     font-weight: 600;
   }
@@ -863,7 +863,7 @@
   .badge-est {
     padding: 3px 8px;
     border-radius: 99px;
-    font: 600 11px var(--mono);
+    font: 600 0.6875rem var(--mono);
     background: var(--panel);
     color: var(--txt2);
   }
@@ -887,7 +887,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -901,7 +901,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -921,13 +921,13 @@
   }
   .estado-vacio h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 1.125rem;
     color: var(--txt);
   }
   .estado-vacio p {
     margin: 0;
     max-width: 440px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     line-height: 1.45;
   }
 

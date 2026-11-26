@@ -175,13 +175,13 @@
   .logo-grande { width: 68px; height: 68px; }
   .titulo {
     margin: 0;
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 700;
     letter-spacing: -0.025em;
   }
 
   .form { display: grid; gap: 12px; }
-  .campo { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; }
+  .campo { display: grid; gap: 5px; font-size: 0.84375rem; font-weight: 600; }
   .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {
     width: 100%;
@@ -213,7 +213,7 @@
     border-radius: 11px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .msg-ok {
     margin: 0;
@@ -221,7 +221,7 @@
     border-radius: 11px;
     background: var(--prif);
     color: var(--pri);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .enlaces {
     display: flex;
@@ -236,7 +236,7 @@
     align-items: center;
     gap: 12px;
     color: var(--txt3);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .separador::before,
   .separador::after {
@@ -254,7 +254,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
     text-align: center;
   }

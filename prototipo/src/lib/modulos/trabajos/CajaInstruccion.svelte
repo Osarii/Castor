@@ -185,7 +185,7 @@
     border-radius: 13px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
   }
   .btn-reco {
@@ -248,7 +248,7 @@
     border-radius: 11px;
     background: var(--panel);
     color: var(--txt2);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     display: grid;
     gap: 4px;
   }

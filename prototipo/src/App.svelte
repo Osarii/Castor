@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
+  iniciarAccesibilidad();
   import { onMount } from 'svelte';
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, irPestana, retroceder } from '$lib/estado';
   import { pasoSiguiente } from '$lib/estado/tareasModelo';
@@ -163,7 +165,7 @@
   .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
   :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
-  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel)}.app-next p{flex:1;min-width:0;margin:0;font-size:var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel)}.app-next p{flex:1;min-width:0;margin:0;font-size: var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;
@@ -190,18 +192,18 @@
   }
   .puerta-card h1 {
     margin: 6px 0 8px;
-    font-size: 24px;
+    font-size: 1.5rem;
     letter-spacing: -0.025em;
   }
   .puerta-card p {
     margin: 0;
     color: var(--txt2);
-    font-size: 14px;
+    font-size: 0.875rem;
     line-height: 1.45;
   }
   .puerta-card code {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .puerta-pie-publico {
     margin-top: 16px;

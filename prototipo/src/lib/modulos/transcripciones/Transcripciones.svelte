@@ -116,7 +116,7 @@
 
 <style>
   .nueva { margin-top: 28px; }
-  .tit { margin: 32px 0 12px; font-size: 18px; display: flex; align-items: baseline; gap: 12px; }
+  .tit { margin: 32px 0 12px; font-size: 1.125rem; display: flex; align-items: baseline; gap: 12px; }
   .tit .mono { color: var(--txt3); font-weight: 400; }
   .tr { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
   .lado { display: flex; flex-direction: column; gap: 12px; }

@@ -1,27 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
-async function prepare(page: Page, theme: 'light' | 'dark') {
-  await page.addInitScript((theme) => {
-    localStorage.setItem('castor-tema', theme);
-    (window as any).__appearanceCalls = [];
-    (window as any).__TAURI_INTERNALS__ = {
-      invoke: async (command: string, args: any) => {
-        (window as any).__appearanceCalls.push({ command, args });
-        if (command === 'sistema_macos') return false;
-        if (command === 'concurrencia_fases_global') return 1;
-        if (command === 'estado_git') return { rama: 'main', cambios: 0, adelante: 0, atras: 0 };
-        if (['recientes_castor', 'buscar_casos'].includes(command)) return { casos: [] };
-        if (['cuentas_codex_listar', 'cuentas_agente_listar'].includes(command)) return [];
-        if (command === 'listar_reuniones') return { sesiones: [] };
-        if (command === 'objetivos' && args?.accion === 'listar') return [];
-        throw new Error(`Operación no habilitada en la prueba visual: ${command}`);
-      },
-    };
-  }, theme);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/tests/design/appearance.html');
-  await expect(page.getByRole('heading', { name: 'Trabajo', exact: true })).toBeVisible();
-}
+import { prepareAppearance as prepare } from './appearanceFixture';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`system appearance ${theme}: task filters, navigation and theme`, async ({ page }, info) => {
@@ -48,7 +27,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Diseño', exact: true }).click();
     await expect(page.locator('.design-workspace')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`design-${theme}.png`) });
-    for (const [label, heading] of [['Reuniones', 'Reuniones'], ['Biblioteca', 'Biblioteca'], ['Ajustes de agentes', 'Ajustes']] as const) {
+    for (const [label, heading] of [['Reuniones', 'Reuniones'], ['Biblioteca', 'Biblioteca'], ['Ajustes', 'Ajustes']] as const) {
       await page.getByRole('button', { name: label, exact: true }).click();
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

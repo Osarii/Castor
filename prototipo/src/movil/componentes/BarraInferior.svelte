@@ -71,7 +71,7 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
@@ -96,7 +96,7 @@
     border-radius: 99px;
     background: var(--atn);
     color: #fff;
-    font: 700 10.5px var(--mono);
+    font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;
   }

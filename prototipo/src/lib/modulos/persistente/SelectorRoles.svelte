@@ -245,13 +245,13 @@
 
   .rol-titulo {
     padding: 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--txt);
   }
 
   .rol-ayuda {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
     line-height: 1.4;
   }
@@ -269,7 +269,7 @@
   }
 
   .rol-lbl {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 600;
     color: var(--txt2);
   }
@@ -283,11 +283,11 @@
     border: 1px solid var(--linea2);
     background: var(--bg);
     color: var(--txt);
-    font: 12.5px var(--sans);
+    font: 0.78125rem var(--sans);
   }
 
   .tarjeta-rol input.mono {
-    font: 12px var(--mono);
+    font: 0.75rem var(--mono);
   }
 
   .tarjeta-rol select:focus-visible,
@@ -302,7 +302,7 @@
   }
 
   .rol-error {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--rojo);
     line-height: 1.4;
   }

@@ -11,7 +11,7 @@ a la aplicación.
 - Oscuro: superficies y bordes en grises neutros, con estados semánticos visibles.
 - Tokens compartidos en `prototipo/src/app.css`; controles, tarjetas y mensajes
   comunes en `prototipo/src/lib/ui/base.css`.
-- Menú lateral con etiquetas, agentes al pie y modo compacto persistente.
+- Menú lateral con etiquetas, ajustes al pie y modo compacto persistente.
   En móvil, navegación inferior y árbol de proyectos desplegable.
 - Tablero de tareas por estado con búsqueda y filtro locales, conservando la
   navegación por teclado y la apertura de las tareas reales.

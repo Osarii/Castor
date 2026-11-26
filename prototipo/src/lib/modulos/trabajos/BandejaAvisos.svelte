@@ -143,14 +143,14 @@
     background: var(--sel);
     color: var(--pri);
   }
-  .permiso-nota { font-size: 12px; color: var(--txt3); }
+  .permiso-nota { font-size: 0.75rem; color: var(--txt3); }
   .aviso-off {
     margin: 0 0 12px;
     padding: 10px 12px;
     border-radius: 12px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .todo-listo {
     padding: 24px 14px;
@@ -181,8 +181,8 @@
     gap: 8px;
     color: var(--txt3);
   }
-  .tarjeta-av h3 { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.3; }
-  .av-det { margin: 0; font-size: 13.5px; color: var(--txt2); line-height: 1.45; }
+  .tarjeta-av h3 { margin: 0; font-size: 0.96875rem; font-weight: 700; line-height: 1.3; }
+  .av-det { margin: 0; font-size: 0.84375rem; color: var(--txt2); line-height: 1.45; }
   .reparaciones-bar {
     display: flex;
     align-items: center;
@@ -212,8 +212,8 @@
     display: grid;
     gap: 2px;
   }
-  .resueltos strong { font-size: 13.5px; }
-  .resueltos small { font-size: 12px; color: var(--txt3); }
+  .resueltos strong { font-size: 0.84375rem; }
+  .resueltos small { font-size: 0.75rem; color: var(--txt3); }
 
   @media (max-width: 400px) {
     .av-acciones { grid-template-columns: 1fr; }
