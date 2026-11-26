@@ -49,6 +49,21 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 - Los filtros se pueden activar con teclado sin abrir accidentalmente una tarea.
   Se conservan las confirmaciones y la indicación de consumo de cuota del chat.
 
+## Modo oscuro glass
+
+El tema oscuro utiliza superficies translúcidas, reflejos estáticos y blur de
+22 px en el marco principal, navegación y barras. Conserva la paleta roja y
+azul pastel; campos de escritura y menús mantienen mayor opacidad para leer.
+El tema claro conserva sus colores y superficies opacas.
+
+El blur del panel principal y de los laterales vive en una capa decorativa con
+`pointer-events: none`, para conservar las coordenadas de menús flotantes y
+las herramientas del navegador. No se añaden animaciones al efecto.
+
+`glass.css` activa las transparencias solo cuando existe soporte de
+`backdrop-filter` y no se solicita `prefers-reduced-transparency: reduce`.
+La marca raíz `data-solido` o `.solido` también conserva las superficies opacas.
+
 ## Verificación
 
 Desde `prototipo/`:

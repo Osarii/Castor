@@ -3,6 +3,7 @@
 @import '@fontsource/jetbrains-mono/500.css';
 @import '@fontsource/jetbrains-mono/600.css';
 @import './lib/ui/base.css';
+@import './lib/ui/glass.css';
 @import './lib/ui/accesibilidad.css';
 
 /* Paleta roja y azul pastel, adaptada para conservar contraste en ambos temas. */
@@ -126,6 +127,8 @@
 }
 
 :root {
+  --glass-filter:none;
+  --glass-reflejo:none;
   --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
