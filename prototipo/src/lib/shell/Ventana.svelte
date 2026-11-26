@@ -1,10 +1,9 @@
 <script lang="ts">
   import { apariencia } from './apariencia.svelte';
-  import FondoAscii from './FondoAscii.svelte';
   import type { Snippet } from 'svelte';
   let { titulo, riel, arbol, derecho, estado, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; estado: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
 </script>
-<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible}><FondoAscii /><header>{@render titulo()}</header><div class="cuerpo">{@render riel()}<aside>{@render arbol()}</aside>{@render children()}{#if derechoVisible}<aside class="derecho">{@render derecho()}</aside>{/if}</div>{@render estado()}</div>
+<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible}><header>{@render titulo()}</header><div class="cuerpo">{@render riel()}<aside>{@render arbol()}</aside>{@render children()}{#if derechoVisible}<aside class="derecho">{@render derecho()}</aside>{/if}</div>{@render estado()}</div>
 <style>
   .ventana { --ancho-menu:166px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) 26px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
