@@ -30,7 +30,9 @@ pub fn guardar_resultado(dir: &Path, ev: &EvidenciaCorrida) -> Result<(), String
     fs::create_dir_all(carpeta).map_err(|e| format!("RESULT_MKDIR: {e}"))?;
 
     let tmp_ruta = carpeta.join(format!(".tmp.{}.{}", ev.run_id, Uuid::new_v4()));
-    let json_bytes = serde_json::to_vec_pretty(ev)
+    let mut seguro = serde_json::to_value(ev).map_err(|e| format!("RESULT_SERIALIZE: {e}"))?;
+    crate::secretos::redactar_json(&mut seguro);
+    let json_bytes = serde_json::to_vec_pretty(&seguro)
         .map_err(|e| format!("RESULT_SERIALIZE: {e}"))?;
 
     let mut tmp_file = OpenOptions::new()

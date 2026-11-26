@@ -78,6 +78,17 @@ fn serial_y_fase_publican_diff_real_sin_hook() {
 }
 
 #[test]
+fn rechaza_titulo_y_cuerpo_con_clave_privada() {
+    let c = Caso::new(false);
+    let valor = "valor-pr-falso-123";
+    let mut store = StorePorOperacion::nuevo(c.data.clone());
+    store.cambiar(&c.id, "prueba", &mut |o| { o.titulo = valor.into(); o.tareas[0].entrada.criterio = valor.into(); Ok(()) }).unwrap();
+    crate::secretos::guardar("CLAVE_PR_FALSA", valor).unwrap();
+    assert!(preparar(&c.policy, &c.data, &c.id, &c.task, None, None).unwrap_err().contains("clave privada"));
+    crate::secretos::borrar("CLAVE_PR_FALSA");
+}
+
+#[test]
 fn rechaza_confirmacion_cambios_y_config_peligrosa() {
     let c = Caso::new(false); let p = c.plan();
     let mut x = c.confirmation(&p); x.confirmado = false; assert!(c.publish(&x).is_err());
@@ -173,4 +184,15 @@ fn urls_de_github_aceptadas_y_rechazadas() {
         assert!(github(url, false).is_err(), "{url}");
     }
     assert!(!sanear_error("https://u:cla@ve@github.com/a").contains("ve@"));
+}
+
+#[test]
+fn rechaza_publicar_si_el_historial_tiene_una_clave() {
+    let c = Caso::new(false);
+    // La bóveda es global entre pruebas: la clave falsa solo aparece en el autor de este commit.
+    git_seguro(&c.repo, &["commit", "--amend", "--no-edit", "--author=autor-falso-424242 <a@local.invalid>"]).unwrap();
+    crate::secretos::guardar("CLAVE_EN_HISTORIAL", "autor-falso-424242").unwrap();
+    let error = preparar(&c.policy, &c.data, &c.id, &c.task, None, None).unwrap_err();
+    crate::secretos::borrar("CLAVE_EN_HISTORIAL");
+    assert!(error.contains("clave privada"), "{error}");
 }

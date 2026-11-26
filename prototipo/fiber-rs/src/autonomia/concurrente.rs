@@ -18,6 +18,7 @@ struct Vuelo<'a> {
     fase: FaseWorktree,
     reserva: ReservaMision<'a>,
     identidad: Identidad,
+    _prestamo: crate::secretos::Prestamo,
 }
 
 struct Terminado {
@@ -204,13 +205,15 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::SinPlaza);
         }
     };
-    let turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), manifiesto.plantilla.is_none()) {
+    let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), manifiesto.plantilla.is_none()) {
         Ok(turno) => turno,
         Err(e) => {
             fase.eliminar_todo(data_dir);
             return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
         }
     };
+    turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
+    let prestamo = crate::secretos::Prestamo::de(&run_id);
 
     let mut manifiesto_fase = manifiesto.clone();
     manifiesto_fase.turno = turno;
@@ -235,6 +238,7 @@ fn lanzar<'scope, 'env, 'a>(
             Err(_) => evidencia_fallida(&hilo_run, &manifiesto_fase, "FASE_PANIC: el ejecutor de la fase terminó con un pánico".into()),
         };
         completar_evidencia(&mut evidencia, Path::new(&ruta), archivos_antes, &hilo_identidad, prueba.as_deref());
+        crate::secretos::redactar_evidencia(&mut evidencia);
         if let Err(e) = guardar_resultado(data_dir, &evidencia) {
             evidencia.status = "FAILED".into();
             evidencia.reason = Some("RESULT_WRITE".into());
@@ -250,7 +254,7 @@ fn lanzar<'scope, 'env, 'a>(
         })?;
         return Err(format!("No se pudo iniciar el hilo de la fase: {e}"));
     }
-    en_vuelo.push(Vuelo { run_id, tarea_id: tarea.entrada.id.clone(), manifiesto, fase, reserva, identidad });
+    en_vuelo.push(Vuelo { run_id, tarea_id: tarea.entrada.id.clone(), manifiesto, fase, reserva, identidad, _prestamo: prestamo });
     Ok(Lanzamiento::Lanzada)
 }
 
@@ -258,7 +262,11 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
     let mut commit = None;
     if es_exito(&evidencia, &vuelo.manifiesto) {
-        match vuelo.fase.confirmar(&format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id)) {
+        // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
+        let confirmado = crate::safe_git::archivos_modificados(vuelo.fase.ruta())
+            .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
+            .and_then(|()| vuelo.fase.confirmar(&format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id)));
+        match confirmado {
             Ok(sha) => commit = Some(sha),
             Err(e) => {
                 evidencia.status = "FAILED".into();

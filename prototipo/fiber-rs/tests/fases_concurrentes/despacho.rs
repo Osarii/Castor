@@ -170,3 +170,19 @@ fn cancelar_una_fase_borra_solo_su_worktree() {
     assert_eq!(e.tarea_de(&id, "b").estado, EstadoTarea::Verificada);
     assert!(e.rama_existe(&e.tarea_de(&id, "b").rama_fase.unwrap()));
 }
+
+#[test]
+fn fase_con_clave_en_un_archivo_no_hace_commit_ni_queda_verificada() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("fuga-falsa-fase", "src/a.rs", &[])]);
+    // El ejecutor falso escribe «contenido de <objetivo>» y dice VERIFIED.
+    fiber_rs::secretos::guardar("CLAVE_FUGA_FASE", "contenido de fuga-falsa-fase").unwrap();
+    let mut store = e.store();
+    let ejecutor = EjecutorFases::con_pausa(0);
+    paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+    let t = e.tarea_de(&id, "fuga-falsa-fase");
+    assert_ne!(t.estado, EstadoTarea::Verificada, "{}", t.motivo);
+    assert!(t.commit_fase.is_none() && t.rama_fase.is_none());
+    assert!(!e.rama_existe(&format!("castor/fase/{}", t.mision.unwrap())));
+    fiber_rs::secretos::borrar("CLAVE_FUGA_FASE");
+}

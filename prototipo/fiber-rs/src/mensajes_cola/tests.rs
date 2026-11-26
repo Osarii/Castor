@@ -93,3 +93,15 @@ fn fase_terminada_no_admite_notas_pero_siempre_se_puede_retirar() {
     cancelar(&mut o, &id).unwrap();
     assert_eq!(o.mensajes[0].estado, EstadoMensaje::Cancelado);
 }
+
+#[test]
+fn no_acepta_clave_en_cola_ni_edicion() {
+    let valor = "nota-falsa-123456";
+    crate::secretos::guardar("CLAVE_NOTA_FALSA", valor).unwrap();
+    let mut o = objetivo();
+    assert!(encolar(&mut o, valor, None, 0).is_err());
+    encolar(&mut o, "nota inocua", None, 0).unwrap();
+    let id = o.mensajes[0].id.clone();
+    assert!(editar(&mut o, &id, valor, 0).is_err());
+    crate::secretos::borrar("CLAVE_NOTA_FALSA");
+}

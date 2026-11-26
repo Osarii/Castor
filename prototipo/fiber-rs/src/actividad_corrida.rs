@@ -53,7 +53,10 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
     let mut archivo = OpenOptions::new().create(true).append(true).open(ruta)
         .map_err(|e| format!("No se pudo abrir el registro de actividad: {e}"))?;
     for evento in eventos {
-        let mut evento = evento.clone();
+        // Redactar antes de truncar: un corte no debe dejar media clave.
+        let mut seguro = serde_json::to_value(evento).map_err(|e| e.to_string())?;
+        crate::secretos::redactar_json(&mut seguro);
+        let mut evento: PasoActividad = serde_json::from_value(seguro).map_err(|e| e.to_string())?;
         evento.ts.get_or_insert_with(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64);
         if evento.cuerpo_tipo.as_deref() != Some("diff") {
             if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }

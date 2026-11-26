@@ -28,6 +28,7 @@ pub struct MensajeCola {
 
 fn validar_texto(texto: &str) -> Result<String, String> {
     let texto = texto.trim();
+    if crate::secretos::contiene(texto) { return Err("La nota contiene una clave privada".into()); }
     if texto.is_empty() || texto.chars().count() > 1000 || texto.contains('\0') {
         return Err("La nota debe tener entre 1 y 1000 caracteres y no contener NUL".into());
     }

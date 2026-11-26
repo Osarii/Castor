@@ -151,6 +151,8 @@ fn paso_filtrado(
             };
 
             manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs, manifiesto.plantilla.is_none())?;
+            manifiesto.turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &mision_id_para_ejecutar);
+            let _prestamo = crate::secretos::Prestamo::de(&mision_id_para_ejecutar);
 
             // Ejecución de la tarea con EjecutorMision
             let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
@@ -163,6 +165,7 @@ fn paso_filtrado(
             });
             completar_evidencia(&mut evidencia, repo, archivos_antes, &identidad_git_antes,
                 tarea.entrada.prueba_aceptacion.as_deref());
+            crate::secretos::redactar_evidencia(&mut evidencia);
 
             // Guardar la evidencia final en `objetivos-resultados/`
             if let Err(e) = guardar_resultado(data_dir, &evidencia) {

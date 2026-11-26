@@ -1,6 +1,7 @@
 //! Biblioteca principal de Fiber en Rust (port de ORCHESTOR).
 
 pub mod agents;
+pub mod secretos;
 pub mod mensajes_cola;
 pub mod turno_operador;
 pub mod api;
