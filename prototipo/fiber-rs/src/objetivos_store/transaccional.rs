@@ -45,6 +45,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn acceso_denegado_al_crear_el_candado_solo_se_reintenta_en_windows() {
+        let denegado = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(super::super::candado_en_transito(&denegado), cfg!(windows));
+        assert!(!super::super::candado_en_transito(&std::io::Error::from(std::io::ErrorKind::NotFound)));
+    }
+
+    #[test]
     fn espera_a_un_candado_ocupado_mas_de_medio_segundo() {
         let data = std::env::temp_dir().join(format!("castor-candado-{}", uuid::Uuid::new_v4()));
         let ocupado = JsonObjetivosStore::abrir(&data).unwrap();

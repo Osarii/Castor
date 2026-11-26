@@ -96,9 +96,19 @@ impl BloqueoArchivo {
                     ruta.display()
                 ))
             }
+            Err(e) if candado_en_transito(&e) => Err(format!(
+                "STORE_LOCKED: El candado del almacén de objetivos se está liberando ('{}'): {e}",
+                ruta.display()
+            )),
             Err(e) => Err(format!("LOCK_ERROR: No se pudo crear archivo de bloqueo: {e}")),
         }
     }
+}
+
+/// En Windows, un candado recién borrado que otro hilo aún tiene abierto queda «pendiente de
+/// borrado» y crearlo da «Acceso denegado» en vez de «ya existe»: es transitorio y se reintenta.
+fn candado_en_transito(e: &std::io::Error) -> bool {
+    cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied
 }
 
 impl Drop for BloqueoArchivo {
