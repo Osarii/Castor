@@ -60,6 +60,7 @@
       void enviar();
     }}
   >
+    <div class="compositor-titulo"><Icono nombre="chat" /><span>Mensaje a Castor</span></div>
     <label class="sr-only" for="compositor-chat-entrada">Mensaje para el orquestador</label>
     <textarea
       id="compositor-chat-entrada"
@@ -90,6 +91,11 @@
 </div>
 
 <style>
+  .compositor-titulo { display:flex; align-items:center; gap:7px; font-size:.75rem; font-weight:600; color:var(--txt2); }
+  .compositor-titulo :global(.ic) { width:15px; height:15px; color:var(--pri-t); }
+  .acciones .btn { border-radius:999px; flex-shrink:0; }
+  .ayuda-teclado { font-size:.625rem; line-height:1.5; }
+  @media(max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .btn { margin-left:auto; } }
   .compositor {
     display: flex;
     flex-direction: column;

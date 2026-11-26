@@ -53,7 +53,8 @@
     pos = { x: m.x, y: m.y };
     tick().then(() => {
       if (!caja) return;
-      const r = caja.getBoundingClientRect();
+      // La escala de entrada no debe reducir el tamaño usado para limitar el menú.
+      const r = { width: caja.offsetWidth, height: caja.offsetHeight };
       pos = { x: Math.max(4, Math.min(m.x, innerWidth - r.width - 4)), y: Math.max(4, Math.min(m.y, innerHeight - r.height - 4)) };
       botones()[0]?.focus();
     });
