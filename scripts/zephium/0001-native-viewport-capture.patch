@@ -1,0 +1,380 @@
+diff --git a/crates/zephium-engine/src/host/tab_preview.rs b/crates/zephium-engine/src/host/tab_preview.rs
+index 369933e..79bcbb6 100644
+--- a/crates/zephium-engine/src/host/tab_preview.rs
++++ b/crates/zephium-engine/src/host/tab_preview.rs
+@@ -31,3 +31,58 @@ impl EngineHost {
+         );
+     }
+ }
++
++impl EngineHost {
++    /// Full capture of the current committed document. A navigation or view
++    /// retirement while the native callback is pending invalidates the result.
++    pub(crate) fn capture_full(&self, id: ItemId) {
++        if self.dormant.contains(&id) {
++            return;
++        }
++        let Some(view) = self.views.get(&id) else {
++            return;
++        };
++        let navigation = view.navigation.clone();
++        let Some((epoch, committed)) = navigation.committed_snapshot() else {
++            return;
++        };
++        let Some(lease) = FullCaptureLease::acquire() else {
++            return;
++        };
++        let permit = view.event_permit.clone();
++        let sink = self.sink.clone();
++        crate::platform::imp::tab_preview::capture_full(
++            &view.view,
++            Box::new(move |bytes| {
++                let _lease = lease;
++                if let Some(png) =
++                    bytes.filter(|_| navigation.matches_committed_snapshot(epoch, &committed))
++                {
++                    permit.emit(&sink, EngineEvent::Captured { id, png });
++                }
++            }),
++        );
++    }
++}
++
++// Bound concurrent full-frame allocations across views. The lease follows the
++// native callback, including refusal and callback disposal during teardown.
++static FULL_CAPTURES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++struct FullCaptureLease;
++impl FullCaptureLease {
++    fn acquire() -> Option<Self> {
++        FULL_CAPTURES
++            .fetch_update(
++                std::sync::atomic::Ordering::AcqRel,
++                std::sync::atomic::Ordering::Acquire,
++                |count| (count < 4).then_some(count + 1),
++            )
++            .ok()
++            .map(|_| Self)
++    }
++}
++impl Drop for FullCaptureLease {
++    fn drop(&mut self) {
++        FULL_CAPTURES.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
++    }
++}
+diff --git a/crates/zephium-engine/src/lib.rs b/crates/zephium-engine/src/lib.rs
+index 6637bdc..16568a6 100644
+--- a/crates/zephium-engine/src/lib.rs
++++ b/crates/zephium-engine/src/lib.rs
+@@ -3561,8 +3561,22 @@ impl Engine for WebviewEngine {
+         self.run_for_active_item(id, move |h| h.find(id, request))
+     }
+ 
+-    fn capture(&self, _id: ItemId) -> NativeDispatch {
+-        NativeDispatch::Unsupported
++    fn capture(&self, id: ItemId) -> NativeDispatch {
++        #[cfg(any(
++            target_os = "macos",
++            all(target_os = "windows", feature = "agentic-browser")
++        ))]
++        {
++            self.run_for_active_item(id, move |host| host.capture_full(id))
++        }
++        #[cfg(not(any(
++            target_os = "macos",
++            all(target_os = "windows", feature = "agentic-browser")
++        )))]
++        {
++            let _ = id;
++            NativeDispatch::Unsupported
++        }
+     }
+ 
+     fn show_store_button(&self, id: ItemId, button: zephium_core::ports::engine::StoreButton) {
+@@ -4699,7 +4713,17 @@ mod tests {
+             ),
+             NativeDispatch::Rejected
+         );
+-        assert_eq!(engine.capture(id), NativeDispatch::Unsupported);
++        assert_eq!(
++            engine.capture(id),
++            if cfg!(any(
++                target_os = "macos",
++                all(target_os = "windows", feature = "agentic-browser")
++            )) {
++                NativeDispatch::Rejected
++            } else {
++                NativeDispatch::Unsupported
++            }
++        );
+         assert_eq!(engine.extract_html(id), NativeDispatch::Rejected);
+         assert_eq!(engine.discover_favicon(id), NativeDispatch::Rejected);
+         assert_eq!(
+diff --git a/crates/zephium-engine/src/platform/macos/tab_preview.rs b/crates/zephium-engine/src/platform/macos/tab_preview.rs
+index 9771603..628abba 100644
+--- a/crates/zephium-engine/src/platform/macos/tab_preview.rs
++++ b/crates/zephium-engine/src/platform/macos/tab_preview.rs
+@@ -6,7 +6,8 @@ use objc2_web_kit::WKSnapshotConfiguration;
+ use std::{cell::RefCell, ffi::c_void, panic::AssertUnwindSafe, ptr::NonNull};
+ use wry::WebViewExtMacOS;
+ 
+-const LIMIT: usize = 80 * 1024;
++const LIMIT: usize = 16 * 1024 * 1024;
++const PREVIEW_LIMIT: usize = 80 * 1024;
+ 
+ #[link(name = "ImageIO", kind = "framework")]
+ unsafe extern "C-unwind" {
+@@ -29,6 +30,11 @@ unsafe extern "C-unwind" {
+     fn CFRelease(value: *mut c_void);
+ }
+ 
++struct CaptureSink {
++    bytes: RefCell<Vec<u8>>,
++    limit: usize,
++}
++
+ struct Destination(NonNull<c_void>);
+ impl Drop for Destination {
+     fn drop(&mut self) {
+@@ -43,9 +49,9 @@ unsafe extern "C-unwind" fn write(
+ ) -> usize {
+     std::panic::catch_unwind(AssertUnwindSafe(|| {
+         // ImageIO invokes this synchronously while encode owns the sink.
+-        let sink = unsafe { &*(info.cast::<RefCell<Vec<u8>>>()) };
+-        let mut sink = sink.borrow_mut();
+-        if count > LIMIT.saturating_sub(sink.len()) {
++        let capture = unsafe { &*(info.cast::<CaptureSink>()) };
++        let mut sink = capture.bytes.borrow_mut();
++        if count > capture.limit.saturating_sub(sink.len()) {
+             return 0;
+         }
+         let bytes = unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), count) };
+@@ -55,21 +61,25 @@ unsafe extern "C-unwind" fn write(
+     .unwrap_or(0)
+ }
+ 
+-fn encode(cg: &CGImage) -> Option<Vec<u8>> {
++fn encode(cg: &CGImage, full: bool) -> Option<Vec<u8>> {
+     if CGImage::width(Some(cg)) == 0
+         || CGImage::height(Some(cg)) == 0
+-        || CGImage::width(Some(cg)).max(CGImage::height(Some(cg))) > 480
++        || CGImage::width(Some(cg)).max(CGImage::height(Some(cg))) > if full { 4096 } else { 480 }
++        || CGImage::width(Some(cg)).saturating_mul(CGImage::height(Some(cg))) > 3840 * 2400
+     {
+         return None;
+     }
+-    let sink = RefCell::new(Vec::new());
++    let sink = CaptureSink {
++        bytes: RefCell::new(Vec::new()),
++        limit: if full { LIMIT } else { PREVIEW_LIMIT },
++    };
+     let callbacks = CGDataConsumerCallbacks {
+         putBytes: Some(write),
+         releaseConsumer: None,
+     };
+     let consumer =
+         unsafe { CGDataConsumer::new(std::ptr::from_ref(&sink).cast_mut().cast(), &callbacks) }?;
+-    let kind = CFString::from_static_str("public.jpeg");
++    let kind = CFString::from_static_str(if full { "public.png" } else { "public.jpeg" });
+     let destination = Destination(NonNull::new(unsafe {
+         CGImageDestinationCreateWithDataConsumer(Some(&consumer), Some(&kind), 1, std::ptr::null())
+     })?);
+@@ -83,17 +93,30 @@ fn encode(cg: &CGImage) -> Option<Vec<u8>> {
+         CGImageDestinationAddImage(
+             destination.0.as_ptr(),
+             Some(cg),
+-            std::ptr::from_ref(&*properties).cast(),
++            if full {
++                std::ptr::null()
++            } else {
++                std::ptr::from_ref(&*properties).cast()
++            },
+         );
+     }
+     let finalized = unsafe { CGImageDestinationFinalize(destination.0.as_ptr()) };
+     drop(destination);
+     drop(consumer);
+-    let bytes = sink.into_inner();
+-    (finalized && !bytes.is_empty()).then_some(bytes)
++    let bytes = sink.bytes.into_inner();
++    (finalized && !bytes.is_empty() && bytes.len() <= if full { LIMIT } else { PREVIEW_LIMIT })
++        .then_some(bytes)
+ }
+ 
+ pub(crate) fn capture(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
++    capture_mode(view, done, false);
++}
++
++pub(crate) fn capture_full(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
++    capture_mode(view, done, true);
++}
++
++fn capture_mode(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>, full: bool) {
+     let Some(mtm) = MainThreadMarker::new() else {
+         done(None);
+         return;
+@@ -115,7 +138,21 @@ pub(crate) fn capture(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)
+         done(None);
+         return;
+     }
+-    let fit = (480.0 / (bounds.size.width.max(bounds.size.height) * scale)).min(1.0);
++    let raster_width = bounds.size.width * scale;
++    let raster_height = bounds.size.height * scale;
++    if full
++        && (raster_width > 4096.0
++            || raster_height > 4096.0
++            || raster_width * raster_height > 3840.0 * 2400.0)
++    {
++        done(None);
++        return;
++    }
++    let fit = if full {
++        1.0
++    } else {
++        (480.0 / (bounds.size.width.max(bounds.size.height) * scale)).min(1.0)
++    };
+     let pixels = (bounds.size.width * scale * fit).floor();
+     if pixels < 1.0 {
+         done(None);
+@@ -147,10 +184,11 @@ pub(crate) fn capture(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)
+             dispatch2::DispatchQoS::Utility,
+         ))
+         .exec_async(move || {
+-            let bytes =
+-                std::panic::catch_unwind(AssertUnwindSafe(|| cg.as_deref().and_then(encode)))
+-                    .ok()
+-                    .flatten();
++            let bytes = std::panic::catch_unwind(AssertUnwindSafe(|| {
++                cg.as_deref().and_then(|image| encode(image, full))
++            }))
++            .ok()
++            .flatten();
+             done(bytes);
+         });
+     });
+diff --git a/crates/zephium-engine/src/platform/preview_image.rs b/crates/zephium-engine/src/platform/preview_image.rs
+index 4a2ce0c..4fd2e7e 100644
+--- a/crates/zephium-engine/src/platform/preview_image.rs
++++ b/crates/zephium-engine/src/platform/preview_image.rs
+@@ -67,3 +67,52 @@ mod tests {
+         assert!(!input_dimensions(0, 10));
+     }
+ }
++
++/// Full-resolution viewport image for Castor. Never upscale a thumbnail.
++/// Decode under limits before passing native output across the IPC boundary.
++pub(crate) fn full_png(bytes: Vec<u8>, expected: (u32, u32)) -> Option<Vec<u8>> {
++    if bytes.len() > RAW_BYTES || !input_dimensions(expected.0, expected.1) {
++        return None;
++    }
++    let mut reader = ImageReader::with_format(Cursor::new(bytes.as_slice()), ImageFormat::Png);
++    let mut limits = image::Limits::default();
++    limits.max_image_width = Some(INPUT_SIDE);
++    limits.max_image_height = Some(INPUT_SIDE);
++    limits.max_alloc = Some(DECODE_BYTES);
++    reader.limits(limits);
++    let decoder = reader.into_decoder().ok()?;
++    if image::ImageDecoder::dimensions(&decoder) != expected {
++        return None;
++    }
++    image::DynamicImage::from_decoder(decoder).ok()?;
++    Some(bytes)
++}
++
++#[cfg(test)]
++mod castor_tests {
++    use super::*;
++    fn png() -> Vec<u8> {
++        let image = image::DynamicImage::ImageRgb8(image::RgbImage::new(1000, 700));
++        let mut bytes = Cursor::new(Vec::new());
++        image.write_to(&mut bytes, ImageFormat::Png).unwrap();
++        bytes.into_inner()
++    }
++    #[test]
++    fn full_capture_preserves_pixels_and_encoding() {
++        let bytes = png();
++        let output = full_png(bytes.clone(), (1000, 700)).unwrap();
++        assert_eq!(output, bytes);
++        let image = image::load_from_memory(&output).unwrap();
++        assert_eq!((image.width(), image.height()), (1000, 700));
++    }
++    #[test]
++    fn full_capture_rejects_wrong_dimensions_corruption_and_limits() {
++        assert!(full_png(png(), (700, 1000)).is_none());
++        assert!(full_png(vec![0; 100], (1000, 700)).is_none());
++        let mut truncated = png();
++        truncated.truncate(40);
++        assert!(full_png(truncated, (1000, 700)).is_none());
++        assert!(full_png(vec![0; RAW_BYTES + 1], (1000, 700)).is_none());
++        assert!(full_png(png(), (4096, 4096)).is_none());
++    }
++}
+diff --git a/crates/zephium-engine/src/platform/windows/mod.rs b/crates/zephium-engine/src/platform/windows/mod.rs
+index 8d953d8..5c8d7b7 100644
+--- a/crates/zephium-engine/src/platform/windows/mod.rs
++++ b/crates/zephium-engine/src/platform/windows/mod.rs
+@@ -2802,4 +2802,10 @@ pub(crate) mod tab_preview {
+     pub(crate) fn capture(_view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
+         done(None);
+     }
++    pub(crate) fn capture_full(
++        _view: &wry::WebView,
++        done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>,
++    ) {
++        done(None);
++    }
+ }
+diff --git a/crates/zephium-engine/src/platform/windows/tab_preview.rs b/crates/zephium-engine/src/platform/windows/tab_preview.rs
+index 6f04a21..e2b35dc 100644
+--- a/crates/zephium-engine/src/platform/windows/tab_preview.rs
++++ b/crates/zephium-engine/src/platform/windows/tab_preview.rs
+@@ -1,13 +1,23 @@
+ use super::semantic_screenshot::{BoundedCaptureStream, SharedCaptureStream};
+ use crate::platform::preview_image;
+ use std::{cell::RefCell, rc::Rc};
+-use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG;
++use webview2_com::Microsoft::Web::WebView2::Win32::{
++    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
++};
+ use windows::Win32::System::Com::IStream;
+ use wry::WebViewExtWindows;
+ 
+ type Completion = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
+ 
+ pub(crate) fn capture(view: &wry::WebView, done: Completion) {
++    capture_mode(view, done, false);
++}
++
++pub(crate) fn capture_full(view: &wry::WebView, done: Completion) {
++    capture_mode(view, done, true);
++}
++
++fn capture_mode(view: &wry::WebView, done: Completion, full: bool) {
+     let mut bounds = windows::Win32::Foundation::RECT::default();
+     let valid = unsafe { view.controller().Bounds(&mut bounds) }.is_ok();
+     let dimensions = (
+@@ -57,7 +67,11 @@ pub(crate) fn capture(view: &wry::WebView, done: Completion) {
+                     .ok();
+                 }
+                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+-                    preview_image::thumbnail(bytes, (width, height))
++                    if full {
++                        preview_image::full_png(bytes, (width, height))
++                    } else {
++                        preview_image::thumbnail(bytes, (width, height))
++                    }
+                 }))
+                 .ok()
+                 .flatten();
+@@ -82,7 +96,11 @@ pub(crate) fn capture(view: &wry::WebView, done: Completion) {
+         || !visible.as_bool()
+         || unsafe {
+             view.webview().CapturePreview(
+-                COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
++                if full {
++                    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG
++                } else {
++                    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG
++                },
+                 &stream,
+                 &handler,
+             )
