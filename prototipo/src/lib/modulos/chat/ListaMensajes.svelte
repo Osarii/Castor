@@ -72,7 +72,7 @@
         <header class="msg-cab">
           <span class="avatar" aria-hidden="true"><Icono nombre={m.rol === 'usuario' ? 'usuario' : m.rol === 'asistente' ? 'chat' : 'panel'} /></span>
           <span class="autor">
-            {m.rol === 'usuario' ? 'Tú' : m.rol === 'asistente' ? 'Castor' : 'Sistema'}
+            {m.rol === 'usuario' ? 'Tú' : m.rol === 'asistente' ? 'Quimera' : 'Sistema'}
           </span>
           {#if m.intencion}
             <span class="etiqueta-intencion mono">{m.intencion}</span>
@@ -138,7 +138,7 @@
   {#if enviando}
     <div class="msg rol-asistente escribiendo" role="status">
       <Icono nombre="girando" clase="gira" />
-      <span>Consultando a Castor…</span>
+      <span>Consultando a Quimera…</span>
     </div>
   {/if}
 </div>

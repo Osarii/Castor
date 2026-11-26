@@ -115,12 +115,12 @@ export const serviciosReales: Servicios = {
 
   async crearProyecto(datos) {
     if (enTauri()) return serviciosTauri.crearProyecto(datos);
-    throw new Error('Disponible en la app de escritorio de Castor.');
+    throw new Error('Disponible en la app de escritorio de Quimera.');
   },
 
   async eliminarProyecto(id) {
     if (enTauri()) return serviciosTauri.eliminarProyecto(id);
-    throw new Error('Disponible en la app de escritorio de Castor.');
+    throw new Error('Disponible en la app de escritorio de Quimera.');
   },
 
   async propuestaPendiente() {
@@ -150,7 +150,7 @@ export const serviciosReales: Servicios = {
 
   async aceptarSesion(id) {
     if (enTauri()) return serviciosTauri.aceptarSesion(id);
-    throw new Error('Disponible en la app de escritorio de Castor.');
+    throw new Error('Disponible en la app de escritorio de Quimera.');
   },
 
   async listarTrabajos(): Promise<Trabajo[]> {

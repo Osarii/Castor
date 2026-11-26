@@ -23,7 +23,7 @@
   const hayErrorServidor = $derived(Boolean(proyectos.error || reuniones.error));
   const resumen = $derived(
     hayErrorServidor
-      ? 'No se pudo conectar con el servidor de Castor. Revisa el aviso en la barra lateral.'
+      ? 'No se pudo conectar con el servidor de Quimera. Revisa el aviso en la barra lateral.'
       : reuniones.lista.length || proyectos.lista.length
         ? `${nHoy} ${nHoy === 1 ? 'sesión' : 'sesiones'} hoy · ${reuniones.lista.length} en total · ${proyectos.lista.length} ${proyectos.lista.length === 1 ? 'proyecto' : 'proyectos'}.`
         : 'Todavía no hay sesiones ni proyectos. Cuando llegue una entrevista aparecerá aquí.'

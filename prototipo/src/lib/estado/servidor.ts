@@ -1,4 +1,4 @@
-// Manejo y normalización de errores provenientes del servidor de Castor (Go/Rust local en 127.0.0.1:8080).
+// Manejo y normalización de errores provenientes del servidor de Quimera (Go/Rust local en 127.0.0.1:8080).
 
 export type TipoErrorServidor = 'sin_conexion' | 'no_autorizado' | 'sin_token' | 'servidor' | 'desconocido';
 
@@ -23,7 +23,7 @@ export function normalizarErrorServidor(err: unknown): ErrorServidorCastor {
         mensaje:
           typeof obj.mensaje === 'string' && obj.mensaje
             ? obj.mensaje
-            : 'No se pudo conectar con el servidor de Castor.',
+            : 'No se pudo conectar con el servidor de Quimera.',
       };
     }
     if (typeof obj.message === 'string') {
@@ -52,5 +52,5 @@ export function normalizarErrorServidor(err: unknown): ErrorServidorCastor {
     }
     return { tipo: 'servidor', mensaje: err };
   }
-  return { tipo: 'servidor', mensaje: 'No se pudo conectar con el servidor de Castor.' };
+  return { tipo: 'servidor', mensaje: 'No se pudo conectar con el servidor de Quimera.' };
 }

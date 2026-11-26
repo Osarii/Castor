@@ -119,7 +119,7 @@
 
     <BannerAviso />
 
-    <nav class="nav-movil" aria-label="Navegación de Castor Trabajos">
+    <nav class="nav-movil" aria-label="Navegación de Quimera Trabajos">
       {#each TABS as tab (tab.id)}
         {@const activa = trabajos.vista === tab.id || (tab.id === 'tablero' && trabajos.vista === 'detalle')}
         <button

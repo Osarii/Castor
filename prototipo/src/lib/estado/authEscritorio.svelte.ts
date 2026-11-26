@@ -61,7 +61,7 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
       const claveInvalida = error?.status === 401 || /api key/i.test(error?.message ?? '');
       throw new Error(
         claveInvalida
-          ? 'La clave de Supabase de esta versión de Castor no es válida. No es tu contraseña: avisa a quien publicó la app.'
+          ? 'La clave de Supabase de esta versión de Quimera no es válida. No es tu contraseña: avisa a quien publicó la app.'
           : sinRespuesta
             ? `No se pudo conectar con Supabase (${error?.message ?? 'sin respuesta'}). Revisa la conexión.`
             : 'Correo o contraseña incorrectos.',

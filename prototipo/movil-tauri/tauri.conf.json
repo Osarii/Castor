@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Castor",
+  "productName": "Quimera",
   "version": "0.1.0",
   "identifier": "cr.castor.movil",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Castor",
+        "title": "Quimera",
         "url": "index.html"
       }
     ],

@@ -10,7 +10,7 @@
 </script>
 <div class="selector">
   <label><span>Cuenta de {nombre} (opcional)</span><select aria-label={`Cuenta de ${nombre}`} bind:value={cuenta} disabled={deshabilitado || cargando}>
-    <option value="">Por defecto de Castor</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre} · {c.sesion_iniciada ? 'Sesión iniciada' : c.detalle}</option>{/each}
+    <option value="">Por defecto de Quimera</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre} · {c.sesion_iniciada ? 'Sesión iniciada' : c.detalle}</option>{/each}
   </select></label>
   {#if cargando}<p role="status">Cargando cuentas de {nombre}…</p>{:else if error}<p role="alert">{error} <button type="button" onclick={cargar} disabled={deshabilitado}>Reintentar</button></p>{:else if !cuentas.length}<p>No hay cuentas creadas. Puedes gestionarlas en Ajustes · Agentes.</p>{/if}
 </div>

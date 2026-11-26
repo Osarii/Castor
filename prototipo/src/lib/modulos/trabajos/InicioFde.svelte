@@ -35,7 +35,7 @@
     <div class="marca-row">
       <span class="logo-wrap" aria-hidden="true"><Logo /></span>
       <div>
-        <span class="mono">Control remoto · Castor</span>
+        <span class="mono">Control remoto · Quimera</span>
         <h2 class="trab-h2">Bienvenido de nuevo, {nombreFde}</h2>
       </div>
     </div>

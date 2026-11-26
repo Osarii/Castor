@@ -22,7 +22,7 @@
   {#if reuniones.error}
     <div class="banda" role="alert">
       <Icono nombre="alerta" />
-      <div class="tx"><strong>No se pudo conectar con el servidor de Castor</strong><span>Revisa que el servidor local esté encendido y vuelve a intentar.</span>
+      <div class="tx"><strong>No se pudo conectar con el servidor de Quimera</strong><span>Revisa que el servidor local esté encendido y vuelve a intentar.</span>
         {#if reuniones.error.mensaje}<details><summary>Ver detalle</summary><pre>{reuniones.error.mensaje}</pre></details>{/if}</div>
       <button type="button" class="b" onclick={() => void cargarReuniones()} disabled={reuniones.cargando}>{reuniones.cargando ? 'Reintentando…' : 'Reintentar'}</button>
     </div>

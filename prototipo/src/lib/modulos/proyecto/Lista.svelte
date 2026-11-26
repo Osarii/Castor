@@ -79,7 +79,7 @@
     {:else if !tareas.length && todas.length}
       <div class="vacio"><span class="circ"><Icono nombre="buscar" /></span><strong>No hay coincidencias</strong><p>Prueba otra búsqueda o cambia el filtro de estado.</p><button class="b" onclick={() => { busqueda = ''; filtro = 'todas'; vista = 'todas'; }}>Limpiar filtros</button></div>
     {:else if !tareas.length}
-      <div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>No hay tareas</strong><p>Crea una tarea: Castor propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
+      <div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>No hay tareas</strong><p>Crea una tarea: Quimera propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
       {#if tareasUI.error}<div class="banda aviso" role="status"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo actualizar el estado</strong><span>Se muestra lo último que se cargó.</span></div></div>{/if}
       {#each grupos as g (g.id)}

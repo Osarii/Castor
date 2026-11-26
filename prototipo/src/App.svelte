@@ -110,7 +110,7 @@
 {:else if authFde.cargando}
   <main class="puerta">
     <section class="puerta-card" role="status" aria-live="polite">
-      <span class="mono">Castor de escritorio</span>
+      <span class="mono">Quimera de escritorio</span>
       <h1>Cargando tu sesión…</h1>
     </section>
   </main>

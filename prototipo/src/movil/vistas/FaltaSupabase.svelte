@@ -13,7 +13,7 @@
   </div>
 
   <p class="movil-sub">
-    Para conectar Castor móvil con tu base de datos real, crea el archivo <code>.env.local</code> en <code>prototipo/</code> con estas dos variables:
+    Para conectar Quimera móvil con tu base de datos real, crea el archivo <code>.env.local</code> en <code>prototipo/</code> con estas dos variables:
   </p>
 
   <pre class="bloque-env">VITE_SUPABASE_URL=https://gtfgzdrdlaviiflsxanb.supabase.co

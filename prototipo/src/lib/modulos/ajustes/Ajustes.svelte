@@ -48,7 +48,7 @@
   {#if macOS}<section aria-labelledby="llavero-claude"><h2 id="llavero-claude">Acceso al llavero de Claude</h2><label><input type="checkbox" aria-label="Permitir que Claude use el llavero de macOS" checked={permitirLlavero} onchange={cambiarLlavero} /> Permitir que Claude use el llavero de macOS</label><p>Desactivado por defecto. Al activarlo, Claude podrá ejecutar <code>/usr/bin/security</code> dentro de su sandbox y acceder a credenciales disponibles para tu usuario en el llavero.</p>{#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}</section>{/if}
   <CuentasCodex />
   <CuentasCodex servicio={cuentasClaude} proveedor="Claude" titulo="Cuentas de Claude" limitacion="En macOS, Claude puede guardar OAuth en Keychain; CLAUDE_CONFIG_DIR separa configuración de archivo, pero no garantiza separar ese almacén del sistema." />
-  <CuentasCodex servicio={cuentasAgy} proveedor="Gravity" titulo="Cuentas de Gravity" limitacion="agy no ofrece una ruta de configuración alternativa documentada. Castor solo intenta cambiar HOME; puede compartir sesión, llavero y APPDATA. La selección no garantiza aislamiento por cuenta." />
+  <CuentasCodex servicio={cuentasAgy} proveedor="Gravity" titulo="Cuentas de Gravity" limitacion="agy no ofrece una ruta de configuración alternativa documentada. Quimera solo intenta cambiar HOME; puede compartir sesión, llavero y APPDATA. La selección no garantiza aislamiento por cuenta." />
   <PanelConsumo />
 </div>
 

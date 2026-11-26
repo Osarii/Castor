@@ -60,7 +60,7 @@
       void enviar();
     }}
   >
-    <div class="compositor-titulo"><Icono nombre="chat" /><span>Mensaje a Castor</span></div>
+    <div class="compositor-titulo"><Icono nombre="chat" /><span>Mensaje a Quimera</span></div>
     <label class="sr-only" for="compositor-chat-entrada">Mensaje para el orquestador</label>
     <textarea
       id="compositor-chat-entrada"

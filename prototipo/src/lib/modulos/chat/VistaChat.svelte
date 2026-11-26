@@ -155,7 +155,7 @@
 
       agregarMensajeChat(proyecto.id, {
         rol: 'asistente',
-        texto: res.respuesta || 'Respuesta recibida de Castor.',
+        texto: res.respuesta || 'Respuesta recibida de Quimera.',
         intencion: res.intencion,
         plan: esRespuestaConPlan(res) ? res.plan : null,
         objetivoId: objetivoDestino,

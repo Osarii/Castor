@@ -279,7 +279,7 @@
     ];
     const manifest = {
       schema: "orchestor.mission/v1",
-      name: "Castor Design Mode",
+      name: "Quimera Design Mode",
       project: {
         id: source?.trabajo_id ?? project,
         repo,

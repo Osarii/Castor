@@ -1,11 +1,11 @@
-// Service Worker de Castor móvil: precarga solo el shell estático.
+// Service Worker de Quimera móvil: precarga solo el shell estático.
 // Nunca guarda en caché llamadas a Supabase ni respuestas autenticadas.
-const CACHE = 'castor-movil-v2';
+const CACHE = 'quimera-movil-v3';
 const PRECARGA = [
   './movil.html',
   './manifest.webmanifest',
-  './iconos/castor-192.png',
-  './iconos/castor-512.png',
+  './iconos/quimera-192.png',
+  './iconos/quimera-512.png',
   './iconos/apple-touch-icon.png',
 ];
 

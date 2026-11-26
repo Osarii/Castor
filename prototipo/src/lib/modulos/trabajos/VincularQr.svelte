@@ -74,7 +74,7 @@
       </div>
 
       <p class="trab-guia">
-        Escanea este código con la cámara del iPhone o desde «Soy FDE · Entrar con QR» en Castor móvil. Sin contraseñas en el celular.
+        Escanea este código con la cámara del iPhone o desde «Soy FDE · Entrar con QR» en Quimera móvil. Sin contraseñas en el celular.
       </p>
 
       {#if authFde.error}
@@ -85,7 +85,7 @@
         <div class="exito" role="status" aria-live="polite">
           <span class="exito-ic"><Icono nombre="hecho" /></span>
           <h3>Celular vinculado</h3>
-          <p>Tu celular ya quedó conectado con Castor de escritorio.</p>
+          <p>Tu celular ya quedó conectado con Quimera de escritorio.</p>
           <button type="button" class="trab-cta" onclick={() => void generarCodigoQrReal()}>
             Generar otro código
           </button>

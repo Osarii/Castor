@@ -84,7 +84,7 @@
   function generarManifiestoPorDefecto(agente: Agente, cfgRoles?: ConfigRolesMision) {
     const base: Record<string, unknown> = {
       schema: 'orchestor.mission/v1',
-      name: 'Misión persistente Castor',
+      name: 'Misión persistente Quimera',
       project: {
         id: proyectoId,
         repo: repoPath,

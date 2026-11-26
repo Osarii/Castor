@@ -91,7 +91,7 @@
 
 <div class:tablero={!embebida}>
   <h1>Transcripciones</h1>
-  <p class="sub">Cuando llega una entrevista, Castor prepara el proyecto por ti.</p>
+  <p class="sub">Cuando llega una entrevista, Quimera prepara el proyecto por ti.</p>
   <div class="nueva"><Propuesta /></div>
 
   {#if sesionInfo}

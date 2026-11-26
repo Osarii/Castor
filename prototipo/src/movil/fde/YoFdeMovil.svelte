@@ -70,7 +70,7 @@
       {#if permiso === 'concedido'}
         <p class="movil-sub">Activados: te avisamos cuando un agente necesite tu respuesta.</p>
       {:else if permiso === 'denegado'}
-        <p class="movil-sub">Bloqueados. Activalos en los ajustes de Android para Castor.</p>
+        <p class="movil-sub">Bloqueados. Activalos en los ajustes de Android para Quimera.</p>
       {:else}
         <p class="movil-sub">Recibí una alerta cuando un agente necesite tu respuesta.</p>
         <button type="button" class="movil-sec" style="margin-top:10px" onclick={() => void activarAvisos()}>

@@ -63,7 +63,7 @@
     </div>
     {#if error}<div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo completar la acción</strong><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>{/if}
     {#if !tareas.length}
-      <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Castor propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
+      <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
       <div class="filas">
         {#each tareas as t (t.id)}

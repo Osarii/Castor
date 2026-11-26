@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import {
@@ -54,7 +55,8 @@
   {:else}
     <div class="cab-marca">
       <span class="logo-grande" aria-hidden="true"><Logo /></span>
-      <h1 class="titulo">Tu taller en el bolsillo</h1>
+      <h1 class="titulo"><NombreMarca /></h1>
+      <p class="movil-sub">Tu taller en el bolsillo</p>
     </div>
 
     <form class="form" onsubmit={enviarFormulario} novalidate>

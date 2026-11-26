@@ -95,7 +95,7 @@
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       camaraEstado = 'denegada';
       mostrarManual = true;
-      mensajeCamara = 'Este navegador no permite abrir la cámara. Escribe el código de Castor de escritorio.';
+      mensajeCamara = 'Este navegador no permite abrir la cámara. Escribe el código de Quimera de escritorio.';
       return;
     }
     try {
@@ -112,7 +112,7 @@
     } catch {
       camaraEstado = 'denegada';
       mostrarManual = true;
-      mensajeCamara = 'No tenemos permiso para usar la cámara. Escribe el código que aparece en Castor de escritorio.';
+      mensajeCamara = 'No tenemos permiso para usar la cámara. Escribe el código que aparece en Quimera de escritorio.';
     }
   });
 
@@ -127,7 +127,7 @@
 <section class="escanear" aria-label="Escanear código QR">
   <div class="esc-cab">
     <h1 class="movil-h1">Entrar con QR</h1>
-    <p class="movil-sub">Apunta al código que aparece en Castor de escritorio.</p>
+    <p class="movil-sub">Apunta al código que aparece en Quimera de escritorio.</p>
   </div>
 
   {#if camaraEstado !== 'denegada'}

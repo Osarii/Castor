@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Castor",
+  "productName": "Quimera",
   "version": "0.1.0",
   "identifier": "cr.castor.fde",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Castor",
+        "title": "Quimera",
         "width": 1440,
         "height": 900,
         "minWidth": 1100,
@@ -38,7 +38,7 @@
       "icons/icon.ico"
     ],
     "category": "Productivity",
-    "shortDescription": "Castor para el FDE",
+    "shortDescription": "Quimera para el FDE",
     "windows": {
       "nsis": {
         "languages": [

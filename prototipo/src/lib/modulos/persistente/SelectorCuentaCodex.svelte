@@ -29,7 +29,7 @@
   <label>
     <span>Cuenta de {proveedor} (opcional)</span>
     <select aria-label={`Cuenta de ${proveedor}`} bind:value={cuentaCodex} disabled={deshabilitado || cargando}>
-      <option value="">Por defecto de Castor{elegida ? ` · ${elegida.nombre}` : ''}</option>
+      <option value="">Por defecto de Quimera{elegida ? ` · ${elegida.nombre}` : ''}</option>
       {#each cuentas as cuenta (cuenta.id)}
         <option value={cuenta.id}>{cuenta.nombre} · {cuenta.sesion_iniciada ? 'Sesión iniciada' : 'Sin sesión'}</option>
       {/each}
