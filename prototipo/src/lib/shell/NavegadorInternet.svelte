@@ -7,6 +7,7 @@
   import { internet } from './estadoInternet.svelte';
   import { direccionInternet } from './direccionInternet';
   let entrada = $state(''), error = $state(''), ocupado = $state(false), listo = false, destruido = false;
+  let editando = false, sondeando = false, aplicada = 0;
   let pagina = $state<Snapshot | null>(null);
   let tabs = $state<{ id:string; title:string; url:string; active:boolean }[]>([]);
   const session = crypto.randomUUID();
@@ -35,17 +36,18 @@
   }
   $effect(() => {
     const revision = internet.revision, consulta = internet.consulta;
-    untrack(() => { if (consulta && revision) { entrada = consulta; navegar(); } });
+    const disponible = !ocupado;
+    if (consulta && revision !== aplicada && disponible) untrack(() => { aplicada = revision; entrada = consulta; navegar(); });
   });
   const reloj = setInterval(() => {
-    if (!listo || ocupado || destruido || !pagina) return;
-    ocupado = true;
-    void dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido) { pagina = p; entrada = p.url; } }).catch(e => { if (!destruido) error = String(e); }).finally(() => ocupado = false);
+    if (!listo || ocupado || sondeando || destruido || !pagina || document.hidden) return;
+    sondeando = true;
+    void dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido) { pagina = p; if (!editando) entrada = p.url; } }).catch(e => { if (!destruido) error = String(e); }).finally(() => sondeando = false);
   },1500);
   onDestroy(() => { destruido = true; clearInterval(reloj); void dispatch('', 'close').catch(() => {}); });
 </script>
 
-<section class="internet" aria-label="Navegador de Internet">
+<section class="internet" aria-busy={ocupado} aria-label="Navegador de Internet">
   <nav class="tabs" aria-label="Pestañas del navegador">
     {#each tabs as tab (tab.id)}
       <div class:activa={tab.active}><button aria-label="Abrir pestaña {tab.title || tab.url}" aria-current={tab.active ? 'page' : undefined} disabled={ocupado} onclick={() => ejecutar('tab_switch',{id:tab.id})}>{tab.title || tab.url}</button>{#if tabs.length > 1}<button aria-label="Cerrar pestaña {tab.title || tab.url}" disabled={ocupado} onclick={() => ejecutar('tab_close',{id:tab.id})}>×</button>{/if}</div>
@@ -56,7 +58,7 @@
     <button type="button" aria-label="Volver en el navegador" disabled={!pagina || ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
     <button type="button" aria-label="Avanzar en el navegador" disabled={!pagina || ocupado} onclick={() => ejecutar('history_forward')}><Icono nombre="sig" /></button>
     <button type="button" aria-label="Recargar página" disabled={!pagina || ocupado} onclick={() => { if (pagina) void ejecutar('navigate',{url:pagina.url}); }}><Icono nombre="girando" /></button>
-    <input aria-label="Buscar en Internet o introducir dirección" placeholder="Busca en Internet o escribe una dirección…" bind:value={entrada} />
+    <input aria-label="Buscar en Internet o introducir dirección" placeholder="Busca en Internet o escribe una dirección…" bind:value={entrada} onfocus={() => editando = true} onblur={() => editando = false} />
     <button type="submit" disabled={ocupado || !entrada.trim()} aria-label="Buscar o navegar"><Icono nombre="buscar" /></button>
   </form>
   {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -66,7 +68,7 @@
 </section>
 
 <style>
-  .internet { display:flex; flex-direction:column; height:100%; min-height:420px; gap:10px; }
+  .internet { display:flex; flex-direction:column; height:100%; min-height:0; gap:10px; }
   .tabs { display:flex; overflow:auto; gap:5px; min-height:32px; }
   .tabs > div { display:flex; min-width:0; max-width:200px; border:1px solid var(--linea); border-radius:7px; }
   .tabs .activa { background:var(--sel); border-color:var(--focus-line); }
@@ -78,7 +80,7 @@
   input { flex:1; min-width:0; padding:9px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); font-size:.8125rem; }
   .error { color:var(--rojo); font-size:.75rem; overflow-wrap:anywhere; padding:8px; background:var(--rojof); border-radius:8px; }
   .estado-carga { margin:0; color:var(--txt2); font-size:.75rem; }
-  .pagina { flex:1; min-height:280px; overflow:hidden; }
+  .pagina { flex:1; min-height:120px; overflow:hidden; }
   .inicio { margin:auto; padding:32px; text-align:center; color:var(--txt2); max-width:440px; }
   .inicio :global(.ic) { width:32px; height:32px; color:var(--pri-t); }
   h1 { color:var(--txt); font-size:1.5rem; }

@@ -11,7 +11,7 @@
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 
-  type Opcion = { id: string; grupo: 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
+  type Opcion = { id: string; grupo: 'Internet' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
 
   let consulta = $state(''), sel = $state(0), campo = $state<HTMLInputElement>(), lista = $state<HTMLElement>();
   let modalTarea = $state(false), modalProyecto = $state(false);
@@ -41,9 +41,9 @@
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
     const todas = [...t, ...p, ...comandos];
     if (!q) return [...t.slice(0, 6), ...comandos];
-    return [{ id:'internet-search', grupo:'Comandos', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
+    return [{ id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
   });
-  const grupos = $derived(['Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
+  const grupos = $derived(['Internet', 'Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
 
   function elegir(o: Opcion | undefined) { if (!o) return; cerrar(); o.accion(); }
   async function mover(d: number) {

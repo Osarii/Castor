@@ -22,7 +22,7 @@
 {#each escritorio.paneles as panel, i (panel.id)}
   {@const app = aplicaciones.find(a => a.id === panel.id)!}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} indice={i + 1} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
-    <div class="panel-escritorio">
+    <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador'}>
       {#if panel.id === 'navegador'}<NavegadorInternet />
       {:else if panel.id === 'ajustes'}<Ajustes />
       {:else if panel.id === 'reuniones'}<Reuniones />
@@ -35,5 +35,6 @@
 {/each}
 
 <style>
+  .panel-navegador { height:100%; min-height:0!important; padding:10px!important; overflow:hidden; }
   .panel-escritorio { padding:18px; min-height:100%; }
 </style>
