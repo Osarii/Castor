@@ -3,6 +3,76 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Ejecuta una operación de red con entorno controlado y límite de tiempo.
+pub fn git_red(cwd: &Path, args: &[&str], permitir_file: bool, helper: Option<&str>) -> Result<String, String> {
+    use std::process::Stdio;
+    let mut cmd = Command::new("git");
+    cmd.current_dir(cwd).env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", std::env::var("HOME").unwrap_or_default())
+        .env("USER", std::env::var("USER").unwrap_or_default())
+        .env("LOGNAME", std::env::var("LOGNAME").unwrap_or_default())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        .env("GIT_ALLOW_PROTOCOL", if permitir_file { "https:ssh:file" } else { "https:ssh" })
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "push.gpgSign=false", "-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "-c", "push.pushOption="]);
+    // Agente SSH y, para el credential helper, la carpeta de configuración de `gh` del usuario.
+    for clave in ["SSH_AUTH_SOCK", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"] {
+        if let Some(valor) = std::env::var_os(clave) { cmd.env(clave, valor); }
+    }
+    if let Some(helper) = helper {
+        cmd.args(["-c", "credential.helper=", "-c", helper]);
+    }
+    cmd.args(args).stdin(Stdio::null());
+    let (ok, stdout, stderr) = ejecutar_limitado(&mut cmd, "Git")?;
+    if !ok { return Err(format!("Git falló: {}", crate::entrega_pr::sanear_error(&stderr))); }
+    Ok(stdout)
+}
+
+/// Lee la salida en memoria, sin bloquear por buffers llenos ni guardar posibles credenciales en disco.
+pub fn ejecutar_limitado(cmd: &mut Command, nombre: &str) -> Result<(bool, String, String), String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Grupo propio: al agotar el tiempo también caen ssh, git-remote-https y los helpers.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(cmd, 0);
+    let mut child = cmd.spawn().map_err(|e| format!("No se pudo ejecutar {nombre}: {e}"))?;
+    let (tx, rx) = mpsc::channel();
+    fn leer<R: Read + Send + 'static>(i: usize, mut pipe: R, tx: mpsc::Sender<(usize, String)>) {
+        std::thread::spawn(move || {
+            let mut result = Vec::new(); let mut chunk = [0u8; 8192];
+            while let Ok(n) = pipe.read(&mut chunk) {
+                if n == 0 { break; }
+                if result.len() < 1024 * 1024 { result.extend_from_slice(&chunk[..n.min(1024 * 1024 - result.len())]); }
+            }
+            let _ = tx.send((i, String::from_utf8_lossy(&result).into_owned()));
+        });
+    }
+    leer(0, child.stdout.take().unwrap(), tx.clone());
+    leer(1, child.stderr.take().unwrap(), tx);
+    let start = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? { break s; }
+        if start.elapsed() > Duration::from_secs(120) {
+            #[cfg(unix)]
+            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL); }
+            let _ = child.kill(); let _ = child.wait();
+            return Err(format!("{nombre} agotó el tiempo límite de 120 segundos"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut streams = [String::new(), String::new()];
+    for _ in 0..2 {
+        let (i, value) = rx.recv_timeout(Duration::from_secs(2)).map_err(|_| format!("{nombre} dejó una salida abierta"))?;
+        streams[i] = value;
+    }
+    Ok((status.success(), std::mem::take(&mut streams[0]), std::mem::take(&mut streams[1])))
+}
+
 /// Ejecuta `git` en `cwd` con un entorno mínimo controlado, sin heredar variables peligrosas.
 pub fn git_seguro(cwd: &Path, args: &[&str]) -> Result<String, String> {
     git_seguro_crudo(cwd, args).map(|salida| salida.trim().to_string())

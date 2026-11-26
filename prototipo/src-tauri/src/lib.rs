@@ -7,6 +7,7 @@ mod cuentas_codex;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
+mod entrega_pr;
 mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
@@ -100,6 +101,7 @@ pub fn run() {
             escucha::validar_adjuntos_escucha,
             escucha::preparar_propuesta_mision,
             objetivos::objetivos,
+            entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
             chat::chat_castor,
             design::design_mode,
