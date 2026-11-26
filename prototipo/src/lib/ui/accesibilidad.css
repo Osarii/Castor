@@ -1,0 +1,22 @@
+/* Preferences override the active theme without filtering project images. */
+html { font-size: calc(1rem * var(--escala-texto, 1)); }
+html:root[data-daltonismo='rojo-verde'] { --ok:#005aa8; --rojo:#8a3c00; --atn:#663399; }
+html:root[data-theme='dark'][data-daltonismo='rojo-verde'] { --ok:#8ac7ff; --rojo:#ffc18a; --atn:#d9b5ff; }
+html:root[data-daltonismo='azul-amarillo'] { --ok:#167246; --rojo:#b42345; --atn:#7d3e8e; }
+html:root[data-theme='dark'][data-daltonismo='azul-amarillo'] { --ok:#75e0b0; --rojo:#ff9fb3; --atn:#efb5e9; }
+html:root[data-daltonismo='sin-color'] { --ok:var(--txt); --rojo:var(--txt); --atn:var(--txt); --pri-t:var(--txt); --okf:var(--hover); --rojof:var(--hover); --atnf:var(--hover); }
+
+html[data-estimulacion='reducida'],
+html[data-estimulacion='reducida'] *,
+html[data-estimulacion='reducida'] *::before,
+html[data-estimulacion='reducida'] *::after {
+  animation:none !important;
+  transition:none !important;
+  scroll-behavior:auto !important;
+}
+html[data-estimulacion='reducida']::view-transition-old(root),
+html[data-estimulacion='reducida']::view-transition-new(root) { animation:none !important; }
+
+@media(max-width:720px) {
+  html .titulo .necesitan { display:none; }
+}

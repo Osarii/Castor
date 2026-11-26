@@ -390,7 +390,7 @@
     min-height: 44px;
     padding: 0 8px 0 0;
     color: var(--txt2);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 600;
     margin-bottom: 4px;
   }
@@ -417,7 +417,7 @@
     background: var(--panel);
     border: 1px solid var(--linea2);
     color: var(--txt);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     transition: background-color 0.15s, border-color 0.15s;
   }
@@ -428,7 +428,7 @@
   .badge-est {
     padding: 4px 10px;
     border-radius: 99px;
-    font: 600 11.5px var(--mono);
+    font: 600 0.71875rem var(--mono);
     background: var(--panel);
     color: var(--txt2);
   }
@@ -448,7 +448,7 @@
     display: grid;
     gap: 4px;
   }
-  .dato strong { font-size: 16px; color: var(--t-punt); font-variant-numeric: tabular-nums; }
+  .dato strong { font-size: 1rem; color: var(--t-punt); font-variant-numeric: tabular-nums; }
   .dato strong.tope { color: var(--atn); }
   .accion-pri { margin-top: 6px; }
   .en-curso-pill {
@@ -462,7 +462,7 @@
     justify-content: center;
     gap: 8px;
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
   }
 
   .linea-tiempo { margin-top: 18px; }
@@ -472,7 +472,7 @@
     align-items: center;
     margin-bottom: 10px;
   }
-  .lt-cab h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .lt-cab h3 { margin: 0; font-size: 0.9375rem; font-weight: 700; }
   .tarjetas-lt {
     list-style: none;
     padding: 0 0 0 14px;
@@ -509,9 +509,9 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
-  .card-lt p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--txt); }
+  .card-lt p { margin: 0; font-size: 0.84375rem; line-height: 1.45; color: var(--txt); }
   .adjunto {
     display: inline-flex;
     align-items: center;
@@ -520,17 +520,17 @@
     padding: 6px 10px;
     border-radius: 9px;
     background: var(--panel);
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
-  .vacio-lt { margin: 0; color: var(--txt2); font-size: 13.5px; }
+  .vacio-lt { margin: 0; color: var(--txt2); font-size: 0.84375rem; }
   .emp { margin: 4px 0 0; color: var(--txt2); }
   .titulo-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   .titulo-row .trab-h2 { flex: 1; min-width: 0; }
   .btn-renombrar {
     flex: none; min-height: 32px; padding: 0 10px; border-radius: 9px;
     background: var(--panel); border: 1px solid var(--linea2);
-    color: var(--txt2); font-size: 12px; font-weight: 600;
+    color: var(--txt2); font-size: 0.75rem; font-weight: 600;
   }
   .btn-renombrar:hover:not(:disabled) { color: var(--txt); border-color: var(--pri); }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -538,7 +538,7 @@
   .renombrar-form input, .renombrar-form textarea {
     width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
     border: 1px solid var(--linea2); background: var(--panel); color: var(--txt);
-    font-size: 14px; font-weight: 500; font-family: inherit;
+    font-size: 0.875rem; font-weight: 500; font-family: inherit;
   }
   .lanz-estado {
     margin-top: 10px; padding: 10px 12px; border-radius: 12px;
@@ -548,15 +548,15 @@
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 13px;
+    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 0.8125rem;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-ren-cancel {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--panel); color: var(--txt2); font-weight: 600; font-size: 13px;
+    background: var(--panel); color: var(--txt2); font-weight: 600; font-size: 0.8125rem;
   }
-  .renombrar-err { margin: 0; color: var(--atn); font-size: 12.5px; }
+  .renombrar-err { margin: 0; color: var(--atn); font-size: 0.78125rem; }
 
   @media (max-width: 440px) {
     .resumen-grid { grid-template-columns: 1fr; }

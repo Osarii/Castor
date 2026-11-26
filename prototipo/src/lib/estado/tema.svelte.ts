@@ -1,4 +1,5 @@
 import { flushSync } from 'svelte';
+import { movimientoReducido } from './accesibilidad.svelte';
 
 export type Tema = 'light' | 'dark';
 const CLAVE = 'castor-tema';
@@ -8,7 +9,7 @@ function guardado(): Tema {
     const t = localStorage.getItem(CLAVE);
     if (t === 'light' || t === 'dark') return t;
   } catch {}
-  return 'light';
+  return 'dark';
 }
 
 export const tema = $state({ actual: guardado() });
@@ -24,7 +25,7 @@ function aplicar(t: Tema) {
 export function cambiarTema(origen?: HTMLElement) {
   const sig: Tema = tema.actual === 'dark' ? 'light' : 'dark';
   const raiz = document.documentElement;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = movimientoReducido();
   if (reduce || !document.startViewTransition || !origen) return aplicar(sig);
 
   const r = origen.getBoundingClientRect();
@@ -34,11 +35,13 @@ export function cambiarTema(origen?: HTMLElement) {
   // elemento animaría su color dentro del revelado y se perderían cuadros.
   raiz.classList.add('sin-trans');
   const vt = document.startViewTransition(() => aplicar(sig));
-  vt.ready.then(() =>
+  vt.ready.then(() => {
+    if (movimientoReducido()) return;
     raiz.animate(
       { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${fin}px at ${x}px ${y}px)`] },
       { duration: 560, easing: 'cubic-bezier(.22,.8,.2,1)', pseudoElement: '::view-transition-new(root)' },
-    ),
-  );
-  vt.finished.finally(() => raiz.classList.remove('sin-trans'));
+    );
+  }).catch(() => {});
+  const terminar = () => raiz.classList.remove('sin-trans');
+  vt.finished.then(terminar, terminar);
 }

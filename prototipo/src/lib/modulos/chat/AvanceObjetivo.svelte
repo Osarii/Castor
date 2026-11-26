@@ -144,7 +144,7 @@
     margin-top: 12px;
     padding: 14px 16px;
   }
-  .resumen-toggle { width: 100%; text-align: left; color: var(--txt2); font-size: 12px; }
+  .resumen-toggle { width: 100%; text-align: left; color: var(--txt2); font-size: 0.75rem; }
   .avance-cab {
     margin-bottom: 10px;
   }
@@ -154,7 +154,7 @@
   .estado-nota {
     margin: 0;
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .resumen-obj {
     display: flex;
@@ -171,7 +171,7 @@
   }
   .fase-actual {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
   }
   .fases-estado {
@@ -216,7 +216,7 @@
   }
   .fase-info small {
     color: var(--txt3);
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

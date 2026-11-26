@@ -159,9 +159,9 @@
     transition: border-color 0.16s, background-color 0.16s;
   }
   .cifra:hover { border-color: var(--linea2); background: var(--hover); }
-  .cifra b { font-size: 26px; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
+  .cifra b { font-size: 1.625rem; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
   .cifra.alerta b { color: var(--atn); }
-  .cifra span { font-size: 12px; color: var(--txt2); font-weight: 500; }
+  .cifra span { font-size: 0.75rem; color: var(--txt2); font-weight: 500; }
 
   .pc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .pc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -169,14 +169,14 @@
     width: 40px; height: 40px; border-radius: 12px; background: var(--panel);
     display: grid; place-items: center; color: var(--pri); flex: none;
   }
-  .pc-titulo { margin: 0; font-weight: 700; font-size: 15px; }
-  .pc-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--txt2); }
+  .pc-titulo { margin: 0; font-weight: 700; font-size: 0.9375rem; }
+  .pc-sub { margin: 2px 0 0; font-size: 0.78125rem; color: var(--txt2); }
   .estado-pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
-    background: var(--atnf); color: var(--atn); font: 600 11.5px var(--mono);
+    background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
   }
   .estado-pill.vivo { background: var(--sel); color: var(--pri); }
-  .pc-nota { margin: 10px 0 0; font-size: 13px; color: var(--txt2); line-height: 1.45; }
+  .pc-nota { margin: 10px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
   .btn-reco { margin-top: 12px; width: 100%; }
 
   .aviso-atajo {
@@ -197,8 +197,8 @@
     color: var(--atn); display: grid; place-items: center; flex: none;
   }
   .aviso-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .aviso-txt b { font-size: 14px; }
-  .aviso-txt small { font-size: 12px; color: var(--txt2); }
+  .aviso-txt b { font-size: 0.875rem; }
+  .aviso-txt small { font-size: 0.75rem; color: var(--txt2); }
 
   .retomar-btn {
     width: 100%;
@@ -214,9 +214,9 @@
   }
   .retomar-btn:hover { border-color: var(--linea2); background: var(--hover); }
   .retomar-top { display: flex; align-items: center; gap: 8px; }
-  .retomar-top h3 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; min-width: 0; }
-  .retomar-sub { margin: 0; padding-left: 17px; font-size: 13px; color: var(--txt2); }
-  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 12px; color: var(--txt3); }
+  .retomar-top h3 { margin: 0; font-size: 0.9375rem; font-weight: 700; flex: 1; min-width: 0; }
+  .retomar-sub { margin: 0; padding-left: 17px; font-size: 0.8125rem; color: var(--txt2); }
+  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 0.75rem; color: var(--txt3); }
 
   .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .rapida { width: 100%; min-height: 48px; padding: 0 12px; }

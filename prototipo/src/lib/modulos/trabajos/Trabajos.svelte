@@ -205,7 +205,7 @@
     border-radius: 14px;
     background: var(--panel);
     border: 1px solid var(--linea);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
   }
   .barra-conexion.off {
@@ -220,7 +220,7 @@
     border-radius: 9px;
     background: var(--panel);
     color: var(--txt2);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     flex: none;
   }
@@ -248,7 +248,7 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
@@ -269,7 +269,7 @@
     border-radius: 99px;
     background: var(--atn);
     color: #fff;
-    font: 700 10.5px var(--mono);
+    font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;
   }
@@ -297,7 +297,7 @@
   }
   .indice::backdrop { background: rgba(5, 8, 14, 0.65); backdrop-filter: var(--blur, blur(12px)); }
   .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .indice-cab h2 { font-size: 16px; }
+  .indice-cab h2 { font-size: 1rem; }
   .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
   .indice-lista button {
     width: 100%;
@@ -306,7 +306,7 @@
     text-align: left;
     border-radius: 10px;
     background: var(--panel);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
   }
   .indice-lista button[aria-current='page'] {
     background: var(--sel);

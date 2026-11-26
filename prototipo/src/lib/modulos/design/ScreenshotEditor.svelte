@@ -245,7 +245,7 @@
     justify-content: space-between;
   }
   h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     margin: 0;
   }
   .canvas {
@@ -274,7 +274,7 @@
     opacity: 0.4;
   }
   label {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   footer label {
     display: flex;

@@ -54,7 +54,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font: 600 11.5px var(--mono);
+    font: 600 0.71875rem var(--mono);
     color: var(--pri-t);
   }
   .b-etq :global(.ic) { width: 14px; height: 14px; }
@@ -67,10 +67,10 @@
     border-radius: 10px;
     color: var(--sobre-pri);
   }
-  .b-tit { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
-  .b-det { margin: 0; font-size: 12.5px; opacity: 0.88; }
+  .b-tit { margin: 0; font-weight: 700; font-size: 0.90625rem; line-height: 1.3; }
+  .b-det { margin: 0; font-size: 0.78125rem; opacity: 0.88; }
   .b-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-  .b-pri, .b-ver { min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .b-pri, .b-ver { min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 0.8125rem; font-weight: 600; }
   .b-pri { background: var(--pri); color: var(--sobre-pri); }
   .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }
 </style>

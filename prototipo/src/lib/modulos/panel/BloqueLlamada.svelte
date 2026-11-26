@@ -39,8 +39,8 @@
 <style>
   .llamada { grid-column: span 7; }
   .choque { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
-  .q { background: var(--panel); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--txt2); }
+  .q { background: var(--panel); border-radius: 12px; padding: 10px 12px; font-size: 0.8125rem; color: var(--txt2); }
   .q .mono { display: block; color: var(--atn); margin-bottom: 4px; }
-  .vs { font-size: 13px; font-weight: 700; color: var(--atn); }
+  .vs { font-size: 0.8125rem; font-weight: 700; color: var(--atn); }
 .sin { margin: 0; color: var(--txt3); }
 </style>

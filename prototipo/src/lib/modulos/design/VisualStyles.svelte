@@ -186,7 +186,7 @@
 
 <style>
   .visual-styles {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt);
   }
   header {
@@ -196,19 +196,19 @@
     margin: 16px 0;
   }
   header span {
-    font-size: 9px;
+    font-size: 0.5625rem;
     letter-spacing: 0.13em;
     color: var(--txt2);
   }
   header h2 {
-    font-size: 16px;
+    font-size: 1rem;
     margin: 4px 0;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
   header b {
-    font-size: 10px;
-    background: #35956d18;
+    font-size: 0.625rem;
+    background: var(--okf);
     color: var(--txt);
     padding: 4px 6px;
     border-radius: 5px;
@@ -223,12 +223,12 @@
   }
   .element-badge code {
     overflow-wrap: anywhere;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   small,
   .visual-help {
     color: var(--txt2);
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.6;
   }
   .visual-help {
@@ -240,7 +240,7 @@
   }
   summary {
     cursor: pointer;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 550;
   }
   .fields {
@@ -251,7 +251,7 @@
   label > span {
     display: block;
     color: var(--txt2);
-    font-size: 11px;
+    font-size: 0.6875rem;
     margin-bottom: 5px;
   }
   .field-input {
@@ -307,14 +307,14 @@
   }
   .changed input,
   .changed select {
-    border-color: #35956d;
+    border-color: var(--pri-t);
   }
   .change-list > div {
     display: flex;
     justify-content: space-between;
     gap: 8px;
     margin-top: 9px;
-    font-size: 11px;
+    font-size: 0.6875rem;
     overflow-wrap: anywhere;
   }
   .visual-actions {
@@ -326,8 +326,8 @@
     gap: 7px;
   }
   .save-visual {
-    background: #35956d1c;
-    border-color: #35956d60;
+    background: var(--sel);
+    border-color: var(--focus-line);
   }
   button {
     cursor: pointer;
@@ -338,13 +338,13 @@
   }
   .visual-error {
     color: var(--txt);
-    background: #b2222218;
+    background: var(--rojof);
     padding: 10px;
     border-radius: 6px;
   }
   .visual-saved {
     color: var(--txt);
-    background: #35956d18;
+    background: var(--okf);
     padding: 10px;
     border-radius: 6px;
     line-height: 1.5;
@@ -356,21 +356,21 @@
     line-height: 1.6;
   }
   .visual-empty > div {
-    font-size: 28px;
-    color: #35956d;
+    font-size: 1.75rem;
+    color: var(--pri-t);
   }
   .visual-empty h3 {
     color: var(--txt);
-    font-size: 14px;
+    font-size: 0.875rem;
     margin: 10px 0;
   }
   .visual-empty p {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   input:focus-visible,
   select:focus-visible,
   button:focus-visible {
-    outline: 2px solid #35956d;
+    outline: 2px solid var(--pri-t);
     outline-offset: 2px;
   }
 </style>

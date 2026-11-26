@@ -78,27 +78,27 @@
 </section>
 
 <style>
-  .nota { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--texto-2, inherit); background: var(--superficie-2, transparent); font-size: 13px; }
+  .nota { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--texto-2, inherit); background: var(--superficie-2, transparent); font-size: 0.8125rem; }
   .diff{display:grid;gap:12px;max-width:1120px;min-width:0}
   .cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .cab .tx{display:grid;gap:1px;min-width:0}.cab .tx span{font-size:var(--f-sec);color:var(--txt3)}
+  .cab .tx{display:grid;gap:1px;min-width:0}.cab .tx span{font-size: var(--f-sec);color:var(--txt3)}
   .diff article{overflow:hidden;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel)}
-  .diff h3{display:flex;justify-content:space-between;align-items:center;gap:10px;height:32px;padding:0 10px;margin:0;border-bottom:1px solid var(--linea);font:500 var(--f-sec) var(--mono)}
+  .diff h3{display:flex;justify-content:space-between;align-items:center;gap:10px;height:32px;padding:0 10px;margin:0;border-bottom:1px solid var(--linea);font: 500 var(--f-sec) var(--mono)}
   .diff h3 code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mas{color:var(--ok);font-weight:600}.menos{color:var(--rojo);font-weight:600}
   .lineas{overflow:auto;background:var(--campo)}
-  .linea{display:flex;align-items:stretch;min-width:max-content;font:12px/1.6 var(--mono);user-select:text}
+  .linea{display:flex;align-items:stretch;min-width:max-content;font: 0.75rem/1.6 var(--mono);user-select:text}
   .linea.agregada{background:var(--okf)}.linea.quitada{background:var(--rojof)}.linea.cabecera{color:var(--txt3);background:var(--panel)}
   .anotar{width:24px;flex:none;display:grid;place-items:center;color:var(--pri-t);opacity:0;user-select:none}
   .linea:hover .anotar,.anotar:focus-visible{opacity:1}
   .numero{width:44px;flex:none;text-align:right;padding-right:10px;color:var(--txt3);user-select:none}
   .linea code{white-space:pre;padding-right:12px}
-  .comentario,.nuevo{margin:4px 12px 6px 68px;padding:8px 10px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--panel);font:var(--f-sec)/1.45 var(--sans);user-select:text}
+  .comentario,.nuevo{margin:4px 12px 6px 68px;padding:8px 10px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--panel);font: var(--f-sec)/1.45 var(--sans);user-select:text}
   .comentario{display:flex;align-items:center;gap:8px}.comentario p{flex:1;margin:0}.comentario.resuelto{opacity:.55}.comentario.resuelto p{text-decoration:line-through}
   .nuevo label{display:grid;gap:4px;font-weight:600;color:var(--txt2)}
-  .nuevo textarea{width:100%;padding:6px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;font-weight:400;resize:vertical}
+  .nuevo textarea{width:100%;padding:6px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font: inherit;font-weight:400;resize:vertical}
   .nuevo textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--prif)}
   .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
-  .nota{margin:0;padding:6px 10px;font-size:var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
+  .nota{margin:0;padding:6px 10px;font-size: var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
   @media(max-width:720px){.cab{flex-wrap:wrap}.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}
 </style>

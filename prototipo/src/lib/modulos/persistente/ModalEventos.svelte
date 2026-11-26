@@ -173,7 +173,7 @@
     align-items: flex-start;
   }
   .modal-cab h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
@@ -186,7 +186,7 @@
   .btn-pestana {
     padding: 6px 12px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--txt2);
   }
@@ -202,7 +202,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .vacio {
     padding: 40px 20px;
@@ -234,16 +234,16 @@
     align-items: center;
   }
   .tipo-ev {
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt);
   }
   .detalle-ev {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt2);
   }
   .meta-mision {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--pri);
   }
   .codigo-payload {
@@ -251,7 +251,7 @@
     padding: 8px 10px;
     background: var(--bg);
     border-radius: 8px;
-    font: 11px var(--mono);
+    font: 0.6875rem var(--mono);
     color: var(--txt);
     overflow-x: auto;
   }
@@ -274,7 +274,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;

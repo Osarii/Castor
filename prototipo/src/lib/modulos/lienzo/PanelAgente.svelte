@@ -51,24 +51,24 @@
 <style>
   .panel { display: flex; flex-direction: column; }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--linea); }
-  h3 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
-  small { color: var(--txt3); font-size: 11px; }
+  h3 { margin: 0; font-size: 1rem; letter-spacing: -0.02em; }
+  small { color: var(--txt3); font-size: 0.6875rem; }
   ol { list-style: none; margin: 0; padding: 10px 14px 14px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
   li { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--linea); }
   li:last-child { border-bottom: 0; }
-  .fila { display: flex; justify-content: space-between; font-size: 11px; color: var(--txt3); }
+  .fila { display: flex; justify-content: space-between; font-size: 0.6875rem; color: var(--txt3); }
   .estado { color: var(--txt2); }
-  .obj { margin: 0; font-size: 12.5px; color: var(--txt2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .inv { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .obj { margin: 0; font-size: 0.78125rem; color: var(--txt2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .inv { display: flex; align-items: center; gap: 8px; font-size: 0.78125rem; }
   .inv :global(.ic) { width: 16px; height: 16px; color: var(--pri); flex: none; }
   .inv.mal :global(.ic), .mal b { color: #d8705f; }
-  .inv .mono { margin-left: auto; font-size: 10.5px; color: var(--txt3); }
-  .dato { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--txt2); }
+  .inv .mono { margin-left: auto; font-size: 0.65625rem; color: var(--txt3); }
+  .dato { display: flex; justify-content: space-between; gap: 10px; font-size: 0.75rem; color: var(--txt2); }
   .dato b { font-weight: 600; text-align: right; }
-  details summary { cursor: pointer; font-size: 11px; color: var(--txt2); }
+  details summary { cursor: pointer; font-size: 0.6875rem; color: var(--txt2); }
   details ul { list-style: none; padding: 6px 0 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
-  details li { border: 0; padding: 0; font-size: 11px; color: var(--txt3); word-break: break-all; }
+  details li { border: 0; padding: 0; font-size: 0.6875rem; color: var(--txt3); word-break: break-all; }
   .vacio { display: flex; flex-direction: column; gap: 8px; padding: 28px 18px; align-items: flex-start; color: var(--txt2); }
   .vacio :global(.ic) { width: 24px; height: 24px; color: var(--txt3); }
-  .vacio p { margin: 0; font-size: 13.5px; }
+  .vacio p { margin: 0; font-size: 0.84375rem; }
 </style>

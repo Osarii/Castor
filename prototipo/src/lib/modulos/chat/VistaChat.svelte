@@ -268,12 +268,17 @@
     flex-direction: column;
     gap: 12px;
   }
-  .ver-proyecto { align-self: flex-end; font-size: 12px; color: var(--txt3); padding: 2px 6px; }
+  .ver-proyecto { align-self: flex-end; font-size: 0.75rem; color: var(--txt3); padding: 2px 6px; }
   .ver-proyecto:hover { color: var(--txt); }
   .chat-panel {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid var(--linea2);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--sombra-tarjeta);
     min-height: 360px;
     max-height: 62vh;
   }

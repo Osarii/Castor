@@ -221,11 +221,11 @@
     border-radius: 14px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     line-height: 1.45;
   }
   .form-codigo { display: grid; gap: 10px; }
-  .campo-cod { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; }
+  .campo-cod { display: grid; gap: 5px; font-size: 0.84375rem; font-weight: 600; }
   .campo-cod input {
     width: 100%;
     min-height: 48px;
@@ -234,7 +234,7 @@
     border: 1px solid var(--linea2);
     background: var(--panel);
     color: var(--txt);
-    font: 700 18px var(--mono);
+    font: 700 1.125rem var(--mono);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     text-align: center;
@@ -245,6 +245,6 @@
     border-radius: 11px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 </style>

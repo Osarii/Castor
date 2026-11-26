@@ -91,7 +91,7 @@
 
 <style>
   h2 {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   article {
     padding: 12px;
@@ -113,15 +113,15 @@
     overflow-wrap: anywhere;
     max-height: 400px;
     overflow: auto;
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
   p {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   ul {
     padding-left: 18px;
   }
   code {
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
 </style>

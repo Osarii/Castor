@@ -1,0 +1,60 @@
+import {
+  ACCESIBILIDAD_PREDETERMINADA, CLAVE_ACCESIBILIDAD, leerAccesibilidad,
+  normalizarAccesibilidad, type PreferenciasAccesibilidad,
+} from './accesibilidad';
+
+function cargar() {
+  try { return leerAccesibilidad(localStorage.getItem(CLAVE_ACCESIBILIDAD)); }
+  catch { return { ...ACCESIBILIDAD_PREDETERMINADA }; }
+}
+
+export const accesibilidad = $state(cargar());
+export const almacenamientoAccesibilidad = $state({ disponible: true });
+let iniciado = false;
+const consultaMovimiento = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+export function movimientoReducido(): boolean {
+  return accesibilidad.reducirMovimiento ||
+    (consultaMovimiento?.matches ?? false);
+}
+
+export function duracionAccesible(milisegundos: number): number {
+  return movimientoReducido() ? 0 : milisegundos;
+}
+
+function aplicar() {
+  if (typeof document === 'undefined') return;
+  const raiz = document.documentElement;
+  raiz.style.setProperty('--escala-texto', String(accesibilidad.texto / 100));
+  raiz.dataset.daltonismo = accesibilidad.colores;
+  raiz.dataset.estimulacion = accesibilidad.reducirMovimiento ? 'reducida' : 'normal';
+  if (movimientoReducido()) document.getAnimations?.().forEach(animacion => animacion.cancel());
+}
+
+/** Se aplica antes del montaje; no depende de abrir Ajustes en cada sesión. */
+export function iniciarAccesibilidad() {
+  if (typeof window === 'undefined' || iniciado) return;
+  iniciado = true;
+  aplicar();
+  window.addEventListener('storage', event => {
+    if (event.key !== CLAVE_ACCESIBILIDAD && event.key !== null) return;
+    Object.assign(accesibilidad, leerAccesibilidad(event.key === null ? null : event.newValue));
+    aplicar();
+  });
+}
+
+export function actualizarAccesibilidad(cambio: Partial<PreferenciasAccesibilidad>) {
+  Object.assign(accesibilidad, normalizarAccesibilidad({ ...accesibilidad, ...cambio }));
+  aplicar();
+  try {
+    localStorage.setItem(CLAVE_ACCESIBILIDAD, JSON.stringify({
+      texto: accesibilidad.texto, colores: accesibilidad.colores,
+      reducirMovimiento: accesibilidad.reducirMovimiento,
+    }));
+    almacenamientoAccesibilidad.disponible = true;
+  } catch { almacenamientoAccesibilidad.disponible = false; }
+}
+
+export function restablecerAccesibilidad() {
+  actualizarAccesibilidad({ ...ACCESIBILIDAD_PREDETERMINADA });
+}

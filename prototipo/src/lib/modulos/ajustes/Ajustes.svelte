@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Accesibilidad from './Accesibilidad.svelte';
   import CuentasCodex from '$lib/modulos/persistente/CuentasCodex.svelte';
   import PanelConsumo from './PanelConsumo.svelte';
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
@@ -40,7 +41,8 @@
 </script>
 
 <div class="ajustes">
-  <header><h1>Ajustes</h1><p>Agentes</p></header>
+  <header><h1>Ajustes</h1><p>Accesibilidad y agentes</p></header>
+  <Accesibilidad />
   <section aria-labelledby="concurrencia-global"><h2 id="concurrencia-global">Concurrencia máxima global de fases</h2><label>Fases simultáneas (1 a 4)<input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima global de fases" value={concurrencia} onchange={cambiarConcurrencia} /></label><p>El límite global se combina con el máximo definido en cada objetivo.</p>{#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}</section>
   <section aria-labelledby="avisos-sistema"><h2 id="avisos-sistema">Avisos del sistema</h2><label><input type="checkbox" checked={avisos} onchange={cambiarAvisos} /> Avisar cuando una fase o un objetivo termine o necesite atención</label>{#if permitidos === false}<p>El sistema no ha concedido permiso para avisos. Si lo denegaste, actívalo en los ajustes del sistema.</p>{/if}</section>
   {#if macOS}<section aria-labelledby="llavero-claude"><h2 id="llavero-claude">Acceso al llavero de Claude</h2><label><input type="checkbox" aria-label="Permitir que Claude use el llavero de macOS" checked={permitirLlavero} onchange={cambiarLlavero} /> Permitir que Claude use el llavero de macOS</label><p>Desactivado por defecto. Al activarlo, Claude podrá ejecutar <code>/usr/bin/security</code> dentro de su sandbox y acceder a credenciales disponibles para tu usuario en el llavero.</p>{#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}</section>{/if}
@@ -53,13 +55,13 @@
 <style>
   .ajustes { display: grid; gap: 20px; max-width: 1040px; margin: 0 auto; padding: 12px 0 32px; }
   .ajustes > header { border-bottom: 1px solid var(--linea); padding-bottom: 20px; }
-  .ajustes > section { background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 24px; }
-  .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 13px; }
+  .ajustes > section { background: var(--panel); border: 1px solid var(--linea); border-radius: 11px; box-shadow: var(--sombra-tarjeta); padding: 24px; }
+  .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 0.8125rem; }
   .ajustes input[type="number"] { border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px 10px; width: 80px; }
   .ajustes input[type="checkbox"] { width: 16px; height: 16px; }
   .ajustes [role="alert"] { color: var(--rojo); margin-top: 12px; }
   @media(max-width:720px) { .ajustes > section { padding: 16px; } }
-  h1 { margin: 0 0 8px; font-size: 28px; }
-  h2 { margin: 0 0 8px; font-size: 16px; }
-  p { margin: 0; color: var(--txt2); font-size: 13px; line-height: 1.65; }
+  h1 { margin: 0 0 8px; font-size: 1.75rem; }
+  h2 { margin: 0 0 8px; font-size: 1rem; }
+  p { margin: 0; color: var(--txt2); font-size: 0.8125rem; line-height: 1.65; }
 </style>

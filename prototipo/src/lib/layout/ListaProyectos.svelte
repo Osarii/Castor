@@ -136,14 +136,14 @@
     margin-top: 1px;
   }
   .tit-aviso {
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.3;
     color: var(--txt);
   }
   .det-aviso {
     margin: 0;
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.35;
     color: var(--txt3);
   }
@@ -156,7 +156,7 @@
     border-radius: 8px;
     background: var(--linea2);
     color: var(--txt);
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.2s, opacity 0.2s;
@@ -192,7 +192,7 @@
   }
   .vacio-txt {
     margin: 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
   }
   .btn-crear-primer {
@@ -203,7 +203,7 @@
     border-radius: 8px;
     background: var(--pri);
     color: var(--sobre-pri);
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 600;
     cursor: pointer;
     transition: opacity 0.2s;
@@ -223,27 +223,27 @@
   }
   .disp:hover { background: var(--linea2); }
   .disp :global(.ic) { width: 16px; height: 16px; color: var(--txt2); }
-  .dn { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; line-height: 1.2; }
-  .dn small { display: block; font-weight: 400; font-size: 11.5px; color: var(--txt3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dn { flex: 1; min-width: 0; font-weight: 600; font-size: 0.8125rem; line-height: 1.2; }
+  .dn small { display: block; font-weight: 400; font-size: 0.71875rem; color: var(--txt3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--txt3); flex: none; }
   .punto.en-linea { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
-  .cuenta { font: 500 11px var(--mono); color: var(--txt2); background: var(--panel); border-radius: 6px; padding: 1px 6px; }
+  .cuenta { font: 500 0.6875rem var(--mono); color: var(--txt2); background: var(--panel); border-radius: 6px; padding: 1px 6px; }
   .disp :global(.plegar) { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 0.3s var(--e-out); }
   .disp[aria-expanded='false'] :global(.plegar) { transform: none; }
 
   /* Proyecto con sus tareas */
   .proy { display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0; padding-left: 4px; }
   .fila1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 12px var(--sans); color: #fff; flex: none; }
+  .mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 700 0.75rem var(--sans); color: #fff; flex: none; }
   .t { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
-  .t small { color: var(--txt3); font-size: 12px; }
-  .n.nuevo { font: 500 10.5px var(--mono); color: var(--sobre-pri); background: var(--pri); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
+  .t small { color: var(--txt3); font-size: 0.75rem; }
+  .n.nuevo { font: 500 0.65625rem var(--mono); color: var(--sobre-pri); background: var(--pri); border-radius: 6px; padding: 1px 6px; letter-spacing: 0.04em; }
   .estado-punto{width:8px;height:8px;border-radius:50%;background:var(--atn);flex:none}.estado-punto.corriendo{background:var(--ok)}.estado-punto.error{background:var(--rojo)}.estado-punto.hecha{background:var(--ok)}
   .tareas { display: flex; flex-direction: column; gap: 3px; padding-left: 38px; }
-  .tarea { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--txt2); min-width: 0; }
+  .tarea { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--txt2); min-width: 0; }
   .tarea :global(.ic) { width: 13px; height: 13px; flex: none; }
   .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cu { font: 500 11px var(--mono); color: var(--txt3); flex: none; }
+  .cu { font: 500 0.6875rem var(--mono); color: var(--txt3); flex: none; }
   .tareas .tarea.corriendo :global(.ic) { color: var(--ok); animation: girar 0.9s linear infinite; }
   .tareas .tarea.hecha :global(.ic) { color: var(--ok); }
   .tareas .tarea.pendiente :global(.ic) { color: var(--pri-t); }

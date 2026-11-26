@@ -76,7 +76,7 @@
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    font-size: 14px;
+    font-size: 0.875rem;
     border-bottom: 1px solid var(--linea);
     padding-bottom: 6px;
   }
@@ -90,7 +90,7 @@
     padding: 10px 12px;
     border-radius: 12px;
     background: var(--panel);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
   }
   .atajos-perfil {
     display: grid;

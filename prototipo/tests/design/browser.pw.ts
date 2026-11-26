@@ -229,7 +229,7 @@ test("projects collapse and retain bottom navigation", async ({ page }, testInfo
   await expect(page.locator(".arbol")).toBeHidden();
   const shell = await page.locator(".riel").boundingBox();
   const navigation = await page.locator(".menu-footer").boundingBox();
-  expect(shell?.width).toBe(166);
+  expect(shell?.width).toBe(52);
   expect((await page.locator("main").boundingBox())!.width).toBeGreaterThan(1000);
   expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
   await page.screenshot({ path: testInfo.outputPath("projects-collapsed.png") });

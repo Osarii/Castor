@@ -354,7 +354,7 @@
   }
 
   .tipo-pill {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     font-weight: 600;
     color: var(--txt2);
     background: var(--hover);
@@ -375,7 +375,7 @@
 
   .paso-ruta,
   .paso-sub {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -388,7 +388,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
     white-space: nowrap;
     flex: none;
@@ -417,7 +417,7 @@
     gap: 6px;
     padding: 6px 10px;
     border-bottom: 1px solid var(--linea);
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt);
   }
 
@@ -428,7 +428,7 @@
 
   .salida {
     margin-left: auto;
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     color: var(--ok);
   }
 
@@ -439,7 +439,7 @@
   .bloque-pre {
     margin: 0;
     padding: 8px 10px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     line-height: 1.45;
     color: var(--txt2);
     white-space: pre-wrap;
@@ -451,7 +451,7 @@
   .mini-diff {
     max-height: 240px;
     overflow: auto;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     line-height: 1.45;
   }
 
@@ -488,7 +488,7 @@
   .codigo-bloque {
     max-height: 240px;
     overflow: auto;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     line-height: 1.45;
     padding: 4px 0;
   }

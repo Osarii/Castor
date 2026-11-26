@@ -74,7 +74,7 @@
     border-radius: 14px;
     background: var(--sel);
     color: var(--pri);
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .puntos {
     list-style: none;
@@ -89,8 +89,8 @@
     background: var(--panel);
     border: 1px solid var(--linea);
   }
-  .puntos h3 { margin: 0 0 4px; font-size: 14.5px; font-weight: 700; }
-  .puntos p { margin: 0; font-size: 13.5px; color: var(--txt2); line-height: 1.45; }
+  .puntos h3 { margin: 0 0 4px; font-size: 0.90625rem; font-weight: 700; }
+  .puntos p { margin: 0; font-size: 0.84375rem; color: var(--txt2); line-height: 1.45; }
   .acciones-priv { display: grid; gap: 6px; margin-top: 4px; }
   .btn-borrar {
     width: 100%;
@@ -101,6 +101,6 @@
     color: var(--t-peligro);
     border: 1px solid var(--t-peligro);
     font-weight: 600;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 </style>

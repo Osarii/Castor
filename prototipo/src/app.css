@@ -3,103 +3,110 @@
 @import '@fontsource/jetbrains-mono/500.css';
 @import '@fontsource/jetbrains-mono/600.css';
 @import './lib/ui/base.css';
+@import './lib/ui/accesibilidad.css';
 
-/* Sistema visual de las vistas claro/oscuro: superficies planas y foco visible. */
-:root,
+/* Espacio de trabajo inspirado en la referencia Deska. Recursos originales de Castor. */
 :root[data-theme='light'],
 :root[data-tema='claro'] {
-  color-scheme: light;
-  --bg: #f3f4fa;
-  --riel: #fefeff;
-  --lado: #fefeff;
-  --centro: #f3f4fa;
-  --panel: #ffffff;
-  --panel-2: #eceefa;
-  --campo: #ffffff;
-  --hover: #e7e5fc;
-  --sel: #e7e5fc;
-  --linea: #dadeef;
-  --linea2: #cdd1e7;
-  --txt: #222342;
-  --txt2: #474a69;
-  --txt3: #555b77;
-  --pri: #493bbb;
-  --pri-t: #4335a8;
-  --sobre-pri: #ffffff;
-  --atn: #784a14;
-  --atnf: #f8ebd2;
-  --ok: #285b44;
-  --rojo: #b42335;
-  --resalte: transparent;
-  --brillo-1: transparent;
-  --brillo-2: transparent;
-  --a1: #e7e5fc;
-  --a2: #eceafa;
-  --sombra-tarjeta: none;
-  --blur: none;
-  --workspace: #f3f4fa;
-  --workspace-nav: #fefeff;
-  --lane-surface: #eceefa;
-  --lane-border: #dadeef;
-  --focus-surface: #e7e5fc;
-  --focus-line: #c4bff3;
-  --focus-ink: #4335a8;
-  --ticket-line: #dadeef;
-  --ticket-surface: #ffffff;
-  --sidebar-texto: #474a69;
-  --sidebar-activo: #e7e5fc;
-  --sidebar-activo-texto: #4335a8;
-  --sidebar-aviso: #493bbb;
-  --sidebar-aviso-texto: #ffffff;
-  --shadow-raised: 0 8px 28px #22234212;
+  color-scheme:light;
+  --bg:#efede8;
+  --riel:#f7f4ef;
+  --lado:#f7f5f0;
+  --centro:#efede8;
+  --panel:#faf8f4;
+  --panel-2:#e9e5de;
+  --campo:#f1eee8;
+  --hover:#e5ddd3;
+  --sel:#f7e0d4;
+  --linea:#d7d0c7;
+  --linea2:#bdb3a7;
+  --txt:#302b28;
+  --txt2:#5f5750;
+  --txt3:#73675d;
+  --pri:#ac4027;
+  --pri-t:#a63c24;
+  --sobre-pri:#ffffff;
+  --atn:#815b00;
+  --atnf:#f4e6bd;
+  --ok:#236548;
+  --rojo:#a93637;
+  --resalte:#ffffff80;
+  --brillo-1:transparent;
+  --brillo-2:transparent;
+  --a1:#f7e0d4;
+  --a2:#e9d1c1;
+  --sombra-tarjeta:0 1px 2px #3424170c;
+  --blur:none;
+  --workspace:#efede8;
+  --workspace-nav:#f7f4ef;
+  --lane-surface:#e8e4dd;
+  --lane-border:#d7d0c7;
+  --focus-surface:#f7e0d4;
+  --focus-line:#bf7158;
+  --focus-ink:#a63c24;
+  --ticket-line:#d4cdc4;
+  --ticket-surface:#faf8f4;
+  --sidebar-texto:#5f5750;
+  --sidebar-activo:#edd8c8;
+  --sidebar-activo-texto:#913b26;
+  --sidebar-aviso:#a63c24;
+  --sidebar-aviso-texto:#ffffff;
+  --shadow-raised:0 18px 48px #39231924,0 2px 8px #39231912;
+  --escritorio:#c4a18b;
+  --halo-escritorio:#f3ceb0;
+  --sombra-ventana:0 20px 50px #40251e30,0 3px 10px #40251e20;
 }
 
+:root,
 :root[data-theme='dark'],
 :root[data-tema='oscuro'] {
-  color-scheme: dark;
-  --bg: oklch(0.145 0 0);
-  --riel: oklch(0.205 0 0);
-  --lado: oklch(0.205 0 0);
-  --centro: oklch(0.145 0 0);
-  --panel: oklch(0.205 0 0);
-  --panel-2: oklch(0.269 0 0);
-  --campo: oklch(0.145 0 0);
-  --linea: oklch(1 0 0 / 10%);
-  --linea2: oklch(1 0 0 / 15%);
-  --txt: oklch(0.985 0 0);
-  --txt2: oklch(0.922 0 0);
-  --txt3: oklch(0.708 0 0);
-  --pri: oklch(0.922 0 0);
-  --pri-t: oklch(0.922 0 0);
-  --sobre-pri: oklch(0.205 0 0);
-  --hover: oklch(0.3 0 0);
-  --sel: oklch(0.269 0 0);
-  --rojo: oklch(0.704 0.191 22.216);
-  --atn: #eac894;
-  --atnf: #41372a;
-  --ok: #aadebe;
-  --resalte: transparent;
-  --brillo-1: transparent;
-  --brillo-2: transparent;
-  --a1: oklch(1 0 0 / 7%);
-  --a2: oklch(1 0 0 / 10%);
-  --sombra-tarjeta: none;
-  --blur: none;
-  --workspace: oklch(0.145 0 0);
-  --workspace-nav: oklch(0.205 0 0);
-  --lane-surface: oklch(0.2 0 0);
-  --lane-border: oklch(1 0 0 / 10%);
-  --focus-surface: oklch(0.269 0 0);
-  --focus-line: oklch(1 0 0 / 15%);
-  --focus-ink: oklch(0.985 0 0);
-  --ticket-line: oklch(1 0 0 / 10%);
-  --ticket-surface: oklch(0.205 0 0);
-  --sidebar-texto: oklch(0.985 0 0);
-  --sidebar-activo: oklch(0.269 0 0);
-  --sidebar-activo-texto: oklch(0.985 0 0);
-  --sidebar-aviso: #1447e6;
-  --sidebar-aviso-texto: #ffffff;
-  --shadow-raised: 0 8px 28px #0005;
+  color-scheme:dark;
+  --bg:#141517;
+  --riel:#1b1c1e;
+  --lado:#18191b;
+  --centro:#141517;
+  --panel:#1c1e20;
+  --panel-2:#242628;
+  --campo:#141517;
+  --hover:#2b2d30;
+  --sel:#332722;
+  --linea:#ffffff12;
+  --linea2:#ffffff25;
+  --txt:#e7e5e2;
+  --txt2:#bcb8b4;
+  --txt3:#a39c96;
+  --pri:#ff835f;
+  --pri-t:#ffa485;
+  --sobre-pri:#28170f;
+  --rojo:#f18c83;
+  --atn:#e8bf58;
+  --atnf:#3b321e;
+  --ok:#58d69c;
+  --resalte:#ffffff08;
+  --brillo-1:transparent;
+  --brillo-2:transparent;
+  --a1:#ff835f14;
+  --a2:#ff835f24;
+  --sombra-tarjeta:0 1px 2px #0003;
+  --blur:none;
+  --workspace:#141517;
+  --workspace-nav:#1b1c1e;
+  --lane-surface:#17191b;
+  --lane-border:#ffffff10;
+  --focus-surface:#302522;
+  --focus-line:#a55f48;
+  --focus-ink:#ffb598;
+  --ticket-line:#ffffff1c;
+  --ticket-surface:#202224;
+  --sidebar-texto:#bcb8b4;
+  --sidebar-activo:#302522;
+  --sidebar-activo-texto:#ffb598;
+  --sidebar-aviso:#ff835f;
+  --sidebar-aviso-texto:#28170f;
+  --shadow-raised:0 20px 56px #0008,0 3px 12px #0004;
+  --escritorio:#806052;
+  --halo-escritorio:#c39579;
+  --sombra-ventana:0 24px 60px #150f0c80,0 4px 14px #150f0c60;
 }
 
 :root[data-solido],
@@ -109,15 +116,15 @@
 }
 
 :root {
-  --sans: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
+  --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
-  --r-control: 8px; --r-panel: 12px; --r-dialogo: 16px;
+  --r-control: 7px; --r-panel: 10px; --r-dialogo: 14px;
   --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
   /* Alturas de app de escritorio */
   --h-fila: 36px; --h-control: 32px; --h-control-g: 36px; --h-barra: 52px;
   /* Escala tipográfica fija */
-  --f-etiqueta: 11px; --f-sec: 12px; --f-base: 13px; --f-vista: 15px; --f-dialogo: 18px;
+  --f-etiqueta: 0.6875rem; --f-sec: 0.75rem; --f-base: 0.8125rem; --f-vista: 0.9375rem; --f-dialogo: 1.125rem;
   /* Fondos suaves por estado */
   --okf: color-mix(in srgb, var(--ok) 14%, transparent);
   --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
@@ -174,7 +181,7 @@ html, body {
 
 body {
   color: var(--txt);
-  font: 13px/1.45 var(--sans);
+  font: 0.8125rem/1.45 var(--sans);
   background: var(--bg);
   background-attachment: fixed;
   user-select: none;
@@ -244,12 +251,12 @@ svg.lucide {
 }
 
 .mono {
-  font: 500 12px/1.4 var(--mono);
+  font: 500 0.75rem/1.4 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
 .lbl {
-  font: 600 10.5px var(--mono);
+  font: 600 0.65625rem var(--mono);
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--txt3);
