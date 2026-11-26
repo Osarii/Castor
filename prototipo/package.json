@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
+    "dev:movil": "bun --bun vite --config vite.movil.config.ts",
+    "build:movil": "bun --bun vite build --config vite.movil.config.ts && mv dist-movil/movil.html dist-movil/index.html",
+    "build:movil:android": "bun run build:movil && bun movil-tauri/asegurar-camara.ts",
+    "android:init:movil": "TAURI_APP_PATH=./movil-tauri bun tauri android init",
+    "android:build:movil": "TAURI_APP_PATH=./movil-tauri bun tauri android build --apk --target aarch64",
     "preview": "bun --bun vite preview",
     "check": "bun scripts/lineas.ts && bunx --bun svelte-check --tsconfig ./tsconfig.json",
     "lineas": "bun scripts/lineas.ts",

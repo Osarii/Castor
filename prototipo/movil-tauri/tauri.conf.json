@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Castor",
+  "version": "0.1.0",
+  "identifier": "cr.castor.movil",
+  "build": {
+    "frontendDist": "../dist-movil",
+    "devUrl": "http://localhost:5198",
+    "beforeDevCommand": "bun run dev:movil",
+    "beforeBuildCommand": "bun run build:movil:android"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "Castor", "url": "index.html" }],
+    "security": {
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob: https://*.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co; media-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]
+  }
+}

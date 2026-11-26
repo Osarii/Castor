@@ -1,0 +1,5 @@
+/gen/
+/target/
+/Cargo.lock
+*.jks
+keystore.properties

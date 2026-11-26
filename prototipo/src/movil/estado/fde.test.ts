@@ -40,6 +40,7 @@ function crearDobleFde() {
     { id: 'd-1', usuario_id: 'fde-1', nombre: 'iPhone de trabajo', vinculado: new Date().toISOString() },
   ];
   let onAviso: ((a: AvisoDb) => void) | null = null;
+  let onEstado: ((conectado: boolean) => void) | undefined;
 
   const servicio: ServicioMovil = {
     configurado: true,
@@ -95,7 +96,7 @@ function crearDobleFde() {
       a.resuelto = true;
       return { ...a };
     },
-    suscribirAvisos(_u, cb) { onAviso = cb; return () => { onAviso = null; }; },
+    suscribirAvisos(_u, cb, estado) { onAviso = cb; onEstado = estado; return () => { onAviso = null; onEstado = undefined; }; },
     async listarDispositivos() { return [...dispositivos]; },
     async desvincularDispositivo(id) {
       const idx = dispositivos.findIndex((d) => d.id === id);
@@ -125,6 +126,8 @@ function crearDobleFde() {
       avisos.unshift(a);
       onAviso?.(a);
     },
+    agregarSinRealtime(a: AvisoDb) { avisos.unshift(a); },
+    reconectar() { onEstado?.(true); },
   };
 }
 
@@ -180,6 +183,21 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
     await resolverAvisoFde('av-fde-1');
     expect(fde.avisos[0].resuelto).toBe(true);
     expect(fde.bannerAviso).toBeNull();
+  });
+
+  test('al reconectar recupera avisos recibidos sin Realtime', async () => {
+    const doble = crearDobleFde();
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosFde('fde-1');
+    doble.agregarSinRealtime({
+      id: 'av-perdido', destinatario_id: 'fde-1', trabajo_id: null,
+      tipo: 'aprobacion', titulo: 'Castor: necesita tu decisión',
+      detalle: 'Un objetivo espera tu decisión.', resuelto: false,
+      creado: new Date().toISOString(),
+    });
+    doble.reconectar();
+    await new Promise((resolver) => setTimeout(resolver, 0));
+    expect(fde.avisos.map((a) => a.id)).toContain('av-perdido');
   });
 
   test('crearLanzamientoFde crea lanzamiento pendiente y lo refleja en fde.ultimoLanzamiento', async () => {

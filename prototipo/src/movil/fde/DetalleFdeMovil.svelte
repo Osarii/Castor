@@ -40,9 +40,6 @@
   const esFdeAsignado = $derived(
     Boolean(trabajo?.fde_id && sesion.perfil?.id && trabajo.fde_id === sesion.perfil.id)
   );
-  const conteoEmpresario = $derived(
-    trabajo ? fde.trabajos.filter((t) => t.empresario_id === trabajo.empresario_id).length : 0
-  );
   let texto = $state('');
   let enviando = $state(false);
   let aceptando = $state(false);
@@ -232,9 +229,6 @@
     <p class="mono">
       Reparaciones automáticas: {trabajo.reparaciones} de 3 usadas{#if trabajo.estado === 'pausado'} · Pausado{/if}
     </p>
-    <p class="mono">
-      {conteoEmpresario} {conteoEmpresario === 1 ? 'trabajo' : 'trabajos'} · Sin calificaciones todavía
-    </p>
 
     {#if !trabajo.fde_id}
       <button
@@ -262,17 +256,22 @@
       </div>
     {/if}
 
-    {#if esFdeAsignado && enLinea}
+    {#if esFdeAsignado}
       {#if abriendoLanzar}
+        <div class="lanz-fondo" role="presentation" onclick={() => (abriendoLanzar = false)}></div>
+        <div class="lanz-hoja" role="dialog" aria-modal="true" aria-labelledby="fde-lanzar-titulo">
         <form class="renombrar-form" onsubmit={enviarLanzamiento}>
-          <label for="fde-lanzar-obj" class="mono">Objetivo del lanzamiento (1–1200 caracteres)</label>
+          <h2 id="fde-lanzar-titulo">Nueva tarea</h2>
+          <label for="fde-lanzar-obj" class="mono">¿Qué querés lograr? (1–1200 caracteres)</label>
           <textarea
             id="fde-lanzar-obj"
             rows="4"
             maxlength={1200}
             bind:value={objetivoLanzar}
             disabled={fde.lanzando}
+            required
           ></textarea>
+          <div class="lanz-trabajo"><strong>Trabajo</strong><span>{trabajo.titulo}</span></div>
           <div class="renombrar-acciones">
             <button type="submit" class="btn-ren-ok" disabled={fde.lanzando || !enLinea}>
               {fde.lanzando ? 'Lanzando…' : 'Confirmar lanzamiento'}
@@ -285,9 +284,10 @@
             <p class="renombrar-err" role="alert">{errorLanzar}</p>
           {/if}
         </form>
+        </div>
       {:else}
-        <button type="button" class="movil-cta" style="margin-top:8px" onclick={abrirLanzar}>
-          Lanzar
+        <button type="button" class="movil-cta" style="margin-top:8px" disabled={!enLinea} onclick={abrirLanzar}>
+          Lanzar con Castor
         </button>
       {/if}
     {/if}
@@ -364,6 +364,7 @@
 
 <style>
   .det { display: grid; gap: 8px; }
+  .det { background: var(--m-caja, var(--panel)); color: var(--m-texto, var(--txt)); }
   .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tomado-pill {
     margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;
@@ -420,6 +421,12 @@
   }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 4px 0; }
+  .lanz-fondo { position: fixed; inset: 0; z-index: 40; background: #0009; }
+  .lanz-hoja { position: fixed; z-index: 41; left: 50%; bottom: 0; transform: translateX(-50%); width: min(480px, 100%); margin: 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--m-caja, var(--panel)); box-shadow: 0 -12px 40px #0006; }
+  .lanz-hoja .renombrar-form { gap: 14px; }
+  .lanz-hoja h2 { margin: 0; font-size: 22px; }
+  .lanz-trabajo { display: grid; gap: 3px; padding: 13px 14px; border-radius: 15px; background: var(--m-elevado, var(--panel-2)); font-size: 13px; }
+  .lanz-trabajo span { color: var(--m-suave, var(--txt2)); }
   .renombrar-form input, .renombrar-form textarea {
     width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 11px;
     border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
@@ -427,7 +434,7 @@
   }
   .lanz-estado {
     margin-top: 8px; padding: 10px 12px; border-radius: 11px;
-    background: var(--panel-2); border: 1px solid var(--linea); display: grid; gap: 4px;
+    background: var(--m-elevado, var(--panel-2)); border: 1px solid var(--m-linea, var(--linea)); display: grid; gap: 4px;
   }
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {

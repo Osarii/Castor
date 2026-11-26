@@ -1,11 +1,30 @@
-/* Estilos base de la app móvil instalable (PWA) de Castor.
-   Reutiliza los tokens de src/app.css sin alterar la app de escritorio. */
+/* Tema móvil de Castor; los alias mantienen las vistas existentes. */
 
 body.app-movil-body {
+  --m-fondo: #14110f;
+  --m-caja: #1e1a17;
+  --m-elevado: #26211d;
+  --m-linea: #2e2925;
+  --m-texto: #ede8df;
+  --m-suave: #a8a097;
+  --m-acento: #a8cc6c;
+  --bg: var(--m-fondo);
+  --panel: var(--m-caja);
+  --panel-2: var(--m-elevado);
+  --linea: var(--m-linea);
+  --linea2: #38322c;
+  --txt: var(--m-texto);
+  --txt2: var(--m-suave);
+  --txt3: var(--m-suave);
+  --pri: var(--m-acento);
+  --pri-t: var(--m-acento);
+  --sobre-pri: var(--m-fondo);
+  --prif: #303b25;
+  --hover: #302b25;
   overflow: auto;
   min-height: 100dvh;
-  background: var(--bg);
-  color: var(--txt);
+  background: var(--m-fondo);
+  color: var(--m-texto);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -20,7 +39,7 @@ body.app-movil-body {
 
 .movil-cuerpo {
   flex: 1;
-  padding: 12px 14px calc(92px + env(safe-area-inset-bottom));
+  padding: 20px 20px calc(100px + env(safe-area-inset-bottom));
   display: grid;
   align-content: start;
   gap: 12px;
@@ -31,10 +50,9 @@ body.app-movil-body {
 }
 
 .movil-card {
-  background: var(--panel);
-  border-radius: 20px;
+  background: var(--m-caja);
+  border-radius: 18px;
   padding: 18px 16px;
-  box-shadow: var(--sombra-tarjeta), 0 0 0 1px var(--linea);
 }
 
 .movil-h1 {
@@ -60,7 +78,7 @@ body.app-movil-body {
   width: 100%;
   min-height: 48px;
   padding: 0 18px;
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--pri);
   color: var(--sobre-pri);
   font-weight: 700;
@@ -80,7 +98,7 @@ body.app-movil-body {
   width: 100%;
   min-height: 46px;
   padding: 0 16px;
-  border-radius: 13px;
+  border-radius: 999px;
   background: var(--panel-2);
   color: var(--txt);
   border: 1px solid var(--linea2);

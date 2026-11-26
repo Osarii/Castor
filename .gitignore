@@ -11,3 +11,9 @@ navegador/__pycache__/
 work/
 .DS_Store
 *.log
+
+# Salidas de la app móvil
+prototipo/dist-movil/
+*.apk
+*.apk.idsig
+.serena/

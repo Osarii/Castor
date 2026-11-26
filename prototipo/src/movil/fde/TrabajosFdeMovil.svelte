@@ -1,190 +1,60 @@
 <script lang="ts">
-  import { estaEnLinea } from '$lib/estado/conexion.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
   import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
   import { tituloCorto } from '$lib/util/tituloCorto';
-  import type { TrabajoDb } from '../datos/tipos';
-  import {
-    alternarFijadoFde,
-    fde,
-    trabajosFiltradosFde,
-    type FiltroEstadoFde,
-  } from '../estado/fde.svelte';
+  import { fde, trabajosFiltradosFde, type FiltroEstadoFde } from '../estado/fde.svelte';
 
   let { onabrir }: { onabrir: (id: string) => void } = $props();
-
-  const FILTROS: readonly { id: FiltroEstadoFde; etiqueta: string }[] = [
-    { id: 'todos', etiqueta: 'Todos' },
-    { id: 'recibido', etiqueta: 'Recibidos' },
-    { id: 'propuesta', etiqueta: 'Propuesta' },
-    { id: 'aceptado', etiqueta: 'Aceptados' },
-    { id: 'en_marcha', etiqueta: 'En marcha' },
-    { id: 'pausado', etiqueta: 'Pausados' },
+  const filtros: { id: FiltroEstadoFde; etiqueta: string }[] = [
+    { id: 'todos', etiqueta: 'Todos' }, { id: 'en_marcha', etiqueta: 'En marcha' },
+    { id: 'propuesta', etiqueta: 'Propuesta' }, { id: 'terminado', etiqueta: 'Terminado' },
+    { id: 'recibido', etiqueta: 'Recibido' }, { id: 'revision', etiqueta: 'Revisión' },
+    { id: 'aceptado', etiqueta: 'Aceptado' }, { id: 'pausado', etiqueta: 'Pausado' },
   ];
-
   const lista = $derived(trabajosFiltradosFde());
-  const fijados = $derived(lista.filter((t) => fde.fijados.includes(t.id)));
-  const activos = $derived(lista.filter((t) => !fde.fijados.includes(t.id)));
-
-  function clasePunto(t: TrabajoDb): string {
-    if (t.estado === 'pausado' || t.estado === 'recibido') return 'esperando';
-    if (t.estado === 'aceptado' || t.estado === 'en_marcha') return 'activo';
-    return 'abierto';
-  }
 </script>
 
-<div class="movil-card">
-  <div class="cab">
-    <div>
-      <span class="mono">Sincronizado con Supabase</span>
-      <h1 class="movil-h1">Trabajos</h1>
-    </div>
-    <button
-      type="button"
-      class="btn-nuevo"
-      disabled={!estaEnLinea()}
-      onclick={() => (fde.hojaNuevoAbierta = true)}
-    >
-      <Icono nombre="mas" />Nuevo
-    </button>
-  </div>
-
-  <div class="buscar-wrap">
-    <Icono nombre="buscar" />
-    <label for="fde-buscar" class="sr-only">Buscar trabajo</label>
-    <input
-      id="fde-buscar"
-      type="search"
-      placeholder="Buscar por nombre o resumen…"
-      bind:value={fde.busqueda}
-    />
-  </div>
-
-  <div class="filtros" role="group" aria-label="Filtrar por estado">
-    {#each FILTROS as f (f.id)}
-      <button
-        type="button"
-        class="chip"
-        aria-pressed={fde.filtroEstado === f.id}
-        onclick={() => (fde.filtroEstado = f.id)}
-      >
-        {f.etiqueta}
-      </button>
+<div class="trabajos-fde">
+  <h1 class="movil-h1">Trabajos</h1>
+  <label class="buscar">Buscar
+    <input type="search" placeholder="Cliente o título" bind:value={fde.busqueda} />
+  </label>
+  <div class="filtros" role="group" aria-label="Filtrar trabajos">
+    {#each filtros as filtro (filtro.id)}
+      <button type="button" class="chip" aria-pressed={fde.filtroEstado === filtro.id} onclick={() => (fde.filtroEstado = filtro.id)}>{filtro.etiqueta}</button>
     {/each}
   </div>
-
-  {#if fde.cargando}
-    <p class="movil-sub">Cargando trabajos…</p>
-  {:else if lista.length === 0}
-    <div class="vacio">
-      <p>Aún no tienes trabajos que coincidan.</p>
-      <button
-        type="button"
-        class="movil-cta"
-        disabled={!estaEnLinea()}
-        onclick={() => (fde.hojaNuevoAbierta = true)}
-      >
-        <Icono nombre="mas" />Crear primer trabajo
-      </button>
-    </div>
-  {:else}
-    {#if fijados.length > 0}
-      <div class="sec-cab"><span class="mono">Fijados</span><span class="mono">{fijados.length}</span></div>
-      <div class="filas">
-        {#each fijados as t (t.id)}
-          <div class="fila">
-            <button type="button" class="fila-btn" onclick={() => onabrir(t.id)}>
-              <i class="punto {clasePunto(t)}" aria-hidden="true"></i>
-              <span class="fila-txt">
-                <strong>{tituloCorto(t.titulo) || t.titulo}</strong>
-                <span class="fila-sub">{etiquetaEmpresario(t.empresario_nombre, t.empresario_negocio)} · {etiquetaEstadoTrabajo(t.estado)}</span>
-              </span>
-              <span class="cont mono">{t.reparaciones}/3</span>
-            </button>
-            <button
-              type="button"
-              class="btn-pin on"
-              aria-label={`Quitar de fijados: ${t.titulo}`}
-              onclick={() => alternarFijadoFde(t.id)}
-            >
-              <Icono nombre="fijar" />
-            </button>
-          </div>
-        {/each}
-      </div>
+  <div class="grupo">
+    {#if fde.cargando}
+      <p class="vacio">Cargando trabajos…</p>
+    {:else if lista.length === 0}
+      <p class="vacio">No hay trabajos que coincidan con la búsqueda.</p>
+    {:else}
+      {#each lista as trabajo (trabajo.id)}
+        <button type="button" class="fila" onclick={() => onabrir(trabajo.id)}>
+          <span class="inicial" aria-hidden="true">{(trabajo.empresario_negocio || trabajo.titulo).charAt(0).toUpperCase()}</span>
+          <span class="texto"><strong>{tituloCorto(trabajo.titulo) || trabajo.titulo}</strong><small>{etiquetaEmpresario(trabajo.empresario_nombre, trabajo.empresario_negocio)}</small></span>
+          <span class="estado">{etiquetaEstadoTrabajo(trabajo.estado)}</span>
+        </button>
+      {/each}
     {/if}
-
-    {#if activos.length > 0}
-      <div class="sec-cab"><span class="mono">Activos</span><span class="mono">{activos.length}</span></div>
-      <div class="filas">
-        {#each activos as t (t.id)}
-          <div class="fila">
-            <button type="button" class="fila-btn" onclick={() => onabrir(t.id)}>
-              <i class="punto {clasePunto(t)}" aria-hidden="true"></i>
-              <span class="fila-txt">
-                <strong>{tituloCorto(t.titulo) || t.titulo}</strong>
-                <span class="fila-sub">{etiquetaEmpresario(t.empresario_nombre, t.empresario_negocio)} · {etiquetaEstadoTrabajo(t.estado)}</span>
-              </span>
-              <span class="cont mono">{t.reparaciones}/3</span>
-            </button>
-            <button
-              type="button"
-              class="btn-pin"
-              aria-label={`Fijar arriba: ${t.titulo}`}
-              onclick={() => alternarFijadoFde(t.id)}
-            >
-              <Icono nombre="fijar" />
-            </button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  {/if}
+  </div>
 </div>
 
 <style>
-  .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-  .btn-nuevo {
-    min-height: 44px; padding: 0 14px; border-radius: 12px;
-    background: var(--pri); color: var(--sobre-pri);
-    font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; flex: none;
-  }
-  .btn-nuevo:disabled { opacity: 0.55; cursor: not-allowed; }
-  .buscar-wrap { position: relative; display: flex; align-items: center; margin: 12px 0 10px; }
-  .buscar-wrap :global(.ic) { position: absolute; left: 12px; color: var(--txt3); pointer-events: none; }
-  .buscar-wrap input {
-    width: 100%; min-height: 44px; padding: 0 12px 0 38px;
-    border-radius: 12px; border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
-  }
-  .filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-  .chip {
-    min-height: 44px; padding: 0 12px; border-radius: 99px;
-    background: var(--panel-2); border: 1px solid var(--linea); color: var(--txt2);
-    font-size: 12.5px; font-weight: 600;
-  }
-  .chip[aria-pressed='true'] { background: var(--prif); color: var(--pri); border-color: var(--pri); }
-  :global([data-theme='dark']) .chip[aria-pressed='true'] { color: var(--pri-t); }
-
-  .sec-cab { display: flex; justify-content: space-between; color: var(--txt3); margin: 12px 2px 6px; }
-  .filas { display: grid; gap: 8px; }
-  .fila {
-    display: flex; border-radius: 14px; background: var(--panel-2);
-    border: 1px solid var(--linea); overflow: hidden;
-  }
-  .fila-btn {
-    flex: 1; min-width: 0; min-height: 58px; padding: 10px 10px 10px 12px;
-    display: flex; align-items: center; gap: 10px; text-align: left;
-  }
-  .punto { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--pri); }
-  .punto.activo { background: var(--pri); }
-  .punto.esperando { background: var(--atn); }
-  .fila-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .fila-txt strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fila-sub { font-size: 12px; color: var(--txt3); }
-  .cont { padding: 2px 7px; border-radius: 7px; background: var(--panel); color: var(--txt2); border: 1px solid var(--linea); }
-  .btn-pin { width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--txt3); border-left: 1px solid var(--linea); }
-  .btn-pin.on { color: var(--pri); background: var(--prif); }
-  .vacio { display: grid; gap: 10px; text-align: center; padding: 12px 0; color: var(--txt2); }
-  .vacio p { margin: 0; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .trabajos-fde { display: grid; gap: 14px; }
+  .buscar { display: grid; gap: 7px; color: var(--m-suave); font-size: 13px; }
+  .buscar input { width: 100%; min-height: 46px; border: 1px solid #38322c; border-radius: 999px; padding: 0 18px; background: var(--m-caja); color: var(--m-texto); font: inherit; font-size: 14px; }
+  .filtros { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
+  .chip { flex: none; min-height: 38px; padding: 0 14px; border-radius: 999px; background: var(--m-elevado); color: var(--m-suave); font-size: 12px; }
+  .chip[aria-pressed='true'] { background: var(--m-acento); color: var(--m-fondo); font-weight: 600; }
+  .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
+  .fila { width: 100%; min-height: 66px; padding: 11px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
+  .fila + .fila { border-top: 1px solid var(--m-linea); }
+  .inicial { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; background: #a8c5af; color: var(--m-fondo); font-weight: 600; }
+  .texto { min-width: 0; flex: 1; display: grid; gap: 3px; }
+  .texto strong, .texto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .texto strong { font-size: 14px; font-weight: 600; }
+  .texto small, .vacio { color: var(--m-suave); font-size: 12px; }
+  .estado { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 8px; border-radius: 99px; background: var(--m-elevado); font-size: 11px; }
+  .vacio { margin: 0; padding: 18px 14px; }
 </style>

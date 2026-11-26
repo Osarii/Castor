@@ -18,13 +18,14 @@
   } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
   import AvisosFdeMovil from './AvisosFdeMovil.svelte';
+  import ComputadorasFdeMovil from './ComputadorasFdeMovil.svelte';
   import DetalleFdeMovil from './DetalleFdeMovil.svelte';
   import HojaNuevoFde from './HojaNuevoFde.svelte';
   import InicioFdeMovil from './InicioFdeMovil.svelte';
   import TrabajosFdeMovil from './TrabajosFdeMovil.svelte';
   import YoFdeMovil from './YoFdeMovil.svelte';
 
-  type TabFde = 'inicio' | 'trabajos' | 'avisos' | 'yo';
+  type TabFde = 'inicio' | 'compus' | 'trabajos' | 'avisos' | 'yo';
   let tab = $state<TabFde>('inicio');
   let enDetalle = $state(false);
 
@@ -39,25 +40,45 @@
 
   const DESTINOS: DestinoBarra[] = $derived([
     { id: 'inicio', etiqueta: 'Inicio', icono: 'panel' },
+    { id: 'compus', etiqueta: 'Dispositivos', icono: 'portatil' },
+    { id: 'avisos', etiqueta: 'Bandeja', icono: 'chat', insignia: pendientes },
     { id: 'trabajos', etiqueta: 'Trabajos', icono: 'maletin' },
-    { id: 'avisos', etiqueta: 'Avisos', icono: 'campana', insignia: pendientes },
-    { id: 'yo', etiqueta: 'Yo', icono: 'usuario' },
   ]);
 
   function irTab(dest: TabFde) {
+    if (tab === dest && !enDetalle) return;
     tab = dest;
     enDetalle = false;
+    history.pushState({ castorMovil: true, tab: dest, detalle: false }, '');
+  }
+
+  function abrirHoja() {
+    if (!enLinea || fde.hojaNuevoAbierta) return;
+    fde.hojaNuevoAbierta = true;
+    history.pushState({ castorMovil: true, tab, detalle: enDetalle, hoja: true }, '');
   }
 
   async function abrirDetalle(id: string) {
     await abrirTrabajoFde(id);
     tab = 'trabajos';
     enDetalle = true;
+    history.pushState({ castorMovil: true, tab: 'trabajos', detalle: true }, '');
   }
 
+  $effect(() => {
+    if (!fde.hojaNuevoAbierta && history.state?.castorMovil && history.state.hoja) history.back();
+  });
+
   onMount(() => {
+    const alVolver = (e: PopStateEvent) => {
+      fde.hojaNuevoAbierta = false;
+      tab = e.state?.castorMovil ? e.state.tab : 'inicio';
+      enDetalle = e.state?.castorMovil ? Boolean(e.state.detalle) : false;
+    };
+    window.addEventListener('popstate', alVolver);
     iniciarMonitorConexion();
     if (sesion.perfil?.id) void cargarDatosFde(sesion.perfil.id);
+    return () => window.removeEventListener('popstate', alVolver);
   });
 
   onDestroy(() => {
@@ -95,10 +116,12 @@
   {/if}
 
   {#if tab === 'inicio'}
-    <InicioFdeMovil onirTab={irTab} onabrirTrabajo={(id) => void abrirDetalle(id)} />
+    <InicioFdeMovil onirTab={irTab} onabrirTrabajo={(id) => void abrirDetalle(id)} onnuevo={abrirHoja} />
+  {:else if tab === 'compus'}
+    <ComputadorasFdeMovil />
   {:else if tab === 'trabajos'}
     {#if enDetalle}
-      <DetalleFdeMovil onvolver={() => (enDetalle = false)} />
+      <DetalleFdeMovil onvolver={() => history.back()} />
     {:else}
       <TrabajosFdeMovil onabrir={(id) => void abrirDetalle(id)} />
     {/if}
@@ -109,8 +132,8 @@
   {/if}
 </main>
 
-<HojaNuevoFde oncreado={() => { tab = 'trabajos'; enDetalle = true; }} />
-<BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => irTab(id as TabFde)} />
+<HojaNuevoFde oncreado={() => { tab = 'trabajos'; enDetalle = true; history.pushState({ castorMovil: true, tab: 'trabajos', detalle: true }, ''); }} />
+<BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => irTab(id as TabFde)} oncastor={abrirHoja} />
 
 <style>
   .barra-conexion {

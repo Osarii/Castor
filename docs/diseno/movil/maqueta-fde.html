@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Castor móvil: pantallas del FDE</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#ede8df}a:hover{color:#fff}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+h2,h3,p{margin:0}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tel{width:390px;height:844px;background:#14110f;border-radius:44px;border:1px solid #38322c;position:relative;overflow:hidden;box-sizing:border-box}
+.cont{padding:28px 20px;display:flex;flex-direction:column;gap:14px}
+.fila{display:flex;align-items:center;gap:12px}
+.entre{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.red{width:44px;height:44px;border-radius:22px;background:#26211d;display:flex;align-items:center;justify-content:center;flex:none}
+.t1{font-size:26px;font-weight:600;letter-spacing:-.02em}
+.t2{font-size:17px;font-weight:600;margin-top:8px;padding-left:4px}
+.caja{background:#1e1a17;border-radius:18px;overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;padding:13px 14px;border-top:1px solid #2e2925;min-height:44px;width:100%;box-sizing:border-box}
+.item:first-child{border-top:0}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.txt b{font-weight:500;font-size:15px}
+.sub{font-size:13px;color:#a8a097;line-height:1.4}
+.ico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#14110f;flex:none;font-weight:600}
+.num{font-size:30px;font-weight:600}
+.pill{font-size:12px;padding:4px 10px;border-radius:99px;background:#2e2925;white-space:nowrap}
+.cta{background:var(--ac);color:#14110f;font-weight:600;border-radius:99px;min-height:48px;display:flex;align-items:center;justify-content:center;flex:1}
+.sec{background:#2e2925;border-radius:99px;min-height:48px;display:flex;align-items:center;justify-content:center;flex:1}
+.barra{position:absolute;left:14px;right:14px;bottom:20px;display:flex;gap:10px;align-items:center}
+.tabs{flex:1;display:flex;background:#26211d;border:1px solid #38322c;border-radius:99px;padding:5px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:6px 0;border-radius:99px;color:#b9b1a7}
+.on{background:#363029;color:var(--ac)}
+.fab{width:58px;height:58px;border-radius:29px;background:#ede8df;display:flex;align-items:center;justify-content:center;flex:none}
+.rot{font-size:15px;color:#ede8df;font-weight:500;padding:0 0 12px 6px}
+.punto{width:8px;height:8px;border-radius:4px;background:var(--ac);flex:none}
+</style>
+</helmet>
+<div style="--ac: {{accent}}; width: 1386px; height: 1892px; box-sizing: border-box; padding: 48px; background: #0a0908; color: #ede8df; font-family: Geist, system-ui, sans-serif; display: grid; grid-template-columns: repeat(3, 390px); column-gap: 60px; row-gap: 40px">
+
+<section>
+<h2 class="rot">1 · Inicio</h2>
+<div class="tel"><div class="cont">
+<div class="entre"><img src="/_blob/9ea0fd6ecd3e1fab879c319eee9d665a" alt="Castor" style="width:44px;height:44px;border-radius:12px"><button class="red" aria-label="Nueva tarea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<h3 class="t1">Bienvenido de nuevo.</h3>
+<div class="caja">
+<button class="item"><span class="num">2</span><span class="sub" style="flex:1">trabajos en marcha</span><span aria-hidden="true">›</span></button>
+<div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #2e2925"><button style="padding:12px 14px;border-right:1px solid #2e2925"><b style="font-size:19px;color:var(--ac)">3</b><div class="sub">esperan tu respuesta</div></button><button style="padding:12px 14px"><b style="font-size:19px">5</b><div class="sub">terminados</div></button></div>
+</div>
+<h3 class="t2">Trabajos recientes</h3>
+<div class="caja">
+<button class="item"><span class="ico" style="background:#a9c4f5">S</span><span class="txt"><b>Soda La Esquina</b><span class="sub">Pedidos por WhatsApp · En marcha</span></span><span class="sub">2 h</span></button>
+<button class="item"><span class="ico" style="background:#8fd8c4">F</span><span class="txt"><b>Ferretería Norte</b><span class="sub">Control de inventario · Propuesta</span></span><span class="sub">1 d</span></button>
+<button class="item"><span class="ico" style="background:#e8c678">V</span><span class="txt"><b>Vivero Verde</b><span class="sub">Catálogo en línea · Terminado</span></span><span class="sub">3 d</span></button>
+</div>
+<h3 class="t2">Dispositivos</h3>
+<div class="caja"><button class="item"><span class="ico" style="background:#2e2925;color:#ede8df"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H5zM2 19h20"/></svg></span><span class="txt"><b>MacBook del estudio</b><span class="sub">En línea</span></span><span class="punto" aria-hidden="true"></span></button></div>
+</div>
+<nav class="barra" aria-label="Navegación"><div class="tabs">
+<button class="tab on" style="align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Inicio</button>
+<button class="tab" style="align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H5zM2 19h20"/></svg>Dispositivos</button>
+<button class="tab" style="align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg>Bandeja</button>
+<button class="tab" style="align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM7 4h10"/></svg>Trabajos</button>
+</div><button class="fab" aria-label="Lanzar con Castor"><img src="/_blob/9ea0fd6ecd3e1fab879c319eee9d665a" alt="" style="width:40px;height:40px;border-radius:20px"></button></nav>
+</div>
+</section>
+
+<section>
+<h2 class="rot">2 · Bandeja</h2>
+<div class="tel"><div class="cont">
+<h3 class="t1">Bandeja</h3>
+<p class="sub">Lo que espera una decisión tuya.</p>
+<div class="caja" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<div class="entre"><span class="pill" style="color:var(--ac)">Necesita aprobación</span><span class="sub">hace 4 min</span></div>
+<b>Soda La Esquina: publicar cambios</b>
+<p class="sub">La auditoría pasó. Falta tu visto bueno para entregar al cliente.</p>
+<div class="fila"><button class="sec" style="text-align:center">Ver detalle</button><button class="cta">Aprobar</button></div>
+</div>
+<div class="caja">
+<button class="item"><span class="punto" aria-hidden="true"></span><span class="txt"><b>Nuevo problema recibido</b><span class="sub">Panadería Sol envió un audio</span></span><span class="sub">1 h</span></button>
+<button class="item"><span class="punto" aria-hidden="true"></span><span class="txt"><b>Propuesta aceptada</b><span class="sub">Ferretería Norte · lista para lanzar</span></span><span class="sub">5 h</span></button>
+</div>
+<h3 class="t2">Resueltos</h3>
+<div class="caja"><div class="item"><span class="txt"><b>Vivero Verde terminado</b><span class="sub">Entregado y verificado</span></span><span class="sub">3 d</span></div></div>
+</div></div>
+</section>
+
+<section>
+<h2 class="rot">3 · Trabajos</h2>
+<div class="tel"><div class="cont">
+<h3 class="t1">Trabajos</h3>
+<label for="busca" class="sub">Buscar</label>
+<input id="busca" placeholder="Cliente o título" style="background:#1e1a17;border:1px solid #38322c;border-radius:99px;min-height:46px;padding:0 18px;color:#ede8df;font:inherit">
+<div style="display:flex;gap:8px"><button class="pill" style="background:var(--ac);color:#14110f;padding:9px 14px">Todos</button><button class="pill" style="padding:9px 14px">En marcha</button><button class="pill" style="padding:9px 14px">Propuesta</button><button class="pill" style="padding:9px 14px">Terminado</button></div>
+<div class="caja">
+<button class="item"><span class="ico" style="background:#a9c4f5">S</span><span class="txt"><b>Pedidos por WhatsApp</b><span class="sub">Soda La Esquina</span></span><span class="pill">En marcha</span></button>
+<button class="item"><span class="ico" style="background:#f0a98c">P</span><span class="txt"><b>Encargos de la semana</b><span class="sub">Panadería Sol</span></span><span class="pill">Recibido</span></button>
+<button class="item"><span class="ico" style="background:#8fd8c4">F</span><span class="txt"><b>Control de inventario</b><span class="sub">Ferretería Norte</span></span><span class="pill">Propuesta</span></button>
+<button class="item"><span class="ico" style="background:#c9b3f0">C</span><span class="txt"><b>Agenda de citas</b><span class="sub">Clínica Central</span></span><span class="pill">Pausado</span></button>
+<button class="item"><span class="ico" style="background:#e8c678">V</span><span class="txt"><b>Catálogo en línea</b><span class="sub">Vivero Verde</span></span><span class="pill">Terminado</span></button>
+</div>
+</div></div>
+</section>
+
+<section>
+<h2 class="rot">4 · Detalle en vivo</h2>
+<div class="tel"><div class="cont">
+<div class="entre"><button class="red" aria-label="Volver" style="justify-content:center">‹</button><span class="pill" style="color:var(--ac)">En marcha</span><button class="red" aria-label="Más opciones" style="justify-content:center">···</button></div>
+<h3 class="t1">Pedidos por WhatsApp</h3>
+<p class="sub">Soda La Esquina · MacBook del estudio</p>
+<div class="caja">
+<div class="item"><span style="color:var(--ac)" aria-hidden="true">✓</span><span class="txt"><b>Plan</b></span><span class="sub">2 min</span></div>
+<div class="item"><span style="color:var(--ac)" aria-hidden="true">✓</span><span class="txt"><b>Construcción</b></span><span class="sub">11 min</span></div>
+<div class="item"><span class="punto" aria-hidden="true"></span><span class="txt"><b>Auditoría</b><span class="sub">Revisando el formulario de pedido…</span></span><span class="sub">ahora</span></div>
+<div class="item" style="color:#a8a097"><span aria-hidden="true">○</span><span class="txt"><b>Entrega</b></span></div>
+</div>
+<h3 class="t2">Actividad</h3>
+<div class="caja" style="padding:14px;font-size:12px;line-height:1.8;color:#c4bcb1;font-family:ui-monospace,monospace">14:21 editó menu.html<br>14:23 pruebas: 12 de 12<br>14:24 auditor abrió la página</div>
+</div>
+<div style="position:absolute;left:14px;right:14px;bottom:20px;display:flex;flex-direction:column;gap:10px">
+<div class="fila"><button class="sec">Detener</button><button class="sec">Ver cambios</button></div>
+<div class="fila" style="background:#26211d;border:1px solid #38322c;border-radius:99px;padding:5px 5px 5px 18px"><label for="ins" class="sub" style="position:absolute;opacity:0">Instrucción</label><input id="ins" placeholder="Dar una instrucción" style="flex:1;min-width:0;background:none;border:0;color:#ede8df;font:inherit"><button class="red" aria-label="Enviar" style="background:var(--ac);color:#14110f;justify-content:center">↑</button></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2 class="rot">5 · Lanzar con Castor</h2>
+<div class="tel" style="background:#0d0b0a">
+<div style="position:absolute;left:0;right:0;bottom:0;background:#1e1a17;border-radius:28px 28px 0 0;padding:20px;display:flex;flex-direction:column;gap:14px">
+<div class="entre"><h3 class="t1" style="font-size:22px">Nueva tarea</h3><button class="red" aria-label="Cerrar" style="justify-content:center">×</button></div>
+<label for="obj" class="sub">¿Qué querés lograr?</label>
+<textarea id="obj" rows="5" style="background:#14110f;border:1px solid #38322c;border-radius:16px;padding:14px;color:#ede8df;font:inherit;resize:none" placeholder="Describí el objetivo"></textarea>
+<div class="caja" style="background:#26211d">
+<button class="item"><span class="txt"><b>Trabajo</b><span class="sub">Soda La Esquina</span></span><span aria-hidden="true">›</span></button>
+<button class="item"><span class="txt"><b>Dispositivo</b><span class="sub">MacBook del estudio</span></span><span aria-hidden="true">›</span></button>
+</div>
+<div class="fila"><button class="cta">Lanzar</button></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2 class="rot">6 · Dispositivos</h2>
+<div class="tel"><div class="cont">
+<h3 class="t1">Dispositivos</h3>
+<p class="sub">Iniciá sesión en Castor con la misma cuenta y tu compu aparece aquí.</p>
+<div class="caja">
+<div class="item"><span class="ico" style="background:#2e2925;color:#ede8df"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H5zM2 19h20"/></svg></span><span class="txt"><b>MacBook del estudio</b><span class="sub">En línea · 2 tareas</span></span><span class="punto" aria-hidden="true"></span></div>
+<div class="item"><span class="ico" style="background:#2e2925;color:#ede8df"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></svg></span><span class="txt"><b>PC de la casa</b><span class="sub">Sin conexión · vista ayer</span></span><span class="pill">Apagada</span></div>
+</div>
+<div class="fila"><button class="sec">Vincular con QR</button></div>
+<h3 class="t2">Cuenta</h3>
+<div class="caja">
+<button class="item"><span class="txt"><b>Avisos en el teléfono</b></span><span class="sub">Activar</span></button>
+<button class="item"><span class="txt"><b>Desvincular este teléfono</b></span><span aria-hidden="true">›</span></button>
+</div>
+</div></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#a8cc6c","options":["#a8cc6c","#d97b57","#7fb7a4"]},"$preview":{"width":1386,"height":1892}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#a8cc6c' };
+}
+}
+</script>
+</body>
+</html>

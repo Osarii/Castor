@@ -2,6 +2,7 @@
 import { reportarEstadoRealtime } from '$lib/estado/conexion.svelte';
 import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
 import { obtenerServicioMovil } from '../datos/servicio';
+import { notificarAvisosNuevos } from '../servicios/alertas';
 import type {
   AvisoDb,
   DispositivoDb,
@@ -36,6 +37,7 @@ export const fde = $state({
 });
 
 let cancelarRealtime: (() => void) | null = null;
+let generacionRealtime = 0;
 
 export function trabajoSeleccionadoFde(): TrabajoDb | null {
   return fde.trabajos.find((t) => t.id === fde.seleccionadoId) ?? fde.trabajos[0] ?? null;
@@ -67,6 +69,8 @@ export function resumenCifrasFde() {
 }
 
 export async function cargarDatosFde(userId: string) {
+  detenerRealtimeFde();
+  const generacion = generacionRealtime;
   const srv = obtenerServicioMovil();
   fde.cargando = true;
   fde.error = null;
@@ -78,6 +82,7 @@ export async function cargarDatosFde(userId: string) {
     ]);
     fde.trabajos = trabajos;
     fde.avisos = avisos;
+    void notificarAvisosNuevos(userId, avisos);
     fde.dispositivos = dispositivos;
     if (!fde.seleccionadoId && trabajos.length > 0) fde.seleccionadoId = trabajos[0].id;
     if (!fde.ultimoId && trabajos.length > 0) fde.ultimoId = trabajos[0].id;
@@ -87,22 +92,33 @@ export async function cargarDatosFde(userId: string) {
     fde.cargando = false;
   }
 
-  if (cancelarRealtime) cancelarRealtime();
+  if (generacion !== generacionRealtime) return;
   cancelarRealtime = srv.suscribirAvisos(
     userId,
     (nuevo) => {
+      if (generacion !== generacionRealtime || nuevo.destinatario_id !== userId) return;
       if (!fde.avisos.some((a) => a.id === nuevo.id)) {
         fde.avisos = [nuevo, ...fde.avisos];
+        void notificarAvisosNuevos(userId, [nuevo]);
       }
       fde.bannerAviso = nuevo;
     },
     (conectado) => {
+      if (generacion !== generacionRealtime) return;
       reportarEstadoRealtime(conectado);
+      if (conectado) {
+        void srv.listarAvisos(userId).then((actuales) => {
+          if (generacion !== generacionRealtime) return;
+          fde.avisos = actuales;
+          void notificarAvisosNuevos(userId, actuales);
+        }).catch(() => { /* la siguiente reconexión vuelve a consultar */ });
+      }
     }
   );
 }
 
 export function detenerRealtimeFde() {
+  generacionRealtime++;
   if (cancelarRealtime) {
     cancelarRealtime();
     cancelarRealtime = null;
