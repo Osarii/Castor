@@ -33,6 +33,7 @@ impl NavigationControl {
 
 pub struct Browser {
     pub navigation: Arc<NavigationControl>,
+    internet: bool,
     navigation_revision: u64,
     main_frame: String,
     child: Child,
@@ -65,6 +66,17 @@ pub fn validate_url(raw: &str) -> Result<Url, String> {
             "El navegador solo permite servidores HTTP(S) locales sin credenciales en la URL"
                 .into(),
         );
+    }
+    Ok(url)
+}
+pub fn validate_internet_url(raw: &str) -> Result<Url, String> {
+    let url = Url::parse(raw).map_err(|e| e.to_string())?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("Introduce una dirección HTTP(S) sin credenciales".into());
     }
     Ok(url)
 }
@@ -108,7 +120,20 @@ impl Browser {
     pub fn launch(data: &Path) -> Result<Self, String> {
         Self::launch_inner(data, false)
     }
-    fn launch_inner(data: &Path, _test_fixture: bool) -> Result<Self, String> {
+    pub fn launch_internet(data: &Path) -> Result<Self, String> {
+        Self::launch_scoped(data, false, true)
+    }
+    fn launch_inner(data: &Path, test_fixture: bool) -> Result<Self, String> {
+        Self::launch_scoped(data, test_fixture, false)
+    }
+    fn validate(&self, raw: &str) -> Result<Url, String> {
+        if self.internet {
+            validate_internet_url(raw)
+        } else {
+            validate_url(raw)
+        }
+    }
+    fn launch_scoped(data: &Path, _test_fixture: bool, internet: bool) -> Result<Self, String> {
         let profile = data.join(format!("browser-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
         let log = std::fs::File::create(profile.join("browser.log")).map_err(|e| e.to_string())?;
@@ -124,10 +149,12 @@ impl Browser {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        command
-            .arg(proxy)
-            .arg("--proxy-bypass-list=localhost;127.0.0.1;[::1]")
-            .arg("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        if !internet {
+            command
+                .arg(proxy)
+                .arg("--proxy-bypass-list=localhost;127.0.0.1;[::1]")
+                .arg("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        }
         #[cfg(test)]
         if _test_fixture {
             command.arg("--no-sandbox");
@@ -222,6 +249,7 @@ impl Browser {
         };
         let mut browser = Self {
             navigation: Arc::default(),
+            internet,
             navigation_revision: 0,
             main_frame: String::new(),
             child,
@@ -296,7 +324,7 @@ impl Browser {
         self.capture()
     }
     pub fn new_tab(&mut self, url: &str) -> Result<Snapshot, String> {
-        validate_url(url)?;
+        self.validate(url)?;
         if self.tabs()?.as_array().is_some_and(|t| t.len() >= 5) {
             return Err("Máximo cinco pestañas por proyecto".into());
         }
@@ -356,7 +384,7 @@ impl Browser {
                 }
             })
             .ok_or("No hay más historial")?;
-        validate_url(entry["url"].as_str().ok_or("URL de historial ausente")?)?;
+        self.validate(entry["url"].as_str().ok_or("URL de historial ausente")?)?;
         self.call(
             "Page.navigateToHistoryEntry",
             json!({"entryId":entry["id"]}),
@@ -414,7 +442,7 @@ impl Browser {
                 if let Some(url) = value["params"]["frame"]["url"]
                     .as_str()
                     .or_else(|| value["params"]["url"].as_str())
-                    .filter(|url| validate_url(url).is_ok())
+                    .filter(|url| self.validate(url).is_ok())
                 {
                     self.source_url = url.into();
                 }
@@ -424,7 +452,7 @@ impl Browser {
                 let raw = p["request"]["url"].as_str().unwrap_or("");
                 let policy_allowed = raw.starts_with("data:")
                     || raw.starts_with("blob:")
-                    || validate_url(raw).is_ok();
+                    || self.validate(raw).is_ok();
                 let allowed = self.protections.allows(
                     raw,
                     &self.source_url,
@@ -497,7 +525,7 @@ impl Browser {
         }
     }
     pub fn navigate(&mut self, url: &str) -> Result<Snapshot, String> {
-        validate_url(url)?;
+        self.validate(url)?;
         self.source_url = url.into();
         self.with_navigation(|browser| {
             let revision = browser.prepare_navigation()?;
@@ -529,7 +557,7 @@ impl Browser {
             "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__castorRevision||0})".into(),
         )?;
         self.signature = meta.clone();
-        validate_url(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
+        self.validate(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
         self.source_url = meta["url"].as_str().unwrap_or("http://localhost/").into();
         // Mask private controls for the capture and restore exactly their previous inline styles.
         self.evaluate("(()=>{window.__castorMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__castorMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;

@@ -5,6 +5,7 @@
   let {
     page,
     project,
+    dispatch = command,
     enabled,
     selected,
     onselect,
@@ -14,6 +15,7 @@
   }: {
     page: Snapshot;
     project: string;
+    dispatch?: typeof command;
     enabled: boolean;
     selected: Element | null;
     onselect: (e: Element, styles: unknown) => void;
@@ -69,7 +71,7 @@
     const ticket = ++sequence;
     const generation = page.session_id;
     try {
-      const r = await command<{ element: Element; styles: unknown }>(
+      const r = await dispatch<{ element: Element; styles: unknown }>(
         project,
         "inspect",
         { point: p, session_id: generation },
@@ -87,7 +89,7 @@
   }
   const queue = new BrowserInputQueue(
     async ({ kind, data }) => {
-      const next = await command<Snapshot>(project, "input", { kind, ...data });
+      const next = await dispatch<Snapshot>(project, "input", { kind, ...data });
       if (!disposed) onpage(next);
     },
     (error) => onerror(String(error)),

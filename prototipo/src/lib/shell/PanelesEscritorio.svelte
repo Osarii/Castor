@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavegadorInternet from './NavegadorInternet.svelte';
   import Ajustes from '$lib/modulos/ajustes/Ajustes.svelte';
   import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
   import Escucha from '$lib/modulos/escucha/Escucha.svelte';
@@ -22,7 +23,8 @@
   {@const app = aplicaciones.find(a => a.id === panel.id)!}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} indice={i + 1} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
     <div class="panel-escritorio">
-      {#if panel.id === 'ajustes'}<Ajustes />
+      {#if panel.id === 'navegador'}<NavegadorInternet />
+      {:else if panel.id === 'ajustes'}<Ajustes />
       {:else if panel.id === 'reuniones'}<Reuniones />
       {:else if panel.id === 'reportes'}<Escucha />
       {:else if panel.id === 'trabajos'}<Trabajos />

@@ -33,6 +33,9 @@ fn real_dynamic_dom_css_screenshot_and_input() {
     // switch is compiled exclusively into unit tests for containerized CI.
     let mut b = Browser::launch_inner(dir.path(), true).unwrap();
     let page = b.navigate(&url).unwrap();
+    let mut internet = Browser::launch_scoped(dir.path(), true, true).unwrap();
+    assert!(internet.navigate(&url).unwrap().screenshot.is_some());
+    drop(internet);
     assert!(page.screenshot.as_ref().unwrap().len() > 100);
     let data = b.inspect(json!({"selector":"#save"})).unwrap();
     assert_eq!(data["element"]["computed"]["padding"], "20px");
@@ -358,4 +361,34 @@ fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
     drop(browser);
     stop.store(true, Ordering::SeqCst);
     worker.join().unwrap();
+}
+
+#[test]
+fn internet_scope_accepts_https_without_relaxing_project_policy() {
+    for url in [
+        "https://www.google.com/search?q=quimera",
+        "https://example.com/",
+        "http://example.org/",
+    ] {
+        assert!(validate_internet_url(url).is_ok());
+        assert!(validate_url(url).is_err());
+    }
+    for url in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://user:secret@example.com/",
+        "data:text/html,hello",
+    ] {
+        assert!(validate_internet_url(url).is_err());
+    }
+}
+
+#[test]
+#[ignore = "Requires Chromium and public Internet connectivity"]
+fn real_internet_browser_https() {
+    let root = tempfile::tempdir().unwrap();
+    let mut browser = Browser::launch_scoped(root.path(), true, true).unwrap();
+    let page = browser.navigate("https://example.com/").unwrap();
+    assert!(page.title.contains("Example Domain"));
+    assert!(page.screenshot.is_some());
 }
