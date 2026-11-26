@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
+  import { apariencia, alternarMenuCompacto } from './apariencia.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   const movil = new MediaQuery('(max-width: 720px)');
@@ -7,17 +8,39 @@
   const necesitan = $derived(tareasVisibles().filter((t) => t.estado === 'necesita').length);
 </script>
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
-  <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /></button>
-  <a class="logo" href="#contenido" aria-label="Castor">C</a>
   <div class="accesos">
-  <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} title="Trabajo" onclick={() => irSeccion('proyectos')}><Icono nombre="maletin" />{#if necesitan}<small>{necesitan}</small>{/if}</button>
-  <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => ir('reuniones')}><Icono nombre="video" /></button>
-  <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => ir('escucha')}><Icono nombre="chat" /></button>
-  <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => irSeccion('biblioteca')}><Icono nombre="libro" /></button>
-  <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes de agentes" title="Ajustes de agentes" onclick={() => irSeccion('ajustes')}><Icono nombre="usuario" /></button>
+    <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => irSeccion('proyectos')}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
+    <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /><span>Proyectos</span></button>
+    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => ir('reuniones')}><Icono nombre="video" /><span>Reuniones</span></button>
+    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => ir('escucha')}><Icono nombre="chat" /><span>Reportes</span></button>
+    <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => irSeccion('biblioteca')}><Icono nombre="libro" /><span>Biblioteca</span></button>
+  </div>
+  <div class="menu-footer">
+    <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes de agentes" title="Ajustes de agentes" onclick={() => irSeccion('ajustes')}><Icono nombre="usuario" /><span>Agentes</span></button>
+    <button class="plegar-menu" aria-label={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} title={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} aria-expanded={!apariencia.menuCompacto} onclick={alternarMenuCompacto}><Icono nombre="panel" /><span>{apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'}</span></button>
   </div>
 </nav>
 <style>
-  .accesos{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:auto}
-  .riel{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0;background:var(--riel);backdrop-filter:var(--blur) saturate(150%);-webkit-backdrop-filter:var(--blur) saturate(150%);border-right:1px solid var(--linea);min-height:0}.riel button,.logo{position:relative;width:36px;height:36px;display:grid;place-items:center;border-radius:var(--r-panel);color:var(--txt2);cursor:pointer}.riel button{transition:background-color .15s,color .15s,transform .15s var(--e-out)}.riel button:hover{background:var(--hover);color:var(--txt)}.riel button:active{transform:scale(.94)}.riel button.on{background:var(--hover);color:var(--txt);box-shadow:0 0 0 1px var(--linea2) inset}.logo{background:linear-gradient(135deg,#8BC34A,#1E6B43);box-shadow:0 1px 0 rgba(255,255,255,.2) inset;color:#10251c;font-weight:800;margin-bottom:7px}.riel small{position:absolute;right:2px;top:2px;min-width:14px;height:14px;border-radius:7px;background:var(--atn);color:#1a1205;padding:0 3px;font:700 9.5px/14px var(--sans);text-align:center;box-shadow:0 0 0 2px var(--bg);animation:aparecer .3s var(--e-resorte) both}
+  .riel { display:flex; flex-direction:column; gap:12px; padding:12px 9px; background:var(--riel); border-right:1px solid var(--linea); min-height:0; color:var(--sidebar-texto); }
+  .accesos { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; overflow:auto; }
+  .riel button { position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:8px; border:1px solid transparent; border-radius:8px; color:inherit; font-size:13px; text-align:left; transition:background-color .15s,color .15s; }
+  .riel button:hover { background:var(--hover); color:var(--txt); }
+  .riel button.on { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--focus-line); }
+  .riel :global(.ic) { width:16px; height:16px; }
+  .riel small { margin-left:auto; min-width:16px; height:16px; border-radius:8px; padding:0 4px; color:var(--sidebar-aviso-texto); background:var(--sidebar-aviso); font:600 10px/16px var(--sans); text-align:center; }
+  .menu-footer { display:grid; gap:4px; border-top:1px solid var(--linea); padding-top:7px; flex:none; }
+  .plegar-menu { font-size:12px !important; color:var(--txt2) !important; }
+  :global(.menu-compacto) .riel { padding-inline:6px; }
+  :global(.menu-compacto) .riel button { justify-content:center; padding-inline:0; }
+  :global(.menu-compacto) .riel button > span { display:none; }
+  :global(.menu-compacto) .riel small { position:absolute; top:0; right:0; }
+  @media(max-width:720px) {
+    .riel { flex-direction:row; align-items:center; gap:2px; padding:3px 5px; border:0; border-top:1px solid var(--linea); }
+    .accesos { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; overflow:visible; }
+    .menu-footer { display:flex; border:0; padding:0; }
+    .riel button { flex-direction:column; justify-content:center; gap:3px; min-width:0; min-height:46px; height:46px; padding:3px; font-size:9px; }
+    .menu-footer .plegar-menu { display:none; }
+    :global(.menu-compacto) .riel button > span { display:inline; }
+    .riel small { position:absolute; top:0; right:0; }
+  }
 </style>

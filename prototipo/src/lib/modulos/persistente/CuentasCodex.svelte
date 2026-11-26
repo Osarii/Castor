@@ -120,9 +120,9 @@
 </section>
 
 <style>
-  .cuentas { display: grid; gap: 16px; max-width: 960px; color: var(--txt); }
+  .cuentas { padding: 24px; border: 1px solid var(--linea); border-radius: 14px; background: var(--panel); display: grid; gap: 16px; max-width: 960px; color: var(--txt); }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-  h2 { margin: 0 0 8px; font-size: 20px; }
+  h2 { margin: 0 0 8px; font-size: 17px; }
   h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
   p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--txt2); max-width: 72ch; overflow-wrap: anywhere; }
   .instruccion { padding: 12px; background: var(--campo); border-radius: 8px; }
@@ -146,5 +146,5 @@
   .vacio { padding: 24px 0; }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
   button:disabled { opacity: .55; cursor: default; }
-  @media (max-width: 720px) { form { align-items: stretch; flex-direction: column; } header { flex-wrap: wrap; } }
+  @media (max-width: 720px) { .cuentas { padding: 16px; } form { align-items: stretch; flex-direction: column; } header { flex-wrap: wrap; } }
 </style>

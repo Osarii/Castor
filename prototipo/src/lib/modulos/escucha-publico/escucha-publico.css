@@ -291,7 +291,7 @@
   }
 
   .portal-escucha .btn-quitar:hover {
-    color: #e53935;
+    color: var(--rojo);
     background: rgba(229, 57, 53, 0.1);
   }
 
@@ -322,7 +322,7 @@
     color: var(--sobre-pri);
     font-weight: 600;
     border-radius: var(--r-md);
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+    box-shadow: none;
     transition: filter var(--t-rapido) var(--e-out), opacity var(--t-rapido) var(--e-out);
   }
 
@@ -379,7 +379,7 @@
     padding: var(--s3) var(--s4);
     background: rgba(229, 57, 53, 0.12);
     border: 1px solid rgba(229, 57, 53, 0.3);
-    color: #d32f2f;
+    color: var(--rojo);
     border-radius: var(--r-sm);
     font-size: 13px;
     margin-bottom: var(--s4);
@@ -679,3 +679,9 @@
     color: var(--txt3);
     margin-top: 2px;
   }
+
+/* Explicit text roles also update immediately when switching the live theme. */
+.portal-escucha .marca-titulo { color: var(--txt); }
+.portal-escucha .btn-subir, .portal-escucha summary { color: var(--txt2); }
+.portal-escucha fieldset { min-width:0; border:1px solid var(--linea); border-radius:10px; padding:14px; margin:0 0 16px; }
+.portal-escucha legend { color:var(--txt2); padding:0 6px; font-size:12px; font-weight:600; }

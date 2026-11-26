@@ -43,7 +43,7 @@
   let previewInteracting = $state(false);
   let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
-  let focusBrowser = $state(false), home = $state(true);
+  let focusBrowser = $state(false), home = $state(true); let explorerVisible = $state(true), inspectorVisible = $state(true);
   let viewport = $state("1000x700");
   let files = $state<{ path: string; bytes: number }[]>([]),
     fileText = $state(""),
@@ -415,7 +415,6 @@
     };
   });
 </script>
-
 <svelte:window
   onkeydowncapture={(e) => {
     if (e.key === "Escape" && draw) {
@@ -515,7 +514,7 @@
         >Nueva pestaña</button
       >
     </nav>{/if}
-  <div class="toolbar browser-navigation">
+  <div class="toolbar browser-navigation" hidden={!ready}>
     <button
       aria-label="Atrás"
       disabled={blocked || (engine === "cdp" ? !page : index <= 0)}
@@ -605,6 +604,7 @@
   <div class="browser-context">
     <span>{page?.title || "Vista previa"}</span>
     <div>
+      <button class="quiet-button" aria-label="Mostrar u ocultar explorador" aria-pressed={explorerVisible && !focusBrowser} onclick={() => { explorerVisible = !explorerVisible; focusBrowser = false; }}>Explorador</button><button class="quiet-button" aria-label="Mostrar u ocultar panel inspector" aria-pressed={inspectorVisible && !focusBrowser} onclick={() => { inspectorVisible = !inspectorVisible; focusBrowser = false; }}>Inspector</button>
       {#if page}<span class="viewport-size">{page.width} × {page.height}</span
         >{/if}<button
         class="quiet-button"
@@ -624,7 +624,7 @@
       >
     </p>{/if}
   <div class="panels">
-    <aside class="explorer">
+    <aside class="explorer" hidden={!ready || !explorerVisible || focusBrowser}>
       <nav aria-label="Explorador">
         <button onclick={() => (explorerTab = "files")}>Archivos</button><button
           onclick={() => (explorerTab = "elements")}>Elementos</button
@@ -681,7 +681,7 @@
         />{/if}
       {/snippet}</BrowserHub>
     </main>
-    <aside class="inspector">
+    <aside class="inspector" hidden={!ready || !inspectorVisible || focusBrowser}>
       <nav aria-label="Panel de diseño">
         <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
           >Estilos</button

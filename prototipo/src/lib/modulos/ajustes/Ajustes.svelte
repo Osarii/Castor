@@ -51,8 +51,15 @@
 </div>
 
 <style>
-  .ajustes { display: grid; gap: 24px; }
+  .ajustes { display: grid; gap: 20px; max-width: 1040px; margin: 0 auto; padding: 12px 0 32px; }
+  .ajustes > header { border-bottom: 1px solid var(--linea); padding-bottom: 20px; }
+  .ajustes > section { background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 24px; }
+  .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 13px; }
+  .ajustes input[type="number"] { border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px 10px; width: 80px; }
+  .ajustes input[type="checkbox"] { width: 16px; height: 16px; }
+  .ajustes [role="alert"] { color: var(--rojo); margin-top: 12px; }
+  @media(max-width:720px) { .ajustes > section { padding: 16px; } }
   h1 { margin: 0 0 8px; font-size: 28px; }
-  h2 { margin: 0 0 8px; font-size: 18px; }
-  p { margin: 0; color: var(--txt2); font-size: 16px; }
+  h2 { margin: 0 0 8px; font-size: 16px; }
+  p { margin: 0; color: var(--txt2); font-size: 13px; line-height: 1.65; }
 </style>

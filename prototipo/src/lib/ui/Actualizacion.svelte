@@ -187,31 +187,31 @@
 
   .actualizador-al-dia {
     background-color: rgba(16, 185, 129, 0.08);
-    color: #065f46;
+    color: var(--ok);
     border: 1px solid rgba(16, 185, 129, 0.2);
   }
 
   .actualizador-disponible {
     background-color: rgba(59, 130, 246, 0.08);
-    color: #1e40af;
+    color: var(--pri-t);
     border: 1px solid rgba(59, 130, 246, 0.25);
   }
 
   .actualizador-descargando {
     background-color: rgba(99, 102, 241, 0.08);
-    color: #3730a3;
+    color: var(--pri-t);
     border: 1px solid rgba(99, 102, 241, 0.25);
   }
 
   .actualizador-instalando {
     background-color: rgba(245, 158, 11, 0.08);
-    color: #92400e;
+    color: var(--atn);
     border: 1px solid rgba(245, 158, 11, 0.25);
   }
 
   .actualizador-error {
     background-color: rgba(239, 68, 68, 0.08);
-    color: #991b1b;
+    color: var(--rojo);
     border: 1px solid rgba(239, 68, 68, 0.25);
   }
 
@@ -252,8 +252,8 @@
   .btn-accion {
     appearance: none;
     border: none;
-    background-color: #2563eb;
-    color: #ffffff;
+    background-color: var(--pri);
+    color: var(--sobre-pri);
     font-size: 0.8125rem;
     font-weight: 600;
     padding: 0.25rem 0.625rem;
@@ -263,7 +263,7 @@
   }
 
   .btn-accion:hover {
-    background-color: #1d4ed8;
+    background-color: var(--pri);
   }
 
   .btn-cerrar {
@@ -293,7 +293,7 @@
 
   .progreso-relleno {
     height: 100%;
-    background-color: #4f46e5;
+    background-color: var(--pri);
     border-radius: 9999px;
     transition: width 0.2s ease-out;
   }
@@ -307,9 +307,9 @@
 
   .btn-reintentar {
     appearance: none;
-    border: 1px solid #b91c1c;
-    background-color: #ef4444;
-    color: #ffffff;
+    border: 1px solid var(--rojo);
+    background-color: var(--rojof);
+    color: var(--rojo);
     font-size: 0.75rem;
     font-weight: 600;
     padding: 0.25rem 0.5rem;
@@ -318,7 +318,7 @@
   }
 
   .btn-reintentar:hover {
-    background-color: #dc2626;
+    background-color: color-mix(in srgb, var(--rojo) 18%, transparent);
   }
 
   .btn-descartar {
@@ -354,13 +354,13 @@
   :global(.icono-exito) {
     width: 1rem;
     height: 1rem;
-    color: #059669;
+    color: var(--ok);
   }
 
   :global(.icono-alerta) {
     width: 1rem;
     height: 1rem;
-    color: #dc2626;
+    color: var(--rojo);
   }
 
   @keyframes giro {
