@@ -80,6 +80,7 @@ impl Entorno {
 /// Ejecutor falso: escribe el archivo autorizado dentro del repo que recibe (el worktree de la fase).
 #[derive(Default)]
 pub struct EjecutorFases {
+    pub turnos: Mutex<Vec<(String, Vec<String>)>>,
     pub activos: AtomicUsize,
     pub maximo: AtomicUsize,
     pub repos: Mutex<Vec<String>>,
@@ -114,6 +115,7 @@ impl EjecutorMision for EjecutorFases {
     }
 
     fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        self.turnos.lock().unwrap().push((m.objective.clone(), m.turno.notas.clone()));
         let ahora = self.activos.fetch_add(1, Ordering::SeqCst) + 1;
         self.maximo.fetch_max(ahora, Ordering::SeqCst);
         self.repos.lock().unwrap().push(m.project.repo.clone());
@@ -149,6 +151,7 @@ pub fn evidencia(run_id: &str, proyecto: &str, objetivo: &str, estado: &str, arc
         receipts: vec![ReciboInvocacion {
             agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0,
             termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(1),
+            uso: None,
         }],
         audit_verdict: Some(if estado == "VERIFIED" { "PASS" } else { "REPAIR" }.into()),
         error: None, reason: None, extra: json!({}),

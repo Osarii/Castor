@@ -400,6 +400,8 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
+    crate::preparacion::plan_aprobado(&repo, &manifiesto.project.base_commit,
+        env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new))?;
     crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
     verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
@@ -455,6 +457,12 @@ impl EjecutorMision for EjecutorAgentes {
         if !objetivo.trim().is_empty() {
             manifiesto.objective = objetivo.to_string();
         }
+        // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
+        let plan = crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?;
+        // Solo se prepara un worktree creado por Castor para la fase, nunca el repo del usuario.
+        let es_fase = plan.is_some()
+            && crate::safe_git::git_seguro(&self.config.worktree, &["branch", "--show-current"])?
+                == crate::fases_git::nombre_rama(run_id);
         let vivo = VivoCorrida::nuevo();
         if let Ok(mut m) = self.vivos.lock() {
             m.insert(run_id.to_string(), vivo.clone());
@@ -474,16 +482,28 @@ impl EjecutorMision for EjecutorAgentes {
         )
         .con_objetivo_auditoria(&manifiesto.objective)
         .con_auditor(manifiesto.agente_auditor())
+        .con_turno(manifiesto.turno.clone())
         .con_config_auditor(manifiesto.auditor_config.clone());
+        let proveedor = proveedor.con_preparacion(plan);
         let proveedor = match &self.actividad_data_dir {
             Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
             None => proveedor,
         };
-        let res = match (&manifiesto.plantilla, &self.plantillas_dir) {
-            (Some(_), Some(dir)) => ejecutar_mision_plantilla(&manifiesto, &proveedor, dir),
-            (Some(_), None) => return Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".into()),
-            (None, _) => ejecutar_mision_s0(&manifiesto, &proveedor),
+        let mision = || match (&manifiesto.plantilla, &self.plantillas_dir) {
+            (Some(_), Some(dir)) => Ok(ejecutar_mision_plantilla(&manifiesto, &proveedor, dir)),
+            (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),
+            (None, _) => Ok(ejecutar_mision_s0(&manifiesto, &proveedor)),
         };
+        let (mut res, cierre) = if es_fase {
+            proveedor.envolver_preparacion(&self.config.worktree, true, mision)?
+        } else {
+            (mision()?, Default::default())
+        };
+        if let Some(motivo) = cierre.arbol_alterado {
+            res.status = "FAILED".into();
+            res.reason = "LIMPIEZA_INTEGRIDAD".into();
+            res.error = Some(motivo);
+        }
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",
@@ -509,6 +529,7 @@ impl EjecutorMision for EjecutorAgentes {
                 "isolation": self.aislamiento.nombre(),
                 "cycles": res.cycles,
                 "test_output": res.test_output,
+                "limpieza_error": cierre.error_limpieza,
                 "audit_findings": dictamen["audit_findings"],
                 "audit_raw_verdict": dictamen["audit_raw_verdict"],
                 "audit_response_excerpt": dictamen["audit_response_excerpt"],
@@ -814,7 +835,7 @@ mod tests {
 
         let cfg_real = cfg_prueba();
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
-        let manifiesto = ManifiestoMision {
+        let manifiesto = ManifiestoMision { turno: Default::default(),
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,

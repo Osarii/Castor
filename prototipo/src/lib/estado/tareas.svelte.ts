@@ -14,7 +14,7 @@ function leer(): Preferencias {
 }
 const inicial = typeof localStorage === 'undefined' ? { vistas: {}, fijadas: [], pestanas: {}, abiertas: [] } : leer();
 export const tareasUI = $state({
-  objetivos: [] as ObjetivoPersistente[], cargando: false, error: '' as string,
+  objetivos: [] as ObjetivoPersistente[], cargado: false, cargando: false, error: '' as string,
   vistas: inicial.vistas, fijadas: inicial.fijadas, pestanas: inicial.pestanas,
   abiertas: inicial.abiertas,
   creando: null as { proyectoId: string; titulo: string } | null,
@@ -44,7 +44,7 @@ export function tareasVisibles() {
 export async function cargarTareas() {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
   tareasUI.cargando = true;
-  try { tareasUI.objetivos = await servicioObjetivos.listar(); tareasUI.error = ''; }
+  try { tareasUI.objetivos = await servicioObjetivos.listar(); tareasUI.cargado = true; tareasUI.error = ''; }
   catch (e) { tareasUI.error = e instanceof Error ? e.message : String(e); }
   finally { tareasUI.cargando = false; }
 }

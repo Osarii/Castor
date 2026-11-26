@@ -23,6 +23,8 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
+  import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
+  import { tareasUI } from '$lib/estado/tareas.svelte';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -75,6 +77,10 @@
     if (!authFde.usuario) return;
     const intervalo = setInterval(() => void cargarTareas(), 5000);
     return () => clearInterval(intervalo);
+  });
+
+  $effect(() => {
+    if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
   });
 
   onMount(() => {

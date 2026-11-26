@@ -101,7 +101,7 @@ mod tests {
     use serde_json::json;
 
     fn plantilla() -> NuevoObjetivo {
-        let manifiesto = ManifiestoMision {
+        let manifiesto = ManifiestoMision { turno: Default::default(),
             schema: "orchestor.mission/v1".into(),
             name: None,
             project: ProyectoManifiesto {

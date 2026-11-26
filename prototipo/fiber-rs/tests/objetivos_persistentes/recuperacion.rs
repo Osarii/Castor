@@ -51,6 +51,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
             termination: "CONFIRMED".into(),
             start_ms: Some(0),
             end_ms: Some(10),
+            uso: None,
         }],
         audit_verdict: Some("PASS".into()),
         error: None,
@@ -217,7 +218,7 @@ fn flujo_pausar_continuar_cancelar_y_descartar_tarea() {
 
 pub(crate) fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&str>) -> ManifiestoMision {
     let arch_strings: Vec<String> = archivos.into_iter().map(String::from).collect();
-    ManifiestoMision {
+    ManifiestoMision { turno: Default::default(),
         schema: "orchestor.mission/v1".into(),
         name: Some("Misión Multi".into()),
         project: ProyectoManifiesto {

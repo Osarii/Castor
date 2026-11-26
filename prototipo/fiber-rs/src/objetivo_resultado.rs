@@ -30,7 +30,9 @@ pub fn guardar_resultado(dir: &Path, ev: &EvidenciaCorrida) -> Result<(), String
     fs::create_dir_all(carpeta).map_err(|e| format!("RESULT_MKDIR: {e}"))?;
 
     let tmp_ruta = carpeta.join(format!(".tmp.{}.{}", ev.run_id, Uuid::new_v4()));
-    let json_bytes = serde_json::to_vec_pretty(ev)
+    let mut seguro = serde_json::to_value(ev).map_err(|e| format!("RESULT_SERIALIZE: {e}"))?;
+    crate::secretos::redactar_json(&mut seguro);
+    let json_bytes = serde_json::to_vec_pretty(&seguro)
         .map_err(|e| format!("RESULT_SERIALIZE: {e}"))?;
 
     let mut tmp_file = OpenOptions::new()
@@ -145,7 +147,7 @@ mod tests {
             run_id: id.clone(), project_id: "p".into(), mode: "mission".into(),
             status: "FAILED".into(), objective: "o".into(), changed_files: vec![],
             provider_invocations: 1,
-            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None }],
+            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None }],
             audit_verdict: None, reason: Some("IMPLEMENTER_NO_CHANGES".into()),
             error: Some("El implementador codex (a1) terminó sin modificar archivos".into()),
             extra: serde_json::json!({}),

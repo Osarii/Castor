@@ -113,7 +113,7 @@ mod tests {
             .output()
             .unwrap();
         let base = String::from_utf8(head.stdout).unwrap().trim().to_owned();
-        let manifiesto = ManifiestoMision {
+        let manifiesto = ManifiestoMision { turno: Default::default(),
             schema: MISSION_SCHEMA.into(),
             name: None,
             project: ProyectoManifiesto {

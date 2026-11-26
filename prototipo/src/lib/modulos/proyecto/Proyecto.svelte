@@ -7,6 +7,7 @@
   import DesignMode from '../design/DesignMode.svelte';
   import TrabajoPersistente from '../persistente/TrabajoPersistente.svelte';
   import TableroProyecto from './TableroProyecto.svelte';
+  import PreparacionProyecto from './PreparacionProyecto.svelte';
   import DiffTarea from './DiffTarea.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
   import { chats } from '$lib/estado';
@@ -43,9 +44,9 @@
     </header>
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
     <div class="vista">
-    {#if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
+    {#if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
     {:else if nav.pestana === 'chat'}<VistaChat />
-    {:else if nav.pestana === 'fases'}<div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} /></div>
+    {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} /></div>
     {:else if nav.pestana === 'diff'}{#key tarea.id}<DiffTarea objetivo={tarea} />{/key}
     {:else}<DesignMode />{/if}
     </div>

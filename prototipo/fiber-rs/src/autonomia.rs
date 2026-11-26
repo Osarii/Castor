@@ -123,6 +123,7 @@ pub fn comando(
                 "politica": o.politica,
                 "tareas": tareas_json,
                 "avisos": o.avisos,
+                "mensajes": o.mensajes,
                 "creado_en": o.creado_en,
                 "pausado": o.pausado,
                 "cancelado": o.cancelado,
@@ -447,6 +448,9 @@ pub fn comando(
     if accion == "eliminar" {
         store.eliminar(id)?;
         return Ok(json!({ "id": id, "eliminado": true }));
+    }
+    if matches!(accion, "encolar_mensaje" | "editar_mensaje" | "cancelar_mensaje") {
+        return crate::mensajes_cola::comando(&mut store, accion, id, &datos, ahora_secs);
     }
 
     let modificado = match accion {

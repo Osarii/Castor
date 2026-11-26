@@ -1,56 +1,84 @@
-//! Parseo de métricas de uso (tokens) de la salida JSON de proveedores
-//! (port de `providerUsage` en `server/live-runner.mjs` / `server/provider-usage.test.mjs`).
+//! Uso medido en eventos finales estructurados de cada CLI.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct UsoProveedor {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    pub cache_read_tokens: u64,
+    pub entrada: Option<u64>,
+    pub salida: Option<u64>,
+    pub cache_lectura: Option<u64>,
+    pub cache_escritura: Option<u64>,
 }
 
-fn u64_de(obj: &Value, claves: &[&str]) -> u64 {
-    for k in claves {
-        if let Some(v) = obj.get(*k).and_then(Value::as_u64) {
-            return v;
+fn uso(u: &Value, codex: bool) -> Option<UsoProveedor> {
+    let numero = |clave: &str| u.get(clave).and_then(Value::as_u64);
+    let cache_lectura = numero(if codex { "cached_input_tokens" } else { "cache_read_input_tokens" })
+        .or_else(|| if codex { None } else { numero("cache_read_tokens") });
+    let cache_escritura = numero(if codex { "cache_write_input_tokens" } else { "cache_creation_input_tokens" });
+    let resultado = UsoProveedor {
+        entrada: numero("input_tokens").map(|n| if codex {
+            n.saturating_sub(cache_lectura.unwrap_or(0)).saturating_sub(cache_escritura.unwrap_or(0))
+        } else { n }),
+        salida: numero("output_tokens"),
+        cache_lectura,
+        cache_escritura,
+    };
+    (resultado != UsoProveedor::default()).then_some(resultado)
+}
+
+/// En un resultado de error, un uso todo a cero significa que no se midió nada.
+fn sin_consumo(u: &UsoProveedor) -> bool {
+    [u.entrada, u.salida, u.cache_lectura, u.cache_escritura].iter().all(|v| v.unwrap_or(0) == 0)
+}
+
+/// Codex emite un `turn.completed` por turno real: se suman los turnos iniciados
+/// y se ignoran resultados repetidos sin un nuevo `turn.started`.
+pub fn parsear_uso_proveedor(proveedor: &str, output: &str) -> Option<UsoProveedor> {
+    let mut total = UsoProveedor::default();
+    let mut visto = false;
+    let mut turno_iniciado = false;
+    let mut codex_completado = false;
+    for linea in output.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(linea) else { continue };
+        if proveedor == "codex" && v.get("type").and_then(Value::as_str) == Some("turn.started") {
+            turno_iniciado = true;
+            continue;
         }
-    }
-    0
-}
-
-/// Extrae tokens de entrada, salida y caché desde la salida JSON o JSONL de un proveedor.
-pub fn parsear_uso_proveedor(output: &str) -> Option<UsoProveedor> {
-    let mut ultimo: Option<UsoProveedor> = None;
-
-    for linea in output.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if let Ok(val) = serde_json::from_str::<Value>(linea) {
-            if let Some(u) = val.get("usage") {
-                ultimo = Some(UsoProveedor {
-                    input_tokens: u64_de(u, &["input_tokens", "prompt_tokens"]),
-                    output_tokens: u64_de(u, &["output_tokens", "completion_tokens"]),
-                    cache_read_tokens: u64_de(u, &["cache_read_input_tokens", "cached_input_tokens"]),
-                });
+        let evento = match proveedor {
+            "codex" if v.get("type").and_then(Value::as_str) == Some("turn.completed") => v.get("usage").and_then(|u| uso(u, true)),
+            "claude" if v.get("type").and_then(Value::as_str) == Some("result") => {
+                let error = v.get("is_error").and_then(Value::as_bool) == Some(true);
+                v.get("usage").and_then(|u| uso(u, false)).filter(|m| !(error && sin_consumo(m)))
             }
+            "agy" | "antigravity" if v.get("event").and_then(Value::as_str) == Some("result") => {
+                let error = v.pointer("/result/status").and_then(Value::as_str) != Some("SUCCESS");
+                v.pointer("/result/usage").and_then(|u| {
+                    let mut medida = uso(u, false).unwrap_or_default();
+                    medida.cache_escritura = u.get("cache_write_tokens").and_then(Value::as_u64);
+                    (medida != UsoProveedor::default() && !(error && sin_consumo(&medida))).then_some(medida)
+                })
+            }
+            _ => None,
+        };
+        let Some(evento) = evento else { continue };
+        if proveedor != "codex" {
+            total = evento;
+            visto = true;
+            continue;
+        }
+        if codex_completado && !turno_iniciado { continue }
+        codex_completado = true;
+        turno_iniciado = false;
+        visto = true;
+        for (destino, valor) in [
+            (&mut total.entrada, evento.entrada), (&mut total.salida, evento.salida),
+            (&mut total.cache_lectura, evento.cache_lectura), (&mut total.cache_escritura, evento.cache_escritura),
+        ] {
+            if let Some(n) = valor { *destino = Some(destino.unwrap_or(0).saturating_add(n)); }
         }
     }
-
-    if ultimo.is_some() {
-        return ultimo;
-    }
-
-    if let Ok(val) = serde_json::from_str::<Value>(output) {
-        if let Some(u) = val.get("usage") {
-            return Some(UsoProveedor {
-                input_tokens: u64_de(u, &["input_tokens", "prompt_tokens"]),
-                output_tokens: u64_de(u, &["output_tokens", "completion_tokens"]),
-                cache_read_tokens: u64_de(u, &["cache_read_input_tokens", "cached_input_tokens"]),
-            });
-        }
-    }
-
-    None
+    visto.then_some(total)
 }
 
 #[cfg(test)]
@@ -58,27 +86,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extrae_tokens_desde_json_de_claude_y_jsonl_de_codex() {
-        let claude = r#"{"type":"result","usage":{"input_tokens":120,"output_tokens":45,"cache_read_input_tokens":30}}"#;
-        assert_eq!(
-            parsear_uso_proveedor(claude),
-            Some(UsoProveedor {
-                input_tokens: 120,
-                output_tokens: 45,
-                cache_read_tokens: 30,
-            })
-        );
-
-        let codex = "{\"type\":\"turn.started\"}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":50,\"output_tokens\":20,\"cached_input_tokens\":10}}\n";
-        assert_eq!(
-            parsear_uso_proveedor(codex),
-            Some(UsoProveedor {
-                input_tokens: 50,
-                output_tokens: 20,
-                cache_read_tokens: 10,
-            })
-        );
-
-        assert_eq!(parsear_uso_proveedor("salida sin json"), None);
+    fn solo_eventos_finales_y_campos_medidos() {
+        let codex = r#"{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":15,"output_tokens":2}}"#;
+        assert_eq!(parsear_uso_proveedor("codex", &format!("{codex}\n{codex}")), Some(UsoProveedor { entrada: Some(5), salida: Some(2), cache_lectura: Some(15), cache_escritura: None }));
+        assert_eq!(parsear_uso_proveedor("codex", &format!("{codex}\n{{\"type\":\"turn.started\"}}\n{codex}")).unwrap().entrada, Some(10));
+        assert_eq!(parsear_uso_proveedor("codex", r#"{"type":"message","usage":{"input_tokens":999}}"#), None);
+        assert_eq!(parsear_uso_proveedor("codex", r#"{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":2}}"#).unwrap().entrada, Some(0));
+        assert_eq!(parsear_uso_proveedor("codex", r#"{"type":"turn.completed","usage":{"output_tokens":1}}"#).unwrap().entrada, None);
+        assert_eq!(parsear_uso_proveedor("agy", r#"{"event":"result","result":{"status":"ERROR","usage":{"input_tokens":0}}}"#), None);
+        assert_eq!(parsear_uso_proveedor("agy", r#"{"event":"result","result":{"status":"ERROR","usage":{"input_tokens":7,"output_tokens":0}}}"#).unwrap().entrada, Some(7));
+        assert_eq!(parsear_uso_proveedor("claude", r#"{"type":"result","is_error":true,"usage":{"input_tokens":0,"output_tokens":0}}"#), None);
+        assert_eq!(parsear_uso_proveedor("claude", r#"{"type":"result","usage":{"input_tokens":0,"output_tokens":0}}"#).unwrap().salida, Some(0));
+        assert_eq!(parsear_uso_proveedor("antigravity", r#"{"event":"result","result":{"status":"SUCCESS","usage":{"input_tokens":3,"output_tokens":4,"cache_read_tokens":8}}}"#).unwrap().cache_lectura, Some(8));
+        assert_eq!(parsear_uso_proveedor("agy", r#"{"event":"result","result":{"status":"SUCCESS","usage":{"cache_write_tokens":2}}}"#).unwrap().cache_escritura, Some(2));
+        assert_eq!(parsear_uso_proveedor("claude", r#"{"type":"result","usage":{"cache_creation_input_tokens":5}}"#).unwrap().entrada, None);
     }
 }

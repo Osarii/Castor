@@ -9,6 +9,23 @@ use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 use uuid::Uuid;
 
 #[test]
+fn nota_se_entrega_en_el_siguiente_intento_serial() {
+    let dir = std::env::temp_dir().join(format!("castor-nota-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let sid = Uuid::new_v4().to_string();
+    let mut obj = crear_entrada_prueba(&sid).construir();
+    obj.pausado = false;
+    store.crear(&obj).unwrap();
+    fiber_rs::mensajes_cola::encolar(&mut obj, "detalle", None, 0).unwrap();
+    store.cambiar(&sid, "nota", &mut |o| { o.mensajes = obj.mensajes.clone(); Ok(()) }).unwrap();
+    let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
+    paso(&mut store, ejecutor.as_ref(), &dir, &MisionesActivas::nueva(1)).unwrap();
+    assert_eq!(ejecutor.turnos.lock().unwrap().as_slice(), &[vec!["detalle".to_string()]]);
+    assert_eq!(store.obtener(&sid).unwrap().mensajes[0].estado, fiber_rs::mensajes_cola::EstadoMensaje::Entregado);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
     let dir = std::env::temp_dir().join(format!("castor-test-intento-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
@@ -117,9 +134,11 @@ fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
     // 2. Si se modificó un archivo fuera del alcance autorizado -> no se verifica
+    store.cambiar(&sid, "nota", &mut |o| fiber_rs::mensajes_cola::encolar(o, "edita src/fuera_de_alcance.rs", None, 0)).unwrap();
     *ejecutor.veredicto_auditoria.lock().unwrap() = Some("PASS".into());
     *ejecutor.archivo_modificado.lock().unwrap() = "src/fuera_de_alcance.rs".into();
     paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
+    assert_eq!(ejecutor.turnos.lock().unwrap().last().unwrap(), &vec!["edita src/fuera_de_alcance.rs".to_string()]);
     assert_ne!(
         store.obtener(&sid).unwrap().tareas[0].estado,
         EstadoTarea::Verificada

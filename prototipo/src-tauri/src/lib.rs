@@ -4,13 +4,18 @@ mod design_agent;
 mod castor;
 mod chat;
 mod cuentas_codex;
+mod consumo;
+mod limites_codex;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
+mod entrega_pr;
+mod secretos;
 mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod preparacion;
 #[cfg(debug_assertions)]
 mod ui_bridge;
 use tauri::Manager;
@@ -20,6 +25,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
         .setup(|app| {
@@ -54,6 +60,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            secretos::secretos,
             cuentas_codex::cuentas_codex_listar,
             cuentas_codex::cuentas_codex_crear,
             cuentas_codex::cuentas_codex_iniciar_sesion,
@@ -68,6 +75,8 @@ pub fn run() {
             cuentas_codex::cuentas_agente_iniciar_sesion,
             cuentas_codex::agy_iniciar_sesion,
             cuentas_codex::agy_estado_sesion,
+            consumo::listar_consumo,
+            limites_codex::limites_codex,
             config_agentes::claude_llavero,
             config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,
@@ -100,6 +109,7 @@ pub fn run() {
             escucha::validar_adjuntos_escucha,
             escucha::preparar_propuesta_mision,
             objetivos::objetivos,
+            entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
             chat::chat_castor,
             design::design_mode,
@@ -107,6 +117,9 @@ pub fn run() {
             vista_cambios::resumen_actividad,
             vista_cambios::churn_cuadros,
             vista_fases::git_head,
+            preparacion::preparacion_estado,
+            preparacion::preparacion_aprobar,
+            preparacion::preparacion_revocar,
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,

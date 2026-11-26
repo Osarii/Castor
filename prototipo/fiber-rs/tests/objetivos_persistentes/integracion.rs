@@ -445,7 +445,7 @@ fn preparar_recuperacion(aceptacion: Option<&str>) -> (std::path::PathBuf, std::
     guardar_resultado(&data, &EvidenciaCorrida {
         file_diffs: vec![], before_capture_id: None, after_capture_id: None, run_id: run.clone(), project_id: "proyecto-1".into(),
         mode: "mission".into(), status: "VERIFIED".into(), objective: "Construir persistencia limpia".into(), changed_files: vec!["src/main.rs".into()],
-        provider_invocations: 1, receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None }],
+        provider_invocations: 1, receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None }],
         audit_verdict: Some("PASS".into()), reason: None, error: None, extra: json!({"test_output":"test fase::aceptacion ... ok"}),
     }).unwrap();
     (data, repo, sid, run, Arc::new(EjecutorPrueba::nuevo(true)))

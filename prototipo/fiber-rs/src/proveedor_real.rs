@@ -28,6 +28,7 @@ use crate::mission_orchestration::{
 use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
+mod preparacion;
 mod dictamen;
 use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
 
@@ -36,7 +37,7 @@ struct CandidatoTemporal {
     ruta: PathBuf,
 }
 
-fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
+pub(crate) fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
     sanear_texto(texto, limite)
 }
 
@@ -218,6 +219,7 @@ struct PlanSupervisorJson {
 }
 
 pub struct ProveedorMisionReal {
+    turno: crate::turno_operador::TurnoOperador,
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
     comando_pruebas: Vec<String>,
@@ -234,6 +236,7 @@ pub struct ProveedorMisionReal {
     auditor_config: Option<ConfigModelo>,
     registro_actividad: Option<(PathBuf, String)>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
+    preparacion: Option<crate::preparacion::Plan>,
     ultimo_dictamen: Mutex<Option<DictamenAuditor>>,
 }
 
@@ -287,8 +290,9 @@ echo ORCHESTOR_CANARY_V1
         cancelado: Arc<AtomicBool>,
     ) -> Self {
         Self {
+            turno: Default::default(),
             config,
-            aislamiento,
+            aislamiento: Arc::new(crate::secretos::AislamientoRedactado(aislamiento)),
             comando_pruebas,
             exigir_canario,
             cancelado,
@@ -302,6 +306,7 @@ echo ORCHESTOR_CANARY_V1
             auditor_config: None,
             registro_actividad: None,
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
+            preparacion: None,
             ultimo_dictamen: Mutex::new(None),
         }
     }
@@ -326,6 +331,11 @@ echo ORCHESTOR_CANARY_V1
     /// Fija el agente auditor (sale del manifiesto).
     pub fn con_auditor(mut self, agente: &str) -> Self {
         self.auditor = agente.into();
+        self
+    }
+
+    pub fn con_turno(mut self, turno: crate::turno_operador::TurnoOperador) -> Self {
+        self.turno = turno;
         self
     }
 
@@ -458,7 +468,7 @@ echo ORCHESTOR_CANARY_V1
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64) {
+    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64, stdout: &str) {
         let exe = Path::new(programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -474,6 +484,7 @@ echo ORCHESTOR_CANARY_V1
                 termination: "CONFIRMED".into(),
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
+                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
             });
         }
     }
@@ -618,7 +629,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let inicio = self.iniciar_invocacion("claude", "redactor");
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio);
+        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio, &salida.stdout);
         if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
         let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
             .map_err(|e| format!("REDACTOR_JSON_INVALID: {e}"))?;
@@ -645,6 +656,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
+        let prompt = crate::turno_operador::con_notas(prompt, &self.turno);
         let agente = manifiesto.agente_supervisor();
         let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
         aplicar_modelo(&mut sol, agente, manifiesto.supervisor_config.as_ref().unwrap_or(&ConfigModelo::default()));
@@ -654,7 +666,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .and_then(|b| b.timeout_per_invocation_ms);
         let t_ini = self.iniciar_invocacion(agente, "supervisor");
         let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
-        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
@@ -674,13 +686,14 @@ impl ProveedorMision for ProveedorMisionReal {
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = prompt_implementador(asignacion, objetivo, instrucciones);
+        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno);
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
         aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
+        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
         let salida = self.ejecutar_agente(&sol, &asignacion.agent, "implementer")?;
@@ -690,13 +703,15 @@ impl ProveedorMision for ProveedorMisionReal {
             &sol.programa,
             salida.exit_code,
             t_ini,
+            &salida.stdout,
         );
 
         let despues = instantanea_archivos(&self.config.worktree)?;
-        let archivos = antes.keys().chain(despues.keys())
+        let archivos: Vec<String> = antes.keys().chain(despues.keys())
             .filter(|ruta| antes.get(*ruta) != despues.get(*ruta))
             .cloned().collect::<std::collections::BTreeSet<_>>()
             .into_iter().collect();
+        crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
@@ -713,12 +728,11 @@ impl ProveedorMision for ProveedorMisionReal {
         if !es_sha_git(base) {
             return Err("CANDIDATE_BASE_INVALID".into());
         }
-        let (programa, args) = self
-            .comando_pruebas
-            .split_first()
-            .ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        if self.comando_pruebas.is_empty() { return Err("TESTS_COMMAND_EMPTY".into()); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+        // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
+        crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
         git_seguro(
             repo,
@@ -736,74 +750,10 @@ impl ProveedorMision for ProveedorMisionReal {
                 .canonicalize()
                 .map_err(|e| format!("CANDIDATE_CANONICALIZE: {e}"))?,
         };
-        let rastreados = git_seguro_crudo(&candidato.ruta, &["ls-files", "-z"])?;
-        let mut rutas: Vec<String> = rastreados
-            .split_terminator('\0')
-            .map(str::to_string)
-            .collect();
-        for archivo in archivos {
-            let origen = ruta_segura(repo, archivo)?;
-            let destino = ruta_segura(&candidato.ruta, archivo)?;
-            match fs::read(&origen) {
-                Ok(bytes) => {
-                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
-                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    if destino.exists() {
-                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
-                    }
-                }
-                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
-            }
-            rutas.push(archivo.clone());
-        }
-        rutas.sort();
-        rutas.dedup();
-        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
-        let antes = huella_candidato(&candidato.ruta, &rutas)?;
-        let tmp = candidato.ruta.join(".fiber-tmp");
-        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
-        self.verificar_no_cancelado()?;
-        let sol = SolicitudAislada {
-            programa: programa.clone(),
-            args: args.to_vec(),
-            cwd: candidato.ruta.clone(),
-            lectura_rx: vec![candidato.ruta.clone()],
-            escritura_rw: vec![candidato.ruta.clone()],
-            permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
-            env: vec![
-                ("LANG".into(), "C".into()),
-                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
-                (
-                    "CARGO_TARGET_DIR".into(),
-                    candidato.ruta.join("target").to_string_lossy().into_owned(),
-                ),
-            ],
-            timeout_ms: self.timeout_ms,
-        };
-        if self.exigir_canario { self.sonda_canario(&candidato.ruta, &tmp, &sol)?; }
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
-        if huella_candidato(&candidato.ruta, &rutas)? != antes {
-            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
-        }
-        let salida = resultado?;
-        let texto_pruebas = if salida.stdout.is_empty() {
-            salida.stderr
-        } else {
-            salida.stdout
-        };
-        let ok = salida.exit_code == 0;
-        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
-        Ok(ResultadoPruebasAisladas {
-            ok,
-            passed,
-            failed,
-            output: texto_pruebas,
-        })
+        // La preparación va antes de copiar nada del agente: la instalación solo ve el commit base.
+        let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, archivos))?;
+        if let Some(e) = cierre.error_limpieza { pruebas.output.push_str(&format!("\nLimpieza: {e}")); }
+        Ok(pruebas)
     }
 
     fn auditar(
@@ -819,6 +769,7 @@ impl ProveedorMision for ProveedorMisionReal {
             let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
             let diff_crudo = diffs.iter().map(|d| d.patch.as_str()).collect::<Vec<_>>().join("\n");
+            crate::secretos::revisar_archivos(repo, archivos)?;
             let caracteres = diff_crudo.chars().count();
             let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS || diffs.iter().any(|d| d.truncated);
             let seccion = if truncado { format!(
@@ -839,7 +790,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
-        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));
@@ -867,6 +818,81 @@ impl ProveedorMision for ProveedorMisionReal {
         let verdict = verdict?;
         if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
         Ok(RespuestaAuditor { verdict, findings })
+    }
+}
+
+impl ProveedorMisionReal {
+    fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        let (programa, args) = self.comando_pruebas.split_first().ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
+        let mut rutas: Vec<String> = rastreados
+            .split_terminator('\0')
+            .map(str::to_string)
+            .collect();
+        for archivo in archivos {
+            let origen = ruta_segura(repo, archivo)?;
+            let destino = ruta_segura(ruta_candidato, archivo)?;
+            match fs::read(&origen) {
+                Ok(bytes) => {
+                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
+                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if destino.exists() {
+                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
+                    }
+                }
+                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
+            }
+            rutas.push(archivo.clone());
+        }
+        rutas.sort();
+        rutas.dedup();
+        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
+        let antes = huella_candidato(ruta_candidato, &rutas)?;
+        let tmp = ruta_candidato.join(".fiber-tmp");
+        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
+        self.verificar_no_cancelado()?;
+        let mut sol = SolicitudAislada {
+            programa: programa.clone(),
+            args: args.to_vec(),
+            cwd: ruta_candidato.to_path_buf(),
+            lectura_rx: vec![ruta_candidato.to_path_buf()],
+            escritura_rw: vec![ruta_candidato.to_path_buf()],
+            permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto,
+            permitir_llavero_agy: false,
+            env: vec![
+                ("LANG".into(), "C".into()),
+                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
+                (
+                    "CARGO_TARGET_DIR".into(),
+                    ruta_candidato.join("target").to_string_lossy().into_owned(),
+                ),
+            ],
+            timeout_ms: self.timeout_ms,
+        };
+        if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
+        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        if huella_candidato(ruta_candidato, &rutas)? != antes {
+            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+        }
+        let salida = resultado?;
+        let texto_pruebas = if salida.stdout.is_empty() {
+            salida.stderr
+        } else {
+            salida.stdout
+        };
+        let ok = salida.exit_code == 0;
+        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
+        Ok(ResultadoPruebasAisladas {
+            ok,
+            passed,
+            failed,
+            output: texto_pruebas,
+        })
     }
 }
 

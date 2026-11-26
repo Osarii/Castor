@@ -52,7 +52,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     let data = std::env::temp_dir().join(format!("actividad-objetivo-{}", Uuid::new_v4()));
     let repo = data.join("repo");
     let base_commit = fiber_rs::safe_git::inicializar_repo_desechable(&repo).unwrap();
-    let manifiesto = ManifiestoMision { schema: "orchestor.mission/v1".into(), name: Some("Prueba".into()),
+    let manifiesto = ManifiestoMision { turno: Default::default(), schema: "orchestor.mission/v1".into(), name: Some("Prueba".into()),
         project: ProyectoManifiesto { id: "proyecto".into(), repo: repo.to_string_lossy().into_owned(), base_commit, test_command: Some("true".into()) },
         objective: "Registrar actividad".into(), plantilla: None, datos_proyecto: None,
         assignments: vec![AsignacionMision { id: "impl".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()], config: None }],
