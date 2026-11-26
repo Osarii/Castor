@@ -13,6 +13,7 @@ use serde_json::json;
 
 /// Ejecutor de prueba configurable.
 pub(crate) struct EjecutorPrueba {
+    pub(crate) turnos: Arc<std::sync::Mutex<Vec<Vec<String>>>>,
     pub(crate) llamadas: AtomicU32,
     pub(crate) debe_pasar: AtomicBool,
     pub(crate) veredicto_auditoria: Arc<std::sync::Mutex<Option<String>>>,
@@ -24,6 +25,7 @@ pub(crate) struct EjecutorPrueba {
 impl EjecutorPrueba {
     pub(crate) fn nuevo(pasa: bool) -> Self {
         Self {
+            turnos: Arc::new(std::sync::Mutex::new(Vec::new())),
             llamadas: AtomicU32::new(0),
             debe_pasar: AtomicBool::new(pasa),
             veredicto_auditoria: Arc::new(std::sync::Mutex::new(if pasa {
@@ -39,6 +41,10 @@ impl EjecutorPrueba {
 }
 
 impl EjecutorMision for EjecutorPrueba {
+    fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, _: [Option<&str>; 3], _: &std::path::Path) -> Result<EvidenciaCorrida, String> {
+        self.turnos.lock().unwrap().push(manifiesto.turno.notas.clone());
+        self.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
+    }
     fn ejecutar(
         &self,
         run_id: &str,
@@ -109,7 +115,7 @@ impl EjecutorMision for EjecutorPrueba {
 }
 
 pub(crate) fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str) -> ManifiestoMision {
-    ManifiestoMision {
+    ManifiestoMision { turno: Default::default(),
         schema: "orchestor.mission/v1".into(),
         name: Some("Misión Test".into()),
         project: ProyectoManifiesto {

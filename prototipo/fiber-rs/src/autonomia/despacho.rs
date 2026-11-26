@@ -139,7 +139,7 @@ fn paso_filtrado(
             let cuentas_tarea = crate::fase_concurrencia::cuenta_para_tarea(o, i);
             let mision_id_para_ejecutar = run_id.clone();
 
-            let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+            let mut manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                 .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
             validar_manifiesto(&manifiesto)?;
             let repo = Path::new(&manifiesto.project.repo);
@@ -150,7 +150,9 @@ fn paso_filtrado(
                 Err(_) => continue,
             };
 
-            registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs)?;
+            manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs, manifiesto.plantilla.is_none())?;
+            manifiesto.turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &mision_id_para_ejecutar);
+            let _prestamo = crate::secretos::Prestamo::de(&mision_id_para_ejecutar);
 
             // Ejecución de la tarea con EjecutorMision
             let resultado_ejecucion = ejecutor.ejecutar_manifiesto_con_cuenta(
@@ -163,9 +165,18 @@ fn paso_filtrado(
             });
             completar_evidencia(&mut evidencia, repo, archivos_antes, &identidad_git_antes,
                 tarea.entrada.prueba_aceptacion.as_deref());
+            crate::secretos::redactar_evidencia(&mut evidencia);
 
             // Guardar la evidencia final en `objetivos-resultados/`
-            guardar_resultado(data_dir, &evidencia)?;
+            if let Err(e) = guardar_resultado(data_dir, &evidencia) {
+                if evidencia.receipts.is_empty() {
+                    store.cambiar(&o.id, "intento_sin_recibos", &mut |obj| {
+                        crate::mensajes_cola::devolver_sin_recibos(obj, &mision_id_para_ejecutar);
+                        Ok(())
+                    })?;
+                }
+                return Err(e);
+            }
 
             // Reconciliar y procesar resultado final en el store
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {

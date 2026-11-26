@@ -27,6 +27,7 @@
   import ListaMensajes from './ListaMensajes.svelte';
   import CompositorChat from './CompositorChat.svelte';
   import AvanceObjetivo from './AvanceObjetivo.svelte';
+  import MensajesEnCola from './MensajesEnCola.svelte';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
   import { tareasVisibles } from '$lib/estado';
 
@@ -242,6 +243,7 @@
 
       {#if tareaActual?.estado === 'necesita' && tareaActual.objetivo.tareas.some((f) => f.estado === 'esperando_aprobacion' || (f.estado === 'pendiente' && f.revision_manual && f.intentos === 0))}<TarjetaAprobacion objetivo={tareaActual.objetivo} />{/if}
 
+      <MensajesEnCola objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null} />
       <CompositorChat
         borrador={proyecto ? chats.borradores[proyecto.id] ?? '' : ''}
 

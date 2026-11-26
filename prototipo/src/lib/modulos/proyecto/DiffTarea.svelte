@@ -4,6 +4,7 @@
   import { leerFase, type ObjetivoPersistente, type DiffArchivoFase } from '$lib/servicios/objetivos';
   import { lineasDiff } from './diffModelo';
   import Icono from '$lib/ui/Icono.svelte';
+  import EntregaPR from './EntregaPR.svelte';
 
   let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
   type Comentario = { id: string; archivo: string; ancla: string; texto: string; resuelto: boolean };
@@ -47,6 +48,7 @@
 </script>
 
 <section class="diff" aria-label="Cambios de la tarea">
+  <EntregaPR {objetivo} />
   <header class="cab">
     <div class="tx"><strong>Cambios</strong><span>{totalArchivos ? `${totalArchivos} ${totalArchivos === 1 ? 'archivo' : 'archivos'} · ` : ''}Pulsa + en una línea para comentarla.</span></div>
     <button class="b primario" disabled={!pendientes.length} title={pendientes.length ? 'Abre un borrador en Chat. No se envía ni gasta cuota hasta que pulses Continuar allí.' : 'Primero comenta al menos una línea'} onclick={enviar}>

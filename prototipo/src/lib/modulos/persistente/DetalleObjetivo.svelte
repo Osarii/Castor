@@ -2,6 +2,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
+  import TarjetaSecretos from './TarjetaSecretos.svelte';
   import {
     etiquetaEstadoObjetivo,
     etiquetaEstadoTarea,
@@ -127,6 +128,8 @@
       </div>
     {/if}
   </div>
+
+  {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
 
   <!-- Avisos del objetivo -->
   {#if objetivo.avisos?.length > 0}

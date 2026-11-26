@@ -253,6 +253,8 @@ pub struct CheckpointTarea {
 /// Representación interna persistente de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Objetivo {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mensajes: Vec<crate::mensajes_cola::MensajeCola>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuenta_codex: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -468,6 +470,7 @@ impl NuevoObjetivo {
         let ahora_rfc3339 = tiempo_actual_rfc3339();
 
         Objetivo {
+            mensajes: Vec::new(),
             cuenta_codex: self.cuenta_codex,
             cuenta_claude: self.cuenta_claude,
             cuenta_agy: self.cuenta_agy,

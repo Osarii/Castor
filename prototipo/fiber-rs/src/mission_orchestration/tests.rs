@@ -137,7 +137,7 @@ fn plantilla_directa_no_invoca_redactor_y_creativa_solo_pide_su_clave() {
 }
 
 fn manifiesto_s0() -> ManifiestoMision {
-    ManifiestoMision {
+    ManifiestoMision { turno: Default::default(),
         schema: "orchestor.e2e-manifest/v1".into(),
         name: Some("S0".into()),
         project: ProyectoManifiesto {

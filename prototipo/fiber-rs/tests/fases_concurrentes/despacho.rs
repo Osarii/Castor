@@ -8,6 +8,25 @@ use fiber_rs::objetivos::EstadoTarea;
 use fiber_rs::safe_git::{archivos_modificados, head_sha};
 
 use super::ayuda::*;
+use fiber_rs::objetivos_store::ObjetivosStore;
+
+#[test]
+fn notas_concurrentes_se_reservan_una_vez_y_respetan_fase() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("f0", "src/a.rs", &[]), e.tarea("f1", "src/b.rs", &[])]);
+    let mut store = e.store();
+    store.cambiar(&id, "notas", &mut |o| {
+        fiber_rs::mensajes_cola::encolar(o, "global", None, 0)?;
+        fiber_rs::mensajes_cola::encolar(o, "solo f1", Some("f1"), 0)
+    }).unwrap();
+    let ejecutor = EjecutorFases::con_cita(2);
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+    let turnos = ejecutor.turnos.lock().unwrap();
+    let globales = turnos.iter().flat_map(|(_, notas)| notas).filter(|nota| *nota == "global").count();
+    assert_eq!(globales, 1);
+    assert!(turnos.iter().any(|(fase, notas)| fase == "f1" && notas.contains(&"solo f1".to_string())));
+    assert!(turnos.iter().all(|(fase, notas)| fase == "f1" || !notas.contains(&"solo f1".to_string())));
+}
 
 fn verificar_aisladas(e: &Entorno, id: &str, ids: &[&str], ejecutor: &EjecutorFases) {
     for tid in ids {
@@ -150,4 +169,20 @@ fn cancelar_una_fase_borra_solo_su_worktree() {
     assert!(!e.rama_existe(&format!("castor/fase/{}", a.mision.unwrap())));
     assert_eq!(e.tarea_de(&id, "b").estado, EstadoTarea::Verificada);
     assert!(e.rama_existe(&e.tarea_de(&id, "b").rama_fase.unwrap()));
+}
+
+#[test]
+fn fase_con_clave_en_un_archivo_no_hace_commit_ni_queda_verificada() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("fuga-falsa-fase", "src/a.rs", &[])]);
+    // El ejecutor falso escribe «contenido de <objetivo>» y dice VERIFIED.
+    fiber_rs::secretos::guardar("CLAVE_FUGA_FASE", "contenido de fuga-falsa-fase").unwrap();
+    let mut store = e.store();
+    let ejecutor = EjecutorFases::con_pausa(0);
+    paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+    let t = e.tarea_de(&id, "fuga-falsa-fase");
+    assert_ne!(t.estado, EstadoTarea::Verificada, "{}", t.motivo);
+    assert!(t.commit_fase.is_none() && t.rama_fase.is_none());
+    assert!(!e.rama_existe(&format!("castor/fase/{}", t.mision.unwrap())));
+    fiber_rs::secretos::borrar("CLAVE_FUGA_FASE");
 }

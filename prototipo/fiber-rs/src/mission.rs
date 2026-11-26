@@ -66,6 +66,8 @@ pub struct PresupuestoManifiesto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ManifiestoMision {
+    #[serde(skip)]
+    pub turno: crate::turno_operador::TurnoOperador,
     pub schema: String,
     #[serde(default)]
     pub name: Option<String>,
@@ -223,7 +225,7 @@ mod tests {
     use super::*;
 
     fn manifiesto_valido() -> ManifiestoMision {
-        ManifiestoMision {
+        ManifiestoMision { turno: Default::default(),
             schema: "orchestor.e2e-manifest/v1".into(),
             name: Some("Prueba S0".into()),
             project: ProyectoManifiesto {

@@ -9,6 +9,8 @@ mod limites_codex;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
+mod entrega_pr;
+mod secretos;
 mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
@@ -58,6 +60,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            secretos::secretos,
             cuentas_codex::cuentas_codex_listar,
             cuentas_codex::cuentas_codex_crear,
             cuentas_codex::cuentas_codex_iniciar_sesion,
@@ -106,6 +109,7 @@ pub fn run() {
             escucha::validar_adjuntos_escucha,
             escucha::preparar_propuesta_mision,
             objetivos::objetivos,
+            entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
             chat::chat_castor,
             design::design_mode,

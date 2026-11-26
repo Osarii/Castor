@@ -94,13 +94,15 @@ pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
         if path.is_empty() { return Err("Ruta de diff vacía".into()); }
         if es_basura_del_sistema(path) { continue; }
         let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
+        // Redactar antes de truncar: un corte no debe dejar media clave.
+        let patch = crate::secretos::redactar(&patch);
         let limit = 32 * 1024;
         let truncated = patch.len() > limit;
         let mut cut = patch.len().min(limit);
         // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
         while !patch.is_char_boundary(cut) { cut -= 1; }
         diffs.push(DiffArchivo {
-            path: path.into(),
+            path: crate::secretos::redactar(path),
             added_lines: added.parse().unwrap_or(0),
             removed_lines: removed.parse().unwrap_or(0),
             patch: patch[..cut].into(),
@@ -137,11 +139,13 @@ pub fn diff_fase_autorizado(repo: &Path, base: &str, autorizados: &[String]) -> 
             if path.is_empty() { return Err("Ruta de diff vacía".into()); }
             if es_basura_del_sistema(path) || !crate::scope_audit::ruta_autorizada(path, autorizados) { continue; }
             let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
-            let limit = 32 * 1024;
+            // Redactar antes de truncar: un corte no debe dejar media clave.
+        let patch = crate::secretos::redactar(&patch);
+        let limit = 32 * 1024;
             let truncated = patch.len() > limit;
             let mut cut = patch.len().min(limit);
             while !patch.is_char_boundary(cut) { cut -= 1; }
-            diffs.push(DiffArchivo { path: path.into(), added_lines: added.parse().unwrap_or(0), removed_lines: removed.parse().unwrap_or(0), patch: patch[..cut].into(), truncated });
+            diffs.push(DiffArchivo { path: crate::secretos::redactar(path), added_lines: added.parse().unwrap_or(0), removed_lines: removed.parse().unwrap_or(0), patch: patch[..cut].into(), truncated });
         }
         Ok(diffs)
     })();
@@ -185,7 +189,9 @@ pub fn guardar_evidencia(data_dir: &Path, ev: &EvidenciaCorrida) -> Result<PathB
         std::fs::create_dir_all(padre)
             .map_err(|e| format!("EVIDENCE_MKDIR: no se pudo crear carpeta de evidencia: {e}"))?;
     }
-    let json = serde_json::to_string_pretty(ev)
+    let mut seguro = serde_json::to_value(ev).map_err(|e| format!("EVIDENCE_SERIALIZE: {e}"))?;
+    crate::secretos::redactar_json(&mut seguro);
+    let json = serde_json::to_string_pretty(&seguro)
         .map_err(|e| format!("EVIDENCE_SERIALIZE: {e}"))?;
     std::fs::write(&ruta, json)
         .map_err(|e| format!("EVIDENCE_WRITE: no se pudo escribir evidencia: {e}"))?;

@@ -76,7 +76,7 @@ fn ui_tecla_normaliza_alias_y_rechaza_combinaciones_invalidas() {
 }
 
 fn solicitud_repo(repo: &Path) -> Value {
-    let manifiesto = ManifiestoMision {
+    let manifiesto = ManifiestoMision { turno: Default::default(),
         schema: MISSION_SCHEMA.into(),
         name: None,
         project: crate::mission::ProyectoManifiesto {

@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn cada_lanzamiento_valida_su_manifiesto() {
         let runner = LiveRunner::nuevo(std::env::temp_dir(), Arc::new(EjecutorFailClosed));
-        let mut manifiesto = ManifiestoMision {
+        let mut manifiesto = ManifiestoMision { turno: Default::default(),
             schema: "orchestor.mission/v1".into(),
             plantilla: None,
             datos_proyecto: None,

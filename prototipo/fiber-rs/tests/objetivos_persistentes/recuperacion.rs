@@ -218,7 +218,7 @@ fn flujo_pausar_continuar_cancelar_y_descartar_tarea() {
 
 pub(crate) fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&str>) -> ManifiestoMision {
     let arch_strings: Vec<String> = archivos.into_iter().map(String::from).collect();
-    ManifiestoMision {
+    ManifiestoMision { turno: Default::default(),
         schema: "orchestor.mission/v1".into(),
         name: Some("Misión Multi".into()),
         project: ProyectoManifiesto {

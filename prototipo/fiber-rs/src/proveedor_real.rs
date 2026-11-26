@@ -227,6 +227,7 @@ fn resolver_veredicto_auditor(verdict: &str, findings: &[HallazgoAuditor]) -> Re
 }
 
 pub struct ProveedorMisionReal {
+    turno: crate::turno_operador::TurnoOperador,
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
     comando_pruebas: Vec<String>,
@@ -295,8 +296,9 @@ echo ORCHESTOR_CANARY_V1
         cancelado: Arc<AtomicBool>,
     ) -> Self {
         Self {
+            turno: Default::default(),
             config,
-            aislamiento,
+            aislamiento: Arc::new(crate::secretos::AislamientoRedactado(aislamiento)),
             comando_pruebas,
             exigir_canario,
             cancelado,
@@ -328,6 +330,11 @@ echo ORCHESTOR_CANARY_V1
     /// Fija el agente auditor (sale del manifiesto).
     pub fn con_auditor(mut self, agente: &str) -> Self {
         self.auditor = agente.into();
+        self
+    }
+
+    pub fn con_turno(mut self, turno: crate::turno_operador::TurnoOperador) -> Self {
+        self.turno = turno;
         self
     }
 
@@ -644,6 +651,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
+        let prompt = crate::turno_operador::con_notas(prompt, &self.turno);
         let agente = manifiesto.agente_supervisor();
         let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
         aplicar_modelo(&mut sol, agente, manifiesto.supervisor_config.as_ref().unwrap_or(&ConfigModelo::default()));
@@ -673,13 +681,14 @@ impl ProveedorMision for ProveedorMisionReal {
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = prompt_implementador(asignacion, objetivo, instrucciones);
+        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno);
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
         aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
+        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;
         let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
         let salida = self.ejecutar_agente(&sol, &asignacion.agent, "implementer")?;
@@ -693,10 +702,11 @@ impl ProveedorMision for ProveedorMisionReal {
         );
 
         let despues = instantanea_archivos(&self.config.worktree)?;
-        let archivos = antes.keys().chain(despues.keys())
+        let archivos: Vec<String> = antes.keys().chain(despues.keys())
             .filter(|ruta| antes.get(*ruta) != despues.get(*ruta))
             .cloned().collect::<std::collections::BTreeSet<_>>()
             .into_iter().collect();
+        crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
@@ -716,6 +726,8 @@ impl ProveedorMision for ProveedorMisionReal {
         if self.comando_pruebas.is_empty() { return Err("TESTS_COMMAND_EMPTY".into()); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+        // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
+        crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
         git_seguro(
             repo,
@@ -752,6 +764,7 @@ impl ProveedorMision for ProveedorMisionReal {
             let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
             let diff_crudo = diffs.iter().map(|d| d.patch.as_str()).collect::<Vec<_>>().join("\n");
+            crate::secretos::revisar_archivos(repo, archivos)?;
             let caracteres = diff_crudo.chars().count();
             let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS || diffs.iter().any(|d| d.truncated);
             let seccion = if truncado { format!(
@@ -838,7 +851,7 @@ impl ProveedorMisionReal {
         let tmp = ruta_candidato.join(".fiber-tmp");
         fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
         self.verificar_no_cancelado()?;
-        let sol = SolicitudAislada {
+        let mut sol = SolicitudAislada {
             programa: programa.clone(),
             args: args.to_vec(),
             cwd: ruta_candidato.to_path_buf(),
@@ -858,6 +871,7 @@ impl ProveedorMisionReal {
             timeout_ms: self.timeout_ms,
         };
         if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
+        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
         if huella_candidato(ruta_candidato, &rutas)? != antes {
             return Err("CANDIDATE_CHANGED_DURING_TESTS".into());

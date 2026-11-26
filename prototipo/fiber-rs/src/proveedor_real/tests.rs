@@ -8,6 +8,99 @@
     use uuid::Uuid;
 
     #[test]
+    fn notas_solo_llegan_a_supervisor_e_implementador() {
+        struct Captura(Mutex<Vec<String>>);
+        impl Aislamiento for Captura {
+            fn nombre(&self) -> &'static str { "captura" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                self.0.lock().unwrap().push(sol.args.last().cloned().unwrap_or_default());
+                Err("capturado".into())
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let captura = Arc::new(Captura(Mutex::new(Vec::new())));
+        let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_turno(crate::turno_operador::TurnoOperador { notas: vec!["detalle del operador".into()], secretos: vec![] })
+            .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
+        let manifiesto = manifiesto_prueba(base);
+        let _ = proveedor.supervisar(&manifiesto);
+        let _ = proveedor.implementar(&manifiesto.assignments[0], &manifiesto.objective, "hazlo", 0);
+        let _ = proveedor.auditar(&[], &ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() }, 0);
+        let prompts = captura.0.lock().unwrap();
+        assert_eq!(prompts.len(), 3);
+        assert!(prompts[0].contains("detalle del operador"));
+        assert!(prompts[1].contains("detalle del operador"));
+        assert!(!prompts[2].contains("detalle del operador"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clave_solo_va_al_entorno_aprobado_y_la_salida_se_redacta() {
+        struct CapturaClave { llamadas: Mutex<Vec<SolicitudAislada>>, valor: String }
+        impl Aislamiento for CapturaClave {
+            fn nombre(&self) -> &'static str { "clave-falsa" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                self.llamadas.lock().unwrap().push(sol.clone());
+                if sol.programa == "fake-codex" { fs::write(sol.cwd.join("src/a.js"), "cambio inocuo").unwrap(); }
+                Ok(SalidaAislada { exit_code: 0, stdout: format!("salida {}", self.valor), stderr: format!("error {}", self.valor) })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let valor = "falsa-clave-987654";
+        crate::secretos::guardar("CLAVE_PRUEBA_A", valor).unwrap();
+        crate::secretos::aprobar("CLAVE_PRUEBA_A", "obj", "tarea", "implementador", true).unwrap();
+        let prestados = crate::secretos::tomar("obj", "tarea", "m-prueba");
+        let mut manifiesto = manifiesto_prueba(base.clone());
+        manifiesto.turno.secretos = prestados.clone();
+        assert!(!format!("{manifiesto:?}").contains(valor));
+        let captura = Arc::new(CapturaClave { llamadas: Mutex::new(vec![]), valor: valor.into() });
+        let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec!["src/a.js".into()])
+            .con_turno(crate::turno_operador::TurnoOperador { notas: vec![], secretos: prestados });
+        let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
+        let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
+        let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();
+        assert!(!pruebas.output.contains(valor));
+        let llamadas = captura.llamadas.lock().unwrap();
+        assert_eq!(llamadas.len(), 2);
+        assert!(llamadas[0].env.iter().any(|(n, v)| n == "CLAVE_PRUEBA_A" && v == valor));
+        assert!(!llamadas[1].env.iter().any(|(n, _)| n == "CLAVE_PRUEBA_A"));
+        assert!(llamadas.iter().all(|sol| !sol.args.iter().any(|a| a.contains(valor))));
+        drop(llamadas);
+        crate::secretos::terminar("m-prueba"); crate::secretos::borrar("CLAVE_PRUEBA_A");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn archivo_con_clave_detiene_mision_antes_del_auditor() {
+        struct Fuga { valor: String, auditor: std::sync::atomic::AtomicBool }
+        impl Aislamiento for Fuga {
+            fn nombre(&self) -> &'static str { "fuga-falsa" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                if sol.programa == "fake-codex" { fs::write(sol.cwd.join("src/a.js"), &self.valor).unwrap(); }
+                if sol.args.iter().any(|a| a.contains("Audita ciclo")) { self.auditor.store(true, Ordering::SeqCst); }
+                let stdout = if sol.programa == "fake-claude" { serde_json::json!({"result": r#"{"instrucciones_por_agente":{"codex":"hazlo"}}"#}).to_string() } else { "ok".into() };
+                Ok(SalidaAislada { exit_code: 0, stdout, stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let valor = "fuga-falsa-987654";
+        crate::secretos::guardar("CLAVE_FUGA_FALSA", valor).unwrap();
+        let falso = Arc::new(Fuga { valor: valor.into(), auditor: AtomicBool::new(false) });
+        let proveedor = ProveedorMisionReal::nuevo(cfg, falso.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
+        let mut manifiesto = manifiesto_prueba(base);
+        manifiesto.assignments.truncate(1);
+        manifiesto.authorized_files = vec!["src/a.js".into()];
+        let r = ejecutar_mision_s0(&manifiesto, &proveedor);
+        assert_eq!(r.status, "FAILED");
+        assert!(r.error.as_deref().unwrap_or_default().contains("SECRETO_EN_ARCHIVO"), "{r:?}");
+        assert!(!falso.auditor.load(Ordering::SeqCst));
+        crate::secretos::borrar("CLAVE_FUGA_FALSA");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn instruccion_de_edicion_de_archivos_solo_para_agy() {
         let asignacion = |agent: &str| AsignacionMision {
             id: "tarea-1".into(),
@@ -146,7 +239,7 @@
     }
 
     fn manifiesto_prueba(base_commit: String) -> ManifiestoMision {
-        ManifiestoMision {
+        ManifiestoMision { turno: Default::default(),
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,
