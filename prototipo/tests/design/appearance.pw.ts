@@ -43,6 +43,48 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`Deska board ${theme}: quick views and accessible card actions`, async ({ page }, info) => {
+    await prepare(page, theme);
+    const cards = page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option');
+    const views = page.getByRole('group', { name: 'Vistas del tablero' });
+    const active = views.getByRole('button', { name: 'Activas', exact: true });
+    await active.focus();
+    await page.keyboard.press('Enter');
+    await expect(active).toHaveAttribute('aria-pressed', 'true');
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: 'Trabajo', exact: true })).toBeVisible();
+    await views.getByRole('button', { name: 'En pausa', exact: true }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText('Organizar la documentación');
+    await views.getByRole('button', { name: 'Todas', exact: true }).click();
+    await expect(cards).toHaveCount(4);
+    const actions = page.getByRole('button', { name: 'Acciones de Validar la nueva portada', exact: true });
+    await actions.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Acciones de la tarea' });
+    await expect(menu.getByRole('menuitem', { name: 'Abrir', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toBeVisible();
+    await expect(actions).toBeFocused();
+    await actions.click();
+    await menu.getByRole('menuitem', { name: 'Fijar', exact: true }).click();
+    await actions.click();
+    await expect(menu.getByRole('menuitem', { name: 'Desfijar', exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`board-actions-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await actions.click();
+    await expect.poll(async () => {
+      const bounds = await menu.boundingBox();
+      return bounds ? bounds.x + bounds.width : Infinity;
+    }).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__appearanceCalls.some((c: any) => /iniciar_mision|continuar/.test(c.command + JSON.stringify(c.args))))).toBe(false);
+  });
+}
+
 test('sidebar compact mode persists; mobile keeps navigation and project access', async ({ page }, info) => {
   await prepare(page, 'light');
   await page.getByRole('button', { name: 'Plegar menú', exact: true }).click();

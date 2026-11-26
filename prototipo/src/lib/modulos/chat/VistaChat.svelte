@@ -25,6 +25,7 @@
   import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { gitHead } from '$lib/servicios/vistaFases';
   import ListaMensajes from './ListaMensajes.svelte';
+  import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
   import CompositorChat from './CompositorChat.svelte';
   import AvanceObjetivo from './AvanceObjetivo.svelte';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
@@ -232,6 +233,7 @@
     <ContextoChat bind:abierto={editandoContexto} bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} />
 
     <section class="blq chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
+      <CabeceraPanel titulo="Conversación" detalle={proyecto.nombre} icono="chat" />
       <ListaMensajes
         mensajes={nav.tarea ? (conversacion?.mensajes ?? []).filter((m) => m.objetivoId === nav.tarea || m.planObjetivoCreadoId === nav.tarea) : conversacion?.mensajes ?? []}
         {enviando}
@@ -272,7 +274,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 18px;
+    padding: 0 16px 16px;
     border: 1px solid var(--linea2);
     border-radius: 14px;
     background: var(--panel);
@@ -280,6 +282,7 @@
     min-height: 360px;
     max-height: 62vh;
   }
+  .chat-panel :global(.cabecera-panel) { margin:0 -16px; flex-shrink:0; }
   .sin-proyecto {
     padding: 28px;
   }

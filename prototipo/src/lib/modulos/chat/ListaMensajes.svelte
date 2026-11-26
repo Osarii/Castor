@@ -70,6 +70,7 @@
     {#each mensajes as m (m.id)}
       <article class="msg rol-{m.rol}">
         <header class="msg-cab">
+          <span class="avatar" aria-hidden="true"><Icono nombre={m.rol === 'usuario' ? 'usuario' : m.rol === 'asistente' ? 'chat' : 'panel'} /></span>
           <span class="autor">
             {m.rol === 'usuario' ? 'Tú' : m.rol === 'asistente' ? 'Castor' : 'Sistema'}
           </span>
@@ -149,8 +150,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 4px 2px;
+    gap: 16px;
+    padding: 4px 2px 12px;
   }
   .vacio {
     margin: auto;
@@ -189,9 +190,9 @@
   }
   .msg.rol-usuario {
     align-self: flex-end;
-    background: var(--pri);
-    color: var(--sobre-pri);
-    box-shadow: none;
+    background: var(--panel-2);
+    color: var(--txt);
+    box-shadow: 0 0 0 1px var(--linea2);
   }
   .msg.rol-sistema {
     align-self: stretch;
@@ -206,6 +207,9 @@
     margin-bottom: 5px;
     font-size: 0.75rem;
   }
+  .avatar { display:grid; place-items:center; width:23px; height:23px; flex-shrink:0; background:var(--pri); color:var(--sobre-pri); border-radius:7px; }
+  .avatar :global(.ic) { width:14px; height:14px; }
+  .rol-usuario .avatar, .rol-sistema .avatar { background:var(--campo); color:var(--txt2); }
   .autor {
     font-weight: 600;
   }
@@ -217,7 +221,7 @@
   }
   .rol-usuario .etiqueta-intencion {
     background: rgba(255, 255, 255, 0.14);
-    color: var(--sobre-pri);
+    color: var(--txt2);
   }
   .hora {
     margin-left: auto;

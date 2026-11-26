@@ -10,8 +10,11 @@
   type Tarea = ReturnType<typeof tareasVisibles>[number];
   let modalProyecto = $state(false), modalTarea = $state(false), sel = $state(0);
   let busqueda = $state(''), filtro = $state('todas');
+  let vista = $state<'todas' | 'activas' | 'pausa'>('todas');
+  const vistas = [{ id: 'todas', nombre: 'Todas' }, { id: 'activas', nombre: 'Activas' }, { id: 'pausa', nombre: 'En pausa' }] as const;
   const todas = $derived(tareasVisibles());
   const tareas = $derived(todas.filter((t) =>
+    (vista === 'todas' || (vista === 'pausa' ? t.estado === 'dormida' : ['necesita', 'error', 'trabajando'].includes(t.estado))) &&
     (filtro === 'todas' || t.estado === filtro) &&
     `${t.titulo} ${t.proyecto.nombre}`.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
   ));
@@ -29,13 +32,13 @@
   let menu = $state<DatosMenuTarea | null>(null);
   function abrirMenu(e: MouseEvent | KeyboardEvent, t: Tarea, el = e.currentTarget as HTMLElement) {
     const r = el.getBoundingClientRect(), m = e.type === 'contextmenu';
-    e.preventDefault(); e.stopPropagation(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, x: m ? (e as MouseEvent).clientX : r.left + 28, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
+    e.preventDefault(); e.stopPropagation(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, titulo: t.titulo, x: m ? (e as MouseEvent).clientX : r.left + 28, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
   }
   function abrir(t: Tarea) { abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, tareasUI.pestanas[t.id] ?? 'chat'); }
   function siguiente() { const t = siguienteQueNecesita(tareas); if (t) abrir(t); }
   function teclas(e: KeyboardEvent) {
     if (menu || modalProyecto || modalTarea || tareasUI.buscarAbierto || e.metaKey || e.ctrlKey || e.altKey) return;
-    if ((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return;
+    if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable], button:not(.fila), a')) return;
     if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && plana[sel]) { const f = document.querySelectorAll<HTMLElement>('.trabajo .fila')[sel]; if (f) { f.focus(); abrirMenu(e, plana[sel], f); } return; }
     if (e.key === 'j' || e.key === 'ArrowDown') { sel = Math.min(sel + 1, plana.length - 1); e.preventDefault(); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault(); }
@@ -55,6 +58,12 @@
     </div>
   </header>
 
+  <div class="work-views" role="group" aria-label="Vistas del tablero">
+    <span class="board-label"><Icono nombre="maletin" />Tablero</span>
+    {#each vistas as v (v.id)}
+      <button class:activa={vista === v.id} aria-pressed={vista === v.id} onclick={() => { vista = v.id; filtro = 'todas'; }}>{v.nombre}</button>
+    {/each}
+  </div>
   <div class="work-filters">
     <label class="work-search"><Icono nombre="buscar" /><input aria-label="Buscar tareas" placeholder="Buscar una tarea o proyecto…" bind:value={busqueda} /></label>
     <select aria-label="Filtrar tareas por estado" bind:value={filtro}><option value="todas">Todos los estados</option><option value="necesita">Te necesita</option><option value="trabajando">Trabajando</option><option value="hecha">Terminadas</option><option value="dormida">En pausa</option><option value="error">Con errores</option></select>
@@ -68,7 +77,7 @@
     {:else if !proyectos.lista.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Todavía no hay proyectos</strong><p>Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.</p><button class="b primario" onclick={() => (modalProyecto = true)}><Icono nombre="mas" />Añadir proyecto</button></div>
     {:else if !tareas.length && todas.length}
-      <div class="vacio"><span class="circ"><Icono nombre="buscar" /></span><strong>No hay coincidencias</strong><p>Prueba otra búsqueda o cambia el filtro de estado.</p><button class="b" onclick={() => { busqueda = ''; filtro = 'todas'; }}>Limpiar filtros</button></div>
+      <div class="vacio"><span class="circ"><Icono nombre="buscar" /></span><strong>No hay coincidencias</strong><p>Prueba otra búsqueda o cambia el filtro de estado.</p><button class="b" onclick={() => { busqueda = ''; filtro = 'todas'; vista = 'todas'; }}>Limpiar filtros</button></div>
     {:else if !tareas.length}
       <div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>No hay tareas</strong><p>Crea una tarea: Castor propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
@@ -78,11 +87,14 @@
           <div class="grupo-cab"><span class="lbl" style:color={g.color}>{g.titulo}</span><span class="cnt">{g.tareas.length}</span></div>
           {#each g.tareas as t (t.id)}
             {@const i = plana.indexOf(t)}
+            <div class="ticket">
             <button class="fila" class:sel={i === sel} role="option" aria-selected={i === sel} onclick={() => abrir(t)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
               {#if g.id === 'sin-ver'}<span class="punto" aria-hidden="true"></span>{:else}<IconoEstado estado={t.estado} />{/if}
-              <span class="t"><strong title={t.titulo}>{t.titulo}</strong><small>{t.proyecto.nombre} · {resumenTarea(t.objetivo, t.estado)}</small></span>
+              <span class="t"><span class="ticket-project">{t.proyecto.nombre}</span><strong title={t.titulo}>{t.titulo}</strong><small>{resumenTarea(t.objetivo, t.estado)}</small></span>
               {#if t.agente}<span class="agente">{t.agente}</span>{/if}
             </button>
+            <button class="ticket-menu" aria-label="Acciones de {t.titulo}" aria-haspopup="menu" aria-expanded={menu?.id === t.id} onclick={(e) => { sel = i; abrirMenu(e, t); }}><Icono nombre="ordenar" /></button>
+            </div>
           {/each}
         </div>
       {/each}
@@ -134,5 +146,18 @@
   .fila .t strong { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
   .fila .t small { margin-top:5px; font-size: 0.6875rem; }
   .fila .agente { grid-column:2; justify-self:start; font-size: 0.625rem; border-radius:5px; padding:2px 5px; background:var(--panel-2); }
+  .work-views { display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:0 20px 12px; border-bottom:1px solid var(--linea); margin-bottom:12px; }
+  .board-label { display:flex; align-items:center; gap:7px; margin-right:12px; font-weight:650; font-size:.8125rem; }
+  .board-label :global(.ic) { width:15px; color:var(--pri-t); }
+  .work-views button { padding:5px 10px; border:1px solid transparent; border-radius:6px; color:var(--txt2); font-size:.75rem; }
+  .work-views button:hover { background:var(--hover); }
+  .work-views button.activa { background:var(--panel-2); border-color:var(--linea2); color:var(--txt); }
+  .ticket { position:relative; margin-bottom:8px; }
+  .ticket .fila { margin:0; align-items:start; padding-top:32px; min-height:116px; }
+  .ticket-project { position:absolute; top:11px; left:12px; right:40px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.625rem; color:var(--txt3); }
+  .ticket-menu { position:absolute; top:5px; right:5px; display:grid; place-items:center; width:30px; height:26px; border-radius:5px; color:var(--txt3); }
+  .ticket-menu:hover, .ticket-menu[aria-expanded="true"] { background:var(--hover); color:var(--txt); }
+  .ticket-menu :global(.ic) { width:15px; height:15px; }
+  @media(max-width:720px) { .work-views { padding-left:14px; padding-right:14px; } }
   @media(max-width:720px) { .trabajo .barra-vista { padding:18px 14px 12px; } .work-filters { padding:0 14px 14px; } .lista { padding:0 14px 14px; grid-template-columns:1fr; } }
 </style>

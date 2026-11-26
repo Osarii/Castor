@@ -31,6 +31,18 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 - No se añadieron controles decorativos que aparenten cerrar o minimizar ventanas
   nativas, ni paneles con datos de personas o agentes inventados.
 
+## Refinamiento del tablero y los paneles
+
+- Vistas rápidas Todas, Activas y En pausa, combinables con la búsqueda y el
+  selector de estado. Activas incluye tareas trabajando, con errores o que
+  requieren al operador; En pausa corresponde al estado dormida.
+- Tarjetas con proyecto, título, resumen real y menú visible que reutiliza las
+  acciones existentes. Escape devuelve el foco al botón que abrió el menú.
+- Cabecera Svelte compartida para conversación y fases, con el nombre real del
+  proyecto o tarea. Burbujas neutras, iconos de rol y compositor con acento coral.
+- Los filtros se pueden activar con teclado sin abrir accidentalmente una tarea.
+  Se conservan las confirmaciones y la indicación de consumo de cuota del chat.
+
 ## Verificación
 
 Desde `prototipo/`:
