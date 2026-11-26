@@ -205,7 +205,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -217,7 +217,7 @@
     opacity: 0.6;
   }
   .fp-nota {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
   }
   .fp-error {
@@ -228,7 +228,7 @@
     border-radius: var(--r-sm);
     background: var(--rojof);
     color: var(--rojo);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .fp-lista {
     list-style: none;
@@ -260,11 +260,11 @@
     flex-wrap: wrap;
   }
   .fp-nombre {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt);
   }
   .fp-area {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     font-weight: 600;
     padding: 2px 7px;
     border-radius: 99px;
@@ -272,7 +272,7 @@
     color: var(--pri-t);
   }
   .fp-estado {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 99px;
@@ -281,7 +281,7 @@
   }
   .fp-detalle {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -291,7 +291,7 @@
     gap: 6px;
   }
   .fp-archivo {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt2);
     background: var(--bg);
     border: 1px solid var(--linea);
@@ -300,7 +300,7 @@
   }
   .fp-vacio {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt3);
   }
 </style>

@@ -1,27 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
-async function prepare(page: Page, theme: 'light' | 'dark') {
-  await page.addInitScript((theme) => {
-    localStorage.setItem('castor-tema', theme);
-    (window as any).__appearanceCalls = [];
-    (window as any).__TAURI_INTERNALS__ = {
-      invoke: async (command: string, args: any) => {
-        (window as any).__appearanceCalls.push({ command, args });
-        if (command === 'sistema_macos') return false;
-        if (command === 'concurrencia_fases_global') return 1;
-        if (command === 'estado_git') return { rama: 'main', cambios: 0, adelante: 0, atras: 0 };
-        if (['recientes_castor', 'buscar_casos'].includes(command)) return { casos: [] };
-        if (['cuentas_codex_listar', 'cuentas_agente_listar'].includes(command)) return [];
-        if (command === 'listar_reuniones') return { sesiones: [] };
-        if (command === 'objetivos' && args?.accion === 'listar') return [];
-        throw new Error(`Operación no habilitada en la prueba visual: ${command}`);
-      },
-    };
-  }, theme);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/tests/design/appearance.html');
-  await expect(page.getByRole('heading', { name: 'Trabajo', exact: true })).toBeVisible();
-}
+import { prepareAppearance as prepare } from './appearanceFixture';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`system appearance ${theme}: task filters, navigation and theme`, async ({ page }, info) => {
@@ -48,7 +27,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Diseño', exact: true }).click();
     await expect(page.locator('.design-workspace')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`design-${theme}.png`) });
-    for (const [label, heading] of [['Reuniones', 'Reuniones'], ['Biblioteca', 'Biblioteca'], ['Ajustes de agentes', 'Ajustes']] as const) {
+    for (const [label, heading] of [['Reuniones', 'Reuniones'], ['Biblioteca', 'Biblioteca'], ['Ajustes', 'Ajustes']] as const) {
       await page.getByRole('button', { name: label, exact: true }).click();
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -93,7 +72,32 @@ test('login and client portal inherit both themes without changing authenticatio
     await page.screenshot({ path: info.outputPath(`${screen}-light.png`) });
     await page.getByRole('button', { name: 'Cambiar tema de entrada' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    if (screen === 'portal') await expect(page.locator('.marca-titulo')).toHaveCSS('color', 'oklch(0.985 0 0)');
+    if (screen === 'portal') {
+      const foreground = await page.evaluate(() => {
+        const probe = document.createElement('span'); probe.style.color = 'var(--txt)'; document.body.append(probe);
+        const color = getComputedStyle(probe).color; probe.remove(); return color;
+      });
+      await expect(page.locator('.marca-titulo')).toHaveCSS('color', foreground);
+    }
     await page.screenshot({ path: info.outputPath(`${screen}-dark.png`) });
   }
+});
+
+test('workspace defaults to the dark dock and preserves saved appearance preferences', async ({ page }, info) => {
+  await page.goto('/tests/design/appearance.html');
+  await expect(page.getByRole('heading', { name: 'Trabajo', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.riel')).toHaveCSS('width', '52px');
+  await page.screenshot({ path: info.outputPath('workspace-dark-dock.png') });
+  await page.evaluate(() => {
+    localStorage.setItem('castor-tema', 'light');
+    localStorage.setItem('castor-menu-compacto', '0');
+    localStorage.setItem('castor-accesibilidad-v1', JSON.stringify({ texto: 125, colores: 'rojo-verde', reducirMovimiento: true }));
+  });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.riel')).toHaveCSS('width', '166px');
+  await expect(page.locator('html')).toHaveCSS('font-size', '20px');
+  await expect(page.locator('html')).toHaveAttribute('data-daltonismo', 'rojo-verde');
+  await expect(page.locator('html')).toHaveAttribute('data-estimulacion', 'reducida');
 });

@@ -15,6 +15,6 @@
 </label>
 
 <style>
-  .cuenta-fase { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--txt2); }
+  .cuenta-fase { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--txt2); }
   select { min-height: 32px; border-radius: 8px; border: 1px solid var(--linea2); background: var(--campo); color: var(--txt); padding: 4px 8px; }
 </style>

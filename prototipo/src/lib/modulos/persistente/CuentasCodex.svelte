@@ -122,12 +122,12 @@
 <style>
   .cuentas { padding: 24px; border: 1px solid var(--linea); border-radius: 14px; background: var(--panel); display: grid; gap: 16px; max-width: 960px; color: var(--txt); }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-  h2 { margin: 0 0 8px; font-size: 17px; }
-  h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-  p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--txt2); max-width: 72ch; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 1.0625rem; }
+  h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  p { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--txt2); max-width: 72ch; overflow-wrap: anywhere; }
   .instruccion { padding: 12px; background: var(--campo); border-radius: 8px; }
   form { display: flex; align-items: flex-end; gap: 12px; }
-  label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; flex: 1; min-width: 0; }
+  label { display: grid; gap: 8px; font-size: 0.875rem; font-weight: 600; flex: 1; min-width: 0; }
   input { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); font: inherit; }
   input::placeholder { color: var(--txt2); }
   ul { list-style: none; padding: 0; margin: 0; border: 1px solid var(--linea); border-radius: 12px; background: var(--panel); }
@@ -136,9 +136,9 @@
   .datos { display: grid; gap: 8px; min-width: 0; }
   .nombre, .estado, .elegida, .error { display: flex; align-items: center; gap: 8px; }
   .nombre, .acciones { flex-wrap: wrap; }
-  .elegida { font-size: 12px; color: var(--txt2); }
+  .elegida { font-size: 0.75rem; color: var(--txt2); }
   .conectada { color: var(--ok); }
-  code { font: 12px/1.45 var(--mono); color: var(--txt2); overflow-wrap: anywhere; user-select: text; }
+  code { font: 0.75rem/1.45 var(--mono); color: var(--txt2); overflow-wrap: anywhere; user-select: text; }
   .acciones { display: flex; gap: 8px; }
   .b { min-height: 36px; border-radius: 8px; }
   .eliminar, .error { color: var(--rojo); }

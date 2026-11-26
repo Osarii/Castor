@@ -67,7 +67,7 @@
     flex: 1;
     min-width: 0;
     background: var(--m-elevado);
-    border: 1px solid #38322c;
+    border: 1px solid var(--linea2);
     border-radius: 999px;
     padding: 5px;
     display: grid;
@@ -83,19 +83,15 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font-size: 10.5px;
+    font-size: 0.75rem;
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
   .tab-inf:hover { background: var(--hover); color: var(--txt); }
   .tab-inf.activa {
-    background: #363029;
-    color: var(--m-acento);
-    font-weight: 700;
-  }
-  :global([data-theme='dark']) .tab-inf.activa {
     background: var(--prif);
     color: var(--pri);
+    font-weight: 700;
   }
   .ic-wrap { position: relative; display: grid; place-items: center; }
   .insignia {
@@ -107,8 +103,8 @@
     padding: 0 5px;
     border-radius: 99px;
     background: var(--atn);
-    color: #fff;
-    font: 700 10.5px var(--mono);
+    color: var(--bg);
+    font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;
   }
@@ -118,7 +114,7 @@
     height: 58px;
     flex: none;
     border-radius: 50%;
-    background: var(--m-texto);
+    background: var(--pri);
     display: grid;
     place-items: center;
   }

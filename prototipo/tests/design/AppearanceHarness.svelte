@@ -2,6 +2,8 @@
   // Test-only composition: production Svelte views with isolated in-memory data.
   // No authentication bypass is imported by the application build.
   import '../../src/app.css';
+  import { iniciarAccesibilidad } from '../../src/lib/estado/accesibilidad.svelte';
+  iniciarAccesibilidad();
   import { onMount } from 'svelte';
   import Ventana from '../../src/lib/shell/Ventana.svelte';
   import BarraTitulo from '../../src/lib/shell/BarraTitulo.svelte';

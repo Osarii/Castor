@@ -41,7 +41,7 @@
     align-items: center;
     gap: 6px;
     color: var(--txt3);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     min-width: 0;
   }
   .n {
@@ -52,7 +52,7 @@
     place-items: center;
     background: var(--panel);
     font-weight: 600;
-    font-size: 12px;
+    font-size: 0.75rem;
     flex: none;
   }
   .lbl { white-space: nowrap; }

@@ -1,26 +1,13 @@
-/* Tema móvil de Castor; los alias mantienen las vistas existentes. */
+/* Las vistas móviles comparten la paleta y las preferencias de app.css. */
 
 body.app-movil-body {
-  --m-fondo: #14110f;
-  --m-caja: #1e1a17;
-  --m-elevado: #26211d;
-  --m-linea: #2e2925;
-  --m-texto: #ede8df;
-  --m-suave: #a8a097;
-  --m-acento: #a8cc6c;
-  --bg: var(--m-fondo);
-  --panel: var(--m-caja);
-  --panel-2: var(--m-elevado);
-  --linea: var(--m-linea);
-  --linea2: #38322c;
-  --txt: var(--m-texto);
-  --txt2: var(--m-suave);
-  --txt3: var(--m-suave);
-  --pri: var(--m-acento);
-  --pri-t: var(--m-acento);
-  --sobre-pri: var(--m-fondo);
-  --prif: #303b25;
-  --hover: #302b25;
+  --m-fondo: var(--bg);
+  --m-caja: var(--panel);
+  --m-elevado: var(--panel-2);
+  --m-linea: var(--linea);
+  --m-texto: var(--txt);
+  --m-suave: var(--txt2);
+  --m-acento: var(--pri);
   overflow: auto;
   min-height: 100dvh;
   background: var(--m-fondo);
@@ -56,7 +43,7 @@ body.app-movil-body {
 }
 
 .movil-h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -66,7 +53,7 @@ body.app-movil-body {
 .movil-sub {
   margin: 0;
   color: var(--txt2);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -82,7 +69,7 @@ body.app-movil-body {
   background: var(--pri);
   color: var(--sobre-pri);
   font-weight: 700;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   transition: background-color 0.16s, transform 0.12s;
 }
 
@@ -103,7 +90,7 @@ body.app-movil-body {
   color: var(--txt);
   border: 1px solid var(--linea2);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .movil-sec:hover { background: var(--hover); }
@@ -116,7 +103,7 @@ body.app-movil-body {
   min-height: 44px;
   padding: 0 8px;
   color: var(--txt2);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -131,7 +118,7 @@ body.app-movil-body {
   background: var(--panel-2);
   border: 1px solid var(--linea);
   color: var(--txt2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .movil-priv .ic {

@@ -250,7 +250,7 @@
     width: 18px;
     height: 18px;
     border-radius: 5px;
-    font: 700 10.5px/1 var(--mono);
+    font: 700 0.65625rem/1 var(--mono);
     flex: none;
   }
 
@@ -305,7 +305,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     justify-content: flex-end;
     min-width: 58px;
   }

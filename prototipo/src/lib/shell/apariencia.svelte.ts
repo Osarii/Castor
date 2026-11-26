@@ -1,6 +1,6 @@
 const CLAVE = 'castor-menu-compacto';
 function compactoGuardado() {
-  try { return localStorage.getItem(CLAVE) === '1'; } catch { return false; }
+  try { return localStorage.getItem(CLAVE) !== '0'; } catch { return true; }
 }
 
 export const apariencia = $state({ menuCompacto: compactoGuardado() });

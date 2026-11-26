@@ -65,7 +65,7 @@
   .login-esc { display: grid; gap: 28px; }
   .cab { display: flex; align-items: center; gap: 12px; }
   .logo-e { width: 44px; height: 44px; flex: none; }
-  .tit { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+  .tit { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; }
   .sub { font-size: var(--f-sec); color: var(--txt3); }
   .form { display: grid; gap: 18px; }
   .form .ayuda { margin: 0; }

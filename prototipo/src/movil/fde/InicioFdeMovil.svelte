@@ -79,23 +79,23 @@
   .avatar { background: var(--m-caja); color: var(--m-acento); }
   .resumen, .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
   .principal { width: 100%; min-height: 76px; padding: 12px 16px; display: flex; align-items: center; gap: 13px; text-align: left; }
-  .principal strong { font-size: 30px; font-weight: 600; }
-  .principal span { flex: 1; color: var(--m-suave); font-size: 13px; }
+  .principal strong { font-size: 1.875rem; font-weight: 600; }
+  .principal span { flex: 1; color: var(--m-suave); font-size: 0.8125rem; }
   .dos-cifras { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--m-linea); }
   .dos-cifras button { padding: 12px 16px; display: grid; gap: 2px; text-align: left; }
   .dos-cifras button + button { border-left: 1px solid var(--m-linea); }
-  .dos-cifras strong { font-size: 20px; font-weight: 600; }
+  .dos-cifras strong { font-size: 1.25rem; font-weight: 600; }
   .dos-cifras .acento { color: var(--m-acento); }
-  .dos-cifras span { color: var(--m-suave); font-size: 12px; }
-  h2 { margin: 0 0 9px 4px; font-size: 17px; font-weight: 600; }
+  .dos-cifras span { color: var(--m-suave); font-size: 0.75rem; }
+  h2 { margin: 0 0 9px 4px; font-size: 1.0625rem; font-weight: 600; }
   .fila { width: 100%; min-height: 64px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
   .fila + .fila { border-top: 1px solid var(--m-linea); }
   .fila > :global(.ic) { color: var(--m-suave); }
-  .inicial, .compu { width: 38px; height: 38px; flex: none; border-radius: 11px; background: #a8c5af; color: var(--m-fondo); display: grid; place-items: center; font-weight: 600; }
+  .inicial, .compu { width: 38px; height: 38px; flex: none; border-radius: 11px; background: var(--pri); color: var(--sobre-pri); display: grid; place-items: center; font-weight: 600; }
   .compu { background: var(--m-elevado); color: var(--m-texto); }
   .texto { min-width: 0; flex: 1; display: grid; gap: 3px; }
   .texto strong, .texto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .texto strong { font-size: 14px; font-weight: 600; }
-  .texto small, .vacio { color: var(--m-suave); font-size: 12px; }
+  .texto strong { font-size: 0.875rem; font-weight: 600; }
+  .texto small, .vacio { color: var(--m-suave); font-size: 0.75rem; }
   .vacio { margin: 0; padding: 18px 14px; }
 </style>

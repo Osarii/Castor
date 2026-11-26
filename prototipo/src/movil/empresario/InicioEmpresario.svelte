@@ -82,7 +82,7 @@
   .emp-inicio { display: grid; gap: 12px; }
   .saludo-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .logo-sm { width: 40px; height: 40px; flex: none; }
-  .btn-contar { margin-top: 16px; min-height: 54px; font-size: 15.5px; }
+  .btn-contar { margin-top: 16px; min-height: 54px; font-size: 0.96875rem; }
 
   .estado-trabajo { display: grid; gap: 6px; }
   .est-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -91,10 +91,10 @@
     border-radius: 99px;
     background: var(--prif);
     color: var(--pri);
-    font: 600 11.5px var(--mono);
+    font: 600 0.71875rem var(--mono);
   }
   :global([data-theme='dark']) .pill-etapa { color: var(--pri-t); }
-  .estado-trabajo h2 { margin: 2px 0 0; font-size: 17px; font-weight: 700; }
+  .estado-trabajo h2 { margin: 2px 0 0; font-size: 1.0625rem; font-weight: 700; }
   .btn-ver { margin-top: 6px; }
   .badge-inline {
     min-width: 22px;
@@ -102,8 +102,8 @@
     padding: 0 6px;
     border-radius: 99px;
     background: var(--atn);
-    color: #fff;
-    font: 700 11px var(--mono);
+    color: var(--sobre-pri);
+    font: 700 0.6875rem var(--mono);
     display: grid;
     place-items: center;
   }

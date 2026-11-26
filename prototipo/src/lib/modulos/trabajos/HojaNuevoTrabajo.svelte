@@ -166,7 +166,7 @@
     gap: 10px;
     margin-bottom: 14px;
   }
-  .hoja-cab h2 { font-size: 20px; margin: 2px 0 0; }
+  .hoja-cab h2 { font-size: 1.25rem; margin: 2px 0 0; }
   .btn-cerrar {
     width: 44px;
     height: 44px;
@@ -177,7 +177,7 @@
     background: var(--panel);
   }
   .form { display: grid; gap: 14px; }
-  .campo { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; }
+  .campo { display: grid; gap: 6px; font-size: 0.84375rem; font-weight: 600; }
   .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {
     width: 100%;
@@ -197,7 +197,7 @@
     border: 1px solid var(--linea);
     background: var(--panel);
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
   }
   .chip[aria-pressed='true'], .radio-op[aria-pressed='true'] {
@@ -212,6 +212,6 @@
     border-radius: 10px;
     background: var(--atnf);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 </style>

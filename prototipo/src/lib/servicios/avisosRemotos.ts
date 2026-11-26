@@ -43,16 +43,45 @@ export function avisosQueRequierenPersona(objetivos: ObjetivoPersistente[], usua
   return filas;
 }
 
+export function idsAvisosObsoletos(
+  objetivos: ObjetivoPersistente[],
+  vigentes: FilaAviso[],
+  avisos: { id: string; clave_origen: string | null }[],
+): string[] {
+  const clavesVigentes = new Set(vigentes.map((aviso) => aviso.clave_origen));
+  const prefijos = objetivos.flatMap((objetivo) => [`fase:${objetivo.id}:`, `objetivo:${objetivo.id}:`]);
+  return avisos.filter((aviso) => aviso.clave_origen && !clavesVigentes.has(aviso.clave_origen)
+    && prefijos.some((prefijo) => aviso.clave_origen!.startsWith(prefijo))).map((aviso) => aviso.id);
+}
+
 export async function sincronizarAvisosRemotos(objetivos: ObjetivoPersistente[]): Promise<void> {
   if (!supabase) return;
   const { data: sesion } = await supabase.auth.getSession();
   const usuarioId = sesion.session?.user.id;
   if (!usuarioId) return;
   const filas = avisosQueRequierenPersona(objetivos, usuarioId);
-  if (!filas.length) return;
-  const { error } = await supabase.from('avisos').upsert(filas, {
-    onConflict: 'destinatario_id,clave_origen',
-    ignoreDuplicates: true,
-  });
-  if (error) throw error;
+  if (filas.length) {
+    const { error } = await supabase.from('avisos').upsert(filas, {
+      onConflict: 'destinatario_id,clave_origen',
+      ignoreDuplicates: true,
+    });
+    if (error) throw error;
+  }
+  if (!objetivos.length) return;
+  const avisos: { id: string; clave_origen: string | null }[] = [];
+  for (let desde = 0; ; desde += 500) {
+    const { data, error } = await supabase.from('avisos').select('id,clave_origen')
+      .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
+      .order('id').range(desde, desde + 499);
+    if (error) throw error;
+    avisos.push(...(data ?? []));
+    if (!data || data.length < 500) break;
+  }
+  const obsoletos = idsAvisosObsoletos(objetivos, filas, avisos);
+  for (let indice = 0; indice < obsoletos.length; indice += 100) {
+    const { error } = await supabase.from('avisos').update({ resuelto: true })
+      .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
+      .in('id', obsoletos.slice(indice, indice + 100));
+    if (error) throw error;
+  }
 }

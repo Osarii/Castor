@@ -50,14 +50,14 @@
   .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
   .aviso { padding: 16px; display: grid; gap: 12px; }
   .aviso + .aviso, .resuelto + .resuelto { border-top: 1px solid var(--m-linea); }
-  .meta { display: flex; justify-content: space-between; gap: 8px; color: var(--m-suave); font-size: 12px; }
+  .meta { display: flex; justify-content: space-between; gap: 8px; color: var(--m-suave); font-size: 0.75rem; }
   .tipo { color: var(--m-acento); text-transform: capitalize; }
-  h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  p { margin: 0; color: var(--m-suave); font-size: 13px; line-height: 1.45; }
-  .resolver { min-height: 46px; padding: 0 16px; border-radius: 999px; background: var(--m-acento); color: var(--m-fondo); font-weight: 600; text-align: center; }
+  h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+  p { margin: 0; color: var(--m-suave); font-size: 0.8125rem; line-height: 1.45; }
+  .resolver { min-height: 46px; padding: 0 16px; border-radius: 999px; background: var(--pri); color: var(--sobre-pri); font-weight: 600; text-align: center; }
   .resolver:disabled { opacity: .5; }
-  .seccion { margin: 0 0 10px 4px; font-size: 17px; }
+  .seccion { margin: 0 0 10px 4px; font-size: 1.0625rem; }
   .resuelto { padding: 14px 16px; display: grid; gap: 4px; }
-  .resuelto strong { font-size: 14px; }
+  .resuelto strong { font-size: 0.875rem; }
   .nota, .vacio { padding: 14px 16px; border-radius: 14px; background: var(--m-caja); }
 </style>

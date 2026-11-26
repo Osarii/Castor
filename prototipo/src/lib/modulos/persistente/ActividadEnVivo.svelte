@@ -294,14 +294,14 @@
   }
 
   .vivo-titulo {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--txt);
   }
 
   .vivo-id,
   .vivo-etiqueta {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
   }
 
@@ -314,7 +314,7 @@
     background: var(--atnf);
     border: 1px solid color-mix(in srgb, var(--atn) 35%, transparent);
     color: var(--txt);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
 
   .vivo-alerta-tx {
@@ -326,12 +326,12 @@
 
   .vivo-alerta-tx strong {
     color: var(--atn);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
 
   .vivo-alerta-tx span {
     color: var(--txt2);
-    font-size: 12px;
+    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
 
@@ -342,7 +342,7 @@
     background: var(--panel);
     border: 1px solid var(--linea2);
     color: var(--txt);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     flex: none;
   }

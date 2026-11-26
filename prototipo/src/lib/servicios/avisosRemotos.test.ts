@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { avisosQueRequierenPersona } from './avisosRemotos';
+import { avisosQueRequierenPersona, idsAvisosObsoletos } from './avisosRemotos';
 import type { ObjetivoPersistente, TareaObjetivo } from './objetivos';
 
 test('solo estados que necesitan decisión; texto genérico e identificador estable', () => {
@@ -25,4 +25,28 @@ test('solo estados que necesitan decisión; texto genérico e identificador esta
   expect(avisosQueRequierenPersona([objetivo('bloqueado', [])], 'fde-1')).toEqual([filas[1]]);
   expect(filas.every((f) => f.destinatario_id === 'fde-1' && f.trabajo_id === null && !f.resuelto)).toBe(true);
   expect(JSON.stringify(filas.map(({ titulo, detalle }) => ({ titulo, detalle })))).not.toMatch(/secreto|ruta|codigo|Cliente/);
+});
+
+test('cierra solo avisos obsoletos de objetivos conocidos por este escritorio', () => {
+  const objetivos = [{ id: 'local', titulo: '', estado: 'verificado', tareas: [] } as unknown as ObjetivoPersistente];
+  const avisos = [
+    { id: 'fase-vieja', clave_origen: 'fase:local:tarea:esperando_aprobacion:m1:1' },
+    { id: 'objetivo-viejo', clave_origen: 'objetivo:local:bloqueado' },
+    { id: 'otra-computadora', clave_origen: 'fase:ajeno:tarea:fallida:m1:1' },
+    { id: 'prefijo-parecido', clave_origen: 'fase:local-extra:tarea:fallida:m1:1' },
+    { id: 'sin-clave', clave_origen: null },
+  ];
+  expect(idsAvisosObsoletos(objetivos, [], avisos)).toEqual(['fase-vieja', 'objetivo-viejo']);
+  expect(idsAvisosObsoletos([], [], avisos)).toEqual([]);
+});
+
+test('conserva el aviso de una fase que todavía requiere decisión', () => {
+  const objetivos = [{ id: 'local', titulo: '', estado: 'en_curso', tareas: [{
+    id: 'fase', estado: 'esperando_aprobacion', mision: 'm1', intentos: 1,
+  }] } as unknown as ObjetivoPersistente];
+  const vigentes = avisosQueRequierenPersona(objetivos, 'fde-1');
+  expect(idsAvisosObsoletos(objetivos, vigentes, [
+    { id: 'vigente', clave_origen: vigentes[0].clave_origen },
+    { id: 'anterior', clave_origen: 'fase:local:fase:esperando_aprobacion:m0:0' },
+  ])).toEqual(['anterior']);
 });

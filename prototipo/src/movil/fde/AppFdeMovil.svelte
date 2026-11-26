@@ -145,7 +145,7 @@
     border-radius: 14px;
     background: var(--panel);
     border: 1px solid var(--linea);
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
   .barra-conexion.off { background: var(--atnf); border-color: var(--atn); color: var(--txt); }
@@ -154,8 +154,8 @@
   .punto.vivo { background: var(--pri); }
   .con-btn {
     min-height: 36px; padding: 0 10px; border-radius: 9px;
-    background: var(--panel-2); color: var(--txt2); font-size: 12px; font-weight: 600; flex: none;
+    background: var(--panel-2); color: var(--txt2); font-size: 0.75rem; font-weight: 600; flex: none;
   }
   .con-btn.reco { background: var(--pri); color: var(--sobre-pri); }
-  .err-fde { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 13px; }
+  .err-fde { margin: 0; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 0.8125rem; }
 </style>

@@ -42,19 +42,19 @@
 
 <style>
   .trabajos-fde { display: grid; gap: 14px; }
-  .buscar { display: grid; gap: 7px; color: var(--m-suave); font-size: 13px; }
-  .buscar input { width: 100%; min-height: 46px; border: 1px solid #38322c; border-radius: 999px; padding: 0 18px; background: var(--m-caja); color: var(--m-texto); font: inherit; font-size: 14px; }
+  .buscar { display: grid; gap: 7px; color: var(--m-suave); font-size: 0.8125rem; }
+  .buscar input { width: 100%; min-height: 46px; border: 1px solid var(--linea2); border-radius: 999px; padding: 0 18px; background: var(--m-caja); color: var(--m-texto); font: inherit; font-size: 0.875rem; }
   .filtros { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
-  .chip { flex: none; min-height: 38px; padding: 0 14px; border-radius: 999px; background: var(--m-elevado); color: var(--m-suave); font-size: 12px; }
-  .chip[aria-pressed='true'] { background: var(--m-acento); color: var(--m-fondo); font-weight: 600; }
+  .chip { flex: none; min-height: 38px; padding: 0 14px; border-radius: 999px; background: var(--m-elevado); color: var(--m-suave); font-size: 0.75rem; }
+  .chip[aria-pressed='true'] { background: var(--pri); color: var(--sobre-pri); font-weight: 600; }
   .grupo { background: var(--m-caja); border-radius: 18px; overflow: hidden; }
   .fila { width: 100%; min-height: 66px; padding: 11px 14px; display: flex; align-items: center; gap: 12px; text-align: left; }
   .fila + .fila { border-top: 1px solid var(--m-linea); }
-  .inicial { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; background: #a8c5af; color: var(--m-fondo); font-weight: 600; }
+  .inicial { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--pri); color: var(--sobre-pri); font-weight: 600; }
   .texto { min-width: 0; flex: 1; display: grid; gap: 3px; }
   .texto strong, .texto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .texto strong { font-size: 14px; font-weight: 600; }
-  .texto small, .vacio { color: var(--m-suave); font-size: 12px; }
-  .estado { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 8px; border-radius: 99px; background: var(--m-elevado); font-size: 11px; }
+  .texto strong { font-size: 0.875rem; font-weight: 600; }
+  .texto small, .vacio { color: var(--m-suave); font-size: 0.75rem; }
+  .estado { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 8px; border-radius: 99px; background: var(--m-elevado); font-size: 0.6875rem; }
   .vacio { margin: 0; padding: 18px 14px; }
 </style>

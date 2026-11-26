@@ -96,7 +96,7 @@
   }
   .top-marca { display: flex; align-items: center; gap: 8px; }
   .top-logo { width: 26px; height: 26px; flex: none; }
-  .top-marca strong { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .top-marca strong { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
   .rol-pill {
     padding: 2px 8px;
     border-radius: 99px;

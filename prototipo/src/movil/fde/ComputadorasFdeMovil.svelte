@@ -59,16 +59,16 @@
 
 <style>
   .computadoras { display: grid; gap: 16px; color: var(--m-texto, var(--txt)); }
-  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.02em; }
-  p { margin: 0; color: var(--m-suave, var(--txt2)); font-size: 13px; line-height: 1.45; }
+  h1 { margin: 0 0 6px; font-size: 1.625rem; letter-spacing: -.02em; }
+  p { margin: 0; color: var(--m-suave); font-size: 0.8125rem; line-height: 1.45; }
   .lista { background: var(--m-caja, var(--panel)); border-radius: 18px; overflow: hidden; }
   .fila { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-top: 1px solid var(--m-linea, var(--linea)); }
   .fila:first-child { border-top: 0; }
   .icono { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--m-elevado, var(--panel-2)); }
   .datos { display: grid; gap: 3px; flex: 1; min-width: 0; }
-  strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-  small { color: var(--m-suave, var(--txt2)); font-size: 12px; }
-  .desvincular { min-height: 44px; padding: 0 8px; color: var(--m-suave, var(--txt2)); font-size: 12px; }
+  strong { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+  small { color: var(--m-suave); font-size: 0.75rem; }
+  .desvincular { min-height: 44px; padding: 0 8px; color: var(--rojo); font-size: 0.75rem; font-weight: 600; }
   .desvincular:disabled, .actualizar:disabled { opacity: .55; }
   .vacio { padding: 16px; }
   .actualizar { min-height: 48px; border-radius: 99px; background: var(--m-elevado, var(--panel-2)); color: var(--m-texto, var(--txt)); font-weight: 600; }

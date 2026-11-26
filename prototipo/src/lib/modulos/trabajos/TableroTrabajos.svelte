@@ -204,7 +204,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     flex: none;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
@@ -248,7 +248,7 @@
     border-radius: 99px;
     background: var(--panel);
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
     border: 1px solid var(--linea);
   }
@@ -274,7 +274,7 @@
     border: 0;
     color: var(--txt);
     font: inherit;
-    font-size: 13px;
+    font-size: 0.8125rem;
     min-height: 40px;
   }
 
@@ -310,7 +310,7 @@
   }
   .fila-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
   .fila-txt strong {
-    font-size: 14.5px;
+    font-size: 0.90625rem;
     font-weight: 700;
     line-height: 1.25;
     overflow: hidden;
@@ -321,7 +321,7 @@
     -webkit-box-orient: vertical;
   }
   .fila-sub {
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt3);
     white-space: nowrap;
     overflow: hidden;
@@ -340,7 +340,7 @@
     color: var(--txt2);
     border: 1px solid var(--linea);
   }
-  .encaje { font: 600 11px var(--mono); color: var(--pri-t); }
+  .encaje { font: 600 0.6875rem var(--mono); color: var(--pri-t); }
   .btn-fijar {
     width: 44px;
     min-height: 44px;

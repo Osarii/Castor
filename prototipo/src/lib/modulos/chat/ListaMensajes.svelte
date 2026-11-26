@@ -171,12 +171,12 @@
   }
   .vacio h3 {
     margin: 0 0 6px;
-    font-size: 16px;
+    font-size: 1rem;
     color: var(--txt);
   }
   .vacio p {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     line-height: 1.5;
   }
   .msg {
@@ -204,7 +204,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 5px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .autor {
     font-weight: 600;
@@ -234,7 +234,7 @@
     align-items: center;
     gap: 8px;
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .confirmacion {
     margin-top: 10px;
@@ -251,7 +251,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .confirmacion-btns {
     display: flex;

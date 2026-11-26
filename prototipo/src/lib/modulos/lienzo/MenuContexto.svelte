@@ -185,7 +185,7 @@
 </div>
 
 <style>
-  .ayuda { margin: 0 10px 8px; font-size: 11.5px; line-height: 1.4; color: var(--txt3); }
+  .ayuda { margin: 0 10px 8px; font-size: 0.71875rem; line-height: 1.4; color: var(--txt3); }
   .menu-contexto {
     position: fixed;
     z-index: 50;
@@ -217,7 +217,7 @@
     border-radius: 8px;
     display: grid;
     place-items: center;
-    font: 700 12px var(--sans);
+    font: 700 0.75rem var(--sans);
     color: #fff;
     flex: none;
   }
@@ -229,20 +229,20 @@
   }
   .cab-info .nombre {
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .cab-info .sub {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     color: var(--txt3);
   }
 
   .cab-lienzo {
     padding: 4px 8px 6px;
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     letter-spacing: 0.06em;
     color: var(--txt3);
     font-weight: 600;
@@ -268,7 +268,7 @@
     height: 32px;
     padding: 0 9px;
     border-radius: 9px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: var(--txt);
     text-align: left;
@@ -311,7 +311,7 @@
   }
 
   .nota {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
     white-space: nowrap;
     overflow: hidden;
@@ -321,7 +321,7 @@
   }
 
   .atajo {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--txt3);
     background: var(--panel);
     border: 1px solid var(--linea);

@@ -65,14 +65,14 @@
   .yo-fde { display: grid; gap: 12px; }
   .avisos-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; }
   .avisos-fila div { display: grid; gap: 3px; }
-  .avisos-fila strong { font-size: 14px; }
-  .avisos-fila small { color: var(--m-suave, var(--txt2)); font-size: 12px; }
-  .activar { min-height: 44px; padding: 0 14px; border-radius: 99px; background: var(--m-acento, var(--pri)); color: var(--m-fondo, var(--sobre-pri)); font-weight: 600; }
+  .avisos-fila strong { font-size: 0.875rem; }
+  .avisos-fila small { color: var(--m-suave, var(--txt2)); font-size: 0.75rem; }
+  .activar { min-height: 44px; padding: 0 14px; border-radius: 99px; background: var(--pri); color: var(--sobre-pri); font-weight: 600; }
   .activar:disabled { opacity: .55; }
   .btn-salir {
     width: 100%; min-height: 46px; border-radius: 13px;
     background: var(--rojof); color: var(--rojo);
-    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 14px;
+    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 0.875rem;
   }
   :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends { id: string }">
+  import { duracionAccesible } from '$lib/estado/accesibilidad.svelte';
   import type { Snippet } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
@@ -46,7 +47,7 @@
   <span class="nav-ind" class:sin-anim={ind.sinAnim} aria-hidden="true"
     style:transform="translateY({ind.y}px)" style:height="{ind.h}px" style:opacity={ind.visible ? 1 : 0}></span>
   {#each items as it, i (it.id)}
-    <div class="nav-fila" animate:flip={{ duration: 450, easing: (t) => 1 - Math.pow(1 - t, 3) }} in:fly={{ x: -16, duration: 500 }}>
+    <div class="nav-fila" animate:flip={{ duration: duracionAccesible(450), easing: (t) => 1 - Math.pow(1 - t, 3) }} in:fly={{ x: -16, duration: duracionAccesible(500) }}>
       {#if esCabecera(it)}
         <div class="nav-cab">{@render item(it)}</div>
       {:else}

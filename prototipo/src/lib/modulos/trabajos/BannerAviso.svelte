@@ -74,7 +74,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font: 600 11.5px var(--mono);
+    font: 600 0.71875rem var(--mono);
     color: var(--pri-t);
   }
   .etq :global(.ic) { width: 14px; height: 14px; }
@@ -88,14 +88,14 @@
     color: var(--txt2);
   }
   .cerrar:hover { background: var(--hover); color: var(--txt); }
-  .titulo { margin: 0; font-weight: 700; font-size: 14.5px; line-height: 1.3; }
-  .sub-b { margin: 0; font-size: 12.5px; color: var(--txt2); }
+  .titulo { margin: 0; font-weight: 700; font-size: 0.90625rem; line-height: 1.3; }
+  .sub-b { margin: 0; font-size: 0.78125rem; color: var(--txt2); }
   .acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .b-pri, .b-sec, .b-ver {
     min-height: 44px;
     padding: 0 14px;
     border-radius: 10px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
   }
   .b-pri { background: var(--pri); color: var(--sobre-pri); box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent); }

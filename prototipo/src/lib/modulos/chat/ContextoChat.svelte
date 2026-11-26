@@ -90,7 +90,7 @@
 {/if}
 
 <style>
-.contexto-toggle{align-self:flex-start;font-size:12px;color:var(--txt3);padding:3px 6px}.contexto-toggle:hover{color:var(--txt)}
+.contexto-toggle{align-self:flex-start;font-size: 0.75rem;color:var(--txt3);padding:3px 6px}.contexto-toggle:hover{color:var(--txt)}
   .contexto-panel {
     display: flex;
     flex-direction: column;
@@ -129,12 +129,12 @@
   .ctx-rutas textarea {
     resize: vertical;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.45;
   }
   .ctx-ayuda {
     margin: 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
   }
   .ctx-ayuda code {
@@ -159,7 +159,7 @@
     align-items: center;
     gap: 6px;
     color: var(--atn);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .ctx-ok {
     color: var(--pri);

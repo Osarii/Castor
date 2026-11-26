@@ -175,13 +175,13 @@
     align-items: flex-start;
   }
   .modal-cab h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     margin: 4px 0 0;
     color: var(--txt);
   }
   .modal-desc {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     line-height: 1.45;
   }
@@ -193,7 +193,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .form-memoria {
     display: grid;
@@ -204,7 +204,7 @@
     gap: 4px;
   }
   .etiqueta {
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
     color: var(--txt);
   }
@@ -216,11 +216,11 @@
     border: 1px solid var(--linea2);
     background: var(--panel);
     color: var(--txt);
-    font: 13.5px var(--sans);
+    font: 0.84375rem var(--sans);
   }
   input[pattern] {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .vacio {
     padding: 30px 20px;
@@ -247,7 +247,7 @@
   }
   .criterio-caso {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt2);
   }
   .modal-pie {
@@ -263,7 +263,7 @@
     background: var(--pri);
     color: var(--sobre-pri);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
     box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-sec {
@@ -274,7 +274,7 @@
     border: 1px solid var(--linea2);
     color: var(--txt);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   .btn-pri:disabled, .btn-sec:disabled {
     opacity: 0.5;

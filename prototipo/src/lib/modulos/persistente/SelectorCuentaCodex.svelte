@@ -43,9 +43,9 @@
 
 <style>
   .selector-cuenta, label { display: grid; gap: 8px; min-width: 0; }
-  label { font-size: 14px; font-weight: 600; color: var(--txt); }
-  select { width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px; font: 14px var(--sans); }
-  p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--txt2); }
+  label { font-size: 0.875rem; font-weight: 600; color: var(--txt); }
+  select { width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px; font: 0.875rem var(--sans); }
+  p { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--txt2); }
   .error { color: var(--rojo); }
   button { font: inherit; text-decoration: underline; text-underline-offset: 3px; }
   select:focus-visible, button:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }

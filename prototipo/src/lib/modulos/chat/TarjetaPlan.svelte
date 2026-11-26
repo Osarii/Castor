@@ -243,7 +243,7 @@
     border-radius: 10px;
     background: var(--atnf);
     color: var(--txt);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     line-height: 1.4;
   }
   .aviso-fiber :global(.ic) {
@@ -303,12 +303,12 @@
     background: var(--panel);
     color: var(--txt);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     line-height: 1.4;
   }
   .prompt-fase {
     margin: 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
     line-height: 1.4;
   }
@@ -319,7 +319,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
   }
   .lista-archivos {
@@ -346,7 +346,7 @@
     border-radius: 9px;
     background: rgba(217, 119, 111, 0.14);
     color: #c84b41;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
   .plan-pie {
     display: flex;
@@ -366,7 +366,7 @@
   }
   .plegable-roles summary {
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
     color: var(--txt2);
   }

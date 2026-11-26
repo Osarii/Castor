@@ -35,14 +35,14 @@
 
   .portal-escucha .marca-titulo {
     margin: 0;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
 
   .portal-escucha .marca-sub {
     margin: 2px 0 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt2);
   }
 
@@ -67,7 +67,7 @@
     padding: var(--s2) var(--s4);
     border-radius: var(--r-sm);
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     color: var(--txt2);
     transition: all var(--t-rapido) var(--e-out);
   }
@@ -106,19 +106,19 @@
   }
 
   .portal-escucha .campo-label {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 600;
     color: var(--txt);
   }
 
   .portal-escucha .contador-caracteres {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
   }
 
   .portal-escucha .campo-ayuda {
     margin: var(--s1) 0 var(--s3);
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
 
@@ -129,7 +129,7 @@
     border: 1px solid var(--linea);
     border-radius: var(--r-sm);
     color: var(--txt);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     transition: border-color var(--t-rapido) var(--e-out);
   }
 
@@ -187,12 +187,12 @@
   }
 
   .portal-escucha .opcion-tipo strong {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt);
   }
 
   .portal-escucha .opcion-tipo span {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
     margin-top: 2px;
   }
@@ -248,7 +248,7 @@
   }
 
   .portal-escucha .texto-tamano {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
   }
 
@@ -269,7 +269,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     border-radius: var(--r-sm);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
 
   .portal-escucha .adjunto-nombre {
@@ -281,7 +281,7 @@
 
   .portal-escucha .adjunto-tamano {
     color: var(--txt3);
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
 
   .portal-escucha .btn-quitar {
@@ -301,7 +301,7 @@
     align-items: flex-start;
     gap: var(--s2);
     margin-top: var(--s3);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     color: var(--txt2);
     cursor: pointer;
   }
@@ -338,7 +338,7 @@
   .portal-escucha .btn-principal.grande {
     width: 100%;
     padding: 14px;
-    font-size: 14.5px;
+    font-size: 0.90625rem;
   }
 
   .portal-escucha .btn-secundario {
@@ -381,7 +381,7 @@
     border: 1px solid rgba(229, 57, 53, 0.3);
     color: var(--rojo);
     border-radius: var(--r-sm);
-    font-size: 13px;
+    font-size: 0.8125rem;
     margin-bottom: var(--s4);
   }
 
@@ -409,7 +409,7 @@
   .portal-escucha .exito-desc {
     max-width: 500px;
     color: var(--txt2);
-    font-size: 14px;
+    font-size: 0.875rem;
     margin: var(--s2) 0 var(--s5);
   }
 
@@ -420,7 +420,7 @@
     border: 1px solid rgba(185, 121, 30, 0.3);
     border-radius: var(--r-sm);
     color: var(--atn);
-    font-size: 13px;
+    font-size: 0.8125rem;
     margin-bottom: var(--s5);
     text-align: left;
   }
@@ -446,7 +446,7 @@
   }
 
   .portal-escucha .etiqueta-dato {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 600;
     color: var(--txt3);
   }
@@ -456,7 +456,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     border-radius: 6px;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     word-break: break-all;
   }
 
@@ -475,7 +475,7 @@
 
   .portal-escucha .enlace-accion {
     color: var(--txt2);
-    font-size: 13px;
+    font-size: 0.8125rem;
     margin-top: var(--s2);
   }
 
@@ -490,13 +490,13 @@
 
   .portal-escucha .seguimiento-cabecera h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
   }
 
   .portal-escucha .seguimiento-desc {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--txt2);
   }
 
@@ -518,7 +518,7 @@
   }
 
   .portal-escucha .o-divisor {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
   }
 
@@ -537,7 +537,7 @@
   }
 
   .portal-escucha .badge-tipo {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -546,14 +546,14 @@
 
   .portal-escucha .resultado-titulo {
     margin: 4px 0 0;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
   }
 
   .portal-escucha .badge-estado {
     padding: 6px 12px;
     border-radius: var(--r-sm);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 600;
   }
 
@@ -585,7 +585,7 @@
   .portal-escucha .fechas-info {
     display: flex;
     gap: var(--s2);
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt3);
     margin-bottom: var(--s4);
   }
@@ -605,7 +605,7 @@
     display: flex;
     align-items: center;
     gap: var(--s2);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     cursor: pointer;
   }
 
@@ -614,13 +614,13 @@
   }
 
   .portal-escucha .ultima-hora {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--txt3);
   }
 
   .portal-escucha .historial-bloque h4 {
     margin: 0 0 var(--s3);
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
   }
 
@@ -655,11 +655,11 @@
   }
 
   .portal-escucha .estado-tiempo {
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .portal-escucha .fecha-tiempo {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--txt3);
   }
 
@@ -671,7 +671,7 @@
     padding: var(--s3) var(--s4);
     background: var(--panel);
     border-radius: var(--r-sm);
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--txt2);
   }
 
@@ -684,4 +684,4 @@
 .portal-escucha .marca-titulo { color: var(--txt); }
 .portal-escucha .btn-subir, .portal-escucha summary { color: var(--txt2); }
 .portal-escucha fieldset { min-width:0; border:1px solid var(--linea); border-radius:10px; padding:14px; margin:0 0 16px; }
-.portal-escucha legend { color:var(--txt2); padding:0 6px; font-size:12px; font-weight:600; }
+.portal-escucha legend { color:var(--txt2); padding:0 6px; font-size: 0.75rem; font-weight:600; }
