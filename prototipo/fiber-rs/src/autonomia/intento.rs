@@ -11,6 +11,7 @@ pub(super) struct ResultadoFase {
 }
 
 /// Registra el intento (presupuesto, misión y estado) antes de entregarlo al ejecutor.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn registrar_intento(
     store: &mut dyn ObjetivosStore,
     objetivo_id: &str,
@@ -19,12 +20,17 @@ pub(super) fn registrar_intento(
     costo: u64,
     agente_nombre: &str,
     ahora_secs: u64,
-) -> Result<(), String> {
+    consumir_notas: bool,
+) -> Result<crate::turno_operador::TurnoOperador, String> {
+    let mut turno = crate::turno_operador::TurnoOperador::default();
     store.cambiar(objetivo_id, "intento_reservado", &mut |obj| {
         if obj.pausado || obj.cancelado || obj.vencido || !obj.lista(i)
             || !obj.en_horario(ahora_secs) || !obj.permite_intento(i)
         {
             return Err("El objetivo cambió antes del despacho; no se inició misión".into());
+        }
+        if consumir_notas {
+            turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
         obj.invocaciones_reservadas += costo;
         let t = &mut obj.tareas[i];
@@ -51,7 +57,7 @@ pub(super) fn registrar_intento(
         });
         Ok(())
     })?;
-    Ok(())
+    Ok(turno)
 }
 
 pub(super) fn evidencia_fallida(run_id: &str, manifiesto: &ManifiestoMision, err: String) -> EvidenciaCorrida {
@@ -128,6 +134,9 @@ pub(super) fn aplicar_resultado(
 ) -> Result<(), String> {
     if obj.tareas[i].mision.as_deref() != Some(mision_id) {
         return Err("La misión cambió antes de reconciliar su resultado".into());
+    }
+    if evidencia.receipts.is_empty() {
+        crate::mensajes_cola::devolver_sin_recibos(obj, mision_id);
     }
     if !evidencia.receipts.is_empty() {
         if let Some(uso) = obj.tareas[i].uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {

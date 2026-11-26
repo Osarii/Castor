@@ -204,12 +204,16 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::SinPlaza);
         }
     };
-    if let Err(e) = registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora()) {
-        fase.eliminar_todo(data_dir);
-        return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
-    }
+    let turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), manifiesto.plantilla.is_none()) {
+        Ok(turno) => turno,
+        Err(e) => {
+            fase.eliminar_todo(data_dir);
+            return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
+        }
+    };
 
     let mut manifiesto_fase = manifiesto.clone();
+    manifiesto_fase.turno = turno;
     manifiesto_fase.project.repo = fase.ruta.clone();
     let identidad = super::despacho::identidad_git_fase(fase.ruta());
     let archivos_antes = crate::safe_git::archivos_modificados(fase.ruta());
@@ -240,6 +244,10 @@ fn lanzar<'scope, 'env, 'a>(
     });
     if let Err(e) = lanzado {
         fase.eliminar_todo(data_dir);
+        store.cambiar(&o.id, "fase_sin_hilo", &mut |obj| {
+            crate::mensajes_cola::devolver_sin_recibos(obj, &run_id);
+            Ok(())
+        })?;
         return Err(format!("No se pudo iniciar el hilo de la fase: {e}"));
     }
     en_vuelo.push(Vuelo { run_id, tarea_id: tarea.entrada.id.clone(), manifiesto, fase, reserva, identidad });

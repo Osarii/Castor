@@ -8,6 +8,25 @@ use fiber_rs::objetivos::EstadoTarea;
 use fiber_rs::safe_git::{archivos_modificados, head_sha};
 
 use super::ayuda::*;
+use fiber_rs::objetivos_store::ObjetivosStore;
+
+#[test]
+fn notas_concurrentes_se_reservan_una_vez_y_respetan_fase() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("f0", "src/a.rs", &[]), e.tarea("f1", "src/b.rs", &[])]);
+    let mut store = e.store();
+    store.cambiar(&id, "notas", &mut |o| {
+        fiber_rs::mensajes_cola::encolar(o, "global", None, 0)?;
+        fiber_rs::mensajes_cola::encolar(o, "solo f1", Some("f1"), 0)
+    }).unwrap();
+    let ejecutor = EjecutorFases::con_cita(2);
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+    let turnos = ejecutor.turnos.lock().unwrap();
+    let globales = turnos.iter().flat_map(|(_, notas)| notas).filter(|nota| *nota == "global").count();
+    assert_eq!(globales, 1);
+    assert!(turnos.iter().any(|(fase, notas)| fase == "f1" && notas.contains(&"solo f1".to_string())));
+    assert!(turnos.iter().all(|(fase, notas)| fase == "f1" || !notas.contains(&"solo f1".to_string())));
+}
 
 fn verificar_aisladas(e: &Entorno, id: &str, ids: &[&str], ejecutor: &EjecutorFases) {
     for tid in ids {

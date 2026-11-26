@@ -113,6 +113,7 @@ export interface TareaObjetivo {
 }
 
 export interface ObjetivoPersistente {
+  mensajes?: MensajeCola[];
   id: string;
   titulo: string;
   estado: EstadoObjetivo;
@@ -126,6 +127,16 @@ export interface ObjetivoPersistente {
   invocaciones_reservadas: number;
   revision_plan: number;
   observaciones_host?: Array<Record<string, unknown>>;
+}
+
+export interface MensajeCola {
+  id: string;
+  texto: string;
+  tarea: string | null;
+  estado: 'pendiente' | 'entregado' | 'cancelado';
+  creado: string;
+  editado: string | null;
+  entregado_en: { mision: string; tarea: string; hora: string } | null;
 }
 
 export interface EventoObjetivo {
@@ -608,6 +619,15 @@ async function invocarComando<T>(accion: string, datos: Record<string, unknown> 
 }
 
 export const servicioObjetivos = {
+  async encolarMensaje(id: string, texto: string, tarea?: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('encolar_mensaje', { id, texto, ...(tarea ? { tarea } : {}) });
+  },
+  async editarMensaje(id: string, mensaje: string, texto: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('editar_mensaje', { id, mensaje, texto });
+  },
+  async cancelarMensaje(id: string, mensaje: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('cancelar_mensaje', { id, mensaje });
+  },
   async listar(): Promise<ObjetivoPersistente[]> {
     return await invocarComando<ObjetivoPersistente[]>('listar', {});
   },

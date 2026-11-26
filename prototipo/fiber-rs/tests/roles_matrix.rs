@@ -116,7 +116,7 @@ fn preparar() -> (ConfigAgentes, String, PathBuf) {
 }
 
 fn manifiesto(base: &str, sup: &str, imp: &str, aud: &str) -> ManifiestoMision {
-    ManifiestoMision {
+    ManifiestoMision { turno: Default::default(),
         schema: "orchestor.mission/v1".into(),
         name: None,
         project: ProyectoManifiesto { id: "p".into(), repo: "/tmp/x".into(), base_commit: base.into(), test_command: None },

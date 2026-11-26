@@ -225,6 +225,7 @@ fn resolver_veredicto_auditor(verdict: &str, findings: &[HallazgoAuditor]) -> Re
 }
 
 pub struct ProveedorMisionReal {
+    turno: crate::turno_operador::TurnoOperador,
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
     comando_pruebas: Vec<String>,
@@ -292,6 +293,7 @@ echo ORCHESTOR_CANARY_V1
         cancelado: Arc<AtomicBool>,
     ) -> Self {
         Self {
+            turno: Default::default(),
             config,
             aislamiento,
             comando_pruebas,
@@ -324,6 +326,11 @@ echo ORCHESTOR_CANARY_V1
     /// Fija el agente auditor (sale del manifiesto).
     pub fn con_auditor(mut self, agente: &str) -> Self {
         self.auditor = agente.into();
+        self
+    }
+
+    pub fn con_turno(mut self, turno: crate::turno_operador::TurnoOperador) -> Self {
+        self.turno = turno;
         self
     }
 
@@ -639,6 +646,7 @@ impl ProveedorMision for ProveedorMisionReal {
             "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
             manifiesto.objective, asignaciones
         );
+        let prompt = crate::turno_operador::con_notas(prompt, &self.turno);
         let agente = manifiesto.agente_supervisor();
         let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, &prompt)?;
         aplicar_modelo(&mut sol, agente, manifiesto.supervisor_config.as_ref().unwrap_or(&ConfigModelo::default()));
@@ -668,7 +676,7 @@ impl ProveedorMision for ProveedorMisionReal {
         _ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = prompt_implementador(asignacion, objetivo, instrucciones);
+        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno);
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }

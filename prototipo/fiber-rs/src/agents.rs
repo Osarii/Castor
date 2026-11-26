@@ -473,6 +473,7 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.authorized_files.clone(),
         )
         .con_auditor(manifiesto.agente_auditor())
+        .con_turno(manifiesto.turno.clone())
         .con_config_auditor(manifiesto.auditor_config.clone());
         let proveedor = match &self.actividad_data_dir {
             Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
@@ -802,7 +803,7 @@ mod tests {
 
         let cfg_real = cfg_prueba();
         let sha_repo = crate::safe_git::inicializar_repo_desechable(&cfg_real.worktree).unwrap();
-        let manifiesto = ManifiestoMision {
+        let manifiesto = ManifiestoMision { turno: Default::default(),
             schema: "orchestor.e2e-manifest/v1".into(),
             plantilla: None,
             datos_proyecto: None,

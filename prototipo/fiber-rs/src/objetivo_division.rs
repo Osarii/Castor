@@ -275,7 +275,7 @@ mod tests {
     use crate::mission::{AsignacionMision, ProyectoManifiesto};
 
     fn manifiesto_ejemplo(archivos: Vec<&str>) -> ManifiestoMision {
-        ManifiestoMision {
+        ManifiestoMision { turno: Default::default(),
             schema: "orchestor.mission/v1".into(),
             name: Some("test-mision".into()),
             project: ProyectoManifiesto {
