@@ -1,5 +1,8 @@
 # Apariencia de Castor inspirada en Deska
 
+La evolución actual del escritorio de Quimera se describe en
+[ESCRITORIO-QUIMERA.md](ESCRITORIO-QUIMERA.md).
+
 Alcance solicitado: la apariencia de toda la aplicación. Implementación en los
 componentes Svelte existentes y sus estilos compartidos. Se mantienen los
 contratos de servicios, la autenticación, el motor del navegador y las acciones

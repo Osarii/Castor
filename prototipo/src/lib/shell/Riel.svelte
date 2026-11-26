@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mostrarPrincipal } from './escritorio.svelte';
   import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
   import { apariencia, alternarMenuCompacto } from './apariencia.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -10,14 +11,14 @@
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
   <span class="dock-title" aria-hidden="true">Vistas</span>
   <div class="accesos">
-    <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => irSeccion('proyectos')}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
+    <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => { mostrarPrincipal(); irSeccion('proyectos'); }}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
     <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /><span>Proyectos</span></button>
-    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => ir('reuniones')}><Icono nombre="video" /><span>Reuniones</span></button>
-    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => ir('escucha')}><Icono nombre="chat" /><span>Reportes</span></button>
-    <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => irSeccion('biblioteca')}><Icono nombre="libro" /><span>Biblioteca</span></button>
+    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => { mostrarPrincipal(); ir('reuniones'); }}><Icono nombre="video" /><span>Reuniones</span></button>
+    <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => { mostrarPrincipal(); ir('escucha'); }}><Icono nombre="chat" /><span>Reportes</span></button>
+    <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => { mostrarPrincipal(); irSeccion('biblioteca'); }}><Icono nombre="libro" /><span>Biblioteca</span></button>
   </div>
   <div class="menu-footer">
-    <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes" title="Accesibilidad y agentes" onclick={() => irSeccion('ajustes')}><Icono nombre="usuario" /><span>Ajustes</span></button>
+    <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes" title="Accesibilidad y agentes" onclick={() => { mostrarPrincipal(); irSeccion('ajustes'); }}><Icono nombre="usuario" /><span>Ajustes</span></button>
     <button class="plegar-menu" aria-label={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} title={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} aria-expanded={!apariencia.menuCompacto} onclick={alternarMenuCompacto}><Icono nombre="panel" /><span>{apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'}</span></button>
   </div>
 </nav>

@@ -25,24 +25,7 @@
   }
 }
 
-/* El blur vive en una capa decorativa: no cambia las coordenadas de menús
-   position:fixed ni las del navegador y sus herramientas de selección. */
-.ventana .cuerpo > main {
-  position:relative;
-  isolation:isolate;
-  background:transparent;
-}
-.ventana .cuerpo > main::before {
-  content:'';
-  position:absolute;
-  inset:0;
-  z-index:-1;
-  pointer-events:none;
-  border-radius:inherit;
-  background:var(--glass-reflejo,none),var(--centro);
-  backdrop-filter:var(--glass-filter,none);
-  -webkit-backdrop-filter:var(--glass-filter,none);
-}
+/* Las ventanas aplican blur en su capa decorativa en VentanaEscritorio.svelte. */
 .ventana :is(.riel,.titulo,.estado) {
   backdrop-filter:var(--glass-filter,none);
   -webkit-backdrop-filter:var(--glass-filter,none);
