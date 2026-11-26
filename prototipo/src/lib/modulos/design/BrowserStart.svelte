@@ -46,351 +46,89 @@
 </script>
 
 <section class="start" aria-label="Inicio del navegador">
-  <div class="start-top">
-    <span class="session"><span></span>Espacio de {name || "tu proyecto"}</span
-    ><time datetime={now.toISOString()}
-      >{new Intl.DateTimeFormat("es", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(now)}</time
-    >
-  </div>
-  <div class="stats" aria-label="Actividad de esta sesión">
-    <div>
-      <strong>{format(status?.adblock_blocked)}</strong><span
-        >Anuncios y rastreadores bloqueados</span
-      >
-    </div>
-    <div>
-      <strong>{format(status?.checked)}</strong><span
-        >Solicitudes revisadas</span
-      >
-    </div>
-    <div>
-      <strong>{format(status?.policy_blocked)}</strong><span
-        >Otros destinos bloqueados</span
-      >
-    </div>
-  </div>
+  <header class="start-top">
+    <span class="session"><span class:connected={ready}></span>{name || "Tu espacio de trabajo"}</span>
+    <span class="connection">{ready ? "Proyecto conectado" : "Sin conexión al proyecto"}</span>
+  </header>
   <div class="center">
-    <div class="wordmark">
-      <span>C</span>Castor<span class="browser-label">Navegador</span>
+    <p class="eyebrow">CASTOR · NAVEGADOR</p>
+    <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
+    <div class="clock">
+      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
+      <span>{new Intl.DateTimeFormat("es", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
     </div>
-    <h2>Tu proyecto empieza aquí.</h2>
-    <p>
-      Explora, selecciona y mejora. Con las protecciones de tu espacio de
-      trabajo.
-    </p>
-    <form
-      onsubmit={(event) => {
-        event.preventDefault();
-        if (ready && !blocked && input.trim()) onopen(input.trim());
-      }}
-    >
-      <Icono nombre="buscar" /><input
-        aria-label="Abrir dirección local desde inicio"
-        bind:value={input}
-        placeholder="http://localhost:5173"
-        spellcheck="false"
-      />
-      <button
-        disabled={!ready || blocked || !input.trim()}
-        aria-label="Abrir dirección local"><Icono nombre="sig" /></button
-      >
+    <form onsubmit={(event) => {
+      event.preventDefault();
+      if (ready && !blocked && input.trim()) onopen(input.trim());
+    }}>
+      <Icono nombre="buscar" />
+      <input aria-label="Abrir dirección local desde inicio" bind:value={input} placeholder="Abre la dirección de tu proyecto" spellcheck="false" />
+      <button disabled={!ready || blocked || !input.trim()} aria-label="Abrir dirección local"><Icono nombre="sig" /></button>
     </form>
-    {#if !ready}<p class="hint">
-        Elige el proyecto y pulsa «Abrir proyecto» en la configuración superior.
-      </p>{:else}<p class="hint">
-        Solo servidores HTTP(S) locales del proyecto. Las protecciones no
-        amplían el acceso de red.
-      </p>{/if}
-    {#if hasPage}<button class="resume" onclick={onresume}
-        >Continuar en el proyecto <Icono nombre="sig" /></button
-      >{/if}
-    {#if recent.length}<nav
-        class="shortcuts"
-        aria-label="Visitados en esta sesión"
-      >
-        {#each recent as target}<button
-            disabled={blocked || !ready}
-            title={label(target)}
-            onclick={() => onopen(target)}
-            ><span><Icono nombre="portatil" /></span><small
-              >{label(target)}</small
-            ></button
-          >{/each}
-      </nav>{/if}
+    <p class="hint">{ready ? "Navega por los servidores locales de tu proyecto." : "Selecciona un proyecto y pulsa «Abrir proyecto» para empezar."}</p>
+    {#if hasPage}<button class="resume" onclick={onresume}>Continuar en el proyecto <Icono nombre="sig" /></button>{/if}
+    {#if recent.length}
+      <nav class="shortcuts" aria-label="Visitados en esta sesión">
+        {#each recent as target}
+          <button disabled={blocked || !ready} title={label(target)} onclick={() => onopen(target)}>
+            <span><Icono nombre="portatil" /></span><small>{label(target)}</small>
+          </button>
+        {/each}
+      </nav>
+    {/if}
   </div>
   <footer>
-    <Icono nombre="escudo" /><span
-      >Motor de bloqueo de Brave · {status
-        ? status.enabled
-          ? "Protecciones activas"
-          : "Bloqueo de anuncios pausado"
-        : "Abre el proyecto para consultar la actividad"}</span
-    ><small>Contadores reales · Esta sesión</small>
+    <div class="stats" aria-label="Actividad de esta sesión">
+      <div><strong>{format(status?.adblock_blocked)}</strong><span>Anuncios y rastreadores bloqueados</span></div>
+      <div><strong>{format(status?.checked)}</strong><span>Solicitudes revisadas</span></div>
+      <div><strong>{format(status?.policy_blocked)}</strong><span>Destinos bloqueados por la política local</span></div>
+    </div>
+    <p class="protection"><Icono nombre="escudo" />{status ? status.enabled ? "Protecciones activas" : "Bloqueo de anuncios pausado" : "Actividad disponible al abrir el proyecto"}<span>Esta sesión · Acceso local</span></p>
   </footer>
 </section>
 
 <style>
   .start {
-    height: 100%;
-    min-height: 380px;
-    display: flex;
-    flex-direction: column;
-    padding: 24px 30px;
-    box-sizing: border-box;
-    background: var(--bg);
-    color: var(--txt);
+    min-height: 540px; height: 100%; box-sizing: border-box;
+    display: flex; flex-direction: column; padding: 24px clamp(20px, 4vw, 60px);
+    color: var(--txt); background: var(--bg); position: relative; isolation: isolate;
     overflow: auto;
   }
-  .start-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
+  .start::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse at 20% 5%, #8ba7c128, transparent 65%), radial-gradient(ellipse at 90% 65%, #bd9f7520, transparent 60%);
   }
-  .session {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--txt2);
-  }
-  .session > span {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--pri-t);
-  }
-  time {
-    font-size: 28px;
-    font-weight: 400;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-  }
-  .stats {
-    display: flex;
-    gap: 36px;
-    flex-wrap: wrap;
-    margin: 24px 0;
-  }
-  .stats > div {
-    max-width: 170px;
-  }
-  .stats strong {
-    display: block;
-    font-size: 32px;
-    font-weight: 500;
-    letter-spacing: -0.05em;
-    font-variant-numeric: tabular-nums;
-    color: var(--pri-t);
-  }
-  .stats > div:nth-child(2) strong {
-    color: var(--ok);
-  }
-  .stats > div:nth-child(3) strong {
-    color: var(--atn);
-  }
-  .stats span {
-    display: block;
-    font-size: 11px;
-    line-height: 1.5;
-    color: var(--txt2);
-    margin-top: 3px;
-  }
-  .center {
-    width: min(100%, 620px);
-    margin: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 24px 0 40px;
-    text-align: center;
-  }
-  .wordmark {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 30px;
-    font-weight: 700;
-    letter-spacing: -0.05em;
-  }
-  .wordmark > span:first-child {
-    width: 34px;
-    height: 38px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--linea2);
-    border-radius: 10px;
-    color: var(--ok);
-    background: var(--panel);
-    font-size: 24px;
-  }
-  .browser-label {
-    font-size: 11px;
-    font-weight: 400;
-    letter-spacing: 0.04em;
-    color: var(--txt3);
-    align-self: flex-end;
-    padding-bottom: 4px;
-  }
-  .center h2 {
-    font-size: 22px;
-    font-weight: 500;
-    margin: 24px 0 8px;
-    letter-spacing: -0.03em;
-  }
-  .center > p {
-    color: var(--txt2);
-    font-size: 12px;
-    line-height: 1.7;
-    max-width: 390px;
-    margin: 0 0 22px;
-  }
-  form {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    gap: 12px;
-    padding: 8px 10px 8px 16px;
-    border: 1px solid var(--linea2);
-    border-radius: 14px;
-    background: var(--panel);
-    box-sizing: border-box;
-    text-align: left;
-  }
-  form:focus-within {
-    outline: 2px solid var(--pri);
-  }
-  form :global(.ic) {
-    color: var(--txt3);
-  }
-  input {
-    min-width: 0;
-    flex: 1;
-    background: transparent !important;
-    border: 0 !important;
-    outline: 0;
-    padding: 7px !important;
-    font: inherit;
-    font-size: 13px;
-  }
-  form button {
-    display: grid;
-    place-items: center;
-    border: 0 !important;
-    background: var(--pri) !important;
-    border-radius: 9px !important;
-    padding: 8px !important;
-  }
-  form button :global(.ic) {
-    color: var(--sobre-pri);
-  }
-  form button:disabled {
-    opacity: 0.4;
-  }
-  .center .hint {
-    font-size: 10px;
-    margin: 10px 0 0;
-    color: var(--txt3);
-  }
-  .resume {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 18px;
-    font-size: 12px;
-    background: transparent !important;
-    border: 0 !important;
-    color: var(--pri-t) !important;
-  }
-  .shortcuts {
-    display: flex;
-    justify-content: center;
-    gap: 14px;
-    flex-wrap: wrap;
-    margin-top: 22px;
-  }
-  .shortcuts button {
-    width: 78px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 7px;
-    background: transparent !important;
-    border: 0 !important;
-    padding: 4px !important;
-  }
-  .shortcuts button > span {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border: 1px solid var(--linea);
-    border-radius: 12px;
-    background: var(--panel);
-  }
-  .shortcuts small {
-    max-width: 78px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 10px;
-    color: var(--txt2);
-  }
-  footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 7px;
-    color: var(--txt3);
-    font-size: 10px;
-    line-height: 1.5;
-  }
-  footer :global(.ic) {
-    width: 13px;
-    height: 13px;
-    color: var(--ok);
-  }
-  footer small {
-    margin-left: auto;
-    font-size: 10px;
-  }
-  @media (max-width: 650px) {
-    .start {
-      padding: 16px;
-      min-height: 380px;
-    }
-    .stats {
-      gap: 18px;
-      margin: 14px 0;
-    }
-    .stats > div {
-      flex: 1;
-      min-width: 75px;
-    }
-    .stats strong {
-      font-size: 25px;
-    }
-    .stats span {
-      font-size: 10px;
-    }
-    .center {
-      padding-block: 12px 24px;
-    }
-    .center h2 {
-      font-size: 20px;
-    }
-    time {
-      font-size: 22px;
-    }
-    footer small {
-      margin-left: 0;
-    }
-    .session {
-      font-size: 10px;
-    }
-  }
+  .start-top { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 11px; color: var(--txt2); }
+  .session { display: flex; gap: 8px; align-items: center; }
+  .session > span { width: 6px; height: 6px; border-radius: 50%; background: var(--txt3); }
+  .session > .connected { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 12%, transparent); }
+  .connection { font-size: 10px; color: var(--txt3); }
+  .center { width: min(100%, 650px); margin: auto; padding: 44px 0; text-align: center; }
+  .eyebrow { font-size: 10px; letter-spacing: .22em; color: var(--txt2); }
+  h2 { font-size: clamp(28px, 3.2vw, 48px); font-weight: 450; line-height: 1.15; letter-spacing: -.055em; margin: 24px 0; }
+  h2 em { font-family: Georgia, serif; font-weight: 400; color: var(--txt2); }
+  .clock { display: flex; flex-direction: column; gap: 4px; margin-bottom: 26px; }
+  time { font-size: 27px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .clock > span { font-size: 11px; color: var(--txt3); }
+  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: 18px; background: var(--panel); box-shadow: 0 8px 28px #00000008; }
+  form:focus-within { outline: 2px solid var(--pri-t); outline-offset: 3px; }
+  form :global(.ic) { color: var(--txt2); flex-shrink: 0; }
+  input { min-width: 0; width: 100%; background: transparent !important; border: 0 !important; padding: 10px 0 !important; outline: 0; font: inherit; font-size: 12px; }
+  form button { display: grid; place-items: center; border: 0 !important; border-radius: 12px !important; background: var(--txt) !important; padding: 10px !important; }
+  form button :global(.ic) { color: var(--bg); }
+  .hint { font-size: 10px; line-height: 1.6; color: var(--txt3); margin: 14px 0 0; }
+  .resume { display: inline-flex; gap: 8px; align-items: center; margin-top: 18px; background: transparent !important; border: 0 !important; font-size: 11px; color: var(--pri-t) !important; }
+  .shortcuts { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .shortcuts button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 80px; padding: 6px !important; border: 0 !important; background: transparent !important; }
+  .shortcuts button > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea); }
+  .shortcuts small { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--txt2); }
+  button:focus-visible { outline: 2px solid var(--pri-t); outline-offset: 3px; }
+  button:disabled { opacity: .45; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--linea2); padding: 22px 0; gap: 24px; }
+  .stats strong { display: block; font-size: 25px; font-weight: 450; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .stats span { display: block; font-size: 10px; color: var(--txt2); line-height: 1.5; margin-top: 4px; }
+  .protection { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--txt2); margin: 0; padding-bottom: 2px; flex-wrap: wrap; }
+  .protection :global(.ic) { width: 14px; height: 14px; color: var(--ok); }
+  .protection > span { margin-left: auto; color: var(--txt3); }
+  @media (max-width: 600px) { .connection { display: none; } .start { padding: 18px; } .stats { gap: 12px; } .center { padding-block: 30px; } .protection > span { margin-left: 0; } }
 </style>
