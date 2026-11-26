@@ -54,18 +54,22 @@ defecto del código sigue apagado.
   `~/.codex/RTK.md`), esta Mac solo tiene `python3` y el error de `rtk` no dice qué programa falta. `rtk` sí
   funciona dentro del sandbox. Se añadió al `RTK.md` del operador qué hacer ante ese error; no se repitió
   una corrida real para confirmarlo.
-- El motivo de una fase bloqueada en el estado es `BLOCKED:<hash>`, no la causa; hay que leer
-  `fase_resultado`.
 - La salida de un conflicto (`reejecutar_fase` en el motor, `fase_reejecutar` en el MCP, añadida después)
   se probó solo con ejecutores falsos. Descarta el trabajo de la rama, exige confirmación y gasta un
-  intento; la UI aún no tiene botón.
-- Una fase que estaba en curso durante una integración y luego falla o se cancela conserva la base vieja.
-- El MCP no ejecuta la recuperación y reconciliación al arrancar (la app sí).
-- `cuatro_fases_corren_a_la_vez` falló una vez de unas cinco, con carga alta: su punto de encuentro
-  tiene un tope de 8 s.
+  intento; la UI tiene el botón «Reejecutar fase», sin probar en la app abierta.
 - Solo se probó en macOS; `agy` y los botones de la UI no se probaron.
 
 ## Verificación
 
 `fiber-rs`: `cargo clippy --all-targets -- -D warnings` sin avisos y
 `cargo test --no-fail-fast -- --skip captura` en verde. `src-tauri`: `cargo test --lib`, 48 aprobadas.
+
+## Segunda tanda (agentes de Codex `gpt-6-luna`)
+
+- Una tarea fallida muestra la causa legible en vez de `BLOCKED:<hash>`.
+- El MCP recupera al arrancar solo las fases cuyo proceso dueño (PID en el metadato) ya terminó; las
+  vivas y las de metadatos antiguos no se tocan. En Windows no recupera ninguna.
+- Una fase que falla o se cancela después de integrarse otra pasa a la base nueva.
+- La prueba de cuatro fases ya no depende de un tope de 8 s.
+
+Probado solo con ejecutores falsos.

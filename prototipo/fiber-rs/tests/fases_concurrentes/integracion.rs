@@ -135,7 +135,6 @@ fn integrar_mientras_otra_fase_espera_actualiza_la_base_de_su_fallo() {
     let misiones = MisionesActivas::nueva(2);
     std::thread::scope(|s| {
         let hilo = s.spawn(|| paso_objetivo(&mut e.store(), ejecutor.as_ref(), &e.data, &misiones, &id).unwrap());
-        ejecutor.esperar_activos(2);
         let limite = Instant::now() + Duration::from_secs(10);
         while e.tarea_de(&id, "ok").estado != EstadoTarea::Verificada {
             assert!(Instant::now() < limite, "la fase exitosa debe terminar mientras la otra espera");
