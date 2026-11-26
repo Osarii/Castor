@@ -1,0 +1,61 @@
+name: Zephium native capture
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/navegador-interfaz-zephium]
+    paths:
+      - 'scripts/zephium/**'
+      - '.github/workflows/zephium-native.yml'
+  pull_request:
+    paths:
+      - 'scripts/zephium/**'
+      - '.github/workflows/zephium-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  capture-codec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Test the patched full-resolution image codec
+        run: python scripts/zephium/check_capture.py
+
+  native-capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned source and verify repeatability
+        shell: bash
+        run: |
+          python scripts/zephium/prepare.py
+          python scripts/zephium/prepare.py
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: rustfmt, clippy
+      - name: Check native engine and capture adapters
+        working-directory: work/zephium
+        run: cargo check --locked -p zephium-engine --all-targets --features agentic-browser
+      - name: Check capture module formatting
+        working-directory: work/zephium
+        run: cargo fmt --all -- --check
+      - name: Test full PNG validation
+        working-directory: work/zephium
+        run: cargo test --locked -p zephium-engine --lib --features agentic-browser castor_tests
+      - name: Native engine lint
+        working-directory: work/zephium
+        run: cargo clippy --locked -p zephium-engine --lib --features agentic-browser -- -D warnings

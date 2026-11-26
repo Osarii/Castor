@@ -5,6 +5,12 @@ Castor, para Windows y macOS. La migración del motor **no está implementada**.
 La interfaz inicial y la navegación lateral se han rediseñado; siguen utilizando
 el transporte y motor existentes. No se presenta Chromium como Zephium.
 
+Se añadió un parche reproducible para eliminar el bloqueo de `Engine::capture`
+en las plataformas nativas, junto con comprobaciones de imágenes y un workflow
+de compilación Windows/macOS. Está en `scripts/zephium/`; no está conectado aún
+al navegador activo de Castor. Las pruebas de imágenes ejecutadas en Linux no
+acreditan capturas nativas ni la sustitución completa del motor.
+
 ## Referencia inspeccionada
 
 - Repositorio: https://github.com/zephium-browser/Zephium
