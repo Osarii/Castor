@@ -456,7 +456,7 @@ echo ORCHESTOR_CANARY_V1
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64) {
+    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64, stdout: &str) {
         let exe = Path::new(programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -472,6 +472,7 @@ echo ORCHESTOR_CANARY_V1
                 termination: "CONFIRMED".into(),
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
+                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
             });
         }
     }
@@ -616,7 +617,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let inicio = self.iniciar_invocacion("claude", "redactor");
         let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio);
+        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio, &salida.stdout);
         if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
         let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
             .map_err(|e| format!("REDACTOR_JSON_INVALID: {e}"))?;
@@ -652,7 +653,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .and_then(|b| b.timeout_per_invocation_ms);
         let t_ini = self.iniciar_invocacion(agente, "supervisor");
         let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
-        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
@@ -688,6 +689,7 @@ impl ProveedorMision for ProveedorMisionReal {
             &sol.programa,
             salida.exit_code,
             t_ini,
+            &salida.stdout,
         );
 
         let despues = instantanea_archivos(&self.config.worktree)?;
@@ -780,7 +782,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
-        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini);
+        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(format!("AUDITOR_EXIT_NONZERO: {}: {}", salida.exit_code, diagnostic_text(&salida.stderr, 600)));

@@ -149,6 +149,7 @@ pub fn evidencia(run_id: &str, proyecto: &str, objetivo: &str, estado: &str, arc
         receipts: vec![ReciboInvocacion {
             agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0,
             termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(1),
+            uso: None,
         }],
         audit_verdict: Some(if estado == "VERIFIED" { "PASS" } else { "REPAIR" }.into()),
         error: None, reason: None, extra: json!({}),

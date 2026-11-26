@@ -51,6 +51,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
             termination: "CONFIRMED".into(),
             start_ms: Some(0),
             end_ms: Some(10),
+            uso: None,
         }],
         audit_verdict: Some("PASS".into()),
         error: None,
