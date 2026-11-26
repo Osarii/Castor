@@ -12,7 +12,8 @@
   box-shadow: none;
   transition: transform .16s var(--e-resorte), box-shadow .16s, background-color .16s, border-color .16s, filter .16s, color .16s;
 }
-.b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); background: var(--panel-2); }
+.b:not(.primario, .fantasma, .peligro) { color:var(--sobre-secundario); background:var(--secundario); border-color:var(--secundario); }
+.b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { background:var(--secundario-hover); }
 .b:active:not(:disabled) { transform: translateY(0) scale(.97); transition-duration: .06s; }
 .b:disabled { opacity: .45; cursor: not-allowed; }
 .b:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--pri), 0 0 0 4px var(--prif); }
@@ -155,7 +156,8 @@ button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
   background: var(--pri);
   box-shadow: none;
 }
-button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
+button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario) { color:var(--sobre-secundario); background:var(--secundario); border-color:var(--secundario); }
+button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background:var(--secundario-hover); }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { filter: brightness(1.06); }
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):active:not(:disabled) { transform: scale(.97); }
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):disabled { opacity: .45; cursor: not-allowed; }

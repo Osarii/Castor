@@ -18,7 +18,13 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 
 ## Implementación
 
-- Paleta oscura en carbón con acento coral y alternativa clara en tonos cálidos.
+- Estructura visual de Deska con la paleta roja y azul pastel solicitada después:
+  modo claro con fondo `#F6FAF9`, texto `#211B1B`, rojo `#8C0E03`,
+  secundario `#A9D8E8` y acento suave `#D8EFF5`.
+- Modo oscuro con fondo `#211B1B`, texto `#F6FAF9`, superficies azules
+  atenuadas y rojo de acción `#B83228`; el rojo de texto se aclara a `#FFB8AE`.
+  Los botones secundarios conservan el azul pastel con texto oscuro.
+  El fondo del escritorio acompaña la paleta azul en ambos temas.
 - Marco de trabajo con fondo texturado estático, barra superior compacta,
   paneles con relieve y navegación lateral independiente.
 - Tablero de tareas, chat, diseño, ajustes, tarjetas y controles comparten
@@ -39,7 +45,7 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 - Tarjetas con proyecto, título, resumen real y menú visible que reutiliza las
   acciones existentes. Escape devuelve el foco al botón que abrió el menú.
 - Cabecera Svelte compartida para conversación y fases, con el nombre real del
-  proyecto o tarea. Burbujas neutras, iconos de rol y compositor con acento coral.
+  proyecto o tarea. Burbujas neutras, iconos de rol y compositor con acento rojo.
 - Los filtros se pueden activar con teclado sin abrir accidentalmente una tarea.
   Se conservan las confirmaciones y la indicación de consumo de cuota del chat.
 
