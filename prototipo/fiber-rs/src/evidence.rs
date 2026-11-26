@@ -22,6 +22,8 @@ pub struct ReciboInvocacion {
     pub start_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uso: Option<crate::provider_usage::UsoProveedor>,
 }
 
 /// Invocación que está corriendo en este momento.
@@ -261,6 +263,8 @@ mod tests {
         assert!(ev.file_diffs.is_empty());
         assert!(ev.before_capture_id.is_none());
         assert!(ev.reason.is_none());
+        let recibo: ReciboInvocacion = serde_json::from_value(serde_json::json!({"agent":"codex","role":"implementer","executable":"codex","exit_code":0,"termination":"CONFIRMED"})).unwrap();
+        assert!(recibo.uso.is_none());
     }
 
     #[test]
@@ -271,6 +275,7 @@ mod tests {
         vivo.recibos.lock().unwrap().push(ReciboInvocacion {
             agent: "claude".into(), role: "supervisor".into(), executable: "claude".into(),
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(4),
+            uso: None,
         });
         let v = vivo.instantanea();
         assert_eq!(v["active"]["agent"], "codex");
@@ -297,6 +302,7 @@ mod tests {
                 termination: "CONFIRMED".into(),
                 start_ms: None,
                 end_ms: None,
+                uso: None,
             }],
             audit_verdict: Some("PASS".into()),
             reason: None,

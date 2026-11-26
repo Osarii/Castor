@@ -4,6 +4,8 @@ mod design_agent;
 mod castor;
 mod chat;
 mod cuentas_codex;
+mod consumo;
+mod limites_codex;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
@@ -20,6 +22,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
         .setup(|app| {
@@ -68,6 +71,8 @@ pub fn run() {
             cuentas_codex::cuentas_agente_iniciar_sesion,
             cuentas_codex::agy_iniciar_sesion,
             cuentas_codex::agy_estado_sesion,
+            consumo::listar_consumo,
+            limites_codex::limites_codex,
             config_agentes::claude_llavero,
             config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,

@@ -77,6 +77,7 @@ impl EjecutorMision for EjecutorPrueba {
                     termination: "CONFIRMED".into(),
                     start_ms: Some(0),
                     end_ms: Some(10),
+                    uso: None,
                 },
                 ReciboInvocacion {
                     agent: "codex".into(),
@@ -86,6 +87,7 @@ impl EjecutorMision for EjecutorPrueba {
                     termination: "CONFIRMED".into(),
                     start_ms: Some(10),
                     end_ms: Some(20),
+                    uso: None,
                 },
                 ReciboInvocacion {
                     agent: "claude".into(),
@@ -95,6 +97,7 @@ impl EjecutorMision for EjecutorPrueba {
                     termination: "CONFIRMED".into(),
                     start_ms: Some(20),
                     end_ms: Some(30),
+                    uso: None,
                 },
             ],
             audit_verdict: audit,
