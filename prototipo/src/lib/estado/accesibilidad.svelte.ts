@@ -28,6 +28,7 @@ function aplicar() {
   raiz.style.setProperty('--escala-texto', String(accesibilidad.texto / 100));
   raiz.dataset.daltonismo = accesibilidad.colores;
   raiz.dataset.estimulacion = accesibilidad.reducirMovimiento ? 'reducida' : 'normal';
+  raiz.toggleAttribute?.('data-solido', typeof matchMedia === 'function' && matchMedia('(prefers-reduced-transparency: reduce)').matches);
   if (movimientoReducido()) document.getAnimations?.().forEach(animacion => animacion.cancel());
 }
 
