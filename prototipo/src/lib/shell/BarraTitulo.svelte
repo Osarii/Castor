@@ -7,10 +7,18 @@
   import Logo from '$lib/ui/Logo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
+  import { mostrarPrincipal } from './escritorio.svelte';
+  import { abrirPestanaTarea } from '$lib/estado';
+  import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import UsoIa from './UsoIa.svelte';
   const tareas = $derived(tareasVisibles());
   const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
   const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
+  function irANecesita() {
+    const t = siguienteQueNecesita(tareas, nav.tarea) ?? tareas.find((x) => x.estado === 'necesita');
+    if (!t) return;
+    mostrarPrincipal(); abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, 'fases');
+  }
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
   const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : nav.seccion === 'ajustes' ? 'Ajustes' : 'Trabajo'));
   function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
@@ -31,7 +39,7 @@
   <nav class="pestanas" aria-label="Tareas abiertas y uso de IA" data-recorrido="pestanas">{#if escritorio.paneles.some(p => p.id === 'navegador')}<div class="pestana" class:activa={escritorio.activa === 'navegador' && !escritorio.paneles.find(p => p.id === 'navegador')?.minimizada}><button class="abrir" aria-label="Mostrar pestaña Navegador" onclick={() => buscarEnNavegador()}><Icono nombre="buscar" /><span>Navegador</span></button><button class="cerrar" aria-label="Cerrar pestaña Navegador" onclick={() => cerrarPanel('navegador')}>×</button></div>{/if}{#each abiertas as t (t.id)}<div class:activa={nav.tarea === t.id} class="pestana"><button class="abrir" aria-current={nav.tarea === t.id ? 'page' : undefined} onclick={() => irTarea(t.proyecto.id, t.id, 'chat')}><IconoEstado estado={t.estado} /><span>{t.titulo}</span></button><button class="cerrar" aria-label={`Cerrar ${t.titulo}`} onclick={() => cerrar(t.id)}>×</button></div>{/each}<span class="uso-ia"><UsoIa /></span></nav>
   <button class="buscar-internet" aria-label="Buscar en navegador" title="Buscar en navegador" onclick={() => buscarEnNavegador()}><Icono nombre="buscar" /><span>Buscar en navegador</span></button>
   <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
-  {#if necesitan}<span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
+  {#if necesitan}<button type="button" class="necesitan" data-recorrido="necesitan" title="Ir a la siguiente tarea que te necesita" onclick={irANecesita}><Icono nombre="campana" />{necesitan} te necesitan</button>{/if}
   <button class="tema-control" aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={(e) => cambiarTema(e.currentTarget)}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
   <span class="version" aria-label="Versión 0.1.0">v0.1.0</span>
 </div>
@@ -42,7 +50,7 @@
 .pestanas{display:flex;align-items:center;gap:4px;min-width:0;flex:1;overflow-x:auto}.pestana{display:flex;align-items:center;min-width:0;max-width:200px;min-height:36px;border:1px solid transparent;border-radius:var(--r-control);color:var(--txt2);font-size:var(--f-sec)}.pestana:hover{background:var(--hover)}.pestana{transition:background-color .15s,color .15s}.pestana.activa{background:var(--panel);border-color:var(--linea2);color:var(--txt);box-shadow:var(--sombra-tarjeta)}.abrir{display:flex;align-items:center;gap:6px;min-width:0;min-height:36px;padding:5px 4px 5px 8px}.abrir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cerrar{min-width:36px;min-height:36px;display:grid;place-items:center;font-size:1rem;line-height:1;color:var(--txt2);opacity:0}.pestana:hover .cerrar,.pestana.activa .cerrar,.cerrar:focus-visible{opacity:1}.cerrar:hover{color:var(--txt)}@media(hover:none){.cerrar{opacity:1}}
 .uso-ia{display:flex;flex:none;margin:auto;position:sticky;right:0;background:var(--riel)}
 .buscar-internet{display:flex;align-items:center;gap:6px;flex:none;padding:6px 8px;border:1px solid var(--linea2);border-radius:7px;font-size:.6875rem;color:var(--txt2)}
-.buscar{height:30px;display:flex;align-items:center;gap:8px;width:min(240px,26%);flex:none;padding:0 8px;border:1px solid var(--linea);border-radius:var(--r-control);background:var(--campo);color:var(--txt3);font-size: 0.75rem;white-space:nowrap}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{box-shadow:0 0 0 1px color-mix(in srgb,var(--atn) 35%,transparent) inset;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--r-control);font-size: var(--f-sec);font-weight:600;background:var(--atnf);color:var(--atn);white-space:nowrap}
+.buscar{height:30px;display:flex;align-items:center;gap:8px;width:min(240px,26%);flex:none;padding:0 8px;border:1px solid var(--linea);border-radius:var(--r-control);background:var(--campo);color:var(--txt3);font-size: 0.75rem;white-space:nowrap}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{cursor:pointer;flex:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--atn) 35%,transparent) inset;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--r-control);font-size: var(--f-sec);font-weight:600;background:var(--atnf);color:var(--atn);white-space:nowrap}
 .marca-app{display:flex;align-items:center;gap:10px;margin-right:10px;flex:none;color:var(--txt);text-decoration:none}.marca-app>span{width:25px;height:25px;display:block}.marca-app strong{font-size: 1.125rem;font-weight:650;letter-spacing:-.04em}.tema-control{height:30px;width:30px;display:grid;place-items:center;border:1px solid var(--linea2);border-radius:9px;color:var(--txt2);flex:none}.tema-control:hover{background:var(--hover)}
 .version{font:0.625rem var(--mono);color:var(--txt3);white-space:nowrap}
 .buscar-internet:hover{background:var(--hover)}

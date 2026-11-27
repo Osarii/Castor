@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasVisibles } from '$lib/estado';
-  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
+  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, panelFases, alternarPanelFases } from './escritorio.svelte';
   import { olvidarVentanas } from './ventanasModelo';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { caida } from './movimiento';
@@ -89,6 +89,7 @@
     {/each}
   </div>
   <span class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="girando" /><span>{trabajando} trabajando</span></span>
+  {#if panelFases.oculto && nav.proyecto && nav.tarea}<button aria-label="Mostrar el panel de fases" title="Mostrar el panel de fases" onclick={() => alternarPanelFases(false)}><Icono nombre="panel" /><span>Fases</span></button>{/if}
   <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
   <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
 </nav>

@@ -3,7 +3,7 @@
   import { nav } from '$lib/estado';
   import VentanaEscritorio from './VentanaEscritorio.svelte';
   import PanelesEscritorio from './PanelesEscritorio.svelte';
-  import { escritorio, mostrarPrincipal } from './escritorio.svelte';
+  import { escritorio, mostrarPrincipal, panelFases, alternarPanelFases } from './escritorio.svelte';
   import { apariencia } from './apariencia.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
@@ -28,7 +28,7 @@
   }
 </script>
 <svelte:window oncontextmenu={menuContextual} />
-<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
+<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible || panelFases.oculto} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
   <div class="barra-superior">{@render escritorioBarra()}</div>
   <div class="cuerpo">
@@ -49,7 +49,7 @@
       </VentanaEscritorio>
       <PanelesEscritorio {area} />
     </div>
-    {#if derechoVisible}<aside class="derecho">{@render derecho()}</aside>{/if}
+    {#if derechoVisible && !panelFases.oculto}<aside class="derecho"><button type="button" class="ocultar-fases" aria-label="Ocultar el panel de fases" title="Ocultar el panel de fases" onclick={() => alternarPanelFases(true)}>×</button>{@render derecho()}</aside>{/if}
   </div>
   <footer class="barra-inferior">{@render titulo()}</footer>
 </div>
@@ -68,7 +68,9 @@
   .escritorio-vacio h1 { margin:0; font-size:1.5rem; }
   .escritorio-vacio p { margin:0; max-width:360px; font-size:.8125rem; }
   .selector-en-escritorio { width:min(560px,85vw); max-height:55vh; overflow:auto; text-align:left; }
-  .derecho { background:var(--panel); }
+  .derecho { position:relative; background:var(--panel); }
+  .ocultar-fases { position:absolute; top:6px; right:6px; z-index:2; width:28px; height:28px; display:grid; place-items:center; border-radius:7px; color:var(--txt2); font-size:1rem; line-height:1; }
+  .ocultar-fases:hover { background:var(--hover); color:var(--txt); }
   .sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); }
   .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr) 300px; }
   .sin-arbol.sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }

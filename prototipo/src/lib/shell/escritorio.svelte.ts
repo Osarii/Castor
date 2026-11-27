@@ -48,3 +48,11 @@ function enfocarVisible() {
   const visible = [...escritorio.orden].reverse().find(id => id === 'principal' ? !escritorio.principalMinimizada : escritorio.paneles.some(p => p.id === id && !p.minimizada));
   escritorio.activa = visible ?? '';
 }
+
+const CLAVE_FASES = 'quimera-fases-ocultas';
+function leerFasesOcultas() { try { return localStorage.getItem(CLAVE_FASES) === '1'; } catch { return false; } }
+export const panelFases = $state({ oculto: leerFasesOcultas() });
+export function alternarPanelFases(oculto: boolean) {
+  panelFases.oculto = oculto;
+  try { localStorage.setItem(CLAVE_FASES, oculto ? '1' : '0'); } catch { /* Sin almacenamiento solo vale para esta sesión. */ }
+}
