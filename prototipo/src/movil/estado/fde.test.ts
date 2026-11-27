@@ -232,6 +232,92 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
     expect(fde.eventos).toEqual([]);
   });
 
+  test('una carga anterior del mismo trabajo no pisa la más reciente', async () => {
+    const doble = crearDobleFde();
+    let resolverPrimera: ((eventos: EventoTrabajoDb[]) => void) | undefined;
+    let llamadas = 0;
+    doble.servicio.listarEventos = () => ++llamadas === 1
+      ? new Promise<EventoTrabajoDb[]>((resolver) => { resolverPrimera = resolver; })
+      : Promise.resolve([{ id: 'nuevo', trabajo_id: 't-abierto', tipo: 'nota', texto: 'Actual', creado: '2026-01-02' }]);
+    configurarServicioMovil(doble.servicio);
+    const anterior = abrirTrabajoFde('t-abierto');
+    await abrirTrabajoFde('t-abierto');
+    resolverPrimera?.([{ id: 'viejo', trabajo_id: 't-abierto', tipo: 'nota', texto: 'Anterior', creado: '2026-01-01' }]);
+    await anterior;
+    expect(fde.eventos.map((evento) => evento.id)).toEqual(['nuevo']);
+  });
+
+  test('una carga pendiente no restaura datos tras salir de la sesión', async () => {
+    const doble = crearDobleFde();
+    let resolver: ((trabajos: TrabajoDb[]) => void) | undefined;
+    doble.servicio.listarTrabajos = () => new Promise<TrabajoDb[]>((res) => { resolver = res; });
+    configurarServicioMovil(doble.servicio);
+    const carga = cargarDatosFde('fde-1');
+    reiniciarEstadoFde();
+    resolver?.([{ id: 'privado' } as TrabajoDb]);
+    await carga;
+    expect(fde.trabajos).toEqual([]);
+    expect(fde.cargando).toBe(false);
+  });
+
+  test('cambiar de usuario borra datos previos antes de esperar la nueva carga', async () => {
+    const doble = crearDobleFde();
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosFde('fde-1');
+    expect(fde.trabajos.length).toBe(1);
+    let resolver: ((trabajos: TrabajoDb[]) => void) | undefined;
+    doble.servicio.listarTrabajos = () => new Promise((res) => { resolver = res; });
+
+    const carga = cargarDatosFde('fde-2');
+    expect(fde.trabajos).toEqual([]);
+    expect(fde.dispositivos).toEqual([]);
+    resolver?.([]);
+    await carga;
+    expect(fde.trabajos).toEqual([]);
+    expect(fde.cargando).toBe(false);
+  });
+
+  test('un trabajo creado durante el cierre de sesión no restaura datos privados', async () => {
+    const doble = crearDobleFde();
+    let resolver: ((trabajo: TrabajoDb) => void) | undefined;
+    doble.servicio.crearTrabajoFde = () => new Promise<TrabajoDb>((res) => { resolver = res; });
+    configurarServicioMovil(doble.servicio);
+    const pendiente = crearTrabajoDesdeHojaFde('fde-1', 'Clínica Norte', 'Citas');
+    reiniciarEstadoFde();
+    resolver?.({ id: 'nuevo' } as TrabajoDb);
+    await pendiente;
+    expect(fde.trabajos).toEqual([]);
+    expect(fde.seleccionadoId).toBeNull();
+    expect(fde.eventos).toEqual([]);
+  });
+
+  test('una falla al consultar eventos no convierte un trabajo creado en fallo de creación', async () => {
+    const doble = crearDobleFde();
+    doble.servicio.listarEventos = async () => { throw new Error('Sin acceso a eventos'); };
+    configurarServicioMovil(doble.servicio);
+    const creado = await crearTrabajoDesdeHojaFde('fde-1', 'Clínica Norte', 'Citas');
+    expect(creado?.id).toBe('t-2');
+    expect(fde.trabajos.map((trabajo) => trabajo.id)).toEqual(['t-2']);
+    expect(fde.error).toContain('Trabajo creado');
+  });
+
+  test('eventos tardíos del trabajo creado no reemplazan el detalle abierto después', async () => {
+    const doble = crearDobleFde();
+    let resolver: ((eventos: EventoTrabajoDb[]) => void) | undefined;
+    doble.servicio.listarEventos = (id) => id === 't-2'
+      ? new Promise((res) => { resolver = res; })
+      : Promise.resolve([]);
+    configurarServicioMovil(doble.servicio);
+
+    const creacion = crearTrabajoDesdeHojaFde('fde-1', 'Clínica Norte', 'Citas');
+    await Promise.resolve();
+    await abrirTrabajoFde('t-abierto');
+    resolver?.([{ id: 'tardio', trabajo_id: 't-2', tipo: 'nota', texto: 'Viejo', creado: '2026-01-01' }]);
+    await creacion;
+    expect(fde.seleccionadoId).toBe('t-abierto');
+    expect(fde.eventos).toEqual([]);
+  });
+
   test('una falla de carga se muestra como error y termina el estado de espera', async () => {
     const doble = crearDobleFde();
     doble.servicio.listarDispositivos = async () => { throw new Error('Sin acceso a dispositivos'); };

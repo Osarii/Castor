@@ -39,6 +39,9 @@ export const fde = $state({
 
 let cancelarRealtime: (() => void) | null = null;
 let generacionRealtime = 0;
+let generacionDetalle = 0;
+let generacionEstado = 0;
+let usuarioDatos: string | null = null;
 
 export function trabajoSeleccionadoFde(): TrabajoDb | null {
   return fde.trabajos.find((t) => t.id === fde.seleccionadoId) ?? fde.trabajos[0] ?? null;
@@ -63,6 +66,8 @@ export function resumenCifrasFde() {
 }
 
 export async function cargarDatosFde(userId: string) {
+  if (usuarioDatos && usuarioDatos !== userId) reiniciarEstadoFde();
+  usuarioDatos = userId;
   detenerRealtimeFde();
   const generacion = generacionRealtime;
   const srv = obtenerServicioMovil();
@@ -74,6 +79,7 @@ export async function cargarDatosFde(userId: string) {
       srv.listarAvisos(userId),
       srv.listarDispositivos(userId),
     ]);
+    if (generacion !== generacionRealtime) return;
     fde.trabajos = trabajos;
     fde.avisos = avisos;
     void notificarAvisosNuevos(userId, avisos);
@@ -81,9 +87,9 @@ export async function cargarDatosFde(userId: string) {
     if (!fde.seleccionadoId && trabajos.length > 0) fde.seleccionadoId = trabajos[0].id;
     if (!fde.ultimoId && trabajos.length > 0) fde.ultimoId = trabajos[0].id;
   } catch (err) {
-    fde.error = err instanceof Error ? err.message : String(err);
+    if (generacion === generacionRealtime) fde.error = err instanceof Error ? err.message : String(err);
   } finally {
-    fde.cargando = false;
+    if (generacion === generacionRealtime) fde.cargando = false;
   }
 
   if (generacion !== generacionRealtime) return;
@@ -120,6 +126,7 @@ export function detenerRealtimeFde() {
 }
 
 export async function abrirTrabajoFde(trabajoId: string) {
+  const generacion = ++generacionDetalle;
   fde.seleccionadoId = trabajoId;
   fde.ultimoId = trabajoId;
   fde.error = null;
@@ -132,16 +139,16 @@ export async function abrirTrabajoFde(trabajoId: string) {
       srv.listarEventos(trabajoId),
       srv.obtenerUltimoLanzamiento(trabajoId),
     ]);
-    if (fde.seleccionadoId !== trabajoId) return;
+    if (generacion !== generacionDetalle) return;
     fde.eventos = eventos;
     fde.ultimoLanzamiento = ultimoLanzamiento;
   } catch (err) {
-    if (fde.seleccionadoId !== trabajoId) return;
+    if (generacion !== generacionDetalle) return;
     fde.error = err instanceof Error ? err.message : String(err);
     fde.eventos = [];
     fde.ultimoLanzamiento = null;
   } finally {
-    if (fde.seleccionadoId === trabajoId) fde.cargandoDetalle = false;
+    if (generacion === generacionDetalle) fde.cargandoDetalle = false;
   }
 }
 
@@ -203,23 +210,40 @@ export async function crearTrabajoDesdeHojaFde(
   cliente: string,
   titulo?: string
 ): Promise<TrabajoDb | null> {
+  const generacion = generacionEstado;
   if (!cliente.trim()) {
     fde.error = 'Escribe el nombre del cliente.';
     return null;
   }
   fde.error = null;
+  let creado: TrabajoDb;
   try {
-    const creado = await obtenerServicioMovil().crearTrabajoFde(userId, cliente, titulo);
-    fde.trabajos = [creado, ...fde.trabajos];
-    fde.seleccionadoId = creado.id;
-    fde.ultimoId = creado.id;
-    fde.hojaNuevoAbierta = false;
-    fde.eventos = await obtenerServicioMovil().listarEventos(creado.id);
-    return creado;
+    creado = await obtenerServicioMovil().crearTrabajoFde(userId, cliente, titulo);
   } catch (err) {
-    fde.error = err instanceof Error ? err.message : String(err);
+    if (generacion === generacionEstado) fde.error = err instanceof Error ? err.message : String(err);
     return null;
   }
+  if (generacion !== generacionEstado) return creado;
+  fde.trabajos = [creado, ...fde.trabajos];
+  fde.seleccionadoId = creado.id;
+  fde.ultimoId = creado.id;
+  const detalle = ++generacionDetalle;
+  fde.cargandoDetalle = true;
+  fde.eventos = [];
+  fde.ultimoLanzamiento = null;
+  fde.hojaNuevoAbierta = false;
+  try {
+    const eventos = await obtenerServicioMovil().listarEventos(creado.id);
+    if (generacion === generacionEstado && detalle === generacionDetalle) fde.eventos = eventos;
+  } catch (err) {
+    if (generacion === generacionEstado) {
+      if (detalle === generacionDetalle) fde.eventos = [];
+      fde.error = `Trabajo creado, pero no se pudieron cargar sus eventos: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  } finally {
+    if (generacion === generacionEstado && detalle === generacionDetalle) fde.cargandoDetalle = false;
+  }
+  return creado;
 }
 
 export async function enviarInstruccionFde(
@@ -300,6 +324,9 @@ export async function cargarUltimoLanzamientoFde(trabajoId: string): Promise<Lan
 }
 
 export function reiniciarEstadoFde() {
+  generacionEstado++;
+  usuarioDatos = null;
+  generacionDetalle++;
   detenerRealtimeFde();
   fde.trabajos = [];
   fde.seleccionadoId = null;

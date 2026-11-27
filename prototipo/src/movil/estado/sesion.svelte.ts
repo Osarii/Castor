@@ -12,26 +12,34 @@ export const sesion = $state({
 });
 
 let cancelarEscucha: (() => void) | null = null;
+let generacionAuth = 0;
+let generacionInicio = 0;
 
 async function hidratarPerfil(auth: SesionAuth | null) {
+  const generacion = ++generacionAuth;
+  const cambioUsuario = sesion.auth?.userId !== auth?.userId;
   sesion.auth = auth;
+  if (cambioUsuario) sesion.perfil = null;
   if (!auth) {
     sesion.perfil = null;
     return;
   }
   try {
     const perfil = await obtenerServicioMovil().obtenerPerfil(auth.userId);
+    if (generacion !== generacionAuth) return;
     sesion.perfil = perfil;
     if (!perfil) {
       sesion.error = 'No encontramos tu perfil en Supabase. Contacta al administrador.';
     }
   } catch (err) {
+    if (generacion !== generacionAuth) return;
     sesion.error = err instanceof Error ? err.message : String(err);
     sesion.perfil = null;
   }
 }
 
 export async function iniciarAuthMovil() {
+  const inicio = ++generacionInicio;
   const srv = obtenerServicioMovil();
   sesion.configurado = srv.configurado;
   sesion.error = null;
@@ -53,6 +61,7 @@ export async function iniciarAuthMovil() {
         window.history.replaceState({}, '', nuevaUrl);
         if (limpio) {
           const authQr = await srv.canjearCodigoQr(limpio, detectarNombreDispositivo());
+          if (inicio !== generacionInicio) return;
           await hidratarPerfil(authQr);
           canjeado = true;
         }
@@ -61,17 +70,19 @@ export async function iniciarAuthMovil() {
 
     if (!canjeado) {
       const actual = await srv.obtenerSesion();
+      if (inicio !== generacionInicio) return;
       await hidratarPerfil(actual);
     }
   } catch (err) {
-    sesion.error = err instanceof Error ? err.message : String(err);
+    if (inicio === generacionInicio) sesion.error = err instanceof Error ? err.message : String(err);
   } finally {
-    sesion.cargando = false;
+    if (inicio === generacionInicio) sesion.cargando = false;
   }
 
+  if (inicio !== generacionInicio) return;
   if (cancelarEscucha) cancelarEscucha();
   cancelarEscucha = srv.escucharAuth((nueva) => {
-    void hidratarPerfil(nueva);
+    if (inicio === generacionInicio) void hidratarPerfil(nueva);
   });
 }
 
@@ -102,6 +113,9 @@ export async function canjearCodigoMovil(entrada: string, nombre?: string): Prom
 }
 
 export function detenerAuthMovil() {
+  generacionInicio++;
+  generacionAuth++;
+  sesion.cargando = false;
   if (cancelarEscucha) {
     cancelarEscucha();
     cancelarEscucha = null;
@@ -179,13 +193,27 @@ export async function enviarRecuperacion(correo: string): Promise<string | null>
 }
 
 export async function cerrarSesionMovil() {
+  generacionInicio++;
+  generacionAuth++;
+  const srv = obtenerServicioMovil();
+  const escuchando = Boolean(cancelarEscucha);
+  cancelarEscucha?.();
+  cancelarEscucha = null;
   sesion.error = null;
   try {
-    await obtenerServicioMovil().cerrarSesion();
+    await srv.cerrarSesion();
   } catch (err) {
     sesion.error = err instanceof Error ? err.message : String(err);
   } finally {
+    generacionAuth++;
     sesion.auth = null;
     sesion.perfil = null;
+    sesion.cargando = false;
+    if (escuchando) {
+      const inicio = generacionInicio;
+      cancelarEscucha = srv.escucharAuth((nueva) => {
+        if (inicio === generacionInicio) void hidratarPerfil(nueva);
+      });
+    }
   }
 }

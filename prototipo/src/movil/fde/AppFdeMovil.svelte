@@ -12,8 +12,8 @@
     abrirTrabajoFde,
     cargarDatosFde,
     cerrarBannerFde,
-    detenerRealtimeFde,
     fde,
+    reiniciarEstadoFde,
     resolverAvisoFde,
   } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
@@ -29,6 +29,7 @@
   let tab = $state<TabFde>('inicio');
   let enDetalle = $state(false);
   let navegacion: ReturnType<typeof iniciarNavegacionMovil> | null = null;
+  let usuarioCargado: string | null = null;
 
   const pendientes = $derived(fde.avisos.filter((a) => !a.resuelto).length);
   const enLinea = $derived(estaEnLinea());
@@ -72,15 +73,22 @@
     if (fde.hojaNuevoAbierta && navegacion) navegacion.ir(`nuevo/${tab}`);
   });
 
+  $effect(() => {
+    const id = sesion.perfil?.rol === 'fde' ? sesion.perfil.id : null;
+    if (id && id !== usuarioCargado) {
+      usuarioCargado = id;
+      void cargarDatosFde(id);
+    }
+  });
+
   onMount(() => {
     navegacion = iniciarNavegacionMovil('fde', 'inicio', aplicarRuta);
     iniciarMonitorConexion();
-    if (sesion.perfil?.id) void cargarDatosFde(sesion.perfil.id);
   });
 
   onDestroy(() => {
     navegacion?.destruir();
-    detenerRealtimeFde();
+    reiniciarEstadoFde();
     detenerMonitorConexion();
   });
 </script>

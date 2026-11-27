@@ -132,4 +132,73 @@ describe('estado de sesión real (con doble en memoria)', () => {
     expect(await canjearCodigoMovil('https://app.castor.com/movil.html?c=k7m4p9x2')).toBe(true);
     expect(sesion.perfil?.rol).toBe('fde');
   });
+
+  test('un perfil anterior no reemplaza la sesión nueva si llega tarde', async () => {
+    const doble = crearDobleAuth();
+    let emitir: ((auth: SesionAuth | null) => void) | undefined;
+    const resolver = new Map<string, (perfil: PerfilDb | null) => void>();
+    doble.escucharAuth = (callback) => { emitir = callback; return () => {}; };
+    doble.obtenerPerfil = (id) => new Promise((resolve) => { resolver.set(id, resolve); });
+    configurarServicioMovil(doble);
+    await iniciarAuthMovil();
+
+    emitir?.({ userId: 'anterior', correo: 'anterior@ejemplo.com' });
+    emitir?.({ userId: 'actual', correo: 'actual@ejemplo.com' });
+    resolver.get('actual')?.({ id: 'actual', rol: 'fde', nombre: 'Actual', negocio: '', creado: '2026-01-01' });
+    await Promise.resolve();
+    resolver.get('anterior')?.({ id: 'anterior', rol: 'empresario', nombre: 'Anterior', negocio: '', creado: '2026-01-01' });
+    await Promise.resolve();
+    expect(sesion.auth?.userId).toBe('actual');
+    expect(sesion.perfil?.id).toBe('actual');
+  });
+
+  test('detener autenticación durante la carga impide restaurar la sesión y suscribirse', async () => {
+    const doble = crearDobleAuth();
+    let resolverSesion: ((auth: SesionAuth | null) => void) | undefined;
+    let suscripciones = 0;
+    doble.obtenerSesion = () => new Promise((resolve) => { resolverSesion = resolve; });
+    doble.escucharAuth = () => { suscripciones++; return () => {}; };
+    configurarServicioMovil(doble);
+
+    const inicio = iniciarAuthMovil();
+    detenerAuthMovil();
+    resolverSesion?.({ userId: 'u-1', correo: 'laura@sol.com' });
+    await inicio;
+    expect(sesion.auth).toBeNull();
+    expect(sesion.perfil).toBeNull();
+    expect(sesion.cargando).toBe(false);
+    expect(suscripciones).toBe(0);
+  });
+
+  test('cerrar sesión invalida una carga inicial que aún espera respuesta', async () => {
+    const doble = crearDobleAuth();
+    let resolverSesion: ((auth: SesionAuth | null) => void) | undefined;
+    doble.obtenerSesion = () => new Promise((resolve) => { resolverSesion = resolve; });
+    configurarServicioMovil(doble);
+
+    const inicio = iniciarAuthMovil();
+    await cerrarSesionMovil();
+    resolverSesion?.({ userId: 'u-1', correo: 'laura@sol.com' });
+    await inicio;
+    expect(sesion.auth).toBeNull();
+    expect(sesion.perfil).toBeNull();
+  });
+
+  test('la escucha de autenticación sigue activa tras cerrar y volver a entrar', async () => {
+    const doble = crearDobleAuth();
+    let emitir: ((auth: SesionAuth | null) => void) | undefined;
+    let cancelaciones = 0;
+    doble.escucharAuth = (callback) => {
+      emitir = callback;
+      return () => { cancelaciones++; };
+    };
+    configurarServicioMovil(doble);
+    await iniciarAuthMovil();
+    await cerrarSesionMovil();
+    expect(cancelaciones).toBe(1);
+
+    emitir?.({ userId: 'u-1', correo: 'laura@sol.com' });
+    await Promise.resolve();
+    expect(sesion.perfil?.id).toBe('u-1');
+  });
 });
