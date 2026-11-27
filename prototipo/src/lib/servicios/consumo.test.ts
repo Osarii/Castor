@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { agrupar, costoEstimado, sumar, tarifaModelo, type FilaConsumo } from './consumo';
+import { abreviarTokens, agrupar, costoEstimado, sumar, tarifaModelo, type FilaConsumo } from './consumo';
+
+test('abrevia tokens sin ocultar el valor exacto de origen', () => {
+  expect(abreviarTokens(999)).toBe('999');
+  expect(abreviarTokens(184_000)).toBe('184 mil');
+  expect(abreviarTokens(1_200_000)).toBe('1,2 M');
+});
 
 test('ausencias no se convierten en cero ni en costo total', () => {
   const recibos = [{ agent: 'codex', role: 'implementer', modelo: 'gpt-6.2-sol', uso: { entrada: 100 } }, { agent: 'codex', role: 'auditor', uso: null }];

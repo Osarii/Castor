@@ -10,6 +10,13 @@ export interface ListadoConsumo { filas: FilaConsumo[]; ilegibles: number }
 export type Precios = Record<string, Partial<Record<Metrica, number>>>;
 export interface Total { valores: Partial<Record<Metrica, number>>; faltantes: Record<Metrica, number>; invocaciones: number }
 
+export function abreviarTokens(valor: number): string {
+  if (valor < 1_000) return valor.toLocaleString('es');
+  const escala = valor < 1_000_000 ? 1_000 : 1_000_000;
+  const cifra = valor / escala;
+  return `${new Intl.NumberFormat('es', { maximumFractionDigits: cifra < 10 ? 1 : 0 }).format(cifra)} ${escala === 1_000 ? 'mil' : 'M'}`;
+}
+
 // USD por millón, consultado el 2026-11-27 en las fuentes oficiales:
 // https://platform.claude.com/docs/en/about-claude/pricing
 // https://developers.openai.com/api/docs/pricing
