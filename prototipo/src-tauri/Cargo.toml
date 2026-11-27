@@ -44,6 +44,7 @@ tauri-plugin-notification = "2"
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +
 # 1 unidad de compilación calentaba mucho el Mac Intel en cada compilación).
 lto = "thin"
+codegen-units = 16
 opt-level = "s"
 panic = "abort"
 strip = true

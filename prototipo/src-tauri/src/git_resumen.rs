@@ -24,14 +24,16 @@ fn interpretar_estado(salida: &str) -> Result<ResumenGit, String> {
 }
 
 #[tauri::command]
-pub fn estado_git(repo: String) -> Result<ResumenGit, String> {
-    if repo.trim().is_empty() { return Err("Configura la ruta del repositorio.".into()); }
-    let resultado = Command::new("git")
-        .args(["--no-optional-locks", "-C", &repo, "status", "--porcelain=v1", "--branch", "--untracked-files=normal"])
-        .output()
-        .map_err(|e| format!("No se pudo leer Git: {e}"))?;
-    if !resultado.status.success() { return Err(String::from_utf8_lossy(&resultado.stderr).trim().to_string()); }
-    interpretar_estado(&String::from_utf8(resultado.stdout).map_err(|_| "Git devolvió texto no UTF-8.")?)
+pub async fn estado_git(repo: String) -> Result<ResumenGit, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if repo.trim().is_empty() { return Err("Configura la ruta del repositorio.".into()); }
+        let resultado = Command::new("git")
+            .args(["--no-optional-locks", "-C", &repo, "status", "--porcelain=v1", "--branch", "--untracked-files=normal"])
+            .output()
+            .map_err(|e| format!("No se pudo leer Git: {e}"))?;
+        if !resultado.status.success() { return Err(String::from_utf8_lossy(&resultado.stderr).trim().to_string()); }
+        interpretar_estado(&String::from_utf8(resultado.stdout).map_err(|_| "Git devolvió texto no UTF-8.")?)
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

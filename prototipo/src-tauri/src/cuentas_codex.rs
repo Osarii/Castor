@@ -97,15 +97,21 @@ pub async fn cuentas_agente_estado(app: tauri::AppHandle, proveedor: String, id:
     tauri::async_runtime::spawn_blocking(move || Ok(estado_agente(proveedor, &ruta))).await.map_err(|_| "Fallo interno al comprobar la cuenta")?
 }
 #[tauri::command]
-pub fn cuentas_agente_elegir(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> { almacen_agente(&app, proveedor_agente(&proveedor)?)?.elegir(&id) }
+pub async fn cuentas_agente_elegir(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || almacen_agente(&app, proveedor_agente(&proveedor)?)?.elegir(&id)).await.map_err(|e| e.to_string())?
+}
 #[tauri::command]
-pub fn cuentas_agente_eliminar(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> { almacen_agente(&app, proveedor_agente(&proveedor)?)?.eliminar(&id) }
+pub async fn cuentas_agente_eliminar(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || almacen_agente(&app, proveedor_agente(&proveedor)?)?.eliminar(&id)).await.map_err(|e| e.to_string())?
+}
 #[tauri::command]
-pub fn cuentas_agente_iniciar_sesion(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> {
-    let proveedor = proveedor_agente(&proveedor)?; let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
-    let bin = proveedores::resolver_binario(bin_agente(proveedor).0, None).ok_or("El CLI del agente no está instalado")?;
-    let mut comando = comando_terminal_agente(proveedor, &bin, &ruta)?; comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = comando.spawn().map_err(|_| "No se pudo abrir Terminal para el inicio de sesión")?; std::thread::spawn(move || { let _ = child.wait(); }); Ok(())
+pub async fn cuentas_agente_iniciar_sesion(app: tauri::AppHandle, proveedor: String, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let proveedor = proveedor_agente(&proveedor)?; let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
+        let bin = proveedores::resolver_binario(bin_agente(proveedor).0, None).ok_or("El CLI del agente no está instalado")?;
+        let mut comando = comando_terminal_agente(proveedor, &bin, &ruta)?; comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let mut child = comando.spawn().map_err(|_| "No se pudo abrir Terminal para el inicio de sesión")?; std::thread::spawn(move || { let _ = child.wait(); }); Ok(())
+    }).await.map_err(|e| e.to_string())?
 }
 
 fn proveedor_agente(nombre: &str) -> Result<Proveedor, String> { match nombre { "codex" => Ok(Proveedor::Codex), "claude" => Ok(Proveedor::Claude), "agy" => Ok(Proveedor::Agy), _ => Err("Proveedor de agente inválido".into()) } }
@@ -191,41 +197,45 @@ pub async fn cuentas_codex_estado(
 }
 
 #[tauri::command]
-pub fn cuentas_codex_elegir(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    almacen(&app)?.elegir(&id)
+pub async fn cuentas_codex_elegir(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || almacen(&app)?.elegir(&id)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn cuentas_codex_eliminar(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    almacen(&app)?.eliminar(&id)
+pub async fn cuentas_codex_eliminar(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || almacen(&app)?.eliminar(&id)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn cuentas_codex_iniciar_sesion(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    let ruta = almacen(&app)?.ruta(&id)?;
-    let bin = proveedores::resolver_binario("codex", None).ok_or("Codex no está instalado")?;
-    let mut comando = comando_terminal(&bin, &ruta)?;
-    comando
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let mut proceso = comando
-        .spawn()
-        .map_err(|_| "No se pudo abrir la Terminal para iniciar sesión en Codex")?;
-    std::thread::spawn(move || {
-        let _ = proceso.wait();
-    });
-    Ok(())
+pub async fn cuentas_codex_iniciar_sesion(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ruta = almacen(&app)?.ruta(&id)?;
+        let bin = proveedores::resolver_binario("codex", None).ok_or("Codex no está instalado")?;
+        let mut comando = comando_terminal(&bin, &ruta)?;
+        comando
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut proceso = comando
+            .spawn()
+            .map_err(|_| "No se pudo abrir la Terminal para iniciar sesión en Codex")?;
+        std::thread::spawn(move || {
+            let _ = proceso.wait();
+        });
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn agy_iniciar_sesion() -> Result<(), String> {
-    let bin = proveedores::resolver_binario("agy", None).ok_or("Antigravity no está instalado")?;
-    let mut comando = comando_terminal_agy(&bin)?;
-    comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut proceso = comando.spawn().map_err(|_| "No se pudo abrir la Terminal para iniciar sesión en Antigravity")?;
-    std::thread::spawn(move || { let _ = proceso.wait(); });
-    Ok(())
+pub async fn agy_iniciar_sesion() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bin = proveedores::resolver_binario("agy", None).ok_or("Antigravity no está instalado")?;
+        let mut comando = comando_terminal_agy(&bin)?;
+        comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let mut proceso = comando.spawn().map_err(|_| "No se pudo abrir la Terminal para iniciar sesión en Antigravity")?;
+        std::thread::spawn(move || { let _ = proceso.wait(); });
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

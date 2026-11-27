@@ -1,11 +1,34 @@
 //! Internet uses an isolated browser profile, with no project files or agent actions.
-use castor_design_mode::browser::Browser;
+use crate::browser_lifecycle::ManagedBrowser;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 #[derive(Clone, Default)]
-pub struct InternetState(Arc<Mutex<Option<(String, Browser)>>>);
+pub struct InternetState(Arc<Mutex<Option<(String, ManagedBrowser)>>>);
+
+impl InternetState {
+    pub fn close(&self) {
+        let old = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(old);
+    }
+
+    pub fn expire(&self) {
+        let old = if let Ok(mut slot) = self.0.try_lock() {
+            if slot
+                .as_ref()
+                .is_some_and(|(_, b)| b.expired(std::time::Instant::now()))
+            {
+                slot.take()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        drop(old);
+    }
+}
 
 #[tauri::command]
 pub async fn internet_browser(
@@ -37,14 +60,22 @@ pub async fn internet_browser(
             }
             return Ok(json!(null));
         }
-        if action == "open" && !slot.as_ref().is_some_and(|(id, _)| id == &owner) {
+        if action == "poll" && slot.is_none() {
+            return Ok(Value::Null);
+        }
+        if (action == "open" && !slot.as_ref().is_some_and(|(id, _)| id == &owner))
+            || (action == "navigate" && slot.is_none())
+        {
             std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-            *slot = Some((owner.clone(), Browser::launch_internet(&root)?));
+            // Release the previous session even if the replacement fails to launch.
+            *slot = None;
+            *slot = Some((owner.clone(), ManagedBrowser::launch(&root, true)?));
         }
         let (id, browser) = slot.as_mut().ok_or("Abre primero el navegador")?;
         if id != &owner {
             return Err("Sesión de navegador cerrada".into());
         }
+        let browser = browser.get(action != "poll");
         let target = || data["url"].as_str().ok_or("Dirección requerida");
         match action.as_str() {
             "open" => Ok(json!({"ready":true})),

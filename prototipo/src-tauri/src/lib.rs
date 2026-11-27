@@ -1,4 +1,5 @@
 mod internet;
+mod browser_lifecycle;
 mod capture_export;
 mod design;
 mod design_agent;
@@ -32,6 +33,22 @@ pub fn run() {
         .manage(design::DesignState::default())
         .manage(internet::InternetState::default())
         .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let data = handle.path().app_data_dir().ok();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Some(data) = data { browser_lifecycle::recover(&data); }
+                }).await.ok();
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    let design = handle.state::<design::DesignState>().inner().clone();
+                    let internet = handle.state::<internet::InternetState>().inner().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        design.expire();
+                        internet.expire();
+                    }).await.ok();
+                }
+            });
             if let Ok(maximo) = config_agentes::concurrencia_fases_global(app.handle().clone()) {
                 objetivos::despacho::fijar_concurrencia_global(maximo as usize);
             }
@@ -133,6 +150,25 @@ pub fn run() {
             vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while building tauri application");
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                let design = window.state::<design::DesignState>().inner().clone();
+                let internet = window.state::<internet::InternetState>().inner().clone();
+                let data = window.app_handle().path().app_data_dir().ok();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Some(data) = data { browser_lifecycle::shutdown(&data); }
+                    design.close();
+                    internet.close();
+                });
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Ok(data) = app.path().app_data_dir() { browser_lifecycle::shutdown(&data); }
+                app.state::<design::DesignState>().close();
+                app.state::<internet::InternetState>().close();
+            }
+        });
 }

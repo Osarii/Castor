@@ -266,16 +266,21 @@ pub fn progreso_fiber(fiber: tauri::State<Fiber>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn evidencia_fiber(fiber: tauri::State<Fiber>, run_id: String) -> Result<Value, String> {
-    let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
-    let corrida = estado
-        .runner
-        .obtener_corrida(&run_id)
-        .ok_or("Corrida desconocida")?;
-    if corrida.owner != "tauri" {
-        return Err("Corrida ajena".into());
-    }
-    serde_json::to_value(leer_evidencia(&fiber.data_dir, &run_id)?).map_err(|e| e.to_string())
+pub async fn evidencia_fiber(fiber: tauri::State<'_, Fiber>, run_id: String) -> Result<Value, String> {
+    let estado = fiber.estado.clone();
+    let data_dir = fiber.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let estado = estado.lock().map_err(|e| e.to_string())?;
+        let corrida = estado
+            .runner
+            .obtener_corrida(&run_id)
+            .ok_or("Corrida desconocida")?;
+        if corrida.owner != "tauri" {
+            return Err("Corrida ajena".into());
+        }
+        drop(estado);
+        serde_json::to_value(leer_evidencia(&data_dir, &run_id)?).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
 }
 
 
@@ -298,8 +303,10 @@ pub fn listar_evidencias(data_dir: &std::path::Path) -> Vec<fiber_rs::evidence::
 }
 
 #[tauri::command]
-pub fn corridas_fiber(fiber: tauri::State<Fiber>) -> Result<Value, String> {
-    serde_json::to_value(listar_evidencias(&fiber.data_dir)).map_err(|e| e.to_string())
+pub async fn corridas_fiber(fiber: tauri::State<'_, Fiber>) -> Result<Value, String> {
+    let data_dir = fiber.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || serde_json::to_value(listar_evidencias(&data_dir)).map_err(|e| e.to_string()))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
