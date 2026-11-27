@@ -1,4 +1,4 @@
--- Ejecutar en una base de pruebas después de cambios-10.sql.
+-- Ejecutar en una base de pruebas después de cambios-13.sql.
 begin;
 
 do $$
@@ -32,6 +32,21 @@ begin
       or public.verificar_y_registrar_limite_escucha(v_origen, 0, 600)
       or public.verificar_y_registrar_limite_escucha(v_origen, 2, null) then
     raise exception 'El contador aceptó parámetros fuera de rango';
+  end if;
+end;
+$$;
+
+-- Ejecutar después de cambios-13.sql en la misma base desechable.
+do $$
+begin
+  if has_table_privilege('anon', 'public.auditoria_seguridad', 'SELECT')
+      or has_table_privilege('authenticated', 'public.auditoria_seguridad', 'SELECT')
+      or exists (
+        select 1 from pg_policies
+        where schemaname = 'public' and tablename = 'auditoria_seguridad'
+          and policyname = 'auditoria_seguridad_fde_ve'
+      ) then
+    raise exception 'La bitácora global todavía está expuesta a clientes';
   end if;
 end;
 $$;

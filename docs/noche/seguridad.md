@@ -1,5 +1,28 @@
 # S1 · Auditoría de seguridad de Quimera
 
+## S2 · Estado de correcciones (2026-11-27)
+
+El texto S1 que sigue conserva la evidencia original; las referencias de línea describen el código anterior a S2. No se ejecutó ninguna migración ni se accedió a servicios reales.
+
+| Hallazgo | Estado S2 |
+| --- | --- |
+| S1-01, lectura del anfitrión en macOS | **Mitigado en código, pendiente de prueba real.** El perfil ahora niega `file-read*` y abre rutas declaradas de lectura/escritura, binario resuelto y directorios del sistema. Claude y Antigravity conservan red cuando la solicitud la autoriza, porque la necesitan para el proveedor; un agente aún puede transmitir datos del proyecto. Falta validar Seatbelt y compatibilidad de los CLI en un Mac sin sandbox externo. |
+| S1-02, entorno heredado en Windows | **Corregido en código, pendiente de prueba en Windows.** El bloque del hijo se arma con variables de sistema permitidas y `solicitud.env`; no copia todo el entorno padre. La prueba con variable marcador pasó en macOS sobre el constructor compartido. |
+| RLS de bitácora global | **Mitigación SQL escrita, sin aplicar.** `prototipo/supabase/cambios-13.sql` retira la política FDE global y revoca lectura a `anon` y `authenticated`. `pruebas-seguridad.sql` comprueba ambos privilegios y la ausencia de la política en una base desechable. Privilegios efectivos y estado desplegado siguen sin verificar. |
+| Navegador de Internet, LAN y loopback | **Pendiente de decisión y validación.** No se cambió el navegador. |
+| Intercepción, redirecciones, esquemas y pestañas | **Pendiente de validación.** No se probó navegación ni popup. |
+| Descargas | **Pendiente de validación y política de producto.** |
+| Motor del navegador | **Pendiente de decisión de arquitectura.** El uso previo de Chromium sigue señalado; S2 no agregó dependencias ni lo ejecutó. |
+| CSP y capacidades Tauri | **Pendiente de validación del paquete final.** |
+| `ui_bridge` | **Pendiente de validación local de permisos y protocolo.** |
+| MCP y rutas | **Pendiente de validación con rutas ficticias.** |
+| Otros modos de sandbox | **Pendiente de validación por proveedor y Windows.** |
+| Actualizador de escritorio | **Pendiente de validación de artefacto firmado.** |
+| Actualizador Android | **Pendiente de validación de firma y publicación.** |
+| RLS restante y ciclo de vida | **Pendiente de pruebas en base desechable y decisión de retención.** |
+
+Verificación S2: `bun test src`: **268 aprobadas**; `bun run check`: **0 errores, 0 advertencias**. `cargo test --offline` en `fiber-rs` compiló: **250 aprobadas, 11 fallidas, 2 ignoradas**. Las fallidas requieren `sandbox-exec` o sockets locales, prohibidos por este entorno (`Operation not permitted`); incluyen pruebas preexistentes. Las dos pruebas nuevas de regresión pasaron al ejecutarlas individualmente. No se pudo ejecutar la política Seatbelt, probar Windows ni correr SQL. Duda abierta: confirmar las rutas de bibliotecas y configuración que necesitan los CLI reales antes de distribuir el perfil de lectura más estricto.
+
 Fecha: 2026-11-27. Referencia: `5cd2763`, árbol de trabajo limpio al comenzar. Revisión defensiva del código fuente, sin conexiones a servicios reales, navegador, emulador ni migraciones. Se leyó `security-audit/SKILL.md` y las guías de escritorio/IPC, cliente, protocolo/autenticación, IA/LLM, aislamiento de datos y cadena de suministro. No se usaron subagentes por instrucción expresa. Los hallazgos siguientes son **confirmaciones del comportamiento definido por el código**; la explotación y el estado desplegado no se probaron.
 
 ## Hallazgos confirmados
