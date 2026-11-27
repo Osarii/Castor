@@ -2,7 +2,7 @@
 
 El selector está en **Ajustes → Fondo del escritorio** y en **Cambiar fondo** cuando todas las ventanas están minimizadas. Muestra una vista previa antes de aplicar y permite restaurar el fondo original. Las preferencias se guardan en `quimera-fondo-v1`; la imagen queda en IndexedDB (`quimera-fondos`). No se hace ninguna solicitud de red con los archivos elegidos.
 
-Hay cinco colores de la paleta oficial, imagen PNG/JPG/WebP/GIF y arte ASCII. La imagen se limita a 8 MiB, se comprueba su firma binaria y su tipo declarado, y se rechaza si supera 16 megapíxeles. El selector ofrece cubrir, contener, centrar y atenuación. El ASCII acepta hasta 20 000 caracteres y 12 cuadros separados por `---`; dos diseños vienen incluidos. Se muestra como texto, sin evaluar código ni insertar HTML. Las animaciones ASCII usan menos de tres cuadros por segundo y se detienen con movimiento reducido, pestaña oculta o todas las ventanas minimizadas.
+Hay cinco colores de la paleta oficial, imagen PNG/JPG/WebP/GIF y arte ASCII. La imagen se limita a 25 MiB, se comprueba su firma binaria y su tipo declarado, y se rechaza si supera 16 megapíxeles. El selector ofrece cubrir, contener, centrar y atenuación. El ASCII acepta hasta 20 000 caracteres y 12 cuadros separados por `---`; dos diseños vienen incluidos. Se muestra como texto, sin evaluar código ni insertar HTML. Las animaciones ASCII usan menos de tres cuadros por segundo y se detienen con movimiento reducido, pestaña oculta o todas las ventanas minimizadas.
 
 Un GIF guarda además un fotograma PNG de hasta 1920 × 1080 para movimiento reducido y pausas. Las URL `blob:` se reutilizan y se revocan al reemplazar la imagen o cerrar la página. La CSP ya permitía `blob:` en `img-src`, así que no se cambió.
 

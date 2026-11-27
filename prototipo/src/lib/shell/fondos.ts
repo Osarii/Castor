@@ -1,5 +1,5 @@
 export const CLAVE_FONDO = 'quimera-fondo-v1';
-export const MAX_IMAGEN = 8 * 1024 * 1024;
+export const MAX_IMAGEN = 25 * 1024 * 1024;
 export const MAX_ASCII = 20_000;
 export const PARES = [
   { id: 'cielo', nombre: 'Cielo', anterior: '#A9D8E8' },
@@ -41,7 +41,7 @@ export function tipoImagen(bytes: Uint8Array): string | null {
 }
 
 export async function validarImagen(archivo: File): Promise<Blob> {
-  if (!archivo.size || archivo.size > MAX_IMAGEN) throw new Error('La imagen debe ocupar entre 1 byte y 8 MiB.');
+  if (!archivo.size || archivo.size > MAX_IMAGEN) throw new Error('La imagen debe ocupar entre 1 byte y 25 MiB.');
   const tipo = tipoImagen(new Uint8Array(await archivo.slice(0, 12).arrayBuffer()));
   if (!tipo || archivo.type !== tipo) throw new Error('Solo se aceptan archivos PNG, JPG, WebP o GIF auténticos.');
   return new Blob([archivo], { type: tipo });
