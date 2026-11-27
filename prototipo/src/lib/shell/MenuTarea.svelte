@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import Portal from '$lib/ui/Portal.svelte';
   export type DatosMenuTarea = { id: string; proyecto: string; fijada: boolean; x: number; y: number; origen?: HTMLElement | null; titulo?: string; tipo?: 'tarea' | 'proyecto'; tareas?: string[] };
 </script>
 <script lang="ts">
@@ -67,12 +68,14 @@
 
 {#if menu}
   <!-- svelte-ignore a11y_interactive_supports_focus -->
+<Portal>
   <div bind:this={caja} class="menu-tarea" role="menu" aria-label="Acciones de la tarea" style:left="{pos.x}px" style:top="{pos.y}px" onkeydown={teclas} oncontextmenu={(e) => e.preventDefault()}>
     {#each opciones as op, i (op.etiqueta)}
       {#if i === 3 || ('peligro' in op && op.peligro)}<hr />{/if}
       <button role="menuitem" class:peligro={'peligro' in op && op.peligro} onclick={() => elegir(i)}><Icono nombre={op.icono} />{op.etiqueta}</button>
     {/each}
   </div>
+</Portal>
 {/if}
 
 <style>

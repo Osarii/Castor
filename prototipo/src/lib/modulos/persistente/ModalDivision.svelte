@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Portal from '$lib/ui/Portal.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     servicioObjetivos,
@@ -65,6 +66,7 @@
   }
 </script>
 
+<Portal>
 <div class="modal-telon" role="dialog" aria-modal="true" aria-labelledby="div-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
@@ -172,6 +174,7 @@
     {/if}
   </div>
 </div>
+</Portal>
 
 <style>
   .modal-telon {

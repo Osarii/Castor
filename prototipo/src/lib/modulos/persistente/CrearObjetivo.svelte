@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Portal from '$lib/ui/Portal.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
   import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
@@ -267,6 +268,7 @@
   }
 </script>
 
+<Portal>
 <div class="modal-telon" role="dialog" aria-modal="true" aria-labelledby="crear-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
@@ -598,6 +600,7 @@
     </form>
   </div>
 </div>
+</Portal>
 
 <style>
   .modal-telon {

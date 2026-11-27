@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Portal from '$lib/ui/Portal.svelte';
   import { buscarEnNavegador } from './estadoInternet.svelte';
   import { tick } from 'svelte';
   import { tareasUI, tareasVisibles, proyectos, ir, irSeccion, irProyecto, irTarea, abrirPestanaTarea, cambiarTema, tema, nav, cerrarMenuMovil } from '$lib/estado';
@@ -81,6 +82,7 @@
 <svelte:window onkeydown={teclasGlobales} />
 
 {#if tareasUI.buscarAbierto}
+<Portal>
   <div class="fondo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
     <div class="paleta" role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
       <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca una tarea, un proyecto o un comando…" aria-label="Buscar o ejecutar" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
@@ -102,6 +104,7 @@
       <div class="pie"><span><kbd>↑</kbd><kbd>↓</kbd> moverse</span><span><kbd>↩</kbd> abrir</span><span><kbd>⌘K</kbd> cerrar</span></div>
     </div>
   </div>
+</Portal>
 {/if}
 
 <ModalCrearProyecto abierto={modalProyecto} alCerrar={() => (modalProyecto = false)} />

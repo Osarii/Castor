@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Portal from '$lib/ui/Portal.svelte';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { normalizarErrorServidor } from '$lib/estado/servidor';
   import Icono from '$lib/ui/Icono.svelte';
@@ -53,6 +54,7 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && abierto) cerrar(); }} />
 
 {#if abierto}
+<Portal>
   <div class="modal-fondo" role="presentation" onclick={cerrar}></div>
   <div
     class="modal-caja"
@@ -143,6 +145,7 @@
       </div>
     </form>
   </div>
+</Portal>
 {/if}
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Portal from '$lib/ui/Portal.svelte';
   import { proyectos, chats, agregarMensajeChat, cargarTareas, irTarea, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
@@ -126,6 +127,7 @@
 <svelte:window onkeydown={(e) => { if (abierto && e.key === 'Escape') { e.preventDefault(); alCerrar(); } }} />
 
 {#if abierto}
+<Portal>
   <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
     <div role="dialog" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo">
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
@@ -153,6 +155,7 @@
       </form>
     </div>
   </div>
+</Portal>
 {/if}
 
 <style>
