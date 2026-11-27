@@ -14,6 +14,7 @@
   let maximizada = $state(false);
   let montada = $state(false);
   let elemento: HTMLElement;
+  let contorno: HTMLDivElement;
   let oculta = $state(false);
   let animacion: Animation | null = null;
   let opacidades: Animation[] = [];
@@ -119,6 +120,7 @@
     ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
     interactuando = modo;
+    contorno.style.width = `${rect.ancho}px`; contorno.style.height = `${rect.alto}px`;
     e.preventDefault();
   }
   function mover(e: PointerEvent) {
@@ -130,7 +132,7 @@
       cuadroGesto = 0;
       if (!gesto) return;
       if (gesto.modo === 'mover') elemento.style.transform = `translate3d(${gesto.final.x-gesto.rect.x}px,${gesto.final.y-gesto.rect.y}px,0)`;
-      else rect = gesto.final;
+      else { contorno.style.width = `${gesto.final.ancho}px`; contorno.style.height = `${gesto.final.alto}px`; }
     });
   }
   function terminar() {
@@ -168,6 +170,7 @@
 <section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
   aria-label="Ventana {titulo}" inert={oculta && minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
+  <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
       onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
@@ -188,6 +191,8 @@
 <style>
   .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:13px; background:transparent; isolation:isolate; transform-origin:center center; }
   .cristal { position:absolute; inset:0; z-index:-1; pointer-events:none; border:1px solid var(--linea2); border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); box-shadow:var(--sombra-ventana); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
+  .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:2px solid var(--focus-line); border-radius:13px; }
+  .en-gesto:not(.moviendo) .contorno { display:block; }
   .activa .cristal { border-color:var(--focus-line); }
   .minimizada { pointer-events:none; }
   .minimizada > * { opacity:0; }
