@@ -282,8 +282,11 @@
     background: var(--panel);
     box-shadow: var(--sombra-tarjeta);
     min-height: 360px;
-    max-height: 62vh;
+    flex-shrink: 0;
   }
+  /* El panel crece con su contenido; solo la lista de mensajes se desplaza. */
+  .chat-panel > :global(*) { flex-shrink: 0; }
+  .chat-panel > :global(.lista-mensajes) { flex: 1 0 auto; max-height: 46vh; }
   .chat-panel :global(.cabecera-panel) { margin:0 -16px; flex-shrink:0; }
   .sin-proyecto {
     padding: 28px;
