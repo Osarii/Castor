@@ -17,7 +17,7 @@
   let oculta = $state(false);
   let animacion: Animation | null = null;
   let vuelo = $state(false);
-  let interactuando = $state(false);
+  let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
   let transicion = 0;
   let cerrando = false;
@@ -60,8 +60,13 @@
       if (!barra || !origen.width || !origen.height) { oculta = esconder; return; }
       const visible = destino?.parentElement?.getBoundingClientRect() ?? barra;
       vuelo = true;
+      // La capa y el contenido se pintan antes de empezar; si no, esos cuadros se comen la animación.
+      if (!esconder) elemento.style.opacity = '0';
+      await new Promise<void>(listo => requestAnimationFrame(() => requestAnimationFrame(() => listo())));
+      if (gestoActual !== transicion) { elemento.style.opacity = ''; return; }
       animacion = elemento.animate(cuadrosVentana(origen, barra, visible),
-        { duration:240, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'cubic-bezier(.2,.8,.2,1)' });
+        { duration:360, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'cubic-bezier(.45,0,.25,1)' });
+      elemento.style.opacity = '';
     }
     const actual = animacion;
     if (!actual) return;
@@ -105,7 +110,7 @@
     if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
     ++transicion; animacion?.cancel(); animacion = null; vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
-    interactuando = true;
+    interactuando = modo;
     e.preventDefault();
   }
   function mover(e: PointerEvent) {
@@ -133,7 +138,7 @@
       guardarVentana(id, rect);
     }
     gesto = null;
-    interactuando = false;
+    interactuando = '';
   }
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
     if (!e.key.startsWith('Arrow') || maximizada) return;
@@ -152,7 +157,7 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando}
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
   aria-label="Ventana {titulo}" inert={minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
@@ -174,11 +179,11 @@
 <style>
   .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--linea2); border-radius:13px; background:transparent; box-shadow:var(--sombra-ventana); isolation:isolate; transform-origin:center center; }
   .ventana-escritorio::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
-  .en-vuelo, .en-gesto { box-shadow:none; will-change:transform,opacity; }
+  .en-vuelo, .en-gesto { box-shadow:none; }
+  .en-vuelo, .moviendo { will-change:transform,opacity; }
   .en-vuelo::before, .en-gesto::before { backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .en-vuelo :global(*), .en-gesto :global(*) { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
   .activa { border-color:var(--focus-line); }
-  .minimizada { display:none; }
+  .minimizada { visibility:hidden; opacity:0; pointer-events:none; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
   .activa .ventana-cabecera { background:var(--panel-2); }
   .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }

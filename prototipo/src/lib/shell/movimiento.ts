@@ -11,7 +11,7 @@ export function cuadrosVentana(ventana: DOMRect, boton: DOMRect, visible: DOMRec
   const escala = Math.min(.22, boton.width / ventana.width, boton.height / ventana.height);
   return [
     { offset:0, transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
-    { offset:.78, opacity:1 },
+    { offset:.7, opacity:.9 },
     { offset:1, transform:`translate3d(${dx}px, ${dy}px, 0) scale(${escala})`, opacity:0 },
   ];
 }

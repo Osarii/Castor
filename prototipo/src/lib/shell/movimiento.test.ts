@@ -14,7 +14,7 @@ test('la ventana maximizada vuela desde su centro al botón, sin recorte', () =>
     { left:300, right:700 } as DOMRect,
   );
   expect(cuadros[0].transform).toBe('translate3d(0, 0, 0) scale(1)');
-  expect(cuadros[1].opacity).toBe(1);
+  expect(cuadros[1].opacity).toBe(.9);
   expect(cuadros[2].transform).toBe('translate3d(-50px, 348px, 0) scale(0.05)');
   expect(cuadros[2].opacity).toBe(0);
   expect(cuadros[2].clipPath).toBeUndefined();

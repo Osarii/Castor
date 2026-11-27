@@ -20,7 +20,7 @@
     --resalte:#d8eff51c;
     --sombra-tarjeta:inset 0 1px 0 #d8eff514,0 4px 16px #07121c18;
     --sombra-ventana:inset 0 1px 0 #d8eff526,0 24px 60px #07121c70,0 4px 14px #07121c40;
-    --glass-filter:blur(18px) saturate(140%);
+    --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#d8eff50c,transparent 50%);
   }
   :root[data-theme='light']:not([data-solido]):not(.solido) {
@@ -30,7 +30,7 @@
     --panel:#ffffff99;
     --workspace-nav:#edf6f7a6;
     --ticket-surface:#ffffff8c;
-    --glass-filter:blur(18px) saturate(140%);
+    --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
   }
 }
