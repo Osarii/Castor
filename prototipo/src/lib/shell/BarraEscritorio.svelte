@@ -43,10 +43,10 @@
     {/if}
   </div>
   <div class="ventanas-abiertas">
-    <button class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={mostrarPrincipal}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
+    <button data-ventana="principal" class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={mostrarPrincipal}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = aplicaciones.find(a => a.id === panel.id)!}
-      <button class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirPanel(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span>{#if panel.minimizada}<i aria-hidden="true"></i>{/if}</button>
+      <button data-ventana={panel.id} class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirPanel(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span>{#if panel.minimizada}<i aria-hidden="true"></i>{/if}</button>
     {/each}
   </div>
   <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
@@ -55,7 +55,9 @@
 
 <style>
   .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; justify-self:center; border:1px solid var(--linea2); border-radius:16px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
-  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:background-color var(--t-rapido),color var(--t-rapido); }
+  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),background-color var(--t-rapido),color var(--t-rapido); }
+  button:hover:not(:disabled) { transform:translateY(-3px); }
+  button:active:not(:disabled) { transform:translateY(-1px) scale(.96); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
   .seleccionada::after { content:''; position:absolute; left:calc(50% - 3px); bottom:2px; width:6px; height:2px; border-radius:2px; background:var(--focus-line); }
@@ -63,7 +65,8 @@
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }
   .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
   .ventanas-abiertas i { width:4px; height:4px; border-radius:50%; background:var(--txt3); }
-  .menu-paneles { position:absolute; bottom:calc(100% + 9px); left:0; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); }
+  .menu-paneles { position:absolute; bottom:calc(100% + 9px); left:0; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; animation:aparecer-menu .16s var(--e-out) both; }
+  @keyframes aparecer-menu { from { transform:translateY(6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
   @media(max-width:720px) { .barra-escritorio { justify-self:stretch; } .anadir-panel span, .ventanas-abiertas span, .ordenar { display:none; } button { padding-inline:7px; } }
 </style>

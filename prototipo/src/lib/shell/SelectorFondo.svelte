@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { ASCII_INCORPORADOS, COLORES, cuadrosAscii, validarImagen, type Fondo } from './fondos';
+  import { ASCII_INCORPORADOS, PARES, cuadrosAscii, validarImagen, type Fondo } from './fondos';
   import { fondo, estadoFondo, aplicarFondo, cargarImagenFondo, guardarImagenFondo, restaurarFondo } from './fondos.svelte';
   let borrador = $state<Fondo>({ ...fondo });
   let archivo = $state<Blob | null>(null);
@@ -63,15 +63,19 @@
 
 <section class="selector-fondo" aria-labelledby="titulo-fondo">
   <h2 id="titulo-fondo">Fondo del escritorio</h2>
-  <p>Elige un color, una imagen local o arte ASCII. La imagen permanece en este dispositivo.</p>
+  <p>Elige un par de colores para ambos temas, una imagen local o arte ASCII. La imagen permanece en este dispositivo.</p>
   <div class="tipos" role="group" aria-label="Tipo de fondo">
     {#each [['predeterminado','Predeterminado'],['color','Color sólido'],['imagen','Imagen o GIF'],['ascii','ASCII']] as opcion}
       <button type="button" class:activo={borrador.tipo === opcion[0]} onclick={() => borrador.tipo = opcion[0] as Fondo['tipo']}>{opcion[1]}</button>
     {/each}
   </div>
   {#if borrador.tipo === 'color'}
-    <div class="colores" role="group" aria-label="Colores de la paleta">
-      {#each COLORES as color}<button type="button" class:activo={borrador.color === color} style:background={color} aria-label={`Color ${color}`} aria-pressed={borrador.color === color} onclick={() => borrador.color = color}></button>{/each}
+    <div class="colores" role="group" aria-label="Pares de colores">
+      {#each PARES as par}
+        <button type="button" class:activo={borrador.color === par.id} aria-label={`Fondo ${par.nombre}`} aria-pressed={borrador.color === par.id} onclick={() => borrador.color = par.id}>
+          <span class="muestras" aria-hidden="true"><i style:background={`var(--fondo-claro-${par.id})`}></i><i style:background={`var(--fondo-oscuro-${par.id})`}></i></span><span>{par.nombre}</span>
+        </button>
+      {/each}
     </div>
   {:else if borrador.tipo === 'imagen'}
     <label>Elegir imagen o GIF <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={elegir} /></label>
@@ -85,12 +89,17 @@
       <textarea rows="6" maxlength="20000" bind:value={borrador.ascii} spellcheck="false"></textarea>
     </label>
   {/if}
-  <div class="vista" aria-label="Vista previa del fondo" style:background={borrador.tipo === 'color' ? borrador.color : 'var(--escritorio)'}>
+  {#if borrador.tipo === 'color'}
+    <div class="vistas-par" aria-label="Vista previa en ambos temas">
+      <div style:background={`var(--fondo-claro-${borrador.color})`}><span>Claro</span></div>
+      <div style:background={`var(--fondo-oscuro-${borrador.color})`}><span>Oscuro</span></div>
+    </div>
+  {:else}<div class="vista" aria-label="Vista previa del fondo">
     {#if borrador.tipo === 'imagen' && imagen}
       <img src={movimientoReducido() || !visible ? imagenFija : imagen} alt="" class:contener={borrador.ajuste === 'contener'} class:centrar={borrador.ajuste === 'centrar'} />
       <div class="velo" style:opacity={borrador.atenuacion / 100}></div>
     {:else if borrador.tipo === 'ascii'}<pre aria-hidden="true">{cuadros[movimientoReducido() ? 0 : cuadro % cuadros.length] ?? ''}</pre>{/if}
-  </div>
+  </div>{/if}
   {#if error || estadoFondo.error}<p role="alert">{error || estadoFondo.error}</p>{/if}
   <div class="acciones"><button type="button" class="b primario" onclick={aplicar}>Aplicar fondo</button><button type="button" class="b" onclick={restaurar}>Restaurar predeterminado</button></div>
 </section>
@@ -101,8 +110,13 @@
   .tipos,.colores,.acciones { display:flex; flex-wrap:wrap; gap:8px; }
   .tipos button,.acciones button { padding:7px 11px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); }
   .tipos button.activo { border-color:var(--focus-line); background:var(--sel); }
-  .colores button { width:42px; height:42px; border:2px solid var(--linea2); border-radius:9px; }
+  .colores button { display:grid; gap:4px; justify-items:center; min-width:72px; padding:5px; border:2px solid var(--linea2); border-radius:9px; background:var(--campo); font-size:var(--f-sec); }
   .colores button.activo { outline:3px solid var(--focus-line); outline-offset:2px; }
+  .muestras { display:flex; width:58px; height:32px; overflow:hidden; border-radius:5px; border:1px solid var(--linea2); }
+  .muestras i { flex:1; }
+  .vistas-par { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .vistas-par > div { display:flex; align-items:end; height:112px; padding:8px; border:1px solid var(--linea2); border-radius:10px; }
+  .vistas-par span { padding:3px 7px; border-radius:6px; background:var(--panel); color:var(--txt); font-size:var(--f-sec); box-shadow:var(--sombra-tarjeta); }
   label { display:grid; gap:7px; color:var(--txt); } select,textarea { padding:8px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); }
   textarea { width:100%; font-family:var(--mono); resize:vertical; }
   .vista { position:relative; height:150px; overflow:hidden; border:1px solid var(--linea2); border-radius:10px; }

@@ -277,9 +277,23 @@ fn planificar_fases_bloqueante(
     let cancelado = AtomicBool::new(false);
     for intento in 0..2 {
         let solicitud = construir_solicitud_rol(&cfg, agente, RolAgente::Revision, &instrucciones)?;
+        let inicio = std::time::Instant::now();
         let salida = aislamiento
             .ejecutar_cancelable(&solicitud, &cancelado)
             .map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
+        if let Some(data) = data {
+            let recibo = fiber_rs::evidence::ReciboInvocacion {
+                agent: agente.into(), role: "planificador".into(), executable: solicitud.programa.clone(),
+                exit_code: salida.exit_code, termination: "CONFIRMED".into(),
+                start_ms: Some(0), end_ms: Some(inicio.elapsed().as_millis() as u64),
+                uso: fiber_rs::provider_usage::parsear_uso_proveedor(agente, &salida.stdout),
+                modelo: fiber_rs::provider_usage::modelo_reportado(agente, &salida.stdout),
+                fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
+            };
+            if let Err(e) = crate::consumo::guardar_planificador(data, &repo, &recibo) {
+                eprintln!("No se pudo guardar consumo de planificación: {e}");
+            }
+        }
         if salida.exit_code != 0 {
             if agente == "claude" && fiber_rs::proveedor_real::es_error_auth_claude(&format!("{}\n{}", salida.stdout, salida.stderr)) {
                 return Err(format!("CLAUDE_AUTH_FAILED: {}", fiber_rs::proveedor_real::ERROR_AUTH_CLAUDE));

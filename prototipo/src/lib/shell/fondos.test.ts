@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { CLAVE_FONDO, FONDO_INICIAL, MAX_IMAGEN, cuadrosAscii, leerFondo, tipoImagen, validarImagen } from './fondos';
+import { CLAVE_FONDO, FONDO_INICIAL, MAX_IMAGEN, cuadrosAscii, leerFondo, parFondo, tipoImagen, validarImagen } from './fondos';
 
 test('la preferencia persiste y los datos corruptos vuelven a valores seguros', () => {
   const datos = new Map<string, string>();
@@ -17,11 +17,20 @@ test('aplicar escribe la preferencia para el siguiente inicio', async () => {
   try {
     const { aplicarFondo } = await import('./fondos.svelte');
     aplicarFondo({ tipo:'color', color:'#8C0E03' });
-    expect(leerFondo(datos.get(CLAVE_FONDO)!)).toEqual({ ...FONDO_INICIAL, tipo:'color', color:'#8C0E03' });
+    expect(leerFondo(datos.get(CLAVE_FONDO)!)).toEqual({ ...FONDO_INICIAL, tipo:'color', color:'granate' });
   } finally {
     if (previo) Object.defineProperty(globalThis, 'localStorage', previo);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
+});
+
+test('migra cada color guardado a su par claro y oscuro', () => {
+  expect(parFondo('#A9D8E8')).toBe('cielo');
+  expect(parFondo('#D8EFF5')).toBe('bruma');
+  expect(parFondo('#F6FAF9')).toBe('nieve');
+  expect(parFondo('#211B1B')).toBe('noche');
+  expect(parFondo('#8C0E03')).toBe('granate');
+  expect(leerFondo('{"tipo":"color","color":"#211B1B"}').color).toBe('noche');
 });
 
 test('solo admite las firmas y tamaños de imágenes permitidos', async () => {

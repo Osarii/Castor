@@ -505,7 +505,7 @@ mod tests {
                     termination: "CONFIRMED".into(),
                     start_ms: None,
                     end_ms: None,
-                    uso: None,
+                    uso: None, modelo: None, fecha_ms: None,
                 }],
                 audit_verdict: Some("PASS".into()),
                 reason: None,

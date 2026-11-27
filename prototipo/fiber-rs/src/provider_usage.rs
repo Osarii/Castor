@@ -81,6 +81,21 @@ pub fn parsear_uso_proveedor(proveedor: &str, output: &str) -> Option<UsoProveed
     visto.then_some(total)
 }
 
+/// Solo devuelve el modelo cuando el CLI lo identifica sin ambigüedad.
+pub fn modelo_reportado(proveedor: &str, output: &str) -> Option<String> {
+    for linea in output.lines().rev() {
+        let Ok(v) = serde_json::from_str::<Value>(linea) else { continue };
+        if proveedor == "claude" && v.get("type").and_then(Value::as_str) == Some("result") {
+            let modelos = v.get("modelUsage")?.as_object()?;
+            if modelos.len() == 1 { return modelos.keys().next().cloned(); }
+        }
+        if matches!(proveedor, "agy" | "antigravity") && v.get("event").and_then(Value::as_str) == Some("result") {
+            return v.pointer("/result/model").and_then(Value::as_str).map(str::to_owned);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +115,8 @@ mod tests {
         assert_eq!(parsear_uso_proveedor("antigravity", r#"{"event":"result","result":{"status":"SUCCESS","usage":{"input_tokens":3,"output_tokens":4,"cache_read_tokens":8}}}"#).unwrap().cache_lectura, Some(8));
         assert_eq!(parsear_uso_proveedor("agy", r#"{"event":"result","result":{"status":"SUCCESS","usage":{"cache_write_tokens":2}}}"#).unwrap().cache_escritura, Some(2));
         assert_eq!(parsear_uso_proveedor("claude", r#"{"type":"result","usage":{"cache_creation_input_tokens":5}}"#).unwrap().entrada, None);
+        assert_eq!(modelo_reportado("claude", r#"{"type":"result","modelUsage":{"claude-sonnet-4-5-20250929":{"inputTokens":3}}}"#).as_deref(), Some("claude-sonnet-4-5-20250929"));
+        assert_eq!(modelo_reportado("codex", codex), None);
+        assert_eq!(modelo_reportado("agy", r#"{"event":"result","result":{"model":"gemini-4-argon"}}"#).as_deref(), Some("gemini-4-argon"));
     }
 }

@@ -7,6 +7,7 @@
   import { escritorio, mostrarPrincipal } from './escritorio.svelte';
   import { apariencia } from './apariencia.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
+  import { fondo } from './fondos.svelte';
   import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
   let { titulo, riel, arbol, derecho, estado, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; estado: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
@@ -22,8 +23,13 @@
     medir(); const observer = new ResizeObserver(medir); observer.observe(superficie);
     return () => observer.disconnect();
   });
+  function menuContextual(e: MouseEvent) {
+    const blanco = e.target as HTMLElement;
+    if (blanco.closest('.ventana') && blanco.closest('button, nav, .ventana-cabecera, .barra-escritorio') && !blanco.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
+  }
 </script>
-<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible}>
+<svelte:window oncontextmenu={menuContextual} />
+<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
   <header>{@render titulo()}</header>
   <div class="cuerpo">
@@ -52,6 +58,8 @@
 <style>
   .ventana { --ancho-menu:166px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) auto 26px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
+  .ventana.fondo-solido { background:var(--fondo-elegido); }
+  .ventana.fondo-solido::before { display:none; }
   .menu-compacto { --ancho-menu:52px; }
   header { min-width:0; border-radius:18px; overflow:hidden; box-shadow:0 2px 10px #0002; }
   .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr) 300px; gap:12px; min-height:0; }

@@ -430,7 +430,7 @@ echo ORCHESTOR_CANARY_V1
         });
         match &salida {
             Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(error) => emitir("fin", Some(error.clone()), None, false),
+            Err(error) => { emitir("fin", Some(error.clone()), None, false); self.registrar_recibo(agente, rol, sol, -1, self.vivo.t0.elapsed().as_millis() as u64, ""); },
         }
         salida
     }
@@ -468,12 +468,15 @@ echo ORCHESTOR_CANARY_V1
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, programa: &str, exit_code: i32, start_ms: u64, stdout: &str) {
-        let exe = Path::new(programa)
+    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str) {
+        let exe = Path::new(&sol.programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| programa.to_string());
+            .unwrap_or_else(|| sol.programa.to_string());
         let fin = self.vivo.t0.elapsed().as_millis() as u64;
+        let modelo = sol.args.windows(2).find(|a| matches!(a[0].as_str(), "--model" | "-m"))
+            .map(|a| a[1].clone())
+            .or_else(|| crate::provider_usage::modelo_reportado(agent, stdout));
         if let Ok(mut a) = self.vivo.activa.lock() { *a = None; }
         if let Ok(mut g) = self.vivo.recibos.lock() {
             g.push(ReciboInvocacion {
@@ -485,6 +488,8 @@ echo ORCHESTOR_CANARY_V1
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
                 uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
+                modelo,
+                fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             });
         }
     }
@@ -628,8 +633,8 @@ impl ProveedorMision for ProveedorMisionReal {
         let mut sol = construir_solicitud_claude(&self.config, prompt)?;
         sol.timeout_ms = self.timeout_ms;
         let inicio = self.iniciar_invocacion("claude", "redactor");
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)?;
-        self.registrar_recibo("claude", "redactor", &sol.programa, salida.exit_code, inicio, &salida.stdout);
+        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado).map_err(|e| { self.registrar_recibo("claude", "redactor", &sol, -1, inicio, ""); e })?;
+        self.registrar_recibo("claude", "redactor", &sol, salida.exit_code, inicio, &salida.stdout);
         if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
         let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
             .map_err(|e| format!("REDACTOR_JSON_INVALID: {e}"))?;
@@ -666,7 +671,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .and_then(|b| b.timeout_per_invocation_ms);
         let t_ini = self.iniciar_invocacion(agente, "supervisor");
         let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
-        self.registrar_recibo(agente, "supervisor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
+        self.registrar_recibo(agente, "supervisor", &sol, salida.exit_code, t_ini, &salida.stdout);
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
@@ -683,7 +688,7 @@ impl ProveedorMision for ProveedorMisionReal {
         asignacion: &AsignacionMision,
         objetivo: &str,
         instrucciones: &str,
-        _ciclo: u32,
+        ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
         let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno);
@@ -695,12 +700,13 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;
-        let t_ini = self.iniciar_invocacion(&asignacion.agent, "implementer");
-        let salida = self.ejecutar_agente(&sol, &asignacion.agent, "implementer")?;
+        let rol = if ciclo == 0 { "implementer" } else { "reparación" };
+        let t_ini = self.iniciar_invocacion(&asignacion.agent, rol);
+        let salida = self.ejecutar_agente(&sol, &asignacion.agent, rol)?;
         self.registrar_recibo(
             &asignacion.agent,
-            "implementer",
-            &sol.programa,
+            rol,
+            &sol,
             salida.exit_code,
             t_ini,
             &salida.stdout,
@@ -790,7 +796,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");
         let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
-        self.registrar_recibo(&agente, "auditor", &sol.programa, salida.exit_code, t_ini, &salida.stdout);
+        self.registrar_recibo(&agente, "auditor", &sol, salida.exit_code, t_ini, &salida.stdout);
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));

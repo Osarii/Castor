@@ -45,7 +45,7 @@ impl Caso {
             run_id: mission, project_id: "proyecto".into(), mode: "mission".into(), status: "VERIFIED".into(),
             objective: "criterio".into(), changed_files: vec!["mod.txt".into(), "nuevo.txt".into(), "del.txt".into()],
             provider_invocations: 1, receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(),
-                executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None }],
+                executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None, modelo: None, fecha_ms: None }],
             audit_verdict: Some("PASS".into()), reason: None, error: None, extra: json!({}) };
         crate::objetivo_resultado::guardar_resultado(&data, &ev).unwrap();
         let gh = root.join("gh");

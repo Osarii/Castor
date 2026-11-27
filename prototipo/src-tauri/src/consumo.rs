@@ -1,5 +1,5 @@
 use fiber_rs::{evidence::EvidenciaCorrida, objetivos::EstadoTarea, objetivos_store::{JsonObjetivosStore, ObjetivosStore}};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 use tauri::Manager;
 
@@ -17,6 +17,18 @@ pub struct FilaConsumo {
 
 #[derive(Serialize)]
 pub struct ListadoConsumo { filas: Vec<FilaConsumo>, ilegibles: usize }
+
+#[derive(Serialize, Deserialize)]
+struct RegistroDirecto { proyecto: String, recibo: fiber_rs::evidence::ReciboInvocacion }
+
+pub(crate) fn guardar_planificador(dir: &Path, repo: &Path, recibo: &fiber_rs::evidence::ReciboInvocacion) -> Result<(), String> {
+    let carpeta = dir.join("consumo-directo");
+    std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
+    let proyecto = repo.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Proyecto".into());
+    let registro = RegistroDirecto { proyecto, recibo: recibo.clone() };
+    let bytes = serde_json::to_vec(&registro).map_err(|e| e.to_string())?;
+    std::fs::write(carpeta.join(format!("{}.json", uuid::Uuid::new_v4())), bytes).map_err(|e| e.to_string())
+}
 
 fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, String, bool)>, vistos: &mut HashSet<String>, filas: &mut Vec<FilaConsumo>, ilegibles: &mut usize) {
     let Ok(raiz) = std::fs::canonicalize(dir) else { return };
@@ -36,11 +48,40 @@ fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, St
         let relacion = mapa.get(id);
         let fecha = entrada.metadata().ok().and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
+        let mut recibos = ev.receipts;
+        completar_desde_actividad(dir, id, &mut recibos);
         filas.push(FilaConsumo {
             run_id: id.into(), objetivo_id: relacion.map(|r| r.0.clone()),
             objetivo_titulo: relacion.map(|r| r.1.clone()), fase: relacion.map(|r| r.2.clone()),
-            fecha, en_curso: false, invocaciones: ev.provider_invocations, recibos: ev.receipts,
+            fecha, en_curso: false, invocaciones: ev.provider_invocations, recibos,
         });
+    }
+}
+
+// Los registros antiguos guardaban stdout por línea y un evento `fin` por invocación.
+// Solo se recupera el uso si agente y rol permiten asociarlo sin ambigüedad al recibo.
+fn completar_desde_actividad(dir: &Path, id: &str, recibos: &mut [fiber_rs::evidence::ReciboInvocacion]) {
+    if recibos.iter().all(|r| r.uso.is_some() && r.fecha_ms.is_some()) { return }
+    let Ok(contenido) = std::fs::read_to_string(dir.join("objetivos-actividad").join(format!("{id}.jsonl"))) else { return };
+    let mut pendientes: HashMap<(String, String), String> = HashMap::new();
+    let mut indices: HashMap<(String, String), usize> = HashMap::new();
+    for linea in contenido.lines() {
+        let Ok(paso) = serde_json::from_str::<fiber_rs::actividad_corrida::PasoActividad>(linea) else { continue };
+        let (Some(agente), Some(rol)) = (paso.agente, paso.rol) else { continue };
+        let clave = (agente, rol);
+        if paso.tipo == "salida" {
+            if let Some(cuerpo) = paso.cuerpo { pendientes.entry(clave).or_default().push_str(&format!("{cuerpo}\n")); }
+        } else if paso.tipo == "fin" {
+            let desde = indices.entry(clave.clone()).or_default();
+            if let Some(recibo) = recibos.iter_mut().filter(|r| r.agent == clave.0 && r.role == clave.1).nth(*desde) {
+                let salida = pendientes.remove(&clave).unwrap_or_default();
+                if recibo.uso.is_none() { recibo.uso = fiber_rs::provider_usage::parsear_uso_proveedor(&clave.0, &salida); }
+                if recibo.modelo.is_none() { recibo.modelo = fiber_rs::provider_usage::modelo_reportado(&clave.0, &salida); }
+                recibo.fecha_ms.get_or_insert(paso.ts.unwrap_or(0));
+                if recibo.fecha_ms == Some(0) { recibo.fecha_ms = None; }
+            }
+            *desde += 1;
+        }
     }
 }
 
@@ -60,7 +101,7 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
     for objetivo in objetivos {
         for tarea in objetivo.tareas {
             for id in tarea.historial_misiones.iter().chain(tarea.uso_intentos.iter().map(|u| &u.mision)).chain(tarea.mision.iter()) {
-                mapa.insert(id.clone(), (objetivo.id.clone(), objetivo.titulo.clone(), tarea.entrada.id.clone(), tarea.estado == EstadoTarea::EnCurso && tarea.mision.as_ref() == Some(id)));
+                mapa.insert(id.clone(), (objetivo.id.clone(), objetivo.titulo.clone(), tarea.entrada.criterio.clone(), tarea.estado == EstadoTarea::EnCurso && tarea.mision.as_ref() == Some(id)));
             }
         }
     }
@@ -68,6 +109,20 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
     let mut vistos = HashSet::new();
     leer_dir(dir, "objetivos-resultados", &mapa, &mut vistos, &mut filas, &mut ilegibles);
     leer_dir(dir, "evidence", &mapa, &mut vistos, &mut filas, &mut ilegibles);
+    if let Ok(entradas) = std::fs::read_dir(dir.join("consumo-directo")) {
+        for entrada in entradas.flatten() {
+            if entrada.path().extension().and_then(|x| x.to_str()) != Some("json") || !entrada.file_type().is_ok_and(|t| t.is_file()) { continue }
+            match std::fs::read(entrada.path()).ok().and_then(|b| serde_json::from_slice::<RegistroDirecto>(&b).ok()) {
+                Some(registro) => filas.push(FilaConsumo {
+                    run_id: entrada.file_name().to_string_lossy().into_owned(), objetivo_id: None,
+                    objetivo_titulo: Some(registro.proyecto), fase: Some("Planificación".into()),
+                    fecha: registro.recibo.fecha_ms.map(|n| n / 1000), en_curso: false,
+                    invocaciones: 1, recibos: vec![registro.recibo],
+                }),
+                None => ilegibles += 1,
+            }
+        }
+    }
     for (id, (objetivo_id, objetivo_titulo, fase, en_curso)) in mapa {
         if !vistos.contains(&id) {
             filas.push(FilaConsumo { run_id: id, objetivo_id: Some(objetivo_id), objetivo_titulo: Some(objetivo_titulo), fase: Some(fase), fecha: None, en_curso, invocaciones: 0, recibos: Vec::new() });
@@ -111,6 +166,31 @@ mod tests {
         assert!(filas.is_empty());
         std::fs::write(dir.join("objetivos.json"), "{").unwrap();
         assert_eq!(listar(&dir).unwrap().ilegibles, 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn recupera_uso_exactamente_de_un_fin_asociado() {
+        let dir = std::env::temp_dir().join(format!("consumo-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("objetivos-actividad")).unwrap();
+        let id = uuid::Uuid::new_v4().to_string();
+        let evento = |tipo: &str, cuerpo: Option<&str>| serde_json::json!({
+            "id":"1","tipo":tipo,"titulo":"Codex","subtitulo":null,"ruta":null,
+            "duracion_ms":null,"fallo":false,"en_curso":false,"cuerpo_tipo":"texto",
+            "cuerpo":cuerpo,"comando":null,"codigo_salida":0,"agente":"codex",
+            "rol":"implementer","ts":1000
+        }).to_string();
+        std::fs::write(dir.join("objetivos-actividad").join(format!("{id}.jsonl")), format!("{}\n{}\n",
+            evento("salida", Some(r#"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":2}}"#)),
+            evento("fin", None))).unwrap();
+        let mut recibos = vec![fiber_rs::evidence::ReciboInvocacion {
+            agent: "codex".into(), role: "implementer".into(), executable: "codex".into(),
+            exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None,
+            uso: None, modelo: None, fecha_ms: None,
+        }];
+        completar_desde_actividad(&dir, &id, &mut recibos);
+        assert_eq!(recibos[0].uso.as_ref().unwrap().entrada, Some(6));
+        assert_eq!(recibos[0].fecha_ms, Some(1000));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

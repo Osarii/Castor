@@ -21,7 +21,7 @@
   });
 </script>
 
-<div class="fondo-escritorio" aria-hidden="true" style:background={fondo.tipo === 'color' ? fondo.color : 'transparent'}>
+<div class="fondo-escritorio" aria-hidden="true" style:background={fondo.tipo === 'color' ? `var(--fondo-par-${fondo.color})` : 'transparent'}>
   {#if fondo.tipo === 'imagen' && estadoFondo.url}
     <img src={movimientoReducido() || pausado ? estadoFondo.quieto : estadoFondo.url} alt="" class:contener={fondo.ajuste === 'contener'} class:centrar={fondo.ajuste === 'centrar'} />
     <div class="velo" style:opacity={fondo.atenuacion / 100}></div>
