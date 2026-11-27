@@ -7,6 +7,7 @@ mod chat;
 mod cuentas_codex;
 mod consumo;
 mod limites_codex;
+mod uso_ia;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
@@ -80,6 +81,8 @@ pub fn run() {
             cuentas_codex::agy_estado_sesion,
             consumo::listar_consumo,
             limites_codex::limites_codex,
+            uso_ia::uso_claude,
+            uso_ia::uso_antigravity,
             config_agentes::claude_llavero,
             config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,
