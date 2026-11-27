@@ -1,6 +1,6 @@
 use fiber_rs::{evidence::EvidenciaCorrida, objetivos::EstadoTarea, objetivos_store::{JsonObjetivosStore, ObjetivosStore}};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, io::{BufRead, BufReader}, path::{Path, PathBuf}};
 use tauri::Manager;
 
 #[derive(Serialize)]
@@ -42,8 +42,8 @@ fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, St
         if ruta.extension().and_then(|x| x.to_str()) != Some("json") { continue }
         let Some(id) = ruta.file_stem().and_then(|x| x.to_str()) else { *ilegibles += 1; continue };
         if uuid::Uuid::parse_str(id).is_err() { *ilegibles += 1; continue }
-        let Ok(bytes) = std::fs::read(&ruta) else { *ilegibles += 1; continue };
-        let Ok(ev) = serde_json::from_slice::<EvidenciaCorrida>(&bytes) else { *ilegibles += 1; continue };
+        let Ok(file) = std::fs::File::open(&ruta) else { *ilegibles += 1; continue };
+        let Ok(ev) = serde_json::from_reader::<_, EvidenciaCorrida>(BufReader::new(file)) else { *ilegibles += 1; continue };
         if ev.run_id != id || !vistos.insert(id.to_owned()) { continue }
         let relacion = mapa.get(id);
         let fecha = entrada.metadata().ok().and_then(|m| m.modified().ok())
@@ -62,19 +62,23 @@ fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, St
 // Solo se recupera el uso si agente y rol permiten asociarlo sin ambigüedad al recibo.
 fn completar_desde_actividad(dir: &Path, id: &str, recibos: &mut [fiber_rs::evidence::ReciboInvocacion]) {
     if recibos.iter().all(|r| r.uso.is_some() && r.fecha_ms.is_some()) { return }
-    let Ok(contenido) = std::fs::read_to_string(dir.join("objetivos-actividad").join(format!("{id}.jsonl"))) else { return };
+    let Ok(file) = std::fs::File::open(dir.join("objetivos-actividad").join(format!("{id}.jsonl"))) else { return };
     let mut pendientes: HashMap<(String, String), String> = HashMap::new();
     let mut indices: HashMap<(String, String), usize> = HashMap::new();
-    for linea in contenido.lines() {
-        let Ok(paso) = serde_json::from_str::<fiber_rs::actividad_corrida::PasoActividad>(linea) else { continue };
+    for linea in BufReader::new(file).lines().map_while(Result::ok) {
+        let Ok(paso) = serde_json::from_str::<fiber_rs::actividad_corrida::PasoActividad>(&linea) else { continue };
         let (Some(agente), Some(rol)) = (paso.agente, paso.rol) else { continue };
         let clave = (agente, rol);
         if paso.tipo == "salida" {
-            if let Some(cuerpo) = paso.cuerpo { pendientes.entry(clave).or_default().push_str(&format!("{cuerpo}\n")); }
+            if let Some(cuerpo) = paso.cuerpo {
+                let salida = pendientes.entry(clave).or_default();
+                salida.push_str(&cuerpo);
+                salida.push('\n');
+            }
         } else if paso.tipo == "fin" {
             let desde = indices.entry(clave.clone()).or_default();
+            let salida = pendientes.remove(&clave).unwrap_or_default();
             if let Some(recibo) = recibos.iter_mut().filter(|r| r.agent == clave.0 && r.role == clave.1).nth(*desde) {
-                let salida = pendientes.remove(&clave).unwrap_or_default();
                 if recibo.uso.is_none() { recibo.uso = fiber_rs::provider_usage::parsear_uso_proveedor(&clave.0, &salida); }
                 if recibo.modelo.is_none() { recibo.modelo = fiber_rs::provider_usage::modelo_reportado(&clave.0, &salida); }
                 recibo.fecha_ms.get_or_insert(paso.ts.unwrap_or(0));
@@ -112,7 +116,7 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
     if let Ok(entradas) = std::fs::read_dir(dir.join("consumo-directo")) {
         for entrada in entradas.flatten() {
             if entrada.path().extension().and_then(|x| x.to_str()) != Some("json") || !entrada.file_type().is_ok_and(|t| t.is_file()) { continue }
-            match std::fs::read(entrada.path()).ok().and_then(|b| serde_json::from_slice::<RegistroDirecto>(&b).ok()) {
+            match std::fs::File::open(entrada.path()).ok().and_then(|f| serde_json::from_reader::<_, RegistroDirecto>(BufReader::new(f)).ok()) {
                 Some(registro) => filas.push(FilaConsumo {
                     run_id: entrada.file_name().to_string_lossy().into_owned(), objetivo_id: None,
                     objetivo_titulo: Some(registro.proyecto), fase: Some("Planificación".into()),

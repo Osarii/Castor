@@ -1,10 +1,11 @@
 //! Privileged bridge for the existing Lodge engine. Inspected pages never receive IPC.
+use crate::browser_lifecycle::ManagedBrowser;
 use castor_browser_core::{
     basic_page::load_static_page,
     network::{NetworkClient, NetworkLimits},
 };
 use castor_design_mode::{
-    browser::{Browser, NavigationControl},
+    browser::NavigationControl,
     development::DevServer,
     inspection::{Snapshot, snapshot},
     policy::LocalProject,
@@ -24,15 +25,117 @@ struct Session {
     root: PathBuf,
     generation: String,
     cancel: CancellationToken,
-    page: Option<Snapshot>,
-    pending_capture: Option<Snapshot>,
-    browser: Option<Arc<Mutex<Browser>>>,
+    page: Option<Arc<Snapshot>>,
+    pending_capture: Option<Arc<Snapshot>>,
+    dynamic: bool,
+    browser: Option<Arc<Mutex<ManagedBrowser>>>,
     navigation: Option<Arc<NavigationControl>>,
     server: Arc<Mutex<Option<DevServer>>>,
     agent: Arc<Mutex<Option<super::design_agent::AgentRun>>>,
 }
+
+impl Session {
+    fn close_preview(&mut self) -> Option<Arc<Mutex<ManagedBrowser>>> {
+        self.cancel.cancel();
+        if let Some(navigation) = &self.navigation {
+            navigation.cancel();
+        }
+        self.page = None;
+        self.pending_capture = None;
+        self.generation = uuid::Uuid::new_v4().to_string();
+        // Preview lifetime is independent of agent missions and the dev server.
+        self.browser.take()
+    }
+}
 #[derive(Default, Clone)]
 pub struct DesignState(Arc<Mutex<HashMap<String, Session>>>);
+
+impl DesignState {
+    pub fn close(&self) {
+        let sessions = std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()));
+        for session in sessions.values() {
+            session.cancel.cancel();
+            if let Some(navigation) = &session.navigation {
+                navigation.cancel();
+            }
+        }
+        drop(sessions);
+    }
+
+    pub fn expire(&self) {
+        let mut expired = Vec::new();
+        if let Ok(mut sessions) = self.0.try_lock() {
+            let ids: Vec<_> = sessions
+                .iter()
+                .filter_map(|(id, s)| {
+                    let browser = s.browser.as_ref()?;
+                    if Arc::strong_count(browser) != 1 {
+                        return None;
+                    }
+                    let idle = browser.try_lock().ok()?.expired(std::time::Instant::now());
+                    let agent = s.agent.try_lock().ok()?;
+                    let running = match agent.as_ref() {
+                        Some(run) => run.result.try_lock().ok()?["status"] == "running",
+                        None => false,
+                    };
+                    (idle && !running).then(|| id.clone())
+                })
+                .collect();
+            for id in ids {
+                if let Some(session) = sessions.get_mut(&id)
+                    && let Some(browser) = session.close_preview()
+                {
+                    expired.push(browser);
+                }
+            }
+        }
+        drop(expired);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_clones_share_captures_and_close_cancels_navigation() {
+        let page: Snapshot = serde_json::from_value(json!({
+            "session_id":"test", "url":"http://localhost", "title":"Prueba",
+            "width":1000, "height":700, "elements":[], "paint":[], "capabilities":[],
+            "screenshot":"captura"
+        }))
+        .unwrap();
+        let state = DesignState::default();
+        let session = Session {
+            root: PathBuf::from("/tmp"),
+            generation: "test".into(),
+            cancel: CancellationToken::new(),
+            page: Some(Arc::new(page)),
+            pending_capture: None,
+            dynamic: false,
+            browser: None,
+            navigation: None,
+            server: Arc::default(),
+            agent: Arc::default(),
+        };
+        let copy = session.clone();
+        assert!(Arc::ptr_eq(
+            session.page.as_ref().unwrap(),
+            copy.page.as_ref().unwrap()
+        ));
+        let mut preview = session.clone();
+        preview.close_preview();
+        assert!(preview.page.is_none());
+        assert!(Arc::ptr_eq(&preview.agent, &session.agent));
+        assert!(Arc::ptr_eq(&preview.server, &session.server));
+        assert_eq!(preview.dynamic, session.dynamic);
+        state.0.lock().unwrap().insert("test".into(), session);
+        state.close();
+        assert!(state.0.lock().unwrap().is_empty());
+        assert!(copy.cancel.is_cancelled());
+        assert_eq!(copy.page.unwrap().screenshot.as_deref(), Some("captura"));
+    }
+}
 #[tauri::command]
 pub async fn design_mode(
     app: tauri::AppHandle,
@@ -50,6 +153,25 @@ pub async fn design_mode(
         .ok_or("Proyecto requerido")?
         .to_owned();
     let state = state.inner().clone();
+    if action == "poll"
+        && !state
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .contains_key(&project)
+    {
+        return Ok(Value::Null);
+    }
+    if action == "close" {
+        let browser = {
+            let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
+            sessions.get_mut(&project).and_then(Session::close_preview)
+        };
+        tauri::async_runtime::spawn_blocking(move || drop(browser))
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"closed":true}));
+    }
     let directory = app
         .path()
         .app_data_dir()
@@ -65,7 +187,8 @@ pub async fn design_mode(
             let sessions = state.0.lock().map_err(|e| e.to_string())?;
             if let Some(existing) = sessions.get(&project)
                 && existing.root == root
-                && existing.browser.is_some() == (data["engine"] == "cdp")
+                && existing.dynamic == (data["engine"] == "cdp")
+                && (!existing.dynamic || existing.browser.is_some())
             {
                 let mut server = existing.server.lock().map_err(|e| e.to_string())?;
                 let running = match server.as_mut() {
@@ -80,11 +203,12 @@ pub async fn design_mode(
                     .map(|r| r.status())
                     .unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"page":existing.page,"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true}),
+                    json!({"ready":true,"page":existing.page.as_deref(),"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true}),
                 );
             }
         }
         if let Some(existing) = state.0.lock().map_err(|e| e.to_string())?.get(&project)
+            && (existing.root != root || existing.dynamic != (data["engine"] == "cdp"))
             && existing
                 .agent
                 .lock()
@@ -99,7 +223,7 @@ pub async fn design_mode(
         let browser = if data["engine"] == "cdp" {
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
-                tauri::async_runtime::spawn_blocking(move || Browser::launch(&dir))
+                tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir, false))
                     .await
                     .map_err(|e| e.to_string())??,
             )))
@@ -113,8 +237,17 @@ pub async fn design_mode(
             .map_err(|e| e.to_string())?;
         let dynamic = browser.is_some();
         let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
-        if let Some(old) = sessions.remove(&project) {
+        if let Some(mut old) = sessions.remove(&project) {
             old.cancel.cancel();
+            if old.root == root && old.dynamic == dynamic {
+                old.browser = browser;
+                old.navigation = navigation;
+                old.cancel = CancellationToken::new();
+                sessions.insert(project, old);
+                return Ok(
+                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path}),
+                );
+            }
         }
         sessions.insert(
             project,
@@ -124,6 +257,7 @@ pub async fn design_mode(
                 cancel: CancellationToken::new(),
                 page: None,
                 pending_capture: None,
+                dynamic,
                 browser,
                 navigation,
                 server: Arc::new(Mutex::new(None)),
@@ -157,6 +291,11 @@ pub async fn design_mode(
             let s = sessions
                 .get_mut(&project)
                 .ok_or("Abre el proyecto primero")?;
+            if s.dynamic && s.browser.is_none() {
+                return Err(
+                    "Vuelve a abrir el proyecto: la vista previa se cerró por inactividad".into(),
+                );
+            }
             s.cancel.cancel();
             s.cancel = CancellationToken::new();
             s.generation = uuid::Uuid::new_v4().to_string();
@@ -170,7 +309,11 @@ pub async fn design_mode(
             .and_then(|s| s.browser.clone());
         let snap = if let Some(browser) = browser {
             let mut snap = tauri::async_runtime::spawn_blocking(move || {
-                browser.lock().map_err(|e| e.to_string())?.navigate(&url)
+                browser
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .get(true)
+                    .navigate(&url)
             })
             .await
             .map_err(|e| e.to_string())??;
@@ -189,7 +332,7 @@ pub async fn design_mode(
             if s.generation != generation || cancel.is_cancelled() {
                 return Err("Navegación reemplazada".into());
             }
-            s.page = Some(snap.clone());
+            s.page = Some(Arc::new(snap.clone()));
         }
         app.emit(
             "browser:navigated",
@@ -225,6 +368,9 @@ pub async fn design_mode(
     ]
     .contains(&action.as_str())
     {
+        if action == "poll" && session.browser.is_none() {
+            return Ok(Value::Null);
+        }
         let browser = session
             .browser
             .clone()
@@ -249,13 +395,17 @@ pub async fn design_mode(
         let args = data.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
             let mut b = browser.lock().map_err(|e| e.to_string())?;
+            let b = b.get(operation != "poll");
             match operation.as_str() {
                 "inspect" => b.inspect(args["point"].clone()),
                 "tabs" => b.tabs(),
-                "protection_status" | "protection_enabled" | "protection_rules" | "protection_reset" => {
+                "protection_status" | "protection_enabled" | "protection_rules"
+                | "protection_reset" => {
                     match operation.as_str() {
                         "protection_enabled" => {
-                            let enabled = args["enabled"].as_bool().ok_or("Estado de protección requerido")?;
+                            let enabled = args["enabled"]
+                                .as_bool()
+                                .ok_or("Estado de protección requerido")?;
                             b.protections.set_enabled(enabled);
                         }
                         "protection_rules" => {
@@ -263,10 +413,10 @@ pub async fn design_mode(
                             b.protections.set_rules(rules.to_owned())?;
                         }
                         "protection_reset" => b.protections.reset_counts(),
-                        _ => {},
+                        _ => {}
                     }
                     serde_json::to_value(b.protections.status()).map_err(|e| e.to_string())
-                },
+                }
                 "viewport" => serde_json::to_value(
                     b.resize(
                         args["width"]
@@ -319,11 +469,13 @@ pub async fn design_mode(
         if s.generation != session.generation {
             return Err("Sesión reemplazada".into());
         }
+        drop(session.page);
+        drop(session.pending_capture);
         if action == "inspect" {
             let mut value = result;
             let mut e: castor_design_mode::inspection::Element =
                 serde_json::from_value(value["element"].clone()).map_err(|e| e.to_string())?;
-            let page = s.page.as_mut().ok_or("Carga una página primero")?;
+            let page = Arc::make_mut(s.page.as_mut().ok_or("Carga una página primero")?);
             e.node = page
                 .elements
                 .iter()
@@ -348,12 +500,12 @@ pub async fn design_mode(
         let mut snap: Snapshot = serde_json::from_value(result).map_err(|e| e.to_string())?;
         if action == "element_capture" {
             snap.session_id = uuid::Uuid::new_v4().to_string();
-            s.pending_capture = Some(snap.clone());
+            s.pending_capture = Some(Arc::new(snap.clone()));
             return serde_json::to_value(snap).map_err(|e| e.to_string());
         }
         s.generation = uuid::Uuid::new_v4().to_string();
         snap.session_id = s.generation.clone();
-        s.page = Some(snap.clone());
+        s.page = Some(Arc::new(snap.clone()));
         return serde_json::to_value(snap).map_err(|e| e.to_string());
     }
     let app_handle = app.clone();
@@ -463,7 +615,7 @@ pub async fn design_mode(
                     serde_json::from_value(data["drawings"].clone()).map_err(|e| e.to_string())?;
                 serde_json::to_value(store.save_capture(
                     &project,
-                    page,
+                    (*page).clone(),
                     drawings,
                     comment.into(),
                 )?)
@@ -509,6 +661,7 @@ pub async fn design_mode(
                         browser
                             .lock()
                             .map_err(|e| e.to_string())?
+                            .get(true)
                             .inspect(json!({"selector":a.element.selector}))
                     } else {
                         session
@@ -563,8 +716,9 @@ pub async fn design_mode(
                 let node = data["node"].as_u64().ok_or("Nodo requerido")?;
                 let e = page
                     .elements
-                    .into_iter()
+                    .iter()
                     .find(|e| u64::from(e.node) == node)
+                    .cloned()
                     .ok_or("Elemento no encontrado")?;
                 if action == "locate" {
                     return serde_json::to_value(source::locate(&session.root, &e)?)
@@ -588,19 +742,21 @@ pub async fn design_mode(
 
 /// Save PNG bytes in Downloads; caller cannot choose an arbitrary path.
 #[tauri::command]
-pub fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<String, String> {
-    use base64::Engine;
-    if png.len() > 48 * 1024 * 1024 {
-        return Err("La captura supera el límite de 36 MiB".into());
-    }
-    let bytes = base64::engine::general_purpose::STANDARD.decode(png)
-        .map_err(|_| "Captura PNG inválida")?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("La captura no es un PNG".into());
-    }
-    let directory = app.path().download_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    let path = directory.join(format!("quimera-capture-{}.png", uuid::Uuid::new_v4()));
-    crate::capture_export::write_png(&path, &bytes)?;
-    Ok(path.to_string_lossy().into_owned())
+pub async fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        if png.len() > 48 * 1024 * 1024 {
+            return Err("La captura supera el límite de 36 MiB".into());
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(png)
+            .map_err(|_| "Captura PNG inválida")?;
+        let directory = app.path().download_dir().map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        let path = directory.join(format!("quimera-capture-{}.png", uuid::Uuid::new_v4()));
+        crate::capture_export::write_png(&path, &bytes)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

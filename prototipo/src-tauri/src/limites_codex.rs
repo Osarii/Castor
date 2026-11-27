@@ -43,7 +43,7 @@ fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, Str
         .spawn().map_err(|_| "No se pudo abrir Codex app-server")?;
     let resultado = (|| {
         let stdout = child.stdout.take().ok_or("No se pudo leer la salida de Codex")?;
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(1);
         let _lector = std::thread::spawn(move || {
             for linea in BufReader::new(stdout).lines() {
                 if tx.send(linea).is_err() { break }
