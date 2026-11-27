@@ -1,0 +1,115 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+  import { ASCII_INCORPORADOS, COLORES, cuadrosAscii, validarImagen, type Fondo } from './fondos';
+  import { fondo, estadoFondo, aplicarFondo, cargarImagenFondo, guardarImagenFondo, restaurarFondo } from './fondos.svelte';
+  let borrador = $state<Fondo>({ ...fondo });
+  let archivo = $state<Blob | null>(null);
+  let fija = $state<Blob | null>(null);
+  let vistaUrl = $state('');
+  let vistaFija = $state('');
+  let error = $state('');
+  let cuadro = $state(0);
+  let visible = $state(true);
+  const cuadros = $derived(cuadrosAscii(borrador.ascii));
+  const imagen = $derived(archivo ? vistaUrl : estadoFondo.url);
+  const imagenFija = $derived(archivo ? vistaFija : estadoFondo.quieto);
+  onMount(() => {
+    if (!estadoFondo.url) void cargarImagenFondo();
+    const actualizar = () => visible = !document.hidden;
+    document.addEventListener('visibilitychange', actualizar);
+    return () => { document.removeEventListener('visibilitychange', actualizar); if (vistaUrl) URL.revokeObjectURL(vistaUrl); if (vistaFija) URL.revokeObjectURL(vistaFija); };
+  });
+  $effect(() => {
+    if (borrador.tipo !== 'ascii' || cuadros.length < 2 || !visible || movimientoReducido()) return;
+    const reloj = setInterval(() => cuadro = (cuadro + 1) % cuadros.length, 350);
+    return () => clearInterval(reloj);
+  });
+  async function elegir(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      const blob = await validarImagen(f);
+      const bitmap = await createImageBitmap(blob);
+      if (bitmap.width * bitmap.height > 16_000_000) { bitmap.close(); throw new Error('La imagen supera 16 megapíxeles.'); }
+      let fotograma = blob;
+      if (blob.type === 'image/gif') {
+        const canvas = document.createElement('canvas');
+        const escala = Math.min(1, 1920 / bitmap.width, 1080 / bitmap.height);
+        canvas.width = Math.max(1, Math.round(bitmap.width * escala)); canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        fotograma = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo congelar el GIF.')), 'image/png'));
+      }
+      bitmap.close();
+      if (vistaUrl) URL.revokeObjectURL(vistaUrl);
+      if (vistaFija) URL.revokeObjectURL(vistaFija);
+      archivo = blob; fija = fotograma;
+      vistaUrl = URL.createObjectURL(blob); vistaFija = URL.createObjectURL(fotograma);
+      borrador.tipo = 'imagen'; error = '';
+    } catch (err) { error = String(err); }
+    input.value = '';
+  }
+  async function aplicar() {
+    try {
+      if (borrador.tipo === 'imagen' && archivo && fija) await guardarImagenFondo(archivo, fija);
+      else if (borrador.tipo === 'imagen' && !estadoFondo.url) throw new Error('Selecciona una imagen primero.');
+      aplicarFondo(borrador);
+      error = estadoFondo.error;
+    } catch (e) { error = String(e); }
+  }
+  function restaurar() { restaurarFondo(); borrador = { ...fondo }; archivo = null; fija = null; error = estadoFondo.error; }
+</script>
+
+<section class="selector-fondo" aria-labelledby="titulo-fondo">
+  <h2 id="titulo-fondo">Fondo del escritorio</h2>
+  <p>Elige un color, una imagen local o arte ASCII. La imagen permanece en este dispositivo.</p>
+  <div class="tipos" role="group" aria-label="Tipo de fondo">
+    {#each [['predeterminado','Predeterminado'],['color','Color sólido'],['imagen','Imagen o GIF'],['ascii','ASCII']] as opcion}
+      <button type="button" class:activo={borrador.tipo === opcion[0]} onclick={() => borrador.tipo = opcion[0] as Fondo['tipo']}>{opcion[1]}</button>
+    {/each}
+  </div>
+  {#if borrador.tipo === 'color'}
+    <div class="colores" role="group" aria-label="Colores de la paleta">
+      {#each COLORES as color}<button type="button" class:activo={borrador.color === color} style:background={color} aria-label={`Color ${color}`} aria-pressed={borrador.color === color} onclick={() => borrador.color = color}></button>{/each}
+    </div>
+  {:else if borrador.tipo === 'imagen'}
+    <label>Elegir imagen o GIF <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={elegir} /></label>
+    <label>Ajuste <select bind:value={borrador.ajuste}><option value="cubrir">Cubrir</option><option value="contener">Contener</option><option value="centrar">Centrar</option></select></label>
+    <label>Atenuación: {borrador.atenuacion}% <input type="range" min="0" max="80" step="5" bind:value={borrador.atenuacion} /></label>
+  {:else if borrador.tipo === 'ascii'}
+    <div class="tipos" role="group" aria-label="Arte incorporado">
+      {#each ASCII_INCORPORADOS as arte}<button type="button" onclick={() => { borrador.ascii = arte.cuadros.join('\n---\n'); cuadro = 0; }}>{arte.nombre}</button>{/each}
+    </div>
+    <label>Tu arte ASCII. Separa cuadros con una línea de tres guiones.
+      <textarea rows="6" maxlength="20000" bind:value={borrador.ascii} spellcheck="false"></textarea>
+    </label>
+  {/if}
+  <div class="vista" aria-label="Vista previa del fondo" style:background={borrador.tipo === 'color' ? borrador.color : 'var(--escritorio)'}>
+    {#if borrador.tipo === 'imagen' && imagen}
+      <img src={movimientoReducido() || !visible ? imagenFija : imagen} alt="" class:contener={borrador.ajuste === 'contener'} class:centrar={borrador.ajuste === 'centrar'} />
+      <div class="velo" style:opacity={borrador.atenuacion / 100}></div>
+    {:else if borrador.tipo === 'ascii'}<pre aria-hidden="true">{cuadros[movimientoReducido() ? 0 : cuadro % cuadros.length] ?? ''}</pre>{/if}
+  </div>
+  {#if error || estadoFondo.error}<p role="alert">{error || estadoFondo.error}</p>{/if}
+  <div class="acciones"><button type="button" class="b primario" onclick={aplicar}>Aplicar fondo</button><button type="button" class="b" onclick={restaurar}>Restaurar predeterminado</button></div>
+</section>
+
+<style>
+  .selector-fondo { display:grid; gap:14px; padding:24px; border:1px solid var(--linea); border-radius:11px; background:var(--panel); box-shadow:var(--sombra-tarjeta); }
+  h2,p { margin:0; } h2 { font-size:1rem; } p { color:var(--txt2); }
+  .tipos,.colores,.acciones { display:flex; flex-wrap:wrap; gap:8px; }
+  .tipos button,.acciones button { padding:7px 11px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); }
+  .tipos button.activo { border-color:var(--focus-line); background:var(--sel); }
+  .colores button { width:42px; height:42px; border:2px solid var(--linea2); border-radius:9px; }
+  .colores button.activo { outline:3px solid var(--focus-line); outline-offset:2px; }
+  label { display:grid; gap:7px; color:var(--txt); } select,textarea { padding:8px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); }
+  textarea { width:100%; font-family:var(--mono); resize:vertical; }
+  .vista { position:relative; height:150px; overflow:hidden; border:1px solid var(--linea2); border-radius:10px; }
+  .vista img { width:100%; height:100%; object-fit:cover; } .vista img.contener { object-fit:contain; } .vista img.centrar { object-fit:none; }
+  .vista pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:#f6faf9; font:12px/1.1 var(--mono); text-align:center; white-space:pre; }
+  :global(:root[data-theme='light']) .vista pre { color:#211b1b; }
+  .velo { position:absolute; inset:0; background:#211b1b; pointer-events:none; }
+  [role='alert'] { color:var(--rojo); }
+  @media(max-width:720px) { .selector-fondo { padding:16px; } }
+</style>

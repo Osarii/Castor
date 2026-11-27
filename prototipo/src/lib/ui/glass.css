@@ -1,15 +1,15 @@
-/* Solo el tema oscuro. Sin soporte de blur se conservan los tokens opacos. */
+/* El desenfoque vive en la ventana y la barra; las tarjetas usan solo color. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
     :root:not([data-theme='light']):not([data-tema='claro']):not([data-solido]):not(.solido) {
-      --riel:#202830b8;
-      --lado:#202830d6;
-      --centro:#182129c7;
-      --panel:#2b343dcc;
+      --riel:#202830ee;
+      --lado:#202830ed;
+      --centro:#182129e8;
+      --panel:#2b343df0;
       --panel-2:#a9d8e81c;
       --campo:#192229eb;
       --workspace:transparent;
-      --workspace-nav:#202830a3;
+      --workspace-nav:#202830e8;
       --lane-surface:#d8eff508;
       --lane-border:#d8eff51a;
       --ticket-surface:#d8eff510;
@@ -19,8 +19,18 @@
       --resalte:#d8eff51c;
       --sombra-tarjeta:inset 0 1px 0 #d8eff514,0 4px 16px #07121c18;
       --sombra-ventana:inset 0 1px 0 #d8eff526,0 24px 60px #07121c70,0 4px 14px #07121c40;
-      --glass-filter:blur(22px) saturate(125%);
+      --glass-filter:blur(12px) saturate(110%);
       --glass-reflejo:linear-gradient(135deg,#d8eff50c,transparent 50%);
+    }
+    :root[data-theme='light']:not([data-solido]):not(.solido) {
+      --riel:#f6faf9f2;
+      --lado:#edf6f7f0;
+      --centro:#f6faf9ed;
+      --panel:#fffffff2;
+      --workspace-nav:#edf6f7ec;
+      --ticket-surface:#fffffff0;
+      --glass-filter:blur(12px) saturate(110%);
+      --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
     }
   }
 }

@@ -6,10 +6,13 @@
   import BarraEscritorio from './BarraEscritorio.svelte';
   import { escritorio, mostrarPrincipal } from './escritorio.svelte';
   import { apariencia } from './apariencia.svelte';
+  import FondoEscritorio from './FondoEscritorio.svelte';
+  import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
   let { titulo, riel, arbol, derecho, estado, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; estado: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
   let superficie: HTMLDivElement;
   let area = $state({ ancho:0, alto:0 });
+  let elegirFondo = $state(false);
   $effect(() => {
     void nav.seccion; void nav.proyecto; void nav.tarea; void nav.pestana; void nav.entrada;
     untrack(mostrarPrincipal);
@@ -21,6 +24,7 @@
   });
 </script>
 <div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible}>
+  <FondoEscritorio />
   <header>{@render titulo()}</header>
   <div class="cuerpo">
     {@render riel()}
@@ -31,6 +35,8 @@
           <h1>Escritorio de Quimera</h1>
           <p>Abre un panel o recupera tus ventanas desde la barra inferior.</p>
           <button class="b" onclick={mostrarPrincipal}>Volver al área de trabajo</button>
+          <button class="b" onclick={() => elegirFondo = !elegirFondo} aria-expanded={elegirFondo}>Cambiar fondo</button>
+          {#if elegirFondo}<div class="selector-en-escritorio"><SelectorFondo /></div>{/if}
         </div>
       {/if}
       <VentanaEscritorio id="principal" titulo="Área de trabajo" icono="maletin" {area} principal minimizada={escritorio.principalMinimizada}>
@@ -54,6 +60,7 @@
   .escritorio-vacio { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; width:min(100%,480px); height:fit-content; margin:auto; padding:32px 24px; border:1px solid var(--linea2); border-radius:var(--r-lg); background:var(--panel); box-shadow:var(--sombra-tarjeta); color:var(--txt); text-align:center; }
   .escritorio-vacio h1 { margin:0; font-size:1.5rem; }
   .escritorio-vacio p { margin:0; max-width:360px; font-size:.8125rem; }
+  .selector-en-escritorio { width:min(560px,85vw); max-height:55vh; overflow:auto; text-align:left; }
   .derecho { background:var(--panel); }
   .sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); }
   .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr) 300px; }
