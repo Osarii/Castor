@@ -41,7 +41,7 @@
     <div class="vacio"><span class="circ"><Icono nombre="libro" /></span><strong>La biblioteca está vacía</strong><p>Los casos se guardan aquí al cerrar un trabajo con un cliente.</p></div>
   {:else}
     <div class="grupo-cab"><span class="lbl">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : 'Recientes'}</span></div>
-    <div class="filas">
+    <div class="filas filas-registros">
       {#each lista as c (c.titulo)}
         <div class="fila-lista">
           <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>

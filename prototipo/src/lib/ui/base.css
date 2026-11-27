@@ -97,7 +97,6 @@ kbd, .tecla {
 
 /* ---------- Vacio, cargando y error ---------- */
 .vacio { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; color: var(--txt2); }
-.vacio { animation: entrar .4s var(--e-out) both; }
 .vacio .circ { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--txt2); background: var(--panel); border: 1px solid var(--linea2); box-shadow: var(--sombra-tarjeta); margin-bottom: 4px; }
 .vacio strong { color: var(--txt); font-size: 0.875rem; letter-spacing: -.01em; }
 .vacio p { margin: 0; font-size: var(--f-sec); max-width: 40ch; }
@@ -125,7 +124,7 @@ kbd, .tecla {
 /* ---------- Fila de lista ---------- */
 .filas { display: grid; gap: 1px; }
 .fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: var(--r-panel); }
-.fila-lista { transition: background-color .15s, box-shadow .15s; animation: entrar .35s var(--e-out) both; }
+.fila-lista { transition: background-color var(--t-rapido), box-shadow var(--t-rapido); }
 .fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
 .fila-lista .t { min-width: 0; display: grid; gap: 1px; }
 .fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -137,10 +136,6 @@ kbd, .tecla {
 @keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes aparecer { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes latido { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--atn) 45%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
-.app-content > * { animation: entrar .28s var(--e-out) both; }
-.filas > :nth-child(2) { animation-delay: 30ms; } .filas > :nth-child(3) { animation-delay: 60ms; }
-.filas > :nth-child(4) { animation-delay: 90ms; } .filas > :nth-child(5) { animation-delay: 120ms; }
-.filas > :nth-child(n+6) { animation-delay: 150ms; }
 
 /* ---------- Botones heredados de módulos viejos: mismo aspecto que .b ---------- */
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) {
@@ -187,3 +182,15 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.luci
 .tarjeta { box-shadow:var(--sombra-tarjeta); }
 .banda { background:var(--panel); border-color:color-mix(in srgb,var(--rojo) 35%,var(--linea)); }
 .banda.aviso { background:var(--atnf); }
+
+/* Las listas de registros comparten una sola superficie; otras .filas conservan su diseño. */
+.filas-registros { gap:0; overflow:hidden; border:1px solid var(--linea); border-radius:var(--r-md); background:var(--panel); }
+.filas-registros > .fila-lista { border:0; border-radius:0; background:transparent; box-shadow:none; }
+.filas-registros > .fila-lista + .fila-lista { border-top:1px solid var(--linea); }
+.filas-registros > .fila-lista:hover { background:var(--hover); box-shadow:none; }
+.filas-registros > .fila-lista:focus-within { background:var(--sel); box-shadow:inset 3px 0 var(--focus-line); }
+.filas-registros > .fila-lista.ahora { background:var(--sel); }
+
+div.vacio { width:min(100%,680px); margin:16px auto; padding:32px 24px; border:1px dashed var(--linea2); border-radius:var(--r-lg); background:color-mix(in srgb,var(--panel) 82%,transparent); }
+div.vacio .circ { border-color:var(--linea); }
+div.vacio p { max-width:48ch; line-height:1.55; }

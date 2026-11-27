@@ -31,7 +31,7 @@
   {:else if !reuniones.lista.length}
     <div class="vacio"><span class="circ"><Icono nombre="video" /></span><strong>Todavía no hay reuniones</strong><p>Aparecen aquí cuando el bot termina de transcribir una llamada.</p></div>
   {:else}
-    <div class="filas">
+    <div class="filas filas-registros">
       {#each reuniones.lista as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
         <div class="fila-lista" class:ahora={r.ahora}>
           <span class="dato cuando"><span>{r.cuando}</span><span>{r.hora}</span></span>

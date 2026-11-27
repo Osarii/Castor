@@ -65,7 +65,7 @@
     {#if !tareas.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
-      <div class="filas">
+      <div class="filas filas-registros">
         {#each tareas as t (t.id)}
           {@const puedeSeguir = t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}
           {@const recuperables = t.objetivo.tareas.filter((fase) => (fase.estado === 'parcial' || fase.estado === 'fallida') && fase.checkpoint)}

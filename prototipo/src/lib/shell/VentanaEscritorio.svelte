@@ -74,13 +74,14 @@
   .ventana-escritorio::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
   .activa { border-color:var(--focus-line); }
   .minimizada { display:none; }
-  .ventana-cabecera { flex-shrink:0; min-height:36px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
+  .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
+  .activa .ventana-cabecera { background:var(--panel-2); }
   .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:.6875rem; font-weight:650; }
   .ventana-arrastre:active { cursor:grabbing; }
   .ventana-arrastre span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ventana-arrastre :global(.ic) { width:14px; height:14px; color:var(--pri-t); }
   .ventana-controles { display:flex; gap:3px; }
-  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:6px; }
+  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:7px; transition:background-color var(--t-rapido),color var(--t-rapido); }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
   .ventana-contenido { flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 12px 12px; }

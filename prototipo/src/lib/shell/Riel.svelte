@@ -23,12 +23,13 @@
   </div>
 </nav>
 <style>
-  .riel { display:flex; flex-direction:column; align-self:center; height:fit-content; max-height:100%; gap:9px; padding:10px 8px; background:var(--riel); border:1px solid var(--linea2); border-radius:14px; box-shadow:var(--sombra-ventana); min-height:0; color:var(--sidebar-texto); }
-  .dock-title { font-size:.5625rem; color:var(--txt3); text-align:center; letter-spacing:.03em; }
+  .riel { display:flex; flex-direction:column; align-self:center; height:fit-content; max-height:100%; gap:10px; padding:11px 8px; background:var(--riel); border:1px solid var(--linea2); border-radius:16px; box-shadow:var(--sombra-ventana); min-height:0; color:var(--sidebar-texto); }
+  .dock-title { padding:0 4px; font-size:.625rem; font-weight:650; color:var(--txt3); text-align:left; }
   .accesos { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; overflow:auto; }
-  .riel button { position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:8px; border:1px solid transparent; border-radius:9px; color:inherit; font-size: 0.8125rem; text-align:left; transition:background-color .15s,color .15s; }
+  .riel button { position:relative; display:flex; align-items:center; gap:9px; width:100%; min-height:38px; padding:8px 10px; border:1px solid transparent; border-radius:9px; color:inherit; font-size: 0.8125rem; text-align:left; transition:background-color var(--t-rapido),color var(--t-rapido); }
   .riel button:hover { background:var(--hover); color:var(--txt); }
-  .riel button.on { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--focus-line); }
+  .riel button.on { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
+  .riel button.on::before { content:''; position:absolute; left:3px; top:9px; bottom:9px; width:2px; border-radius:2px; background:var(--focus-line); }
   .riel :global(.ic) { width:16px; height:16px; }
   .riel small { margin-left:auto; min-width:16px; height:16px; border-radius:8px; padding:0 4px; color:var(--sidebar-aviso-texto); background:var(--sidebar-aviso); font: 600 0.625rem/1rem var(--sans); text-align:center; }
   .menu-footer { display:grid; gap:4px; border-top:1px solid var(--linea); padding-top:7px; flex:none; }
@@ -47,5 +48,6 @@
     .menu-footer .plegar-menu { display:none; }
     :global(.menu-compacto) .riel button > span { display:inline; }
     .riel small { position:absolute; top:0; right:0; }
+    .riel button.on::before { left:25%; right:25%; top:auto; bottom:2px; width:auto; height:2px; }
   }
 </style>
