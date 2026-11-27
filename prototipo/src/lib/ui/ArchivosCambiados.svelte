@@ -166,6 +166,7 @@
 </section>
 
 <style>
+  :where(.archivos-cambiados) { background:var(--bg); }
   .archivos-cambiados {
     overflow: hidden;
     display: flex;

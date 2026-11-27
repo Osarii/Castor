@@ -26,6 +26,9 @@
   const obtenerModoInicial = () => modoInicial;
   let modo = $state<'unificado' | 'dividido'>(obtenerModoInicial());
   let copiado = $state<'antes' | 'despues' | null>(null);
+  // Dibujar cientos de filas en cada actualización traba la salida en vivo.
+  const LIMITE = 120;
+  let verTodo = $state(false);
   let temporizador: ReturnType<typeof setTimeout> | null = null;
 
   const conteo = $derived.by(() => {
@@ -149,7 +152,7 @@
     <div class="vacio-diff">Sin diferencias para mostrar</div>
   {:else if modo === 'unificado'}
     <div class="cuerpo mono" role="region" aria-label="Diferencias en modo unificado">
-      {#each lineas as linea, idx (idx)}
+      {#each verTodo ? lineas : lineas.slice(0, LIMITE) as linea, idx (idx)}
         <div class="linea-u tipo-{linea.tipo}">
           <span class="num">{linea.num_antes ?? ''}</span>
           <span class="num">{linea.num_despues ?? ''}</span>
@@ -162,7 +165,7 @@
     </div>
   {:else}
     <div class="cuerpo dividido mono" role="region" aria-label="Diferencias en modo dividido">
-      {#each filasDivididas as fila, idx (idx)}
+      {#each verTodo ? filasDivididas : filasDivididas.slice(0, LIMITE) as fila, idx (idx)}
         <div class="fila-d">
           <div class="celda tipo-{fila.izq?.tipo ?? 'vacia'}">
             <span class="num">{fila.izq?.num_antes ?? ''}</span>
@@ -182,10 +185,16 @@
       {/each}
     </div>
   {/if}
+  {#if !verTodo && lineas.length > LIMITE}
+    <button type="button" class="b chico fantasma" onclick={() => (verTodo = true)}>Mostrar las {lineas.length} líneas</button>
+  {/if}
 </section>
 
 <style>
+  /* Código con fondo sólido y capa propia: desplazarlo no repinta el cristal ni el desenfoque de debajo. */
+  .cuerpo { background:var(--bg); transform:translateZ(0); contain:paint; overscroll-behavior:contain; }
   .diff-prompt {
+    background:var(--bg);
     overflow: hidden;
     display: flex;
     flex-direction: column;

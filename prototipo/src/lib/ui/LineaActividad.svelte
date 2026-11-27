@@ -16,6 +16,9 @@
 
   let gruposAbiertos = $state<Record<string, boolean>>({});
   let pasosAbiertos = $state<Record<string, boolean>>({});
+  // Solo los últimos pasos: una corrida larga no debe seguir agrandando la pantalla.
+  const RECIENTES = 25;
+  let verAnteriores = $state(false);
 
   function estaGrupoAbierto(grupo: GrupoActividad): boolean {
     return gruposAbiertos[grupo.id] ?? (grupo.abiertoInicial ?? true);
@@ -85,9 +88,13 @@
         </button>
 
         {#if abierto}
+          {@const visibles = verAnteriores ? grupo.pasos : grupo.pasos.slice(-RECIENTES)}
+          {#if visibles.length < grupo.pasos.length}
+            <button type="button" class="b chico fantasma" onclick={() => (verAnteriores = true)}>Ver {grupo.pasos.length - visibles.length} pasos anteriores</button>
+          {/if}
           <ol id="grupo-cuerpo-{grupo.id}" class="arbol">
-            {#each grupo.pasos as paso, idx (paso.id)}
-              {@const esUltimo = idx === grupo.pasos.length - 1}
+            {#each visibles as paso, idx (paso.id)}
+              {@const esUltimo = idx === visibles.length - 1}
               {@const desplegable = tieneCuerpo(paso)}
               {@const pasoAbierto = Boolean(pasosAbiertos[paso.id])}
               <li class="nodo" class:fallo={paso.fallo} class:curso={paso.enCurso}>
@@ -210,7 +217,11 @@
 </section>
 
 <style>
+  /* Sólido y con capa propia: desplazar el código no repinta el cristal de debajo. */
+  .bloque-pre, .mini-diff, .codigo-bloque { background:var(--bg); transform:translateZ(0); contain:paint; overscroll-behavior:contain; }
+  .nodo { contain:layout style; }
   .linea-actividad {
+    background:var(--bg);
     overflow: hidden;
     display: flex;
     flex-direction: column;
