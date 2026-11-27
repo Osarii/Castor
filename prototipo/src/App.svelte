@@ -15,7 +15,7 @@
   import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
-  import BarraEstado from '$lib/shell/BarraEstado.svelte';
+  import BarraEscritorio from '$lib/shell/BarraEscritorio.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
@@ -155,6 +155,7 @@
   <div id="contenido" class="app-shell" tabindex="-1">
     <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={!!(nav.proyecto && tareaActual && nav.pestana !== 'diseno')}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
+      {#snippet escritorioBarra()}<BarraEscritorio />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
       <main class="app-main" id="vista-principal" tabindex="-1">
@@ -182,7 +183,6 @@
       {/if}
       </main>
       {#snippet derecho()}<PanelDerecho />{/snippet}
-      {#snippet estado()}<BarraEstado />{/snippet}
     </Ventana>
     <Paleta />
     <Recorrido />
@@ -192,7 +192,7 @@
 {#if diag}<Diagnostico />{/if}
 
 <style>
-  .aviso-actualizacion{position:fixed;right:16px;bottom:40px;width:min(360px,calc(100vw - 32px));z-index:50}
+  .aviso-actualizacion{position:fixed;right:16px;bottom:72px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
   :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
   .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel-2)}.app-next p{flex:1;min-width:0;margin:0;font-size: var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

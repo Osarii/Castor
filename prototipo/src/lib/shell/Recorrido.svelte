@@ -25,6 +25,7 @@
     const derecha = vw - (caja.x + caja.w), abajo = vh - (caja.y + caja.h);
     // Zonas grandes (la bandeja): la tarjeta va abajo y centrada dentro de la zona.
     if (caja.w > vw * 0.45 && caja.h > vh * 0.45) return { x: lim(caja.x + (caja.w - anchoTarjeta) / 2, vw - anchoTarjeta), y: lim(caja.y + caja.h - altoTarjeta - 24, vh - altoTarjeta) };
+    if (caja.y > vh / 2 && caja.y >= altoTarjeta + 24) return { x: lim(caja.x, vw - anchoTarjeta), y: lim(caja.y - altoTarjeta - 14, vh - altoTarjeta) };
     if (derecha >= anchoTarjeta + 24) return { x: caja.x + caja.w + 14, y: lim(caja.y, vh - altoTarjeta) };
     if (caja.x >= anchoTarjeta + 24) return { x: caja.x - anchoTarjeta - 14, y: lim(caja.y, vh - altoTarjeta) };
     if (abajo >= altoTarjeta + 24) return { x: lim(caja.x, vw - anchoTarjeta), y: caja.y + caja.h + 14 };

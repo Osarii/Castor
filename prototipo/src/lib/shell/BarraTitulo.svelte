@@ -33,6 +33,7 @@
   <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" />Buscar o ejecutar…<kbd>⌘K</kbd></button>
   {#if necesitan}<span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{necesitan} te necesitan</span>{/if}
   <button class="tema-control" aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={(e) => cambiarTema(e.currentTarget)}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
+  <span class="version" aria-label="Versión 0.1.0">v0.1.0</span>
 </div>
 <style>
 .titulo{height:100%;display:flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--linea2);border-radius:18px;background:color-mix(in srgb,var(--riel) 90%,var(--escritorio));}
@@ -43,8 +44,9 @@
 .buscar-internet{display:flex;align-items:center;gap:6px;flex:none;padding:6px 8px;border:1px solid var(--linea2);border-radius:7px;font-size:.6875rem;color:var(--txt2)}
 .buscar{height:30px;display:flex;align-items:center;gap:8px;width:min(240px,26%);flex:none;padding:0 8px;border:1px solid var(--linea);border-radius:var(--r-control);background:var(--campo);color:var(--txt3);font-size: 0.75rem;white-space:nowrap}.buscar kbd{margin-left:auto;border:1px solid var(--linea2);border-radius:5px;padding:1px 5px}.necesitan{box-shadow:0 0 0 1px color-mix(in srgb,var(--atn) 35%,transparent) inset;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:var(--r-control);font-size: var(--f-sec);font-weight:600;background:var(--atnf);color:var(--atn);white-space:nowrap}
 .marca-app{display:flex;align-items:center;gap:10px;margin-right:10px;flex:none;color:var(--txt);text-decoration:none}.marca-app>span{width:25px;height:25px;display:block}.marca-app strong{font-size: 1.125rem;font-weight:650;letter-spacing:-.04em}.tema-control{height:30px;width:30px;display:grid;place-items:center;border:1px solid var(--linea2);border-radius:9px;color:var(--txt2);flex:none}.tema-control:hover{background:var(--hover)}
+.version{font:0.625rem var(--mono);color:var(--txt3);white-space:nowrap}
 .buscar-internet:hover{background:var(--hover)}
 @media(max-width:1100px){.buscar-internet span{display:none}.necesitan{display:none}}
 @media(max-width:980px){.miga{display:none}}
-@media(max-width:720px){.buscar-internet span{display:none}.buscar-internet{padding:6px}.titulo{padding-inline:10px;gap:4px}.marca-app{gap:6px;margin-right:2px}.marca-app strong{font-size:1.1875rem}.marca-app>span{width:25px;height:25px}.tema-control{width:36px;height:36px}.pestanas{min-width:20px}.ib{width:36px}.menu{display:grid}.miga{display:none}.buscar{width:36px;padding:0;justify-content:center;font-size:0}.buscar kbd{display:none}.necesitan{font-size:0.6875rem}}
+@media(max-width:720px){.buscar-internet span,.version{display:none}.buscar-internet{padding:6px}.titulo{padding-inline:10px;gap:4px}.marca-app{gap:6px;margin-right:2px}.marca-app strong{font-size:1.1875rem}.marca-app>span{width:25px;height:25px}.tema-control{width:36px;height:36px}.pestanas{min-width:20px}.ib{width:36px}.menu{display:grid}.miga{display:none}.buscar{width:36px;padding:0;justify-content:center;font-size:0}.buscar kbd{display:none}.necesitan{font-size:0.6875rem}}
 </style>

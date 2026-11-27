@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import { nav } from '$lib/estado';
+  import { nav, tareasVisibles } from '$lib/estado';
   import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
   import { olvidarVentanas } from './ventanasModelo';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { caida } from './movimiento';
   let abierto = $state(false);
+  const trabajando = $derived(tareasVisibles().filter(t => t.estado === 'trabajando').length);
   let barra: HTMLElement;
   let lanzador: HTMLDivElement;
   let boton: HTMLButtonElement;
@@ -87,21 +88,25 @@
       <button data-ventana={panel.id} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
     {/each}
   </div>
+  <span class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="girando" /><span>{trabajando} trabajando</span></span>
   <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
   <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
 </nav>
 
 <style>
-  .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; justify-self:center; border:1px solid var(--linea2); border-radius:16px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
+  .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; border:1px solid var(--linea2); border-radius:16px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
   button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:background-color var(--t-rapido),color var(--t-rapido); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
-  .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
-  button :global(.ic) { width:14px; height:14px; transform:scale(var(--escala-icono,1)); pointer-events:none; }
+  .abierta::after { content:''; position:absolute; left:calc(50% - 2px); top:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
+  button :global(.ic) { width:14px; height:14px; transform-origin:center top; transform:scale(var(--escala-icono,1)); pointer-events:none; }
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }
   .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
-  .menu-paneles { position:absolute; bottom:calc(100% + 9px); left:0; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; animation:aparecer-menu .16s var(--e-out) both; }
-  @keyframes aparecer-menu { from { transform:translateY(6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
+  .menu-paneles { position:absolute; top:calc(100% + 9px); left:0; min-width:200px; max-height:calc(100dvh - 80px); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:top left; animation:aparecer-menu .16s var(--e-out) both; }
+  @keyframes aparecer-menu { from { transform:translateY(-6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
-  @media(max-width:720px) { .barra-escritorio { justify-self:stretch; } .anadir-panel span, .ventanas-abiertas span, .ordenar { display:none; } button { padding-inline:7px; } }
+  .trabajando { display:flex; align-items:center; gap:5px; flex:none; padding:0 5px; font:0.6875rem var(--mono); color:var(--txt2); white-space:nowrap; }
+  .trabajando :global(.ic) { width:14px; height:14px; }
+  @media(max-width:720px) { .barra-escritorio { width:100%; } .anadir-panel span, .ventanas-abiertas span, .ordenar { display:none; } button { padding-inline:7px; } .trabajando { margin-left:auto; } }
+  @media(max-width:390px) { .trabajando span { display:none; } }
 </style>

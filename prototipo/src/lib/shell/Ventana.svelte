@@ -3,14 +3,13 @@
   import { nav } from '$lib/estado';
   import VentanaEscritorio from './VentanaEscritorio.svelte';
   import PanelesEscritorio from './PanelesEscritorio.svelte';
-  import BarraEscritorio from './BarraEscritorio.svelte';
   import { escritorio, mostrarPrincipal } from './escritorio.svelte';
   import { apariencia } from './apariencia.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
   import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
-  let { titulo, riel, arbol, derecho, estado, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; estado: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
+  let { titulo, escritorioBarra, riel, arbol, derecho, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
   let superficie: HTMLDivElement;
   let area = $state({ ancho:0, alto:0 });
   let elegirFondo = $state(false);
@@ -31,7 +30,7 @@
 <svelte:window oncontextmenu={menuContextual} />
 <div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
-  <header>{@render titulo()}</header>
+  <div class="barra-superior">{@render escritorioBarra()}</div>
   <div class="cuerpo">
     {@render riel()}
     <aside>{@render arbol()}</aside>
@@ -39,7 +38,7 @@
       {#if escritorio.principalMinimizada && escritorio.paneles.every(p => p.minimizada)}
         <div class="escritorio-vacio">
           <h1>Escritorio de Quimera</h1>
-          <p>Abre un panel o recupera tus ventanas desde la barra inferior.</p>
+          <p>Abre un panel o recupera tus ventanas desde la barra superior.</p>
           <button class="b" onclick={mostrarPrincipal}>Volver al área de trabajo</button>
           <button class="b" onclick={() => elegirFondo = !elegirFondo} aria-expanded={elegirFondo}>Cambiar fondo</button>
           {#if elegirFondo}<div class="selector-en-escritorio"><SelectorFondo /></div>{/if}
@@ -52,16 +51,16 @@
     </div>
     {#if derechoVisible}<aside class="derecho">{@render derecho()}</aside>{/if}
   </div>
-  <BarraEscritorio />
-  {@render estado()}
+  <footer class="barra-inferior">{@render titulo()}</footer>
 </div>
 <style>
-  .ventana { --ancho-menu:166px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) auto 26px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
+  .ventana { --ancho-menu:166px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) 48px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
   .menu-compacto { --ancho-menu:52px; }
-  header { min-width:0; border-radius:18px; overflow:hidden; box-shadow:0 2px 10px #0002; }
+  .barra-superior { min-width:0; display:flex; align-items:center; justify-content:center; padding-left:env(titlebar-area-x, 0px); }
+  .barra-inferior { min-width:0; border-radius:18px; box-shadow:0 2px 10px #0002; }
   .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr) 300px; gap:12px; min-height:0; }
   .cuerpo > aside { min-width:0; min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:12px; box-shadow:var(--sombra-ventana); }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
@@ -80,7 +79,8 @@
     .derecho { display:none; }
   }
   @media(max-width:720px) {
-    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); grid-template-rows:48px minmax(0,1fr) auto 28px; padding:6px; gap:6px; }
+    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); grid-template-rows:48px minmax(0,1fr) 48px; padding:6px; gap:6px; }
+    .barra-superior { padding-left:0; }
     .ventana.ventana .cuerpo { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) var(--h-navegacion); gap:6px; position:relative; }
     .cuerpo :global(> .riel) { grid-row:2; }
     .espacio-ventanas { grid-area:1/1; }
