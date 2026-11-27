@@ -1,4 +1,4 @@
-//! Reglas de programación horaria para objetivos persistentes en Castor.
+//! Reglas de programación horaria para objetivos persistentes en Quimera.
 //!
 //! Administra ventanas horarias en UTC (días de la semana ISO 1..=7, minutos del día
 //! 0..=1440, e intervalos que cruzan la medianoche UTC), comprobación de inicio

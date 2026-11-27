@@ -289,7 +289,7 @@
   <header class="cabecera">
     <div class="cab-info">
       <div class="meta-fila">
-        <span class="mono">CASTOR · AUTONOMÍA PERSISTENTE S0</span>
+        <span class="mono">QUIMERA · AUTONOMÍA PERSISTENTE S0</span>
         {#if alCerrar}
           <button type="button" class="btn-volver" onclick={alCerrar}>
             <Icono nombre="atras" />

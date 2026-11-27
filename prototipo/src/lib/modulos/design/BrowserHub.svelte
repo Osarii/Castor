@@ -133,7 +133,7 @@
       <section class="shield-panel" aria-label="Panel de protecciones">
         <header>
           <div>
-            <small>NAVEGADOR DE CASTOR</small>
+            <small>NAVEGADOR DE QUIMERA</small>
             <h2>Protecciones</h2>
           </div>
           <Icono nombre="escudo" />

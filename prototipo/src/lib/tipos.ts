@@ -1,4 +1,4 @@
-// Tipos del dominio de Castor (compartidos por todos los módulos).
+// Tipos del dominio de Quimera (compartidos por todos los módulos).
 
 export type Estado = 'curso' | 'ok' | 'borr' | 'ent' | 'nuevo';
 export type Fila = { dt: string; dd: string; alerta?: boolean };
@@ -77,7 +77,7 @@ export type DatoPropuesta = { paso: string; dt: string; dd: string; nota: string
 export type Propuesta = { transcripcion: string; cuando: string; datos: DatoPropuesta[]; proyecto: Proyecto };
 
 // ============================================================
-// Castor Trabajos (mercado de consultoría)
+// Quimera Trabajos (mercado de consultoría)
 // ============================================================
 export type SectorTrabajo = 'Comercio' | 'Salud' | 'Logística' | 'Servicios';
 export type EstadoTrabajo = 'abierto' | 'en_curso' | 'pausado' | 'cerrado';

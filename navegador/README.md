@@ -17,7 +17,7 @@ No es aún un navegador completo ni está listo para distribuirse como reemplazo
 - Vista Lodge opcional (`--features navegador`) con hasta cinco pestañas, URL, historial, atrás/adelante, recargar y parar.
 - `Sec-GPC: 1` y ausencia de cabecera `Referer` en el cliente de red.
 
-El host es independiente del Castor Tauri actual. La feature del navegador está apagada por defecto; no se migraron a esta ventana los proyectos, chats ni Fiber de Castor.
+El host es independiente del Quimera Tauri actual. La feature del navegador está apagada por defecto; no se migraron a esta ventana los proyectos, chats ni Fiber de Quimera.
 
 ## Qué funciona en la prueba de Servo
 

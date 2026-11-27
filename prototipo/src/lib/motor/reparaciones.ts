@@ -1,4 +1,4 @@
-// Regla de las 3 reparaciones de Castor.
+// Regla de las 3 reparaciones de Quimera.
 // Módulo puro: no depende de Svelte, de Supabase ni del reloj.
 
 /** Fases posibles de un trabajo dentro de la regla de reparaciones. */

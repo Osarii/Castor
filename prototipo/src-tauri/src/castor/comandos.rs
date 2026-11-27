@@ -155,7 +155,7 @@ fn identidad_dispositivo() -> (String, String, &'static str) {
         } else {
             "HOSTNAME"
         })
-        .unwrap_or_else(|_| "Equipo Castor".into());
+        .unwrap_or_else(|_| "Equipo Quimera".into());
     let id = format!("{sistema}-{}", nombre.to_lowercase());
     (id, nombre, sistema)
 }

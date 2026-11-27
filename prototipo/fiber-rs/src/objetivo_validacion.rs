@@ -1,4 +1,4 @@
-//! Reglas de validación del host para objetivos persistentes en Castor.
+//! Reglas de validación del host para objetivos persistentes en Quimera.
 //!
 //! Registra y audita las cuatro comprobaciones operativas esenciales del host:
 //! - Continuidad (`continuidad`)

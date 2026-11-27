@@ -34,7 +34,7 @@ export interface Servicios {
   recientesCastor(): Promise<Caso[]>;
   /** Acepta una sesión pendiente y crea su proyecto en el servidor. */
   aceptarSesion(id: string): Promise<unknown>;
-  /** Lista trabajos del mercado Castor Trabajos. */
+  /** Lista trabajos del mercado Quimera Trabajos. */
   listarTrabajos(): Promise<Trabajo[]>;
   /** Obtiene el perfil y puntuación del FDE actual. */
   obtenerPerfilFde(): Promise<PerfilFde>;

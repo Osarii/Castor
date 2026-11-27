@@ -1,6 +1,6 @@
 # Edge Function: `recibir-reporte`
 
-Función de borde en Deno/TypeScript para el portal público de reportes de **Castor · Escucha**.
+Función de borde en Deno/TypeScript para el portal público de reportes de **Quimera · Escucha**.
 
 Permite que usuarios externos envíen reportes de errores (`bug`), recomendaciones o mejoras (`recomendacion`) y experiencias de uso (`experiencia`) sin necesidad de contar con una cuenta de usuario o sesión autenticada en el sistema.
 
@@ -10,7 +10,7 @@ La función aplica validaciones estrictas idénticas al módulo de seguridad de 
 
 ## 1. Despliegue con Supabase CLI
 
-Usa el CLI desde el checkout para incluir el módulo compartido en el paquete de la función. Configura `CASTOR_ORIGENES_PERMITIDOS` con los orígenes exactos de los clientes antes del despliegue. Consulta [Seguridad de Castor](../../../../docs/SEGURIDAD.md#configurar-los-orígenes-de-supabase).
+Usa el CLI desde el checkout para incluir el módulo compartido en el paquete de la función. Configura `CASTOR_ORIGENES_PERMITIDOS` con los orígenes exactos de los clientes antes del despliegue. Consulta [Seguridad de Quimera](../../../../docs/SEGURIDAD.md#configurar-los-orígenes-de-supabase).
 
 Aplica `cambios-09.sql` y `cambios-10.sql` en orden antes de desplegar. Si el contador persistente no está disponible, los envíos devuelven `503`.
 

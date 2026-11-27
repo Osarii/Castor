@@ -1,5 +1,5 @@
-// Enlace entre un proyecto del servidor Castor y el trabajo de Supabase con el que Fiber guarda sus corridas
-// (`project_id` = id del trabajo). El servidor Castor no conoce los trabajos, así que el enlace vive en Supabase como un
+// Enlace entre un proyecto del servidor Quimera y el trabajo de Supabase con el que Fiber guarda sus corridas
+// (`project_id` = id del trabajo). El servidor Quimera no conoce los trabajos, así que el enlace vive en Supabase como un
 // evento del trabajo (`eventos_trabajo`, tipo `enlace_proyecto`, texto = clave del proyecto). Sin migración de esquema.
 import { supabase } from '$lib/supabase';
 import type { Proyecto } from '$lib/tipos';

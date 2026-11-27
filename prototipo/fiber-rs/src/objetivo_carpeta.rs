@@ -1,4 +1,4 @@
-//! Carpetas de proyecto sin Git: Castor las detecta y, con permiso del usuario,
+//! Carpetas de proyecto sin Git: Quimera las detecta y, con permiso del usuario,
 //! crea el repositorio y un primer commit con lo que ya contienen.
 
 use std::path::Path;
@@ -52,7 +52,7 @@ pub fn preparar_carpeta(ruta: &Path) -> Result<Value, String> {
         let readme = ruta.join("README.md");
         if !readme.exists() {
             let nombre = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Proyecto".into());
-            std::fs::write(&readme, format!("# {nombre}\n\nProyecto creado con Castor.\n"))
+            std::fs::write(&readme, format!("# {nombre}\n\nProyecto creado con Quimera.\n"))
                 .map_err(|e| format!("No se pudo crear README.md en la carpeta: {e}"))?;
         }
     }
@@ -65,7 +65,7 @@ pub fn preparar_carpeta(ruta: &Path) -> Result<Value, String> {
     }
     git_seguro(
         ruta,
-        &["-c", "user.name=Castor", "-c", "user.email=castor@local.invalid", "commit", "-m", "Punto de partida de Castor"],
+        &["-c", "user.name=Quimera", "-c", "user.email=quimera@local.invalid", "commit", "-m", "Punto de partida de Quimera"],
     )?;
     let sha = git_seguro(ruta, &["rev-parse", "HEAD"])?;
     Ok(json!({ "estado": "repositorio", "creado": true, "base_commit": sha }))

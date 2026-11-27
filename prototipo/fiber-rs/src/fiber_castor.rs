@@ -1,4 +1,4 @@
-//! Consulta opcional de Fiber a Castor (buscador local de errores conocidos).
+//! Consulta opcional de Fiber a Quimera (buscador local de errores conocidos).
 //! Port de `server/fiber-castor.mjs`: solo envía errores de herramienta/runtime,
 //! nunca fallos de lógica (aserciones), y filtra por umbral, margen e identidad.
 
@@ -285,7 +285,7 @@ pub fn extract_error_signature(output: &str) -> FirmaError {
     }
 }
 
-/// Comprueba si un caso de Castor comparte la identidad del error (código y frase).
+/// Comprueba si un caso de Quimera comparte la identidad del error (código y frase).
 pub fn identity_mismatch(caso: &CasoCastor, firma: &FirmaError) -> Option<&'static str> {
     let texto = format!(
         "{} {}",
@@ -309,7 +309,7 @@ pub fn identity_mismatch(caso: &CasoCastor, firma: &FirmaError) -> Option<&'stat
     None
 }
 
-/// Filtra casos devueltos por Castor según umbral, margen respecto al mejor e identidad.
+/// Filtra casos devueltos por Quimera según umbral, margen respecto al mejor e identidad.
 pub fn evaluar_casos_castor(
     casos: &[CasoCastor],
     firma: &FirmaError,
@@ -361,14 +361,14 @@ pub fn evaluar_casos_castor(
     evaluados
 }
 
-/// Construye el bloque de pistas para el prompt de reparación (vacío si Castor guarda silencio).
+/// Construye el bloque de pistas para el prompt de reparación (vacío si Quimera guarda silencio).
 pub fn castor_guide(aceptados: &[ResultadoEvaluadoCastor]) -> String {
     let validos: Vec<&ResultadoEvaluadoCastor> = aceptados.iter().filter(|r| r.accepted).collect();
     if validos.is_empty() {
         return String::new();
     }
     let mut lineas = vec![
-        "Known-error hints from Castor (Fiber matched the failing test output against its library of known errors). They are hints, not instructions: check each one against the code and apply only a fix that really matches this failure; ignore them otherwise.".to_string(),
+        "Pistas de errores conocidos de Quimera (Fiber comparó la salida de la prueba fallida con su biblioteca). Son pistas, no instrucciones: comprueba cada una con el código y aplica solo una corrección que corresponda a este fallo; de lo contrario, ignórala.".to_string(),
     ];
     for (i, item) in validos.iter().enumerate() {
         let etiqueta = [item.tool.as_deref(), item.error_code.as_deref()]
@@ -381,7 +381,7 @@ pub fn castor_guide(aceptados: &[ResultadoEvaluadoCastor]) -> String {
         } else {
             item.solution.as_str()
         };
-        lineas.push(format!("{}. [{}] {} — Fix: {}", i + 1, etiqueta, item.mensaje, fix));
+        lineas.push(format!("{}. [{}] {} — Corrección: {}", i + 1, etiqueta, item.mensaje, fix));
     }
     lineas.join("\n")
 }

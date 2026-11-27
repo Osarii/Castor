@@ -20,7 +20,7 @@ export const serviciosTauri: Servicios = {
   async buscarCasos(consulta) { return mapearCasos(await invoke('buscar_casos', { consulta })); },
   async recientesCastor() { return mapearCasos(await invoke('recientes_castor')); },
   async aceptarSesion(id) { return invoke('aceptar_sesion', { id }); },
-  // Pendiente: conectar con comandos Tauri cuando Castor Trabajos tenga respaldo en servidor.
+  // Pendiente: conectar con comandos Tauri cuando Quimera Trabajos tenga respaldo en servidor.
   async listarTrabajos() { throw new Error('Pendiente: listar_trabajos no implementado en Tauri'); },
   async obtenerPerfilFde() { throw new Error('Pendiente: obtener_perfil_fde no implementado en Tauri'); },
   async aceptarTrabajo() { throw new Error('Pendiente: aceptar_trabajo no implementado en Tauri'); },

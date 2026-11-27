@@ -1,8 +1,8 @@
 [package]
 name = "castor"
 version = "0.1.0"
-description = "Castor: aplicación de escritorio del FDE (Windows y Mac)"
-authors = ["Castor"]
+description = "Quimera: aplicación de escritorio del FDE (Windows y Mac)"
+authors = ["Quimera"]
 license = ""
 repository = ""
 edition = "2024"

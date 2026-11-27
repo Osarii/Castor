@@ -35,7 +35,7 @@ export function validarManifiesto(valor: unknown): Manifiesto | null {
   if (!valor || typeof valor !== 'object') return null;
   const { version, archivo, notas } = valor as Record<string, unknown>;
   if (typeof version !== 'string' || !VERSION.test(version)
-    || typeof archivo !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.apk$/.test(archivo)
+    || typeof archivo !== 'string' || archivo !== `quimera-${version}.apk`
     || typeof notas !== 'string') return null;
   return { version, archivo, notas };
 }

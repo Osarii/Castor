@@ -1,4 +1,4 @@
-# Reseñas de Orca y SymVibe: qué copiar y qué evitar en Castor
+# Reseñas de Orca y SymVibe: qué copiar y qué evitar en Quimera
 
 Fecha: 2026-11-22. Estado: **parcial**. Cubre la investigación (pasos 1 a 3). La comparación con lo construido (paso 5) queda pendiente porque Codex seguía ejecutando la ronda 4 y se decidió no gastar cuota esperando.
 
@@ -11,7 +11,7 @@ Fecha: 2026-11-22. Estado: **parcial**. Cubre la investigación (pasos 1 a 3). L
 
 ## Orca (open source, MIT, Electron; macOS/Windows/Linux/móvil)
 
-| Le gusta (fuente) | Se queja (fuente) | Qué hacer en Castor |
+| Le gusta (fuente) | Se queja (fuente) | Qué hacer en Quimera |
 |---|---|---|
 | Un worktree por agente: los agentes no se pisan archivos. **Recurrente** (AgentConn, Margrop, Hacker News) | Consumo de recursos: ~2 GB por agente, ~10 GB con 5. **Solo un blog**, sin medición (Margrop, ago 2026) | Copiar el aislamiento. Mostrar siempre rama/worktree de cada fase. Evitar lanzar muchos agentes a la vez por defecto |
 | Función «dormir» un worktree para liberar RAM. **Recurrente** (HN, Aniket) | «Más generación en paralelo = más trabajo de revisión»; recomienda empezar con un solo worktree (Margrop) | Copiar: pausar fases inactivas. Empezar simple: una fase a la vez, el resto colapsado |
@@ -25,10 +25,10 @@ Pedidos que faltan en Orca (terceros/issues): recibos tipados de orquestación, 
 
 ## SymVibe (app nativa Mac, tablero infinito; USD 19/mes)
 
-| Le gusta (fuente) | Se queja (fuente) | Qué hacer en Castor |
+| Le gusta (fuente) | Se queja (fuente) | Qué hacer en Quimera |
 |---|---|---|
-| «Mission map»: cada consola marcada como trabajando / descansando / **necesita al usuario**, a partir de los hooks de cada CLI. **Solo fabricante**, sin verificación independiente | Solo macOS 14+ con Apple Silicon; un usuario de Windows lo pide (Product Hunt, comentario de usuario, ~2 meses) | Copiar el estado «necesita al usuario» como eje de la pantalla: es exactamente la aprobación de fases. Castor ya apunta a Windows (amigo), mantener Tauri |
-| Reanuda sesiones al reabrir con el `resume` nativo de cada CLI (fabricante) | Precio USD 19/mes + los agentes aparte. Contradicción sobre prueba gratuita (7 días según su sitio, ninguna según un tercero) | Copiar guardado en cada cambio y reanudar. Castor sin cuota propia es una ventaja |
+| «Mission map»: cada consola marcada como trabajando / descansando / **necesita al usuario**, a partir de los hooks de cada CLI. **Solo fabricante**, sin verificación independiente | Solo macOS 14+ con Apple Silicon; un usuario de Windows lo pide (Product Hunt, comentario de usuario, ~2 meses) | Copiar el estado «necesita al usuario» como eje de la pantalla: es exactamente la aprobación de fases. Quimera ya apunta a Windows (amigo), mantener Tauri |
+| Reanuda sesiones al reabrir con el `resume` nativo de cada CLI (fabricante) | Precio USD 19/mes + los agentes aparte. Contradicción sobre prueba gratuita (7 días según su sitio, ninguna según un tercero) | Copiar guardado en cada cambio y reanudar. Quimera sin cuota propia es una ventaja |
 | Kanban, notas y previews de localhost junto a las terminales (fabricante; un tercero lo ve como alternativa visual cercana a Maestri) | Git no distingue por agente/worktree. Admitido por el maker y confirmado por un tercero (Product Hunt, Maestri) | Evitar: mostrar estado git **por fase** desde el inicio |
 | Voz: planificador que mueve el tablero; pide confirmación antes de matar un agente (fabricante) | Voz y créditos: 10.000 al mes; sin conexión el tablero se bloquea a los ~15 min hasta verificar suscripción (FAQ, fabricante) | No copiar la voz. Evitar bloqueos por licencia o conexión |
 | Traspaso entre agentes: la sesión saliente se resume y el resumen llega al nuevo (fabricante) | Pedido de un usuario: en cada tarjeta, **rama y resultado del último test**; el maker lo acepta como siguiente paso (Product Hunt) | Copiar: cada tarjeta de fase con rama, último resultado de verificación y resumen. Es cercano al flujo de Fiber |
@@ -43,7 +43,7 @@ Pedidos que faltan en Orca (terceros/issues): recibos tipados de orquestación, 
 
 Lo anecdótico: cifras de RAM, dudas de supervivencia de Orca, cifra de 419 reseñas, prueba gratuita.
 
-## Copiar / evitar para Castor (resumen)
+## Copiar / evitar para Quimera (resumen)
 
 **Copiar**
 - De SymVibe: estado «necesita tu aprobación» destacado y global; tarjeta de fase con rama, último test y resumen; reanudar al reabrir.

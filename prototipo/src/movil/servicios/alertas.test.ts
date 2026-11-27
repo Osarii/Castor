@@ -11,7 +11,7 @@ test('avisa una vez por id y usuario, también tras repetir el listado de recone
   } as Storage;
   const aviso: AvisoDb = {
     id: 'aviso-nuevo', destinatario_id: 'fde-prueba', trabajo_id: null,
-    tipo: 'aprobacion', titulo: 'Castor', detalle: 'Revisa una fase.',
+    tipo: 'aprobacion', titulo: 'Quimera', detalle: 'Revisa una fase.',
     resuelto: false, creado: new Date().toISOString(),
   };
   const entregados: string[] = [];

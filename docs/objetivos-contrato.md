@@ -1,4 +1,4 @@
-# Trabajo persistente en Castor: contrato
+# Trabajo persistente en Quimera: contrato
 
 Referencia (solo lectura): rama `amigo/feat-yubran`, `orchestor/docs/roadmap/autonomia-persistente.md` y `orchestor/fiber/src/{autonomia,objetivos,objetivos_store,objetivo_*,misiones_activas,safe_git}.rs`. Es el Fiber de Weir (otro código): aquí se REESCRIBE sobre `prototipo/fiber-rs` (trait `EjecutorMision` en `runner.rs`, `ManifiestoMision` en `mission.rs`, plantillas en `plantillas.rs`). No se copia su `FiberBackend`.
 

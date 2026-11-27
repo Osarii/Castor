@@ -1,4 +1,4 @@
-// Pruebas unitarias para la lógica de lanzamiento en el estado de la app Castor.
+// Pruebas unitarias para la lógica de lanzamiento en el estado de la app Quimera.
 import { describe, expect, test } from 'bun:test';
 import type { OrigenLanzamientoDb } from '../src/movil/datos/tipos';
 

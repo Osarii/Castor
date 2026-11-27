@@ -3,7 +3,7 @@
 El soporte multiagente se documenta en [cuentas-agentes.md](cuentas-agentes.md),
 que incluye Claude Code y Gravity además de Codex.
 
-Castor permite seleccionar manualmente una cuenta de Codex por objetivo. No rota
+Quimera permite seleccionar manualmente una cuenta de Codex por objetivo. No rota
 cuentas ni lanza misiones al crear, elegir o comprobar una cuenta.
 
 ## Almacenamiento
@@ -61,7 +61,7 @@ Comprobar/listar ejecuta exclusivamente `codex login status`, con el `CODEX_HOME
 correspondiente y un límite de cinco segundos por cuenta. El binario se resuelve
 con la lógica existente, incluida `ORCHESTOR_CODEX_BIN`. Los detalles son mensajes
 fijos: sesión iniciada, sin sesión, Codex no instalado o comprobación fallida.
-Nunca se devuelve stdout/stderr ni se lee `auth.json` desde Castor.
+Nunca se devuelve stdout/stderr ni se lee `auth.json` desde Quimera.
 
 Iniciar sesión abre una ventana nueva de Terminal en macOS mediante `osascript`,
 o de `cmd` en Windows mediante `cmd /c start`, y vuelve inmediatamente tras lanzar
@@ -95,7 +95,7 @@ incluye la cuenta solicitada, no la elección global resuelta después.
 Para las invocaciones, la prioridad es:
 
 1. Cuenta guardada en el objetivo.
-2. Cuenta elegida en Castor, cuando el objetivo no tiene cuenta guardada.
+2. Cuenta elegida en Quimera, cuando el objetivo no tiene cuenta guardada.
 3. `ORCHESTOR_MISSION_CODEX_HOME` o `~/.codex`, como antes.
 
 La ruta resuelta se entrega a `ConfigAgentes.codex_home`, que construye el entorno

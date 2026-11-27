@@ -5,7 +5,7 @@
 
 ## Overview
 
-Castor ejecuta agentes en segundo plano durante varios minutos. Quien supervisa necesita entender rápidamente qué rol trabaja, qué archivos toca y si hay señales recientes, sin abrir el repositorio ni interpretar logs. El motor escribe eventos en `objetivos-actividad/<mision>.jsonl`; ya existen la vista y el modelo Svelte de actividad. El trabajo de esta propuesta corrige el modelo por archivo y agrega metadatos retrocompatibles para agrupar la actividad por rol y agente.
+Quimera ejecuta agentes en segundo plano durante varios minutos. Quien supervisa necesita entender rápidamente qué rol trabaja, qué archivos toca y si hay señales recientes, sin abrir el repositorio ni interpretar logs. El motor escribe eventos en `objetivos-actividad/<mision>.jsonl`; ya existen la vista y el modelo Svelte de actividad. El trabajo de esta propuesta corrige el modelo por archivo y agrega metadatos retrocompatibles para agrupar la actividad por rol y agente.
 
 La marca de alcance es orientativa: el motor mantiene la decisión de autorización y auditoría. La acción `pausar` cancela las misiones en curso y marca el objetivo pausado; `continuar` lo relanza. La interfaz debe decirlo así, no ofrecer una espera que preserve agentes.
 
@@ -14,7 +14,7 @@ La marca de alcance es orientativa: el motor mantiene la decisión de autorizaci
 ### Glosario
 
 - **Misión o corrida:** invocación de agente con un registro JSONL, identificada por `run_id`.
-- **Objetivo/tarea:** unidad de trabajo de Castor que agrupa tareas y misiones; `tarea.estado` representa el estado global de la tarea.
+- **Objetivo/tarea:** unidad de trabajo de Quimera que agrupa tareas y misiones; `tarea.estado` representa el estado global de la tarea.
 - **Sondeo:** consulta de actividad cada 2 segundos. Actualmente vuelve a leer el JSONL y se detiene tras 5 fallos consecutivos.
 - **Integración:** paso que incorpora cambios al flujo del objetivo.
 - **Alcance:** unión de `authorized_files` del manifiesto y `write_scope` de sus asignaciones, interpretada con `ruta_autorizada`/`coincide_alcance` en Rust.
@@ -249,7 +249,7 @@ Corridas reales con la app (`tauri dev`) sobre un repo de prueba, leyendo `objet
 Hallazgos:
 - La atribución por diff acumulado es falsa: el auditor re-emite los archivos del implementador y los archivos sin commit previo aparecen atribuidos al supervisor. La UI debe fusionar por posición y atribuir al primer emisor.
 - agy puede fallar al arrancar con «backend returned an empty conversation id» (estado local de su base de datos); no es del motor.
-- agy en el sandbox de Castor exigió permitir el directorio de usuario de `/private/var/folders`, `--settings` con permisos acotados y detección fail-fast de autenticación; `--dangerously-skip-permissions` no se usa.
+- agy en el sandbox de Quimera exigió permitir el directorio de usuario de `/private/var/folders`, `--settings` con permisos acotados y detección fail-fast de autenticación; `--dangerously-skip-permissions` no se usa.
 - El implementador sin cambios ahora termina como `IMPLEMENTER_NO_CHANGES` (BLOCKED) con `reason`.
 
 Commits del motor relacionados: 45ec61c, 734a6d6, d328342, 4aba5b7, 973a43e, 61c63af, ee59b7a.

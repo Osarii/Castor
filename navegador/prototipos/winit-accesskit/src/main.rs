@@ -28,7 +28,7 @@ fn accessibility_tree(
     height: f64,
 ) -> TreeUpdate {
     let mut root = Node::new(Role::Window);
-    root.set_label("Castor, prototipo winit");
+    root.set_label("Quimera, prototipo winit");
     root.set_children([MENU, INPUT, CANVAS]);
     root.set_bounds(Rect::new(0.0, 0.0, width, height));
 
@@ -154,7 +154,7 @@ impl App {
         let (w, h) = (width.get() as usize, height.get() as usize);
         buffer.fill(0x00f5f5f1);
         rect(&mut buffer, w, h, 0, 0, 220, h, 0x00303733);
-        label(&mut buffer, w, h, 20, 25, "CASTOR", 0x00f5f5f1);
+        label(&mut buffer, w, h, 20, 25, "QUIMERA", 0x00f5f5f1);
         label(&mut buffer, w, h, 20, 80, "Proyectos", 0x00e6e9e5);
         label(&mut buffer, w, h, 20, 110, "Chats", 0x00e6e9e5);
         label(&mut buffer, w, h, 20, 140, "Lienzo", 0x008fa89a);
@@ -222,7 +222,7 @@ impl ApplicationHandler<AccessEvent> for App {
             return;
         }
         let attributes = Window::default_attributes()
-            .with_title("Castor — prototipo winit + AccessKit")
+            .with_title("Quimera — prototipo winit + AccessKit")
             .with_inner_size(LogicalSize::new(1440.0, 900.0))
             .with_min_inner_size(LogicalSize::new(1100.0, 700.0))
             .with_visible(false);

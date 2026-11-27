@@ -1,6 +1,6 @@
-# Guía de Codex como tester de Castor
+# Guía de Codex como tester de Quimera
 
-Codex prueba Castor por el servidor MCP `castor-mcp` (ver `docs/mcp-castor.md`), busca errores y los registra. Esta guía fija cómo configurarlo, qué probar y cómo reportar. No sube nada ni toca Trello: los errores los pasa Claude a las listas «jared».
+Codex prueba Quimera por el servidor MCP `castor-mcp` (ver `docs/mcp-castor.md`), busca errores y los registra. Esta guía fija cómo configurarlo, qué probar y cómo reportar. No sube nada ni toca Trello: los errores los pasa Claude a las listas «jared».
 
 ## Configuración
 
@@ -31,7 +31,7 @@ Cubre cada herramienta con un caso normal, uno inválido y uno de permisos.
 | Ciclo | `objetivo_continuar` sin `confirmado` (rechaza), con él, doble `continuar` (no duplica trabajador), `objetivo_esperar` con timeout 1, 30 y 121 (rechaza) |
 | Control | `objetivo_pausar`, `objetivo_cancelar` en plena ejecución: la misión debe detenerse y no consumir más |
 | Fases | `fase_resultado`, `actividad_corrida` con `desde`, `tarea_aprobar`, `integracion_confirmar` con SHA correcto e incorrecto, `tarea_recuperar_ultima` tras una entrega parcial |
-| Capturas | URL local válida, host no local (rechaza), tamaños fuera de rango, sin `PERMITIR_CAPTURA` (rechaza), ventana de Castor |
+| Capturas | URL local válida, host no local (rechaza), tamaños fuera de rango, sin `PERMITIR_CAPTURA` (rechaza), ventana de Quimera |
 | Robustez | Mensaje mayor de 256 KiB, cerrar stdin con una misión activa, SIGTERM durante una espera (sin procesos huérfanos) |
 | Seguridad | Sin `PERMITIR_ESCRITURA` debe bajar a `fail_closed`; ningún camino debe escribir fuera de los repos permitidos |
 | Interfaz de la app | PENDIENTE: requiere el puente para manejar Tauri (hoy el MCP solo cubre el motor y las capturas). Mientras tanto, usar `captura_pantalla` para comparar visualmente. |

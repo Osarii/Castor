@@ -42,7 +42,7 @@
 
 <details class="tarjeta-secretos">
   <summary>Claves privadas para una fase</summary>
-  <p>Escribe claves solo aquí, nunca en el chat ni en las notas. El código de pruebas o el agente que la reciba puede leerla. Solo en memoria: se pierden al cerrar Castor. Máximo 20 claves; cada valor admite 8–4096 bytes. El permiso vale para el próximo intento de la fase exacta y no inicia una ejecución.</p>
+  <p>Escribe claves solo aquí, nunca en el chat ni en las notas. El código de pruebas o el agente que la reciba puede leerla. Solo en memoria: se pierden al cerrar Quimera. Máximo 20 claves; cada valor admite 8–4096 bytes. El permiso vale para el próximo intento de la fase exacta y no inicia una ejecución.</p>
   <form onsubmit={guardar}>
     <label>Nombre de variable <input bind:value={nombre} autocomplete="off" placeholder="MI_CLAVE" /></label>
     <label>Valor <input type="password" bind:value={valor} autocomplete="off" /></label>

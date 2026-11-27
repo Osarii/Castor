@@ -32,7 +32,7 @@ pub fn iniciar(app: AppHandle) {
     let servidor = match servidor_rs::Servidor::abrir(&datos.join("castor.db")) {
         Ok(servidor) => servidor,
         Err(err) => {
-            log::error!("No se pudo abrir la base de Castor: {err}");
+            log::error!("No se pudo abrir la base de Quimera: {err}");
             return;
         }
     };

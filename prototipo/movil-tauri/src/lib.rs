@@ -4,5 +4,5 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .run(tauri::generate_context!())
-        .expect("No se pudo iniciar Castor móvil");
+        .expect("No se pudo iniciar Quimera móvil");
 }

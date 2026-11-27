@@ -1,11 +1,11 @@
-# Seguridad de Castor: funcionamiento, operación y validación
+# Seguridad de Quimera: funcionamiento, operación y validación
 
 Fecha: 24 de noviembre de 2026.
 Código de referencia: `integrado`, commit `903a7bf`. Los cambios de documentación incorporados después no modifican ese código de referencia.
 
 ## 1. Objetivo y lectura recomendada
 
-Esta guía explica cómo se conectan los controles de Castor, qué configuración necesitan y cómo comprobarlos. Complementa el [inventario de seguridad](SEGURIDAD.md), el [registro de integraciones](INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md), el [mapa OWASP 2025](OWASP-TOP-10-2025.md) y el [registro del trabajo realizado](REGISTRO-TRABAJO-REALIZADO.md).
+Esta guía explica cómo se conectan los controles de Quimera, qué configuración necesitan y cómo comprobarlos. Complementa el [inventario de seguridad](SEGURIDAD.md), el [registro de integraciones](INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md), el [mapa OWASP 2025](OWASP-TOP-10-2025.md) y el [registro del trabajo realizado](REGISTRO-TRABAJO-REALIZADO.md).
 
 Se utilizan cinco estados:
 
@@ -60,7 +60,7 @@ Referencias: [autenticación de escritorio](../prototipo/src/lib/estado/authEscr
 | Llave pública del updater | Configurada en Tauri para verificar firmas. | Descarga e instalación firmadas de extremo a extremo. |
 | Registros de auditoría | Actor, acción, tiempo, hash y restricciones de modificación definidas por SQL. | Despliegue, permisos administrativos, retención y alertas. |
 
-El llavero del token local no describe el almacenamiento de todas las sesiones. SHA-256 y HMAC no cifran la base. Base64 permite transportar datos; no aporta confidencialidad. El cifrado de disco depende del equipo y no se acredita solo con el código de Castor.
+El llavero del token local no describe el almacenamiento de todas las sesiones. SHA-256 y HMAC no cifran la base. Base64 permite transportar datos; no aporta confidencialidad. El cifrado de disco depende del equipo y no se acredita solo con el código de Quimera.
 
 ## 3. Contratos de seguridad de las entradas
 

@@ -1,4 +1,4 @@
-//! Comando Tauri `objetivos` para trabajo persistente en Castor.
+//! Comando Tauri `objetivos` para trabajo persistente en Quimera.
 
 use serde_json::Value;
 use std::path::PathBuf;

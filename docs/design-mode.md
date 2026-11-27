@@ -1,4 +1,4 @@
-# Castor Design Mode — Svelte 5 y Rust
+# Quimera Design Mode — Svelte 5 y Rust
 
 Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor usa el motor estático existente de Lodge y un adaptador CDP escrito en Rust para ejecutar proyectos que necesitan JavaScript. El prototipo Servo conserva su ventana experimental; no se afirma que Servo exponga CDP ni que esté embebido en Tauri.
 
@@ -6,7 +6,7 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 
 | Área | Implementación |
 | --- | --- |
-| Workspace | Pantalla Svelte dentro de DEVSEC, proyecto/repositorio activo, exploración de archivos fuente, lectura de código, paneles redimensionables y estilos que reutilizan las variables de Castor. |
+| Workspace | Pantalla Svelte dentro de DEVSEC, proyecto/repositorio activo, exploración de archivos fuente, lectura de código, paneles redimensionables y estilos que reutilizan las variables de Quimera. |
 | Navegador | Adaptador Lodge para documentos estáticos y adaptador CDP para Chromium/Chrome/Edge. Navegación, historial, recarga, hasta cinco pestañas, clics, escritura, teclas, desplazamiento y viewports de escritorio/tableta/móvil. Al abrir un proyecto, prioriza `index.html` en raíz, `public/`, `src/`, `dist/`, `build/` y `www/`; si la URL raíz muestra un índice, informa y ofrece abrir la ruta encontrada. |
 | Servidor de desarrollo | Rust inicia únicamente el script `dev` de `package.json` con Bun, guarda un log y detiene el proceso que inició. La navegación confirma si el servidor responde. |
 | Selección | Hover con etiqueta y dimensiones, selección por posición o selector, selección del padre y Escape. Las coordenadas se transforman al viewport real. El modo de diseño no envía los clics al proyecto. |
@@ -23,7 +23,7 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 
 ## Navegación y rendimiento
 
-La interfaz mantiene Svelte 5, Rust y Tauri. La configuración del proyecto se pliega después de abrirlo, las pestañas y la dirección tienen su propia barra y «Solo navegador» permite ampliar la página. La vista se ajusta al ancho **y al alto** disponibles, sin deformar la imagen ni recortar controles inferiores. Conserva los temas de Castor y admite pantallas pequeñas y movimiento reducido.
+La interfaz mantiene Svelte 5, Rust y Tauri. La configuración del proyecto se pliega después de abrirlo, las pestañas y la dirección tienen su propia barra y «Solo navegador» permite ampliar la página. La vista se ajusta al ancho **y al alto** disponibles, sin deformar la imagen ni recortar controles inferiores. Conserva los temas de Quimera y admite pantallas pequeñas y movimiento reducido.
 
 El botón Cancelar interrumpe las cargas CDP sin esperar el bloqueo del navegador y descarta la captura anterior para evitar inspeccionar una página desactualizada. Atrás y adelante esperan una navegación real y el documento cargado antes de generar la captura. Los tiempos agotados se comunican como errores.
 
@@ -55,7 +55,7 @@ Los comandos siguen `invoke('design_mode', { action, data: { project_id, ... } }
 
 ## Ejecutar
 
-Requiere Rust 1.90+, Bun 1.4.5 y los requisitos nativos de Tauri 2 para el sistema operativo. En Linux hacen falta GTK 3, WebKitGTK 4.1, libsoup 3 y sus paquetes de desarrollo. En Windows se usa WebView2, como en Castor existente.
+Requiere Rust 1.90+, Bun 1.4.5 y los requisitos nativos de Tauri 2 para el sistema operativo. En Linux hacen falta GTK 3, WebKitGTK 4.1, libsoup 3 y sus paquetes de desarrollo. En Windows se usa WebView2, como en Quimera existente.
 
 ```bash
 cd prototipo
@@ -63,14 +63,14 @@ bun install --frozen-lockfile
 bun run tauri dev
 ```
 
-1. Iniciar sesión en Castor y abrir DEVSEC → Design Mode.
+1. Iniciar sesión en Quimera y abrir DEVSEC → Design Mode.
 2. Elegir el proyecto y su repositorio Git local.
 3. Elegir **Lodge Rust estático** para HTML estático o **Dinámico (CDP / Chromium)** para aplicaciones Svelte/React/Vue.
 4. Para CDP, instalar Chromium, Chrome o Edge. `CASTOR_CHROMIUM_BIN` permite indicar su ejecutable. El lanzador de producción conserva el sandbox del navegador y utiliza un perfil propio temporal.
 5. Iniciar el servidor con el botón o desde una terminal y navegar a su dirección local.
 6. Activar Design Mode, seleccionar un elemento y crear anotaciones. Para un recorte, usar **Grab Element**. Para dibujar sobre el viewport completo, usar **Dibujar sobre captura**.
 7. Configurar en el chat del proyecto el commit base, archivos exactos de código/pruebas y comando de pruebas. Seleccionar las anotaciones/capturas que se incluirán.
-8. **Enviar al agente** prepara el plan en el chat. **Ejecutar cambios con Fiber** pide confirmar el consumo de cuota y utiliza los proveedores ya configurados en Castor.
+8. **Enviar al agente** prepara el plan en el chat. **Ejecutar cambios con Fiber** pide confirmar el consumo de cuota y utiliza los proveedores ya configurados en Quimera.
 9. Revisar progreso, resultado y diferencias en Historial. Comparar las capturas y, si corresponde, confirmar una reversión.
 
 Para una ejecución real se necesitan los CLI, sesiones y variables que ya exige Fiber (`ORCHESTOR_CLAUDE_BIN`, `ORCHESTOR_CODEX_BIN`, `ORCHESTOR_AGY_BIN`, `ORCHESTOR_MISSION_CODEX_HOME` y la configuración de aislamiento de la plataforma). Si faltan, la app devuelve el error real antes de iniciar la misión. No se utilizan agentes simulados como alternativa en producción.
@@ -128,4 +128,4 @@ La integración dinámica usa el adaptador CDP. El prototipo Servo continúa sep
 
 ## Inicio y protecciones de Brave
 
-La vista de proyecto incorpora un inicio y un panel de bloqueo HTTP(S) con el motor `adblock-rust` y los colores actuales de Castor. La navegación continúa limitada a servidores locales. Consulta [alcance, configuración y pruebas](navegador/protecciones-brave.md).
+La vista de proyecto incorpora un inicio y un panel de bloqueo HTTP(S) con el motor `adblock-rust` y los colores actuales de Quimera. La navegación continúa limitada a servidores locales. Consulta [alcance, configuración y pruebas](navegador/protecciones-brave.md).

@@ -193,7 +193,7 @@
     errorGeneral = null;
     try {
       const comp = await servicioEscucha.rotarClaveSeguimiento(seleccionado.id);
-      descargarArchivo(`castor-seguimiento-${seleccionado.id.slice(0, 8)}.json`, comp);
+      descargarArchivo(`quimera-seguimiento-${seleccionado.id.slice(0, 8)}.json`, comp);
       avisoExito = 'Clave de seguimiento reemplazada. El nuevo comprobante se descargó.';
     } catch (err) {
       errorGeneral = err instanceof Error ? err.message : 'No se pudo reemplazar la clave.';
@@ -238,7 +238,7 @@
 
   function exportarJsonFiber() {
     if (!seleccionado?.mission) return;
-    descargarArchivo(`castor-mision-${seleccionado.id.slice(0, 8)}.json`, seleccionado.mission);
+    descargarArchivo(`quimera-mision-${seleccionado.id.slice(0, 8)}.json`, seleccionado.mission);
     avisoExito = 'Archivo de propuesta JSON exportado para Fiber.';
   }
 
@@ -378,7 +378,7 @@
       seleccionarReporte(reporte);
 
       // Descargar comprobante de seguimiento
-      descargarArchivo(`castor-seguimiento-${reporte.id.slice(0, 8)}.json`, comprobante);
+      descargarArchivo(`quimera-seguimiento-${reporte.id.slice(0, 8)}.json`, comprobante);
 
       // Limpiar formulario y cerrar modal
       nuevoTitulo = '';

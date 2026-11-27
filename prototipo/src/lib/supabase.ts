@@ -1,4 +1,4 @@
-// Cliente único de Supabase para Castor (solo clave anon, nunca service_role).
+// Cliente único de Supabase para Quimera (solo clave anon, nunca service_role).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();

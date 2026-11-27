@@ -1,4 +1,4 @@
-# Compila el instalador de Castor para Windows. Se lanza solo al subir cambios a las ramas castor-v0.0.1 y castor-v0.0.2 (salvo docs).
+# Compila el instalador de Quimera para Windows. Se lanza solo al subir cambios a las ramas castor-v0.0.1 y castor-v0.0.2 (salvo docs).
 # El botón «Run workflow» no aparece mientras este archivo no esté en la rama principal del repositorio.
 # Requiere dos secretos del repositorio: VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (se incrustan en la app al compilar).
 name: Instalador de Windows
@@ -44,6 +44,6 @@ jobs:
         run: bunx tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
         with:
-          name: castor-windows
+          name: quimera-windows
           path: prototipo/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error

@@ -51,7 +51,7 @@ export function transicionesAvisos(anterior: FotoAvisos | null, objetivos: Objet
     }
     for (const fase of fases) avisos.push(mensaje(fase, 'fase'));
   }
-  return { foto, avisos: avisos.length > 3 ? [{ titulo: 'Castor: novedades de trabajo', cuerpo: `Hay ${avisos.length} novedades en fases y objetivos.` }] : avisos };
+  return { foto, avisos: avisos.length > 3 ? [{ titulo: 'Quimera: novedades de trabajo', cuerpo: `Hay ${avisos.length} novedades en fases y objetivos.` }] : avisos };
 }
 
 function mensaje(estado: Estado, tipo: 'fase' | 'objetivo'): AvisoSistema {
@@ -63,5 +63,5 @@ function mensaje(estado: Estado, tipo: 'fase' | 'objetivo'): AvisoSistema {
     fallida: tipo === 'fase' ? 'falló o quedó bloqueada.' : 'falló o quedó bloqueado.',
     atencion: 'necesita tu aprobación o atención.',
   };
-  return { titulo: 'Castor: actualización de trabajo', cuerpo: `${nombre} ${textos[estado]}` };
+  return { titulo: 'Quimera: actualización de trabajo', cuerpo: `${nombre} ${textos[estado]}` };
 }

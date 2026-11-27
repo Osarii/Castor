@@ -25,7 +25,7 @@ function crearDobleAvisos(): Servicios {
       tipo: 'reparaciones',
       trabajoId: 't-1',
       trabajoNombre: 'Trabajo 1',
-      cliente: 'Castor',
+      cliente: 'Quimera',
       titulo: 'Se agotaron las 3 reparaciones, necesito que decidas',
       detalle: 'El trabajo quedó pausado.',
       cuando: '10:00',

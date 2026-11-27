@@ -1,4 +1,4 @@
-// Servicio cliente para el portal público de reportes «Castor · Escucha».
+// Servicio cliente para el portal público de reportes «Quimera · Escucha».
 // Permite que cualquier usuario envíe un reporte validado hacia la Edge Function «recibir-reporte»
 // y consulte el avance de su reporte mediante la clave privada y la función RPC de Supabase.
 
@@ -191,7 +191,7 @@ export function descargarComprobante(comprobante: ComprobanteSeguimiento): void 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `castor-comprobante-${comprobante.id.slice(0, 8)}.json`;
+  a.download = `quimera-comprobante-${comprobante.id.slice(0, 8)}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

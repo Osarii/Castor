@@ -1,4 +1,4 @@
-# Castor móvil en Android (macOS Intel)
+# Quimera móvil en Android (macOS Intel)
 
 El crate `prototipo/movil-tauri/` es independiente del escritorio. La app carga `movil.html` compilado como `dist-movil/index.html`. Usa los datos reales de Supabase configurados en `prototipo/.env.local` (`VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`).
 
@@ -27,6 +27,7 @@ Desde `prototipo/`:
 ```sh
 bun install
 bun run android:init:movil
+bun movil-tauri/preparar-version.ts 0.2.0 "Notas de la versión"
 bun run android:build:movil
 ```
 
@@ -41,15 +42,10 @@ mkdir -p "$HOME/.android"
 keytool -genkeypair -v -keystore "$HOME/.android/castor-upload.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias castor
 ```
 
-Luego, desde `prototipo/`, alineá y firmá el APK. `apksigner` solicita la contraseña sin dejarla en el historial:
+Luego, desde `prototipo/`, prepará la versión y firmá el APK. `apksigner` solicita la contraseña sin dejarla en el historial:
 
 ```sh
-BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
-APK="$(find movil-tauri/gen/android/app/build/outputs/apk -type f -name '*release-unsigned.apk' -print -quit)"
-test -n "$APK" && test -d "$BUILD_TOOLS"
-"$BUILD_TOOLS/zipalign" -f -p 4 "$APK" /tmp/castor-arm64-alineado.apk
-"$BUILD_TOOLS/apksigner" sign --ks "$HOME/.android/castor-upload.jks" --ks-key-alias castor --out ./castor-arm64-firmado.apk /tmp/castor-arm64-alineado.apk
-"$BUILD_TOOLS/apksigner" verify --verbose ./castor-arm64-firmado.apk
+CASTOR_KEYSTORE="$HOME/.android/castor-upload.jks" zsh movil-tauri/firmar-apk.sh
 ```
 
-El resultado es `prototipo/castor-arm64-firmado.apk`. Guardalo o movelo fuera del repositorio después de verificarlo. La [guía de Tauri sobre Android](https://v2.tauri.app/start/prerequisites/) detalla los requisitos y la [referencia de la CLI](https://v2.tauri.app/reference/cli/) documenta `android init` y `android build`.
+El resultado es `prototipo/movil-tauri/gen/publicar/quimera-0.2.0.apk`. Guardalo o movelo fuera del repositorio después de verificarlo. La [guía de Tauri sobre Android](https://v2.tauri.app/start/prerequisites/) detalla los requisitos y la [referencia de la CLI](https://v2.tauri.app/reference/cli/) documenta `android init` y `android build`.

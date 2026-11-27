@@ -1,4 +1,4 @@
-# Actualizaciones de Castor Android
+# Actualizaciones de Quimera Android
 
 La app consulta `movil.json` del bucket público `actualizaciones` al abrir y al volver a primer plano, como máximo una vez cada 15 minutos. Si hay una versión mayor, ofrece abrir el APK en el navegador del sistema. Android le pide a la persona confirmar la instalación.
 
@@ -18,11 +18,11 @@ La app consulta `movil.json` del bucket público `actualizaciones` al abrir y al
 Desde `prototipo/`:
 
 ```sh
-bun movil-tauri/preparar-version.ts 0.2.0 "Cambios visibles para quien usa Castor"
+bun movil-tauri/preparar-version.ts 0.2.0 "Cambios visibles para quien usa Quimera"
 bun run android:build:movil
 CASTOR_KEYSTORE="$HOME/.android/castor-upload.jks" zsh movil-tauri/firmar-apk.sh
 ```
 
 `firmar-apk.sh` pide la contraseña al ejecutar `apksigner`; no se guarda en el repositorio. Si falta `CASTOR_KEYSTORE`, usa `~/.android/debug.keystore` y avisa que el APK resultante es **solo de prueba**. Si la clave propia usa otro alias, configurá `CASTOR_KEY_ALIAS`.
 
-Revisá `movil-tauri/gen/publicar/`: debe contener `castor-0.2.0.apk` y `movil.json` con el mismo nombre. Desde el panel de Storage, subí **primero el APK** al bucket `actualizaciones` y comprobá que su URL pública descarga el archivo. **Después** subí `movil.json` al mismo bucket; este último paso activa el aviso en las apps instaladas. Conservá la misma clave para permitir la actualización sobre una instalación anterior.
+Revisá `movil-tauri/gen/publicar/`: debe contener `quimera-0.2.0.apk` y `movil.json` con el mismo nombre. Desde el panel de Storage, subí **primero el APK** al bucket `actualizaciones` y comprobá que su URL pública descarga el archivo. **Después** subí `movil.json` al mismo bucket; este último paso activa el aviso en las apps instaladas. Conservá la misma clave para permitir la actualización sobre una instalación anterior.

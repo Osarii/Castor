@@ -1,4 +1,4 @@
-// Estado del módulo Castor Trabajos (control remoto del FDE, cliente delgado).
+// Estado del módulo Quimera Trabajos (control remoto del FDE, cliente delgado).
 import { servicios } from '$lib/servicios';
 import type { NuevoTrabajoEntrada, PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
 import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';

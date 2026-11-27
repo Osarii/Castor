@@ -27,7 +27,7 @@
 
         <div class="carga-comprobante-box">
           <label class="b chico">
-            <Icono nombre="descargar" />Cargar archivo castor-seguimiento.json
+            <Icono nombre="descargar" />Cargar archivo quimera-seguimiento.json
             <input type="file" accept=".json" onchange={cargarComprobanteArchivo} hidden />
           </label>
         </div>

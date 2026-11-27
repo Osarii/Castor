@@ -191,7 +191,7 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
     await cargarDatosFde('fde-1');
     doble.agregarSinRealtime({
       id: 'av-perdido', destinatario_id: 'fde-1', trabajo_id: null,
-      tipo: 'aprobacion', titulo: 'Castor: necesita tu decisión',
+      tipo: 'aprobacion', titulo: 'Quimera: necesita tu decisión',
       detalle: 'Un objetivo espera tu decisión.', resuelto: false,
       creado: new Date().toISOString(),
     });

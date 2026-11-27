@@ -1,4 +1,4 @@
-//! Contratos y tipos de objetivos persistentes en Castor.
+//! Contratos y tipos de objetivos persistentes en Quimera.
 //!
 //! Las políticas son entradas exclusivas del operador humano; ningún modelo de IA
 //! puede alterar políticas, aprobar tareas ni declarar una tarea verificada.
@@ -108,7 +108,7 @@ pub struct NuevoObjetivo {
     pub tareas: Vec<TareaInput>,
 }
 
-/// Estados de alto nivel del objetivo (según contrato de Castor).
+/// Estados de alto nivel del objetivo (según contrato de Quimera).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoObjetivo {
@@ -120,7 +120,7 @@ pub enum EstadoObjetivo {
     Bloqueado,
 }
 
-/// Estados de una tarea (según contrato de Castor).
+/// Estados de una tarea (según contrato de Quimera).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoTarea {

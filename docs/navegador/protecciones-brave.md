@@ -1,10 +1,10 @@
-# Inicio y protecciones del navegador de Castor
+# Inicio y protecciones del navegador de Quimera
 
 ## Alcance
 
-Esta integración añade un inicio con dirección local, reloj y accesos visitados en la sesión, y un panel de protecciones con actividad y controles reales. Usa la paleta Medianoche de Castor y conserva el inspector, los archivos, la anotación y las capturas.
+Esta integración añade un inicio con dirección local, reloj y accesos visitados en la sesión, y un panel de protecciones con actividad y controles reales. Usa la paleta Medianoche de Quimera y conserva el inspector, los archivos, la anotación y las capturas.
 
-El motor es [`adblock` 0.13.6](https://crates.io/crates/adblock/0.13.6), procedente de [brave/adblock-rust](https://github.com/brave/adblock-rust). Ese repositorio proporciona la biblioteca, no una interfaz de dashboard. Los componentes Svelte de Castor implementan una organización inspirada en el inicio y panel de protecciones de Brave; no incorporan el navegador Brave completo ni su interfaz original.
+El motor es [`adblock` 0.13.6](https://crates.io/crates/adblock/0.13.6), procedente de [brave/adblock-rust](https://github.com/brave/adblock-rust). Ese repositorio proporciona la biblioteca, no una interfaz de dashboard. Los componentes Svelte de Quimera implementan una organización inspirada en el inicio y panel de protecciones de Brave; no incorporan el navegador Brave completo ni su interfaz original.
 
 ## Funcionamiento real
 

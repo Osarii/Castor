@@ -1,4 +1,4 @@
-# OWASP Top 10:2025 aplicado a Castor
+# OWASP Top 10:2025 aplicado a Quimera
 
 Fecha: 24 de noviembre de 2026.
 Rama de documentación: `docs/integraciones-seguridad-proyecto`.
@@ -6,7 +6,7 @@ Base de código de este análisis: `integrado`, commit `903a7bf`.
 
 ## 1. Alcance y fuentes
 
-Este documento relaciona las diez categorías solicitadas con controles presentes en Castor, evidencia verificable y acciones pendientes. La incorporación es documental: no instala controles nuevos, cambia la autenticación ni acredita que todas las categorías estén resueltas en producción.
+Este documento relaciona las diez categorías solicitadas con controles presentes en Quimera, evidencia verificable y acciones pendientes. La incorporación es documental: no instala controles nuevos, cambia la autenticación ni acredita que todas las categorías estén resueltas en producción.
 
 Fuentes utilizadas:
 
@@ -21,7 +21,7 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 
 ## 2. Matriz general de cobertura
 
-| Categoría | Riesgo aplicado a Castor | Controles identificados | Estado y brecha principal |
+| Categoría | Riesgo aplicado a Quimera | Controles identificados | Estado y brecha principal |
 | --- | --- | --- | --- |
 | A01:2025 — Pérdida de Control de Acceso, incluye SSRF | Leer datos de otros usuarios, aprobar misiones sin permiso o usar el navegador privilegiado para acceder a destinos indebidos. | Roles, RLS, aislamiento por cuenta, comprobación de alcance y política de destinos locales. | Parcial: verificar permisos desplegados y restringir el acceso a los servicios locales autorizados del proyecto. |
 | A02:2025 — Configuración de Seguridad Incorrecta | Orígenes, permisos, CSP, servicios o workflows mal configurados. | CSP, permisos Tauri, orígenes CORS explícitos y HTTPS para el servidor remoto. | Parcial: revisar cada despliegue y actualizar los filtros de CI a las ramas vigentes. |
@@ -77,7 +77,7 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 - HMAC-SHA256 para el token CSRF de [Fiber](../prototipo/fiber-rs/src/security.rs).
 - TLS para servicios remotos, firma de artefactos y llave pública del actualizador.
 
-**Evidencia y pendiente.** Distinguir hash, cifrado y codificación: Base64 no protege secretos; un hash de evidencia no es cifrado ni firma digital; firmar una actualización no cifra su contenido. SHA-256 se usa aquí para tokens, no como propuesta para almacenar contraseñas humanas. Las contraseñas de usuario se delegan a Supabase Auth; no se verificaron sus algoritmos, parámetros o políticas de producción. Los permisos `0600`/`0700` de SQLite tampoco acreditan cifrado de datos en reposo. El uso de AES-GCM, KMS y rotación descrito en la presentación es una referencia de diseño, no una implementación confirmada en Castor.
+**Evidencia y pendiente.** Distinguir hash, cifrado y codificación: Base64 no protege secretos; un hash de evidencia no es cifrado ni firma digital; firmar una actualización no cifra su contenido. SHA-256 se usa aquí para tokens, no como propuesta para almacenar contraseñas humanas. Las contraseñas de usuario se delegan a Supabase Auth; no se verificaron sus algoritmos, parámetros o políticas de producción. Los permisos `0600`/`0700` de SQLite tampoco acreditan cifrado de datos en reposo. El uso de AES-GCM, KMS y rotación descrito en la presentación es una referencia de diseño, no una implementación confirmada en Quimera.
 
 ### A05:2025 — Inyección (Injection)
 
@@ -109,7 +109,7 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 - Vinculación QR, código con expiración y canje mediante la [Edge Function](../prototipo/supabase/functions/canjear-codigo/index.ts).
 - Bearer token para la API local y límites de emparejamiento o canje según el endpoint.
 
-**Evidencia y pendiente.** Revisar MFA, recuperación, revocación de sesiones/dispositivos, reautenticación de operaciones sensibles y límites por cuenta e IP del inicio de sesión. Los límites de reportes o del canje QR no demuestran que el login de Supabase tenga la misma protección. La presentación recomienda Argon2id, políticas de contraseñas y rotación de refresh tokens; no se acreditan esas configuraciones concretas del proveedor. Tampoco se ha comprobado que todos los tokens de sesión se almacenen en memoria o en cookies HttpOnly: el llavero documentado corresponde al token local de Castor.
+**Evidencia y pendiente.** Revisar MFA, recuperación, revocación de sesiones/dispositivos, reautenticación de operaciones sensibles y límites por cuenta e IP del inicio de sesión. Los límites de reportes o del canje QR no demuestran que el login de Supabase tenga la misma protección. La presentación recomienda Argon2id, políticas de contraseñas y rotación de refresh tokens; no se acreditan esas configuraciones concretas del proveedor. Tampoco se ha comprobado que todos los tokens de sesión se almacenen en memoria o en cookies HttpOnly: el llavero documentado corresponde al token local de Quimera.
 
 ### A08:2025 — Fallas en la Integridad del Software o de los Datos (Software or Data Integrity Failures)
 
@@ -144,9 +144,9 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 
 ## 4. Aplicación de la presentación adjunta al proyecto
 
-Los ejemplos de Express se usan como referencias conceptuales. No se añaden Express, Helmet, Redis, Zod, Argon2 o una implementación JWT nueva por documentar la presentación: Castor tiene una arquitectura Tauri/Rust/Supabase.
+Los ejemplos de Express se usan como referencias conceptuales. No se añaden Express, Helmet, Redis, Zod, Argon2 o una implementación JWT nueva por documentar la presentación: Quimera tiene una arquitectura Tauri/Rust/Supabase.
 
-| Contenido de Seguridad_Express (3).pptx | Diapositivas | Relación OWASP | Aplicación o pendiente en Castor |
+| Contenido de Seguridad_Express (3).pptx | Diapositivas | Relación OWASP | Aplicación o pendiente en Quimera |
 | --- | --- | --- | --- |
 | Autenticación frente a autorización, defensa en capas | 4–6 | A01, A02, A06, A07 | Distinguir comprobación de identidad, rol y propiedad; contrastar frontend, Rust y RLS. |
 | Hash, cifrado, codificación y contraseñas | 8–11 | A04, A07 | SHA-256/HMAC para sus usos concretos y llavero; revisar contraseña y cifrado en reposo con el proveedor y el despliegue. |

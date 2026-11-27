@@ -1,6 +1,6 @@
 # Plantilla Grilli — motor de zips
 
-Implementada como plantilla propia de Castor: `prototipo/plantillas/fuentes/grilli/`, manifiesto versión 1, `modo: repo`, salida `src/grilli`, cuatro huecos directos y licencia MIT. Landing responsive con carta ilustrativa, carrito en memoria, cantidades, total en céntimos y notas. El enlace `wa.me` incluye el pedido codificado y solo se habilita con teléfono internacional válido y carrito no vacío. No tiene dependencias externas, pagos ni llamadas a modelos.
+Implementada como plantilla propia de Quimera: `prototipo/plantillas/fuentes/grilli/`, manifiesto versión 1, `modo: repo`, salida `src/grilli`, cuatro huecos directos y licencia MIT. Landing responsive con carta ilustrativa, carrito en memoria, cantidades, total en céntimos y notas. El enlace `wa.me` incluye el pedido codificado y solo se habilita con teléfono internacional válido y carrito no vacío. No tiene dependencias externas, pagos ni llamadas a modelos.
 
 ## Registro y construcción
 

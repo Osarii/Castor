@@ -1,4 +1,4 @@
-# Castor · sistema visual de operación
+# Quimera · sistema visual de operación
 
 La interfaz es una mesa de revisión secuencial: proyectos y tareas a la izquierda, trabajo actual al centro y siguiente decisión claramente visible. Toda la composición explica el flujo proyecto → tarea → revisión → decisión.
 

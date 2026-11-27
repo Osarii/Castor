@@ -8,7 +8,7 @@ En **Ajustes → Accesibilidad**, disponibles en la interfaz Svelte:
 - Modo daltónico: paletas para dificultad rojo/verde o azul/amarillo, y estados
   sin color. Los nombres e iconos de estado se conservan. No se aplican filtros
   de color a imágenes ni a las capturas de proyectos.
-- Reducir movimiento y destellos: desactiva animaciones y transiciones de Castor,
+- Reducir movimiento y destellos: desactiva animaciones y transiciones de Quimera,
   evita la transición circular de tema, reduce las animaciones del lienzo y
   detiene la reproducción animada de trazas y la oscilación del visualizador
   de audio. No controla el contenido de páginas externas.
@@ -20,7 +20,7 @@ en `castor-accesibilidad-v1`. También se sincronizan entre ventanas del mismo
 origen mediante el evento `storage`. Si no se puede guardar, se mantiene el
 cambio durante la sesión y se informa en Ajustes. Los datos corruptos vuelven
 a valores válidos. La preferencia de movimiento reducido del sistema se respeta
-aunque el interruptor propio de Castor esté desactivado.
+aunque el interruptor propio de Quimera esté desactivado.
 
 ## Mantenimiento
 

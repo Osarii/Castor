@@ -46,7 +46,7 @@ export async function listarPlantillas(): Promise<ListaPlantillas> {
 
 const limpio = (v: string | undefined | null) => (v ?? '').trim();
 
-/** Datos del proyecto que Castor ya tiene en el trabajo (empresario y sector). No se rellena nada que no exista. */
+/** Datos del proyecto que Quimera ya tiene en el trabajo (empresario y sector). No se rellena nada que no exista. */
 export function datosDeTrabajo(t: Pick<Trabajo, 'sector' | 'empresario'>): DatosPlanos {
   const planos: DatosPlanos = {
     'empresa.nombre': limpio(t.empresario.negocio),

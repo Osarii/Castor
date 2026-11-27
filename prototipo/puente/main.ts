@@ -1,4 +1,4 @@
-// Punto de entrada principal del servicio puente Castor → Fiber.
+// Punto de entrada principal del servicio puente Quimera → Fiber.
 // Ejecutar con: bun run puente (o bun puente/main.ts)
 import { createClient } from '@supabase/supabase-js';
 import { cargarConfigPuente } from './config';
@@ -21,7 +21,7 @@ const logger = {
 };
 
 async function main() {
-  logger.info('Iniciando servicio puente Castor → Fiber...');
+  logger.info('Iniciando servicio puente Quimera → Fiber...');
 
   let config;
   try {

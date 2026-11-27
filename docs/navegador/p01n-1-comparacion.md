@@ -2,13 +2,13 @@
 
 Fecha: 20-11-2026. Rama local `navegador/fase-1`, base `d22897f`. Los dos
 ejecutables son **prototipos descartables**, sin red, Fiber, perfil ni motor de
-páginas. No sustituyen todavía Castor.
+páginas. No sustituyen todavía Quimera.
 
 ## Implementaciones comparadas
 
 | Opción | Versiones fijadas | Composición | Licencia y compatibilidad |
 | --- | --- | --- | --- |
-| Slint | 1.16.1 | Backend winit, renderer software, feature de accesibilidad; widgets `Button` y `LineEdit`, 100 rectángulos. | Crate `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0`, MSRV 1.88. La opción royalty-free exige revisar atribución antes de distribuir. La versión 1.16.1 respeta el MSRV 1.90 de Castor. |
+| Slint | 1.16.1 | Backend winit, renderer software, feature de accesibilidad; widgets `Button` y `LineEdit`, 100 rectángulos. | Crate `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0`, MSRV 1.88. La opción royalty-free exige revisar atribución antes de distribuir. La versión 1.16.1 respeta el MSRV 1.90 de Quimera. |
 | winit + AccessKit | winit 0.30.13, accesskit_winit 0.34.2, AccessKit 0.25.2, Softbuffer 0.4.8, font8x8 0.3.1 | Ventana/eventos, buffer CPU, dibujo manual y árbol de 4 nodos accesibles. | Apache-2.0/MIT en estas piezas; AccessKit winit requiere Rust 1.87. El bitmap `font8x8` es solo material de prototipo. |
 
 Los dos presentan una ventana inicial 1440×900 con mínimo 1100×700, barra,
@@ -42,7 +42,7 @@ Se usa `medir-prototipo-windows.ps1`: cinco procesos release frescos por
 opción, ventana inicial sin interacción, muestra de memoria/hilos a los 60 s y
 CPU durante los 10 s siguientes; mediana y rango. El script enumera descendientes
 por PID, guarda SHA-256 y rechaza cualquier WebView2 hijo. Otra instalación de
-Castor siguió abierta; su carga de sistema puede añadir ruido, pero no entra
+Quimera siguió abierta; su carga de sistema puede añadir ruido, pero no entra
 en las sumas. El primer HWND no equivale a UI lista.
 
 | Métrica | Slint | winit + AccessKit |
@@ -54,7 +54,7 @@ en las sumas. El primer HWND no equivale a UI lista.
 | Tamaño exe release (MiB) | 7,401 | 0,773 |
 | Procesos WebView2 en árbol | 0 | 0 |
 
-No se extrapola a Castor con Fiber, Supabase, lienzo real ni navegador. Tampoco
+No se extrapola a Quimera con Fiber, Supabase, lienzo real ni navegador. Tampoco
 se mide aquí el costo de imágenes, texto internacional, DPI o decenas de
 pestañas. Las versiones fijadas y la comparación de licencias deberán revisarse
 antes de cualquier distribución.

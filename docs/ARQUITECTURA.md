@@ -1,8 +1,8 @@
-# Castor: arquitectura y componentes (contexto para el agente)
+# Quimera: arquitectura y componentes (contexto para el agente)
 
 Léelo antes de tocar código. Estado vivo y pendientes: `docs/ESTADO.md`. Cómo correr: `docs/EMPEZAR.md`. Reglas del equipo: **todo Rust y Svelte (sin Node)**, español neutro, sin simulación (datos y pruebas reales), un commit pequeño por cambio.
 
-## Qué es Castor
+## Qué es Quimera
 App de escritorio (**Tauri 2 + Svelte 5**, bun) para un **FDE** (consultor) que atiende a empresarios: recibe reuniones y reportes, los convierte en **trabajos** y orquesta **agentes de código** (Claude, Codex, Antigravity) que construyen el producto por **fases verificadas**. El motor que ejecuta las misiones se llama **Fiber** y está en Rust.
 
 ```
@@ -24,7 +24,7 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 | `fiber-rs/` | **Motor Fiber** (crate de Rust). Ver abajo. |
 | `supabase/` | SQL del esquema (`esquema.sql`, `cambios-NN.sql`) y funciones (`functions/`, p. ej. `recibir-reporte`). El Supabase real es el de Osarii. |
 | `plantillas/` | Plantillas de proyecto (zip + fuentes): `crm-basico.zip` y `construir.sh`. |
-| `puente/` | Servicio Bun/TypeScript **heredado** (puente Castor→Fiber por Supabase). Se está reemplazando por Rust; no ampliar. |
+| `puente/` | Servicio Bun/TypeScript **heredado** (puente Quimera→Fiber por Supabase). Se está reemplazando por Rust; no ampliar. |
 | `puente-windows/` | Prueba en Rust del aislamiento de agentes con AppContainer (Windows). |
 | `scripts/lineas.ts` | Límite de 950 líneas por archivo (`bun run lineas`). |
 

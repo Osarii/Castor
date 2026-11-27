@@ -1,10 +1,10 @@
-# Seguridad y Alineación ISO — Castor
+# Seguridad y Alineación ISO — Quimera
 
-> **Declaración de alcance:** La arquitectura y controles de seguridad de **Castor** están **diseñados y alineados con controles técnicos de ISO/IEC 27001:2022, los 5 pilares de seguridad de ISO/IEC 25010 y principios de privacidad de ISO/IEC 27701**, complementados con buenas prácticas OWASP. Esto constituye una alineación técnica de ingeniería y no una certificación organizacional externa.
+> **Declaración de alcance:** La arquitectura y controles de seguridad de **Quimera** están **diseñados y alineados con controles técnicos de ISO/IEC 27001:2022, los 5 pilares de seguridad de ISO/IEC 25010 y principios de privacidad de ISO/IEC 27701**, complementados con buenas prácticas OWASP. Esto constituye una alineación técnica de ingeniería y no una certificación organizacional externa.
 
 Resumen de integraciones, evidencias y pendientes: [registro del proyecto](INTEGRACIONES-SEGURIDAD-Y-PROYECTO.md).
 
-Clasificación de riesgos y cobertura parcial: [OWASP Top 10:2025 aplicado a Castor](OWASP-TOP-10-2025.md).
+Clasificación de riesgos y cobertura parcial: [OWASP Top 10:2025 aplicado a Quimera](OWASP-TOP-10-2025.md).
 
 Guías complementarias: [operación y validación de controles](SEGURIDAD-OPERACION-Y-VALIDACION.md) y [registro detallado del trabajo realizado](REGISTRO-TRABAJO-REALIZADO.md).
 
@@ -14,7 +14,7 @@ Guías complementarias: [operación y validación de controles](SEGURIDAD-OPERAC
 
 ## 1. Superficie de ataque y arquitectura de confianza
 
-Castor opera con cuatro componentes diferenciados:
+Quimera opera con cuatro componentes diferenciados:
 
 1. **Aplicación de escritorio (Tauri 2 + Svelte 5):** WebView con Content Security Policy (CSP) explícita en `prototipo/src-tauri/tauri.conf.json` y almacenamiento de credenciales locales en el llavero del sistema operativo (`keyring` en `prototipo/src-tauri/src/castor/token.rs`).
 2. **Servidor local embebido (`prototipo/servidor-rs`):** API HTTP en Rust (`axum` + `rusqlite`) vinculada a `127.0.0.1:8080`, con aislamiento estricto por `usuario_id` y base SQLite (`castor.db`) restringida al propietario del sistema (`0600` en Unix).
@@ -25,7 +25,7 @@ Castor opera con cuatro componentes diferenciados:
 
 ## 2. Correspondencia técnica — ISO/IEC 25010 (Calidad de Software: Seguridad)
 
-| Subcaracterística | Controles implementados en Castor | Evidencia en el repositorio |
+| Subcaracterística | Controles implementados en Quimera | Evidencia en el repositorio |
 | :--- | :--- | :--- |
 | **Confidencialidad** | Políticas RLS definidas para las tablas del proyecto; bucket privado `audios` aislado por carpeta `auth.uid()`; tokens locales en `keyring` del SO; permisos `0600` en `castor.db` y `0700` en su carpeta. | `prototipo/supabase/esquema.sql`, `prototipo/src-tauri/src/castor/token.rs`, `prototipo/servidor-rs/src/lib.rs` |
 | **Integridad** | Trigger `guardar_trabajo()` bloquea modificaciones no autorizadas de estado, `reparaciones` y propiedad; validación estricta de *magic bytes* y dimensiones en adjuntos; consultas SQL parametrizadas en las operaciones revisadas. | `prototipo/supabase/cambios-03.sql`, `prototipo/supabase/functions/recibir-reporte/index.ts`, `prototipo/servidor-rs/src/lib.rs` |
@@ -52,7 +52,7 @@ Castor opera con cuatro componentes diferenciados:
 
 ## 4. Privacidad y protección de datos — ISO/IEC 27701
 
-Castor trata datos personales (nombre, correo, negocio, audios de empresarios y reportes públicos). La migración `prototipo/supabase/cambios-11-iso.sql` define los siguientes controles; su despliegue debe verificarse:
+Quimera trata datos personales (nombre, correo, negocio, audios de empresarios y reportes públicos). La migración `prototipo/supabase/cambios-11-iso.sql` define los siguientes controles; su despliegue debe verificarse:
 
 1. **Minimización y aislamiento:** Los audios se almacenan en un bucket privado (`audios`) accesible solo al propietario (`auth.uid()`). La consulta pública de seguimiento (`consultar_seguimiento_escucha`) nunca expone correos, nombres ni notas internas.
 2. **Trazabilidad del consentimiento:** `public.escucha_reportes` registra `consent`, `consent_version` y `consent_at`.
@@ -81,7 +81,7 @@ Castor trata datos personales (nombre, correo, negocio, audios de empresarios y 
 
 ## 6. Modelo de amenazas resumido (STRIDE)
 
-| Amenaza | Vector en Castor | Mitigación principal |
+| Amenaza | Vector en Quimera | Mitigación principal |
 | :--- | :--- | :--- |
 | **Suplantación (Spoofing)** | Robo de token local, fuerza bruta de QR o sesiones web. | `keyring` del SO, QR de un solo uso con expiración, rate-limit en Edge Functions y `fiber-rs`, MFA para `fde` (en curso). |
 | **Manipulación (Tampering)** | Cliente alterando `rol`, `reparaciones` o estados de `trabajos`. | RLS `with check` + trigger `guardar_trabajo()` en Postgres. |
@@ -97,7 +97,7 @@ Castor trata datos personales (nombre, correo, negocio, audios de empresarios y 
 * **Secretos:** Nunca se versionan claves en Git (`.env.local` está en `.gitignore` y verificado por `gitleaks`). El frontend solo utiliza `VITE_SUPABASE_ANON_KEY`; `SUPABASE_SERVICE_ROLE_KEY` vive únicamente en el entorno seguro de las Edge Functions.
 * **Protocolo ante compromiso de credenciales:**
   1. **Token local de `servidor-rs` comprometido:** Marcar `activo = 0` en la tabla `usuarios` de `castor.db`, borrar la entrada del `keyring` y generar un nuevo token.
-  2. **Dispositivo móvil perdido/robado:** Desvincular el dispositivo desde Castor escritorio, revocar sesiones activas en Supabase Auth y revisar `auditoria_seguridad`.
+  2. **Dispositivo móvil perdido/robado:** Desvincular el dispositivo desde Quimera escritorio, revocar sesiones activas en Supabase Auth y revisar `auditoria_seguridad`.
   3. **Clave `service_role` o secreto expuesto:** Rotar inmediatamente en el panel de Supabase / GitHub Secrets, revisar logs de acceso y auditar registros recientes en `auditoria_seguridad`.
 
 ---
@@ -105,13 +105,13 @@ Castor trata datos personales (nombre, correo, negocio, audios de empresarios y 
 ## 8. Endurecimiento HTTP del mini proyecto
 
 
-La rama `seguridad/mini-proyecto` refuerza las rutas HTTP de Castor y reúne la evidencia defensiva para la asignación. La aplicación conserva sus rutas, sus consultas parametrizadas y su esquema de base de datos.
+La rama `seguridad/mini-proyecto` refuerza las rutas HTTP de Quimera y reúne la evidencia defensiva para la asignación. La aplicación conserva sus rutas, sus consultas parametrizadas y su esquema de base de datos.
 
 | Requisito | Implementación y evidencia |
 | --- | --- |
 | Inyección SQL | El servidor SQLite usa `params!`, marcadores posicionales y sentencias preparadas. Las Edge Functions pasan valores mediante el cliente de Supabase. La prueba HTTP crea y recupera literalmente un nombre con apóstrofo y acento. Los endpoints revisados validan tipos, campos requeridos y límites según la operación. |
 | XSS | Svelte interpola el texto de usuario con escape y la prueba renderiza el título de un objetivo con caracteres de marcado inerte. El único bloque `{@html}` identificado en `prototipo/src` consume el catálogo de iconos SVG del proyecto. Tauri añade `base-uri 'none'` y `object-src 'none'` a su CSP. La CSP de Tauri corresponde a la aplicación de escritorio. |
-| CSRF | Fiber ya emite la cookie `orch_cid` con `HttpOnly` y `SameSite=Strict`. Sus mutaciones verifican origen, cookie y token CSRF en `x-orchestor-csrf`. La prueba verifica los atributos y el rechazo sin token. La API Rust de Castor utiliza Bearer explícito y rechaza solicitudes con `Origin`. Las Edge Functions no usan cookies de sesión para autorizar y exigen JSON, evitando el envío como formulario HTML tradicional. |
+| CSRF | Fiber ya emite la cookie `orch_cid` con `HttpOnly` y `SameSite=Strict`. Sus mutaciones verifican origen, cookie y token CSRF en `x-orchestor-csrf`. La prueba verifica los atributos y el rechazo sin token. La API Rust de Quimera utiliza Bearer explícito y rechaza solicitudes con `Origin`. Las Edge Functions no usan cookies de sesión para autorizar y exigen JSON, evitando el envío como formulario HTML tradicional. |
 | CORS | Las Edge Functions autorizan orígenes exactos y solo `POST`, con `OPTIONS` para el preflight. Permiten `authorization`, `x-client-info`, `apikey` y `content-type`. Las pruebas verifican el origen permitido y rechazan orígenes, métodos y encabezados ajenos a la política. La API Rust se consume desde código nativo y no habilita CORS de navegador. |
 
 ### Configurar los orígenes de Supabase
@@ -162,7 +162,7 @@ La auditoría de Bun no reportó avisos de gravedad moderada o superior en las 1
 
 ### Transporte del cliente de escritorio
 
-El cliente de Castor exige HTTPS para servidores fuera del equipo, incluidas las direcciones de la red local. HTTP queda disponible para las direcciones de loopback y `localhost`. Las conexiones locales omiten el proxy y `localhost` se resuelve a loopback sin consultar la red. El cliente no sigue redirecciones, por lo que `servidor.txt` debe apuntar a la URL final y puede mantener un prefijo de ruta.
+El cliente de Quimera exige HTTPS para servidores fuera del equipo, incluidas las direcciones de la red local. HTTP queda disponible para las direcciones de loopback y `localhost`. Las conexiones locales omiten el proxy y `localhost` se resuelve a loopback sin consultar la red. El cliente no sigue redirecciones, por lo que `servidor.txt` debe apuntar a la URL final y puede mantener un prefijo de ruta.
 
 La validación se ejecuta antes de leer el token del llavero. Se rechazan credenciales en la URL, parámetros de consulta y fragmentos. Tres pruebas del módulo Rust comprueban la configuración, el prefijo de ruta y que una solicitud autenticada reciba un `307` sin seguirlo. Se ejecutaron con la misma versión de Reqwest que usa Tauri en un proyecto aislado. La ventana Tauri queda pendiente de verificación en una plataforma de escritorio compatible.
 

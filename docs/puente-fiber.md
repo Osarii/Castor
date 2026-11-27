@@ -1,4 +1,4 @@
-# Puente Castor → Fiber
+# Puente Quimera → Fiber
 
 ## Qué hace Fiber hoy (investigado, sin lanzar nada)
 - API HTTP local solo en loopback (puerto 4327). Hoy **no está corriendo** (`/api/health` no responde).
@@ -94,7 +94,7 @@ Un prompt mínimo («responde solo OK») en sesión interactiva, con red, `HOME`
 - Agy: no se llegó a probar un prompt real.
 
 ### Regla: sin Node (2026-11-19)
-Castor es solo Rust y Svelte; no se empaqueta Node (pesa demasiado). Por tanto Fiber y el puente se reescriben en Rust dentro de la app Tauri, y el aislamiento de Windows (perfil de AppContainer, ACL, lanzamiento con `CreateProcessW`) también va en Rust (crate `windows`). Corrige lo dicho antes: no basta con dejar Fiber en Node.
+Quimera es solo Rust y Svelte; no se empaqueta Node (pesa demasiado). Por tanto Fiber y el puente se reescriben en Rust dentro de la app Tauri, y el aislamiento de Windows (perfil de AppContainer, ACL, lanzamiento con `CreateProcessW`) también va en Rust (crate `windows`). Corrige lo dicho antes: no basta con dejar Fiber en Node.
 
 ### Módulo Rust y arranque real (2026-11-19)
 Código en `prototipo/puente-windows/` (Rust, crate `windows`; compilado en la PC, binario de 137 KB). Corrido desde la sesión interactiva:

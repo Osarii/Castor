@@ -29,7 +29,7 @@ Nuevo estado `parcial` en la fase, con checkpoint: archivos tocados, diff persis
 * Si el repositorio cambió entre fases (HEAD distinto), se marca el plan como obsoleto y se pide replanificar, como ya hace `crear_objetivo_por_fases`.
 
 ### 3 bis. Ideas adoptadas del ejecutor del navegador
-Origen: `navegador/orquestar_fases.py` y `navegador/fases_motor.json` (José Armando López, en el merge bc30614; presentes en los tags `respaldo-20261124/*`). Es un script de Python para el motor Lodge, no se copia; se adaptan siete ideas al motor de Castor (Fiber), que ya aporta `VERIFIED` y auditoría.
+Origen: `navegador/orquestar_fases.py` y `navegador/fases_motor.json` (José Armando López, en el merge bc30614; presentes en los tags `respaldo-20261124/*`). Es un script de Python para el motor Lodge, no se copia; se adaptan siete ideas al motor de Quimera (Fiber), que ya aporta `VERIFIED` y auditoría.
 
 1. **Prueba de aceptación con nombre por fase.** Cada fase declara el nombre de su prueba (`test` en el plan). Fiber comprueba que existe en la lista de pruebas y que se ejecutó y pasó; una prueba ausente o ignorada no cuenta como verificada. Se añade al contrato de la fase como campo opcional (`prueba_aceptacion`), retrocompatible.
 2. **Huella de directorios prohibidos.** Antes y después de cada fase, hash de los directorios fuera del alcance de escritura (p. ej. planes, la interfaz de otro equipo). Si cambian, la fase falla y se detiene. Complementa la auditoría de alcance actual; es barato y no depende del agente.
@@ -39,7 +39,7 @@ Origen: `navegador/orquestar_fases.py` y `navegador/fases_motor.json` (José Arm
 6. **Plan y rama fijados en el estado.** El estado guarda rama y lista de ids de fase. Si cualquiera cambia, se rechaza continuar y se pide revisar. Se une a la regla de HEAD distinto del punto 3.
 7. **Candado de ejecución y límite por corrida.** Un candado por objetivo evita corridas dobles (ya existe el cerrojo del almacén; se revisa que cubra el caso de un candado huérfano tras caída) y un máximo de fases por corrida (`max_fases`) permite avanzar por tandas y revisar entre ellas.
 
-Descartado del script: rutas y comandos fijos de Cargo y Windows (en Castor los fija el `test_command` y el proyecto), el límite de 950 líneas por archivo (es política de Lodge, aquí sería opcional por proyecto) y el ajuste de entorno de Codex (ya lo cubre el aislamiento de cuentas).
+Descartado del script: rutas y comandos fijos de Cargo y Windows (en Quimera los fija el `test_command` y el proyecto), el límite de 950 líneas por archivo (es política de Lodge, aquí sería opcional por proyecto) y el ajuste de entorno de Codex (ya lo cubre el aislamiento de cuentas).
 
 ### 3 ter. Foto del resultado de cada fase (ya existe, se reutiliza)
 Commit 3dedf7c (2026-11-22). Cada resultado persistente guarda `file_diffs` (ruta, líneas añadidas y quitadas, parche de hasta 32 KiB por archivo) y las referencias opcionales `before_capture_id` y `after_capture_id` a capturas del almacén de Diseño. El comando `fase_evidencia` las lee y valida; la pestaña Fases las muestra «antes / después» junto al parche por archivo y permite adjuntar una captura existente. Sin interfaz visible, la fase conserva solo el diff.

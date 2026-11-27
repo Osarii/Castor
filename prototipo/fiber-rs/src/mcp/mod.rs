@@ -426,7 +426,7 @@ fn escribir(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     }
     fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let executor: Arc<dyn EjecutorMision> = Arc::new(EjecutorFailClosed);
-    crate::autonomia::comando(data,executor,accion,datos).map_err(|e| if e.contains("STORE_LOCKED") { "Castor tiene la carpeta de datos abierta por la app u otro trabajador; cierre la ejecución y vuelva a intentar.".into() } else { e })
+    crate::autonomia::comando(data,executor,accion,datos).map_err(|e| if e.contains("STORE_LOCKED") { "Quimera tiene la carpeta de datos abierta por la app u otro trabajador; cierre la ejecución y vuelva a intentar.".into() } else { e })
 }
 fn modificar(
     data: &Path,

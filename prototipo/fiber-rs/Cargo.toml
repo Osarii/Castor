@@ -2,7 +2,7 @@
 name = "fiber-rs"
 version = "0.1.0"
 edition = "2021"
-description = "Orquestador local Fiber (ORCHESTOR) portado a Rust para integración en Castor Tauri"
+description = "Orquestador local Fiber (ORCHESTOR) portado a Rust para integración en Quimera Tauri"
 
 [lib]
 name = "fiber_rs"

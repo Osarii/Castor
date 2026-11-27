@@ -1,13 +1,13 @@
-# Guía de Actualizaciones Automáticas de Castor
+# Guía de Actualizaciones Automáticas de Quimera
 
-Este documento detalla el funcionamiento, configuración y procedimiento de lanzamiento para las actualizaciones automáticas de **Castor** (Tauri 2, Windows y macOS), utilizando el plugin oficial `@tauri-apps/plugin-updater`.
+Este documento detalla el funcionamiento, configuración y procedimiento de lanzamiento para las actualizaciones automáticas de **Quimera** (Tauri 2, Windows y macOS), utilizando el plugin oficial `@tauri-apps/plugin-updater`.
 
 ---
 
 ## 1. Arquitectura y Decisiones Técnicas
 
 1. **Repositorio Privado vs. Público:**
-   - El código fuente de Castor reside en el repositorio privado `Osarii/Castor`. Debido a esto, la aplicación instalada en las máquinas de los usuarios no puede consultar ni descargar directamente desde los Releases de ese repositorio sin credenciales.
+   - El código fuente de Quimera reside en el repositorio privado `Osarii/Castor`. Debido a esto, la aplicación instalada en las máquinas de los usuarios no puede consultar ni descargar directamente desde los Releases de ese repositorio sin credenciales.
    - Para resolverlo, los artefactos de actualización (`.exe`, `.dmg`/`.app.tar.gz`, archivos de firma `.sig` y el manifiesto `latest.json`) se publican en un repositorio **público** dedicado: **`Osarii/releases`**.
    - El endpoint configurado en la app es:
      ```
@@ -15,7 +15,7 @@ Este documento detalla el funcionamiento, configuración y procedimiento de lanz
      ```
 
 2. **Seguridad y Firmas Criptográficas:**
-   - Toda actualización descargada por Castor es validada criptográficamente con `minisign` antes de instalarse.
+   - Toda actualización descargada por Quimera es validada criptográficamente con `minisign` antes de instalarse.
    - La **llave pública** se incluye en el código de la app (`prototipo/src-tauri/tauri.conf.json` en `plugins.updater.pubkey`).
    - La **llave privada** se resguarda exclusivamente en los secretos de GitHub Actions y **NUNCA** se sube al control de versiones.
 
@@ -162,19 +162,19 @@ Para verificar el ciclo de vida completo del updater antes de distribuirlo a cli
    - Espere a que el release se publique en `Osarii/releases`.
    - Compruebe en su navegador que el enlace `https://github.com/Osarii/releases/releases/latest/download/latest.json` devuelva un JSON válido con la versión `0.1.1` y las plataformas correspondientes.
 3. **Verificar la Actualización en la App:**
-   - Abra la aplicación Castor v0.1.0 instalada previamente.
+   - Abra la aplicación Quimera v0.1.0 instalada previamente.
    - En pocos segundos aparecerá el aviso:
      `Hay una versión nueva (0.1.1) · Actualizar`
    - Haga clic en **«Actualizar»**.
    - Observe la barra de progreso de descarga y el estado *Instalando actualización...*.
    - La aplicación se cerrará y se reiniciará sola en la versión 0.1.1.
-   - Al abrirse nuevamente, Castor ya estará en la versión 0.1.1.
+   - Al abrirse nuevamente, Quimera ya estará en la versión 0.1.1.
 
 ---
 
 ## 6. Consideraciones Críticas y Preguntas Frecuentes
 
-### ¿Qué pasa con los usuarios que ya tienen Castor instalado?
+### ¿Qué pasa con los usuarios que ya tienen Quimera instalado?
 > [!IMPORTANT]
 > Los usuarios que ya tienen la aplicación instalada **necesitan instalar manualmente una última vez** un instalador que contenga el plugin del updater y la llave pública configurada. Versiones antiguas que no incluían el plugin `tauri-plugin-updater` no tienen la capacidad de buscar ni recibir actualizaciones remotas.
 

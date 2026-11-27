@@ -11,7 +11,7 @@
     <div class="cab">
       <span class="ico"><Icono nombre="onda" /></span>
       <div><h2>Llegó la transcripción de {p.transcripcion}</h2><span class="mono">{p.cuando}</span></div>
-      <span class="tag mono">CASTOR YA LO PREPARÓ</span>
+      <span class="tag mono">QUIMERA YA LO PREPARÓ</span>
     </div>
     <div class="cuerpo">
       <dl class="datos">

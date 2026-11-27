@@ -54,7 +54,7 @@ export function cargarTareas(actualizarTrasCurso = false): Promise<void> {
   return cargaEnCurso;
 }
 
-/** Elimina la tarea de Castor y la quita de pestañas y fijadas. */
+/** Elimina la tarea de Quimera y la quita de pestañas y fijadas. */
 export async function eliminarTarea(id: string) {
   await servicioObjetivos.eliminar(id);
   tareasUI.objetivos = tareasUI.objetivos.filter((o) => o.id !== id);

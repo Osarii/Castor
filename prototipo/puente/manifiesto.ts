@@ -71,7 +71,7 @@ export function generarManifiestoDesdeObjeto(
   const archivosCodex = [`src/${slug}-nucleo.js`, `tests/${slug}-nucleo.test.js`];
   const archivosAntigravity = [`src/${slug}-extras.js`, `tests/${slug}-extras.test.js`];
 
-  copia.name = `Castor · ${slug}`;
+  copia.name = `Quimera · ${slug}`;
   copia.project = {
     ...(copia.project ?? {}),
     id: params.proyectoId,

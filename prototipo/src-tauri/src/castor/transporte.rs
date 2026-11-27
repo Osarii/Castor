@@ -32,7 +32,7 @@ impl Destino {
         match base.scheme() {
             "https" => {}
             "http" if local => {}
-            "http" => return Err("Un servidor remoto de Castor requiere HTTPS".into()),
+            "http" => return Err("Un servidor remoto de Quimera requiere HTTPS".into()),
             _ => return Err("La URL del servidor debe usar HTTP o HTTPS".into()),
         }
         Ok(Self { base, local })

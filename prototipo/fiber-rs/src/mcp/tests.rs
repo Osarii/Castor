@@ -29,7 +29,7 @@ fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u
         }
         let i=header_end.unwrap(); let auth=String::from_utf8_lossy(&req[..i]).contains("Bearer 0123456789abcdef0123456789abcdef");
         let body:Value=serde_json::from_slice(&req[i..i+content_len]).unwrap(); registro.lock().unwrap().push(body.clone());
-        let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else if status==400 {(400,json!({"ok":false,"error":"La referencia e27 caducó; ejecute ui_snapshot de nuevo"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Castor","url":"http://localhost/","elementos":[],"texto":"visible"}))};
+        let (code,payload)=if !auth {(401,json!({"ok":false,"error":"no autorizado"}))} else if status==400 {(400,json!({"ok":false,"error":"La referencia e27 caducó; ejecute ui_snapshot de nuevo"}))} else {(status,json!({"ok":true,"accion":body["accion"],"titulo":"Quimera","url":"http://localhost/","elementos":[],"texto":"visible"}))};
         let payload=payload.to_string(); write!(stream,"HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",if code==200{"OK"}else{"Unauthorized"},payload.len()).unwrap();
     }}); port
 }

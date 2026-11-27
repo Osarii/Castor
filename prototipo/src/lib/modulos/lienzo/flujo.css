@@ -1,4 +1,4 @@
-/* Aspecto del lienzo (Svelte Flow) con los tokens de Castor. */
+/* Aspecto del lienzo (Svelte Flow) con los tokens de Quimera. */
 .flujo { position: absolute; inset: 0; }
 .flujo .svelte-flow {
   --xy-background-color: var(--bg);

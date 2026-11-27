@@ -54,7 +54,7 @@
     <span class="connection">{ready ? "Proyecto conectado" : "Sin conexión al proyecto"}</span>
   </header>
   <div class="center">
-    <p class="eyebrow">CASTOR · NAVEGADOR</p>
+    <p class="eyebrow">QUIMERA · NAVEGADOR</p>
     <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
     <div class="clock">
       <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>

@@ -16,6 +16,6 @@ await Bun.write(configuracion, `${JSON.stringify(datos, null, 2)}\n`);
 await Bun.write(cargo, toml.replace(/^version = "[^"]+"/m, `version = "${version}"`));
 await mkdir(new URL('./gen/publicar/', import.meta.url), { recursive: true });
 await Bun.write(new URL('./gen/publicar/movil.json', import.meta.url),
-  `${JSON.stringify({ version, archivo: `castor-${version}.apk`, notas }, null, 2)}\n`);
+  `${JSON.stringify({ version, archivo: `quimera-${version}.apk`, notas }, null, 2)}\n`);
 console.log(`Preparada la versión ${version}. Falta compilar y firmar el APK.`);
 

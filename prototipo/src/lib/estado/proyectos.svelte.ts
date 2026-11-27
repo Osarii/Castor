@@ -1,4 +1,4 @@
-// Proyectos del FDE y la propuesta que Castor prepara a partir de una transcripción.
+// Proyectos del FDE y la propuesta que Quimera prepara a partir de una transcripción.
 import { servicios } from '$lib/servicios';
 import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
 import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
@@ -121,7 +121,7 @@ export async function eliminarProyecto(id: string, idsTareas: string[], eliminar
 }
 
 /**
- * Reintenta la carga completa de recursos del servidor Castor (proyectos, dispositivos y reuniones).
+ * Reintenta la carga completa de recursos del servidor Quimera (proyectos, dispositivos y reuniones).
  */
 export async function reintentarCargaServidor(): Promise<void> {
   proyectos.error = null;
@@ -131,7 +131,7 @@ export async function reintentarCargaServidor(): Promise<void> {
 }
 
 /**
- * Devuelve el primer error activo del servidor Castor para mostrar en la barra lateral,
+ * Devuelve el primer error activo del servidor Quimera para mostrar en la barra lateral,
  * proveniente de listarProyectos, listarDispositivos o listarReuniones.
  */
 export function obtenerErrorServidorBarra(): ErrorServidorCastor | null {
@@ -143,7 +143,7 @@ export function obtenerErrorServidorBarra(): ErrorServidorCastor | null {
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Crea el proyecto que Castor ya preparó: un clic, nada que llenar. */
+/** Crea el proyecto que Quimera ya preparó: un clic, nada que llenar. */
 export async function crearDesdePropuesta() {
   const p = propuesta.datos;
   if (!p || propuesta.fase !== 'lista') return;
@@ -167,7 +167,7 @@ export async function crearDesdePropuesta() {
       // Fiber guarda sus corridas con el id de un trabajo: se crea el trabajo propio del proyecto y se enlaza.
       // Es opcional (requiere sesión de FDE); si falla, el proyecto queda creado y se puede enlazar a mano desde su vista.
       try {
-        const trabajo = await servicios.crearTrabajo({ cliente: 'Castor', titulo: p.proyecto.nombre, responsable: 'FDE' });
+        const trabajo = await servicios.crearTrabajo({ cliente: 'Quimera', titulo: p.proyecto.nombre, responsable: 'FDE' });
         await guardarEnlaceProyecto(creado, trabajo.id);
         creado.trabajo_id = trabajo.id;
         const enLista = proyectos.lista.find((pr) => pr.id === creado.id);

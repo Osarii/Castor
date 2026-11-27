@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::safe_git::{es_sha_git, git_seguro, head_sha};
 
-const IDENTIDAD: [&str; 4] = ["-c", "user.name=Castor Fiber", "-c", "user.email=fiber@local.invalid"];
+const IDENTIDAD: [&str; 4] = ["-c", "user.name=Quimera Fiber", "-c", "user.email=fiber@local.invalid"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FaseWorktree {

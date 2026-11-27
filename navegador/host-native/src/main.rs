@@ -9,7 +9,7 @@ slint::slint! {
     export struct PaintItem { x: int, y: int, width: int, height: int, text: string, is-text: bool, color: color, font-size: int }
 
     export component CastorWindow inherits Window {
-        title: "Castor Lodge — experimental";
+        title: "Quimera Lodge — experimental";
         preferred-width: 1440px;
         preferred-height: 900px;
         min-width: 1100px;
@@ -49,7 +49,7 @@ slint::slint! {
                     padding: 20px;
                     spacing: 18px;
                     alignment: start;
-                    Text { text: "CASTOR"; color: #f5f5f1; font-size: 24px; font-weight: 700; }
+                    Text { text: "QUIMERA"; color: #f5f5f1; font-size: 24px; font-weight: 700; }
                     Text { text: "Host nativo"; color: #8fa89a; font-size: 13px; }
                     Text { text: "Lienzo"; color: #f5f5f1; }
                     if root.browser-open: Text { text: "Lodge · experimental"; color: #8fa89a; }
@@ -91,7 +91,7 @@ slint::slint! {
                         }
                     }
                     Text {
-                        text: "Lienzo aún sin datos: migración de Castor en curso\nClic derecho para abrir el menú";
+                        text: "Lienzo aún sin datos: migración de Quimera en curso\nClic derecho para abrir el menú";
                         color: dark-mode ? #e6e9e5 : #5e6e65;
                         horizontal-alignment: center;
                         vertical-alignment: center;

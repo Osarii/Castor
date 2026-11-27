@@ -1,4 +1,4 @@
-# Apariencia de Castor inspirada en Deska
+# Apariencia de Quimera inspirada en Deska
 
 La evolución actual del escritorio de Quimera se describe en
 [ESCRITORIO-QUIMERA.md](ESCRITORIO-QUIMERA.md).
@@ -31,7 +31,7 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 - Marco de trabajo con fondo texturado estático, barra superior compacta,
   paneles con relieve y navegación lateral independiente.
 - Tablero de tareas, chat, diseño, ajustes, tarjetas y controles comparten
-  superficies, bordes y colores. Los datos que muestran siguen siendo los de Castor.
+  superficies, bordes y colores. Los datos que muestran siguen siendo los de Quimera.
 - El tema oscuro y el dock compacto son valores iniciales cuando no existe una
   preferencia guardada; se respetan las elecciones previas del usuario.
 - Se mantienen el tamaño de texto, paletas para daltonismo y movimiento reducido.

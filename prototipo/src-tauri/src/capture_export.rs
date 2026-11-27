@@ -28,7 +28,7 @@ mod tests {
     #[test]
     fn export_preserves_png_and_refuses_overwrite() {
         let path = std::env::temp_dir().join(format!(
-            "castor-export-{}-{}.png",
+            "quimera-export-{}-{}.png",
             std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));

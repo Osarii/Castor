@@ -112,7 +112,7 @@ function crearDobleTrabajos(fallarAceptar = false): Servicios {
   };
 }
 
-describe('estado de Castor Trabajos (con doble en memoria)', () => {
+describe('estado de Quimera Trabajos (con doble en memoria)', () => {
   beforeEach(() => {
     configurarServicios(crearDobleTrabajos());
     trabajos.lista = [];

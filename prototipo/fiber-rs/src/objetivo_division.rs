@@ -1,4 +1,4 @@
-//! Reglas de división de tareas por alcance de archivos para objetivos persistentes en Castor.
+//! Reglas de división de tareas por alcance de archivos para objetivos persistentes en Quimera.
 //!
 //! A partir de la lista de rutas del alcance de escritura de una tarea (extraídas
 //! de su `ManifiestoMision`), propone de 2 a 8 etapas consecutivas con subconjuntos

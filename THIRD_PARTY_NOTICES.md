@@ -1,6 +1,6 @@
 # Componentes de terceros de la integración de protecciones
 
-Este archivo registra los componentes incorporados o reutilizados por la integración del inicio y las protecciones. No es un inventario exhaustivo de todas las dependencias de Castor.
+Este archivo registra los componentes incorporados o reutilizados por la integración del inicio y las protecciones. No es un inventario exhaustivo de todas las dependencias de Quimera.
 
 ## adblock-rust
 
@@ -12,7 +12,7 @@ Este archivo registra los componentes incorporados o reutilizados por la integra
 - Licencia declarada por la biblioteca: MPL-2.0.
 - Texto de licencia: https://www.mozilla.org/MPL/2.0/
 
-Castor utiliza la biblioteca como dependencia de Cargo. Esta integración no modifica su código fuente ni incorpora los recursos de marca o la interfaz del navegador Brave. La interfaz Svelte pertenece al proyecto Castor y usa su paleta existente.
+Quimera utiliza la biblioteca como dependencia de Cargo. Esta integración no modifica su código fuente ni incorpora los recursos de marca o la interfaz del navegador Brave. La interfaz Svelte pertenece al proyecto Quimera y usa su paleta existente.
 
 ## Lista de dominios de Steven Black
 

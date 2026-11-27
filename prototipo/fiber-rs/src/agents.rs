@@ -459,7 +459,7 @@ impl EjecutorMision for EjecutorAgentes {
         }
         // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
         let plan = crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?;
-        // Solo se prepara un worktree creado por Castor para la fase, nunca el repo del usuario.
+        // Solo se prepara un worktree creado por Quimera para la fase, nunca el repo del usuario.
         let es_fase = plan.is_some()
             && crate::safe_git::git_seguro(&self.config.worktree, &["branch", "--show-current"])?
                 == crate::fases_git::nombre_rama(run_id);

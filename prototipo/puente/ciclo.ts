@@ -1,4 +1,4 @@
-// Ciclo de sondeo y ejecución del puente Castor → Fiber.
+// Ciclo de sondeo y ejecución del puente Quimera → Fiber.
 // Consulta lanzamientos 'pendiente' cada 5 s, los toma de forma atómica (pendiente → tomado),
 // ejecuta la misión en Fiber, copia estado/eventos/resultado a lanzamientos y eventos_trabajo,
 // y maneja errores sin dejar filas colgadas.

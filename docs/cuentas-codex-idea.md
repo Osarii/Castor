@@ -1,14 +1,14 @@
-# Idea: varias cuentas de Codex dentro de Castor
+# Idea: varias cuentas de Codex dentro de Quimera
 
-Estado: **solo idea, nada implementado** (2026-11-24). Pedido del usuario: poder iniciar sesión con distintas cuentas de Codex desde Castor, igual que hoy lo hace en terminales (una cuenta en una terminal y otra en otra), para repartir la cuota.
+Estado: **solo idea, nada implementado** (2026-11-24). Pedido del usuario: poder iniciar sesión con distintas cuentas de Codex desde Quimera, igual que hoy lo hace en terminales (una cuenta en una terminal y otra en otra), para repartir la cuota.
 
 ## Problema
 
-Codex llega al límite de uso de su cuenta (ya pasó en las rondas 3 y 4 del rediseño). Hoy Castor usa un único `CODEX_HOME` (`ORCHESTOR_MISSION_CODEX_HOME` o `~/.codex`), así que todas las corridas gastan la cuota de la misma cuenta. Cambiar de cuenta obliga a hacer `codex login` a mano y reiniciar.
+Codex llega al límite de uso de su cuenta (ya pasó en las rondas 3 y 4 del rediseño). Hoy Quimera usa un único `CODEX_HOME` (`ORCHESTOR_MISSION_CODEX_HOME` o `~/.codex`), así que todas las corridas gastan la cuota de la misma cuenta. Cambiar de cuenta obliga a hacer `codex login` a mano y reiniciar.
 
 ## Cómo funciona Codex (lo que hace posible la idea)
 
-Codex guarda la sesión en `$CODEX_HOME/auth.json`. Cada terminal puede usar un `CODEX_HOME` distinto y por eso puede tener otra cuenta a la vez. Castor ya pasa `CODEX_HOME` al proceso (`construir_solicitud_codex` en `prototipo/fiber-rs/src/agents.rs`, con escritura permitida en esa carpeta y en `auth.json`). Basta con que cada cuenta tenga su propia carpeta y Castor elija cuál pasar. `codex login status` informa si hay sesión, sin mostrar el token.
+Codex guarda la sesión en `$CODEX_HOME/auth.json`. Cada terminal puede usar un `CODEX_HOME` distinto y por eso puede tener otra cuenta a la vez. Quimera ya pasa `CODEX_HOME` al proceso (`construir_solicitud_codex` en `prototipo/fiber-rs/src/agents.rs`, con escritura permitida en esa carpeta y en `auth.json`). Basta con que cada cuenta tenga su propia carpeta y Quimera elija cuál pasar. `codex login status` informa si hay sesión, sin mostrar el token.
 
 ## Diseño propuesto
 
@@ -16,10 +16,10 @@ Codex guarda la sesión en `$CODEX_HOME/auth.json`. Cada terminal puede usar un 
 
 **Elegir qué cuenta se usa** (de menor a mayor prioridad):
 1. Comportamiento actual (`ORCHESTOR_MISSION_CODEX_HOME` o `~/.codex`).
-2. Cuenta «elegida» como valor por defecto de Castor para el rol Codex.
+2. Cuenta «elegida» como valor por defecto de Quimera para el rol Codex.
 3. Cuenta indicada al crear un objetivo (`cuenta_codex`), por ejemplo para repartir objetivos entre cuentas.
 
-**Iniciar sesión.** Castor no maneja contraseñas ni tokens. El botón «Iniciar sesión» abre una ventana de Terminal con `codex login` y el `CODEX_HOME` de esa cuenta; el usuario completa el inicio de sesión en el navegador y vuelve a Castor a pulsar «Comprobar». macOS: `osascript`/`open -a Terminal`; Windows: `cmd /c start`.
+**Iniciar sesión.** Quimera no maneja contraseñas ni tokens. El botón «Iniciar sesión» abre una ventana de Terminal con `codex login` y el `CODEX_HOME` de esa cuenta; el usuario completa el inicio de sesión en el navegador y vuelve a Quimera a pulsar «Comprobar». macOS: `osascript`/`open -a Terminal`; Windows: `cmd /c start`.
 
 **Comandos Tauri** (nombres propuestos):
 
@@ -37,7 +37,7 @@ Codex guarda la sesión en `$CODEX_HOME/auth.json`. Cada terminal puede usar un 
 
 ## Seguridad
 
-- Castor nunca lee ni muestra `auth.json`; solo pregunta a `codex login status`.
+- Quimera nunca lee ni muestra `auth.json`; solo pregunta a `codex login status`.
 - El `id` se valida contra *path traversal* y nunca se pasa a una shell sin escapar.
 - Eliminar solo actúa dentro de `cuentas-codex/`, con la ruta canónica comprobada, y nunca sobre la predeterminada.
 - El sandbox de la corrida solo da escritura al `CODEX_HOME` de la cuenta en uso, no a las demás.
@@ -46,7 +46,7 @@ Codex guarda la sesión en `$CODEX_HOME/auth.json`. Cada terminal puede usar un 
 ## Preguntas abiertas
 
 1. **Términos de uso.** Repartir carga entre varias cuentas de una misma persona (la suya y la del compañero) es un uso normal; rotar cuentas automáticamente para esquivar el límite de cuota puede ir contra los términos de OpenAI. Conviene que la elección sea siempre manual o por objetivo, sin «rotación automática al llegar al límite», hasta revisar los términos.
-2. **Carpeta de configuración.** Una cuenta nueva parte sin `config.toml`; hay que decidir si se copia el de `~/.codex` (modelos, MCP) o si Castor pasa todo por `-c`.
+2. **Carpeta de configuración.** Una cuenta nueva parte sin `config.toml`; hay que decidir si se copia el de `~/.codex` (modelos, MCP) o si Quimera pasa todo por `-c`.
 3. **Varias corridas a la vez.** Dos objetivos con cuentas distintas son seguros; dos con la misma cuenta ya comparten `auth.json`, igual que hoy.
 4. **Windows.** La DACL de `auth.json` no hereda (ya documentado en `construir_solicitud_codex`); hay que probar `codex login` en una carpeta nueva.
 5. **Otros agentes.** El mismo patrón sirve para Claude (`CLAUDE_CONFIG_DIR`) y agy; queda fuera de esta idea.

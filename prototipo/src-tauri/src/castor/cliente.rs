@@ -25,7 +25,7 @@ pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo:
     let mut solicitud = cliente.request(metodo, destino.endpoint(ruta));
     if autenticado {
         let token = token::leer().map_err(|e| error("servidor", e))?
-            .ok_or_else(|| error("sin_token", "Guarda el token de Castor"))?;
+            .ok_or_else(|| error("sin_token", "Guarda el token de Quimera"))?;
         solicitud = solicitud.bearer_auth(token);
     }
     if let Some(cuerpo) = cuerpo { solicitud = solicitud.json(&cuerpo); }

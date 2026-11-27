@@ -1,7 +1,7 @@
 # P02/P03 — Núcleo de navegación y vista básica
 
 Fecha: 20-11-2026. Implementación experimental en `navegador/browser-core`.
-No está integrada aún con el producto Castor ni habilitada para distribución.
+No está integrada aún con el producto Quimera ni habilitada para distribución.
 
 ## Contratos implementados
 

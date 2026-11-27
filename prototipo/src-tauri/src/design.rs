@@ -42,7 +42,7 @@ pub async fn design_mode(
     data: Value,
 ) -> Result<Value, String> {
     if window.label() != "main" {
-        return Err("Acceso exclusivo de la ventana de Castor".into());
+        return Err("Acceso exclusivo de la ventana de Quimera".into());
     }
     let project = data["project_id"]
         .as_str()
@@ -600,7 +600,7 @@ pub fn export_design_capture(app: tauri::AppHandle, png: String) -> Result<Strin
     }
     let directory = app.path().download_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    let path = directory.join(format!("castor-capture-{}.png", uuid::Uuid::new_v4()));
+    let path = directory.join(format!("quimera-capture-{}.png", uuid::Uuid::new_v4()));
     crate::capture_export::write_png(&path, &bytes)?;
     Ok(path.to_string_lossy().into_owned())
 }

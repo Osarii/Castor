@@ -1,4 +1,4 @@
-# Castor · brief del rediseño visual (ronda 5)
+# Quimera · brief del rediseño visual (ronda 5)
 
 ## Brief
 
@@ -60,7 +60,7 @@ La solicitud ya especificaba la dirección con detalle y la decisión de marca, 
 
 ## Dirección revisada
 
-El nombre Castor y la petición de referencias empujan con facilidad a copiar un tablero infinito de agentes o un panel genérico de SaaS. Ambos serían disfraces y no ayudan al dueño a aprender. La dirección elegida es una **mesa de revisión secuencial**: jerarquía de lista por proyecto, trabajo activo al centro y decisión explícita abajo. Orca aporta el manejo de tareas y revisión; SymVibe aporta el mapa de estados y la relación entre fase, salida y Git. La voz tipográfica y el color son de marca Castor, no de las referencias.
+El nombre Quimera y la petición de referencias empujan con facilidad a copiar un tablero infinito de agentes o un panel genérico de SaaS. Ambos serían disfraces y no ayudan al dueño a aprender. La dirección elegida es una **mesa de revisión secuencial**: jerarquía de lista por proyecto, trabajo activo al centro y decisión explícita abajo. Orca aporta el manejo de tareas y revisión; SymVibe aporta el mapa de estados y la relación entre fase, salida y Git. La voz tipográfica y el color son de marca Quimera, no de las referencias.
 
 ## Reglas de las referencias
 

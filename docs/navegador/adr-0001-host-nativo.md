@@ -5,11 +5,11 @@ Base examinada: `d22897f`, rama `navegador/fase-1`.
 
 ## Contexto
 
-Castor usa Svelte 5 dentro de Tauri 2. En Windows, Tauri usa Edge WebView2;
+Quimera usa Svelte 5 dentro de Tauri 2. En Windows, Tauri usa Edge WebView2;
 en macOS usa WKWebView/WebKit. El arranque actual registra comandos Rust en
 `prototipo/src-tauri/src/lib.rs`, llama al servidor local y a Fiber, mientras
 `prototipo/src/lib/modulos/registro.ts` monta las pantallas Svelte. La meta del
-producto excluye esos motores también para la interfaz de Castor. Una vista de
+producto excluye esos motores también para la interfaz de Quimera. Una vista de
 página propia dentro del host Tauri no cumpliría la meta.
 
 ## Decisión
@@ -67,6 +67,6 @@ teclado, foco, IME, escala 125/200 %, tema, NVDA en Windows y VoiceOver en
 macOS. Se registrará evidencia de licencias y de ausencia de WebView. Si
 ninguna opción supera acceso y costo, se cambia la decisión antes de portar.
 
-La salida de P01N exige paridad funcional de Castor y datos, build Windows y
+La salida de P01N exige paridad funcional de Quimera y datos, build Windows y
 macOS sin dependencias Tauri/WebView y una nueva línea base. No autoriza
 publicación, push ni PR por sí misma.

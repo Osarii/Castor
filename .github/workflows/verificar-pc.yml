@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verificar:
-    name: Pruebas de Castor (Windows, PC propio)
+    name: Pruebas de Quimera (Windows, PC propio)
     runs-on: [self-hosted, windows-pc]
     timeout-minutes: 60
     defaults:

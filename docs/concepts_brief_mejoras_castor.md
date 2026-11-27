@@ -1,13 +1,13 @@
-# Nuevas funciones para Castor
+# Nuevas funciones para Quimera
 
 * **Author:** ORCHESTOR Integration
 * **Date:** 2026-11-24
 
 ## Overview
 
-Castor debe atender dos públicos: consultores FDE que convierten conversaciones con clientes en cambios verificados, y programadores que trabajan en sus propios proyectos. Ambos necesitan planificar y ejecutar cambios con evidencia; las entrevistas, los NDA y los informes al cliente pertenecen al trabajo FDE, no son requisitos para todo proyecto.
+Quimera debe atender dos públicos: consultores FDE que convierten conversaciones con clientes en cambios verificados, y programadores que trabajan en sus propios proyectos. Ambos necesitan planificar y ejecutar cambios con evidencia; las entrevistas, los NDA y los informes al cliente pertenecen al trabajo FDE, no son requisitos para todo proyecto.
 
-Con las fases de supervisor, implementer y auditor y sus compuertas ya implementadas, Castor puede abordar proyectos mayores mediante fases encadenadas. La exploración debe priorizar un plan maestro descompuesto en fases con dependencias, estado y reanudación, junto con contexto compacto por fase para limitar tokens. El producto debe compartir el núcleo de planificación y ejecución y ofrecer los pasos FDE cuando el tipo de trabajo los necesite.
+Con las fases de supervisor, implementer y auditor y sus compuertas ya implementadas, Quimera puede abordar proyectos mayores mediante fases encadenadas. La exploración debe priorizar un plan maestro descompuesto en fases con dependencias, estado y reanudación, junto con contexto compacto por fase para limitar tokens. El producto debe compartir el núcleo de planificación y ejecución y ofrecer los pasos FDE cuando el tipo de trabajo los necesite.
 
 ## Analysis
 
@@ -53,7 +53,7 @@ El primer instrumento de medición debe ser local y por corrida: tokens o estima
 
 ### Resolución inventiva e ideal final
 
-La tensión nueva es ofrecer una ruta sencilla para una tarea individual y suficiente estructura para un proyecto grande sin crear dos productos. Compartir el núcleo de objetivos, fases, dependencias, evidencia, checkpoints y reanudación. Sobre ese núcleo, activar los pasos de cliente —entrevista, alcance, NDA y entrega— solo cuando aplique; el NDA y su gestión son decisiones del equipo/cliente, no una automatización implícita de Castor. Los modos deben cambiar la guía y los pasos visibles, no duplicar el motor ni los datos.
+La tensión nueva es ofrecer una ruta sencilla para una tarea individual y suficiente estructura para un proyecto grande sin crear dos productos. Compartir el núcleo de objetivos, fases, dependencias, evidencia, checkpoints y reanudación. Sobre ese núcleo, activar los pasos de cliente —entrevista, alcance, NDA y entrega— solo cuando aplique; el NDA y su gestión son decisiones del equipo/cliente, no una automatización implícita de Quimera. Los modos deben cambiar la guía y los pasos visibles, no duplicar el motor ni los datos.
 
 Para controlar contexto, preparar un resumen compacto por fase con requisitos pertinentes, decisiones, dependencias y evidencia previa. Conservar un enlace a la fuente y versión para permitir auditoría y actualización. Los checkpoints deben permitir reanudar sin repetir fases verificadas, y señalar con claridad los cambios incompletos. Las ramas por fase son una posible forma de aislamiento, no requisito asumido: validar su costo y el manejo de dependencias antes de priorizarlas sobre checkpoints más simples.
 
@@ -66,7 +66,7 @@ Para controlar contexto, preparar un resumen compacto por fase con requisitos pe
 
 ## Alternatives Weighed
 
-* **Diseñar Castor solo para consultores FDE:** descartado porque excluye a programadores que usan Castor en proyectos propios y no aprovecha las fases ya implementadas para trabajo más amplio.
+* **Diseñar Quimera solo para consultores FDE:** descartado porque excluye a programadores que usan Quimera en proyectos propios y no aprovecha las fases ya implementadas para trabajo más amplio.
 * **Crear una aplicación o motor separado para cada público:** descartado porque duplicaría planificación, ejecución, estado y mantenimiento. Mantener un núcleo común y hacer opcionales los pasos específicos del trabajo con clientes.
 * **Obligar a todos a usar entrevista, NDA e informe al cliente:** descartado porque esos pasos responden a una relación consultor-cliente y añaden fricción a un proyecto personal. Hacerlos visibles cuando el usuario elija el flujo de cliente.
 * **Tratar un proyecto grande como una única corrida con más contexto:** descartado porque el contexto crece y la recuperación tras fallo puede obligar a repetir mucho trabajo. Explorar fases encadenadas con dependencias, estado y resúmenes compactos.
@@ -81,7 +81,7 @@ Para controlar contexto, preparar un resumen compacto por fase con requisitos pe
 2. **Planificación de proyectos grandes:** explorar un plan maestro revisable que divida objetivos en fases encadenadas, registre dependencias y permita fases independientes cuando no haya dependencia. Definir cómo una fase bloqueada afecta a las siguientes.
 3. **Estado y recuperación:** usar estado y evidencia por fase para checkpoints y reanudación tras pausa o fallo. Evitar volver a ejecutar fases verificadas sin una razón explícita; definir cómo se representa una fase parcialmente aplicada.
 4. **Contexto y tokens:** preparar contexto compacto por fase a partir de requisitos y decisiones pertinentes, con enlaces/versiones a su fuente. Medir tokens, repeticiones y requisitos omitidos. Evaluar ramas por fase como opción de aislamiento después de estimar costo y complejidad.
-5. **Rutas según el trabajo:** permitir la ruta de proyecto personal sin entrevista comercial ni informe al cliente. Ofrecer captura guiada de requisitos y paquete de entrega para FDE; tratar el NDA como requisito del contexto cliente que se acuerda fuera de Castor, salvo que se defina una función concreta de gestión.
+5. **Rutas según el trabajo:** permitir la ruta de proyecto personal sin entrevista comercial ni informe al cliente. Ofrecer captura guiada de requisitos y paquete de entrega para FDE; tratar el NDA como requisito del contexto cliente que se acuerda fuera de Quimera, salvo que se defina una función concreta de gestión.
 6. **Control de gasto y seguridad:** determinar si el presupuesto usa tokens medidos, estimación del proveedor o proxy local; fijar umbral, freno y excepción. Decidir retención por tipo de dato, ubicación y borrado antes de ampliar almacenamiento o compartir datos.
 7. **Validación:** comparar proyectos equivalentes con/sin plan por fases y resúmenes compactos. Medir tokens, fallos, reparaciones, tiempo, trabajo repetido y requisitos omitidos; no reutilizar datos reales de clientes entre corridas sin autorización.
 8. **Límites abiertos:** definir tamaño máximo práctico de fase, formato de dependencias, estados de reanudación, política ante cambios del proyecto entre fases, y si checkpoints requieren ramas o pueden usar el mecanismo actual. Confirmar qué proveedores ofrecen mediciones de uso comparables.

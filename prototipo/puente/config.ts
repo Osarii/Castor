@@ -1,4 +1,4 @@
-// Configuración del servicio puente Castor → Fiber.
+// Configuración del servicio puente Quimera → Fiber.
 // Lee puente/.env (o el archivo indicado) y nunca imprime claves ni tokens.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

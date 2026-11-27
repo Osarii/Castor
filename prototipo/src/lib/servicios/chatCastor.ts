@@ -1,4 +1,4 @@
-// Servicio del chat de orquestación de Castor.
+// Servicio del chat de orquestación de Quimera.
 // Conecta con el comando Tauri `chat_castor` (implementado en Rust).
 
 import { invoke } from '@tauri-apps/api/core';
@@ -280,7 +280,7 @@ export function crearServicioChatCastor(invocar: InvocadorTauri = invoke) {
       });
 
       if (!respuesta || typeof respuesta !== 'object' || !INTENCIONES_VALIDAS.has(respuesta.intencion)) {
-        throw new Error('Respuesta inválida del comando chat_castor.');
+        throw new Error('Respuesta inválida del chat de Quimera.');
       }
 
       return {

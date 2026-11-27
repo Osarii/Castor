@@ -1,11 +1,11 @@
-# Castor
+# Quimera
 
 App de escritorio (Tauri 2 + Svelte 5) que orquesta agentes de código (Claude, Codex y Antigravity) con el motor **Fiber**, escrito en Rust. Todo el código es Rust y Svelte; no hay Node en la app ni servidores externos.
 
 ## Estructura
 - `prototipo/src` — interfaz Svelte 5.
-- `prototipo/src-tauri` — aplicación Tauri (Rust); arranca el servidor Castor embebido.
-- `prototipo/servidor-rs` — servidor Castor local en Rust (cuentas, sesiones, proyectos, dispositivos).
+- `prototipo/src-tauri` — aplicación Tauri (Rust); arranca el servidor Quimera embebido.
+- `prototipo/servidor-rs` — servidor Quimera local en Rust (cuentas, sesiones, proyectos, dispositivos).
 - `prototipo/fiber-rs` — motor Fiber: objetivos por fases, aislamiento y proveedores.
 - `docs/` — estado, contratos e informes. Empieza por `docs/EMPEZAR.md` y `docs/ESTADO.md`.
 

@@ -74,7 +74,7 @@ export function mapearAvisoDb(a: AvisoDb): AvisoFde {
     tipo,
     trabajoId: a.trabajo_id ?? '',
     trabajoNombre: a.titulo,
-    cliente: 'Castor',
+    cliente: 'Quimera',
     titulo: a.titulo,
     detalle: a.detalle,
     cuando: new Date(a.creado).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }),

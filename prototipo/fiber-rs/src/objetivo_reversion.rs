@@ -70,7 +70,7 @@ pub fn preparar_reversion(
         return Err("El árbol de la base verificada no es un SHA válido".into());
     }
 
-    // 4. Referencia de reversión en Castor
+    // 4. Referencia de reversión en Quimera
     let referencia = format!("refs/castor/reversiones/{mision_id}");
 
     // 5. Crear o reutilizar la referencia de reversión
@@ -81,7 +81,7 @@ pub fn preparar_reversion(
                 repo,
                 &arbol,
                 candidato,
-                "Castor: revertir candidato verificado",
+                "Quimera: revertir candidato verificado",
             )?;
             let zeros = "0".repeat(40);
             update_ref(repo, &referencia, &nuevo_commit, Some(&zeros))?;

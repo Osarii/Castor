@@ -1,4 +1,4 @@
-// Servicio para la gestión de actualizaciones automáticas de Castor (Tauri 2).
+// Servicio para la gestión de actualizaciones automáticas de Quimera (Tauri 2).
 // Respeta la regla de consentimiento: NO descarga ni instala en silencio.
 // Solo consulta disponibilidad al iniciar y espera la confirmación del usuario para descargar.
 

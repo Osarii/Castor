@@ -1,6 +1,6 @@
 name: Lanzamiento oficial
 
-# Flujo manual para compilar, firmar y publicar una nueva versión de Castor.
+# Flujo manual para compilar, firmar y publicar una nueva versión de Quimera.
 # Publica los instaladores y el archivo latest.json en el repositorio público Osarii/releases.
 # Requiere los siguientes secretos configurados en Osarii/Castor:
 # - RELEASES_TOKEN: PAT con permisos de escritura (repo) sobre Osarii/releases.
@@ -85,8 +85,8 @@ jobs:
                 owner,
                 repo,
                 tag_name: tagName,
-                name: `Castor v${cleanVersion}`,
-                body: `Lanzamiento oficial de Castor v${cleanVersion}.\n\nContiene instaladores y artefactos de actualización automática firmados.`,
+                name: `Quimera v${cleanVersion}`,
+                body: `Lanzamiento oficial de Quimera v${cleanVersion}.\n\nContiene instaladores y artefactos de actualización automática firmados.`,
                 draft: true,
                 prerelease: false,
               });

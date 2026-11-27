@@ -333,7 +333,7 @@ impl AislamientoWindows {
             let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
             let sid_ac = CreateAppContainerProfile(
                 PCWSTR(w(&nombre).as_ptr()),
-                PCWSTR(w("Castor Fiber").as_ptr()),
+                PCWSTR(w("Quimera Fiber").as_ptr()),
                 PCWSTR(w("Aislamiento temporal de un agente").as_ptr()),
                 None,
             )

@@ -1,14 +1,14 @@
 # Sustitución del navegador por Zephium
 
 Objetivo solicitado: sustituir interfaz y motor, manteniendo las integraciones de
-Castor, para Windows y macOS. La migración del motor **no está implementada**.
+Quimera, para Windows y macOS. La migración del motor **no está implementada**.
 La interfaz inicial y la navegación lateral se han rediseñado; siguen utilizando
 el transporte y motor existentes. No se presenta Chromium como Zephium.
 
 Se añadió un parche reproducible para eliminar el bloqueo de `Engine::capture`
 en las plataformas nativas, junto con comprobaciones de imágenes y un workflow
 de compilación Windows/macOS. Está en `scripts/zephium/`; no está conectado aún
-al navegador activo de Castor. Las pruebas de imágenes ejecutadas en Linux no
+al navegador activo de Quimera. Las pruebas de imágenes ejecutadas en Linux no
 acreditan capturas nativas ni la sustitución completa del motor.
 
 ## Referencia inspeccionada
@@ -22,7 +22,7 @@ acreditan capturas nativas ni la sustitución completa del motor.
 - `frame/src/features/newtab/components/NewTab.svelte` y
   `frame/src/features/sidebar/components/Sidebar.svelte`: referencia de experiencia.
 - El escritorio fija Tauri `2.11.3` y Wry `0.55.1`, con modificaciones locales en
-  `vendor/` y `[patch.crates-io]`. Castor declara Tauri `2.12.6`.
+  `vendor/` y `[patch.crates-io]`. Quimera declara Tauri `2.12.6`.
   Los parches de un workspace externo no se incorporan automáticamente al añadir
   una dependencia Git: requieren integración explícita en el workspace consumidor.
 
@@ -49,11 +49,11 @@ su instalación con `spawn_blocking` como se hace con Chromium.
 1. Fijar y distribuir las dependencias nativas de Zephium y sus parches con sus
    licencias. Resolver la versión compartida de Tauri/Wry antes de sustituir el host.
 2. Crear el adaptador del ciclo de vida en el hilo principal de Tauri y conservar
-   aislamiento entre el contenido web y el IPC privilegiado de Castor.
+   aislamiento entre el contenido web y el IPC privilegiado de Quimera.
 3. Implementar la tabla de contratos anterior para ambos backends nativos:
    WebView2 en Windows y WebKit en macOS.
 4. Conectar las vistas nativas con el layout Svelte; sustituir el visor basado en
-   capturas sin tapar controles, diálogos o el inspector de Castor.
+   capturas sin tapar controles, diálogos o el inspector de Quimera.
 5. Validar en Windows y macOS navegación, pestañas, teclado/IME, selección,
    capturas, estilos, cancelación, servidor local y traspaso de contexto a chat.
    Las pruebas web con transporte de prueba no validan esos backends.

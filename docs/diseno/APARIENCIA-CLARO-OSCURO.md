@@ -1,4 +1,4 @@
-# Apariencia global de Castor
+# Apariencia global de Quimera
 
 La dirección visual actual está descrita en `APARIENCIA-DESKA.md`. Este documento
 conserva la referencia de la base clara/oscura anterior y sus comprobaciones.

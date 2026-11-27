@@ -197,7 +197,7 @@ pub fn preparar(politica: &Politica, data: &Path, objetivo_id: &str, tarea_id: &
     }
     if !commits.iter().any(|c| c.verificado) { return Err("El commit verificado no está en el rango a publicar".into()); }
     let titulo: String = o.titulo.lines().next().unwrap_or("Cambio verificado").chars().take(200).collect();
-    let cuerpo = format!("Criterio:\n```text\n{}\n```\n\nCommit: {sha}\nMisión: {}\n\nVerificado por Castor: pruebas y auditoría PASS.", t.entrada.criterio.replace("```", "` ` `"), t.mision.as_deref().unwrap_or_default());
+    let cuerpo = format!("Criterio:\n```text\n{}\n```\n\nCommit: {sha}\nMisión: {}\n\nVerificado por Quimera: pruebas y auditoría PASS.", t.entrada.criterio.replace("```", "` ` `"), t.mision.as_deref().unwrap_or_default());
     if commits.iter().any(|c| crate::secretos::contiene(&c.asunto)) || crate::secretos::contiene(&titulo) || crate::secretos::contiene(&cuerpo) { return Err("El PR contiene una clave privada".into()); }
     let mut plan = Plan { remoto: remoto.into(), url, rama, commit: sha, rama_base, sha_base, commits, archivos, hooks: hooks(repo), titulo, cuerpo, huella: String::new() };
     plan.huella = sha256_hex(&serde_json::to_string(&(&m.project.repo, &plan.url, &plan.rama, &plan.commit, &plan.rama_base, &plan.sha_base, &plan.commits, &plan.titulo, &plan.cuerpo)).map_err(|e| e.to_string())?);

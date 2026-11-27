@@ -60,7 +60,7 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
     }
 
     let mensaje = format!("Integra la fase {tid} ({rama})");
-    let fusion = git_seguro(repo, &["-c", "user.name=Castor Fiber", "-c", "user.email=fiber@local.invalid",
+    let fusion = git_seguro(repo, &["-c", "user.name=Quimera Fiber", "-c", "user.email=fiber@local.invalid",
         "merge", "--no-ff", "-m", &mensaje, &rama]);
     if let Err(e) = fusion {
         // Git escribe el conflicto en stdout: se anotan los archivos antes de abortar.

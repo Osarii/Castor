@@ -148,7 +148,7 @@ pub fn inicializar_repo_desechable(ruta: &Path) -> Result<String, String> {
     std::fs::create_dir_all(ruta)
         .map_err(|e| format!("ORCH_REPO_MKDIR: no se pudo crear directorio: {e}"))?;
     git_seguro(ruta, &["init", "-b", "main"])?;
-    git_seguro(ruta, &["config", "user.name", "Castor Fiber"])?;
+    git_seguro(ruta, &["config", "user.name", "Quimera Fiber"])?;
     git_seguro(ruta, &["config", "user.email", "fiber@local.invalid"])?;
     git_seguro(ruta, &["commit", "--allow-empty", "-m", "Base inicial"])?;
     head_sha(ruta)
@@ -235,9 +235,9 @@ pub fn commit_tree(
         .env("HOME", std::env::var("HOME").unwrap_or_default())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_NAME", "Castor Fiber")
+        .env("GIT_AUTHOR_NAME", "Quimera Fiber")
         .env("GIT_AUTHOR_EMAIL", "fiber@local.invalid")
-        .env("GIT_COMMITTER_NAME", "Castor Fiber")
+        .env("GIT_COMMITTER_NAME", "Quimera Fiber")
         .env("GIT_COMMITTER_EMAIL", "fiber@local.invalid");
 
     let salida = cmd

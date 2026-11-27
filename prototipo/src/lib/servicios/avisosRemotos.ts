@@ -20,7 +20,7 @@ export function avisosQueRequierenPersona(objetivos: ObjetivoPersistente[], usua
       destinatario_id: usuarioId,
       trabajo_id: null,
       tipo: 'aprobacion' as const,
-      titulo: 'Castor: necesita tu decisión',
+      titulo: 'Quimera: necesita tu decisión',
       resuelto: false as const,
     };
     let fases = 0;

@@ -1,6 +1,6 @@
-# Puente Castor → Fiber
+# Puente Quimera → Fiber
 
-Servicio local que conecta Castor con el motor de misiones de Fiber. Consulta de forma saliente la base de datos de Supabase, toma lanzamientos solicitados por los FDE en la aplicación y orquesta la ejecución de la misión en Fiber en loopback (`127.0.0.1`).
+Servicio local que conecta Quimera con el motor de misiones de Fiber. Consulta de forma saliente la base de datos de Supabase, toma lanzamientos solicitados por los FDE en la aplicación y orquesta la ejecución de la misión en Fiber en loopback (`127.0.0.1`).
 
 ## Cómo arrancar
 

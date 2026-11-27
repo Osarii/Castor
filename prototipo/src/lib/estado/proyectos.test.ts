@@ -186,7 +186,7 @@ describe('aceptar sesión y crear proyecto (con doble en memoria)', () => {
   });
 
   test('maneja error de sin_token y permite reintentar', async () => {
-    configurarServicios(crearDobleServicios(false, { tipo: 'sin_token', mensaje: 'Guarda el token de Castor' }));
+    configurarServicios(crearDobleServicios(false, { tipo: 'sin_token', mensaje: 'Guarda el token de Quimera' }));
     await cargarProyectos();
     expect(proyectos.error?.tipo).toBe('sin_token');
 

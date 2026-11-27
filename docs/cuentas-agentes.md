@@ -1,6 +1,6 @@
-# Cuentas de agentes en Castor
+# Cuentas de agentes en Quimera
 
-Castor permite guardar una carpeta por cuenta para Codex, Claude Code y Gravity
+Quimera permite guardar una carpeta por cuenta para Codex, Claude Code y Gravity
 (`agy`). Se puede escoger una cuenta por proveedor al crear un objetivo o tarea.
 Todos los roles de ese proveedor en el objetivo usan esa selección. Cada tarea
 puede fijar además `cuenta`, que sustituye la cuenta del objetivo para el
@@ -10,10 +10,10 @@ despacho lo pasa al ejecutor.
 ## Uso
 
 En **Ajustes · Agentes**, crea una cuenta con un nombre, pulsa **Iniciar sesión**
-y completa el acceso en la Terminal nueva. Vuelve a Castor y pulsa **Comprobar**.
+y completa el acceso en la Terminal nueva. Vuelve a Quimera y pulsa **Comprobar**.
 Puedes fijar una cuenta por defecto o elegir otra en el formulario de objetivo.
-Eliminar pide confirmación y borra solo la carpeta propia de Castor. La cuenta
-predeterminada del usuario no se puede eliminar. Castor no copia sesiones ni lee
+Eliminar pide confirmación y borra solo la carpeta propia de Quimera. La cuenta
+predeterminada del usuario no se puede eliminar. Quimera no copia sesiones ni lee
 archivos de credenciales.
 
 En formularios guiados, los selectores aparecen solo para los proveedores que
@@ -31,8 +31,8 @@ cuenta explícita siempre gana. Ver [informe_cuentas_por_fase.md](informe_cuenta
   sensible. El formato y los comandos Tauri históricos se conservan; los datos
   existentes siguen en `cuentas-codex/`, `cuentas_codex.json` y
   `cuentas_codex_elegida.json`.
-- **Claude Code:** el CLI acepta `CLAUDE_CONFIG_DIR`; Castor lo apunta a
-  `cuentas-claude/<id>`. `claude auth status --json` comprueba el estado y Castor
+- **Claude Code:** el CLI acepta `CLAUDE_CONFIG_DIR`; Quimera lo apunta a
+  `cuentas-claude/<id>`. `claude auth status --json` comprueba el estado y Quimera
   solo conserva el booleano. La ayuda local indica que `--bare` omite lecturas de
   Keychain/OAuth, por eso no se usa para el login normal. En macOS, si Claude
   guarda OAuth en Keychain, esa credencial puede seguir siendo compartida por el
@@ -45,7 +45,7 @@ cuenta explícita siempre gana. Ver [informe_cuentas_por_fase.md](informe_cuenta
 - **Gravity (`agy`):** el CLI no ofrece en `agy --help` un comando de login/status
   ni un método documentado para redirigir su estado. Abrir **Iniciar sesión**
   lanza la CLI interactiva (no existe un subcomando de login en su ayuda). Un reporte upstream indica
-  que `agy` no respeta un directorio de configuración alternativo; por eso Castor
+  que `agy` no respeta un directorio de configuración alternativo; por eso Quimera
   no pasa variables de ruta no documentadas y solo intenta cambiar `HOME`. Esto
   **no garantiza** que login y ejecución usen una sesión distinta: la UI muestra
   esta limitación y no confirma el estado de la sesión. En macOS el CLI puede

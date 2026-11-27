@@ -1,13 +1,13 @@
-# Castor · bases del rediseño (borrador para OK)
+# Quimera · bases del rediseño (borrador para OK)
 
 Fecha: 2026-11-23. Rama: `claude/ui-logica`. Alcance: `prototipo/src` (escritorio) y `src/movil`. No toca `fiber-rs` ni `src-tauri`.
 
 ## 0. Principio rector: una app, no una página web
 
-Castor tiene que sentirse como una app de escritorio (tipo Finder, Linear, Orca), no como un sitio:
+Quimera tiene que sentirse como una app de escritorio (tipo Finder, Linear, Orca), no como un sitio:
 
 - **Nada se desplaza como página.** La ventana es fija; solo desplazan las listas, el hilo y los paneles, cada uno por su cuenta.
-- **Títulos de app, no de portada.** Fuera los `h1` de 28 px con párrafo explicativo («Empieza con un proyecto», «Escucha», «Castor · biblioteca privada»). Cada vista lleva una barra de herramientas de 40 px con nombre, estado y acciones.
+- **Títulos de app, no de portada.** Fuera los `h1` de 28 px con párrafo explicativo («Empieza con un proyecto», «Escucha», «Quimera · biblioteca privada»). Cada vista lleva una barra de herramientas de 40 px con nombre, estado y acciones.
 - **Densidad de escritorio.** Texto base 13 px, filas de 28 px en listas, controles de 28 px (32 px el principal). Sin tarjetas grandes con sombra flotando en el centro.
 - **Controles nativos.** Botones con aspecto de botón de sistema (sin sombra de color ni «glow»), menús contextuales con clic derecho, atajos visibles en los menús, selección de texto solo donde tiene sentido (hilo, diff, notas).
 - **Sin enlaces subrayados ni «→».** La navegación es por barra lateral, pestañas y ⌘J; los enlaces tipo web (p. ej. «Portal público de reportes →») pasan a botones o al menú.
@@ -16,7 +16,7 @@ Castor tiene que sentirse como una app de escritorio (tipo Finder, Linear, Orca)
 
 ## 1. Referencias: qué tomamos
 
-| Referencia | Qué hace mejor | Cómo se aplica en Castor |
+| Referencia | Qué hace mejor | Cómo se aplica en Quimera |
 |---|---|---|
 | **Orca** | Árbol proyecto → tareas con estado en vivo; pestañas por tarea; diff comentable; ⌘J | Árbol izquierdo como única navegación de trabajo; una sola fila de pestañas; diff con comentarios que se vuelven borrador |
 | **SymVibe** | Estado «necesita al usuario» como eje; tarjeta con rama, último test y resumen | Bandeja «Te necesita» arriba del árbol con contador; tarjeta de fase con rama, verificación y resumen |

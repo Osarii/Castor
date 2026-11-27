@@ -1,4 +1,4 @@
-// Estado de reuniones de Castor (sesiones grabadas y transcritas).
+// Estado de reuniones de Quimera (sesiones grabadas y transcritas).
 import { servicios } from '$lib/servicios';
 import type { Reunion } from '$lib/tipos';
 import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';

@@ -1,4 +1,4 @@
-# Rediseño visual e interacción de Castor · ronda 5
+# Rediseño visual e interacción de Quimera · ronda 5
 
 Fecha: 2026-11-22. Alcance: app de escritorio Svelte 5 en `prototipo/src`; servicios y estado reales preservados.
 

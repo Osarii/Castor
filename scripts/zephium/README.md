@@ -1,12 +1,12 @@
-# Parche de capturas nativas de Zephium para Castor
+# Parche de capturas nativas de Zephium para Quimera
 
-Estado: parche de integración preparado. **El navegador activo de Castor aún
+Estado: parche de integración preparado. **El navegador activo de Quimera aún
 usa CDP; estos archivos no activan ni acreditan la sustitución del motor.**
 
 Referencia: [Zephium](https://github.com/zephium-browser/Zephium), revisión
 `a99a6411a258d574bde874deec45cf1555661541`. El parche modifica sus archivos
 MPL-2.0; se conserva la licencia en `MPL-2.0.txt`. Los autores originales
-conservan sus derechos. Las modificaciones de Castor cubren captura PNG a
+conservan sus derechos. Las modificaciones de Quimera cubren captura PNG a
 resolución completa, límites de recursos, validación y entrega del evento.
 No se modifica código en el repositorio remoto de Zephium.
 
@@ -32,7 +32,7 @@ presentar una operación admitida como exitosa.
 
 ## Preparación y pruebas reproducibles
 
-Desde la raíz de Castor, con Python 3, Git y Cargo:
+Desde la raíz de Quimera, con Python 3, Git y Cargo:
 
 ```sh
 python scripts/zephium/prepare.py
@@ -48,7 +48,7 @@ ajenos. Repetirlo sobre el mismo parche no cambia archivos.
 `check_capture.py` compila el módulo real de validación de imágenes del checkout
 parcheado en un paquete temporal. Comprueba conservación de resolución, rechazo
 de corrupción/dimensiones/límites y preservación de las miniaturas. **No inicia
-una WebView ni comprueba el puente de Castor.**
+una WebView ni comprueba el puente de Quimera.**
 
 El workflow `.github/workflows/zephium-native.yml` configura compilación, formato,
 pruebas de imagen y Clippy del motor parcheado en Windows y macOS. Puede iniciarse
@@ -58,7 +58,7 @@ ni pasado. Tampoco sustituye pruebas de una ventana real.
 
 ## Trabajo que sigue pendiente
 
-Conectar `WebviewEngine` al ciclo de vida de la ventana de Castor; adaptar
+Conectar `WebviewEngine` al ciclo de vida de la ventana de Quimera; adaptar
 identificadores, eventos, selección, entrada, capturas y política local al
 contrato `design_mode`; después comprobar el flujo completo en ambas plataformas.
 Ver `docs/MIGRACION-ZEPHIUM.md`. No se elimina CDP mientras esas integraciones no
@@ -75,4 +75,4 @@ estén implementadas y verificadas.
   `ring` necesita `x86_64-w64-mingw32-gcc`, ausente en este entorno. No acredita
   compilación de Windows. El job Windows usa el toolchain MSVC del runner nativo.
 - Ejecución de WebView2/WKWebView, capturas de una ventana real y pruebas del
-  puente Castor con Zephium: no realizadas.
+  puente Quimera con Zephium: no realizadas.

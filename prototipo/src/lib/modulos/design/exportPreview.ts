@@ -32,7 +32,7 @@ export async function exportPreview(page: Snapshot | null, svg: Element | null):
   const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
   const href = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
   const link = document.createElement("a");
-  link.href = href; link.download = "castor-capture.png";
+  link.href = href; link.download = "quimera-capture.png";
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
   return "Descarga de captura iniciada.";

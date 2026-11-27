@@ -2,11 +2,11 @@
 
 Fecha: 20-11-2026. Rama local `navegador/fase-1`.
 
-**Lodge** es el nombre elegido por el usuario para el navegador de Castor.
+**Lodge** es el nombre elegido por el usuario para el navegador de Quimera.
 El host Slint compila por defecto sin el motor de red. Para incluir la vista
 experimental: `cargo run -p castor-host-native --features navegador` desde
 `navegador/`. El menú «Abrir Lodge (experimental)» aparece al hacer clic
-derecho en el lienzo vacío. No se habilita en un build normal de Castor.
+derecho en el lienzo vacío. No se habilita en un build normal de Quimera.
 
 La vista permite hasta cinco pestañas en memoria, URL con HTTPS por defecto,
 atrás, adelante, recarga y cancelación. Cada pestaña mantiene su historial;
@@ -31,7 +31,7 @@ se ejecutan scripts ni se descargan subrecursos.
 
 ## Pendiente para completar P04
 
-- Castor actual sigue en Tauri. El host nativo aún no contiene proyectos,
+- Quimera actual sigue en Tauri. El host nativo aún no contiene proyectos,
   chats, Fiber ni datos reales: el lienzo es explícitamente vacío. P01N-3…8
   deben migrar esas funciones antes de integrarlo como producto.
 - No se verificó el flujo visual de esta versión: por petición del usuario se

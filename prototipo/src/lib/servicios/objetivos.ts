@@ -1,4 +1,4 @@
-// Servicio para el trabajo persistente en Castor (contrato docs/objetivos-contrato.md)
+// Servicio para el trabajo persistente en Quimera (contrato docs/objetivos-contrato.md)
 // Conexión exclusiva con el comando Tauri invoke('objetivos', { accion, datos })
 
 import { invoke } from '@tauri-apps/api/core';
@@ -775,7 +775,7 @@ export const servicioObjetivos = {
     return await invocarComando('preparar_carpeta', { ruta });
   },
 
-  /** Quita la tarea de Castor; falla si un agente está trabajando en ella. */
+  /** Quita la tarea de Quimera; falla si un agente está trabajando en ella. */
   async eliminar(id: string): Promise<unknown> {
     return await invocarComando('eliminar', { id });
   },

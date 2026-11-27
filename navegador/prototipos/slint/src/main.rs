@@ -4,7 +4,7 @@ slint::slint! {
     import { Button, LineEdit, VerticalBox, HorizontalBox, Palette } from "std-widgets.slint";
 
     export component AppWindow inherits Window {
-        title: "Castor — prototipo Slint";
+        title: "Quimera — prototipo Slint";
         preferred-width: 1440px;
         preferred-height: 900px;
         min-width: 1100px;
@@ -23,7 +23,7 @@ slint::slint! {
                     padding: 20px;
                     spacing: 14px;
                     alignment: start;
-                    Text { text: "CASTOR"; color: #f5f5f1; font-size: 24px; }
+                    Text { text: "QUIMERA"; color: #f5f5f1; font-size: 24px; }
                     Text { text: "Proyectos"; color: #e6e9e5; }
                     Text { text: "Chats"; color: #e6e9e5; }
                     Text { text: "Lienzo"; color: #8fa89a; }
