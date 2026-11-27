@@ -19,9 +19,9 @@
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
-  import EscuchaPublico from '$lib/modulos/escucha-publico/EscuchaPublico.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { tareasUI } from '$lib/estado/tareas.svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -84,11 +84,7 @@
     return () => clearTimeout(espera);
   });
 
-  $effect(() => {
-    if (!authFde.usuario) return;
-    const intervalo = setInterval(() => void cargarTareas(), 5000);
-    return () => clearInterval(intervalo);
-  });
+  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario, false);
 
   $effect(() => {
     if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
@@ -110,7 +106,7 @@
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
-    <EscuchaPublico onCerrar={() => { verPortalPublico = false; }} />
+    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p role="alert">No se pudo abrir el portal de reportes.</p>{/await}
   </main>
 {:else if !authFde.configurado}
   <main class="puerta">

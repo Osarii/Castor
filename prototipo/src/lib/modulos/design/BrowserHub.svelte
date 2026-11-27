@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import Icono from "$lib/ui/Icono.svelte";
   import BrowserStart from "./BrowserStart.svelte";
   import { command } from "./service";
@@ -67,15 +68,10 @@
     message = "";
     if (available) void load(id, ticket);
   });
-  onMount(() => {
-    const timer = setInterval(() => {
-      if (ready && !blocked && !saving) void load(project, generation);
-    }, 2000);
-    return () => {
-      generation++;
-      clearInterval(timer);
-    };
-  });
+  sondearVisible(async () => {
+    if (ready && !blocked && !saving) await load(project, generation);
+  }, 2000, undefined, false);
+  onDestroy(() => { generation++; });
   async function change(action: string, data: Record<string, unknown> = {}) {
     if (!ready || blocked || saving) return;
     const id = project,

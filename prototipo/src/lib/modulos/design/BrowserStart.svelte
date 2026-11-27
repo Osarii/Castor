@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import Icono from "$lib/ui/Icono.svelte";
   import type { ProtectionStatus } from "./browserPrivacy";
   let {
@@ -28,10 +28,7 @@
   $effect(() => {
     input = address;
   });
-  onMount(() => {
-    const timer = setInterval(() => (now = new Date()), 30_000);
-    return () => clearInterval(timer);
-  });
+  sondearVisible(() => { now = new Date(); }, 30_000);
   const recent = $derived([...new Set(history)].slice(-6).reverse());
   const format = (value: number | undefined) =>
     value === undefined ? "—" : value.toLocaleString("es");

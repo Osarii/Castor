@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
   import { METRICAS, abreviarTokens, agrupar, costoEstimado, sumar, tarifaModelo, type ListadoConsumo, type Metrica, type Precios, type Total } from '$lib/servicios/consumo';
 
@@ -57,10 +58,8 @@
   onMount(() => {
     try { precios = JSON.parse(localStorage.getItem('castor.consumo.modelos.v1') ?? '{}'); }
     catch { precios = {}; }
-    void actualizar();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void actualizar(); }, 5000);
-    return () => window.clearInterval(timer);
   });
+  sondearVisible(actualizar, 5000);
   async function actualizar() {
     if (cargando) return;
     cargando = true;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
+  import { flushSync, onMount, setContext, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
@@ -10,6 +10,7 @@
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
   } = $props();
+  setContext('quimera:ventana-visible', () => !minimizada);
   let rect = $state<Rectangulo>({ x:0, y:0, ancho:0, alto:0 });
   let maximizada = $state(false);
   let montada = $state(false);

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Avance real del objetivo del proyecto leído desde servicioObjetivos.listar() cada 5 s (sin bloquear).
-  import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     etiquetaEstadoObjetivo,
@@ -59,13 +59,7 @@
     }
   }
 
-  onMount(() => {
-    void cargar(false);
-    const interval = setInterval(() => {
-      void cargar(true);
-    }, 5000);
-    return () => clearInterval(interval);
-  });
+  sondearVisible(() => cargar(objetivos.length > 0), 5000, () => !!objetivoActivoId);
 
   $effect(() => {
     void refrescarClave;

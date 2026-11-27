@@ -3,6 +3,7 @@
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import "./escucha-publico.css";
   import { onDestroy, onMount } from 'svelte';
+  import { sondear } from '$lib/util/sondeo';
   import {
     servicioEscuchaPublico,
     validarDatosReportePublico,
@@ -59,7 +60,7 @@
   let seguimiento = $state<ReporteSeguimientoPublico | null>(null);
   let monitoreoActivo = $state(false);
   let ultimaConsulta = $state('');
-  let temporizadorMonitoreo: ReturnType<typeof setInterval> | null = null;
+  let temporizadorMonitoreo: (() => void) | null = null;
 
   // Cálculos derivados
   const bytesUsados = $derived(adjuntos.reduce((acc, a) => acc + a.tamano, 0));
@@ -274,16 +275,16 @@
 
   function iniciarMonitoreo() {
     detenerMonitoreo();
-    temporizadorMonitoreo = setInterval(() => {
+    temporizadorMonitoreo = sondear(async () => {
       if (trackId && trackToken && seguimiento) {
-        void consultarSeguimiento(true);
+        await consultarSeguimiento(true);
       }
-    }, 15000);
+    }, 15000, false);
   }
 
   function detenerMonitoreo() {
     if (temporizadorMonitoreo) {
-      clearInterval(temporizadorMonitoreo);
+      temporizadorMonitoreo();
       temporizadorMonitoreo = null;
     }
   }
