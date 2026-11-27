@@ -64,9 +64,9 @@
     cerrarMenu();
     if (proyectos.lista.length) {
       const b = limites(proyectos.lista);
-      setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: 1, duration: duracionAccesible(400) });
+      setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: 1, duration: duracionAccesible(220) });
     } else {
-      setCenter(0, 0, { zoom: 1, duration: duracionAccesible(400) });
+      setCenter(0, 0, { zoom: 1, duration: duracionAccesible(220) });
     }
   }
 
@@ -135,7 +135,7 @@
   function encuadrar(animar = true) {
     if (!ancho || !alto || !proyectos.lista.length) return;
     const vp = getViewportForBounds(limites(proyectos.lista), ancho, alto, 0.35, 1, MARGEN);
-    setViewport(vp, { duration: animar ? duracionAccesible(700) : 0 });
+    setViewport(vp, { duration: animar ? duracionAccesible(220) : 0 });
   }
 
   function reconstruir() {

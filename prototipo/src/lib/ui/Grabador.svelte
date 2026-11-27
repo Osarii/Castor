@@ -1,6 +1,6 @@
 <script lang="ts">
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   let {
     onterminar,
@@ -60,6 +60,7 @@
     const datos = new Uint8Array(analyser.frequencyBinCount);
     const paso = () => {
       if (!analyser) return;
+      if (document.hidden) { rafId = 0; return; }
       if (movimientoReducido()) {
         if (alturas.some(altura => altura !== 4)) reposo();
         rafId = requestAnimationFrame(paso);
@@ -74,6 +75,15 @@
     };
     paso();
   }
+
+  onMount(() => {
+    const alCambiarVisibilidad = () => {
+      if (document.hidden) { cancelAnimationFrame(rafId); rafId = 0; }
+      else if (analyser && !rafId) bucleFrecuencia();
+    };
+    document.addEventListener('visibilitychange', alCambiarVisibilidad);
+    return () => document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+  });
 
   function sinMicrofono(texto: string) {
     limpiarRecursos();
@@ -177,7 +187,6 @@
     min-height: 4px;
     border-radius: 3px;
     background: var(--pri);
-    transition: height 0.09s;
   }
   .tiempo {
     font: 600 1.375rem var(--mono);

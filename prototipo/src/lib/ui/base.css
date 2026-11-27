@@ -10,7 +10,7 @@
   background: var(--panel);
   border: 1px solid var(--linea2);
   box-shadow: none;
-  transition: transform .16s var(--e-resorte), box-shadow .16s, background-color .16s, border-color .16s, filter .16s, color .16s;
+  transition: transform var(--t-rapido) var(--e-resorte);
 }
 .b:not(.primario, .fantasma, .peligro) { color:var(--sobre-secundario); background:var(--secundario); border-color:var(--secundario); }
 .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { background:var(--secundario-hover); }
@@ -56,7 +56,6 @@ kbd, .tecla {
   height: 36px; padding: 0 10px; border-radius: 9px;
   background: var(--campo); border: 1px solid var(--linea2); color: var(--txt3);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .12) inset;
-  transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
 .entrada:hover { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
 .entrada:focus-within { border-color: var(--focus-line); box-shadow: 0 0 0 2px var(--focus-line); }
@@ -108,7 +107,7 @@ kbd, .tecla {
 }
 .esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
 @keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.banda { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--rojof); border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); animation: entrar .3s var(--e-out) both; }
+.banda { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--rojof); border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); animation: entrar var(--t-medio) var(--e-out) both; }
 .banda > .ic { color: var(--rojo); }
 .banda.aviso { background: var(--atnf); border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
 .banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
@@ -124,7 +123,7 @@ kbd, .tecla {
 /* ---------- Fila de lista ---------- */
 .filas { display: grid; gap: 1px; }
 .fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 10px; border-radius: var(--r-panel); }
-.fila-lista { transition: background-color var(--t-rapido), box-shadow var(--t-rapido); }
+.fila-lista { transition: background-color var(--t-rapido); }
 .fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
 .fila-lista .t { min-width: 0; display: grid; gap: 1px; }
 .fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -135,7 +134,6 @@ kbd, .tecla {
 /* ---------- Movimiento ---------- */
 @keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes aparecer { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
-@keyframes latido { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--atn) 45%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
 
 /* ---------- Botones heredados de módulos viejos: mismo aspecto que .b ---------- */
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) {
@@ -144,7 +142,7 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn
   font: 600 var(--f-base)/1.2 var(--sans); white-space: nowrap; letter-spacing: -.005em;
   color: var(--txt); background: var(--panel);
   border: 1px solid var(--linea2); box-shadow: none;
-  transition: transform .16s var(--e-resorte), filter .16s, background-color .16s, border-color .16s;
+  transition: transform var(--t-rapido) var(--e-resorte);
 }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
   color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);

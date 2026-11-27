@@ -17,6 +17,7 @@
   onMount(() => {
     if (!estadoFondo.url) void cargarImagenFondo();
     const actualizar = () => visible = !document.hidden;
+    actualizar();
     document.addEventListener('visibilitychange', actualizar);
     return () => { document.removeEventListener('visibilitychange', actualizar); if (vistaUrl) URL.revokeObjectURL(vistaUrl); if (vistaFija) URL.revokeObjectURL(vistaFija); };
   });

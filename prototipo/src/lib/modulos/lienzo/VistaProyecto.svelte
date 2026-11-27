@@ -36,7 +36,6 @@
   const corridas = $derived(corridasDeProyecto($state.snapshot(fiber.corridas) as Evidencia[], proyecto));
   const corrida = $derived(corridas.find((c) => c.run_id === seleccion.corrida) ?? corridas[0]);
   const agentes = $derived(agentesDe(corrida));
-  const hayDatos = $derived(!!corrida);
   const traza = $derived(corrida ? crearTraza({ receipts: corrida.receipts }) : null);
 
   // El diagrama vive en un lienzo lógico de 564 × 410 que se escala entero al espacio disponible.
@@ -95,13 +94,13 @@
         <svg viewBox="0 0 564 410" fill="none" aria-hidden="true">
           {#each agentes as a (a.id)}
             <path d={sitio[a.id].d} class="linea" />
-            {#if hayDatos}<path d={sitio[a.id].d} class="pulso" style:animation-delay="{(a.id.length % 5) * 0.5}s" />{/if}
+            {#if corrida?.status === 'RUNNING'}<path d={sitio[a.id].d} class="pulso" style:animation-delay="{(a.id.length % 5) * 0.5}s" />{/if}
           {/each}
         </svg>
 
         <div class="centro">
           <span class="ini" style:background={proyecto.color}>{proyecto.iniciales}</span>
-          <i class="anillo" aria-hidden="true"></i>
+          <i class="anillo" class:animado={corrida?.status === 'RUNNING'} aria-hidden="true"></i>
         </div>
 
         {#each agentes as a (a.id)}
@@ -159,7 +158,7 @@
 
 <style>
   .vista { position: absolute; inset: 0; z-index: 8; background: var(--bg); display: flex; flex-direction: column; padding: 14px 14px 14px 300px;
-    background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.4px); background-size: 24px 24px; animation: entra 0.35s var(--e-res); }
+    background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.4px); background-size: 24px 24px; animation: entra var(--t-medio) var(--e-res); }
   @keyframes entra { from { opacity: 0; transform: scale(0.985); } }
   .cab { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; padding-right: 200px; /* deja libre la isla «Lienzo» fija arriba a la derecha */ min-width: 0; }
   .volver { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px 8px 8px; border-radius: 12px; border: 0; color: var(--txt); font: 600 0.8125rem var(--sans); cursor: pointer; }
@@ -183,10 +182,11 @@
   @keyframes corre { from { stroke-dashoffset: 200; } to { stroke-dashoffset: -200; } }
   .centro { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 8px; border-radius: 22px; background: var(--panel); box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea2); }
   .ini { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 15px; font: 700 1.25rem var(--sans); color: #fff; }
-  .anillo { position: absolute; inset: 0; border-radius: 22px; border: 2px solid var(--pri); opacity: 0.3; animation: latido 3s infinite; }
+  .anillo { position: absolute; inset: 0; border-radius: 22px; border: 2px solid var(--pri); opacity: 0.3; }
+  .anillo.animado { animation: latido 3s infinite; }
   @keyframes latido { 0%, 100% { transform: scale(1); opacity: 0.3; } 50% { transform: scale(1.15); opacity: 0; } }
   .sat { position: absolute; transform: translate(-50%, -34px); z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; color: var(--txt); cursor: pointer; font-family: inherit; }
-  .tile { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 18px; background: var(--panel); box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea2); transition: transform 0.25s var(--e-out), box-shadow 0.25s; }
+  .tile { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 18px; background: var(--panel); box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea2); transition: transform var(--t-medio) var(--e-out); }
   .sat:hover .tile { transform: translateY(-3px); }
   .sat.elegido .tile { box-shadow: var(--sombra-panel), 0 0 0 2px var(--pri); }
   .tile :global(svg) { position: static; width: 28px; height: 28px; }

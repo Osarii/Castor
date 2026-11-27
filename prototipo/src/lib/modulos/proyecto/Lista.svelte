@@ -114,10 +114,10 @@
   .grupo-cab { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; }
   .cnt { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
   .fila { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; border-radius: var(--r-panel); text-align: left; }
-  .fila { transition: background-color .15s, box-shadow .15s; animation: entrar .35s var(--e-out) both; }
+  .fila { transition: background-color var(--t-rapido); animation: entrar var(--t-medio) var(--e-out) both; }
   .fila:hover { background: var(--hover); }
   .fila.sel { background: var(--hover); box-shadow: 0 0 0 1px var(--linea2) inset; }
-  .grupo { animation: entrar .3s var(--e-out) both; }
+  .grupo { animation: entrar var(--t-medio) var(--e-out) both; }
   .grupo:nth-child(2) { animation-delay: 40ms; } .grupo:nth-child(3) { animation-delay: 80ms; } .grupo:nth-child(4) { animation-delay: 120ms; }
   .t { min-width: 0; display: grid; gap: 1px; }
   .t strong, .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

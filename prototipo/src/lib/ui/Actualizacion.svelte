@@ -176,7 +176,7 @@
     line-height: 1.25;
     border-radius: 0.375rem;
     box-sizing: border-box;
-    transition: all 0.2s ease-in-out;
+    transition: opacity var(--t-medio) var(--e-out);
   }
 
   .actualizador-buscando {
@@ -295,7 +295,7 @@
     height: 100%;
     background-color: var(--pri);
     border-radius: 9999px;
-    transition: width 0.2s ease-out;
+    /* El progreso conserva el ancho exacto sin provocar cuadros extra de layout. */
   }
 
   .actualizador-acciones {

@@ -228,7 +228,7 @@
   .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--txt3); flex: none; }
   .punto.en-linea { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
   .cuenta { font: 500 0.6875rem var(--mono); color: var(--txt2); background: var(--panel); border-radius: 6px; padding: 1px 6px; }
-  .disp :global(.plegar) { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 0.3s var(--e-out); }
+  .disp :global(.plegar) { width: 14px; height: 14px; transform: rotate(90deg); transition: transform var(--t-medio) var(--e-out); }
   .disp[aria-expanded='false'] :global(.plegar) { transform: none; }
 
   /* Proyecto con sus tareas */

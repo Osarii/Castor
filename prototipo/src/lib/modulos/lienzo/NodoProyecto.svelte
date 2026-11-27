@@ -23,12 +23,12 @@
 <style>
   .proy-card {
     position: relative; width: 300px; padding: 14px; background: var(--panel); border-radius: 16px; cursor: pointer;
-    box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea); transition: box-shadow 0.25s;
+    box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea);
   }
   .fila { display: flex; align-items: center; gap: 12px; }
   .ini { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font: 700 0.875rem var(--sans); color: #fff; flex: none; }
   .nombre { flex: 1; font-weight: 700; font-size: 1.125rem; line-height: 1.15; letter-spacing: -0.025em; }
-  .proy-card :global(.flecha) { width: 18px; height: 18px; color: var(--txt3); transition: transform 0.4s var(--e-out), color 0.2s; }
+  .proy-card :global(.flecha) { width: 18px; height: 18px; color: var(--txt3); transition: transform var(--t-medio) var(--e-out), color var(--t-medio); }
   .proy-card:hover :global(.flecha) { transform: translateX(3px); color: var(--pri); }
   .estado { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 52px; font: 500 0.6875rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--txt2); }
   .estado i { width: 8px; height: 8px; border-radius: 50%; }
@@ -41,6 +41,6 @@
   /* Resumen al pasar el ratón */
   .proy-card:hover :global(.resumen) {
     opacity: 1; visibility: visible; transform: none;
-    transition: opacity 0.2s 0.3s, transform 0.35s var(--e-out) 0.3s, visibility 0s 0.3s;
+    transition: opacity var(--t-medio) 0.3s, transform var(--t-medio) var(--e-out) 0.3s, visibility 0s 0.3s;
   }
 </style>

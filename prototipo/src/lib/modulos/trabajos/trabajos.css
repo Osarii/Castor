@@ -51,7 +51,7 @@
   font-weight: 600;
   font-size: 0.90625rem;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  transition: filter 0.16s, transform 0.12s;
+  transition: transform var(--t-rapido);
 }
 
 .trab-cta:hover { filter: brightness(1.08); }

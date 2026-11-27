@@ -11,6 +11,7 @@
   onMount(() => {
     iniciarFondo();
     const actualizar = () => visible = !document.hidden;
+    actualizar();
     document.addEventListener('visibilitychange', actualizar);
     return () => document.removeEventListener('visibilitychange', actualizar);
   });

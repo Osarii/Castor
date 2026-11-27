@@ -96,9 +96,13 @@
 
   onMount(() => {
     document.documentElement.dataset.theme = tema.actual;
+    const actualizarVisibilidad = () => document.documentElement.toggleAttribute('data-oculta', document.hidden);
+    actualizarVisibilidad();
+    document.addEventListener('visibilitychange', actualizarVisibilidad);
     void iniciarAuthEscritorio();
     // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
+    return () => { document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
 

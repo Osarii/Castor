@@ -9,7 +9,7 @@
 
 ## Qué cambió
 
-- Minimizar y restaurar duran 240 ms y usan solo escala, traslación y opacidad; la desaparición ocurre al final. El destino es el centro del botón, limitado a la parte visible de la barra si hubo scroll. El cálculo parte del rectángulo real, incluso con ventana maximizada o escritorio desplazado.
+- Minimizar y restaurar duran 360 ms y usan solo escala, traslación y opacidad; la desaparición ocurre al final. La animación arranca tras dos cuadros de pintura para que el gesto sea visible. El destino es el centro del botón, limitado a la parte visible de la barra si hubo scroll. El cálculo parte del rectángulo real, incluso con ventana maximizada o escritorio desplazado.
 - La animación se invierte al interrumpirla y solo el gesto vigente puede ocultar o limpiar la ventana. Se retiran sombra, desenfoque y `will-change` únicamente durante vuelo o arrastre; la ventana minimizada queda inerte para foco y teclado.
 - La apertura dura 220 ms sin rebote. La lupa mide al entrar o cambiar la geometría y actualiza como máximo una vez por cuadro, sin transición que persiga al puntero. Mover y redimensionar también actualizan una vez por cuadro; al soltar se guarda el resultado final.
 - El foco del recorrido cambia de geometría sin transición. Se mantienen las superficies de cristal visibles cuando no hay un gesto.

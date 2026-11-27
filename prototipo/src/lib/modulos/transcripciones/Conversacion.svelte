@@ -27,7 +27,7 @@
   .seg button { padding: 5px 12px; border-radius: 9px; color: var(--txt2); font-size: 0.78125rem; transition: background-color 0.2s; }
   .seg button[aria-pressed='true'] { background: var(--panel); color: var(--txt); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
   .chat { display: flex; flex-direction: column; gap: 10px; }
-  .msj { max-width: 72%; padding: 10px 14px; border-radius: 16px; transition: opacity 0.3s; }
+  .msj { max-width: 72%; padding: 10px 14px; border-radius: 16px; transition: opacity var(--t-medio); }
   .msj .mono { display: block; color: var(--txt3); margin-bottom: 3px; }
   .msj.fde { align-self: flex-end; background: rgba(124, 179, 66, 0.16); border-bottom-right-radius: 5px; }
   .msj.emp { align-self: flex-start; background: var(--panel); border-bottom-left-radius: 5px; }

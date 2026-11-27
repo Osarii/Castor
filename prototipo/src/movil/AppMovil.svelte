@@ -26,7 +26,8 @@
     sinConexion = typeof navigator !== 'undefined' && navigator.onLine === false;
     void iniciarAuthMovil();
     void consultarActualizacion();
-    const alVolver = () => { if (!document.hidden) void consultarActualizacion(); };
+    const alVolver = () => { document.documentElement.toggleAttribute('data-oculta', document.hidden); if (!document.hidden) void consultarActualizacion(); };
+    document.documentElement.toggleAttribute('data-oculta', document.hidden);
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
     const alFoco = () => {
@@ -50,6 +51,7 @@
     );
     return () => {
       document.removeEventListener('visibilitychange', alVolver);
+      document.documentElement.removeAttribute('data-oculta');
       window.removeEventListener('focus', alVolver);
       document.removeEventListener('focusin', alFoco);
       document.removeEventListener('focusout', alSalirFoco);

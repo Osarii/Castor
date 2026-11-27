@@ -14,7 +14,7 @@
   <div class="blq-cab"><h2>Proyectos</h2><button class="mono" onclick={() => { irSeccion('proyectos'); nav.vistaProyectos = 'lienzo'; }}>Abrir lienzo</button></div>
   <div class="carril cab"><span></span>{#each ETAPAS as e (e)}<span class="mono">{e}</span>{/each}</div>
   {#each proyectos.lista as p (p.id)}
-    <div class="carril" animate:flip={{ duration: duracionAccesible(450) }} in:fly={{ y: -8, duration: duracionAccesible(500) }}>
+    <div class="carril" animate:flip={{ duration: duracionAccesible(220) }} in:fly={{ y: -8, duration: duracionAccesible(220) }}>
       <button onclick={() => abrirEnLienzo(p.id)}>{p.nombre}<small>{p.nuevo ? 'recién creado' : p.estadoTexto}</small></button>
       {#each ETAPAS as e, k (e)}
         {@const c = celda(p.resumen.pasos, k)}

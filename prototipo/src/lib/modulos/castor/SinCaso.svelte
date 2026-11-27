@@ -17,7 +17,7 @@
 </div>
 
 <style>
-  .vacio { border-radius: 22px; border: 1.5px dashed var(--linea2); padding: 36px; display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; animation: entra 0.5s var(--e-res); }
+  .vacio { border-radius: 22px; border: 1.5px dashed var(--linea2); padding: 36px; display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; animation: entra var(--t-medio) var(--e-res); }
   .ring { width: 92px; height: 92px; border-radius: 50%; border: 1.5px dashed var(--txt3); display: grid; place-items: center; color: var(--txt3); }
   .ring :global(.ic) { width: 30px; height: 30px; }
   h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; }

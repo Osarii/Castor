@@ -243,7 +243,7 @@
     font-size: 0.84375rem;
     font-weight: 400;
     outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color var(--t-medio);
   }
   .campo input:focus {
     border-color: var(--pri);

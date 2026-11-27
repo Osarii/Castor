@@ -16,7 +16,7 @@
 /* Los nodos los dibuja cada componente: la envoltura de Svelte Flow va transparente */
 .flujo .svelte-flow__node { background: none; border: 0; padding: 0; border-radius: 0; box-shadow: none; width: auto; color: var(--txt); }
 .flujo .svelte-flow__node:hover { z-index: 1000 !important; }
-.flujo .svelte-flow__node.entra .proy-card { animation: tarjeta-entra 0.7s var(--e-res); }
+.flujo .svelte-flow__node.entra .proy-card { animation: tarjeta-entra var(--t-medio) var(--e-res); }
 @keyframes tarjeta-entra { from { opacity: 0; transform: scale(0.85); } }
 
 .flujo .svelte-flow__minimap { border-radius: 13px; overflow: hidden; box-shadow: var(--sombra-panel), 0 0 0 1px var(--linea); margin: 14px 14px 34px; }

@@ -69,7 +69,7 @@
     font-weight: 600;
     font-size: 0.84375rem;
     color: var(--txt2);
-    transition: all var(--t-rapido) var(--e-out);
+    transition: color var(--t-rapido) var(--e-out), background-color var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .nav-tab:hover {
@@ -178,7 +178,7 @@
     border: 1px solid var(--linea);
     border-radius: var(--r-md);
     cursor: pointer;
-    transition: all var(--t-rapido) var(--e-out);
+    transition: background-color var(--t-rapido) var(--e-out), border-color var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .opcion-tipo input {
@@ -221,7 +221,7 @@
     border-radius: var(--r-md);
     cursor: pointer;
     font-weight: 500;
-    transition: all var(--t-rapido) var(--e-out);
+    transition: background-color var(--t-rapido) var(--e-out), border-color var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .btn-subir:hover {
@@ -244,7 +244,7 @@
   .portal-escucha .barra-llenado {
     height: 100%;
     background: var(--pri);
-    transition: width var(--t-medio) var(--e-out);
+    /* El relleno sigue el valor real sin interpolar el ancho de cada adjunto. */
   }
 
   .portal-escucha .texto-tamano {
@@ -323,7 +323,7 @@
     font-weight: 600;
     border-radius: var(--r-md);
     box-shadow: none;
-    transition: filter var(--t-rapido) var(--e-out), opacity var(--t-rapido) var(--e-out);
+    transition: opacity var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .btn-principal:hover:not(:disabled) {

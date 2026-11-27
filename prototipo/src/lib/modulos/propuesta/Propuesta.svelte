@@ -49,7 +49,7 @@
 {/if}
 
 <style>
-  .b-nuevo { grid-column: span 12; box-shadow: 0 0 0 1.5px var(--pri); transition: box-shadow 0.5s; container-type: inline-size; }
+  .b-nuevo { grid-column: span 12; box-shadow: 0 0 0 1.5px var(--pri); container-type: inline-size; }
   .b-nuevo.creado { box-shadow: 0 0 0 1px var(--linea); }
   .cab { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
   .cab h2 { font-size: 1.0625rem; letter-spacing: -0.02em; }
@@ -65,16 +65,15 @@
   dd.al { color: var(--atn); }
   .datos :global(.ok) {
     position: absolute; right: 10px; top: 10px; width: 16px; height: 16px; color: var(--ok);
-    opacity: 0; transform: scale(0.3) rotate(-30deg); transition: opacity 0.2s, transform 0.45s var(--e-res);
+    opacity: 0; transform: scale(0.3) rotate(-30deg); transition: opacity var(--t-medio), transform var(--t-medio) var(--e-res);
   }
   .hecho :global(.ok) { opacity: 1; transform: none; }
-  .hecho { animation: paso 0.5s var(--e-out); }
-  @keyframes paso { 30% { background: color-mix(in srgb, var(--ok) 18%, transparent); } }
+  .hecho { background: color-mix(in srgb, var(--ok) 18%, transparent); }
   .acc { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .err-msg { display: flex; align-items: center; gap: 6px; color: #d9776f; font-size: 0.8125rem; }
   .err-msg :global(.ic) { width: 14px; height: 14px; flex: none; }
   .nota { font-size: 0.78125rem; color: var(--txt3); line-height: 1.4; }
-  .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra 0.5s var(--e-res); }
+  .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra var(--t-medio) var(--e-res); }
   .hecho-msg b { display: flex; gap: 6px; align-items: center; color: var(--ok); font-size: 0.9375rem; }
   .hecho-msg span { color: var(--txt2); font-size: 0.8125rem; }
   .hecho-msg .btn { margin-top: 4px; }

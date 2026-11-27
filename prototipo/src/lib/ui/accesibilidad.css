@@ -17,6 +17,10 @@ html[data-estimulacion='reducida'] *::after {
 html[data-estimulacion='reducida']::view-transition-old(root),
 html[data-estimulacion='reducida']::view-transition-new(root) { animation:none !important; }
 
+html[data-oculta] *, html[data-oculta] *::before, html[data-oculta] *::after {
+  animation-play-state:paused !important;
+}
+
 @media(max-width:720px) {
   html .titulo .necesitan { display:none; }
 }
