@@ -4,7 +4,7 @@
 //! estricta contra sobreescritura de archivos corruptos y bloqueo de archivo exclusivo.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::objetivos::{tiempo_actual_rfc3339, NuevoObjetivo, Objetivo};
 
 mod transaccional;
+mod eventos;
 pub use transaccional::StorePorOperacion;
 
 pub const ESQUEMA_OBJETIVOS_JSON: &str = "castor.objetivos/v1";
@@ -72,7 +73,7 @@ impl BloqueoArchivo {
                 // Comprobar si el archivo de bloqueo pertenece a un proceso muerto
                 if let Ok(contenido) = fs::read_to_string(ruta) {
                     if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
-                        if !proceso_esta_vivo(bloqueo_pid) {
+                        if !crate::proceso::vivo(bloqueo_pid) {
                             // Proceso muerto anterior, podemos removerlo y reintentar una vez
                             let _ = fs::remove_file(ruta);
                             if let Ok(mut file) = OpenOptions::new()
@@ -121,25 +122,6 @@ impl Drop for BloqueoArchivo {
             }
         }
     }
-}
-
-#[cfg(unix)]
-fn proceso_esta_vivo(pid: u32) -> bool {
-    // kill -0 comprueba la existencia del proceso sin enviar señal
-    std::process::Command::new("kill")
-        .arg("-0")
-        .arg(pid.to_string())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-}
-
-#[cfg(not(unix))]
-fn proceso_esta_vivo(_pid: u32) -> bool {
-    // En otras plataformas sin libc directo, asumimos conservadoramente que sigue vivo
-    true
 }
 
 #[derive(Serialize, Deserialize)]
@@ -197,7 +179,7 @@ impl JsonObjetivosStore {
             store.leer_documento()?;
         }
         if store.ruta_eventos.exists() {
-            store.leer_eventos()?;
+            eventos::recorrer(&store.ruta_eventos, |_| {})?;
         }
         if store.ruta_plantillas.exists() {
             store.leer_plantillas()?;
@@ -214,10 +196,10 @@ impl JsonObjetivosStore {
                 objetivos: Vec::new(),
             });
         }
-        let contenido = fs::read_to_string(&self.ruta_objetivos)
+        let archivo = File::open(&self.ruta_objetivos)
             .map_err(|e| format!("STORE_READ_FAILED: no se pudo leer objetivos.json: {e}"))?;
 
-        let doc: DocumentoObjetivos = serde_json::from_str(&contenido).map_err(|e| {
+        let doc: DocumentoObjetivos = serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
             format!(
                 "STORE_CORRUPTED: el archivo '{}' contiene JSON inválido o corrupto ({e}). NO se sobrescribe para proteger datos.",
                 self.ruta_objetivos.display()
@@ -235,6 +217,18 @@ impl JsonObjetivosStore {
     }
 
     pub(crate) fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
+        Self::escribir_atomico_con(destino, |writer| {
+            writer.write_all(contenido_json).map_err(|e| format!("STORE_WRITE: {e}"))
+        })
+    }
+
+    fn guardar_json(destino: &Path, documento: &(impl Serialize + ?Sized)) -> Result<(), String> {
+        Self::escribir_atomico_con(destino, |writer| {
+            serde_json::to_writer_pretty(writer, documento).map_err(|e| format!("STORE_SERIALIZE: {e}"))
+        })
+    }
+
+    fn escribir_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<(), String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
@@ -248,13 +242,19 @@ impl JsonObjetivosStore {
             .open(&tmp_ruta)
             .map_err(|e| format!("STORE_TMP_CREATE: no se pudo crear archivo temporal: {e}"))?;
 
-        tmp_file
-            .write_all(contenido_json)
-            .map_err(|e| format!("STORE_WRITE: {e}"))?;
-
-        tmp_file
-            .sync_all()
-            .map_err(|e| format!("STORE_FSYNC: no se pudo sincronizar a disco: {e}"))?;
+        let resultado = (|| {
+            let mut writer = BufWriter::new(&mut tmp_file);
+            escribir(&mut writer)?;
+            writer.flush().map_err(|e| format!("STORE_WRITE: {e}"))?;
+            drop(writer);
+            tmp_file.sync_all().map_err(|e| format!("STORE_FSYNC: no se pudo sincronizar a disco: {e}"))
+        })();
+        if let Err(error) = resultado {
+            drop(tmp_file);
+            let _ = fs::remove_file(&tmp_ruta);
+            return Err(error);
+        }
+        drop(tmp_file);
 
         fs::rename(&tmp_ruta, destino).map_err(|e| {
             let _ = fs::remove_file(&tmp_ruta);
@@ -270,54 +270,46 @@ impl JsonObjetivosStore {
     }
 
     fn guardar_documento(&self, doc: &DocumentoObjetivos) -> Result<(), String> {
-        let json_bytes = serde_json::to_vec_pretty(doc)
-            .map_err(|e| format!("STORE_SERIALIZE: {e}"))?;
-        Self::escribir_atomico(&self.ruta_objetivos, &json_bytes)
-    }
-
-    fn leer_eventos(&self) -> Result<Vec<RegistroEvento>, String> {
-        if !self.ruta_eventos.exists() {
-            return Ok(Vec::new());
-        }
-        let contenido = fs::read_to_string(&self.ruta_eventos)
-            .map_err(|e| format!("STORE_READ_EVENTS: {e}"))?;
-        serde_json::from_str(&contenido).map_err(|e| {
-            format!(
-                "STORE_EVENTS_CORRUPTED: el archivo de eventos está corrupto ({e}). Conservado sin cambios."
-            )
-        })
+        Self::guardar_json(&self.ruta_objetivos, doc)
     }
 
     fn registrar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<(), String> {
-        let mut eventos = self.leer_eventos()?;
-        let secuencia = eventos.last().map(|e| e.secuencia + 1).unwrap_or(1);
-        eventos.push(RegistroEvento {
-            secuencia,
-            objetivo_id: objetivo_id.to_string(),
-            fecha: tiempo_actual_rfc3339(),
-            tipo: tipo.to_string(),
-            documento,
-        });
-        let json_bytes = serde_json::to_vec_pretty(&eventos)
-            .map_err(|e| format!("STORE_SERIALIZE_EVENTS: {e}"))?;
-        Self::escribir_atomico(&self.ruta_eventos, &json_bytes)
+        use serde::ser::{SerializeSeq, Serializer};
+        Self::escribir_atomico_con(&self.ruta_eventos, |writer| {
+            let error_json = |e| format!("STORE_SERIALIZE_EVENTS: {e}");
+            let mut serializer = serde_json::Serializer::pretty(writer);
+            let mut arreglo = serializer.serialize_seq(None).map_err(error_json)?;
+            let mut ultima = None;
+            let mut error = None;
+            eventos::recorrer(&self.ruta_eventos, |evento| {
+                ultima = Some(evento.secuencia);
+                if error.is_none() { error = arreglo.serialize_element(&evento).err(); }
+            })?;
+            if let Some(error) = error { return Err(error_json(error)); }
+            arreglo.serialize_element(&RegistroEvento {
+                secuencia: ultima.map(|n| n + 1).unwrap_or(1),
+                objetivo_id: objetivo_id.to_string(),
+                fecha: tiempo_actual_rfc3339(),
+                tipo: tipo.to_string(),
+                documento,
+            }).map_err(error_json)?;
+            arreglo.end().map_err(error_json)
+        })
     }
 
     fn leer_plantillas(&self) -> Result<Vec<PlantillaGuardada>, String> {
         if !self.ruta_plantillas.exists() {
             return Ok(Vec::new());
         }
-        let contenido = fs::read_to_string(&self.ruta_plantillas)
+        let archivo = File::open(&self.ruta_plantillas)
             .map_err(|e| format!("STORE_READ_TEMPLATES: {e}"))?;
-        serde_json::from_str(&contenido).map_err(|e| {
+        serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
             format!("STORE_TEMPLATES_CORRUPTED: archivo de plantillas corrupto: {e}")
         })
     }
 
     fn guardar_plantillas(&self, plantillas: &[PlantillaGuardada]) -> Result<(), String> {
-        let json_bytes = serde_json::to_vec_pretty(plantillas)
-            .map_err(|e| format!("STORE_SERIALIZE_TEMPLATES: {e}"))?;
-        Self::escribir_atomico(&self.ruta_plantillas, &json_bytes)
+        Self::guardar_json(&self.ruta_plantillas, plantillas)
     }
 }
 
@@ -372,7 +364,7 @@ impl ObjetivosStore for JsonObjetivosStore {
     }
 
     fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
-        self.leer_eventos()?;
+        eventos::recorrer(&self.ruta_eventos, |_| {})?;
         let mut doc = self.leer_documento()?;
         let pos = doc
             .objetivos
@@ -393,20 +385,18 @@ impl ObjetivosStore for JsonObjetivosStore {
     }
 
     fn eventos(&self, id: &str) -> Result<Value, String> {
-        let eventos = self.leer_eventos()?;
-        let filtrados: Vec<Value> = eventos
-            .into_iter()
-            .filter(|e| e.objetivo_id == id)
-            .map(|e| {
-                json!({
+        let mut filtrados = Vec::new();
+        eventos::recorrer(&self.ruta_eventos, |e| {
+            if e.objetivo_id == id {
+                filtrados.push(json!({
                     "secuencia": e.secuencia,
                     "objetivo": e.objetivo_id,
                     "fecha": e.fecha,
                     "tipo": e.tipo,
                     "documento": e.documento,
-                })
-            })
-            .collect();
+                }));
+            }
+        })?;
         Ok(Value::Array(filtrados))
     }
 
@@ -521,3 +511,6 @@ impl ObjetivosStore for JsonObjetivosStore {
             .ok_or_else(|| format!("Plantilla '{id}' no encontrada"))
     }
 }
+
+#[cfg(test)]
+mod tests;

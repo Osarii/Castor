@@ -47,10 +47,6 @@ pub fn identidad_arranque() -> Option<String> {
     None
 }
 
-/// Comprueba si hubo un cambio en la identidad de arranque entre la reserva y el momento actual.
-pub fn cambio_arranque(reserva: Option<&str>, actual: Option<&str>) -> bool {
-    matches!((reserva, actual), (Some(anterior), Some(nuevo)) if anterior != nuevo)
-}
 
 /// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
 pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {

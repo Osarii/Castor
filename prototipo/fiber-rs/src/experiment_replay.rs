@@ -1,8 +1,7 @@
 //! Experimentos medidos de reparación por replay (port de `server/experiment-replay.mjs`).
 //! Opt-in, desactivado por defecto; nunca sustituye una verificación de producción.
 
-use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -110,33 +109,6 @@ pub fn apply_mutation(mutation: &MutacionExperimento, text: &str) -> Result<Stri
     Ok(format!("{}{}{}", &text[..pos], to, &text[pos + from.len()..]))
 }
 
-pub fn experiment_from_env(env: &HashMap<String, String>) -> Result<Option<ConfigExperimento>, String> {
-    let replay = env.get("ORCHESTOR_EXPERIMENT_REPLAY").map(String::as_str);
-    let path = env.get("ORCHESTOR_EXPERIMENT_MUTATION").map(String::as_str);
-    if replay.is_none() && path.is_none() {
-        return Ok(None);
-    }
-    let commit = replay.unwrap_or("");
-    if !es_sha_git(commit) {
-        return Err("ORCHESTOR_EXPERIMENT_REPLAY_INVALID".into());
-    }
-    let p = path.unwrap_or("");
-    let ruta = Path::new(p);
-    if p.is_empty() || !ruta.is_absolute() || !ruta.exists() {
-        return Err("ORCHESTOR_EXPERIMENT_MUTATION_INVALID".into());
-    }
-    let raw = std::fs::read_to_string(ruta)
-        .map_err(|_| "ORCHESTOR_EXPERIMENT_MUTATION_INVALID".to_string())?;
-    let val: Value =
-        serde_json::from_str(&raw).map_err(|_| "EXPERIMENT_MUTATION_INVALID".to_string())?;
-    let mutation = parse_mutation(&val)?;
-    Ok(Some(ConfigExperimento {
-        replay_commit: commit.to_string(),
-        mutation_path: p.to_string(),
-        mutation_sha256: sha256_hex(&raw),
-        mutation,
-    }))
-}
 
 #[cfg(test)]
 mod tests {

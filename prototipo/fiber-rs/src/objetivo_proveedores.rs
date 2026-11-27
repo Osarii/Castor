@@ -9,11 +9,9 @@
 //! de usuario, tokens ni datos personales o de la cuenta.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -111,67 +109,21 @@ fn ejecutar_acotado(
         }
     }
 
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(_) => {
-            return SalidaAcotada {
-                exit_code: None,
-                stdout: String::new(),
-                stderr: String::new(),
-                timed_out: false,
-                spawn_error: true,
-            };
-        }
-    };
-
-    let inicio = Instant::now();
-    let max_duracion = Duration::from_millis(timeout_ms);
-
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut stdout_buf = Vec::new();
-                let mut stderr_buf = Vec::new();
-                if let Some(mut out) = child.stdout.take() {
-                    let _ = out.by_ref().take(MAX_BYTES_SALIDA as u64).read_to_end(&mut stdout_buf);
-                }
-                if let Some(mut err) = child.stderr.take() {
-                    let _ = err.by_ref().take(MAX_BYTES_SALIDA as u64).read_to_end(&mut stderr_buf);
-                }
-                return SalidaAcotada {
-                    exit_code: status.code(),
-                    stdout: String::from_utf8_lossy(&stdout_buf).to_string(),
-                    stderr: String::from_utf8_lossy(&stderr_buf).to_string(),
-                    timed_out: false,
-                    spawn_error: false,
-                };
-            }
-            Ok(None) => {
-                if inicio.elapsed() >= max_duracion {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return SalidaAcotada {
-                        exit_code: None,
-                        stdout: String::new(),
-                        stderr: String::new(),
-                        timed_out: true,
-                        spawn_error: false,
-                    };
-                }
-                thread::sleep(Duration::from_millis(20));
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return SalidaAcotada {
-                    exit_code: None,
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    timed_out: false,
-                    spawn_error: true,
-                };
-            }
-        }
+    match crate::proceso::ejecutar(&mut cmd, MAX_BYTES_SALIDA, Some(Duration::from_millis(timeout_ms))) {
+        Ok(salida) => SalidaAcotada {
+            exit_code: salida.status.code(),
+            stdout: String::from_utf8_lossy(&salida.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&salida.stderr).into_owned(),
+            timed_out: false,
+            spawn_error: false,
+        },
+        Err(error) => SalidaAcotada {
+            exit_code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            timed_out: error.kind() == std::io::ErrorKind::TimedOut,
+            spawn_error: error.kind() != std::io::ErrorKind::TimedOut,
+        },
     }
 }
 
@@ -439,17 +391,6 @@ pub fn diagnosticar_proveedores(env: Option<&HashMap<String, String>>) -> Diagno
     })
 }
 
-/// Devuelve el diagnóstico en formato JSON seguro para consumo por Tauri y la interfaz.
-pub fn comprobar_proveedores_json(env: Option<&HashMap<String, String>>) -> Value {
-    let diag = diagnosticar_proveedores(env);
-    serde_json::to_value(&diag).unwrap_or_else(|_| {
-        serde_json::json!({
-            "claude": { "disponible": false, "estado_sesion": NO_INSTALADO },
-            "codex": { "disponible": false, "estado_sesion": NO_INSTALADO },
-            "antigravity": { "disponible": false, "estado_sesion": NO_INSTALADO }
-        })
-    })
-}
 
 #[cfg(test)]
 mod tests {

@@ -74,11 +74,6 @@ impl MisionesActivas {
             && !estado.fases.values().any(|f| f.proyecto == proyecto)
     }
 
-    /// Plazas libres para fases concurrentes (0 si se está cerrando).
-    pub fn plazas_libres(&self) -> usize {
-        let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
-        if estado.cerrando { 0 } else { self.limite().saturating_sub(estado.total()) }
-    }
 
     /// Reserva una plaza para una fase. Varias fases pueden compartir proyecto, cada una
     /// con su propio worktree; no toma el candado de carpeta de la reserva exclusiva.
@@ -128,17 +123,7 @@ impl MisionesActivas {
                 // Comprobar si es un lock huérfano
                 if let Ok(contenido) = fs::read_to_string(&lock_path) {
                     if let Ok(_bloqueo_pid) = contenido.trim().parse::<u32>() {
-                        #[cfg(unix)]
-                        let vivo = std::process::Command::new("kill")
-                            .arg("-0")
-                            .arg(_bloqueo_pid.to_string())
-                            .stdout(std::process::Stdio::null())
-                            .stderr(std::process::Stdio::null())
-                            .status()
-                            .map(|s| s.success())
-                            .unwrap_or(false);
-                        #[cfg(not(unix))]
-                        let vivo = true;
+                        let vivo = crate::proceso::vivo(_bloqueo_pid);
 
                         if !vivo {
                             let _ = fs::remove_file(&lock_path);
@@ -184,18 +169,6 @@ impl MisionesActivas {
         })
     }
 
-    pub fn id_activo(&self) -> Option<String> {
-        self.estado
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .proyectos
-            .values()
-            .next()
-            .map(|m| m.id.clone())
-            .or_else(|| {
-                self.estado.lock().unwrap_or_else(|e| e.into_inner()).fases.keys().next().cloned()
-            })
-    }
 
     pub fn cancelar(&self, id: &str) -> bool {
         let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());

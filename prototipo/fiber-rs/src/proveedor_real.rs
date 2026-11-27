@@ -544,14 +544,12 @@ fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_
 }
 
 /// Todos los textos de los eventos JSONL, en orden.
-fn textos_jsonl(stdout: &str) -> Vec<String> {
-    let mut textos: Vec<String> = stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
+fn textos_jsonl(stdout: &str) -> impl DoubleEndedIterator<Item = String> + '_ {
+    stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
         v.pointer("/item/text").or_else(|| v.pointer("/msg/message")).or_else(|| v.get("text"))
             .or_else(|| v.pointer("/result/response"))
                 .or_else(|| v.get("result")).and_then(Value::as_str).map(str::to_owned)
-    }).filter(|t| !t.trim().is_empty()).collect();
-    textos.extend(textos_por_pasos(stdout));
-    textos
+    }).filter(|t| !t.trim().is_empty()).chain(textos_por_pasos(stdout))
 }
 
 /// Texto de las respuestas de agy armado con los `text_delta` de cada paso, por si el
@@ -805,7 +803,7 @@ impl ProveedorMision for ProveedorMisionReal {
         // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca
         // en los mensajes anteriores y en la salida completa antes de rendirse.
         let parsed: AuditorJson = extraer_json(&texto)
-            .or_else(|e| textos_jsonl(&salida.stdout).iter().rev().find_map(|t| extraer_json(t).ok()).ok_or(e))
+            .or_else(|e| textos_jsonl(&salida.stdout).rev().find_map(|t| extraer_json(&t).ok()).ok_or(e))
             .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
             .map_err(|e| {
                 let excerpt = sanear_texto(&texto, 2000);

@@ -8,6 +8,18 @@
     use uuid::Uuid;
 
     #[test]
+    fn textos_jsonl_conserva_prioridad_inversa_y_arma_deltas() {
+        let stdout = concat!(
+            "{\"item\":{\"text\":\"primero\"}}\n",
+            "basura\n{\"text\":\"  \"}\n",
+            "{\"result\":{\"response\":\"ultimo\"}}\n",
+            "{\"step_update\":{\"step_type\":\"agent_response\",\"step_index\":1,\"text_delta\":\"uno\"}}\n",
+            "{\"step_update\":{\"step_type\":\"agent_response\",\"step_index\":1,\"text_delta\":\"dos\"}}\n"
+        );
+        assert_eq!(textos_jsonl(stdout).rev().collect::<Vec<_>>(), ["unodos", "ultimo", "primero"]);
+    }
+
+    #[test]
     fn notas_solo_llegan_a_supervisor_e_implementador() {
         struct Captura(Mutex<Vec<String>>);
         impl Aislamiento for Captura {

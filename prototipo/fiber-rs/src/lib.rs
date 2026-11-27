@@ -52,6 +52,7 @@ pub mod objetivo_horario;
 pub mod objetivo_division;
 pub mod objetivo_reversion;
 pub mod objetivo_proveedores;
+mod proceso;
 pub mod fase_concurrencia;
 pub mod fases_git;
 pub mod fases_integracion;

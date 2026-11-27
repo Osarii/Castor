@@ -42,7 +42,7 @@ pub fn reconciliar(store: &mut dyn ObjetivosStore, data: &Path) -> Result<Inform
 /// Recupera y reconcilia solo las fases con PID ausente.
 pub fn recuperar_fases_muertas(store: &mut dyn ObjetivosStore, data: &Path) -> Result<(), String> {
     for fase in listar_fases(data) {
-        if fase.pid.is_none_or(proceso_vivo) { continue; }
+        if fase.pid.is_none_or(crate::proceso::vivo) { continue; }
         crate::objetivo_reinicio::recuperar_mision(store, data, &fase.run_id)?;
         reconciliar_fase(store, data, &fase, &mut InformeReconciliacion::default())?;
     }
@@ -73,14 +73,6 @@ fn reconciliar_fase(store: &mut dyn ObjetivosStore, data: &Path, fase: &FaseWork
     }
     Ok(())
 }
-
-#[cfg(unix)]
-fn proceso_vivo(pid: u32) -> bool {
-    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) }
-}
-
-#[cfg(not(unix))]
-fn proceso_vivo(_: u32) -> bool { true }
 
 /// El resultado se verificó pero el proceso murió antes del commit: se confirma ahora o se pide revisión.
 fn confirmar_huerfana(

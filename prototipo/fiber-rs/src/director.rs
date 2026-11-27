@@ -292,39 +292,6 @@ pub fn compile_brief(objective: &str, specification: &str) -> ResultadoDirector 
     }
 }
 
-/// Valida e importa directamente un PlanV2 ya construido.
-pub fn import_plan(plan: PlanV2) -> ResultadoDirector {
-    let source_sha = sha256_hex(&serde_json::to_string(&plan).unwrap_or_default());
-    match validate_plan(&plan).and_then(|_| validate_dag(&plan)) {
-        Ok(()) => {
-            let psha = serde_json::to_value(&plan).ok().map(|v| plan_hash(&v));
-            ResultadoDirector {
-                schema: DIRECTOR_SCHEMA.into(),
-                status: "VALID".into(),
-                objective: plan.objective.clone(),
-                requirements: vec![],
-                gaps: vec![],
-                plan: Some(plan),
-                plan_sha: psha,
-                source_sha,
-            }
-        }
-        Err(e) => ResultadoDirector {
-            schema: DIRECTOR_SCHEMA.into(),
-            status: "NEEDS_INPUT".into(),
-            objective: String::new(),
-            requirements: vec![],
-            gaps: vec![BrechaDirector {
-                code: e,
-                message: "El Plan v2 importado no pasó la validación real.".into(),
-                section: "Importación".into(),
-            }],
-            plan: None,
-            plan_sha: None,
-            source_sha,
-        },
-    }
-}
 
 #[cfg(test)]
 mod tests {

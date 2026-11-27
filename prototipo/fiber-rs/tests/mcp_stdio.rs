@@ -118,7 +118,7 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
     assert!(out[1]["result"]["content"][0]["text"]
         .as_str()
         .unwrap()
-        .contains("Castor tiene la carpeta de datos abierta"));
+        .contains("Quimera tiene la carpeta de datos abierta"));
     std::fs::remove_file(dir.join("objetivos.worker.lock")).unwrap();
     out = enviar(
         &dir,

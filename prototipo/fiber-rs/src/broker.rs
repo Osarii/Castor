@@ -35,34 +35,22 @@ pub fn run_command(
         return Err("BROKER_CWD_ESCAPE: cwd fuera de la raíz permitida".into());
     }
 
-    let salida = Command::new(programa)
+    let mut cmd = Command::new(programa);
+    cmd
         .args(args)
         .current_dir(&cwd_real)
         .env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("LANG", "C")
-        .output()
-        .map_err(|e| format!("BROKER_EXEC_FAILED: {e}"))?;
+        .env("LANG", "C");
 
     let limite = if max_output_bytes == 0 {
         OUTPUT_LIMIT_DEFECTO
     } else {
         max_output_bytes
     };
-    let mut truncated = false;
-    let stdout_bytes = if salida.stdout.len() > limite {
-        truncated = true;
-        &salida.stdout[..limite]
-    } else {
-        &salida.stdout[..]
-    };
-    let stderr_bytes = if salida.stderr.len() > limite {
-        truncated = true;
-        &salida.stderr[..limite]
-    } else {
-        &salida.stderr[..]
-    };
+    let salida = crate::proceso::ejecutar(&mut cmd, limite, None)
+        .map_err(|e| format!("BROKER_EXEC_FAILED: {e}"))?;
 
     let code = salida.status.code().unwrap_or(-1);
     let outcome = if code == 0 { "COMPLETED" } else { "FAILED" }.to_string();
@@ -70,9 +58,9 @@ pub fn run_command(
     Ok(ResultadoBroker {
         outcome,
         code,
-        stdout: String::from_utf8_lossy(stdout_bytes).to_string(),
-        stderr: String::from_utf8_lossy(stderr_bytes).to_string(),
-        truncated,
+        stdout: String::from_utf8_lossy(&salida.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&salida.stderr).to_string(),
+        truncated: salida.truncada,
     })
 }
 
