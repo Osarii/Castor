@@ -6,6 +6,21 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+// Windows necesita estas rutas para iniciar procesos y localizar datos del CLI.
+pub(super) fn entorno_base_windows(overrides: &[(String, String)]) -> Vec<(String, String)> {
+    let permitidas = ["SystemRoot", "WINDIR", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA"];
+    let mut entorno = std::collections::BTreeMap::new();
+    for clave in permitidas {
+        if let Some(valor) = std::env::var_os(clave) {
+            entorno.insert(clave.to_uppercase(), (clave.to_string(), valor.to_string_lossy().into_owned()));
+        }
+    }
+    for (clave, valor) in overrides {
+        entorno.insert(clave.to_uppercase(), (clave.clone(), valor.clone()));
+    }
+    entorno.into_values().collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanalSalida { Stdout, Stderr }
 
@@ -107,6 +122,16 @@ impl Aislamiento for AislamientoNoSoportado {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entorno_windows_no_hereda_secretos() {
+        let secreto = format!("FIBER_SECRET_TEST_{}", std::process::id());
+        std::env::set_var(&secreto, "marcador");
+        let entorno = entorno_base_windows(&[("HOME".into(), "C:\\agente".into())]);
+        std::env::remove_var(&secreto);
+        assert!(!entorno.iter().any(|(clave, _)| clave == &secreto));
+        assert!(entorno.iter().any(|(clave, valor)| clave == "HOME" && valor == "C:\\agente"));
+    }
 
     #[test]
     fn devuelve_aislamiento_nativo_del_sistema() {

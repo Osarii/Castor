@@ -5,7 +5,6 @@
 //! Reutiliza el diseño y llamadas Win32 probadas en `prototipo/puente-windows/src/main.rs`.
 
 use std::ffi::c_void;
-use std::collections::BTreeMap;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,13 +95,10 @@ fn construir_linea_comando(solicitud: &SolicitudAislada) -> String {
 }
 
 fn bloque_entorno(overrides: &[(String, String)]) -> Vec<u16> {
-    let mut entorno: BTreeMap<String, String> = std::env::vars()
-        .map(|(k, v)| (k.to_uppercase(), format!("{k}={v}")))
+    let mut bloque: Vec<u16> = super::entorno_base_windows(overrides).iter()
+        .flat_map(|(clave, valor)| format!("{clave}={valor}").encode_utf16().chain(Some(0)).collect::<Vec<_>>())
         .collect();
-    for (clave, valor) in overrides {
-        entorno.insert(clave.to_uppercase(), format!("{clave}={valor}"));
-    }
-    let mut bloque: Vec<u16> = entorno.values().flat_map(|par| par.encode_utf16().chain(Some(0))).collect();
+    if bloque.is_empty() { bloque.push(0); }
     bloque.push(0);
     bloque
 }

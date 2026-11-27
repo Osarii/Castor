@@ -16,17 +16,28 @@ fn escapar_sb(ruta: &str) -> String {
     ruta.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Construye el perfil Seatbelt equivalente a `buildTestSandboxProfile` y `agy-provider.mjs`.
+/// Construye el perfil Seatbelt para las rutas autorizadas de la solicitud.
 pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
     let mut lineas = vec![
         "(version 1)".to_string(),
         "(allow default)".to_string(),
+        "(deny file-read*)".to_string(),
         "(deny file-write*)".to_string(),
+        // Bibliotecas y herramientas del sistema necesarias para iniciar el CLI.
+        "(allow file-read* (subpath \"/System\") (subpath \"/usr\") (subpath \"/bin\") (subpath \"/sbin\") (subpath \"/dev\") (subpath \"/Library/Apple\"))".to_string(),
         "(allow file-write* (literal \"/dev/null\"))".to_string(),
         "(allow file-write* (literal \"/dev/tty\"))".to_string(),
         "(allow file-write* (regex #\"^/dev/fd/\"))".to_string(),
     ];
 
+    for ruta in solicitud.lectura_rx.iter().chain(&solicitud.escritura_rw) {
+        let s = escapar_sb(&ruta.to_string_lossy());
+        lineas.push(format!("(allow file-read* (subpath \"{s}\"))"));
+    }
+    if let Ok(programa) = std::fs::canonicalize(&solicitud.programa) {
+        let s = escapar_sb(&programa.to_string_lossy());
+        lineas.push(format!("(allow file-read* (literal \"{s}\"))"));
+    }
     for ruta in &solicitud.escritura_rw {
         let s = escapar_sb(&ruta.to_string_lossy());
         lineas.push(format!("(allow file-write* (subpath \"{s}\"))"));
@@ -216,6 +227,19 @@ mod tests {
         assert!(apagado.contains("(deny process-exec (literal \"/usr/bin/security\"))"));
         sol.permitir_llavero_agy = true;
         assert!(!construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
+    }
+
+    #[test]
+    fn perfil_limita_lectura_a_rutas_autorizadas_y_red_opt_in() {
+        let mut sol = solicitud("/bin/echo", &[]);
+        sol.lectura_rx.push(PathBuf::from("/tmp/proyecto-ficticio"));
+        let perfil = construir_perfil_seatbelt(&sol);
+        assert!(perfil.contains("(deny file-read*)"));
+        assert!(perfil.contains("(allow file-read* (subpath \"/tmp/proyecto-ficticio\"))"));
+        assert!(!perfil.contains("(allow file-read* (subpath \"/tmp/privado-ficticio\"))"));
+        assert!(perfil.contains("(deny network*)"));
+        sol.permitir_red = true;
+        assert!(!construir_perfil_seatbelt(&sol).contains("(deny network*)"));
     }
 
     #[test]
