@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getContext, untrack } from 'svelte';
+  import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
   import LineaActividad from '$lib/ui/LineaActividad.svelte';
   import ArchivosCambiados from '$lib/ui/ArchivosCambiados.svelte';
@@ -43,6 +45,7 @@
   let reintento = $state(0);
   let archivoSeleccionado = $state<string | null>(null);
   let lineasDiffPrompt = $state<LineaDiff[]>([]);
+  const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
 
   const archivosCambiados = $derived(extraerArchivosCambiados(pasos));
   const lineasDiffArchivo = $derived(obtenerDiffDeRuta(pasos, archivoSeleccionado));
@@ -97,9 +100,7 @@
     let desde = 0;
     let fallosConsecutivos = 0;
 
-    function detenerSondeo() {
-      clearInterval(intervalo);
-    }
+    let detenerSondeo = () => {};
 
     async function consultar() {
       if (cancelado || consultando || sondeoDetenido) return;
@@ -146,8 +147,11 @@
       }
     }
 
-    const intervalo = setInterval(() => void consultar(), 2000);
-    void consultar();
+    $effect(() => {
+      if (!ventanaVisible()) return;
+      detenerSondeo = untrack(() => sondear(consultar, 2000));
+      return detenerSondeo;
+    });
     return () => {
       cancelado = true;
       detenerSondeo();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { LineaDiff } from '$lib/servicios/vistaCambios';
 
@@ -30,6 +31,7 @@
   const LIMITE = 120;
   let verTodo = $state(false);
   let temporizador: ReturnType<typeof setTimeout> | null = null;
+  onDestroy(() => { if (temporizador) clearTimeout(temporizador); });
 
   const conteo = $derived.by(() => {
     let agregadas = 0;

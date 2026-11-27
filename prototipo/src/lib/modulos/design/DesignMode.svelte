@@ -4,6 +4,7 @@
   import VisualStyles from "./VisualStyles.svelte";
   import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { listen } from "@tauri-apps/api/event";
   import DynamicPreview from "./DynamicPreview.svelte";
   import ScreenshotEditor from "./ScreenshotEditor.svelte";
@@ -316,10 +317,10 @@
     confirmRun = false;
     await refreshData();
   }
+  let completionPending = false;
   onMount(() => {
     let closed = false,
       unlisten: (() => void) | undefined;
-    let completionPending = false;
     void listen<{ project_id: string }>("agent:completed", (event) => {
       if (event.payload.project_id === project) completionPending = true;
     })
@@ -328,92 +329,86 @@
         else unlisten = fn;
       })
       .catch(() => {});
-    let polling = false;
-    const previewTimer = setInterval(() => {
-      if (
-        nav.pantalla !== "design" ||
-        !ready ||
-        busy ||
-        engine !== "cdp" ||
-        !page ||
-        home ||
-        draw ||
-        polling ||
-        previewInteracting ||
-        visualPending ||
-        enabled
-      )
-        return;
-      polling = true;
-      const requestedProject = project,
-        requestedGeneration = page.session_id;
-      void command<Snapshot | null>(project, "poll")
-        .then((next) => {
-          if (
-            next &&
-            project === requestedProject &&
-            page?.session_id === requestedGeneration
-          ) {
-            page = next;
-            url = next.url;
-            if (!enabled) selected = null;
-            else if (selected) page.elements = [...page.elements.filter(e => e.node !== selected!.node), selected];
-          }
-        })
-        .catch((e) => (error = String(e)))
-        .finally(() => (polling = false));
-    }, 1500);
-    const serverTimer = setInterval(() => {
-      if (!ready || busy || !serverStarted) return;
-      const current = project;
-      void command<{ running: boolean }>(project, "server_status")
-        .then((status) => {
-          if (project === current) serverStarted = status.running;
-        })
-        .catch(() => {});
-    }, 5000);
-    const timer = setInterval(() => {
-      if (completionPending && ready && !busy) {
-        completionPending = false;
-        void run(async () => {
-          agent = await command(project, "agent_status");
-          await refreshData();
-          await refresh();
-          const operationId = String(agent.operation_id || "");
-          const previous = operations.find((o) => o.id === operationId)
-            ?.verification as Record<string, unknown> | null;
-          if (page && operationId && !previous?.after_capture_id) {
-            const after = await command<Capture>(project, "capture_save", {
-              session_id: page.session_id,
-              drawings: [],
-              comment: "Después de la ejecución de Fiber",
-            });
-            await command(project, "operation_capture_after", {
-              id: operationId,
-              capture_id: after.id,
-            });
-            await refreshData();
-          }
-        });
-        return;
-      }
-      if (ready && !busy && agent.status === "running")
-        void command<Record<string, unknown>>(project, "agent_status")
-          .then((value) => {
-            if (agent.status === "running" && value.status !== "running")
-              completionPending = true;
-            agent = value;
-          })
-          .catch((e) => (error = String(e)));
-    }, 1500);
-    return () => {
-      closed = true;
-      unlisten?.();
-      clearInterval(timer);
-      clearInterval(previewTimer);
-      clearInterval(serverTimer);
-    };
+    return () => { closed = true; unlisten?.(); };
   });
+  let polling = false;
+  sondearVisible(async () => {
+    if (
+      nav.pantalla !== "design" ||
+      !ready ||
+      busy ||
+      engine !== "cdp" ||
+      !page ||
+      home ||
+      draw ||
+      polling ||
+      previewInteracting ||
+      visualPending ||
+      enabled
+    )
+      return;
+    polling = true;
+    const requestedProject = project,
+      requestedGeneration = page.session_id;
+    await command<Snapshot | null>(project, "poll")
+      .then((next) => {
+        if (
+          next &&
+          project === requestedProject &&
+          page?.session_id === requestedGeneration
+        ) {
+          page = next;
+          url = next.url;
+          if (!enabled) selected = null;
+          else if (selected) page.elements = [...page.elements.filter(e => e.node !== selected!.node), selected];
+        }
+      })
+      .catch((e) => (error = String(e)))
+      .finally(() => (polling = false));
+  }, 1500, undefined, false);
+  sondearVisible(async () => {
+    if (!ready || busy || !serverStarted) return;
+    const current = project;
+    await command<{ running: boolean }>(project, "server_status")
+      .then((status) => {
+        if (project === current) serverStarted = status.running;
+      })
+      .catch(() => {});
+  }, 5000, undefined, false);
+  sondearVisible(async () => {
+    if (completionPending && ready && !busy) {
+      completionPending = false;
+      await run(async () => {
+        agent = await command(project, "agent_status");
+        await refreshData();
+        await refresh();
+        const operationId = String(agent.operation_id || "");
+        const previous = operations.find((o) => o.id === operationId)
+          ?.verification as Record<string, unknown> | null;
+        if (page && operationId && !previous?.after_capture_id) {
+          const after = await command<Capture>(project, "capture_save", {
+            session_id: page.session_id,
+            drawings: [],
+            comment: "Después de la ejecución de Fiber",
+          });
+          await command(project, "operation_capture_after", {
+            id: operationId,
+            capture_id: after.id,
+          });
+          await refreshData();
+        }
+      });
+      return;
+    }
+    if (ready && !busy && agent.status === "running")
+      await command<Record<string, unknown>>(project, "agent_status")
+        .then((value) => {
+          if (agent.status === "running" && value.status !== "running")
+            completionPending = true;
+          agent = value;
+        })
+        .catch((e) => (error = String(e)));
+  }, 1500, undefined, false);
 </script>
 <svelte:window
   onkeydowncapture={(e) => {

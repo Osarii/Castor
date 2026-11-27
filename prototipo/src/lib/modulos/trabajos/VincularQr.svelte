@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { irVistaTrabajos } from '$lib/estado';
   import {
     actualizarCuentaRegresivaQr,
@@ -37,22 +38,14 @@
     }
   });
 
-  $effect(() => {
-    if (!montado || !visible) return;
+  sondearVisible(() => {
     actualizarCuentaRegresivaQr();
-    const reloj = window.setInterval(() => {
-      if (authFde.codigoActivo) actualizarCuentaRegresivaQr();
-    }, 1000);
-    const sondeo = window.setInterval(() => {
+  }, 1000, () => montado && visible);
+  sondearVisible(async () => {
       if (authFde.usuario && authFde.codigoActivo && authFde.segundosRestantes > 0) {
-        void verificarCanjeCodigo();
+        await verificarCanjeCodigo();
       }
-    }, 2000);
-    return () => {
-      clearInterval(reloj);
-      clearInterval(sondeo);
-    };
-  });
+  }, 2000, () => montado && visible, false);
 </script>
 
 <div class="vincular">

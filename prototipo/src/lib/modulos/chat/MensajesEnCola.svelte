@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { servicioObjetivos, type ObjetivoPersistente } from '$lib/servicios/objetivos';
   import { notaValida } from '$lib/servicios/mensajesCola';
 
@@ -30,10 +31,7 @@
     }
   }
 
-  onMount(() => {
-    const intervalo = setInterval(() => void cargar(), 5000);
-    return () => clearInterval(intervalo);
-  });
+  sondearVisible(cargar, 5000, () => !!objetivoId, false);
   // Un borrador o una edición nunca pasan de un objetivo a otro.
   const idActual = $derived(objetivoId);
   $effect(() => {

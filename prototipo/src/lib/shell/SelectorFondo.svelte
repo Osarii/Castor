@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { ASCII_INCORPORADOS, PARES, cuadrosAscii, validarImagen, type Fondo } from './fondos';
   import { fondo, estadoFondo, aplicarFondo, cargarImagenFondo, guardarImagenFondo, restaurarFondo } from './fondos.svelte';
@@ -11,6 +11,8 @@
   let error = $state('');
   let cuadro = $state(0);
   let visible = $state(true);
+  const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const pausado = $derived(!visible || !ventanaVisible());
   const cuadros = $derived(cuadrosAscii(borrador.ascii));
   const imagen = $derived(archivo ? vistaUrl : estadoFondo.url);
   const imagenFija = $derived(archivo ? vistaFija : estadoFondo.quieto);
@@ -22,7 +24,7 @@
     return () => { document.removeEventListener('visibilitychange', actualizar); if (vistaUrl) URL.revokeObjectURL(vistaUrl); if (vistaFija) URL.revokeObjectURL(vistaFija); };
   });
   $effect(() => {
-    if (borrador.tipo !== 'ascii' || cuadros.length < 2 || !visible || movimientoReducido()) return;
+    if (borrador.tipo !== 'ascii' || cuadros.length < 2 || pausado || movimientoReducido()) return;
     const reloj = setInterval(() => cuadro = (cuadro + 1) % cuadros.length, 350);
     return () => clearInterval(reloj);
   });
@@ -30,9 +32,10 @@
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     if (!f) return;
+    let bitmap: ImageBitmap | undefined;
     try {
       let blob = await validarImagen(f);
-      const bitmap = await createImageBitmap(blob);
+      bitmap = await createImageBitmap(blob);
       if (bitmap.width * bitmap.height > 16_000_000) {
         if (blob.type === 'image/gif') { bitmap.close(); throw new Error('El GIF supera 16 megapíxeles.'); }
         // Una foto enorme se reduce a resolución de pantalla: se acepta sin cargar la memoria.
@@ -51,14 +54,13 @@
         canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
         fotograma = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo congelar el GIF.')), 'image/png'));
       }
-      bitmap.close();
       if (vistaUrl) URL.revokeObjectURL(vistaUrl);
       if (vistaFija) URL.revokeObjectURL(vistaFija);
       archivo = blob; fija = fotograma;
       vistaUrl = URL.createObjectURL(blob); vistaFija = URL.createObjectURL(fotograma);
       borrador.tipo = 'imagen'; error = '';
     } catch (err) { error = String(err); }
-    input.value = '';
+    finally { bitmap?.close(); input.value = ''; }
   }
   async function aplicar() {
     try {
@@ -106,7 +108,7 @@
     </div>
   {:else}<div class="vista" aria-label="Vista previa del fondo">
     {#if borrador.tipo === 'imagen' && imagen}
-      <img src={movimientoReducido() || !visible ? imagenFija : imagen} alt="" class:contener={borrador.ajuste === 'contener'} class:centrar={borrador.ajuste === 'centrar'} />
+      <img src={movimientoReducido() || pausado ? imagenFija : imagen} alt="" class:contener={borrador.ajuste === 'contener'} class:centrar={borrador.ajuste === 'centrar'} />
       <div class="velo" style:opacity={borrador.atenuacion / 100}></div>
     {:else if borrador.tipo === 'ascii'}<pre aria-hidden="true">{cuadros[movimientoReducido() ? 0 : cuadro % cuadros.length] ?? ''}</pre>{/if}
   </div>{/if}

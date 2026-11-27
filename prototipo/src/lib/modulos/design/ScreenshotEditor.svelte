@@ -14,9 +14,10 @@
     color = $state("#ef4444"),
     text = $state(""),
     comment = $state("");
-  let drawings = $state<Drawing[]>([]),
-    past = $state<Drawing[][]>([]),
-    future = $state<Drawing[][]>([]),
+  // Los trazos confirmados se reemplazan; el historial comparte sus puntos inmutables.
+  let drawings = $state.raw<Drawing[]>([]),
+    past = $state.raw<Drawing[][]>([]),
+    future = $state.raw<Drawing[][]>([]),
     draft = $state<Drawing | null>(null),
     selected = $state<string | null>(null),
     error = $state(""),
@@ -32,19 +33,19 @@
     ["erase", "Borrar"],
   ] as const;
   function commit(next: Drawing[]) {
-    past = [...past, structuredClone($state.snapshot(drawings))];
+    past = [...past, drawings];
     drawings = next;
     future = [];
   }
   function undo() {
     if (!past.length) return;
-    future = [structuredClone($state.snapshot(drawings)), ...future];
+    future = [drawings, ...future];
     drawings = past.at(-1)!;
     past = past.slice(0, -1);
   }
   function redo() {
     if (!future.length) return;
-    past = [...past, structuredClone($state.snapshot(drawings))];
+    past = [...past, drawings];
     drawings = future[0];
     future = future.slice(1);
   }

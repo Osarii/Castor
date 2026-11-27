@@ -6,6 +6,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { internet } from './estadoInternet.svelte';
   import { direccionInternet } from './direccionInternet';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   let { visible = true }: { visible?: boolean } = $props();
   let entrada = $state(''), error = $state(''), ocupado = $state(false), listo = false, destruido = false;
   let editando = false, sondeando = false, aplicada = 0;
@@ -40,15 +41,11 @@
     const disponible = !ocupado;
     if (consulta && revision !== aplicada && disponible) untrack(() => { aplicada = revision; entrada = consulta; navegar(); });
   });
-  $effect(() => {
-    if (!visible) return;
-    const reloj = setInterval(() => {
+  sondearVisible(async () => {
       if (!listo || ocupado || sondeando || destruido || !pagina || document.hidden) return;
       sondeando = true;
-      void dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido && visible) { pagina = p; if (!editando) entrada = p.url; } }).catch(e => { if (!destruido && visible) error = String(e); }).finally(() => sondeando = false);
-    },1500);
-    return () => clearInterval(reloj);
-  });
+      await dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido && visible) { pagina = p; if (!editando) entrada = p.url; } }).catch(e => { if (!destruido && visible) error = String(e); }).finally(() => sondeando = false);
+  }, 1500, () => visible, false);
   onDestroy(() => { destruido = true; void dispatch('', 'close').catch(() => {}); });
 </script>
 

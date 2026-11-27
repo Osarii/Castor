@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   let minutos = $state(20);
   let restante = $state(20 * 60);
   let activa = $state(false);
   let terminada = $state(false);
   let fin = 0;
-  let reloj: ReturnType<typeof setInterval> | undefined;
   const tiempo = $derived(`${String(Math.floor(restante / 60)).padStart(2,'0')}:${String(restante % 60).padStart(2,'0')}`);
-  function detener() { clearInterval(reloj); reloj = undefined; activa = false; }
+  function detener() { activa = false; }
   function actualizar() {
     restante = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
     if (!restante) { detener(); terminada = true; }
@@ -15,11 +14,10 @@
   function iniciar() {
     if (!restante) restante = minutos * 60;
     fin = Date.now() + restante * 1000; terminada = false; activa = true;
-    reloj = setInterval(actualizar,1000);
   }
   function pausar() { actualizar(); detener(); }
   function reiniciar() { detener(); terminada = false; restante = minutos * 60; }
-  onDestroy(detener);
+  sondearVisible(actualizar, 1000, () => activa);
 </script>
 
 <section class="concentracion">

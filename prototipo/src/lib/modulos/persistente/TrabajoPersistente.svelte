@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     etiquetaEstadoObjetivo,
@@ -126,13 +127,10 @@
 
   onMount(() => {
     void cargarObjetivos();
-    const interval = setInterval(() => {
-      if (!ocupado && !modalCrear && !modalDivisionParams) {
-        void recargarSilencioso();
-      }
-    }, 5000);
-    return () => clearInterval(interval);
   });
+  sondearVisible(async () => {
+    if (!ocupado && !cargando && !modalCrear && !modalDivisionParams) await recargarSilencioso();
+  }, 5000, undefined, false);
 
   async function cargarObjetivos() {
     cargando = true;

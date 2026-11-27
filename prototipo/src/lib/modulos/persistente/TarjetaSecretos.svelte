@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { aprobarSecreto, borrarSecreto, guardarSecreto, listarSecretos, nombrePermitido, revocarSecreto, valorPermitido, type Destino, type ListaSecretos, type Permiso } from '$lib/servicios/secretos';
 
   let { objetivo, tareas }: { objetivo: string; tareas: { id: string; criterio: string }[] } = $props();
@@ -15,10 +16,9 @@
   const permisos = $derived(lista.permisos.filter((p) => p.objetivo === objetivo));
   onMount(() => {
     void actualizar().catch(() => { error = 'No se pudo consultar la bóveda'; });
-    // Un permiso se consume al despachar: la lista se refresca sola.
-    const intervalo = setInterval(() => void actualizar().catch(() => {}), 5000);
-    return () => clearInterval(intervalo);
   });
+  // Un permiso se consume al despachar: la lista se refresca sola.
+  sondearVisible(actualizar, 5000, undefined, false);
   async function guardar(e: SubmitEvent) {
     e.preventDefault();
     const copia = valor;
