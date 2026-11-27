@@ -1,13 +1,19 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import { estaEnLinea } from '$lib/estado/conexion.svelte';
+  import { bandejaMovil } from '../estado/resumen';
   import { fde, resolverAvisoFde } from '../estado/fde.svelte';
 
-  const pendientes = $derived(fde.avisos.filter((a) => !a.resuelto));
-  const resueltos = $derived(fde.avisos.filter((a) => a.resuelto));
+  let { onabrirTrabajo }: { onabrirTrabajo: (id: string) => void } = $props();
+
+  const bandeja = $derived(bandejaMovil(fde.avisos));
+  const pendientes = $derived(bandeja.pendientes);
+  const resueltos = $derived(bandeja.resueltos);
+  const enLinea = $derived(estaEnLinea());
   let procesandoId = $state<string | null>(null);
 
   async function resolver(id: string) {
-    if (!fde.escritorioConectado || procesandoId) return;
+    if (!enLinea || procesandoId) return;
     procesandoId = id;
     await resolverAvisoFde(id);
     procesandoId = null;
@@ -15,21 +21,23 @@
 </script>
 
 <div class="bandeja">
-  <section class="movil-card">
+  <section class="movil-card bandeja-card">
     <div class="cab">
       <div>
-        <span class="mono">Tiempo real · Supabase</span>
-        <h1 class="movil-h1">Necesitan tu decisión</h1>
+        <span class="mono">Bandeja · Quimera</span>
+        <h1 class="movil-h1">Pendientes</h1>
       </div>
       <span class="badge mono">{pendientes.length} pendientes</span>
     </div>
 
-    {#if !fde.escritorioConectado}
-      <p class="off-nota">Escritorio desconectado: reconecta para resolver avisos.</p>
+    {#if !enLinea}
+      <p class="off-nota">Sin conexión. Los avisos cargados siguen visibles; reconecta para resolverlos.</p>
     {/if}
 
     {#if fde.cargando}
       <p class="movil-sub">Cargando avisos…</p>
+    {:else if fde.error && fde.avisos.length === 0}
+      <p class="movil-sub">No se pudieron cargar los avisos.</p>
     {:else if pendientes.length === 0}
       <div class="vacio">
         <Icono nombre="hecho" />
@@ -45,10 +53,13 @@
             </div>
             <h2>{av.titulo}</h2>
             {#if av.detalle}<p>{av.detalle}</p>{/if}
+            {#if av.trabajo_id && fde.trabajos.some((t) => t.id === av.trabajo_id)}
+              <button type="button" class="enlace-trabajo" onclick={() => onabrirTrabajo(av.trabajo_id!)}>Ver trabajo relacionado</button>
+            {/if}
             <button
               type="button"
               class="movil-cta"
-              disabled={!fde.escritorioConectado || procesandoId === av.id}
+              disabled={!enLinea || procesandoId !== null}
               onclick={() => void resolver(av.id)}
             >
               {procesandoId === av.id ? 'Guardando…' : 'Marcar como resuelto'}
@@ -76,6 +87,7 @@
 
 <style>
   .bandeja { display: grid; gap: 12px; }
+  .bandeja-card { border-top: 3px solid var(--pri); }
   .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
   .badge { padding: 4px 10px; border-radius: 99px; background: var(--atnf); color: var(--atn); font-weight: 600; }
   .off-nota { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 0.8125rem; }
@@ -93,6 +105,7 @@
   .meta { display: flex; justify-content: space-between; color: var(--txt3); }
   .card h2 { margin: 0; font-size: 0.96875rem; }
   .card p { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
+  .enlace-trabajo { min-height: 44px; justify-self: start; color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
   .resueltos { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
   .resueltos li { padding: 10px 12px; border-radius: 11px; background: var(--panel-2); display: grid; gap: 2px; font-size: 0.8125rem; }
   .resueltos small { color: var(--txt3); }

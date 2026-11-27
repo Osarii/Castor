@@ -53,7 +53,7 @@
     background: var(--panel);
     border-top: 1px solid var(--linea);
     box-shadow: 0 -4px 18px -10px rgba(0, 0, 0, 0.2);
-    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
   }
   .barra-inner {
     max-width: 480px;
@@ -100,5 +100,5 @@
     display: grid;
     place-items: center;
   }
-  .etq { line-height: 1; }
+  .etq { line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
 </style>

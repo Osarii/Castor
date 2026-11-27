@@ -10,6 +10,30 @@
   } from '../estado/empresario.svelte';
 
   let { oncontar }: { oncontar: () => void } = $props();
+  let aceptando = $state(false);
+  let seleccionandoId = $state<string | null>(null);
+  let resolviendoId = $state<string | null>(null);
+
+  async function seleccionar(id: string) {
+    if (seleccionandoId) return;
+    seleccionandoId = id;
+    await seleccionarTrabajoEmpresario(id);
+    seleccionandoId = null;
+  }
+
+  async function aceptar(id: string) {
+    if (aceptando) return;
+    aceptando = true;
+    await aceptarPropuestaEmpresario(id);
+    aceptando = false;
+  }
+
+  async function resolver(id: string) {
+    if (resolviendoId) return;
+    resolviendoId = id;
+    await resolverAvisoEmpresario(id);
+    resolviendoId = null;
+  }
 
   const ETAPAS: readonly { id: EstadoTrabajoDb; etiqueta: string }[] = [
     { id: 'recibido', etiqueta: 'Recibido' },
@@ -18,6 +42,7 @@
     { id: 'aceptado', etiqueta: 'Aceptado' },
     { id: 'en_marcha', etiqueta: 'En marcha' },
     { id: 'pausado', etiqueta: 'Pausado' },
+    { id: 'terminado', etiqueta: 'Terminado' },
   ];
 
   const activo = $derived(trabajoActivoEmpresario());
@@ -49,14 +74,14 @@
     </section>
   {:else if activo}
     {#if empresario.trabajos.length > 1}
-      <div class="selector" role="tablist" aria-label="Tus trabajos">
+      <div class="selector" role="group" aria-label="Tus trabajos">
         {#each empresario.trabajos as t (t.id)}
           <button
             type="button"
-            role="tab"
-            aria-selected={t.id === activo.id}
+            aria-pressed={t.id === activo.id}
+            disabled={seleccionandoId !== null}
             class="sel-btn"
-            onclick={() => void seleccionarTrabajoEmpresario(t.id)}
+            onclick={() => void seleccionar(t.id)}
           >
             {t.titulo}
           </button>
@@ -75,7 +100,7 @@
             class="etapa-item"
             class:hecha={i < indiceActual || activo.estado === 'terminado'}
             class:actual={i === indiceActual && activo.estado !== 'terminado'}
-            aria-current={i === indiceActual ? 'step' : undefined}
+            aria-current={i === indiceActual && activo.estado !== 'terminado' ? 'step' : undefined}
           >
             <span class="bolita" aria-hidden="true">
               {i < indiceActual || activo.estado === 'terminado' ? '✓' : i + 1}
@@ -89,9 +114,10 @@
         <button
           type="button"
           class="movil-cta"
-          onclick={() => void aceptarPropuestaEmpresario(activo.id)}
+          disabled={aceptando}
+          onclick={() => void aceptar(activo.id)}
         >
-          <Icono nombre="hecho" />Aceptar propuesta
+          <Icono nombre="hecho" />{aceptando ? 'Aceptando…' : 'Aceptar propuesta'}
         </button>
       {/if}
 
@@ -144,9 +170,10 @@
             <button
               type="button"
               class="movil-cta btn-sm"
-              onclick={() => void resolverAvisoEmpresario(av.id)}
+              disabled={resolviendoId !== null}
+              onclick={() => void resolver(av.id)}
             >
-              Marcar como resuelto
+              {resolviendoId === av.id ? 'Guardando…' : 'Marcar como resuelto'}
             </button>
           </article>
         {/each}
@@ -170,7 +197,7 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  .sel-btn[aria-selected='true'] {
+  .sel-btn[aria-pressed='true'] {
     background: var(--prif);
     color: var(--pri);
     border-color: var(--pri);

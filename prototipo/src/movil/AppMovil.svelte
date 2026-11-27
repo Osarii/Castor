@@ -10,7 +10,16 @@
   import { abrirActualizacion, actualizacion, consultarActualizacion, descartarActualizacion } from './servicios/actualizaciones.svelte';
 
   let sinConexion = $state(false);
+  let abriendoActualizacion = $state(false);
+  let errorActualizacion = $state(false);
   const textoTema = $derived(tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+
+  async function actualizar() {
+    if (abriendoActualizacion) return;
+    abriendoActualizacion = true;
+    errorActualizacion = !(await abrirActualizacion());
+    abriendoActualizacion = false;
+  }
 
   onMount(() => {
     document.documentElement.dataset.theme = tema.actual;
@@ -20,12 +29,35 @@
     const alVolver = () => { if (!document.hidden) void consultarActualizacion(); };
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
+    const alFoco = () => {
+      const activo = document.activeElement;
+      document.body.classList.toggle('teclado-movil', activo instanceof HTMLInputElement || activo instanceof HTMLTextAreaElement);
+    };
+    const alSalirFoco = () => queueMicrotask(alFoco);
+    const viewport = window.visualViewport;
+    const ajustarViewport = () => {
+      if (!viewport) return;
+      document.documentElement.style.setProperty('--movil-alto-visible', `${viewport.height}px`);
+      document.documentElement.style.setProperty('--movil-teclado-inset', `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+    };
+    document.addEventListener('focusin', alFoco);
+    document.addEventListener('focusout', alSalirFoco);
+    viewport?.addEventListener('resize', ajustarViewport);
+    viewport?.addEventListener('scroll', ajustarViewport);
+    ajustarViewport();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans'))
     );
     return () => {
       document.removeEventListener('visibilitychange', alVolver);
       window.removeEventListener('focus', alVolver);
+      document.removeEventListener('focusin', alFoco);
+      document.removeEventListener('focusout', alSalirFoco);
+      viewport?.removeEventListener('resize', ajustarViewport);
+      viewport?.removeEventListener('scroll', ajustarViewport);
+      document.documentElement.style.removeProperty('--movil-alto-visible');
+      document.documentElement.style.removeProperty('--movil-teclado-inset');
+      document.body.classList.remove('teclado-movil');
     };
   });
 
@@ -68,8 +100,9 @@
     <section class="movil-card aviso-actualizacion" role="status" aria-live="polite">
       <span class="mono">Actualización disponible · {actualizacion.disponible.version}</span>
       <p class="movil-sub">{actualizacion.disponible.notas}</p>
+      {#if errorActualizacion}<p class="movil-sub" role="alert">No se pudo abrir la descarga. Inténtalo de nuevo.</p>{/if}
       <div class="acciones-actualizacion">
-        <button type="button" class="movil-cta" onclick={() => void abrirActualizacion()}>Actualizar</button>
+        <button type="button" class="movil-cta" disabled={abriendoActualizacion} onclick={() => void actualizar()}>{abriendoActualizacion ? 'Abriendo…' : 'Actualizar'}</button>
         <button type="button" class="movil-sec" onclick={descartarActualizacion}>Ahora no</button>
       </div>
     </section>

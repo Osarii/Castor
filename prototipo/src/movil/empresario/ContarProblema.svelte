@@ -145,11 +145,10 @@
         <li>¿Qué quisieras que pasara?</li>
       </ol>
 
-      <div class="modos" role="tablist" aria-label="Forma de contar tu problema">
+      <div class="modos" role="group" aria-label="Forma de contar tu problema">
         <button
           type="button"
-          role="tab"
-          aria-selected={modo === 'escribir'}
+          aria-pressed={modo === 'escribir'}
           class="modo-btn"
           onclick={() => (modo = 'escribir')}
         >
@@ -157,8 +156,7 @@
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={modo === 'audio'}
+          aria-pressed={modo === 'audio'}
           class="modo-btn"
           onclick={() => (modo = 'audio')}
         >
@@ -414,12 +412,12 @@
     justify-content: center;
     gap: 6px;
   }
-  .modo-btn[aria-selected='true'] {
+  .modo-btn[aria-pressed='true'] {
     background: var(--prif);
     color: var(--pri);
     border-color: var(--pri);
   }
-  :global([data-theme='dark']) .modo-btn[aria-selected='true'] { color: var(--pri-t); }
+  :global([data-theme='dark']) .modo-btn[aria-pressed='true'] { color: var(--pri-t); }
 
   .campos, .audio-box { display: grid; gap: 10px; }
   .campo { display: grid; gap: 5px; font-size: 0.8125rem; font-weight: 600; }

@@ -61,10 +61,11 @@ export function descartarActualizacion() {
 }
 
 export async function abrirActualizacion() {
-  if (!BASE || !actualizacion.disponible) return;
+  if (!BASE || !actualizacion.disponible) return false;
   try {
     await invoke('plugin:opener|open_url', {
       url: `${BASE}/storage/v1/object/public/actualizaciones/${actualizacion.disponible.archivo}`
     });
-  } catch { /* El navegador externo puede no estar disponible. */ }
+    return true;
+  } catch { return false; }
 }

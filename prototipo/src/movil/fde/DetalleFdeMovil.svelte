@@ -13,7 +13,6 @@
   import {
     aceptarTrabajoFdeActual,
     cargarDatosFde,
-    cargarUltimoLanzamientoFde,
     crearLanzamientoFde,
     enviarInstruccionFde,
     fde,
@@ -54,11 +53,6 @@
   let abriendoLanzar = $state(false);
   let objetivoLanzar = $state('');
   let errorLanzar = $state<string | null>(null);
-
-  $effect(() => {
-    const id = trabajo?.id;
-    if (id) void cargarUltimoLanzamientoFde(id);
-  });
 
   function abrirLanzar() {
     if (!trabajo || !esFdeAsignado || !enLinea) return;
@@ -298,7 +292,11 @@
         <span class="mono">{fde.eventos.length} eventos</span>
       </div>
 
-      {#if fde.eventos.length === 0}
+      {#if fde.cargandoDetalle}
+        <p class="movil-sub" role="status">Cargando actividad del trabajo…</p>
+      {:else if fde.error && fde.eventos.length === 0}
+        <p class="movil-sub">No se pudo cargar la actividad. Vuelve a abrir el trabajo para reintentar.</p>
+      {:else if fde.eventos.length === 0}
         <p class="movil-sub">Aún no hay eventos registrados para este trabajo.</p>
       {:else}
         <ol class="cards-lt">
@@ -363,7 +361,7 @@
 {/if}
 
 <style>
-  .det { display: grid; gap: 8px; }
+  .det { display: grid; gap: 8px; border-top: 3px solid var(--pri); }
   .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tomado-pill {
     margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;

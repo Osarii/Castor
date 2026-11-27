@@ -10,6 +10,7 @@ if (typeof (globalThis as any).$state === 'undefined') {
 
 const {
   aceptarTrabajoFdeActual,
+  abrirTrabajoFde,
   cargarDatosFde,
   crearLanzamientoFde,
   crearTrabajoDesdeHojaFde,
@@ -209,5 +210,40 @@ describe('estado real del FDE móvil (con doble en memoria)', () => {
     expect(creado?.estado).toBe('pendiente');
     expect(creado?.origen).toBe('trabajo');
     expect(fde.ultimoLanzamiento?.id).toBe('lanz-1');
+  });
+
+  test('el detalle distingue carga de vacío y evita mostrar eventos de otro trabajo', async () => {
+    const doble = crearDobleFde();
+    let entregarPrimero: ((eventos: EventoTrabajoDb[]) => void) | undefined;
+    doble.servicio.listarEventos = (id) => id === 'primero'
+      ? new Promise<EventoTrabajoDb[]>((resolver) => { entregarPrimero = resolver; })
+      : Promise.resolve([]);
+    configurarServicioMovil(doble.servicio);
+
+    const primero = abrirTrabajoFde('primero');
+    expect(fde.cargandoDetalle).toBe(true);
+    const segundo = abrirTrabajoFde('segundo');
+    await segundo;
+    expect(fde.cargandoDetalle).toBe(false);
+    expect(fde.eventos).toEqual([]);
+    entregarPrimero?.([{ id: 'viejo', trabajo_id: 'primero', tipo: 'nota', texto: 'Anterior', creado: '2026-01-01' }]);
+    await primero;
+    expect(fde.seleccionadoId).toBe('segundo');
+    expect(fde.eventos).toEqual([]);
+  });
+
+  test('una falla de carga se muestra como error y termina el estado de espera', async () => {
+    const doble = crearDobleFde();
+    doble.servicio.listarDispositivos = async () => { throw new Error('Sin acceso a dispositivos'); };
+    configurarServicioMovil(doble.servicio);
+    await cargarDatosFde('fde-1');
+    expect(fde.cargando).toBe(false);
+    expect(fde.error).toBe('Sin acceso a dispositivos');
+
+    doble.servicio.listarEventos = async () => { throw new Error('Sin acceso a eventos'); };
+    await abrirTrabajoFde('t-abierto');
+    expect(fde.cargandoDetalle).toBe(false);
+    expect(fde.error).toBe('Sin acceso a eventos');
+    expect(fde.eventos).toEqual([]);
   });
 });
