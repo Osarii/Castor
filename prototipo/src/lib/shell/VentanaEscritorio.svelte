@@ -5,7 +5,7 @@
   import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
-  import { cuadrosVentana, CUADROS_RESTAURAR } from './movimiento';
+  import { cuadrosVentana, cuadrosRestaurar } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -64,16 +64,15 @@
       if (!barra || !origen.width || !origen.height) { oculta = esconder; if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
       const visible = destino?.parentElement?.getBoundingClientRect() ?? barra;
       vuelo = true;
-      // WebKit necesita pintar el cristal antes del vuelo, sin desmontar su filtro.
-      await new Promise<void>(listo => requestAnimationFrame(() => requestAnimationFrame(() => listo())));
+      // Minimizar responde al instante; al restaurar se deja pintar un cuadro lo que estaba oculto.
+      if (!esconder) await new Promise<void>(listo => requestAnimationFrame(() => listo()));
       if (gestoActual !== transicion) { if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
-      // Restaurar no crece desde el botón: escalar tanto una ventana llena obliga a WebKit a repintarla.
-      animacion = esconder
-        ? elemento.animate(cuadrosVentana(origen, barra, visible), { duration:360, fill:'both', easing:'cubic-bezier(.45,0,.25,1)' })
-        : elemento.animate(CUADROS_RESTAURAR, { duration:200, fill:'both', easing:'cubic-bezier(.2,.8,.2,1)' });
+      // Salida sin arranque lento; la entrada se hace opaca pronto para que se vea el movimiento entero.
+      const ritmo: KeyframeAnimationOptions = { duration:esconder ? 280 : 300, fill:'both', easing:esconder ? 'cubic-bezier(.3,.2,.3,1)' : 'cubic-bezier(.2,.85,.25,1)' };
+      animacion = elemento.animate(esconder ? cuadrosVentana(origen, barra, visible) : cuadrosRestaurar(origen, barra), ritmo);
       opacidades = Array.from(elemento.children, capa => capa.animate(esconder
-        ? [{ opacity:1 }, { opacity:.9, offset:.7 }, { opacity:0 }]
-        : [{ opacity:0 }, { opacity:1 }], { duration:esconder ? 360 : 200, fill:'both', easing:esconder ? 'cubic-bezier(.45,0,.25,1)' : 'cubic-bezier(.2,.8,.2,1)' }));
+        ? [{ opacity:1 }, { opacity:.85, offset:.7 }, { opacity:0 }]
+        : [{ opacity:0 }, { opacity:1, offset:.5 }, { opacity:1 }], ritmo));
       if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = '';
     }
     const actual = animacion;
@@ -167,7 +166,7 @@
 </script>
 
 <section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
+  aria-label="Ventana {titulo}" inert={oculta && minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
