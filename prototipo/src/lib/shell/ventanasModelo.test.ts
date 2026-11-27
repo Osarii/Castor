@@ -95,3 +95,11 @@ test('las ventanas vacías también se guardan sin confundirlas con tareas dupli
     expect(leerTrabajo()).toEqual(ventanas);
   } finally { if (previo) Object.defineProperty(globalThis,'localStorage',previo); else Reflect.deleteProperty(globalThis,'localStorage'); }
 });
+
+test('cinco ventanas en un área ancha y baja usan tres columnas en lugar de mostrar solo una', () => {
+  const area = { ancho:1200, alto:640 };
+  const rects = Array.from({ length:5 }, (_, i) => mosaico(area, 5, i));
+  expect(cabeMosaico(area, 5)).toBe(true);
+  expect(new Set(rects.map(r => r.x)).size).toBeGreaterThanOrEqual(3);
+  for (const r of rects) { expect(r.ancho).toBeGreaterThanOrEqual(320); expect(r.alto).toBeGreaterThanOrEqual(240); expect(r.y + r.alto).toBeLessThanOrEqual(area.alto); }
+});

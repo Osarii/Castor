@@ -32,9 +32,11 @@ export function olvidarVentanas() {
 }
 
 export const MAX_TRABAJO = 4;
-// Con cinco o más ventanas se usan tres columnas si el ancho alcanza.
+// Si en dos columnas no caben a lo alto, se usan tres cuando el ancho alcanza.
 function columnasMosaico(area: Limites, cantidad: number): number {
-  return cantidad > 4 && area.ancho >= 3 * 320 + 2 * 12 ? 3 : Math.min(cantidad, 2);
+  const filas = Math.ceil(cantidad / 2);
+  const faltaAlto = area.alto < filas * 240 + (filas - 1) * 12;
+  return cantidad > 4 && faltaAlto && area.ancho >= 3 * 320 + 2 * 12 ? 3 : Math.min(cantidad, 2);
 }
 export function cabeMosaico(area: Limites, cantidad: number): boolean {
   const columnas = columnasMosaico(area, cantidad);
