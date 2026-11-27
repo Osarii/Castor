@@ -4,7 +4,10 @@
   import { nav } from '$lib/estado';
   import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
   import { olvidarVentanas } from './ventanasModelo';
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+  import { caida } from './movimiento';
   let abierto = $state(false);
+  let barra: HTMLElement;
   let lanzador: HTMLDivElement;
   let boton: HTMLButtonElement;
   async function alternar() {
@@ -15,6 +18,7 @@
     abierto = false;
     const actual = !nav.proyecto && (nav.seccion === id || (nav.seccion === 'entradas' && nav.entrada === id));
     if (actual) mostrarPrincipal(); else abrirPanel(id);
+    void tick().then(() => rebotar(id));
     void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
   }
   function teclado(e: KeyboardEvent) {
@@ -29,10 +33,32 @@
     minimizarVentana('principal');
     for (const p of escritorio.paneles) minimizarVentana(p.id);
   }
+  function botones() {
+    return barra.querySelectorAll<HTMLButtonElement>(':scope > button, .lanzador > button, .ventanas-abiertas > button');
+  }
+  function lupa(e: PointerEvent) {
+    if (e.pointerType !== 'mouse' || movimientoReducido() || !matchMedia('(hover: hover) and (pointer: fine)').matches) { quitarLupa(); return; }
+    const bs = [...botones()];
+    const escalas = bs.map(b => {
+      const r = b.getBoundingClientRect();
+      return 1 + .35 * caida(e.clientX - r.left - r.width / 2);
+    });
+    bs.forEach((b, i) => b.style.setProperty('--escala-icono', String(escalas[i])));
+  }
+  function quitarLupa() {
+    for (const b of botones()) b.style.removeProperty('--escala-icono');
+  }
+  function rebotar(id: string) {
+    if (movimientoReducido()) return;
+    const b = barra.querySelector<HTMLButtonElement>(`[data-ventana="${id}"]`);
+    b?.animate(Array.from({ length:9 }, (_, i) => ({ transform:`translateY(${-7 * Math.abs(Math.sin(Math.PI * i / 8))}px)` })),
+      { duration:320, easing:'linear' });
+  }
+  function abrirDesdeBarra(id: Aplicacion) { abrirPanel(id); rebotar(id); }
 </script>
 
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node)) abierto = false; }} />
-<nav class="barra-escritorio" aria-label="Ventanas del escritorio">
+<nav class="barra-escritorio" bind:this={barra} aria-label="Ventanas del escritorio" onpointermove={lupa} onpointerleave={quitarLupa}>
   <div class="lanzador" bind:this={lanzador}>
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
@@ -43,10 +69,10 @@
     {/if}
   </div>
   <div class="ventanas-abiertas">
-    <button data-ventana="principal" class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={mostrarPrincipal}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
+    <button data-ventana="principal" class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={() => { mostrarPrincipal(); rebotar('principal'); }}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = aplicaciones.find(a => a.id === panel.id)!}
-      <button data-ventana={panel.id} class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirPanel(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span>{#if panel.minimizada}<i aria-hidden="true"></i>{/if}</button>
+      <button data-ventana={panel.id} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
     {/each}
   </div>
   <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
@@ -55,16 +81,14 @@
 
 <style>
   .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; justify-self:center; border:1px solid var(--linea2); border-radius:16px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
-  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),background-color var(--t-rapido),color var(--t-rapido); }
-  button:hover:not(:disabled) { transform:translateY(-3px); }
-  button:active:not(:disabled) { transform:translateY(-1px) scale(.96); }
+  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:background-color var(--t-rapido),color var(--t-rapido); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
-  .seleccionada::after { content:''; position:absolute; left:calc(50% - 3px); bottom:2px; width:6px; height:2px; border-radius:2px; background:var(--focus-line); }
-  button :global(.ic) { width:14px; height:14px; }
+  .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
+  button :global(.ic) { width:14px; height:14px; transform:scale(var(--escala-icono,1)); transition:transform 80ms ease-out; pointer-events:none; }
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }
   .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
-  .ventanas-abiertas i { width:4px; height:4px; border-radius:50%; background:var(--txt3); }
+  @media (prefers-reduced-motion:reduce) { button :global(.ic) { transition:none; } }
   .menu-paneles { position:absolute; bottom:calc(100% + 9px); left:0; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; animation:aparecer-menu .16s var(--e-out) both; }
   @keyframes aparecer-menu { from { transform:translateY(6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }

@@ -2,9 +2,10 @@
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { escritorio, enfocarVentana, minimizarVentana } from './escritorio.svelte';
+  import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
+  import { cuadrosGenio } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -15,6 +16,8 @@
   let elemento: HTMLElement;
   let oculta = $state(false);
   let animacion: Animation | null = null;
+  let vuelo = $state(false);
+  let transicion = 0;
   let cerrando = false;
   let anterior = false;
   let ultimaOrganizacion = -1;
@@ -22,8 +25,16 @@
   onMount(() => {
     oculta = minimizada; anterior = minimizada; montada = true;
     if (!principal && !minimizada && !movimientoReducido()) {
-      animacion = elemento.animate([{ transform:'translateY(8px) scale(.98)', opacity:0 }, { transform:'none', opacity:1 }],
-        { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+      const botonBarra = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`)?.getBoundingClientRect();
+      const ventana = elemento.getBoundingClientRect();
+      const dx = botonBarra ? botonBarra.left + botonBarra.width / 2 - ventana.left - ventana.width / 2 : 0;
+      const dy = botonBarra ? botonBarra.top + botonBarra.height / 2 - ventana.top - ventana.height / 2 : 8;
+      animacion = elemento.animate([
+        { transform:`translate(${dx}px, ${dy}px) scale(.18)`, opacity:0, offset:0 },
+        { transform:'translate(0, 0) scale(.96)', opacity:1, offset:.65 },
+        { transform:'translate(0, 0) scale(1.015)', opacity:1, offset:.84 },
+        { transform:'none', opacity:1, offset:1 },
+      ], { duration:340, easing:'cubic-bezier(.2,.75,.2,1)' });
       void animacion.finished.catch(() => {});
     }
     return () => animacion?.cancel();
@@ -35,33 +46,36 @@
     void transicionar(ahora);
   });
   async function transicionar(esconder: boolean) {
-    animacion?.cancel();
+    const gestoActual = ++transicion;
+    if (vuelo && animacion && !movimientoReducido()) { animacion.reverse(); return; }
+    animacion?.cancel(); vuelo = false;
     if (movimientoReducido() || !elemento) { oculta = esconder; return; }
-    if (!esconder) { oculta = false; await tick(); }
+    if (!esconder) { oculta = false; await tick(); if (gestoActual !== transicion) return; }
     const destino = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`);
     const origen = elemento.getBoundingClientRect();
     const barra = destino?.getBoundingClientRect();
     if (!barra || !origen.width || !origen.height) { oculta = esconder; return; }
-    const dx = barra.left + barra.width / 2 - (origen.left + origen.width / 2);
-    const dy = barra.top + barra.height / 2 - (origen.top + origen.height / 2);
-    const reducido = `translate(${dx}px, ${dy}px) scale(.18)`;
-    animacion = elemento.animate(esconder
-      ? [{ transform:'translate(0, 0) scale(1)', opacity:1 }, { transform:reducido, opacity:0 }]
-      : [{ transform:reducido, opacity:0 }, { transform:'translate(0, 0) scale(1)', opacity:1 }],
-      { duration: esconder ? 190 : 250, easing:'cubic-bezier(.2,.8,.2,1)' });
+    vuelo = true;
+    animacion = elemento.animate(cuadrosGenio(origen, barra),
+      { duration:420, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'linear' });
     const actual = animacion;
     try { await actual.finished; }
-    catch { if (animacion === actual) { animacion = null; oculta = esconder; } return; }
-    if (animacion === actual) { animacion = null; oculta = esconder; }
+    catch { return; }
+    if (animacion === actual) {
+      oculta = minimizada;
+      await tick();
+      if (animacion === actual) { actual.cancel(); animacion = null; vuelo = false; }
+    }
   }
   async function cerrarAnimado() {
     if (!alCerrar || cerrando) return;
     cerrando = true;
     if (!movimientoReducido() && elemento) {
-      animacion?.cancel();
-      const anim = elemento.animate([{ transform:'scale(1)', opacity:1 }, { transform:'scale(.94)', opacity:0 }], { duration:140, easing:'ease-in' });
-      try { await anim.finished; } catch { /* El cierre solicitado sigue vigente. */ }
+      animacion?.cancel(); vuelo = false;
+      animacion = elemento.animate([{ transform:'scale(1)', opacity:1 }, { transform:'scale(.94)', opacity:0 }], { duration:140, easing:'ease-in' });
+      try { await animacion.finished; } catch { if (!cerrando) return; }
     }
+    if (!cerrando) return;
     alCerrar(); devolverFoco();
   }
   $effect(() => {
@@ -80,7 +94,8 @@
     if (e.button !== 0 || maximizada || window.innerWidth <= 720) return;
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    animacion?.cancel();
+    if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
+    animacion?.cancel(); vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
     e.preventDefault();
   }
@@ -108,6 +123,9 @@
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
     if (!e.key.startsWith('Arrow') || maximizada) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
+    if (cerrando) cerrando = false;
+    if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
+    animacion?.cancel(); animacion = null; vuelo = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
@@ -119,8 +137,8 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada
-  aria-label="Ventana {titulo}" style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => enfocarVentana(id)}>
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo}
+  aria-label="Ventana {titulo}" style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
       onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
@@ -141,6 +159,8 @@
 <style>
   .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--linea2); border-radius:13px; background:transparent; box-shadow:var(--sombra-ventana); isolation:isolate; }
   .ventana-escritorio::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
+  .en-vuelo { box-shadow:none; }
+  .en-vuelo::before { backdrop-filter:none; -webkit-backdrop-filter:none; }
   .activa { border-color:var(--focus-line); }
   .minimizada { display:none; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
