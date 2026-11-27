@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 #[derive(Clone)]
 struct Session {
     root: PathBuf,
+    preview_id: String,
     generation: String,
     cancel: CancellationToken,
     page: Option<Arc<Snapshot>>,
@@ -35,6 +36,10 @@ struct Session {
 }
 
 impl Session {
+    fn close_owned(&mut self, preview_id: &str) -> Option<Arc<Mutex<ManagedBrowser>>> {
+        if self.preview_id != preview_id { return None; }
+        self.close_preview()
+    }
     fn close_preview(&mut self) -> Option<Arc<Mutex<ManagedBrowser>>> {
         self.cancel.cancel();
         if let Some(navigation) = &self.navigation {
@@ -108,6 +113,7 @@ mod tests {
         let state = DesignState::default();
         let session = Session {
             root: PathBuf::from("/tmp"),
+            preview_id: "owner".into(),
             generation: "test".into(),
             cancel: CancellationToken::new(),
             page: Some(Arc::new(page)),
@@ -124,6 +130,8 @@ mod tests {
             copy.page.as_ref().unwrap()
         ));
         let mut preview = session.clone();
+        preview.close_owned("old-owner");
+        assert!(preview.page.is_some());
         preview.close_preview();
         assert!(preview.page.is_none());
         assert!(Arc::ptr_eq(&preview.agent, &session.agent));
@@ -163,9 +171,10 @@ pub async fn design_mode(
         return Ok(Value::Null);
     }
     if action == "close" {
+        let preview_id = data["preview_id"].as_str().ok_or("Vista previa requerida")?;
         let browser = {
             let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
-            sessions.get_mut(&project).and_then(Session::close_preview)
+            sessions.get_mut(&project).and_then(|s| s.close_owned(preview_id))
         };
         tauri::async_runtime::spawn_blocking(move || drop(browser))
             .await
@@ -179,17 +188,20 @@ pub async fn design_mode(
         .join("design-mode");
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     if action == "open" {
+        let preview_id = data["preview_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 200)
+            .ok_or("Vista previa requerida")?.to_owned();
         let root = source::project_root(&PathBuf::from(
             data["repo"].as_str().ok_or("Repositorio requerido")?,
         ))?;
         let landing_path = source::landing_path(&root)?;
         {
-            let sessions = state.0.lock().map_err(|e| e.to_string())?;
-            if let Some(existing) = sessions.get(&project)
+            let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
+            if let Some(existing) = sessions.get_mut(&project)
                 && existing.root == root
                 && existing.dynamic == (data["engine"] == "cdp")
                 && (!existing.dynamic || existing.browser.is_some())
             {
+                existing.preview_id = preview_id.clone();
                 let mut server = existing.server.lock().map_err(|e| e.to_string())?;
                 let running = match server.as_mut() {
                     Some(server) => server.running()?,
@@ -241,11 +253,16 @@ pub async fn design_mode(
             old.cancel.cancel();
             if old.root == root && old.dynamic == dynamic {
                 old.browser = browser;
+                old.preview_id = preview_id;
                 old.navigation = navigation;
                 old.cancel = CancellationToken::new();
-                sessions.insert(project, old);
+                let old = sessions.entry(project).or_insert(old);
+                let running = old.server.lock().map_err(|e| e.to_string())?.as_mut()
+                    .map(DevServer::running).transpose()?.unwrap_or(false);
+                let agent = old.agent.lock().map_err(|e| e.to_string())?.as_ref()
+                    .map(|r| r.status()).unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path}),
+                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"server_running":running,"agent":agent}),
                 );
             }
         }
@@ -253,6 +270,7 @@ pub async fn design_mode(
             project,
             Session {
                 root,
+                preview_id,
                 generation: uuid::Uuid::new_v4().to_string(),
                 cancel: CancellationToken::new(),
                 page: None,
@@ -369,7 +387,7 @@ pub async fn design_mode(
     .contains(&action.as_str())
     {
         if action == "poll" && session.browser.is_none() {
-            return Ok(Value::Null);
+            return Ok(json!({"preview_closed":true}));
         }
         let browser = session
             .browser

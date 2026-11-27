@@ -7,6 +7,7 @@ export type Invoker = <T>(
 ) => Promise<T>;
 const browserActions = new Set([
   "open",
+  "close",
   "navigate",
   "input",
   "poll",

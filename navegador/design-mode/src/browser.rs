@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{
     net::TcpStream,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -36,7 +36,7 @@ pub struct Browser {
     internet: bool,
     navigation_revision: u64,
     main_frame: String,
-    child: Child,
+    child: crate::process_group::ProcessGroup,
     profile: PathBuf,
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     next_id: u64,
@@ -144,11 +144,6 @@ impl Browser {
             network_guard.local_addr().map_err(|e| e.to_string())?
         );
         let mut command = Command::new(executable()?);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
         if !internet {
             command
                 .arg(proxy)
@@ -159,7 +154,7 @@ impl Browser {
         if _test_fixture {
             command.arg("--no-sandbox");
         }
-        let mut child = command
+        command
             .env("XDG_CONFIG_HOME", profile.join("config"))
             .env("XDG_CACHE_HOME", profile.join("cache"))
             .args([
@@ -178,17 +173,15 @@ impl Browser {
             .arg("about:blank")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(log)
-            .spawn()
+            .stderr(log);
+        let mut child = crate::process_group::ProcessGroup::spawn(&mut command)
             .map_err(|e| e.to_string())?;
         let deadline = Instant::now() + Duration::from_secs(15);
         let active = loop {
             if let Ok(s) = std::fs::read_to_string(profile.join("DevToolsActivePort")) {
                 break s;
             }
-            if child.try_wait().map_err(|e| e.to_string())?.is_some() || Instant::now() > deadline {
-                let _ = child.kill();
-                let _ = child.wait();
+            if child.exited().map_err(|e| e.to_string())? || Instant::now() > deadline {
                 return Err(format!(
                     "Chromium no pudo iniciar; revisa {}",
                     profile.join("browser.log").display()
@@ -239,14 +232,7 @@ impl Browser {
             }
             Ok::<_, String>((socket, format!("http://127.0.0.1:{port}"), target))
         })();
-        let (socket, endpoint, target) = match setup {
-            Ok(s) => s,
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(e);
-            }
-        };
+        let (socket, endpoint, target) = setup?;
         let mut browser = Self {
             navigation: Arc::default(),
             internet,
@@ -707,30 +693,7 @@ impl Browser {
 impl Drop for Browser {
     fn drop(&mut self) {
         let _ = self.send("Browser.close", json!({}));
-        let deadline = Instant::now() + Duration::from_millis(500);
-        while self.child.try_wait().ok().flatten().is_none() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        if self.child.try_wait().ok().flatten().is_none() {
-            #[cfg(unix)]
-            {
-                let _ = Command::new("kill")
-                    .args(["-KILL", "--", &format!("-{}", self.child.id())])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
-            #[cfg(windows)]
-            {
-                let _ = Command::new("taskkill")
-                    .args(["/PID", &self.child.id().to_string(), "/T", "/F"])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
-            let _ = self.child.kill();
-        }
-        let _ = self.child.wait();
+        let _ = self.child.close();
         let _ = std::fs::remove_dir_all(&self.profile);
     }
 }

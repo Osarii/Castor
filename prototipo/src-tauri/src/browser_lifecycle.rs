@@ -9,7 +9,7 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 pub struct ManagedBrowser {
     browser: Browser,
-    guard: ProfileGuard,
+    _guard: ProfileGuard,
     pub last_used: Instant,
 }
 
@@ -24,7 +24,7 @@ impl ManagedBrowser {
             Browser::launch(&guard.0)
         }?;
         Ok(Self {
-            guard,
+            _guard: guard,
             browser,
             last_used: Instant::now(),
         })
@@ -43,13 +43,6 @@ impl ManagedBrowser {
     }
 }
 
-impl Drop for ManagedBrowser {
-    fn drop(&mut self) {
-        // Kill the group while the root is still identifiable, before Browser::drop reaps it.
-        reap(&self.guard.0, false);
-    }
-}
-
 impl std::ops::Deref for ManagedBrowser {
     type Target = Browser;
     fn deref(&self) -> &Browser {
@@ -61,22 +54,17 @@ struct ProfileGuard(PathBuf);
 
 impl Drop for ProfileGuard {
     fn drop(&mut self) {
-        reap(&self.0, false);
         // Browser owns removal of its profile; remove the empty launch directory only.
         let _ = std::fs::remove_dir(&self.0);
     }
 }
 
+// Solo al arrancar y solo para huérfanos (padre 1) con perfil dentro de la carpeta de Quimera:
+// un cierre forzado (o una recompilación en desarrollo) no ejecuta destructores y dejaba Chrome vivos.
 /// Startup recovery is restricted to orphan roots of this user's processes.
 pub fn recover(app_data: &Path) {
     for directory in ["design-mode", "internet-browser"] {
         reap(&app_data.join(directory), true);
-    }
-}
-
-pub fn shutdown(app_data: &Path) {
-    for directory in ["design-mode", "internet-browser"] {
-        reap(&app_data.join(directory), false);
     }
 }
 

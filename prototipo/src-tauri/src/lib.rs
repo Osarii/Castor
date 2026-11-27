@@ -154,9 +154,7 @@ pub fn run() {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 let design = window.state::<design::DesignState>().inner().clone();
                 let internet = window.state::<internet::InternetState>().inner().clone();
-                let data = window.app_handle().path().app_data_dir().ok();
                 tauri::async_runtime::spawn_blocking(move || {
-                    if let Some(data) = data { browser_lifecycle::shutdown(&data); }
                     design.close();
                     internet.close();
                 });
@@ -166,7 +164,6 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                if let Ok(data) = app.path().app_data_dir() { browser_lifecycle::shutdown(&data); }
                 app.state::<design::DesignState>().close();
                 app.state::<internet::InternetState>().close();
             }

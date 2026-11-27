@@ -2,6 +2,8 @@
   import "./design-mode.css";
   import BrowserHub from "./BrowserHub.svelte";
   import VisualStyles from "./VisualStyles.svelte";
+  import { createPreviewOwner } from "./previewOwner";
+  import { previewVisibility } from "./previewVisibility.svelte";
   import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
   import { sondearVisible } from '$lib/util/sondeo.svelte';
@@ -12,18 +14,11 @@
   import HistoryPanel from "./HistoryPanel.svelte";
   import LandingNotice from "./LandingNotice.svelte";
   import { isDirectoryListing, landingUrl } from "./landing";
-  import type { Capture, Drawing, Operation } from "./service";
   import { proyectos } from "$lib/estado/proyectos.svelte";
   import { chats, seleccionarChatProyecto, agregarMensajeChat } from "$lib/estado/chats.svelte";
   import { abrirChat, nav } from "$lib/estado/navegacion.svelte";
   import { servicioChatCastor } from "$lib/servicios/chatCastor";
-  import {
-    command,
-    type Snapshot,
-    type Element,
-    type Annotation,
-    type Candidate,
-  } from "./service";
+  import { command, type Snapshot, type Element, type Annotation, type Candidate, type Capture, type Drawing, type Operation } from "./service";
   import { publicarSesionDiseno } from "$lib/servicios/capturaFase";
   let project = $state(""),
     repo = $state(""),
@@ -78,7 +73,7 @@
       resetView();
     }
   });
-  async function run(task: () => Promise<void>, rethrow = false) {
+  async function run(task: () => Promise<unknown>, rethrow = false) {
     if (busy && rethrow)
       throw new Error("Espera a que termine la acción actual.");
     if (busy) return;
@@ -93,7 +88,20 @@
       busy = false;
     }
   }
+  const preview = createPreviewOwner(command);
+  let expired = false;
+  let resumeUrl: string | null = null;
+  function suspendPreview() {
+    resumeUrl = page?.url ?? resumeUrl;
+    page = selected = null; browserTabs = []; expired = true; preview.release();
+  }
+  previewVisibility(() => ready && !busy, suspendPreview, () => {
+    if (page || expired) void run(async () => { const target = resumeUrl ?? page?.url; if (!await open(true)) return; expired = false; if (!page && target) await navigate(target); resumeUrl = null; });
+  });
   function resetView() {
+    preview.release();
+    expired = false;
+    resumeUrl = null;
     ready = false;
     home = true;
     exportMessage = "";
@@ -128,20 +136,15 @@
     enabled = true;
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
-  async function open() {
-    const restored = await command<{
-      page?: Snapshot | null;
-      server_running?: boolean;
-      agent?: Record<string, unknown>;
-      landing_path?: string | null;
-    }>(project, "open", { repo, engine });
-    annotations = await command(project, "annotations");
-    captures = await command(project, "captures");
-    operations = await command(project, "operations");
-    files = await command(project, "files");
+  async function open(resuming = false) {
+    const loaded = await preview.open(project, repo, engine);
+    if (!loaded) return false;
+    const { restored } = loaded;
+    if (resuming && page && restored.page?.session_id === page.session_id) return true;
+    ({ annotations, captures, operations, files } = loaded);
     fileText = "";
     filePath = "";
-    ready = true;
+    ready = true; expired = false; if (!resuming) resumeUrl = null;
     page = restored.page ?? null;
     home = !page;
     serverStarted = restored.server_running ?? false;
@@ -158,8 +161,10 @@
     selected = null;
     history = [];
     index = -1;
+    return true;
   }
   async function navigate(target = url, position?: number) {
+    if (expired) { if (!await open()) return; expired = false; }
     const next = await command<Snapshot>(project, "navigate", {
       url: target,
       width: 1000,
@@ -239,6 +244,7 @@
     action: string,
     data: Record<string, unknown> = {},
   ) {
+    if (expired) return navigate(url);
     home = false;
     page = await command<Snapshot>(project, action, data);
     url = page.url;
@@ -252,6 +258,7 @@
     operations = await command(project, "operations");
   }
   async function refresh() {
+    if (expired) return navigate(url);
     if (engine === "cdp") {
       page = await command<Snapshot>(project, "refresh");
       selected = null;
@@ -329,7 +336,7 @@
         else unlisten = fn;
       })
       .catch(() => {});
-    return () => { closed = true; unlisten?.(); };
+    return () => { closed = true; preview.dispose(); unlisten?.(); };
   });
   let polling = false;
   sondearVisible(async () => {
@@ -350,13 +357,11 @@
     polling = true;
     const requestedProject = project,
       requestedGeneration = page.session_id;
-    await command<Snapshot | null>(project, "poll")
+    await command<Snapshot | { preview_closed: true } | null>(project, "poll")
       .then((next) => {
-        if (
-          next &&
-          project === requestedProject &&
-          page?.session_id === requestedGeneration
-        ) {
+        if (project !== requestedProject || page?.session_id !== requestedGeneration) return;
+        if (next && "preview_closed" in next) { suspendPreview(); return; }
+        if (next) {
           page = next;
           url = next.url;
           if (!enabled) selected = null;

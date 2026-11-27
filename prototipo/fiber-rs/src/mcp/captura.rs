@@ -3,6 +3,14 @@ use base64::Engine;
 use serde_json::{json, Value};
 use super::*;
 
+#[path = "../../../../navegador/process_group.rs"]
+mod process_group;
+
+struct PerfilTemporal(std::path::PathBuf);
+impl Drop for PerfilTemporal {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
+
 pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
     if std::env::var("CASTOR_MCP_PERMITIR_CAPTURA").as_deref() != Ok("1") {
         return Err(
@@ -54,6 +62,7 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
             .ok_or("No se encontró Google Chrome ni Brave en /Applications")?;
             let perfil = dir.join(format!("perfil-{stamp}"));
             fs::create_dir(&perfil).map_err(|e| e.to_string())?;
+            let _perfil = PerfilTemporal(perfil.clone());
             let mut comando = Command::new(bin);
             comando
                 .arg("--headless=new")
@@ -69,40 +78,16 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
             if espera > 0 {
                 comando.arg(format!("--virtual-time-budget={espera}"));
             }
-            let child = comando
+            comando
                 .arg(format!("--user-data-dir={}", perfil.display()))
                 .arg(format!("--screenshot={}", path.display()))
                 .arg(format!("--window-size={ancho},{alto}"))
                 .arg(url)
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
-            let mut child = match child {
-                Ok(child) => child,
-                Err(error) => {
-                    let _ = fs::remove_dir_all(&perfil);
-                    return Err(format!("No se pudo iniciar el navegador: {error}"));
-                }
-            };
-            let inicio = std::time::Instant::now();
-            let status = loop {
-                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                    break Some(status);
-                }
-                if fs::metadata(&path).is_ok_and(|m| m.len() > 8) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-                if inicio.elapsed() > Duration::from_secs(30) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = fs::remove_dir_all(&perfil);
-                    return Err("La captura excedió el límite de 30 segundos".into());
-                }
-                thread::sleep(Duration::from_millis(100));
-            };
-            let _ = fs::remove_dir_all(perfil);
+                .stderr(Stdio::null());
+            let mut child = process_group::ProcessGroup::spawn(&mut comando)
+                .map_err(|e| format!("No se pudo iniciar el navegador: {e}"))?;
+            let status = esperar_captura(&mut child, &path, Duration::from_secs(30))?;
             if let Some(status) = status.filter(|s| !s.success()) {
                 return Err(format!("El navegador terminó con código {}", status));
             }
@@ -170,6 +155,52 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
     let content = image.into_iter().chain(std::iter::once(json!({"type":"text","text":format!("{} × {} px; {} bytes; {}", ancho, alto, bytes_len, if bytes_len > 5*1024*1024 { format!("PNG supera 5 MiB; guardado en {}", path.display()) } else { format!("Guardado en {}", path.display()) })}))).collect::<Vec<_>>();
     let _ = recortar_capturas(&dir);
     Ok(json!({"_mcp_content":content}))
+}
+
+fn esperar_captura(child: &mut process_group::ProcessGroup, path: &Path, timeout: Duration)
+    -> Result<Option<std::process::ExitStatus>, String>
+{
+    let inicio = std::time::Instant::now();
+    loop {
+        if child.exited().map_err(|e| e.to_string())? {
+            return child.close().map_err(|e| e.to_string());
+        }
+        if fs::metadata(path).is_ok_and(|m| m.len() > 8) {
+            child.close().map_err(|e| e.to_string())?;
+            return Ok(None);
+        }
+        if inicio.elapsed() >= timeout {
+            return Err("La captura excedió el límite de 30 segundos".into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod pruebas_procesos {
+    use super::*;
+
+    #[test]
+    fn captura_falsa_cierra_en_exito_error_y_timeout() {
+        for mode in ["png", "error", "timeout"] {
+            let path = std::env::temp_dir().join(format!("quimera-captura-{}", uuid::Uuid::new_v4()));
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", match mode {
+                "png" => "sleep 60 & printf '123456789' > \"$1\"; wait",
+                "error" => "sleep 60 & exit 7",
+                _ => "sleep 60 & wait",
+            }, "captura", path.to_str().unwrap()]).stdout(Stdio::null()).stderr(Stdio::null());
+            let mut child = process_group::ProcessGroup::spawn(&mut cmd).unwrap();
+            let result = esperar_captura(&mut child, &path, Duration::from_millis(200));
+            match mode {
+                "png" => assert!(result.unwrap().is_none()),
+                "error" => assert_eq!(result.unwrap().unwrap().code(), Some(7)),
+                _ => assert!(result.unwrap_err().contains("límite")),
+            }
+            drop(child);
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 pub(super) fn dimension(
