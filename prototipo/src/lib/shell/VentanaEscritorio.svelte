@@ -5,7 +5,7 @@
   import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
-  import { cuadrosVentana } from './movimiento';
+  import { cuadrosVentana, CUADROS_RESTAURAR } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -64,8 +64,10 @@
       if (!esconder) elemento.style.opacity = '0';
       await new Promise<void>(listo => requestAnimationFrame(() => requestAnimationFrame(() => listo())));
       if (gestoActual !== transicion) { elemento.style.opacity = ''; return; }
-      animacion = elemento.animate(cuadrosVentana(origen, barra, visible),
-        { duration:360, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'cubic-bezier(.45,0,.25,1)' });
+      // Restaurar no crece desde el botón: escalar tanto una ventana llena obliga a WebKit a repintarla.
+      animacion = esconder
+        ? elemento.animate(cuadrosVentana(origen, barra, visible), { duration:360, fill:'both', easing:'cubic-bezier(.45,0,.25,1)' })
+        : elemento.animate(CUADROS_RESTAURAR, { duration:200, fill:'both', easing:'cubic-bezier(.2,.8,.2,1)' });
       elemento.style.opacity = '';
     }
     const actual = animacion;

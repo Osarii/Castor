@@ -3,6 +3,11 @@ export function caida(distancia: number, alcance = 90): number {
   return 1 - 3 * d * d + 2 * d * d * d;
 }
 
+export const CUADROS_RESTAURAR: Keyframe[] = [
+  { transform:'translate3d(0, 18px, 0) scale(.97)', opacity:0 },
+  { transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
+];
+
 export function cuadrosVentana(ventana: DOMRect, boton: DOMRect, visible: DOMRect): Keyframe[] {
   const centroX = Math.max(visible.left, Math.min(boton.left + boton.width / 2, visible.right));
   const centroY = boton.top + boton.height / 2;
