@@ -3,7 +3,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana } from './escritorio.svelte';
-  import { colocarVentana, limitarVentana, type Rectangulo, type Limites } from './ventanasModelo';
+  import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -12,13 +12,14 @@
   let maximizada = $state(false);
   let montada = $state(false);
   let ultimaOrganizacion = -1;
+  let inicio = true;
   onMount(() => { montada = true; });
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, organizar = escritorio.organizar;
     if (!montada || !a.ancho || !a.alto) return;
     untrack(() => {
       if (organizar !== ultimaOrganizacion || !rect.ancho) {
-        rect = colocarVentana(a,indice,principal); maximizada = false;
+        rect = limitarVentana((inicio && leerVentana(id)) || colocarVentana(a,indice,principal), a); maximizada = false; inicio = false;
       } else rect = limitarVentana(rect,a);
       ultimaOrganizacion = organizar;
     });
@@ -37,6 +38,7 @@
     const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y, r = gesto.rect;
     rect = limitarVentana(gesto.modo === 'mover' ? {...r,x:r.x+dx,y:r.y+dy} : {...r,ancho:r.ancho+dx,alto:r.alto+dy},area);
   }
+  function terminar() { if (gesto) guardarVentana(id, rect); gesto = null; }
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
     if (!e.key.startsWith('Arrow') || maximizada) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
@@ -44,6 +46,7 @@
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
     rect = limitarVentana(modo === 'mover' ? {...rect,x:rect.x+dx,y:rect.y+dy} : {...rect,ancho:rect.ancho+dx,alto:rect.alto+dy},area);
+    guardarVentana(id, rect);
   }
   function devolverFoco() {
     void tick().then(() => (document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre') ?? document.querySelector<HTMLElement>('.barra-escritorio button'))?.focus());
@@ -54,7 +57,7 @@
   aria-label="Ventana {titulo}" style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => enfocarVentana(id)}>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
-      onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={() => gesto = null} onpointercancel={() => gesto = null}
+      onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
       onkeydown={(e) => teclas(e,'mover')} ondblclick={() => maximizada = !maximizada}>
       <Icono nombre={icono} /><span>{titulo}</span>
     </button>
@@ -66,7 +69,7 @@
   </header>
   <div class="ventana-contenido">{@render children()}</div>
   <button class="ventana-tamano" aria-label="Cambiar tamaño de {titulo}" title="Arrastra o usa las flechas para cambiar el tamaño"
-    onpointerdown={(e) => empezar(e,'tamano')} onpointermove={mover} onpointerup={() => gesto = null} onpointercancel={() => gesto = null} onkeydown={(e) => teclas(e,'tamano')}>◢</button>
+    onpointerdown={(e) => empezar(e,'tamano')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar} onkeydown={(e) => teclas(e,'tamano')}>◢</button>
 </section>
 
 <style>

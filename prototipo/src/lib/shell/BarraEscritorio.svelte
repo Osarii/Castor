@@ -3,6 +3,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { nav } from '$lib/estado';
   import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
+  import { olvidarVentanas } from './ventanasModelo';
   let abierto = $state(false);
   let lanzador: HTMLDivElement;
   let boton: HTMLButtonElement;
@@ -48,7 +49,7 @@
       <button class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirPanel(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span>{#if panel.minimizada}<i aria-hidden="true"></i>{/if}</button>
     {/each}
   </div>
-  <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => escritorio.organizar++}><Icono nombre="panel" /></button>
+  <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
   <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
 </nav>
 

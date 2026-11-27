@@ -13,3 +13,20 @@ export function colocarVentana(area: Limites, indice: number, principal = false)
     alto: principal ? area.alto * .93 : area.alto * .83,
   }, area);
 }
+
+const CLAVE = 'quimera:ventanas:v1';
+export function leerVentana(id: string): Rectangulo | null {
+  try {
+    const valor = JSON.parse(localStorage.getItem(CLAVE) ?? '{}')[id];
+    return valor && ['x', 'y', 'ancho', 'alto'].every((k) => Number.isFinite(valor[k])) && valor.ancho >= 320 && valor.alto >= 240 ? valor : null;
+  } catch { return null; }
+}
+export function guardarVentana(id: string, rect: Rectangulo) {
+  try {
+    const datos = JSON.parse(localStorage.getItem(CLAVE) ?? '{}');
+    localStorage.setItem(CLAVE, JSON.stringify({ ...datos, [id]: rect }));
+  } catch { /* La posición sigue disponible durante esta sesión. */ }
+}
+export function olvidarVentanas() {
+  try { localStorage.removeItem(CLAVE); } catch { /* La organización actual sigue funcionando. */ }
+}

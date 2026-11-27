@@ -8,6 +8,9 @@ export const aplicaciones = [
   { id: 'biblioteca', nombre: 'Biblioteca', icono: 'libro' },
   { id: 'trabajos', nombre: 'Trabajos y teléfono', icono: 'celular' },
   { id: 'concentracion', nombre: 'Concentración', icono: 'reloj' },
+  { id: 'actividad', nombre: 'Actividad', icono: 'campana' },
+  { id: 'consumo', nombre: 'Consumo', icono: 'onda' },
+  { id: 'notas', nombre: 'Notas rápidas', icono: 'libro' },
 ] as const satisfies readonly { id: string; nombre: string; icono: NombreIcono }[];
 export type Aplicacion = (typeof aplicaciones)[number]['id'];
 export const escritorio = $state({

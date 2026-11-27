@@ -28,6 +28,12 @@
         {#await import('$lib/modulos/trabajos/Trabajos.svelte')}<p role="status">Abriendo trabajos…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudieron abrir los trabajos.</p>{/await}
       {:else if panel.id === 'concentracion'}
         {#await import('./Concentracion.svelte')}<p role="status">Abriendo concentración…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir concentración.</p>{/await}
+      {:else if panel.id === 'actividad'}
+        {#await import('./Actividad.svelte')}<p role="status">Abriendo actividad…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la actividad.</p>{/await}
+      {:else if panel.id === 'consumo'}
+        {#await import('$lib/modulos/ajustes/PanelConsumo.svelte')}<p role="status">Abriendo consumo…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el consumo.</p>{/await}
+      {:else if panel.id === 'notas'}
+        {#await import('./Notas.svelte')}<p role="status">Abriendo notas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las notas.</p>{/await}
       {:else}
         {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
       {/if}

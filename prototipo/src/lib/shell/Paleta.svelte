@@ -10,6 +10,8 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
+  import { abrirPanel, escritorio } from './escritorio.svelte';
+  import { olvidarVentanas } from './ventanasModelo';
 
   type Opcion = { id: string; grupo: 'Internet' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
 
@@ -32,6 +34,10 @@
     { id: 'c-reportes', grupo: 'Comandos', titulo: 'Ir a Reportes', icono: 'chat', accion: () => ir('escucha') },
     { id: 'c-biblioteca', grupo: 'Comandos', titulo: 'Ir a Biblioteca', icono: 'libro', accion: () => irSeccion('biblioteca') },
     { id: 'c-cuentas', grupo: 'Comandos', titulo: 'Ajustes: Cuentas de Codex', icono: 'usuario', accion: () => irSeccion('ajustes') },
+    { id: 'c-actividad', grupo: 'Comandos', titulo: 'Ver actividad y decisiones pendientes', icono: 'campana', tecla: '⌘⇧A', accion: () => abrirPanel('actividad') },
+    { id: 'c-consumo', grupo: 'Comandos', titulo: 'Ver consumo medido', icono: 'onda', accion: () => abrirPanel('consumo') },
+    { id: 'c-notas', grupo: 'Comandos', titulo: 'Abrir notas rápidas', icono: 'libro', tecla: '⌘⇧N', accion: () => abrirPanel('notas') },
+    { id: 'c-organizar', grupo: 'Comandos', titulo: 'Organizar ventanas', icono: 'panel', accion: () => { olvidarVentanas(); escritorio.organizar++; } },
     { id: 'c-recorrido', grupo: 'Comandos', titulo: 'Ver el recorrido de la app', icono: 'play', accion: () => iniciarRecorrido() },
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);
@@ -65,6 +71,8 @@
     const k = e.key.toLowerCase();
     if ((k === 'k' || k === 'j') && !e.shiftKey) { e.preventDefault(); tareasUI.buscarAbierto ? cerrar() : (tareasUI.buscarAbierto = true); }
     else if (k === 'n' && !e.shiftKey && proyectos.lista.length) { e.preventDefault(); modalTarea = true; }
+    else if (e.shiftKey && k === 'a') { e.preventDefault(); abrirPanel('actividad'); }
+    else if (e.shiftKey && k === 'n') { e.preventDefault(); abrirPanel('notas'); }
   }
   $effect(() => { if (tareasUI.buscarAbierto) { origen = document.activeElement as HTMLElement; sel = 0; queueMicrotask(() => campo?.focus()); } });
   $effect(() => { void consulta; sel = 0; });
