@@ -32,14 +32,26 @@ export function olvidarVentanas() {
 }
 
 export const MAX_TRABAJO = 4;
-export function mosaico(area: Limites, cantidad: number, indice: number): Rectangulo {
-  const columnas = area.ancho >= 652 ? Math.min(cantidad, cantidad > 2 ? 2 : cantidad) : 1;
+// Con cinco o más ventanas se usan tres columnas si el ancho alcanza.
+function columnasMosaico(area: Limites, cantidad: number): number {
+  return cantidad > 4 && area.ancho >= 3 * 320 + 2 * 12 ? 3 : Math.min(cantidad, 2);
+}
+export function cabeMosaico(area: Limites, cantidad: number): boolean {
+  const columnas = columnasMosaico(area, cantidad);
   const filas = Math.ceil(cantidad / columnas);
-  // En un espacio pequeño se apilan y la ventana enfocada queda al frente.
-  if (area.ancho < 652 || (area.alto - (filas - 1) * 12) / filas < 240) return { x:0, y:0, ancho:area.ancho, alto:area.alto };
-  const ancho = (area.ancho - (columnas - 1) * 12) / columnas;
+  return cantidad <= 1 || (area.ancho >= columnas * 320 + (columnas - 1) * 12 && area.alto >= filas * 240 + (filas - 1) * 12);
+}
+export function mosaico(area: Limites, cantidad: number, indice: number): Rectangulo {
+  cantidad = Math.max(1, cantidad);
+  const columnas = columnasMosaico(area, cantidad);
+  const filas = Math.ceil(cantidad / columnas);
+  // El marco oculta las demás ventanas cuando solo cabe la enfocada.
+  if (!cabeMosaico(area, cantidad)) return { x:0, y:0, ancho:area.ancho, alto:area.alto };
+  const fila = Math.floor(indice / columnas);
+  const enFila = Math.min(columnas, cantidad - fila * columnas);
+  const ancho = (area.ancho - (enFila - 1) * 12) / enFila;
   const alto = (area.alto - (filas - 1) * 12) / filas;
-  return { x:(indice % columnas) * (ancho + 12), y:Math.floor(indice / columnas) * (alto + 12), ancho, alto };
+  return { x:(indice % columnas) * (ancho + 12), y:fila * (alto + 12), ancho, alto };
 }
 const CLAVE_TRABAJO = 'quimera:trabajo:v1';
 export type DestinoVentana = { id: string; proyecto: string | null; tarea: string | null; pestana: string; minimizada: boolean };

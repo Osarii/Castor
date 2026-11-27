@@ -2,8 +2,8 @@
   import { onMount, tick } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasVisibles } from '$lib/estado';
-  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana } from './escritorio.svelte';
-  import { olvidarVentanas } from './ventanasModelo';
+  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia } from './escritorio.svelte';
+  import { olvidarVentanas, MAX_TRABAJO } from './ventanasModelo';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { caida } from './movimiento';
   let abierto = $state(false);
@@ -72,6 +72,7 @@
 
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node)) abierto = false; }} onresize={() => { if (centros.length) medirLupa(); }} />
 <nav class="barra-escritorio" bind:this={barra} aria-label="Ventanas del escritorio" onpointerenter={lupa} onpointermove={lupa} onpointerleave={quitarLupa}>
+  <button class="nueva-ventana" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} title={escritorio.trabajos.length >= MAX_TRABAJO ? 'Máximo de 4 ventanas de trabajo. Cierra una para abrir otra.' : 'Nueva ventana (⌘⌥N / Ctrl+Alt+N)'} onclick={() => { abrirVentanaVacia(); void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus()); }}><Icono nombre="mas" /><span>Nueva ventana{escritorio.trabajos.length >= MAX_TRABAJO ? ' · Máximo 4' : ''}</span></button>
   <div class="lanzador" bind:this={lanzador}>
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
@@ -103,6 +104,9 @@
   .abierta::after { content:''; position:absolute; left:calc(50% - 2px); top:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
   button :global(.ic) { width:14px; height:14px; transform-origin:center top; transform:scale(var(--escala-icono,1)); pointer-events:none; }
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }
+  .nueva-ventana { flex:none; border-color:var(--focus-line); background:var(--sidebar-activo); color:var(--sidebar-activo-texto); }
+  .nueva-ventana[aria-disabled="true"] { color:var(--txt2); background:var(--panel); border-color:var(--linea2); }
+  .lanzador { flex:none; }
   .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
   .menu-paneles { position:absolute; top:calc(100% + 9px); left:0; min-width:200px; max-height:calc(100dvh - 80px); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:top left; animation:aparecer-menu .16s var(--e-out) both; }
   @keyframes aparecer-menu { from { transform:translateY(-6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }

@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { irTarea } = usarNavegacion();
+  import { getContext } from 'svelte';
+  import { usarNavegacion, esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
+  const { nav, irTarea } = usarNavegacion();
+  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
 
   import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea } from '$lib/estado';
   import { resumenTarea, siguienteQueNecesita } from '$lib/estado/tareasModelo';
@@ -40,6 +42,7 @@
   function abrir(t: Tarea) { abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, tareasUI.pestanas[t.id] ?? 'chat'); }
   function siguiente() { const t = siguienteQueNecesita(tareas); if (t) abrir(t); }
   function teclas(e: KeyboardEvent) {
+    if (!visible() || !esNavegacionEnfocada(nav) || e.defaultPrevented) return;
     if (menu || modalProyecto || modalTarea || tareasUI.buscarAbierto || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable], button:not(.fila), a')) return;
     if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && plana[sel]) { const f = document.querySelectorAll<HTMLElement>('.trabajo .fila')[sel]; if (f) { f.focus(); abrirMenu(e, plana[sel], f); } return; }
