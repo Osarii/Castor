@@ -11,7 +11,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-  import { abrirPanel, escritorio } from './escritorio.svelte';
+  import { abrirPanel, escritorio, abrirVentanaVacia } from './escritorio.svelte';
   import { olvidarVentanas } from './ventanasModelo';
 
   type Opcion = { id: string; grupo: 'Internet' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
@@ -22,10 +22,14 @@
   const tareas = $derived(tareasVisibles());
   const norm = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 
-  function cerrar() { tareasUI.buscarAbierto = false; consulta = ''; sel = 0; queueMicrotask(() => origen?.isConnected && origen.focus()); }
+  function cerrar() { const activa = escritorio.activa; tareasUI.buscarAbierto = false; consulta = ''; sel = 0; queueMicrotask(() => escritorio.activa === activa && origen?.isConnected && origen.focus()); }
+  function nuevaVentana() {
+    if (abrirVentanaVacia()) void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+  }
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
 
   const comandos = $derived<Opcion[]>([
+    { id: 'c-ventana', grupo: 'Comandos', titulo: escritorio.trabajos.length >= 4 ? 'Nueva ventana · Máximo de 4: cierra una' : 'Nueva ventana', icono: 'monitor', tecla: '⌘⌥N / Ctrl+Alt+N', accion: nuevaVentana },
     { id: 'c-tablero', grupo: 'Comandos', titulo: 'Abrir Tablero de fases', icono: 'panel', accion: () => abrirPanel('tablero') },
     { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'buscar', accion: () => buscarEnNavegador() },
     { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', tecla: '⌘N', accion: () => (modalTarea = true) },
@@ -69,6 +73,7 @@
   }
   function teclasGlobales(e: KeyboardEvent) {
     const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.altKey && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); if (tareasUI.buscarAbierto) cerrar(); nuevaVentana(); return; }
     if (!mod || e.altKey) return;
     const k = e.key.toLowerCase();
     if ((k === 'k' || k === 'j') && !e.shiftKey) { e.preventDefault(); tareasUI.buscarAbierto ? cerrar() : (tareasUI.buscarAbierto = true); }

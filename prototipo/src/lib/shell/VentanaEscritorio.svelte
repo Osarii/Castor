@@ -4,14 +4,15 @@
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { colocarVentana, limitarVentana, leerVentana, guardarVentana, mosaico, type Rectangulo, type Limites } from './ventanasModelo';
+  import { limitarVentana, guardarVentana, mosaico, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { cuadrosVentana, cuadrosRestaurar } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
   } = $props();
   let estrecha = $state(false);
-  const compacta = $derived(estrecha || area.ancho < 652 || (escritorio.trabajos.filter(v => !v.minimizada).length > 2 && area.alto < 492));
+  const visibles = $derived([...escritorio.trabajos, ...escritorio.paneles].filter(v => !v.minimizada).map(v => v.id));
+  const compacta = $derived(estrecha || !cabeMosaico(area, visibles.length));
   setContext('quimera:ventana-visible', () => !minimizada && (!compacta || escritorio.activa === id));
   let rect = $state<Rectangulo>({ x:0, y:0, ancho:0, alto:0 });
   let maximizada = $state(false);
@@ -21,14 +22,13 @@
   let oculta = $state(false);
   let animacion: Animation | null = null;
   let opacidades: Animation[] = [];
-  let vuelo = false;
+  let vuelo = $state(false);
   let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
   let transicion = 0;
   let cerrando = false;
   let anterior = false;
   let ultimaOrganizacion = -1;
-  let inicio = true;
   onMount(() => {
     const media = matchMedia('(max-width:720px)');
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
@@ -107,11 +107,13 @@
   }
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, organizar = escritorio.organizar;
-    const visibles = escritorio.trabajos.filter(v => !v.minimizada).map(v => v.id);
+    const ids = visibles;
     if (!montada || !a.ancho || !a.alto) return;
     untrack(() => {
       if (organizar !== ultimaOrganizacion || !rect.ancho) {
-        rect = limitarVentana((inicio && leerVentana(id)) || (trabajo ? mosaico(a, Math.max(1, visibles.length), Math.max(0, visibles.indexOf(id))) : colocarVentana(a,indice,principal)), a); maximizada = false; inicio = false;
+        // No se recuperan posiciones antiguas: cada arranque comienza sin solapes.
+        // La ventana saliente conserva su rectángulo durante el vuelo al dock.
+        if (!minimizada) { rect = mosaico(a, Math.max(1, ids.length), Math.max(0, ids.indexOf(id))); maximizada = false; }
       } else rect = limitarVentana(rect,a);
       ultimaOrganizacion = organizar;
     });
@@ -173,8 +175,8 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={(oculta && minimizada) || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:compacta={compacta && !minimizada} class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+  aria-label="Ventana {titulo}" inert={(oculta && minimizada) || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{vuelo ? 40 : 10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
   <header class="ventana-cabecera">
