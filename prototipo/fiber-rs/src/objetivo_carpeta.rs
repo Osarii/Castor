@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn prepara_una_carpeta_sin_git_y_no_toca_un_repositorio() {
-        let dir = std::env::temp_dir().join(format!("castor-carpeta-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quimera-carpeta-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(estado_carpeta(&dir)["estado"], "vacia");
         std::fs::create_dir_all(dir.join("sub/otra")).unwrap();

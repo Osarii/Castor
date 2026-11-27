@@ -1,4 +1,4 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::{BasicPageError, load_basic_page},
     extraction::ExtractionLimits,
     network::{AllowAll, NetworkClient, NetworkLimits},
@@ -25,7 +25,7 @@ async fn serve_once(response: &'static str) -> String {
 
 async fn load(
     response: &'static str,
-) -> Result<castor_browser_core::basic_page::BasicPage, BasicPageError> {
+) -> Result<quimera_browser_core::basic_page::BasicPage, BasicPageError> {
     let url = serve_once(response).await;
     let client = NetworkClient::new(NetworkLimits::default()).unwrap();
     load_basic_page(

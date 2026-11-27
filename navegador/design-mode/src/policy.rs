@@ -1,5 +1,5 @@
 //! Inspected projects cannot make the privileged bridge fetch arbitrary hosts.
-use castor_browser_core::network::{PolicyDecision, RequestContext, RequestPolicy};
+use quimera_browser_core::network::{PolicyDecision, RequestContext, RequestPolicy};
 pub struct LocalProject;
 impl RequestPolicy for LocalProject {
     fn decide(&self, c: &RequestContext<'_>) -> PolicyDecision {
@@ -20,7 +20,7 @@ impl RequestPolicy for LocalProject {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use castor_browser_core::network::ResourceType;
+    use quimera_browser_core::network::ResourceType;
     use url::Url;
     #[test]
     fn rejects_remote_destinations_credentials_and_deceptive_hosts() {

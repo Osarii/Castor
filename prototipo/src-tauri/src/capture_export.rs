@@ -41,7 +41,7 @@ mod tests {
 
     #[test]
     fn invalid_capture_does_not_create_file() {
-        let path = std::env::temp_dir().join(format!("castor-invalid-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("quimera-invalid-{}.png", std::process::id()));
         assert!(write_png(&path, b"not a PNG").is_err());
         assert!(!path.exists());
     }

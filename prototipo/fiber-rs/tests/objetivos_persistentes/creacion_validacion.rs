@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 #[test]
 fn fases_exigen_aprobacion_y_base_entre_misiones() {
-    let dir = std::env::temp_dir().join(format!("castor-fases-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
     let fases = ["Backend", "Frontend", "Pruebas"]
         .iter()
         .enumerate()
@@ -76,7 +76,7 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
 
 #[test]
 fn idempotencia_solicitud_id_y_rechazo_con_cambio_de_parametros() {
-    let dir = std::env::temp_dir().join(format!("castor-test-idem-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-idem-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
 
@@ -139,7 +139,7 @@ impl EjecutorMision for EjecutorEnEspera {
 }
 
 fn control_durante_mision(accion: &str) {
-    let dir = std::env::temp_dir().join(format!("castor-test-control-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-control-{}", Uuid::new_v4()));
     let id = Uuid::new_v4().to_string();
     let mut objetivo = crear_entrada_prueba(&id).construir();
     objetivo.pausado = false;
@@ -256,7 +256,7 @@ fn validaciones_contrato_ciclos_archivos_aceptacion_y_manifiesto() {
 
 #[test]
 fn store_atomico_no_sobrescribe_archivo_corrupto() {
-    let dir = std::env::temp_dir().join(format!("castor-test-corrup-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-corrup-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
     let ruta_obj = dir.join("objetivos.json");
     fs::write(&ruta_obj, b"{ este no es un json valido ").unwrap();
@@ -275,7 +275,7 @@ fn store_atomico_no_sobrescribe_archivo_corrupto() {
 
 #[test]
 fn bloqueo_exclusivo_de_store_impide_segundo_proceso() {
-    let dir = std::env::temp_dir().join(format!("castor-test-lock-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-lock-{}", Uuid::new_v4()));
     let _store1 = JsonObjetivosStore::abrir(&dir).unwrap();
 
     let res2 = JsonObjetivosStore::abrir(&dir);

@@ -1,6 +1,6 @@
 #![cfg(feature = "javascript")]
 
-use castor_browser_core::javascript::{
+use quimera_browser_core::javascript::{
     DomSnapshot, JavaScriptError, JavaScriptLimits, execute_script,
 };
 use std::time::Duration;

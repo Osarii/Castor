@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::load_static_page,
     dom::{DomLimits, NodeKind, parse_html},
     forms::{EventState, FocusEvent, prepare_submission},
@@ -125,7 +125,7 @@ async fn flujo_motor_completo_offline() {
         page.layout.boxes.iter().any(|item| matches!(
             &item.kind,
             PaintKind::Text { color, .. }
-                if *color == castor_browser_core::style::Color(0x12, 0x34, 0x56)
+                if *color == quimera_browser_core::style::Color(0x12, 0x34, 0x56)
         )),
         "external CSS is applied to layout"
     );

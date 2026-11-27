@@ -17,7 +17,7 @@ const proyectoBase: Omit<Proyecto, 'id' | 'nombre' | 'dispositivo' | 'dispositiv
 
 describe('agrupación por dispositivo en la barra lateral', () => {
   const dispMac: Dispositivo = {
-    id: 'mac-castor',
+    id: 'mac-quimera',
     nombre: 'Esta Mac',
     sistema: 'mac',
     detalle: 'macOS · actual',
@@ -29,14 +29,14 @@ describe('agrupación por dispositivo en la barra lateral', () => {
       ...proyectoBase,
       id: 'proy-1',
       nombre: 'Proyecto 1',
-      dispositivo: 'mac-castor',
-      dispositivo_id: 'mac-castor',
+      dispositivo: 'mac-quimera',
+      dispositivo_id: 'mac-quimera',
     };
 
     const filas = agruparPorDispositivo([dispMac], [p1]);
     expect(filas).toHaveLength(2);
     expect(filas[0]).toEqual({
-      id: 'disp-mac-castor',
+      id: 'disp-mac-quimera',
       tipo: 'disp',
       d: dispMac,
       cuenta: 1,
@@ -65,7 +65,7 @@ describe('agrupación por dispositivo en la barra lateral', () => {
     const cabeceras = filas.filter((f) => f.tipo === 'disp');
     expect(cabeceras).toHaveLength(2);
 
-    const cabeceraMac = cabeceras.find((c) => c.d.id === 'mac-castor');
+    const cabeceraMac = cabeceras.find((c) => c.d.id === 'mac-quimera');
     expect(cabeceraMac?.cuenta).toBe(0);
 
     const cabeceraBot = cabeceras.find((c) => c.d.id === '8b620c02-b93c-471a-b2f4-c43acbd2584d');
@@ -97,8 +97,8 @@ describe('agrupación por dispositivo en la barra lateral', () => {
   });
 
   test('oculta los proyectos cuando el dispositivo está plegado', () => {
-    const p1: Proyecto = { ...proyectoBase, id: 'proy-1', nombre: 'P1', dispositivo: 'mac-castor', dispositivo_id: 'mac-castor' };
-    const filas = agruparPorDispositivo([dispMac], [p1], ['mac-castor']);
+    const p1: Proyecto = { ...proyectoBase, id: 'proy-1', nombre: 'P1', dispositivo: 'mac-quimera', dispositivo_id: 'mac-quimera' };
+    const filas = agruparPorDispositivo([dispMac], [p1], ['mac-quimera']);
 
     expect(filas).toHaveLength(1);
     expect(filas[0].tipo).toBe('disp');

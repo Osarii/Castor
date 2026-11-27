@@ -708,7 +708,7 @@ mod tests_iso {
 
     #[test]
     fn abrir_restringe_permisos_de_db_y_carpeta_en_unix() {
-        let dir = std::env::temp_dir().join(format!("castor-iso-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("quimera-iso-{}", uuid::Uuid::new_v4()));
         let db = dir.join("castor.db");
         let _srv = Servidor::abrir(&db).expect("debe abrir la base local");
 

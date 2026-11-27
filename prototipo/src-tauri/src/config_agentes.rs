@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn valor_predeterminado_y_guardado_persistente() {
-        let data = std::env::temp_dir().join(format!("castor-ajuste-{}", uuid::Uuid::new_v4()));
+        let data = std::env::temp_dir().join(format!("quimera-ajuste-{}", uuid::Uuid::new_v4()));
         assert!(!permitir_llavero_claude(&data).unwrap());
         #[cfg(target_os = "macos")] {
             guardar_permitir_llavero_claude(&data, true).unwrap();

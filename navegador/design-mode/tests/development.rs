@@ -1,7 +1,7 @@
 #[test]
 #[ignore = "Requires Bun in PATH; launches a real local development fixture"]
 fn starts_and_stops_only_the_owned_development_process() {
-    use castor_design_mode::development::DevServer;
+    use quimera_design_mode::development::DevServer;
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join(".git")).unwrap();
     let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -12,7 +12,7 @@ fn starts_and_stops_only_the_owned_development_process() {
         r#"{"scripts":{"dev":"bun server.ts"}}"#,
     )
     .unwrap();
-    std::fs::write(dir.path().join("server.ts"),format!("Bun.serve({{hostname:'127.0.0.1',port:{port},fetch:()=>new Response('Castor server ready')}});" )).unwrap();
+    std::fs::write(dir.path().join("server.ts"),format!("Bun.serve({{hostname:'127.0.0.1',port:{port},fetch:()=>new Response('Quimera server ready')}});" )).unwrap();
     let mut process = DevServer::start(dir.path(), &dir.path().join("server.log")).unwrap();
     let client = reqwest::blocking::Client::builder()
         .no_proxy()
@@ -23,7 +23,7 @@ fn starts_and_stops_only_the_owned_development_process() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         if let Ok(response) = client.get(&url).send() {
-            assert_eq!(response.text().unwrap(), "Castor server ready");
+            assert_eq!(response.text().unwrap(), "Quimera server ready");
             break;
         }
         assert!(

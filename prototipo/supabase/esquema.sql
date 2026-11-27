@@ -1,4 +1,4 @@
--- Castor · esquema inicial de Supabase (aplicar en SQL Editor, una sola vez).
+-- Quimera · esquema inicial de Supabase (aplicar en SQL Editor, una sola vez).
 -- Roles: 'empresario' (por defecto al registrarse) y 'fde' (solo lo asigna un administrador).
 
 create table public.perfiles (

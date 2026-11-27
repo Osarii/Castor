@@ -1,4 +1,4 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::load_static_page,
     layout::PaintKind,
     network::{
@@ -87,7 +87,7 @@ async fn documento_http_se_convierte_en_cajas_visuales() {
         .unwrap();
     assert_eq!(page.basic.title, "Pagina");
     assert!(page.layout.height > 0.0);
-    assert!(page.layout.boxes.iter().any(|item| matches!(&item.kind, PaintKind::Text { content, color, .. } if content == "Hola desde Lodge" && *color == castor_browser_core::style::Color(0x12, 0x34, 0x56))));
+    assert!(page.layout.boxes.iter().any(|item| matches!(&item.kind, PaintKind::Text { content, color, .. } if content == "Hola desde Lodge" && *color == quimera_browser_core::style::Color(0x12, 0x34, 0x56))));
     assert!(
         page.layout
             .boxes

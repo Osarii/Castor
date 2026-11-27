@@ -90,7 +90,7 @@ function crearDobleTrabajos(fallarAceptar = false): Servicios {
     async listarReuniones() { return []; },
     async obtenerTranscripcion() { return []; },
     async buscarCasos() { return []; },
-    async recientesCastor() { return []; },
+    async recientesQuimera() { return []; },
     async aceptarSesion() { return {}; },
     async listarTrabajos() { return structuredClone(lista); },
     async obtenerPerfilFde() { return structuredClone(perfilPrueba); },

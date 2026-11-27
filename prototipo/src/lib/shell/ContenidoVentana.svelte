@@ -35,7 +35,7 @@
             {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
           {/if}
         {:else if nav.seccion === 'biblioteca'}
-          {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
+          {#await import('$lib/modulos/quimera/Quimera.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
         {:else if nav.seccion === 'ajustes'}
           {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}
         {:else}

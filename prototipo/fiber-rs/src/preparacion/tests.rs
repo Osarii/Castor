@@ -9,7 +9,7 @@ fn run(repo: &Path, args: &[&str]) -> String {
 }
 
 fn repo() -> (PathBuf, PathBuf, String) {
-    let root = std::env::temp_dir().join(format!("castor-prep-test-{}", Uuid::new_v4()));
+    let root = std::env::temp_dir().join(format!("quimera-prep-test-{}", Uuid::new_v4()));
     let repo = root.join("repo");
     fs::create_dir_all(&repo).unwrap();
     fs::create_dir(root.join("data")).unwrap();

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 #[test]
 fn empalme_proponer_y_aplicar_division_real() {
-    let dir = std::env::temp_dir().join(format!("castor-test-div-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-div-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
@@ -113,7 +113,7 @@ fn empalme_proponer_y_aplicar_division_real() {
 
 #[test]
 fn empalme_comprobar_proveedores_y_plan_host() {
-    let dir = std::env::temp_dir().join(format!("castor-test-diag-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-diag-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
@@ -145,7 +145,7 @@ fn empalme_comprobar_proveedores_y_plan_host() {
 
 #[test]
 fn empalme_registrar_validacion_host() {
-    let dir = std::env::temp_dir().join(format!("castor-test-hostval-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-hostval-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
@@ -193,7 +193,7 @@ fn empalme_registrar_validacion_host() {
 
 #[test]
 fn empalme_objetivo_horario_ventanas_utc_y_espera_sin_fallar() {
-    let dir = std::env::temp_dir().join(format!("castor-test-horario-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-horario-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
@@ -223,8 +223,8 @@ fn empalme_objetivo_horario_ventanas_utc_y_espera_sin_fallar() {
 
 #[test]
 fn empalme_preparar_reversion_y_confirmar_integracion() {
-    let dir = std::env::temp_dir().join(format!("castor-test-rev-{}", Uuid::new_v4()));
-    let repo_dir = std::env::temp_dir().join(format!("castor-repo-rev-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-rev-{}", Uuid::new_v4()));
+    let repo_dir = std::env::temp_dir().join(format!("quimera-repo-rev-{}", Uuid::new_v4()));
     let base = fiber_rs::safe_git::inicializar_repo_desechable(&repo_dir).unwrap();
 
     // Crear un commit candidato verificado
@@ -331,7 +331,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
 
 #[test]
 fn empalme_memoria_soluciones_integradas() {
-    let dir = std::env::temp_dir().join(format!("castor-test-mem-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-mem-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
@@ -369,7 +369,7 @@ fn empalme_memoria_soluciones_integradas() {
 
 #[test]
 fn eliminar_quita_el_objetivo_salvo_con_agente_trabajando() {
-    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-eliminar-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     store.crear(&o).unwrap();
@@ -391,7 +391,7 @@ fn eliminar_quita_el_objetivo_salvo_con_agente_trabajando() {
 
 #[test]
 fn accion_eliminar_desde_el_comando() {
-    let dir = std::env::temp_dir().join(format!("castor-test-eliminar-cmd-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-eliminar-cmd-{}", Uuid::new_v4()));
     let o = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     JsonObjetivosStore::abrir(&dir).unwrap().crear(&o).unwrap();
     let ejecutor: Arc<dyn EjecutorMision> = Arc::new(EjecutorPrueba::nuevo(true));
@@ -527,7 +527,7 @@ fn parcial_no_desbloquea_y_reanudacion_es_explicita() {
 #[test]
 fn prueba_aceptacion_ausente_o_ignorada_no_verifica() {
     for salida in [None, Some("test fase::aceptacion ... ignored".to_string())] {
-        let data = std::env::temp_dir().join(format!("castor-aceptacion-{}", Uuid::new_v4()));
+        let data = std::env::temp_dir().join(format!("quimera-aceptacion-{}", Uuid::new_v4()));
         let repo = data.join("repo");
         let base = fiber_rs::safe_git::inicializar_repo_desechable(&repo).unwrap();
         let mut manifiesto = crear_manifiesto_prueba("proyecto-1", "src/main.rs");

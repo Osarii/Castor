@@ -8,7 +8,7 @@ slint::slint! {
     export struct TabItem { id: int, label: string }
     export struct PaintItem { x: int, y: int, width: int, height: int, text: string, is-text: bool, color: color, font-size: int }
 
-    export component CastorWindow inherits Window {
+    export component QuimeraWindow inherits Window {
         title: "Quimera Lodge — experimental";
         preferred-width: 1440px;
         preferred-height: 900px;
@@ -171,7 +171,7 @@ slint::slint! {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    let app = CastorWindow::new()?;
+    let app = QuimeraWindow::new()?;
     #[cfg(feature = "navegador")]
     {
         app.set_browser_available(true);

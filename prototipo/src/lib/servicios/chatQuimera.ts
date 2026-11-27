@@ -1,10 +1,10 @@
 // Servicio del chat de orquestación de Quimera.
-// Conecta con el comando Tauri `chat_castor` (implementado en Rust).
+// Conecta con el comando Tauri `chat_quimera` (implementado en Rust).
 
 import { invoke } from '@tauri-apps/api/core';
 import type { NuevoObjetivoInput } from './objetivos';
 
-export type IntencionChatCastor =
+export type IntencionChatQuimera =
   | 'construir'
   | 'estado'
   | 'informe'
@@ -13,7 +13,7 @@ export type IntencionChatCastor =
   | 'cancelar'
   | 'ayuda';
 
-export interface ContextoChatCastor {
+export interface ContextoChatQuimera {
   proyecto_id: string;
   repo: string;
   base_commit: string;
@@ -24,8 +24,8 @@ export interface ContextoChatCastor {
   objetivo_id?: string;
 }
 
-export interface RespuestaChatCastor {
-  intencion: IntencionChatCastor;
+export interface RespuestaChatQuimera {
+  intencion: IntencionChatQuimera;
   respuesta: string;
   plan: NuevoObjetivoInput | null;
   objetivo_id: string | null;
@@ -34,12 +34,12 @@ export interface RespuestaChatCastor {
 export type InvocadorTauri = <T>(comando: string, args?: Record<string, unknown>) => Promise<T>;
 
 export type ValidacionContexto =
-  | { ok: true; contexto: ContextoChatCastor }
+  | { ok: true; contexto: ContextoChatQuimera }
   | { ok: false; faltantes: string[]; errores: string[]; mensaje: string };
 
 export const RAICES_PERMITIDAS_FIBER = ['src/', 'tests/', 'workflows/', 'docs/'] as const;
 
-const INTENCIONES_VALIDAS: ReadonlySet<string> = new Set<IntencionChatCastor>([
+const INTENCIONES_VALIDAS: ReadonlySet<string> = new Set<IntencionChatQuimera>([
   'construir',
   'estado',
   'informe',
@@ -180,11 +180,11 @@ export function validarRutasAlcance(opciones: {
 }
 
 /**
- * Verifica que el contexto mínimo del proyecto/trabajo esté completo antes de invocar `chat_castor`.
+ * Verifica que el contexto mínimo del proyecto/trabajo esté completo antes de invocar `chat_quimera`.
  * Si `exigirAlcance` es true (intención construir), exige `base_commit`, `archivos_codigo` y `archivos_pruebas` válidos.
  */
 export function validarContextoChat(
-  contexto: Partial<ContextoChatCastor> | null | undefined,
+  contexto: Partial<ContextoChatQuimera> | null | undefined,
   exigirAlcance = false,
 ): ValidacionContexto {
   const faltantes: string[] = [];
@@ -224,7 +224,7 @@ export function validarContextoChat(
     };
   }
 
-  const limpio: ContextoChatCastor = {
+  const limpio: ContextoChatQuimera = {
     proyecto_id: proyectoId,
     repo,
     base_commit: baseCommit,
@@ -243,26 +243,26 @@ export function validarContextoChat(
 /**
  * Indica si una intención modifica o detiene trabajo en curso y requiere confirmación explícita.
  */
-export function requiereConfirmacionAccion(intencion: IntencionChatCastor): intencion is 'cancelar' | 'continuar' {
+export function requiereConfirmacionAccion(intencion: IntencionChatQuimera): intencion is 'cancelar' | 'continuar' {
   return intencion === 'cancelar' || intencion === 'continuar';
 }
 
 /**
  * Indica si la respuesta trae un plan de construcción editable listo para revisión.
  */
-export function esRespuestaConPlan(res: RespuestaChatCastor): res is RespuestaChatCastor & { plan: NuevoObjetivoInput } {
+export function esRespuestaConPlan(res: RespuestaChatQuimera): res is RespuestaChatQuimera & { plan: NuevoObjetivoInput } {
   return res.intencion === 'construir' && res.plan !== null;
 }
 
 /**
  * Crea una instancia del servicio de chat con un invocador inyectable (útil para pruebas con doble).
  */
-export function crearServicioChatCastor(invocar: InvocadorTauri = invoke) {
+export function crearServicioChatQuimera(invocar: InvocadorTauri = invoke) {
   return {
     async enviar(
       mensaje: string,
-      contexto: Partial<ContextoChatCastor>,
-    ): Promise<RespuestaChatCastor> {
+      contexto: Partial<ContextoChatQuimera>,
+    ): Promise<RespuestaChatQuimera> {
       const texto = mensaje.trim();
       if (!texto) {
         throw new Error('Escribe un mensaje antes de enviar.');
@@ -274,7 +274,7 @@ export function crearServicioChatCastor(invocar: InvocadorTauri = invoke) {
         throw new Error(validacion.mensaje);
       }
 
-      const respuesta = await invocar<RespuestaChatCastor>('chat_castor', {
+      const respuesta = await invocar<RespuestaChatQuimera>('chat_quimera', {
         mensaje: texto,
         contexto: validacion.contexto,
       });
@@ -293,4 +293,4 @@ export function crearServicioChatCastor(invocar: InvocadorTauri = invoke) {
   };
 }
 
-export const servicioChatCastor = crearServicioChatCastor();
+export const servicioChatQuimera = crearServicioChatQuimera();

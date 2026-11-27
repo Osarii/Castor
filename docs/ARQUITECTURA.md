@@ -15,12 +15,12 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 | Ruta | Qué contiene |
 |---|---|
 | `src/` | Interfaz Svelte 5. `main.ts`/`App.svelte` arrancan; `app.css` estilos globales. |
-| `src/lib/modulos/` | Una carpeta por pantalla: `lienzo` (proyectos como canvas y traza de agentes), `trabajos` (lista y detalle, botón «Lanzar»), `persistente` (objetivos de largo plazo), `chat` (chat de orquestación), `escucha` (portal de reportes) y `escucha-publico` (formulario público), `panel`, `reuniones`, `transcripciones`, `propuesta`, `castor` (biblioteca de casos). `registro.ts` mapea pantallas. |
+| `src/lib/modulos/` | Una carpeta por pantalla: `lienzo` (proyectos como canvas y traza de agentes), `trabajos` (lista y detalle, botón «Lanzar»), `persistente` (objetivos de largo plazo), `chat` (chat de orquestación), `escucha` (portal de reportes) y `escucha-publico` (formulario público), `panel`, `reuniones`, `transcripciones`, `propuesta`, `quimera` (biblioteca de casos). `registro.ts` mapea pantallas. |
 | `src/lib/estado/` | Estado global con runas de Svelte 5 (`*.svelte.ts`): navegación, proyectos, trabajos, chats, auth, tema, Fiber. |
-| `src/lib/servicios/` | Capa de acceso: `invoke` a Tauri o Supabase. `objetivos.ts` (trabajo persistente), `chatCastor.ts`, `fiberLanzamiento.ts`, `escucha.ts`, `plantillas.ts`. Cada servicio tiene su `.test.ts`. |
+| `src/lib/servicios/` | Capa de acceso: `invoke` a Tauri o Supabase. `objetivos.ts` (trabajo persistente), `chatQuimera.ts`, `fiberLanzamiento.ts`, `escucha.ts`, `plantillas.ts`. Cada servicio tiene su `.test.ts`. |
 | `src/lib/layout/` | Barra lateral (`Barras.svelte`, `ListaProyectos`, `ListaChats`) y barra superior. |
 | `src/movil/` | App móvil (empresarios) en el mismo proyecto: `movil.html`, `AppMovil.svelte`. |
-| `src-tauri/` | Capa nativa (Rust). `src/lib.rs` registra los comandos; `fiber.rs` (misiones, corridas, evidencias), `objetivos.rs` (comando de objetivos persistentes), `chat.rs` (`chat_castor`), `escucha.rs`, `castor/` (cliente y token de Supabase). |
+| `src-tauri/` | Capa nativa (Rust). `src/lib.rs` registra los comandos; `fiber.rs` (misiones, corridas, evidencias), `objetivos.rs` (comando de objetivos persistentes), `chat.rs` (`chat_quimera`), `escucha.rs`, `quimera/` (cliente y token de Supabase). |
 | `fiber-rs/` | **Motor Fiber** (crate de Rust). Ver abajo. |
 | `supabase/` | SQL del esquema (`esquema.sql`, `cambios-NN.sql`) y funciones (`functions/`, p. ej. `recibir-reporte`). El Supabase real es el de Osarii. |
 | `plantillas/` | Plantillas de proyecto (zip + fuentes): `crm-basico.zip` y `construir.sh`. |
@@ -39,7 +39,7 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 ## Flujos principales
 1. **Lanzar una misión:** detalle del trabajo → «Lanzar» → `iniciar_mision_fiber` (valida sesión FDE y el lanzamiento en Supabase) → misión en worktree aislado → traza en vivo (`progreso_fiber`) → evidencia.
 2. **Trabajo persistente:** `persistente/` → comando `objetivos` (`crear`, `continuar`, `pausar`, `reporte`, …). Nace pausado. Cada comando abre el almacén con bloqueo exclusivo: se ejecuta en `spawn_blocking` con cerrojo.
-3. **Chat:** barra lateral «Chats» (uno por proyecto) → `chat_castor` → plan por fases → «Enviar al orquestador» crea el objetivo (pausado). Exige rutas **exactas** de archivos de código y pruebas (Fiber compara por igualdad).
+3. **Chat:** barra lateral «Chats» (uno por proyecto) → `chat_quimera` → plan por fases → «Enviar al orquestador» crea el objetivo (pausado). Exige rutas **exactas** de archivos de código y pruebas (Fiber compara por igualdad).
 4. **Escucha:** formulario público → función `recibir-reporte` (Supabase) → reporte → trabajo → «Lanzar».
 
 ## Convenciones y trampas conocidas

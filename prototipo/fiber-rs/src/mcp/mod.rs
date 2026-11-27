@@ -496,7 +496,7 @@ fn lanzar(data: &Path, id: &str, servidor: &ServidorMcp) -> Result<(), String> {
     let registro = servidor.trabajadores.clone();
     let registro_thread = registro.clone();
     if let Err(e) = thread::Builder::new()
-        .name("castor-mcp-objetivo".into())
+        .name("quimera-mcp-objetivo".into())
         .spawn(move || {
             let mut store = StorePorOperacion::nuevo(data.clone());
             let ejecutor = servidor.ejecutor.clone();

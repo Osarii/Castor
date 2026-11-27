@@ -1,13 +1,13 @@
 // Estado de reuniones de Quimera (sesiones grabadas y transcritas).
 import { servicios } from '$lib/servicios';
 import type { Reunion } from '$lib/tipos';
-import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
+import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 
 export const reuniones = $state({
   lista: [] as Reunion[],
   cargado: false,
   cargando: false,
-  error: null as ErrorServidorCastor | null,
+  error: null as ErrorServidorQuimera | null,
 });
 
 export async function cargarReuniones(): Promise<boolean> {

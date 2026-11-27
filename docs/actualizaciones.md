@@ -99,7 +99,7 @@ Haga commit de este cambio en la rama correspondiente.
 El flujo de GitHub Actions en el repositorio privado `Osarii/Castor` necesita permisos para crear releases y subir archivos en el repositorio público `Osarii/releases`.
 
 1. En GitHub, vaya a su perfil: **Settings** → **Developer Settings** → **Personal access tokens** → **Tokens (classic)** (o Fine-grained tokens con acceso a `Osarii/releases`).
-2. Genere un nuevo token con el nombre `Castor Releases Deployer`.
+2. Genere un nuevo token con el nombre `Quimera Releases Deployer`.
 3. Asigne el alcance (scope) **`repo`** (acceso completo a repositorios).
 4. Copie el token generado.
 

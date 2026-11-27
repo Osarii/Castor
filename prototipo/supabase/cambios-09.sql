@@ -1,4 +1,4 @@
--- Castor · cambio 09 (aplicar en SQL Editor después de cambios-08).
+-- Quimera · cambio 09 (aplicar en SQL Editor después de cambios-08).
 -- Soporte para formulario y portal público de reportes «Escucha»:
 -- control persistente de ritmo por origen y configuración de FDE receptor.
 

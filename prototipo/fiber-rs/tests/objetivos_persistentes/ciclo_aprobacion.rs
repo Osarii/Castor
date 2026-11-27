@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 #[test]
 fn nota_se_entrega_en_el_siguiente_intento_serial() {
-    let dir = std::env::temp_dir().join(format!("castor-nota-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-nota-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
     let mut obj = crear_entrada_prueba(&sid).construir();
@@ -27,7 +27,7 @@ fn nota_se_entrega_en_el_siguiente_intento_serial() {
 
 #[test]
 fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
-    let dir = std::env::temp_dir().join(format!("castor-test-intento-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-intento-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
 
@@ -102,7 +102,7 @@ fn registro_de_intento_antes_de_despachar_y_politica_de_reintentos() {
 
 #[test]
 fn verificacion_estricta_solo_con_pass_pruebas_y_alcance_limpio() {
-    let dir = std::env::temp_dir().join(format!("castor-test-verif-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-verif-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
 

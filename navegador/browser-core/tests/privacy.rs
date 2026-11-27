@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use castor_browser_core::{
+use quimera_browser_core::{
     network::{NetworkClient, NetworkError, NetworkLimits},
     privacy::{HostBlocklist, ListError},
 };

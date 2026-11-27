@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
-  import type { ValidacionContexto } from '$lib/servicios/chatCastor';
+  import type { ValidacionContexto } from '$lib/servicios/chatQuimera';
   let { abierto = $bindable(false), repo = $bindable(''), baseCommit = $bindable(''), archivosCodigoTexto = $bindable(''), archivosPruebasTexto = $bindable(''), carpetaDocs = $bindable(''), testCommand = $bindable(''), validacionConstruir, guardarContexto }: { abierto: boolean; repo: string; baseCommit: string; archivosCodigoTexto: string; archivosPruebasTexto: string; carpetaDocs: string; testCommand: string; validacionConstruir: ValidacionContexto; guardarContexto: () => void } = $props();
 </script>
 <button type="button" class="contexto-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Contexto y alcance</button>

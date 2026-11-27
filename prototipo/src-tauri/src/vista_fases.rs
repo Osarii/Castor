@@ -166,7 +166,7 @@ pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: Str
     }
     let key_hilo = key.clone();
     let lanzamiento = std::thread::Builder::new()
-        .name("castor-fases-previstas".into())
+        .name("quimera-fases-previstas".into())
         .spawn(move || {
         if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none()
             && let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) {

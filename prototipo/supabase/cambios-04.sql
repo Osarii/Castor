@@ -1,4 +1,4 @@
--- Castor · cambio 04 (aplicar en SQL Editor si ya aplicaste cambios-03).
+-- Quimera · cambio 04 (aplicar en SQL Editor si ya aplicaste cambios-03).
 -- Corrige la guarda: un FDE puede tomar un trabajo abierto (fde_id nulo -> su id) y pasarlo
 -- a 'revision' en la misma actualización. Antes la primera comprobación lo rechazaba.
 create or replace function public.guardar_trabajo()

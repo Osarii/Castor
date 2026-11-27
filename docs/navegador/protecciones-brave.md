@@ -48,8 +48,8 @@ La inspección de Diseño no bloquea un contenedor solo porque tenga controles e
 Desde la raíz, con Rust y Chromium instalados:
 
 ```bash
-cargo test --locked --manifest-path navegador/Cargo.toml -p castor-browser-core -p castor-design-mode
-CASTOR_CHROMIUM_BIN=/usr/bin/chromium cargo test --locked --manifest-path navegador/Cargo.toml -p castor-design-mode -- --include-ignored
+cargo test --locked --manifest-path navegador/Cargo.toml -p quimera-browser-core -p quimera-design-mode
+CASTOR_CHROMIUM_BIN=/usr/bin/chromium cargo test --locked --manifest-path navegador/Cargo.toml -p quimera-design-mode -- --include-ignored
 ```
 
 Desde `prototipo/`:

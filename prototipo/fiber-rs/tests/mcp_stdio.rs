@@ -206,7 +206,7 @@ fn proceso_stdio_captura_local_y_rechaza_sin_permiso() {
             let Ok(mut stream) = stream else { continue };
             let mut req = [0; 1024];
             let _ = stream.read(&mut req);
-            let body = b"<html><body><h1>Castor test</h1></body></html>";
+            let body = b"<html><body><h1>Quimera test</h1></body></html>";
             let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
             let _ = stream.write_all(body);
         }

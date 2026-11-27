@@ -78,7 +78,7 @@ fn tarea(id: &str, proyecto: &str) -> serde_json::Value {
 
 #[test]
 fn flujo_persistente_completo_con_fallos_sustitucion_y_reapertura() {
-    let dir = std::env::temp_dir().join(format!("castor-extremo-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-extremo-{}", uuid::Uuid::new_v4()));
     let sid = uuid::Uuid::new_v4().to_string();
     let ejecutor = Arc::new(Guion {
         fallos_por_proyecto: HashMap::from([("pa".to_string(), 4)]), // a: 3 con codex, 1 con antigravity, luego pasa

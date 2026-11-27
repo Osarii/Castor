@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fetch the reviewed Zephium revision and apply Castor's native capture patch.
+"""Fetch the reviewed Zephium revision and apply Quimera's native capture patch.
 
 Never modifies an existing checkout with unrelated changes. No credentials,
 profiles, dependencies or platform admission policies are copied or changed.
 """
 import argparse
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,11 @@ def git(destination, *args, capture=False):
         ["git", "-C", str(destination), *args],
         check=True, stdout=subprocess.PIPE if capture else None,
     ).stdout
+
+
+def contenido_parche(patch):
+    # Los hashes de blobs cambian al renombrar; contenido, rutas y modos deben coincidir.
+    return re.sub(rb"(?m)^(index )[0-9a-f]+\.\.[0-9a-f]+", rb"\1", patch)
 
 
 def prepare(destination):
@@ -44,16 +50,16 @@ def prepare(destination):
         raise RuntimeError("Hay archivos sin seguimiento; se conserva el checkout.")
     if git(destination, "diff", "--cached", "--name-only", capture=True):
         raise RuntimeError("Hay cambios preparados; se conserva el checkout.")
-    current = git(destination, "diff", "--binary", capture=True)
-    expected = PATCH.read_bytes()
+    current = contenido_parche(git(destination, "diff", "--binary", capture=True))
+    expected = contenido_parche(PATCH.read_bytes())
     if current == expected:
         print("Zephium: revisión y parche ya preparados.")
         return
     if current:
-        raise RuntimeError("Hay cambios distintos del parche de Castor; no se sobrescriben.")
+        raise RuntimeError("Hay cambios distintos del parche de Quimera; no se sobrescriben.")
     git(destination, "apply", "--check", str(PATCH))
     git(destination, "apply", str(PATCH))
-    if git(destination, "diff", "--binary", capture=True) != expected:
+    if contenido_parche(git(destination, "diff", "--binary", capture=True)) != expected:
         raise RuntimeError("El parche aplicado no coincide con el revisado.")
     print("Zephium preparado:", destination)
 

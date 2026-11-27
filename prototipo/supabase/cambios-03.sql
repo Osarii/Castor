@@ -1,4 +1,4 @@
--- Castor · cambio aditivo 03 (aplicar en SQL Editor después de esquema.sql).
+-- Quimera · cambio aditivo 03 (aplicar en SQL Editor después de esquema.sql).
 
 -- La lista de estados admite pausado sin depender de haber aplicado cambios-02.
 alter table public.trabajos drop constraint if exists trabajos_estado_check;

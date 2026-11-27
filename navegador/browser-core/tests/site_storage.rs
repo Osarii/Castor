@@ -1,4 +1,4 @@
-use castor_browser_core::site_storage::SiteStorage;
+use quimera_browser_core::site_storage::SiteStorage;
 use url::Url;
 
 #[test]

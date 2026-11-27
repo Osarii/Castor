@@ -1,4 +1,4 @@
-// Datos de la empresa: los rellena Castor con los datos del proyecto al generar la plantilla.
+// Datos de la empresa: los rellena Quimera con los datos del proyecto al generar la plantilla.
 window.CRM_CONFIG = {
   empresa: "{{empresa.nombre}}",
   rubro: "{{empresa.rubro}}",

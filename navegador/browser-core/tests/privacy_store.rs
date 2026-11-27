@@ -1,6 +1,6 @@
 use std::fs;
 
-use castor_browser_core::privacy_store::{BlocklistStore, ExceptionProfile};
+use quimera_browser_core::privacy_store::{BlocklistStore, ExceptionProfile};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 

@@ -143,11 +143,11 @@ def verify_phase(phase: dict, log_dir: Path, before: dict[str, str] | None) -> N
     authored_line_limit()
     run(["cargo", "fmt", "--all"], cwd=WORKSPACE, log=log_dir / f"{phase_id}-formatear.log")
     run(["cargo", "fmt", "--all", "--check"], cwd=WORKSPACE, log=log_dir / f"{phase_id}-fmt.log")
-    listing = run(["cargo", "test", "-p", "castor-browser-core", "--all-features", "--", "--list"],
+    listing = run(["cargo", "test", "-p", "quimera-browser-core", "--all-features", "--", "--list"],
                   cwd=WORKSPACE, log=log_dir / f"{phase_id}-lista-pruebas.log")
     if phase["test"] not in listing:
         raise RuntimeError(f"Falta la prueba de aceptación {phase['test']}")
-    acceptance = run(["cargo", "test", "-p", "castor-browser-core", "--all-features", phase["test"]],
+    acceptance = run(["cargo", "test", "-p", "quimera-browser-core", "--all-features", phase["test"]],
                      cwd=WORKSPACE, log=log_dir / f"{phase_id}-aceptacion.log")
     if not re.search(r"test [^\n]*" + re.escape(phase["test"]) + r"[^\n]* \.\.\. ok", acceptance):
         raise RuntimeError(f"La prueba de aceptación no se ejecutó o quedó ignorada: {phase['test']}")

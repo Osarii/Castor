@@ -55,7 +55,7 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 
 - CSP y capacidades de la aplicación en [tauri.conf.json](../prototipo/src-tauri/tauri.conf.json) y [capabilities/default.json](../prototipo/src-tauri/capabilities/default.json).
 - Lista exacta de orígenes, métodos y encabezados en [seguridad-http.ts](../prototipo/supabase/functions/_shared/seguridad-http.ts).
-- HTTPS obligatorio fuera de loopback y ausencia de redirecciones autenticadas en [transporte.rs](../prototipo/src-tauri/src/castor/transporte.rs).
+- HTTPS obligatorio fuera de loopback y ausencia de redirecciones autenticadas en [transporte.rs](../prototipo/src-tauri/src/quimera/transporte.rs).
 
 **Evidencia y pendiente.** Las pruebas de CORS están en [seguridad-http.test.ts](../prototipo/supabase/functions/_shared/seguridad-http.test.ts). Verificar los valores reales de configuración, la separación desarrollo/producción, la exposición de servicios y los permisos mínimos. La CSP permite estilos inline: no debe describirse como una política que los bloquea por completo. HSTS y cabeceras del sitio web dependen de su despliegue y no quedan demostrados por la CSP de Tauri. Los filtros push/PR del [workflow de seguridad](../.github/workflows/seguridad.yml) conservan nombres de ramas anteriores a `integrado`.
 
@@ -73,7 +73,7 @@ Los procedimientos para comprobar estos controles están en [operación y valida
 
 **Implementado en el repositorio:**
 
-- Token local almacenado en el [llavero del sistema](../prototipo/src-tauri/src/castor/token.rs) y hash SHA-256 del token en el servidor.
+- Token local almacenado en el [llavero del sistema](../prototipo/src-tauri/src/quimera/token.rs) y hash SHA-256 del token en el servidor.
 - HMAC-SHA256 para el token CSRF de [Fiber](../prototipo/fiber-rs/src/security.rs).
 - TLS para servicios remotos, firma de artefactos y llave pública del actualizador.
 

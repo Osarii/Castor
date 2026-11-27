@@ -27,7 +27,7 @@ function crearDobleEscritorio(opciones?: { rol?: 'fde' | 'empresario'; urlMovil?
 
   const servicio: ServicioAuthEscritorio = {
     configurado: true,
-    urlMovil: opciones?.urlMovil ?? 'https://castor.example/movil.html',
+    urlMovil: opciones?.urlMovil ?? 'https://quimera.example/movil.html',
     async obtenerSesionFde() { return null; },
     async iniciarSesionFde(correo) {
       if ((opciones?.rol ?? 'fde') !== 'fde') {
@@ -77,8 +77,8 @@ describe('utilidades criptográficas de código QR', () => {
   });
 
   test('construirCargaQr y extraerCodigoQr funcionan con URL y con código directo', () => {
-    const url = construirCargaQr('K7M4P9X2', 'https://castor.example/movil.html');
-    expect(url).toBe('https://castor.example/movil.html?c=K7M4P9X2');
+    const url = construirCargaQr('K7M4P9X2', 'https://quimera.example/movil.html');
+    expect(url).toBe('https://quimera.example/movil.html?c=K7M4P9X2');
     expect(extraerCodigoQr(url)).toBe('K7M4P9X2');
 
     expect(construirCargaQr('K7M4P9X2', '')).toBe('K7M4P9X2');
@@ -117,7 +117,7 @@ describe('login FDE de escritorio y vinculación QR real (doble en memoria)', ()
     const doble = crearDobleEscritorio();
     configurarServicioAuthEscritorio(doble.servicio);
 
-    expect(await entrarFdeEscritorio('fde@castor.com', 'secreta123')).toBe(true);
+    expect(await entrarFdeEscritorio('fde@quimera.example', 'secreta123')).toBe(true);
     const codigo = await generarCodigoQrReal();
     expect(codigo?.length).toBe(8);
     expect(authFde.codigoActivo?.cargaQr).toContain(`?c=${codigo}`);

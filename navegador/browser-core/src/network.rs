@@ -178,7 +178,7 @@ impl NetworkClient {
         );
         let client = Client::builder()
             .redirect(Policy::none())
-            .user_agent("CastorBrowser/0.0 (experimental)")
+            .user_agent("QuimeraBrowser/0.0 (experimental)")
             .default_headers(headers)
             .connect_timeout(limits.connect_timeout)
             .timeout(limits.request_timeout)

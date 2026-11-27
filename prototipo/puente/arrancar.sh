@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Arranca Fiber (solo loopback, sin código de operador) y el puente Castor. Ctrl+C detiene ambos.
+# Arranca Fiber (solo loopback, sin código de operador) y el puente Quimera. Ctrl+C detiene ambos.
 # No activa ORCHESTOR_AGY_KEYCHAIN_CLI: eso se agrega a mano solo en una corrida autorizada.
 FIBER="$HOME/Documents/ORCHESTOR_MVP_REAL_001/orchestor"
 AQUI="${0:A:h}/.."

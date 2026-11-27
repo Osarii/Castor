@@ -18,7 +18,7 @@
   import { isDirectoryListing, landingUrl } from "./landing";
   import { proyectos } from "$lib/estado/proyectos.svelte";
   import { chats, agregarMensajeChat } from "$lib/estado/chats.svelte";
-  import { servicioChatCastor } from "$lib/servicios/chatCastor";
+  import { servicioChatQuimera } from "$lib/servicios/chatQuimera";
   import { command, type Snapshot, type Element, type Annotation, type Candidate, type Capture, type Drawing, type Operation } from "./service";
   import { publicarSesionDiseno } from "$lib/servicios/capturaFase";
   let project = $state(""),
@@ -224,7 +224,7 @@
     );
     const message = incluirDetallesPagina ? prepared.objective : [...annotations.filter((a) => !excludedAnnotations.includes(a.id)).map((a) => a.comment), ...captures.filter((c) => !excludedCaptures.includes(c.id)).map((c) => c.comment)].filter(Boolean).join("\n\n");
     if (!message) throw new Error("Agrega una nota o incluye los detalles de la página antes de enviar.");
-    const response = await servicioChatCastor.enviar(message, {
+    const response = await servicioChatQuimera.enviar(message, {
       ...context,
       repo,
       proyecto_id: source?.trabajo_id ?? project,

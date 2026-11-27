@@ -1,10 +1,10 @@
 //! Privileged bridge for the existing Lodge engine. Inspected pages never receive IPC.
 use crate::browser_lifecycle::ManagedBrowser;
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::load_static_page,
     network::{NetworkClient, NetworkLimits},
 };
-use castor_design_mode::{
+use quimera_design_mode::{
     browser::NavigationControl,
     development::DevServer,
     inspection::{Snapshot, snapshot},
@@ -491,7 +491,7 @@ pub async fn design_mode(
         drop(session.pending_capture);
         if action == "inspect" {
             let mut value = result;
-            let mut e: castor_design_mode::inspection::Element =
+            let mut e: quimera_design_mode::inspection::Element =
                 serde_json::from_value(value["element"].clone()).map_err(|e| e.to_string())?;
             let page = Arc::make_mut(s.page.as_mut().ok_or("Carga una página primero")?);
             e.node = page

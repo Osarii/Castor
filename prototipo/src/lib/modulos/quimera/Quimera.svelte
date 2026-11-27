@@ -10,7 +10,7 @@
   let resultados = $state<Caso[] | null>(null); // null = sin búsqueda
   let turno = 0;
 
-  onMount(async () => { recientes = await servicios.recientesCastor(); });
+  onMount(async () => { recientes = await servicios.recientesQuimera(); });
 
   // Búsqueda reactiva; descarta respuestas viejas si se sigue escribiendo
   $effect(() => {

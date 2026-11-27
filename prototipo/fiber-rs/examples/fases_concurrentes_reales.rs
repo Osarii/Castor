@@ -99,7 +99,7 @@ fn main() {
 }
 
 fn ejecutar() -> Result<(), String> {
-    let raiz = std::env::temp_dir().join(format!("castor-fases-reales-{}", Uuid::new_v4()));
+    let raiz = std::env::temp_dir().join(format!("quimera-fases-reales-{}", Uuid::new_v4()));
     let _limpieza = Limpieza(raiz.clone());
     let repo = raiz.join("repo");
     let data = raiz.join("data");

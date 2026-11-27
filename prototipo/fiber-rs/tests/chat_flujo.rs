@@ -54,7 +54,7 @@ impl EjecutorMision for Guion {
 
 #[test]
 fn la_segunda_fase_espera_verificacion_y_base_integrada() {
-    let dir = std::env::temp_dir().join(format!("castor-chat-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-chat-{}", uuid::Uuid::new_v4()));
     let contexto = ContextoChat {
         proyecto_id: "chat".into(),
         repo: "/tmp/repo".into(),

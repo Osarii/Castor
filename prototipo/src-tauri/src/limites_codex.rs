@@ -50,7 +50,7 @@ fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, Str
             }
         });
         let stdin = child.stdin.as_mut().ok_or("No se pudo escribir a Codex")?;
-        writeln!(stdin, "{}", serde_json::json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"castor","title":"Quimera","version":"0.1.0"}}})).map_err(|_| "No se pudo inicializar Codex")?;
+        writeln!(stdin, "{}", serde_json::json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"quimera","title":"Quimera","version":"0.1.0"}}})).map_err(|_| "No se pudo inicializar Codex")?;
         stdin.flush().map_err(|_| "No se pudo inicializar Codex")?;
         let inicio = Instant::now();
         let mut inicializado = false;

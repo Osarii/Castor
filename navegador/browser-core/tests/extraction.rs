@@ -1,4 +1,4 @@
-use castor_browser_core::extraction::{ExtractionError, ExtractionLimits, extract_html};
+use quimera_browser_core::extraction::{ExtractionError, ExtractionLimits, extract_html};
 use url::Url;
 
 fn url() -> Url {

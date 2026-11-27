@@ -1,4 +1,4 @@
-use castor_browser_core::dom::{DomError, DomLimits, NodeKind, parse_html};
+use quimera_browser_core::dom::{DomError, DomLimits, NodeKind, parse_html};
 use url::Url;
 
 fn base() -> Url {
@@ -45,8 +45,8 @@ fn enlaces_resueltos_y_esquemas_peligrosos_fuera() {
 
 #[test]
 fn dom_reemplazo_libera_arbol() {
-    use castor_browser_core::tabs::{HistoryAction, Tabs};
-    use castor_browser_core::{
+    use quimera_browser_core::tabs::{HistoryAction, Tabs};
+    use quimera_browser_core::{
         basic_page::{BasicPage, StaticPage},
         layout::Layout,
     };

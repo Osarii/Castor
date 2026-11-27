@@ -1,5 +1,5 @@
 //! Consulta opcional de Fiber a Quimera (buscador local de errores conocidos).
-//! Port de `server/fiber-castor.mjs`: solo envía errores de herramienta/runtime,
+//! Cliente de consulta: solo envía errores de herramienta/runtime,
 //! nunca fallos de lógica (aserciones), y filtra por umbral, margen e identidad.
 
 use std::collections::{BTreeSet, HashMap};
@@ -28,7 +28,7 @@ pub const TOOL_PHRASES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ConfigFiberCastor {
+pub struct ConfigFiberQuimera {
     pub url: String,
     pub reranker: Option<String>,
     pub threshold: f64,
@@ -57,7 +57,7 @@ pub struct FirmaError {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CasoCastor {
+pub struct CasoQuimera {
     pub id: Option<String>,
     pub fingerprint: Option<String>,
     pub tool: Option<String>,
@@ -68,7 +68,7 @@ pub struct CasoCastor {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ResultadoEvaluadoCastor {
+pub struct ResultadoEvaluadoQuimera {
     pub id: Option<String>,
     pub tool: Option<String>,
     pub error_code: Option<String>,
@@ -87,7 +87,7 @@ fn es_url_http(s: &str) -> bool {
 }
 
 /// Lee la configuración opt-in desde variables de entorno (`ORCHESTOR_FIBER_CASTOR=1`).
-pub fn fiber_castor_from_env(env: &HashMap<String, String>) -> Result<Option<ConfigFiberCastor>, String> {
+pub fn fiber_quimera_from_env(env: &HashMap<String, String>) -> Result<Option<ConfigFiberQuimera>, String> {
     if env.get("ORCHESTOR_FIBER_CASTOR").map(String::as_str) != Some("1") {
         return Ok(None);
     }
@@ -130,7 +130,7 @@ pub fn fiber_castor_from_env(env: &HashMap<String, String>) -> Result<Option<Con
         parse_f64("ORCHESTOR_FIBER_CASTOR_TIMEOUT_MS", DEFAULT_TIMEOUT_MS as f64, 200.0, 30_000.0)?
             as u64;
 
-    Ok(Some(ConfigFiberCastor {
+    Ok(Some(ConfigFiberQuimera {
         url,
         reranker,
         threshold,
@@ -286,7 +286,7 @@ pub fn extract_error_signature(output: &str) -> FirmaError {
 }
 
 /// Comprueba si un caso de Quimera comparte la identidad del error (código y frase).
-pub fn identity_mismatch(caso: &CasoCastor, firma: &FirmaError) -> Option<&'static str> {
+pub fn identity_mismatch(caso: &CasoQuimera, firma: &FirmaError) -> Option<&'static str> {
     let texto = format!(
         "{} {}",
         caso.error_code.as_deref().unwrap_or(""),
@@ -310,11 +310,11 @@ pub fn identity_mismatch(caso: &CasoCastor, firma: &FirmaError) -> Option<&'stat
 }
 
 /// Filtra casos devueltos por Quimera según umbral, margen respecto al mejor e identidad.
-pub fn evaluar_casos_castor(
-    casos: &[CasoCastor],
+pub fn evaluar_casos_quimera(
+    casos: &[CasoQuimera],
     firma: &FirmaError,
-    cfg: &ConfigFiberCastor,
-) -> Vec<ResultadoEvaluadoCastor> {
+    cfg: &ConfigFiberQuimera,
+) -> Vec<ResultadoEvaluadoQuimera> {
     if casos.is_empty() {
         return vec![];
     }
@@ -323,7 +323,7 @@ pub fn evaluar_casos_castor(
         .map(|c| c.score)
         .fold(f64::NEG_INFINITY, f64::max);
 
-    let mut evaluados: Vec<ResultadoEvaluadoCastor> = casos
+    let mut evaluados: Vec<ResultadoEvaluadoQuimera> = casos
         .iter()
         .map(|c| {
             let rechazo = if c.score < cfg.threshold {
@@ -333,7 +333,7 @@ pub fn evaluar_casos_castor(
             } else {
                 identity_mismatch(c, firma).map(str::to_string)
             };
-            ResultadoEvaluadoCastor {
+            ResultadoEvaluadoQuimera {
                 id: c.id.clone(),
                 tool: c.tool.clone(),
                 error_code: c.error_code.clone(),
@@ -362,8 +362,8 @@ pub fn evaluar_casos_castor(
 }
 
 /// Construye el bloque de pistas para el prompt de reparación (vacío si Quimera guarda silencio).
-pub fn castor_guide(aceptados: &[ResultadoEvaluadoCastor]) -> String {
-    let validos: Vec<&ResultadoEvaluadoCastor> = aceptados.iter().filter(|r| r.accepted).collect();
+pub fn quimera_guide(aceptados: &[ResultadoEvaluadoQuimera]) -> String {
+    let validos: Vec<&ResultadoEvaluadoQuimera> = aceptados.iter().filter(|r| r.accepted).collect();
     if validos.is_empty() {
         return String::new();
     }
@@ -393,15 +393,15 @@ mod tests {
     #[test]
     fn desactivado_por_defecto_y_valida_env_cuando_activo() {
         let mut env = HashMap::new();
-        assert!(fiber_castor_from_env(&env).unwrap().is_none());
+        assert!(fiber_quimera_from_env(&env).unwrap().is_none());
 
         env.insert("ORCHESTOR_FIBER_CASTOR".into(), "1".into());
-        let cfg = fiber_castor_from_env(&env).unwrap().unwrap();
+        let cfg = fiber_quimera_from_env(&env).unwrap().unwrap();
         assert_eq!(cfg.url, DEFAULT_URL);
         assert_eq!(cfg.threshold, DEFAULT_THRESHOLD);
 
         env.insert("ORCHESTOR_FIBER_CASTOR_URL".into(), "ftp://invalido".into());
-        assert!(fiber_castor_from_env(&env).is_err());
+        assert!(fiber_quimera_from_env(&env).is_err());
     }
 
     #[test]
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn filtra_por_umbral_margen_identidad_y_genera_guia() {
         let firma = extract_error_signature("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'foo'");
-        let cfg = ConfigFiberCastor {
+        let cfg = ConfigFiberQuimera {
             url: DEFAULT_URL.into(),
             reranker: None,
             threshold: 3.0,
@@ -429,7 +429,7 @@ mod tests {
             timeout_ms: 5000,
         };
         let casos = vec![
-            CasoCastor {
+            CasoQuimera {
                 id: Some("c1".into()),
                 fingerprint: None,
                 tool: Some("node".into()),
@@ -438,7 +438,7 @@ mod tests {
                 solution: Some("Instalar dependencia faltante".into()),
                 score: 4.5,
             },
-            CasoCastor {
+            CasoQuimera {
                 id: Some("c2".into()),
                 fingerprint: None,
                 tool: Some("node".into()),
@@ -448,12 +448,12 @@ mod tests {
                 score: 1.2,
             },
         ];
-        let eval = evaluar_casos_castor(&casos, &firma, &cfg);
+        let eval = evaluar_casos_quimera(&casos, &firma, &cfg);
         assert!(eval[0].accepted);
         assert!(!eval[1].accepted);
         assert_eq!(eval[1].rejection.as_deref(), Some("puntaje_bajo"));
 
-        let guia = castor_guide(&eval);
+        let guia = quimera_guide(&eval);
         assert!(guia.contains("Instalar dependencia faltante"));
     }
 }

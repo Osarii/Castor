@@ -260,7 +260,7 @@ index 4a2ce0c..4fd2e7e 100644
      }
  }
 +
-+/// Full-resolution viewport image for Castor. Never upscale a thumbnail.
++/// Full-resolution viewport image for Quimera. Never upscale a thumbnail.
 +/// Decode under limits before passing native output across the IPC boundary.
 +pub(crate) fn full_png(bytes: Vec<u8>, expected: (u32, u32)) -> Option<Vec<u8>> {
 +    if bytes.len() > RAW_BYTES || !input_dimensions(expected.0, expected.1) {
@@ -281,7 +281,7 @@ index 4a2ce0c..4fd2e7e 100644
 +}
 +
 +#[cfg(test)]
-+mod castor_tests {
++mod quimera_tests {
 +    use super::*;
 +    fn png() -> Vec<u8> {
 +        let image = image::DynamicImage::ImageRgb8(image::RgbImage::new(1000, 700));

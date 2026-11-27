@@ -6,7 +6,7 @@
   import { nav } from "../../src/lib/estado/navegacion.svelte";
 </script>
 <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={false}>
-  {#snippet titulo()}<span>Castor</span>{/snippet}
+  {#snippet titulo()}<span>Quimera</span>{/snippet}
   {#snippet riel()}<Riel />{/snippet}
   {#snippet arbol()}<Arbol />{/snippet}
   {#snippet derecho()}{/snippet}

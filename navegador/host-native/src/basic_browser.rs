@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::load_static_page,
     layout::PaintKind,
     navigation::NavigationId,
@@ -15,9 +15,9 @@ use castor_browser_core::{
 };
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 
-use crate::{CastorWindow, PaintItem, TabItem};
+use crate::{QuimeraWindow, PaintItem, TabItem};
 
-pub fn bind(app: &CastorWindow) {
+pub fn bind(app: &QuimeraWindow) {
     let state = Arc::new(Mutex::new(Tabs::new(5)));
     let client = Arc::new(NetworkClient::new(NetworkLimits::default()).expect("HTTP client"));
     let policy = Arc::new(HostBlocklist::embedded().expect("embedded blocklist"));
@@ -168,7 +168,7 @@ pub fn bind(app: &CastorWindow) {
     });
 }
 
-fn show_active(app: &CastorWindow, state: &Tabs) {
+fn show_active(app: &QuimeraWindow, state: &Tabs) {
     let tab = state.active();
     let items: Vec<TabItem> = state
         .all()
@@ -223,7 +223,7 @@ fn go_history(
     state: &Arc<Mutex<Tabs>>,
     client: &Arc<NetworkClient>,
     policy: &Arc<HostBlocklist>,
-    weak: &Weak<CastorWindow>,
+    weak: &Weak<QuimeraWindow>,
     offset: isize,
 ) {
     let target = {
@@ -250,7 +250,7 @@ fn start(
     state: &Arc<Mutex<Tabs>>,
     client: &Arc<NetworkClient>,
     policy: &Arc<HostBlocklist>,
-    weak: &Weak<CastorWindow>,
+    weak: &Weak<QuimeraWindow>,
     tab: TabId,
     raw: String,
     action: HistoryAction,
@@ -286,15 +286,15 @@ fn start(
 }
 
 fn finish(
-    app: &CastorWindow,
+    app: &QuimeraWindow,
     state: &Arc<Mutex<Tabs>>,
     policy: &HostBlocklist,
     tab: TabId,
     id: NavigationId,
     action: HistoryAction,
     result: Result<
-        castor_browser_core::basic_page::StaticPage,
-        castor_browser_core::basic_page::BasicPageError,
+        quimera_browser_core::basic_page::StaticPage,
+        quimera_browser_core::basic_page::BasicPageError,
     >,
 ) {
     let mut guard = state.lock().unwrap();

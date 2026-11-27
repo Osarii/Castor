@@ -1,7 +1,7 @@
 // Estado e historial persistente de chats por proyecto.
 // Guarda conversaciones y configuración local (repo, base_commit, test_command) en localStorage con try/catch.
 
-import type { IntencionChatCastor } from '$lib/servicios/chatCastor';
+import type { IntencionChatQuimera } from '$lib/servicios/chatQuimera';
 import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
 
 const CLAVE_CHATS = 'castor:chats:v1';
@@ -18,7 +18,7 @@ export interface MensajeChat {
   rol: 'usuario' | 'asistente' | 'sistema';
   texto: string;
   creadoEn: string;
-  intencion?: IntencionChatCastor;
+  intencion?: IntencionChatQuimera;
   plan?: NuevoObjetivoInput | null;
   objetivoId?: string | null;
   planEnviado?: boolean;

@@ -1,6 +1,6 @@
-//! Red y navegación acotadas del futuro navegador de Castor.
+//! Red y navegación acotadas del futuro navegador de Quimera.
 //!
-//! Este crate no enlaza el host de Castor ni crea UI. Cada URL, incluido cada
+//! Este crate no enlaza el host de Quimera ni crea UI. Cada URL, incluido cada
 //! redirect, pasa por la política antes de abrir una conexión.
 
 pub mod basic_page;

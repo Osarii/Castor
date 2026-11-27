@@ -1,4 +1,4 @@
--- Castor · cambio 08 (aplicar en SQL Editor después de cambios-07).
+-- Quimera · cambio 08 (aplicar en SQL Editor después de cambios-07).
 -- Módulo «Escucha»: portal y gestión de reportes de errores, ideas y experiencias,
 -- con seguimiento público mediante hash de clave privada, adjuntos seguros,
 -- auditoría de acciones y preparación de misiones Fiber para consultores FDE.

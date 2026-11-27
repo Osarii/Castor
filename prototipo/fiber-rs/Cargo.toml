@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [[bin]]
 name = "castor-mcp"
-path = "src/bin/castor_mcp.rs"
+path = "src/bin/quimera_mcp.rs"
 
 [dependencies]
 flate2 = "1.1"

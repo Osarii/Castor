@@ -14,7 +14,7 @@
   import Lista from '../../src/lib/modulos/proyecto/Lista.svelte';
   import Proyecto from '../../src/lib/modulos/proyecto/Proyecto.svelte';
   import Reuniones from '../../src/lib/modulos/reuniones/Reuniones.svelte';
-  import Castor from '../../src/lib/modulos/castor/Castor.svelte';
+  import Quimera from '../../src/lib/modulos/quimera/Quimera.svelte';
   import Ajustes from '../../src/lib/modulos/ajustes/Ajustes.svelte';
   import Escucha from '../../src/lib/modulos/escucha/Escucha.svelte';
   import Login from '../../src/lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -65,7 +65,7 @@
     <main class="app-main" id="contenido"><div class="app-content">
       {#if nav.proyecto}<Proyecto />
       {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
-      {:else if nav.seccion === 'biblioteca'}<Castor />
+      {:else if nav.seccion === 'biblioteca'}<Quimera />
       {:else if nav.seccion === 'ajustes'}<Ajustes />
       {:else}<Lista />{/if}
     </div></main>

@@ -228,7 +228,7 @@ fn lanzar<'scope, 'env, 'a>(
     let hilo_identidad = identidad.clone();
     let ruta = fase.ruta.clone();
 
-    let lanzado = std::thread::Builder::new().name("castor-fase".into()).spawn_scoped(s, move || {
+    let lanzado = std::thread::Builder::new().name("quimera-fase".into()).spawn_scoped(s, move || {
         let cuentas_ref = [cuentas[0].as_deref(), cuentas[1].as_deref(), cuentas[2].as_deref()];
         let ejecucion = catch_unwind(AssertUnwindSafe(|| {
             ejecutor.ejecutar_manifiesto_con_cuenta(&manifiesto_fase, &hilo_run, &cancelar, cuentas_ref, data_dir)

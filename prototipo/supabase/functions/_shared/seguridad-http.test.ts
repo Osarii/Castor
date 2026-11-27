@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { protegerPost, responderJson } from './seguridad-http';
 
 const url = 'https://api.example/functions/v1/prueba';
-const origen = 'https://castor.example';
+const origen = 'https://quimera.example';
 
 test('autoriza el preflight solo para el origen, método y cabeceras previstos', async () => {
   const manejar = protegerPost(origen, () => {

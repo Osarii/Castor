@@ -1,7 +1,7 @@
 import { getContext, setContext } from 'svelte';
 export type Seccion = 'hoy' | 'entradas' | 'proyectos' | 'biblioteca' | 'ajustes';
 export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno';
-export type Pantalla = 'panel' | 'reuniones' | 'escucha' | 'castor' | 'lienzo' | 'chat' | 'trabajos' | 'design' | 'transcripciones';
+export type Pantalla = 'panel' | 'reuniones' | 'escucha' | 'quimera' | 'lienzo' | 'chat' | 'trabajos' | 'design' | 'transcripciones';
 
 function leerArbol() { try { return localStorage.getItem('quimera:proyectos-visible') !== '0'; } catch { return true; } }
 const interfaz = $state({ arbolVisible:leerArbol(), menuMovil:false });
@@ -45,7 +45,7 @@ export function crearNavegacion() {
     nav.fase = null;
     nav.abierto = null;
     nav.menuMovil = false;
-    nav.pantalla = seccion === 'hoy' ? 'panel' : seccion === 'biblioteca' ? 'castor' : seccion === 'entradas' ? nav.entrada === 'reportes' ? 'escucha' : 'reuniones' : 'lienzo';
+    nav.pantalla = seccion === 'hoy' ? 'panel' : seccion === 'biblioteca' ? 'quimera' : seccion === 'entradas' ? nav.entrada === 'reportes' ? 'escucha' : 'reuniones' : 'lienzo';
   }
 
   function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
@@ -85,7 +85,7 @@ export function crearNavegacion() {
   function ir(pantalla: Pantalla, proyecto?: string) {
     if (proyecto) { irProyecto(proyecto, pantalla === 'chat' ? 'chat' : pantalla === 'design' ? 'diseno' : 'lienzo'); return; }
     if (pantalla === 'panel') irSeccion('hoy');
-    else if (pantalla === 'castor') irSeccion('biblioteca');
+    else if (pantalla === 'quimera') irSeccion('biblioteca');
     else if (pantalla === 'reuniones' || pantalla === 'transcripciones' || pantalla === 'escucha') {
       nav.entrada = pantalla === 'escucha' ? 'reportes' : 'reuniones';
       irSeccion('entradas');

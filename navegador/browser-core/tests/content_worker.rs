@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use castor_browser_core::content_worker::{
+use quimera_browser_core::content_worker::{
     ContentWorker, MAX_MESSAGE_BYTES, Message, MessageKind, WorkerError, decode_message,
     encode_message, run_worker,
 };

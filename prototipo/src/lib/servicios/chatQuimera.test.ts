@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  crearServicioChatCastor,
+  crearServicioChatQuimera,
   esMensajeControl,
   esRespuestaConPlan,
   parsearListaRutas,
@@ -8,8 +8,8 @@ import {
   validarContextoChat,
   validarRutasAlcance,
   type InvocadorTauri,
-  type RespuestaChatCastor,
-} from './chatCastor';
+  type RespuestaChatQuimera,
+} from './chatQuimera';
 import type { NuevoObjetivoInput } from './objetivos';
 
 const PLAN_EJEMPLO: NuevoObjetivoInput = {
@@ -54,7 +54,7 @@ const PLAN_EJEMPLO: NuevoObjetivoInput = {
   ],
 };
 
-describe('chatCastor: validación de contexto y rutas de alcance', () => {
+describe('chatQuimera: validación de contexto y rutas de alcance', () => {
   test('acepta contexto completo con rutas válidas y limpia espacios', () => {
     const res = validarContextoChat(
       {
@@ -161,12 +161,12 @@ describe('chatCastor: validación de contexto y rutas de alcance', () => {
   });
 });
 
-describe('chatCastor: servicio con doble de invoke', () => {
-  test('invoca chat_castor con mensaje, rutas de alcance y devuelve plan construir', async () => {
+describe('chatQuimera: servicio con doble de invoke', () => {
+  test('invoca chat_quimera con mensaje, rutas de alcance y devuelve plan construir', async () => {
     const llamadas: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
     const doble: InvocadorTauri = async <T>(cmd: string, args?: Record<string, unknown>) => {
       llamadas.push({ cmd, args });
-      const res: RespuestaChatCastor = {
+      const res: RespuestaChatQuimera = {
         intencion: 'construir',
         respuesta: 'Preparé un plan de 6 fases para el CRM.',
         plan: PLAN_EJEMPLO,
@@ -175,7 +175,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
       return res as T;
     };
 
-    const servicio = crearServicioChatCastor(doble);
+    const servicio = crearServicioChatQuimera(doble);
     const out = await servicio.enviar('  crm para tienda de empanadas  ', {
       proyecto_id: 'trab-empanadas',
       repo: '/tmp/empanadas',
@@ -187,7 +187,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
     });
 
     expect(llamadas).toHaveLength(1);
-    expect(llamadas[0].cmd).toBe('chat_castor');
+    expect(llamadas[0].cmd).toBe('chat_quimera');
     expect(llamadas[0].args).toEqual({
       mensaje: 'crm para tienda de empanadas',
       contexto: {
@@ -216,7 +216,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
       } as T;
     };
 
-    const servicio = crearServicioChatCastor(doble);
+    const servicio = crearServicioChatQuimera(doble);
     const out = await servicio.enviar('estado', {
       proyecto_id: 'trab-1',
       repo: '/tmp/repo',
@@ -233,7 +233,7 @@ describe('chatCastor: servicio con doble de invoke', () => {
       invocado = true;
       return {} as T;
     };
-    const servicio = crearServicioChatCastor(doble);
+    const servicio = crearServicioChatQuimera(doble);
 
     await expect(
       servicio.enviar('crm para tienda de empanadas', {

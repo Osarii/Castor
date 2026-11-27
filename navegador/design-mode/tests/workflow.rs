@@ -1,10 +1,10 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::{BasicPage, StaticPage},
     dom::{DomLimits, parse_html},
     layout::{LayoutLimits, layout_document},
     style::{StyleSheet, compute_styles},
 };
-use castor_design_mode::{
+use quimera_design_mode::{
     inspection::{Snapshot, snapshot},
     source,
     store::Store,
@@ -122,11 +122,11 @@ fn source_locator_never_follows_symlinks_outside_project() {
 
 #[tokio::test]
 async fn real_local_navigation_to_persistent_annotation_and_source() {
-    use castor_browser_core::{
+    use quimera_browser_core::{
         basic_page::load_static_page,
         network::{NetworkClient, NetworkLimits},
     };
-    use castor_design_mode::policy::LocalProject;
+    use quimera_design_mode::policy::LocalProject;
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());

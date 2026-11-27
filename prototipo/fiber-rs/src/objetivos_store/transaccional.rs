@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn espera_a_un_candado_ocupado_mas_de_medio_segundo() {
-        let data = std::env::temp_dir().join(format!("castor-candado-{}", uuid::Uuid::new_v4()));
+        let data = std::env::temp_dir().join(format!("quimera-candado-{}", uuid::Uuid::new_v4()));
         let ocupado = JsonObjetivosStore::abrir(&data).unwrap();
         let soltar = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(900));

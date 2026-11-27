@@ -210,7 +210,7 @@ test("exports saved captures with drawings as a valid PNG", async ({ page }) => 
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar captura con trazos" }).first().click();
   const download = await downloadEvent;
-  expect(download.suggestedFilename()).toBe("castor-capture.png");
+  expect(download.suggestedFilename()).toBe("quimera-capture.png");
   const stream = await download.createReadStream();
   if (!stream) throw new Error("Missing exported PNG");
   const chunks = [];
@@ -256,7 +256,7 @@ test("desktop exports report native failures and allow retry", async ({ page }) 
       invoke: async (command: string, args: any) => {
         (globalThis as any).__exports.push({ command, args });
         if ((globalThis as any).__exports.length === 1) throw new Error("Descargas no disponible");
-        return "C:\\Users\\FDE\\Downloads\\castor-capture-test.png";
+        return "C:\\Users\\FDE\\Downloads\\quimera-capture-test.png";
       },
     };
   });
@@ -264,7 +264,7 @@ test("desktop exports report native failures and allow retry", async ({ page }) 
   await exportButton.click();
   await expect(page.getByRole("alert")).toContainText("Descargas no disponible");
   await exportButton.click();
-  await expect(page.getByRole("status").filter({ hasText: "Captura guardada" })).toContainText("Downloads\\castor-capture-test.png");
+  await expect(page.getByRole("status").filter({ hasText: "Captura guardada" })).toContainText("Downloads\\quimera-capture-test.png");
   await expect(page.getByRole("alert")).toHaveCount(0);
   const calls = await page.evaluate(() => (globalThis as any).__exports);
   expect(calls).toHaveLength(2);

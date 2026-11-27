@@ -1,4 +1,4 @@
--- Castor · cambio 10 (ISO/IEC 27001:2022 A.8.15, ISO/IEC 25010 Responsabilidad/No repudio, ISO/IEC 27701 Privacidad).
+-- Quimera · cambio 10 (ISO/IEC 27001:2022 A.8.15, ISO/IEC 25010 Responsabilidad/No repudio, ISO/IEC 27701 Privacidad).
 -- Aplicar en SQL Editor después de esquema.sql y cambios-08.sql.
 
 -- ============================================================================

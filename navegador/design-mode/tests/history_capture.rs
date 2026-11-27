@@ -1,4 +1,4 @@
-use castor_design_mode::{
+use quimera_design_mode::{
     captures::{Drawing, Point, comparable, validate},
     history::scoped_file,
     inspection::Snapshot,

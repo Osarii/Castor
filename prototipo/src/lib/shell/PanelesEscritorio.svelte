@@ -39,7 +39,7 @@
       {:else if panel.id === 'notas'}
         {#await import('./Notas.svelte')}<p role="status">Abriendo notas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las notas.</p>{/await}
       {:else}
-        {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
+        {#await import('$lib/modulos/quimera/Quimera.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
       {/if}
     </div>
   </VentanaEscritorio>

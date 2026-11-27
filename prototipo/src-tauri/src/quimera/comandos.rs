@@ -93,7 +93,7 @@ pub async fn buscar_casos(app: AppHandle, consulta: String) -> Result<Value, Err
 }
 
 #[tauri::command]
-pub async fn recientes_castor() -> Result<Value, ErrorServicio> {
+pub async fn recientes_quimera() -> Result<Value, ErrorServicio> {
     // shortcut: el contrato HTTP no publica recientes; devolver vacío hasta que exista una ruta.
     Ok(json!({ "casos": [] }))
 }

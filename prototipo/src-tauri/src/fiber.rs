@@ -365,7 +365,7 @@ mod pruebas {
 
     #[test]
     fn lista_evidencias_reales_y_vacio_si_no_hay_carpeta() {
-        let dir = std::env::temp_dir().join(format!("castor-ev-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quimera-ev-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(listar_evidencias(&dir).is_empty());
         guardar_evidencia(&dir, &evidencia("a")).unwrap();

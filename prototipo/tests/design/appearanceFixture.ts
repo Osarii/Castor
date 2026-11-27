@@ -11,7 +11,7 @@ export async function prepareAppearance(page: Page, theme: 'light' | 'dark') {
         if (command === 'sistema_macos') return false;
         if (command === 'concurrencia_fases_global') return 1;
         if (command === 'estado_git') return { rama: 'main', cambios: 0, adelante: 0, atras: 0 };
-        if (['recientes_castor', 'buscar_casos'].includes(command)) return { casos: [] };
+        if (['recientes_quimera', 'buscar_casos'].includes(command)) return { casos: [] };
         if (['cuentas_codex_listar', 'cuentas_agente_listar'].includes(command)) return [];
         if (command === 'listar_reuniones') return { sesiones: [] };
         if (command === 'objetivos' && args?.accion === 'listar') return [];

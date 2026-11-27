@@ -12,9 +12,9 @@
     esRespuestaConPlan,
     parsearListaRutas,
     requiereConfirmacionAccion,
-    servicioChatCastor,
+    servicioChatQuimera,
     validarContextoChat,
-  } from '$lib/servicios/chatCastor';
+  } from '$lib/servicios/chatQuimera';
   import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { gitHead } from '$lib/servicios/vistaFases';
   import ListaMensajes from './ListaMensajes.svelte';
@@ -141,7 +141,7 @@
     agregarMensajeChat(proyectoId, { rol: 'usuario', texto, objetivoId: nav.tarea });
 
     try {
-      const res = await servicioChatCastor.enviar(texto, val.contexto);
+      const res = await servicioChatQuimera.enviar(texto, val.contexto);
       const objetivoDestino = res.objetivo_id ?? tareaId ?? objetivoActivo ?? null;
       const accionCritica = requiereConfirmacionAccion(res.intencion) ? res.intencion : null;
 

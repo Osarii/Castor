@@ -1,5 +1,5 @@
 //! Pruebas de dominio portadas de la rama original (amigo/feat-yubran) y
-//! adaptadas al modelo de Castor (`EjecutorMision`, `Bloqueada`, `Fallida`).
+//! adaptadas al modelo de Quimera (`EjecutorMision`, `Bloqueada`, `Fallida`).
 use fiber_rs::autonomia::comando;
 use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::objetivos::*;
@@ -38,7 +38,7 @@ fn reservado(o: &mut Objetivo) {
 struct Temporal(std::path::PathBuf);
 impl Temporal {
     fn nuevo() -> Self {
-        let d = std::env::temp_dir().join(format!("castor-dominio-{}", uuid::Uuid::new_v4()));
+        let d = std::env::temp_dir().join(format!("quimera-dominio-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         Self(d)
     }

@@ -28,7 +28,7 @@
     for (const ronda of [1, 2]) {
       estado = `ronda ${ronda}`;
       await medir(`R${ronda} abrir DEVSEC`, () => q('.devsec-btn')?.click());
-      for (const id of ['reuniones', 'transcripciones', 'castor', 'panel']) {
+      for (const id of ['reuniones', 'transcripciones', 'quimera', 'panel']) {
         await medir(`R${ronda} → ${id}`, () => q(`.sb-fde .nav-item[data-id="${id}"]`)?.click());
       }
       await medir(`R${ronda} tema`, () => q('.isla-top [aria-label^="Cambiar"]')?.click(), 900);

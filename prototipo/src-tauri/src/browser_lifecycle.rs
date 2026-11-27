@@ -1,5 +1,5 @@
 //! Own only the temporary profiles created by this app, never a user's browser.
-use castor_design_mode::browser::Browser;
+use quimera_design_mode::browser::Browser;
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},

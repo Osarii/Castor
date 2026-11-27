@@ -1,4 +1,4 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     basic_page::StaticPage,
     dom::{Document, NodeId, NodeKind},
     layout::PaintKind,

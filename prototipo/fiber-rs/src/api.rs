@@ -581,7 +581,7 @@ mod tests {
         let sid = body_ses["session"]["id"].as_str().unwrap().to_string();
 
         // 3. Crear proyecto desechable
-        let payload_proj = r#"{"name":"castor-test"}"#;
+        let payload_proj = r#"{"name":"quimera-test"}"#;
         let r_proj = http_raw(
             addr,
             &format!(

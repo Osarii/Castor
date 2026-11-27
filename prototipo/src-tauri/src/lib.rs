@@ -3,7 +3,7 @@ mod browser_lifecycle;
 mod capture_export;
 mod design;
 mod design_agent;
-mod castor;
+mod quimera;
 mod chat;
 mod cuentas_codex;
 mod consumo;
@@ -74,8 +74,8 @@ pub fn run() {
             if let Err(error) = recuperacion {
                 eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");
             }
-            castor::comandos::iniciar_latido(app.handle().clone());
-            castor::servidor::iniciar(app.handle().clone());
+            quimera::comandos::iniciar_latido(app.handle().clone());
+            quimera::servidor::iniciar(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
         })
@@ -105,19 +105,19 @@ pub fn run() {
             config_agentes::sistema_macos,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
-            castor::comandos::listar_dispositivos,
-            castor::comandos::listar_proyectos,
-            castor::comandos::crear_proyecto,
-            castor::comandos::eliminar_proyecto,
-            castor::comandos::propuesta_pendiente,
-            castor::comandos::listar_reuniones,
-            castor::comandos::obtener_transcripcion,
-            castor::comandos::buscar_casos,
-            castor::comandos::recientes_castor,
-            castor::comandos::guardar_token,
-            castor::comandos::borrar_token,
-            castor::comandos::estado_conexion,
-            castor::comandos::aceptar_sesion,
+            quimera::comandos::listar_dispositivos,
+            quimera::comandos::listar_proyectos,
+            quimera::comandos::crear_proyecto,
+            quimera::comandos::eliminar_proyecto,
+            quimera::comandos::propuesta_pendiente,
+            quimera::comandos::listar_reuniones,
+            quimera::comandos::obtener_transcripcion,
+            quimera::comandos::buscar_casos,
+            quimera::comandos::recientes_quimera,
+            quimera::comandos::guardar_token,
+            quimera::comandos::borrar_token,
+            quimera::comandos::estado_conexion,
+            quimera::comandos::aceptar_sesion,
             fiber::estado_fiber,
             fiber::iniciar_mision_fiber,
             fiber::listar_plantillas_fiber,
@@ -134,7 +134,7 @@ pub fn run() {
             objetivos::objetivos,
             entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
-            chat::chat_castor,
+            chat::chat_quimera,
             design::design_mode,
             vista_cambios::diff_lineas,
             vista_cambios::resumen_actividad,

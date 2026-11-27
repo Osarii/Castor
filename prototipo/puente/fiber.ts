@@ -113,7 +113,7 @@ export class ClienteFiber implements IClienteFiber {
   }
 
   async crearProyecto(nombre: string): Promise<ProyectoLiveFiber> {
-    const limpio = nombre.trim().slice(0, 64) || 'castor-trabajo';
+    const limpio = nombre.trim().slice(0, 64) || 'quimera-trabajo';
     const res = await this.fetchImpl(`${this.baseUrl}/api/live-projects`, {
       method: 'POST',
       headers: this.cabecerasMutacion(),

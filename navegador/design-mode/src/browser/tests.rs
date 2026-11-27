@@ -100,7 +100,7 @@ fn real_dynamic_dom_css_screenshot_and_input() {
     );
     b.navigate(&url).unwrap();
     let revision = b
-        .evaluate("window.__castorRevision".into())
+        .evaluate("window.__quimeraRevision".into())
         .unwrap()
         .as_u64()
         .unwrap();
@@ -108,7 +108,7 @@ fn real_dynamic_dom_css_screenshot_and_input() {
         .unwrap();
     assert!(b.poll().unwrap().is_some());
     assert_eq!(
-        b.evaluate("window.__castorRevision".into())
+        b.evaluate("window.__quimeraRevision".into())
             .unwrap()
             .as_u64()
             .unwrap(),
@@ -313,7 +313,7 @@ fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
             let n = stream.read(&mut input).unwrap_or(0);
             let request = String::from_utf8_lossy(&input[..n]);
             let path = request.split_whitespace().nth(1).unwrap_or("");
-            let (kind, body) = if path == "/castor-blocked.js" {
+            let (kind, body) = if path == "/quimera-blocked.js" {
                 worker_hits.fetch_add(1, Ordering::SeqCst);
                 ("application/javascript", "window.adScriptRan=true;")
             } else if path == "/allowed.js" {
@@ -321,7 +321,7 @@ fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
             } else {
                 (
                     "text/html",
-                    "<html><body><h1>Proyecto</h1><script src='/castor-blocked.js'></script><script src='/allowed.js'></script></body></html>",
+                    "<html><body><h1>Proyecto</h1><script src='/quimera-blocked.js'></script><script src='/allowed.js'></script></body></html>",
                 )
             };
             let _ = write!(
@@ -335,7 +335,7 @@ fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
     let mut browser = Browser::launch_inner(dir.path(), true).unwrap();
     browser
         .protections
-        .set_rules("/castor-blocked.js$script".into())
+        .set_rules("/quimera-blocked.js$script".into())
         .unwrap();
     browser.navigate(&url).unwrap();
     assert_eq!(

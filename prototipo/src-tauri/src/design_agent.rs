@@ -1,5 +1,5 @@
 //! Runs the existing Fiber executor, preserving its isolation and verification rules.
-use castor_design_mode::{history::scoped_file, source::project_root, store::Store};
+use quimera_design_mode::{history::scoped_file, source::project_root, store::Store};
 use fiber_rs::{
     agents::ejecutor_desde_env,
     mission::{ManifiestoMision, validar_manifiesto},

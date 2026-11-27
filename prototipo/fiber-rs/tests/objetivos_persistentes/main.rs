@@ -1,4 +1,4 @@
-//! Pruebas de integración del núcleo de trabajo persistente en Castor Fiber.
+//! Pruebas de integración del núcleo de trabajo persistente en Quimera Fiber.
 
 mod ayuda;
 mod creacion_validacion;

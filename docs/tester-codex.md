@@ -56,5 +56,5 @@ Reglas: repetir una vez antes de reportar; separar «falla del motor» de «fall
 
 1. `bun install` (una vez) y, desde `prototipo`: `CASTOR_UI_BRIDGE=1 CASTOR_DATA_DIR=<datos-ui> cargo tauri dev`. Hace falta `prototipo/.env.local` con las variables de Supabase (copiarlo de otro checkout; está ignorado por git).
 2. Registrar `castor-mcp` con el mismo `CASTOR_DATA_DIR` y `CASTOR_MCP_PERMITIR_UI=1` (y `CASTOR_MCP_PERMITIR_CAPTURA=1`).
-3. En desarrollo el proceso se llama `castor`: la captura de ventana usa `{"tipo":"ventana","app":"castor"}`.
+3. En desarrollo el proceso se llama `quimera`: la captura de ventana usa `{"tipo":"ventana","app":"quimera"}`.
 4. Flujo: `ui_snapshot` → `ui_click`/`ui_escribir` con los `ref` devueltos → `ui_esperar` (texto) → `ui_texto` o captura.

@@ -125,11 +125,11 @@ mod win {
             std::process::exit(codigo as i32);
         }
         unsafe {
-            let nombre = format!("castor.fiber.{}", std::process::id());
+            let nombre = format!("quimera.fiber.{}", std::process::id());
             let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
             let sid_ac = CreateAppContainerProfile(
                 PCWSTR(w(&nombre).as_ptr()),
-                PCWSTR(w("Castor Fiber").as_ptr()),
+                PCWSTR(w("Quimera Fiber").as_ptr()),
                 PCWSTR(w("Aislamiento temporal de un agente").as_ptr()),
                 None,
             )?;

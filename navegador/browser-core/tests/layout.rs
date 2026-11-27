@@ -1,4 +1,4 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     dom::{DomLimits, parse_html},
     layout::{
         LayoutError, LayoutLimits, PaintCommand, PaintKind, PaintList, PaintRect, layout_document,
@@ -11,7 +11,7 @@ fn layout(
     html: &str,
     width: f32,
     limits: &LayoutLimits,
-) -> Result<castor_browser_core::layout::Layout, LayoutError> {
+) -> Result<quimera_browser_core::layout::Layout, LayoutError> {
     let document = parse_html(
         html.as_bytes(),
         None,
@@ -40,7 +40,7 @@ fn hit_test_enlace_superpuesto() {
             PaintCommand::Text {
                 rect,
                 content: "primero".into(),
-                color: castor_browser_core::style::Color(0, 0, 0),
+                color: quimera_browser_core::style::Color(0, 0, 0),
                 font_size_px: 16,
                 link: Some(first),
             },
@@ -52,7 +52,7 @@ fn hit_test_enlace_superpuesto() {
                     height: 20.0,
                 },
                 content: "segundo".into(),
-                color: castor_browser_core::style::Color(0, 0, 0),
+                color: quimera_browser_core::style::Color(0, 0, 0),
                 font_size_px: 16,
                 link: Some(second.clone()),
             },

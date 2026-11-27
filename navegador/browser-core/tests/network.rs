@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use castor_browser_core::network::{
+use quimera_browser_core::network::{
     NetworkClient, NetworkError, NetworkLimits, PolicyDecision, RequestContext, RequestPolicy,
     parse_http_url, parse_navigation_input,
 };
@@ -273,7 +273,7 @@ async fn cancelacion_interrumpe_espera() {
 
 #[tokio::test]
 async fn formulario_envio_local_cancelable() {
-    use castor_browser_core::{
+    use quimera_browser_core::{
         dom::{DomLimits, parse_html},
         forms::prepare_submission,
     };
@@ -291,7 +291,7 @@ async fn formulario_envio_local_cancelable() {
             .unwrap();
         request
     });
-    use castor_browser_core::dom::NodeKind;
+    use quimera_browser_core::dom::NodeKind;
     let doc = parse_html(
         format!("<form method=post action='{url}'><input name=q value=hola></form>").as_bytes(),
         None,

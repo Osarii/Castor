@@ -11,7 +11,7 @@ impl Drop for Caso { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.
 
 impl Caso {
     fn new(fase: bool) -> Self {
-        let root = std::env::temp_dir().join(format!("castor-pr-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("quimera-pr-{}", Uuid::new_v4()));
         let repo = root.join("repo"); let remote = root.join("remote.git"); let data = root.join("data");
         let _ = inicializar_repo_desechable(&repo).unwrap();
         std::fs::write(repo.join("mod.txt"), "antes\n").unwrap();

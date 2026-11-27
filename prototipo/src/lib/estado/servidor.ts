@@ -2,7 +2,7 @@
 
 export type TipoErrorServidor = 'sin_conexion' | 'no_autorizado' | 'sin_token' | 'servidor' | 'desconocido';
 
-export interface ErrorServidorCastor {
+export interface ErrorServidorQuimera {
   tipo: TipoErrorServidor;
   mensaje: string;
 }
@@ -11,7 +11,7 @@ export interface ErrorServidorCastor {
  * Normaliza cualquier error del backend (ErrorServicio de Tauri o excepciones JS)
  * a una estructura tipada y predecible.
  */
-export function normalizarErrorServidor(err: unknown): ErrorServidorCastor {
+export function normalizarErrorServidor(err: unknown): ErrorServidorQuimera {
   if (typeof err === 'object' && err !== null) {
     const obj = err as Record<string, unknown>;
     if (typeof obj.tipo === 'string') {

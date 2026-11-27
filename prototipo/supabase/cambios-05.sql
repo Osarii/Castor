@@ -1,4 +1,4 @@
--- Castor · cambio 05 (aplicar en SQL Editor después de cambios-04).
+-- Quimera · cambio 05 (aplicar en SQL Editor después de cambios-04).
 -- El FDE asignado puede renombrar el título de su trabajo sin cambiar estado, resumen ni asignación.
 create or replace function public.guardar_trabajo()
 returns trigger

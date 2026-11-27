@@ -23,7 +23,7 @@ pub struct Entorno {
 
 impl Entorno {
     pub fn nuevo() -> Self {
-        let raiz = std::env::temp_dir().join(format!("castor-fases-{}", Uuid::new_v4()));
+        let raiz = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
         let repo = raiz.join("repo");
         inicializar_repo_desechable(&repo).unwrap();
         std::fs::write(repo.join("LEEME.md"), "base\n").unwrap();

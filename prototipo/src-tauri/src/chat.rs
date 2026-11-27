@@ -20,7 +20,7 @@ pub struct EntradaChat {
 }
 
 #[tauri::command]
-pub async fn chat_castor(
+pub async fn chat_quimera(
     app: tauri::AppHandle,
     mensaje: String,
     contexto: EntradaChat,

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::Manager;
 use fiber_rs::evidence::EvidenciaCorrida;
-use castor_design_mode::store::Store;
+use quimera_design_mode::store::Store;
 
 pub(crate) mod despacho;
 

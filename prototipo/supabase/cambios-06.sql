@@ -1,4 +1,4 @@
--- Castor · cambio 06 (aplicar en SQL Editor después de cambios-05). Puente con Fiber.
+-- Quimera · cambio 06 (aplicar en SQL Editor después de cambios-05). Puente con Fiber.
 -- Un «lanzamiento» es la orden de correr una misión de Fiber para un trabajo.
 -- El FDE asignado lo crea desde la app; el servicio puente (service role, en la Mac) lo toma,
 -- lo ejecuta en Fiber y escribe estado y resultado. El cliente nunca actualiza ni borra.

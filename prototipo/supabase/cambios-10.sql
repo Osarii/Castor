@@ -1,4 +1,4 @@
--- Castor · aplicar después de cambios-09.
+-- Quimera · aplicar después de cambios-09.
 -- El contador persistente es interno. La Edge Function lo invoca con service_role.
 begin;
 

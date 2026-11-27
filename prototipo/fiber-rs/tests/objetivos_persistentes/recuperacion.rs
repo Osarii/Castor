@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 #[test]
 fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
-    let dir = std::env::temp_dir().join(format!("castor-test-recup-ok-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-recup-ok-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
     let run_id = Uuid::new_v4().to_string();
@@ -76,7 +76,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
 
 #[test]
 fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
-    let dir = std::env::temp_dir().join(format!("castor-test-recup-crash-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-recup-crash-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let sid = Uuid::new_v4().to_string();
     let run_id = Uuid::new_v4().to_string();
@@ -111,7 +111,7 @@ fn recuperacion_reinicio_cierre_forzado_espera_aprobacion_sin_repetir() {
 #[test]
 fn eliminar_objetivo_cancelado_con_tarea_en_curso_conserva_resultado() {
     let dir =
-        std::env::temp_dir().join(format!("castor-test-eliminar-cancelado-{}", Uuid::new_v4()));
+        std::env::temp_dir().join(format!("quimera-test-eliminar-cancelado-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let mut objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     objetivo.tareas[0].estado = EstadoTarea::EnCurso;
@@ -125,7 +125,7 @@ fn eliminar_objetivo_cancelado_con_tarea_en_curso_conserva_resultado() {
 
 #[test]
 fn historial_corrupto_no_se_sobrescribe() {
-    let dir = std::env::temp_dir().join(format!("castor-test-eventos-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-eventos-{}", Uuid::new_v4()));
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     let objetivo = crear_entrada_prueba(&Uuid::new_v4().to_string()).construir();
     store.crear(&objetivo).unwrap();
@@ -146,7 +146,7 @@ fn historial_corrupto_no_se_sobrescribe() {
 #[test]
 fn concurrencia_por_proyecto_distintos_avanzan_mismo_espera() {
     let misiones = MisionesActivas::nueva(2);
-    let tmp = std::env::temp_dir().join(format!("castor-test-conc-{}", Uuid::new_v4()));
+    let tmp = std::env::temp_dir().join(format!("quimera-test-conc-{}", Uuid::new_v4()));
     let repo_a = tmp.join("repo-a");
     let repo_b = tmp.join("repo-b");
     fs::create_dir_all(&repo_a).unwrap();
@@ -183,7 +183,7 @@ fn concurrencia_por_proyecto_distintos_avanzan_mismo_espera() {
 
 #[test]
 fn flujo_pausar_continuar_cancelar_y_descartar_tarea() {
-    let dir = std::env::temp_dir().join(format!("castor-test-ciclo-{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("quimera-test-ciclo-{}", Uuid::new_v4()));
     let sid = Uuid::new_v4().to_string();
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 

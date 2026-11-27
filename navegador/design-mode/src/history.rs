@@ -93,7 +93,7 @@ fn write(root: &Path, path: &str, content: &Option<String>) -> Result<(), String
     let p = scoped_file(root, path)?;
     if let Some(s) = content {
         let bytes = STANDARD.decode(s).map_err(|e| e.to_string())?;
-        let temp = p.with_extension(format!("castor-{}", uuid::Uuid::new_v4()));
+        let temp = p.with_extension(format!("quimera-{}", uuid::Uuid::new_v4()));
         fs::write(&temp, bytes).map_err(|e| e.to_string())?;
         if let Ok(meta) = fs::metadata(&p) {
             fs::set_permissions(&temp, meta.permissions()).map_err(|e| e.to_string())?;

@@ -55,7 +55,7 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test full PNG validation
         working-directory: work/zephium
-        run: cargo test --locked -p zephium-engine --lib --features agentic-browser castor_tests
+        run: cargo test --locked -p zephium-engine --lib --features agentic-browser quimera_tests
       - name: Native engine lint
         working-directory: work/zephium
         run: cargo clippy --locked -p zephium-engine --lib --features agentic-browser -- -D warnings

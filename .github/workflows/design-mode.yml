@@ -27,8 +27,8 @@ jobs:
         run: |
           export CASTOR_CHROMIUM_BIN="$(bun -e 'import { chromium } from "@playwright/test"; console.log(chromium.executablePath())')"
           cd ../navegador
-          cargo test --locked -p castor-design-mode -- --include-ignored
-      - run: cargo test --locked -p castor-browser-core -p castor-design-mode
+          cargo test --locked -p quimera-design-mode -- --include-ignored
+      - run: cargo test --locked -p quimera-browser-core -p quimera-design-mode
         working-directory: navegador
   frontend-and-desktop:
     runs-on: windows-latest

@@ -13,7 +13,7 @@ create policy aviso_local_fde_crea on public.avisos for insert to authenticated
     and tipo = 'aprobacion'
     and clave_origen is not null
     and length(clave_origen) between 1 and 500
-    and titulo = 'Castor: necesita tu decisión'
+    and titulo = 'Quimera: necesita tu decisión'
     and detalle in (
       'Un objetivo espera tu decisión.',
       'Una fase espera tu aprobación.',

@@ -36,7 +36,7 @@ export function extraerCodigoQr(entrada: string): string | null {
   let candidato = limpio;
   if (limpio.includes('://') || limpio.includes('?c=') || limpio.includes('&c=')) {
     try {
-      const u = new URL(limpio.startsWith('http') ? limpio : `https://castor.local/${limpio.replace(/^\?/, '?')}`);
+      const u = new URL(limpio.startsWith('http') ? limpio : `https://quimera.local/${limpio.replace(/^\?/, '?')}`);
       const c = u.searchParams.get('c');
       if (c) candidato = c;
     } catch {

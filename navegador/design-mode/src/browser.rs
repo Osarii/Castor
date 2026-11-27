@@ -3,7 +3,7 @@ use crate::{
     inspection::{Element, Snapshot},
     policy::LocalProject,
 };
-use castor_browser_core::network::{PolicyDecision, RequestContext, RequestPolicy, ResourceType};
+use quimera_browser_core::network::{PolicyDecision, RequestContext, RequestPolicy, ResourceType};
 use serde_json::{Value, json};
 use std::{
     net::TcpStream,
@@ -256,7 +256,7 @@ impl Browser {
     }
     fn configure(&mut self) -> Result<(), String> {
         self.call("Page.enable", json!({}))?;
-        self.call("Page.addScriptToEvaluateOnNewDocument",json!({"source":"if(!window.__castorObserver){window.__castorRevision=0;window.__castorObserver=new MutationObserver(records=>{if(records.some(r=>!(r.type==='attributes'&&r.target.matches?.('input,textarea,[contenteditable]'))))window.__castorRevision++;});window.__castorObserver.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});}"}))?;
+        self.call("Page.addScriptToEvaluateOnNewDocument",json!({"source":"if(!window.__quimeraObserver){window.__quimeraRevision=0;window.__quimeraObserver=new MutationObserver(records=>{if(records.some(r=>!(r.type==='attributes'&&r.target.matches?.('input,textarea,[contenteditable]'))))window.__quimeraRevision++;});window.__quimeraObserver.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});}"}))?;
         self.call("Runtime.enable", json!({}))?;
         self.call(
             "Emulation.setDeviceMetricsOverride",
@@ -540,18 +540,18 @@ impl Browser {
     }
     pub fn capture(&mut self) -> Result<Snapshot, String> {
         let meta = self.evaluate(
-            "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__castorRevision||0})".into(),
+            "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__quimeraRevision||0})".into(),
         )?;
         self.signature = meta.clone();
         self.validate(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
         self.source_url = meta["url"].as_str().unwrap_or("http://localhost/").into();
         // Mask private controls for the capture and restore exactly their previous inline styles.
-        self.evaluate("(()=>{window.__castorMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__castorMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;
+        self.evaluate("(()=>{window.__quimeraMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__quimeraMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;
         let capture = self.call(
             "Page.captureScreenshot",
             json!({"format":"png","captureBeyondViewport":false}),
         );
-        let restore=self.evaluate("(()=>{for(const [e,s] of window.__castorMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__castorMasks;return true;})()".into());
+        let restore=self.evaluate("(()=>{for(const [e,s] of window.__quimeraMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__quimeraMasks;return true;})()".into());
         let image = capture?;
         restore?;
         let screenshot = image["data"].as_str().ok_or("Captura vacía")?.to_owned();
@@ -628,7 +628,7 @@ impl Browser {
         Ok(snap)
     }
     pub fn poll(&mut self) -> Result<Option<Snapshot>, String> {
-        let meta=self.evaluate("({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__castorRevision||0})".into())?;
+        let meta=self.evaluate("({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__quimeraRevision||0})".into())?;
         if meta == self.signature {
             return Ok(None);
         }

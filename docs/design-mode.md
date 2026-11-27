@@ -97,8 +97,8 @@ bun run build
 bun --bun playwright install chromium
 bun run test:design
 cd ../navegador
-cargo test --locked -p castor-browser-core -p castor-design-mode
-cargo test --locked -p castor-design-mode -- --include-ignored
+cargo test --locked -p quimera-browser-core -p quimera-design-mode
+cargo test --locked -p quimera-design-mode -- --include-ignored
 cd ../prototipo/src-tauri
 cargo test --lib --locked
 ```

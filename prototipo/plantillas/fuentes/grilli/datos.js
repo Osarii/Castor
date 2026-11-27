@@ -1,4 +1,4 @@
-// Castor rellena el teléfono con los datos del proyecto.
+// Quimera rellena el teléfono con los datos del proyecto.
 window.GRILLI_CONFIG = {
   telefono: "{{contacto.telefono}}",
   // Carta ilustrativa: sustituir platos y precios antes de publicar. Importes en céntimos de EUR.

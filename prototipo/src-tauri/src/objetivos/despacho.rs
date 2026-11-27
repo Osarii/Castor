@@ -68,7 +68,7 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
         }
     }
     let id_hilo = id.clone();
-    let lanzamiento = std::thread::Builder::new().name("castor-objetivo-autorizado".into()).spawn(move || {
+    let lanzamiento = std::thread::Builder::new().name("quimera-objetivo-autorizado".into()).spawn(move || {
         let misiones = misiones();
         let mut store = StorePorOperacion::nuevo(data.clone());
         let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn preflight_no_arranca_y_sin_despacho_vuelve_a_pausa() {
-        let data = std::env::temp_dir().join(format!("castor-despacho-{}", uuid::Uuid::new_v4()));
+        let data = std::env::temp_dir().join(format!("quimera-despacho-{}", uuid::Uuid::new_v4()));
         let id = uuid::Uuid::new_v4().to_string();
         let objetivo = NuevoObjetivo {
             cuenta_codex: None,
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn cancelar_fase_senala_solo_el_token_de_esa_fase() {
         use fiber_rs::objetivos::{EstadoTarea, TareaInput, Variante};
-        let data = std::env::temp_dir().join(format!("castor-cancelar-fase-{}", uuid::Uuid::new_v4()));
+        let data = std::env::temp_dir().join(format!("quimera-cancelar-fase-{}", uuid::Uuid::new_v4()));
         let id = uuid::Uuid::new_v4().to_string();
         let tarea = |tid: &str| TareaInput { id: tid.into(), criterio: tid.into(), depende_de: vec![], revision_manual: false,
             archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,

@@ -1,5 +1,5 @@
 [package]
-name = "castor"
+name = "quimera"
 version = "0.1.0"
 description = "Quimera: aplicación de escritorio del FDE (Windows y Mac)"
 authors = ["Quimera"]
@@ -11,15 +11,15 @@ rust-version = "1.90"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "castor_lib"
+name = "quimera_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.5", features = [] }
 
 [dependencies]
-castor-browser-core = { path = "../../navegador/browser-core" }
-castor-design-mode = { path = "../../navegador/design-mode" }
+quimera-browser-core = { path = "../../navegador/browser-core" }
+quimera-design-mode = { path = "../../navegador/design-mode" }
 tokio-util = { version = "0.7", features = ["rt"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }

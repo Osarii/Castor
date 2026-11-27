@@ -16,7 +16,7 @@ pub mod entrega_pr;
 pub mod execution_coordinator;
 pub mod executor;
 pub mod experiment_replay;
-pub mod fiber_castor;
+pub mod fiber_quimera;
 pub mod generative_director;
 pub mod git_worktrees;
 pub mod isolation;

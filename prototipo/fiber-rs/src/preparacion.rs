@@ -229,7 +229,7 @@ pub fn ejecutar(plan: &Plan, worktree: &Path, aislamiento: &dyn Aislamiento, can
     let cmds = if limpieza { &plan.limpieza } else { &plan.preparacion };
     if cmds.is_empty() { return Ok(()); }
     let etiqueta = if limpieza { "LIMPIEZA_FALLIDA" } else { "PREPARACION_FALLIDA" };
-    let tmp = std::env::temp_dir().join(format!("castor-preparacion-{}", Uuid::new_v4()));
+    let tmp = std::env::temp_dir().join(format!("quimera-preparacion-{}", Uuid::new_v4()));
     fs::create_dir(&tmp).map_err(|e| format!("PREPARACION_TMP: {e}"))?;
     let fin_limpieza = Instant::now() + Duration::from_secs(60);
     let sin_cancelar = AtomicBool::new(false);

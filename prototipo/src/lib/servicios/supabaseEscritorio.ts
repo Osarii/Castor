@@ -143,8 +143,8 @@ export const serviciosReales: Servicios = {
     return [];
   },
 
-  async recientesCastor() {
-    if (enTauri()) return serviciosTauri.recientesCastor();
+  async recientesQuimera() {
+    if (enTauri()) return serviciosTauri.recientesQuimera();
     return [];
   },
 

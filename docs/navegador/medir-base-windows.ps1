@@ -1,5 +1,5 @@
 param(
-    [string]$Exe = (Join-Path $PSScriptRoot '..\..\prototipo\src-tauri\target\release\castor.exe'),
+    [string]$Exe = (Join-Path $PSScriptRoot '..\..\prototipo\src-tauri\target\release\quimera.exe'),
     [string]$Salida = (Join-Path $PSScriptRoot 'mediciones-base-windows.json'),
     [string]$PerfilRaiz = (Join-Path $PSScriptRoot '..\..\work\p01-webview'),
     [int]$Repeticiones = 5,

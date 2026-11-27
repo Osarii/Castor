@@ -6,15 +6,15 @@ import { cargarDispositivos, dispositivos } from './dispositivos.svelte';
 import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
 import { irProyecto } from './navegacion.svelte';
 import { reuniones, cargarReuniones } from './reuniones.svelte';
-import { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
+import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 
-export { normalizarErrorServidor, type ErrorServidorCastor } from './servidor';
+export { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 
 export const proyectos = $state({
   lista: [] as Proyecto[],
   cargado: false,
   cargando: false,
-  error: null as ErrorServidorCastor | null,
+  error: null as ErrorServidorQuimera | null,
 });
 
 export const propuesta = $state({
@@ -134,7 +134,7 @@ export async function reintentarCargaServidor(): Promise<void> {
  * Devuelve el primer error activo del servidor Quimera para mostrar en la barra lateral,
  * proveniente de listarProyectos, listarDispositivos o listarReuniones.
  */
-export function obtenerErrorServidorBarra(): ErrorServidorCastor | null {
+export function obtenerErrorServidorBarra(): ErrorServidorQuimera | null {
   if (proyectos.error) return proyectos.error;
   if (reuniones.error) return reuniones.error;
   if (dispositivos.error) return normalizarErrorServidor(dispositivos.error);

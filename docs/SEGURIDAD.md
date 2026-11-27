@@ -16,7 +16,7 @@ Guías complementarias: [operación y validación de controles](SEGURIDAD-OPERAC
 
 Quimera opera con cuatro componentes diferenciados:
 
-1. **Aplicación de escritorio (Tauri 2 + Svelte 5):** WebView con Content Security Policy (CSP) explícita en `prototipo/src-tauri/tauri.conf.json` y almacenamiento de credenciales locales en el llavero del sistema operativo (`keyring` en `prototipo/src-tauri/src/castor/token.rs`).
+1. **Aplicación de escritorio (Tauri 2 + Svelte 5):** WebView con Content Security Policy (CSP) explícita en `prototipo/src-tauri/tauri.conf.json` y almacenamiento de credenciales locales en el llavero del sistema operativo (`keyring` en `prototipo/src-tauri/src/quimera/token.rs`).
 2. **Servidor local embebido (`prototipo/servidor-rs`):** API HTTP en Rust (`axum` + `rusqlite`) vinculada a `127.0.0.1:8080`, con aislamiento estricto por `usuario_id` y base SQLite (`castor.db`) restringida al propietario del sistema (`0600` en Unix).
 3. **Motor Fiber (`prototipo/fiber-rs`):** Guardia loopback en `security.rs` con allowlist de `Host`/`Origin`, cookie `HttpOnly; SameSite=Strict`, token anti-CSRF derivado con HMAC-SHA256 y rate-limit de emparejamiento.
 4. **Backend en la nube (Supabase Postgres + Storage + Edge Functions):** Políticas de control de acceso a nivel de fila (RLS) definidas en el esquema y las migraciones, triggers ABAC (`guardar_trabajo()`), bitácora de auditoría con bloqueo de modificaciones (`auditoria_seguridad`) y Edge Functions (`canjear-codigo`, `recibir-reporte`).
@@ -27,7 +27,7 @@ Quimera opera con cuatro componentes diferenciados:
 
 | Subcaracterística | Controles implementados en Quimera | Evidencia en el repositorio |
 | :--- | :--- | :--- |
-| **Confidencialidad** | Políticas RLS definidas para las tablas del proyecto; bucket privado `audios` aislado por carpeta `auth.uid()`; tokens locales en `keyring` del SO; permisos `0600` en `castor.db` y `0700` en su carpeta. | `prototipo/supabase/esquema.sql`, `prototipo/src-tauri/src/castor/token.rs`, `prototipo/servidor-rs/src/lib.rs` |
+| **Confidencialidad** | Políticas RLS definidas para las tablas del proyecto; bucket privado `audios` aislado por carpeta `auth.uid()`; tokens locales en `keyring` del SO; permisos `0600` en `castor.db` y `0700` en su carpeta. | `prototipo/supabase/esquema.sql`, `prototipo/src-tauri/src/quimera/token.rs`, `prototipo/servidor-rs/src/lib.rs` |
 | **Integridad** | Trigger `guardar_trabajo()` bloquea modificaciones no autorizadas de estado, `reparaciones` y propiedad; validación estricta de *magic bytes* y dimensiones en adjuntos; consultas SQL parametrizadas en las operaciones revisadas. | `prototipo/supabase/cambios-03.sql`, `prototipo/supabase/functions/recibir-reporte/index.ts`, `prototipo/servidor-rs/src/lib.rs` |
 | **Autenticidad** | Autenticación vía Supabase Auth + vinculación QR de un solo uso con expiración; Bearer token con hash SHA-256 en `servidor-rs`; código de operador con rate-limit en `fiber-rs`. *(MFA TOTP para `fde` y OAuth PKCE: pendientes de comprobación de implementación y despliegue).* | `prototipo/supabase/functions/canjear-codigo/index.ts`, `prototipo/fiber-rs/src/security.rs` |
 | **Responsabilidad (Accountability)** | Tabla `public.auditoria_seguridad` registra automáticamente `actor_id`, `actor_rol`, `accion`, `entidad`, `entidad_id`, `metadatos` y marca de tiempo UTC para trabajos, QR y dispositivos; más `escucha_auditoria` para reportes públicos. | `prototipo/supabase/cambios-11-iso.sql`, `prototipo/supabase/cambios-08.sql` |
@@ -166,7 +166,7 @@ El cliente de Quimera exige HTTPS para servidores fuera del equipo, incluidas la
 
 La validación se ejecuta antes de leer el token del llavero. Se rechazan credenciales en la URL, parámetros de consulta y fragmentos. Tres pruebas del módulo Rust comprueban la configuración, el prefijo de ruta y que una solicitud autenticada reciba un `307` sin seguirlo. Se ejecutaron con la misma versión de Reqwest que usa Tauri en un proyecto aislado. La ventana Tauri queda pendiente de verificación en una plataforma de escritorio compatible.
 
-Se creó `prototipo/src-tauri/src/castor/transporte.rs` y se modificaron `cliente.rs`, `config.rs`, `mod.rs` y `servidor.rs` en el mismo directorio, además de este README y `docs/EMPEZAR.md`. No se eliminó ningún archivo.
+Se creó `prototipo/src-tauri/src/quimera/transporte.rs` y se modificaron `cliente.rs`, `config.rs`, `mod.rs` y `servidor.rs` en el mismo directorio, además de este README y `docs/EMPEZAR.md`. No se eliminó ningún archivo.
 
 ### Auditoría de dependencias Rust
 

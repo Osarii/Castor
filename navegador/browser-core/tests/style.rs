@@ -1,10 +1,10 @@
-use castor_browser_core::{
+use quimera_browser_core::{
     dom::{DomLimits, NodeKind, parse_html},
     style::{Color, Display, StyleSheet, compute_styles, compute_styles_at_width},
 };
 use url::Url;
 
-fn document(html: &str) -> castor_browser_core::dom::Document {
+fn document(html: &str) -> quimera_browser_core::dom::Document {
     parse_html(
         html.as_bytes(),
         None,
@@ -14,7 +14,7 @@ fn document(html: &str) -> castor_browser_core::dom::Document {
     .unwrap()
 }
 
-fn element_index(document: &castor_browser_core::dom::Document, tag: &str) -> usize {
+fn element_index(document: &quimera_browser_core::dom::Document, tag: &str) -> usize {
     document
         .nodes()
         .iter()

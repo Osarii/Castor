@@ -568,70 +568,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "castor"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "castor-browser-core",
- "castor-design-mode",
- "fiber-rs",
- "keyring",
- "log",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "servidor-rs",
- "sha2 0.10.9",
- "subtle",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tokio",
- "tokio-util",
- "uuid",
-]
-
-[[package]]
-name = "castor-browser-core"
-version = "0.0.0"
-dependencies = [
- "cssparser 0.38.0",
- "encoding_rs",
- "html5ever 0.40.1",
- "httpdate",
- "image",
- "markup5ever_rcdom",
- "reqwest 0.12.28",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "url",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "castor-design-mode"
-version = "0.1.0"
-dependencies = [
- "adblock",
- "base64 0.22.1",
- "castor-browser-core",
- "image",
- "reqwest 0.12.28",
- "rusqlite",
- "serde",
- "serde_json",
- "tungstenite",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "cc"
 version = "1.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3434,6 +3370,70 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "quimera"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "fiber-rs",
+ "keyring",
+ "log",
+ "quimera-browser-core",
+ "quimera-design-mode",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "servidor-rs",
+ "sha2 0.10.9",
+ "subtle",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
+name = "quimera-browser-core"
+version = "0.0.0"
+dependencies = [
+ "cssparser 0.38.0",
+ "encoding_rs",
+ "html5ever 0.40.1",
+ "httpdate",
+ "image",
+ "markup5ever_rcdom",
+ "reqwest 0.12.28",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "quimera-design-mode"
+version = "0.1.0"
+dependencies = [
+ "adblock",
+ "base64 0.22.1",
+ "image",
+ "quimera-browser-core",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tungstenite",
+ "url",
+ "uuid",
 ]
 
 [[package]]

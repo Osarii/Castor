@@ -61,7 +61,7 @@ mod tests {
     fn crea_y_lista_proyecto_desechable_con_commit_inicial() {
         let dir = std::env::temp_dir().join(format!("fiber-rs-lp-{}", Uuid::new_v4()));
         let mut lp = LiveProjects::nuevo(dir.clone());
-        let p = lp.crear("castor-demo").expect("debe crear proyecto");
+        let p = lp.crear("quimera-demo").expect("debe crear proyecto");
         assert!(p.id.starts_with("project-"));
         assert_eq!(p.head.len(), 40);
         assert_eq!(lp.listar().len(), 1);

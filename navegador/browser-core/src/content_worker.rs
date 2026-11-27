@@ -130,7 +130,7 @@ pub async fn run_worker(
     let worker_cancellation = cancellation.clone();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
-        .name("castor-content-worker".into())
+        .name("quimera-content-worker".into())
         .spawn(move || {
             let _permit = permit;
             let result = std::panic::catch_unwind(AssertUnwindSafe(|| {

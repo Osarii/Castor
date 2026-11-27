@@ -18,7 +18,7 @@ export const serviciosTauri: Servicios = {
   async listarReuniones() { return mapearReuniones(await invoke('listar_reuniones')); },
   async obtenerTranscripcion(id) { return mapearTurnos(await invoke('obtener_transcripcion', { id })); },
   async buscarCasos(consulta) { return mapearCasos(await invoke('buscar_casos', { consulta })); },
-  async recientesCastor() { return mapearCasos(await invoke('recientes_castor')); },
+  async recientesQuimera() { return mapearCasos(await invoke('recientes_quimera')); },
   async aceptarSesion(id) { return invoke('aceptar_sesion', { id }); },
   // Pendiente: conectar con comandos Tauri cuando Quimera Trabajos tenga respaldo en servidor.
   async listarTrabajos() { throw new Error('Pendiente: listar_trabajos no implementado en Tauri'); },

@@ -81,12 +81,12 @@ mod pruebas {
             "http://localhost:8080",
             URL_LOCAL,
             "http://[::1]:8080",
-            "https://castor.example",
+            "https://quimera.example",
         ] {
             assert!(Destino::leer(base).is_ok(), "{base}");
         }
         for base in [
-            "http://castor.example",
+            "http://quimera.example",
             "http://192.168.0.2",
             "http://localhost.example",
             "file:///tmp/test",
@@ -98,16 +98,16 @@ mod pruebas {
     #[test]
     fn rechaza_credenciales_y_conserva_el_prefijo_de_ruta() {
         for base in [
-            "https://usuario:clave@castor.example",
-            "https://castor.example/?x=1",
-            "https://castor.example/#x",
+            "https://usuario:clave@quimera.example",
+            "https://quimera.example/?x=1",
+            "https://quimera.example/#x",
         ] {
             assert!(Destino::leer(base).is_err(), "{base}");
         }
-        let destino = Destino::leer("https://castor.example/api/").unwrap();
+        let destino = Destino::leer("https://quimera.example/api/").unwrap();
         assert_eq!(
             destino.endpoint("/sesiones"),
-            "https://castor.example/api/sesiones"
+            "https://quimera.example/api/sesiones"
         );
         assert!(
             Destino::leer(" http://127.0.0.1:8080/ ")
