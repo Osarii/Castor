@@ -1,11 +1,17 @@
-@import '@fontsource-variable/bricolage-grotesque';
-@import '@fontsource-variable/nunito';
-@import '@fontsource/jetbrains-mono/400.css';
-@import '@fontsource/jetbrains-mono/500.css';
-@import '@fontsource/jetbrains-mono/600.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';
+@import '@fontsource/jetbrains-mono/latin-600.css';
 @import './lib/ui/base.css';
 @import './lib/ui/glass.css';
 @import './lib/ui/accesibilidad.css';
+
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+}
 
 /* Paleta roja y azul pastel, adaptada para conservar contraste en ambos temas. */
 :root[data-theme='light'],

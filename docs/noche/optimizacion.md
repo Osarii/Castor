@@ -1,0 +1,56 @@
+# O1 · Auditoría de optimización
+
+Medición: 27 de noviembre de 2026, macOS, árbol de `prototipo/`, Bun y Vite instalados localmente. Se compiló sin descargar paquetes, abrir la aplicación, conectar servicios ni ejecutar navegadores externos. Las cifras de compilación son una muestra, no un promedio ni una medición de arranque de usuario.
+
+## Línea base y resultado aplicado
+
+| Medida | Antes | Después | Lectura |
+| --- | ---: | ---: | --- |
+| `bun run build`, tiempo informado por Vite | 5,13 s | 4,77 s | Variación de una sola muestra; no atribuirla al cambio |
+| `bun run build:movil`, tiempo informado por Vite | 3,40 s | 3,30 s | Igual limitación |
+| `dist/`, `du -sk` | 3240 KiB | 2696 KiB | −544 KiB, −16,8 % en disco |
+| `dist-movil/`, `du -sk` | 2448 KiB | 1904 KiB | −544 KiB, −22,2 % en disco |
+| CSS escritorio `Ondas` | 79,80 kB | 21,10 kB | −58,70 kB |
+| CSS móvil principal | 112,88 kB | 54,18 kB | −58,70 kB |
+
+Se quitaron las importaciones de Bricolage Grotesque, que no tenía usos en `src/`, y se conservaron Nunito para la marca y JetBrains Mono en subconjuntos latinos. Los textos de interfaz siguen usando la fuente del sistema. Los caracteres fuera del subconjunto latino recurren a la fuente de respaldo. Este ahorro reduce recursos empaquetados; no prueba una mejora de fotogramas ni de memoria residente.
+
+### Chunks de producción
+
+Tamaños sin comprimir de Vite; entre paréntesis, gzip. Los nombres con hash cambian entre builds.
+
+| Entrada y chunk | Antes | Después |
+| --- | ---: | ---: |
+| Escritorio `main.js` | 499,79 kB (156,87) | 499,79 kB (156,87) |
+| Escritorio `Ondas.js` | 352,52 kB (100,32) | 352,52 kB (100,32) |
+| Escritorio `movil.js` | 206,13 kB (70,20) | 206,13 kB (70,20) |
+| Escritorio `main.css` | 235,14 kB (38,69) | 235,14 kB (38,69) |
+| Escritorio `Ondas.css` | 79,80 kB (27,85) | 21,10 kB (5,70) |
+| Escritorio `movil.css` | 33,07 kB (5,63) | 33,07 kB (5,63) |
+| Android/web móvil `index.js` | 509,53 kB (155,22) | 509,53 kB (155,22) |
+| Android/web móvil `index.css` | 112,88 kB (33,10) | 54,18 kB (10,74) |
+
+El build de escritorio tiene también dos chunks `dist-js` de 0,11 y 1,11 kB. En ambos builds permanece un PNG de 582,23 kB. El bundle móvil sigue por encima del aviso de Vite de 500 kB. El build de escritorio avisó que el `import()` de `vistaFases.ts` en `TrabajoPersistente.svelte` no separa código porque otras vistas lo importan estáticamente.
+
+## Hallazgos de ejecución y límites
+
+- **Arranque.** No hay tiempo de arranque de aplicación medido. El build tarda 4,77/3,30 s, pero no es arranque. `App.svelte` importa de forma estática las vistas principales y `AppMovil.svelte` importa ambos roles; `jsqr` se importa estáticamente desde la vista del escáner. Separar por ruta podría bajar JS inicial, pero hay que medir primera pintura y latencia de apertura de cada vista antes de hacerlo.
+- **Svelte y sondeo.** Hay 14 componentes `.svelte` con `setInterval` y 26 referencias a `setInterval`/`setTimeout`. Se revisaron los sondeos principales: `App.svelte` limpia el intervalo de tareas de 5 s; `ActividadEnVivo.svelte` limpia el de 2 s y evita consultas simultáneas; `BrowserHub.svelte` limpia el de 2 s; `DesignMode.svelte` limpia tres intervalos al desmontar; `NavegadorInternet.svelte` limpia el de 1,5 s al cerrar. Esto no equivale a demostrar ausencia de fugas en todos los componentes. `cargarTareas()` no evita dos invocaciones simultáneas entre el intervalo y las acciones de usuario.
+- **Ventanas y memoria.** `VentanaEscritorio.svelte` oculta una minimizada con `display:none`, mientras `PanelesEscritorio.svelte` mantiene montado su contenido. Por ello una ventana minimizada conserva estado, DOM y sus sondeos hasta cerrarse. Es comportamiento observable en código, sin cifra de memoria residente: no se abrió una sesión Tauri autenticada ni se tomó un perfil de heap.
+- **Blur y glass.** `glass.css` activa `blur(22px) saturate(125%)` en tema oscuro cuando el sistema lo soporta y no pide transparencia reducida. Se aplica a varias superficies y a una capa decorativa por ventana. El tema claro y la opción sólida usan `none`. No hay coste en ms/cuadro medido; exige perfil de composición con varias ventanas abiertas antes de ajustar la apariencia del compañero.
+- **Supabase.** Hay diez llamadas escritas a `auth.getSession()` en el frontend, cinco dentro de `escucha.ts`; no implican diez consultas por pantalla. `supabaseMovil.ts` agrupa IDs de empresarios en una consulta a `perfiles` y devuelve funciones de limpieza de suscripciones; la suscripción de avisos se elimina con `removeChannel`. No se contactó Supabase, así que no hay conteo de solicitudes reales, latencia ni bytes transferidos.
+- **Rust y procesos.** En `src-tauri/src/design.rs` la navegación y acciones del navegador pasan por `spawn_blocking`, pero hay secciones con `Mutex` de sesiones, servidor y agente; falta medir duración y contención. `fiber-rs` usa hilos y procesos para misiones, con cancelación y mapas compartidos. `design-mode` crea procesos de navegador y servidor de desarrollo; sus `Drop` intentan cerrarlos, esperan al hijo y fuerzan terminación si hace falta. No se ejecutaron procesos hijos ni se comprobó con `ps` que queden cero descendientes tras una sesión real.
+- **Binario y APK.** No hay APK en `CARGO_TARGET_DIR`. Allí existe un `debug/castor` de **99 047 104 bytes** (26 de noviembre) y un `debug/castor-mcp` de **9 622 688 bytes** (25 de noviembre). Son artefactos previos de depuración, no tamaños de la compilación actual ni de publicación. No se compiló APK porque requeriría entorno Android y podría descargar dependencias.
+
+## Plan por impacto esperado
+
+1. **P0 · Medir arranque real, memoria y fluidez en escritorio y Android.** En una sesión local aislada y sin servicios reales, registrar inicio del proceso → primera pintura, RSS/heap con 1 y 5 ventanas (visibles y minimizadas), y tiempo por cuadro al abrir/mover ventanas con glass activo y sólido. Repetir 5 veces en frío y caliente; conservar mediana y dispositivo. Esto decide el siguiente cambio sin apostar por una optimización que empeore la experiencia.
+2. **P1 · Reducir trabajo de ventanas minimizadas.** Pausar sus sondeos y suscripciones cuando no son visibles, sin destruir formularios ni estado. Comprobar que se actualizan al restaurar y que un proceso hijo se cierra al cerrar el panel. Impacto probable en CPU, red y memoria con varias ventanas; medir antes/después.
+3. **P1 · Evitar consultas simultáneas de tareas.** Compartir una única petición en curso en `cargarTareas()` para el sondeo de 5 s y sus cinco sitios de invocación. Verificar que un fallo permite reintento y que la acción manual ve datos recientes. Impacto condicionado a latencia real de la operación Tauri.
+4. **P2 · Separar carga inicial móvil por rol y escáner.** Probar importación diferida de `AppEmpresario`, `AppFdeMovil` y `jsqr`; comparar bytes cargados, primera pintura y tiempo de cambio de rol/vista. El chunk de 509,53 kB justifica el experimento; no se aplicó aún para no añadir espera sin medir.
+5. **P2 · Evaluar superficies glass y procesos Rust.** Perfilar composición con 22 px de blur y contar hilos/descendientes al abrir/cerrar diseño. Optimizar solo rutas con coste demostrado; conservar los tokens, contraste y controles de accesibilidad actuales.
+6. **P3 · Medir artefactos de publicación.** Construir en entorno Android ya preparado y registrar APK por ABI, binario release y recursos comprimidos. El debug de 99 MB no sirve de objetivo de tamaño de publicación.
+
+## Verificación de este cambio
+
+`bun test src`: 267 pasan, 0 fallan. `bun run check`: 0 errores, 0 avisos; archivo mayor 950 líneas, dentro del límite. `bun run build` y `bun run build:movil`: ambos completan. No hubo cambios de Rust. Duda pendiente: decidir si la tipografía de marca necesita glifos no latinos para nombres futuros; la interfaz actual es española.
