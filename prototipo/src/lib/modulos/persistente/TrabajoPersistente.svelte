@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { nav } = usarNavegacion();
+
+  import { onMount, getContext } from 'svelte';
+  import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
+  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   import Icono from '$lib/ui/Icono.svelte';
   import {
     etiquetaEstadoObjetivo,
@@ -16,7 +20,7 @@
   import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
   import MemoriaSemantica from './MemoriaSemantica.svelte';
   import { capturarTransiciones, leerSesionDiseno, transicionesCaptura } from '$lib/servicios/capturaFase';
-  import { nav } from '$lib/estado/navegacion.svelte';
+
 
   let {
     trabajoId,
@@ -37,7 +41,7 @@
   } = $props();
 
   // Estados principales de la vista
-  let objetivos = $state<ObjetivoPersistente[]>([]);
+  const objetivos = $derived(tareasUI.objetivos);
   let cargando = $state(true);
   let ocupado = $state(false);
   let errorGeneral = $state<string | null>(null);
@@ -63,22 +67,8 @@
   const avisosCaptura = $state<Record<string, string[]>>({});
   let objetivoAnterior: ObjetivoPersistente | null = null;
 
-  async function actualizarObjetivos(nuevos: ObjetivoPersistente[]) {
-    const anteriorSeleccionado = objetivoAnterior;
-    const seleccionadoNuevo = nuevos.find((o) => o.id === (seleccionadoId ?? nuevos[0]?.id));
-    for (const objetivo of nuevos) {
-      const prev = anteriorSeleccionado?.id === objetivo.id ? anteriorSeleccionado : null;
-      if (prev) {
-        const transiciones = transicionesCaptura(prev, objetivo);
-        const avisos = await capturarTransiciones(transiciones, leerSesionDiseno(nav.proyecto ?? trabajoId ?? ''), capturasHechas, capturasEnCurso);
-        if (avisos.length) avisosCaptura[objetivo.id] = [...(avisosCaptura[objetivo.id] ?? []), ...avisos];
-      }
-    }
-    objetivos = nuevos;
-    if (seleccionadoNuevo) objetivoAnterior = seleccionadoNuevo;
-  }
-
   $effect(() => {
+    if (!visible()) return;
     const actual = seleccionado;
     if (!actual) return;
     const anterior = objetivoAnterior?.id === actual.id ? objetivoAnterior : null;
@@ -126,17 +116,15 @@
   });
 
   onMount(() => {
-    void cargarObjetivos();
+    if (!tareasUI.cargado) void cargarObjetivos(); else cargando = false;
   });
-  sondearVisible(async () => {
-    if (!ocupado && !cargando && !modalCrear && !modalDivisionParams) await recargarSilencioso();
-  }, 5000, undefined, false);
 
   async function cargarObjetivos() {
     cargando = true;
     errorGeneral = null;
     try {
-      await actualizarObjetivos(await servicioObjetivos.listar());
+      await cargarTareas(true);
+      if (tareasUI.error) throw new Error(tareasUI.error);
       if (objetivos.length > 0 && !seleccionadoId) {
         seleccionadoId = objetivos[0].id;
       }
@@ -149,8 +137,7 @@
 
   async function recargarSilencioso() {
     try {
-      const res = await servicioObjetivos.listar();
-      await actualizarObjetivos(res);
+      await cargarTareas(true);
     } catch {
       // Ignorar errores transitorios en recarga periódica silenciosa
     }
@@ -929,7 +916,7 @@
     line-height: 1.45;
   }
 
-  @media (max-width: 860px) {
+  @container ventana (max-width:860px) {
     .panel-contenido {
       grid-template-columns: 1fr;
     }

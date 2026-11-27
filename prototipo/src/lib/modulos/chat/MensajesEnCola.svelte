@@ -1,42 +1,31 @@
 <script lang="ts">
+  const formularioId = $props.id();
   import { untrack } from 'svelte';
-  import { sondearVisible } from '$lib/util/sondeo.svelte';
-  import { servicioObjetivos, type ObjetivoPersistente } from '$lib/servicios/objetivos';
+  import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { notaValida } from '$lib/servicios/mensajesCola';
 
   let { objetivoId }: { objetivoId: string | null } = $props();
-  let objetivo = $state<ObjetivoPersistente | null>(null);
+  const objetivo = $derived(tareasUI.objetivos.find(o => o.id === objetivoId) ?? null);
   let texto = $state('');
   let tarea = $state('');
   let editando = $state<string | null>(null);
   let error = $state<string | null>(null);
   let ocupada = $state(false);
-  let secuencia = 0;
   const pendientes = $derived(objetivo?.mensajes?.filter((m) => m.estado === 'pendiente') ?? []);
   const entregados = $derived(objetivo?.mensajes?.filter((m) => m.estado === 'entregado') ?? []);
   const sinTurnos = $derived(!objetivo || objetivo.cancelado || objetivo.vencido || objetivo.estado === 'verificado');
 
   async function cargar() {
-    const id = objetivoId;
-    const actual = ++secuencia;
-    if (!id) { objetivo = null; return; }
-    try {
-      const lista = await servicioObjetivos.listar();
-      if (actual === secuencia && objetivoId === id) {
-        objetivo = lista.find((o) => o.id === id) ?? null;
-        error = null;
-      }
-    } catch (e) {
-      if (actual === secuencia) error = String(e);
-    }
+    await cargarTareas(true);
+    error = tareasUI.error || null;
   }
 
-  sondearVisible(cargar, 5000, () => !!objetivoId, false);
   // Un borrador o una edición nunca pasan de un objetivo a otro.
   const idActual = $derived(objetivoId);
   $effect(() => {
     void idActual;
-    untrack(() => { objetivo = null; texto = ''; tarea = ''; editando = null; error = null; void cargar(); });
+    untrack(() => { texto = ''; tarea = ''; editando = null; error = null; });
   });
 
   async function guardar() {
@@ -72,11 +61,11 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if !sinTurnos}
       <form onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
-        <label for="nota-turno">Nota para el próximo turno</label>
-        <textarea id="nota-turno" bind:value={texto} maxlength="1000" required disabled={ocupada}></textarea>
+        <label for={`${formularioId}-nota-turno`}>Nota para el próximo turno</label>
+        <textarea id={`${formularioId}-nota-turno`} bind:value={texto} maxlength="1000" required disabled={ocupada}></textarea>
         {#if !editando}
-          <label for="fase-turno">Fase opcional</label>
-          <select id="fase-turno" bind:value={tarea} disabled={ocupada}>
+          <label for={`${formularioId}-fase-turno`}>Fase opcional</label>
+          <select id={`${formularioId}-fase-turno`} bind:value={tarea} disabled={ocupada}>
             <option value="">Próxima fase disponible</option>
             {#each objetivo.tareas.filter((f) => f.estado !== 'verificada' && f.estado !== 'descartada') as fase (fase.id)}<option value={fase.id}>{fase.id}</option>{/each}
           </select>

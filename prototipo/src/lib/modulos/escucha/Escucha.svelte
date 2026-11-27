@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { ir } = usarNavegacion();
   import "./escucha.css";
   import { onMount } from 'svelte';
-  import { ir } from '$lib/estado/navegacion.svelte';
+
   import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import ModalAuditoria from './ModalAuditoria.svelte';

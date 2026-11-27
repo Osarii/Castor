@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { proyectos, tareasUI, tareasVisibles, irTarea, abrirPestanaTarea } from '$lib/estado';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { irTarea } = usarNavegacion();
+
+  import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea } from '$lib/estado';
   import { resumenTarea, siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
@@ -125,7 +128,7 @@
   .t small { font-size: var(--f-sec); color: var(--txt3); }
   .agente { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
   .punto { width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ok); }
-  @media (max-width: 720px) { .trabajo { margin: -14px; height: calc(100% + 28px); } .barra-vista .acciones .fantasma { display: none; } }
+  @container ventana (max-width:720px) { .trabajo { margin: -14px; height: calc(100% + 28px); } .barra-vista .acciones .fantasma { display: none; } }
 
   .trabajo .barra-vista { flex-wrap:wrap; min-height:68px; gap:10px; padding:18px 20px 12px; border:0; background:transparent; }
   .trabajo .barra-vista h1 { font-size:1.5rem; letter-spacing:-.055em; line-height:1.1; }
@@ -158,6 +161,6 @@
   .ticket-menu { position:absolute; top:5px; right:5px; display:grid; place-items:center; width:36px; height:36px; border-radius:5px; color:var(--txt2); }
   .ticket-menu:hover, .ticket-menu[aria-expanded="true"] { background:var(--hover); color:var(--txt); }
   .ticket-menu :global(.ic) { width:15px; height:15px; }
-  @media(max-width:720px) { .work-views { padding-left:14px; padding-right:14px; } }
-  @media(max-width:720px) { .trabajo .barra-vista { padding:18px 14px 12px; } .work-filters { padding:0 14px 14px; } .lista { padding:0 14px 14px; grid-template-columns:1fr; } }
+  @container ventana (max-width:720px) { .work-views { padding-left:14px; padding-right:14px; } }
+  @container ventana (max-width:720px) { .trabajo .barra-vista { padding:18px 14px 12px; } .work-filters { padding:0 14px 14px; } .lista { padding:0 14px 14px; grid-template-columns:1fr; } }
 </style>

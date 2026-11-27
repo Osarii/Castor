@@ -5,10 +5,10 @@ import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('./CompositorChat.svelte', import.meta.url), 'utf8');
 const cuerpo = fuente.split('async function enviar() {')[1].split('\n  function aplicarSugerencia')[0];
 const crear = new Function('onEnviar', `
-  let texto = '  mi consulta  ', deshabilitado = false, enviando = false;
+  let borrador = '  mi consulta  ', deshabilitado = false, enviando = false;
   const requestAnimationFrame = () => {}, area = undefined;
   async function enviar() { ${cuerpo}
-  return { enviar, texto: () => texto };
+  return { enviar, texto: () => borrador };
 `);
 
 test('conserva el borrador cuando la validación rechaza el envío', async () => {

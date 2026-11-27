@@ -1,7 +1,11 @@
 <script lang="ts">
+  const formularioId = $props.id();
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { irTarea } = usarNavegacion();
+
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
-  import { irTarea, tareasVisibles, cargarTareas, chats, tareasUI, abrirPestanaTarea } from '$lib/estado';
+  import { tareasVisibles, cargarTareas, chats, tareasUI, abrirPestanaTarea } from '$lib/estado';
   import { resumenTarea } from '$lib/estado/tareasModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { Proyecto } from '$lib/tipos';
@@ -90,8 +94,8 @@
 
   <aside class="lateral" aria-label="Notas del proyecto">
     <div class="bloque">
-      <label class="lbl" for="nota-proyecto">Notas</label>
-      <textarea id="nota-proyecto" value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
+      <label class="lbl" for={`${formularioId}-nota-proyecto`}>Notas</label>
+      <textarea id={`${formularioId}-nota-proyecto`} value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
     </div>
     <div class="bloque">
       <span class="lbl">Pendientes {#if pasos.length}<span class="cnt">{pasos.filter((p) => p.hecho).length}/{pasos.length}</span>{/if}</span>
@@ -135,5 +139,5 @@
   .entrada { height: var(--h-control); }
   .entrada :global(.ic) { width: 14px; height: 14px; }
   .ayuda { margin: 0; }
-  @media (max-width: 1100px) { .tablero { grid-template-columns: 1fr; } .lateral { position: static; } }
+  @container ventana (max-width:1100px) { .tablero { grid-template-columns: 1fr; } .lateral { position: static; } }
 </style>

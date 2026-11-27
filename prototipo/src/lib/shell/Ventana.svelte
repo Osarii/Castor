@@ -1,21 +1,25 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import { nav } from '$lib/estado';
-  import VentanaEscritorio from './VentanaEscritorio.svelte';
+  import TrabajoVentana from './TrabajoVentana.svelte';
+  import { guardarTrabajo } from './ventanasModelo';
   import PanelesEscritorio from './PanelesEscritorio.svelte';
-  import { escritorio, mostrarPrincipal, panelFases, alternarPanelFases } from './escritorio.svelte';
-  import { apariencia } from './apariencia.svelte';
+  import { escritorio, mostrarPrincipal, restaurarTrabajo } from './escritorio.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
   import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
-  let { titulo, escritorioBarra, riel, arbol, derecho, children, arbolVisible = true, derechoVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; derecho: Snippet; children: Snippet; arbolVisible?: boolean; derechoVisible?: boolean } = $props();
+  let { titulo, escritorioBarra, riel, arbol, arbolVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; arbolVisible?: boolean } = $props();
   let superficie: HTMLDivElement;
   let area = $state({ ancho:0, alto:0 });
   let elegirFondo = $state(false);
+  restaurarTrabajo();
   $effect(() => {
-    void nav.seccion; void nav.proyecto; void nav.tarea; void nav.pestana; void nav.entrada;
-    untrack(mostrarPrincipal);
+    guardarTrabajo(escritorio.trabajos.map(v => ({ id:v.id, minimizada:v.minimizada, proyecto:v.navegacion.nav.proyecto, tarea:v.navegacion.nav.tarea, pestana:v.navegacion.nav.pestana })));
+  });
+  $effect(() => {
+    const abierta = nav.arbolVisible;
+    try { localStorage.setItem('quimera:proyectos-visible', abierta ? '1' : '0'); } catch { /* Preferencia de sesión. */ }
   });
   onMount(() => {
     const medir = () => { area = { ancho:superficie.clientWidth, alto:superficie.clientHeight }; };
@@ -28,14 +32,14 @@
   }
 </script>
 <svelte:window oncontextmenu={menuContextual} />
-<div class="ventana" class:menu-compacto={apariencia.menuCompacto} class:sin-arbol={!arbolVisible} class:sin-derecho={!derechoVisible || panelFases.oculto} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
+<div class="ventana" class:menu-compacto={true} class:sin-arbol={!arbolVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
   <div class="barra-superior">{@render escritorioBarra()}</div>
   <div class="cuerpo">
     {@render riel()}
     <aside>{@render arbol()}</aside>
     <div class="espacio-ventanas" bind:this={superficie}>
-      {#if escritorio.principalMinimizada && escritorio.paneles.every(p => p.minimizada)}
+      {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
         <div class="escritorio-vacio">
           <h1>Escritorio de Quimera</h1>
           <p>Abre un panel o recupera tus ventanas desde la barra superior.</p>
@@ -44,41 +48,36 @@
           {#if elegirFondo}<div class="selector-en-escritorio"><SelectorFondo /></div>{/if}
         </div>
       {/if}
-      <VentanaEscritorio id="principal" titulo="Área de trabajo" icono="maletin" {area} principal minimizada={escritorio.principalMinimizada}>
-        {@render children()}
-      </VentanaEscritorio>
+      {#each escritorio.trabajos as ventana, indice (ventana.id)}
+        <TrabajoVentana {ventana} {area} {indice} />
+      {/each}
+      {#if escritorio.aviso}<p class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />
     </div>
-    {#if derechoVisible && !panelFases.oculto}<aside class="derecho"><button type="button" class="ocultar-fases" aria-label="Ocultar el panel de fases" title="Ocultar el panel de fases" onclick={() => alternarPanelFases(true)}>×</button>{@render derecho()}</aside>{/if}
   </div>
   <footer class="barra-inferior">{@render titulo()}</footer>
 </div>
 <style>
-  .ventana { --ancho-menu:166px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) 48px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
+  .ventana { --ancho-menu:52px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) 48px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
   .menu-compacto { --ancho-menu:52px; }
   .barra-superior { min-width:0; display:flex; align-items:center; justify-content:center; padding-left:env(titlebar-area-x, 0px); }
   .barra-inferior { min-width:0; border-radius:18px; box-shadow:0 2px 10px #0002; }
-  .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr) 300px; gap:12px; min-height:0; }
+  .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); gap:12px; min-height:0; }
   .cuerpo > aside { min-width:0; min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:12px; box-shadow:var(--sombra-ventana); }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
   .escritorio-vacio { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; width:min(100%,480px); height:fit-content; margin:auto; padding:32px 24px; border:1px solid var(--linea2); border-radius:var(--r-lg); background:var(--panel); box-shadow:var(--sombra-tarjeta); color:var(--txt); text-align:center; }
   .escritorio-vacio h1 { margin:0; font-size:1.5rem; }
   .escritorio-vacio p { margin:0; max-width:360px; font-size:.8125rem; }
   .selector-en-escritorio { width:min(560px,85vw); max-height:55vh; overflow:auto; text-align:left; }
-  .derecho { position:relative; background:var(--panel); }
-  .ocultar-fases { position:absolute; top:6px; right:6px; z-index:2; width:28px; height:28px; display:grid; place-items:center; border-radius:7px; color:var(--txt2); font-size:1rem; line-height:1; }
-  .ocultar-fases:hover { background:var(--hover); color:var(--txt); }
-  .sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); }
-  .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr) 300px; }
-  .sin-arbol.sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
+  .aviso-ventanas { position:absolute; z-index:44; bottom:12px; left:12px; right:12px; padding:12px; border:1px solid var(--linea2); border-radius:12px; background:var(--panel); }
+  .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
   .sin-arbol .cuerpo > aside:nth-of-type(1) { display:none; }
   @media(max-width:1280px) {
-    .cuerpo, .sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) 206px minmax(0,1fr); }
-    .sin-arbol .cuerpo, .sin-arbol.sin-derecho .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
-    .derecho { display:none; }
+    .cuerpo { grid-template-columns:var(--ancho-menu) 206px minmax(0,1fr); }
+    .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
   }
   @media(max-width:720px) {
     .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); grid-template-rows:48px minmax(0,1fr) 48px; padding:6px; gap:6px; }
@@ -87,6 +86,5 @@
     .cuerpo :global(> .riel) { grid-row:2; }
     .espacio-ventanas { grid-area:1/1; }
     .cuerpo > aside:first-of-type { position:absolute; z-index:30; inset:0 auto calc(var(--h-navegacion) + 6px) 0; width:min(288px,85vw); pointer-events:none; overflow:hidden; }
-    .cuerpo > aside.derecho { display:none; }
   }
 </style>

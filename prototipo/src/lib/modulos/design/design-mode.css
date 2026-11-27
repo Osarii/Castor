@@ -164,7 +164,7 @@
   width: 100%;
   box-sizing: border-box;
 }
-@media (max-width: 1000px) {
+@container ventana (max-width:1000px) {
   .design-workspace .explorer {
     display: none;
   }
@@ -199,7 +199,7 @@
 .design-workspace .toolbar form {
   min-width: 240px;
 }
-@media (max-width: 640px) {
+@container ventana (max-width:640px) {
   .design-workspace .panels {
     flex-direction: column;
     overflow: auto;
@@ -536,7 +536,7 @@
     transition: none;
   }
 }
-@media (max-width: 760px) {
+@container ventana (max-width:760px) {
   .design-workspace {
     padding: 12px;
   }
@@ -579,8 +579,8 @@
 .design-workspace .panels { border-radius: var(--r-panel); }
 .design-workspace .explorer nav button, .design-workspace .inspector > nav button { white-space: nowrap; }
 .design-workspace .inspector > nav { overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 1100px) { .design-workspace .explorer { width: 150px; } .design-workspace .inspector { width: 260px; min-width: 220px; } }
-@media (max-width: 900px) { .design-workspace .explorer { display: none; } }
+@container ventana (max-width:1100px) { .design-workspace .explorer { width: 150px; } .design-workspace .inspector { width: 260px; min-width: 220px; } }
+@container ventana (max-width:900px) { .design-workspace .explorer { display: none; } }
 
 /* Keep inspector tabs and fields usable in narrow/resized panels. */
 .design-workspace .inspector nav { display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: -14px; background: var(--panel); z-index: 2; padding-block: 8px; }
@@ -617,13 +617,13 @@
 .design-workspace .inspector > nav button { padding:7px; min-height:32px; background:transparent; border:0; font-size: 0.6875rem; }
 .design-workspace .inspector > nav button[aria-pressed="true"] { background:var(--panel); outline:0; }
 .design-workspace .source-view { background:var(--panel); }
-@media(max-width:900px) {
+@container ventana (max-width:900px) {
   .design-workspace .panels { grid-template-columns:minmax(0,1fr) minmax(240px,280px); }
   .design-workspace .panels:has(> .inspector[hidden]) { grid-template-columns:minmax(0,1fr); }
   .design-workspace .explorer { display:none; }
   .design-workspace .project-setup summary { flex-wrap:wrap; }
 }
-@media(max-width:650px) {
+@container ventana (max-width:650px) {
   .design-workspace .panels, .design-workspace .panels:has(> .explorer[hidden]) { display:flex; flex-direction:column; overflow:visible; }
   .design-workspace .panels > main { min-height:360px; flex:none; width:100%; }
   .design-workspace .panels > aside { width:100%; }

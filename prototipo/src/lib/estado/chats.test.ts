@@ -102,3 +102,10 @@ describe('estado de chats por proyecto', () => {
     expect(ctx.test_command).toBe('bun test');
   });
 });
+
+test('los borradores de tareas del mismo proyecto usan claves independientes', async () => {
+  const { claveBorrador } = await import('./chats.svelte');
+  expect(claveBorrador('p','a')).not.toBe(claveBorrador('p','b'));
+  expect(claveBorrador('p','a')).not.toBe(claveBorrador('q','a'));
+  expect(claveBorrador('p',null)).toBe('p');
+});

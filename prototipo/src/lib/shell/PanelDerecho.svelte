@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { nav, tareasVisibles } from '$lib/estado';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { nav } = usarNavegacion();
+
+  import { tareasVisibles } from '$lib/estado';
   import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
   import FasesResumen from '$lib/modulos/persistente/FasesResumen.svelte';
   const tarea = $derived(tareasVisibles().find((t) => t.id === nav.tarea));

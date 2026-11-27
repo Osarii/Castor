@@ -7,7 +7,7 @@
   let visible = $state(true);
   let cuadro = $state(0);
   const cuadros = $derived(cuadrosAscii(fondo.ascii));
-  const pausado = $derived(!visible || (escritorio.principalMinimizada && escritorio.paneles.every(p => p.minimizada)));
+  const pausado = $derived(!visible || (escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)));
   onMount(() => {
     iniciarFondo();
     const actualizar = () => visible = !document.hidden;

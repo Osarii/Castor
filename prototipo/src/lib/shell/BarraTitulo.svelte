@@ -1,13 +1,12 @@
 <script lang="ts">
   import { buscarEnNavegador } from './estadoInternet.svelte';
-  import { escritorio, cerrarPanel } from './escritorio.svelte';
+  import { escritorio, cerrarPanel, cerrarTrabajo } from './escritorio.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, alternarMenuMovil, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
   import { tema, cambiarTema } from '$lib/estado/tema.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
-  import { mostrarPrincipal } from './escritorio.svelte';
   import { abrirPestanaTarea } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import UsoIa from './UsoIa.svelte';
@@ -17,13 +16,15 @@
   function irANecesita() {
     const t = siguienteQueNecesita(tareas, nav.tarea) ?? tareas.find((x) => x.estado === 'necesita');
     if (!t) return;
-    mostrarPrincipal(); abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, 'fases');
+    abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, 'fases');
   }
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
   const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : nav.seccion === 'ajustes' ? 'Ajustes' : 'Trabajo'));
   function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
   function cerrar(id: string) {
     const siguiente = cerrarPestanaTarea(id);
+    const ventana = escritorio.trabajos.find(v => v.navegacion.nav.tarea === id && v.id !== 'principal');
+    if (ventana) { cerrarTrabajo(ventana.id); return; }
     if (nav.tarea !== id) return;
     const tarea = tareas.find((t) => t.id === siguiente);
     if (tarea) irTarea(tarea.proyecto.id, tarea.id, 'chat');

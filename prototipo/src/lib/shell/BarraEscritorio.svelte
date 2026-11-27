@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasVisibles } from '$lib/estado';
-  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, panelFases, alternarPanelFases } from './escritorio.svelte';
+  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana } from './escritorio.svelte';
   import { olvidarVentanas } from './ventanasModelo';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { caida } from './movimiento';
@@ -31,7 +31,7 @@
   }
   function mostrarEscritorio() {
     minimizarVentana('principal');
-    for (const p of escritorio.paneles) minimizarVentana(p.id);
+    for (const p of [...escritorio.trabajos, ...escritorio.paneles]) minimizarVentana(p.id);
   }
   function botones() {
     return barra.querySelectorAll<HTMLButtonElement>(':scope > button, .lanzador > button, .ventanas-abiertas > button');
@@ -60,7 +60,7 @@
     centros = [];
   }
   $effect(() => {
-    void escritorio.paneles.length;
+    void escritorio.paneles.length; void escritorio.trabajos.length;
     if (centros.length) {
       for (const { boton } of centros) boton.style.removeProperty('--escala-icono');
       medirLupa();
@@ -82,15 +82,16 @@
     {/if}
   </div>
   <div class="ventanas-abiertas" onscroll={() => { if (centros.length) medirLupa(); }}>
-    <button data-ventana="principal" class:seleccionada={escritorio.activa === 'principal' && !escritorio.principalMinimizada} aria-label="Mostrar área de trabajo" aria-pressed={!escritorio.principalMinimizada} onclick={mostrarPrincipal}><Icono nombre="maletin" /><span>Área de trabajo</span></button>
+    {#each escritorio.trabajos as ventana (ventana.id)}
+      <button data-ventana={ventana.id} class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {ventana.navegacion.nav.tarea ? tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'tarea' : 'área de trabajo'}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'Área de trabajo'}</span></button>
+    {/each}
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = aplicaciones.find(a => a.id === panel.id)!}
       <button data-ventana={panel.id} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
     {/each}
   </div>
   <span class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="girando" /><span>{trabajando} trabajando</span></span>
-  {#if panelFases.oculto && nav.proyecto && nav.tarea}<button aria-label="Mostrar el panel de fases" title="Mostrar el panel de fases" onclick={() => alternarPanelFases(false)}><Icono nombre="panel" /><span>Fases</span></button>{/if}
-  <button class="ordenar" aria-label="Organizar ventanas" title="Volver a la distribución inicial" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
+  <button class="ordenar" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="panel" /></button>
   <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
 </nav>
 

@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { irPestana, nav } = usarNavegacion();
+
   import { onMount } from 'svelte';
-  import { chats, irPestana, recordarPestana, nav } from '$lib/estado';
+  import { chats, recordarPestana } from '$lib/estado';
   import { leerFase, type ObjetivoPersistente, type DiffArchivoFase } from '$lib/servicios/objetivos';
   import { lineasDiff } from './diffModelo';
+  import { claveBorrador } from '$lib/estado/chats.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import EntregaPR from './EntregaPR.svelte';
 
@@ -41,7 +45,7 @@
   function resolver(id: string) { comentarios = comentarios.map((c) => c.id === id ? { ...c, resuelto: !c.resuelto } : c); guardar(); }
   function enviar() {
     if (!nav.proyecto || !pendientes.length) return;
-    chats.borradores[nav.proyecto] = `Revisa estos comentarios del diff de «${objetivo.titulo}»:\n\n${pendientes.map((c) => `- ${c.archivo}:${c.ancla}: ${c.texto}`).join('\n')}`;
+    chats.borradores[claveBorrador(nav.proyecto, nav.tarea)] = `Revisa estos comentarios del diff de «${objetivo.titulo}»:\n\n${pendientes.map((c) => `- ${c.archivo}:${c.ancla}: ${c.texto}`).join('\n')}`;
     irPestana('chat');
     recordarPestana(objetivo.id, 'chat');
   }
@@ -101,5 +105,5 @@
   .nuevo textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--prif)}
   .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
   .nota{margin:0;padding:6px 10px;font-size: var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
-  @media(max-width:720px){.cab{flex-wrap:wrap}.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}
+  @container ventana (max-width:720px){.cab{flex-wrap:wrap}.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}
 </style>

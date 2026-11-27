@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { irPestana } from '$lib/estado';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { irPestana } = usarNavegacion();
+
   // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
   import Icono from '$lib/ui/Icono.svelte';
   import type { MensajeChat } from '$lib/estado/chats.svelte';

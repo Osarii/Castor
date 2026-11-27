@@ -1,19 +1,12 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { abrirEnLienzo, irPestana, nav } = usarNavegacion();
+
   // Vista principal del chat de orquestación por proyecto.
+  import { untrack } from 'svelte';
+  import { claveBorrador } from '$lib/estado/chats.svelte';
   import ContextoChat from './ContextoChat.svelte';
-  import {
-    abrirEnLienzo,
-    actualizarMensajeChat,
-    agregarMensajeChat,
-    asegurarConversacion,
-    chats,
-    guardarContextoLocal,
-    obtenerContextoLocal,
-    proyectos,
-    seleccionarChatProyecto,
-    irPestana,
-    nav,
-  } from '$lib/estado';
+  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
   import {
     esMensajeControl,
     esRespuestaConPlan,
@@ -33,7 +26,7 @@
   import { tareasVisibles } from '$lib/estado';
 
   const proyecto = $derived(
-    proyectos.lista.find((p) => p.id === chats.activoProyectoId) ?? proyectos.lista[0] ?? null,
+    proyectos.lista.find((p) => p.id === nav.proyecto) ?? null,
   );
 
   const conversacion = $derived(
@@ -41,6 +34,7 @@
   );
   const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
 
+  const borradorClave = untrack(() => claveBorrador(nav.proyecto ?? '', nav.tarea));
   let repo = $state('');
   let baseCommit = $state('');
   let archivosCodigoTexto = $state('');
@@ -53,12 +47,8 @@
 
   $effect(() => {
     if (!proyecto) return;
-    if (chats.activoProyectoId !== proyecto.id) {
-      seleccionarChatProyecto(proyecto.id);
-    } else {
-      asegurarConversacion(proyecto.id);
-    }
-    const ctx = obtenerContextoLocal(proyecto.id);
+    untrack(() => { asegurarConversacion(proyecto.id); });
+    const ctx = untrack(() => obtenerContextoLocal(proyecto.id));
     repo = ctx.repo;
     baseCommit = ctx.base_commit;
     archivosCodigoTexto = ctx.archivos_codigo.join('\n');
@@ -144,16 +134,18 @@
       return false;
     }
 
+    const proyectoId = proyecto.id;
+    const tareaId = nav.tarea;
+    const objetivoActivo = conversacion?.objetivoActivoId;
     enviando = true;
-    agregarMensajeChat(proyecto.id, { rol: 'usuario', texto, objetivoId: nav.tarea });
-    chats.borradores[proyecto.id] = '';
+    agregarMensajeChat(proyectoId, { rol: 'usuario', texto, objetivoId: nav.tarea });
 
     try {
       const res = await servicioChatCastor.enviar(texto, val.contexto);
-      const objetivoDestino = res.objetivo_id ?? nav.tarea ?? conversacion?.objetivoActivoId ?? null;
+      const objetivoDestino = res.objetivo_id ?? tareaId ?? objetivoActivo ?? null;
       const accionCritica = requiereConfirmacionAccion(res.intencion) ? res.intencion : null;
 
-      agregarMensajeChat(proyecto.id, {
+      agregarMensajeChat(proyectoId, {
         rol: 'asistente',
         texto: res.respuesta || 'Respuesta recibida de Quimera.',
         intencion: res.intencion,
@@ -166,7 +158,7 @@
       refrescarAvance += 1;
       return true;
     } catch (err) {
-      agregarMensajeChat(proyecto.id, {
+      agregarMensajeChat(proyectoId, {
         rol: 'sistema',
         texto: `No se pudo completar la consulta: ${err instanceof Error ? err.message : String(err)}`,
       });
@@ -178,13 +170,14 @@
 
   async function manejarEnviarPlan(mensajeId: string, planEditado: NuevoObjetivoInput) {
     if (!proyecto) return;
+    const proyectoId = proyecto.id;
     const creado = await servicioObjetivos.crear(planEditado);
-    actualizarMensajeChat(proyecto.id, mensajeId, {
+    actualizarMensajeChat(proyectoId, mensajeId, {
       plan: planEditado,
       planEnviado: true,
       planObjetivoCreadoId: creado.id,
     });
-    agregarMensajeChat(proyecto.id, {
+    agregarMensajeChat(proyectoId, {
       rol: 'sistema',
       texto: `Objetivo creado en pausa (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber. No se ejecuta nada hasta que lo continúes.`,
       objetivoId: creado.id,
@@ -195,18 +188,19 @@
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     if (!proyecto) return;
     if (intencion === 'continuar') { irPestana('fases'); return; }
+    const proyectoId = proyecto.id;
     try {
       await servicioObjetivos.cancelar(objetivoId);
-      actualizarMensajeChat(proyecto.id, mensajeId, {
+      actualizarMensajeChat(proyectoId, mensajeId, {
         accionPendiente: { intencion, objetivoId, estado: 'confirmada' },
       });
-      agregarMensajeChat(proyecto.id, {
+      agregarMensajeChat(proyectoId, {
         rol: 'sistema',
         texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
       });
       refrescarAvance += 1;
     } catch (err) {
-      agregarMensajeChat(proyecto.id, {
+      agregarMensajeChat(proyectoId, {
         rol: 'sistema',
         texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
       });
@@ -247,7 +241,7 @@
 
       <MensajesEnCola objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null} />
       <CompositorChat
-        borrador={proyecto ? chats.borradores[proyecto.id] ?? '' : ''}
+        bind:borrador={chats.borradores[borradorClave]}
 
         {enviando}
         mostrarSugerencias={(conversacion?.mensajes.length ?? 0) === 0}

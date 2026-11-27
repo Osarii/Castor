@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { abrirChat, nav } = usarNavegacion();
   import "./design-mode.css";
   import BrowserHub from "./BrowserHub.svelte";
   import VisualStyles from "./VisualStyles.svelte";
@@ -7,7 +9,7 @@
   import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
   import { sondearVisible } from '$lib/util/sondeo.svelte';
-  import { listen } from "@tauri-apps/api/event";
+  import { alCompletarAgente } from './eventosAgente';
   import DynamicPreview from "./DynamicPreview.svelte";
   import ScreenshotEditor from "./ScreenshotEditor.svelte";
   import CaptureGallery from "./CaptureGallery.svelte";
@@ -15,8 +17,7 @@
   import LandingNotice from "./LandingNotice.svelte";
   import { isDirectoryListing, landingUrl } from "./landing";
   import { proyectos } from "$lib/estado/proyectos.svelte";
-  import { chats, seleccionarChatProyecto, agregarMensajeChat } from "$lib/estado/chats.svelte";
-  import { abrirChat, nav } from "$lib/estado/navegacion.svelte";
+  import { chats, agregarMensajeChat } from "$lib/estado/chats.svelte";
   import { servicioChatCastor } from "$lib/servicios/chatCastor";
   import { command, type Snapshot, type Element, type Annotation, type Candidate, type Capture, type Drawing, type Operation } from "./service";
   import { publicarSesionDiseno } from "$lib/servicios/capturaFase";
@@ -204,7 +205,7 @@
       });
   }
   async function send() {
-    const context = chats.contextos[project];
+    const tareaDestino = nav.tarea, context = chats.contextos[project];
     if (!context)
       throw new Error(
         "Configura el repositorio, el commit base y los archivos de código y pruebas en el chat del proyecto.",
@@ -227,18 +228,17 @@
       ...context,
       repo,
       proyecto_id: source?.trabajo_id ?? project,
-      objetivo_id: nav.tarea ?? undefined,
+      objetivo_id: tareaDestino ?? undefined,
     });
-    seleccionarChatProyecto(project);
-    agregarMensajeChat(project, { rol: "usuario", texto: message, objetivoId: nav.tarea });
+    agregarMensajeChat(project, { rol: "usuario", texto: message, objetivoId: tareaDestino });
     agregarMensajeChat(project, {
       rol: "asistente",
       texto: response.respuesta,
       intencion: response.intencion,
       plan: response.plan,
-      objetivoId: response.objetivo_id ?? nav.tarea,
+      objetivoId: response.objetivo_id ?? tareaDestino,
     });
-    abrirChat();
+    if (nav.proyecto === project && nav.tarea === tareaDestino) abrirChat();
   }
   async function browserAction(
     action: string,
@@ -265,7 +265,7 @@
     } else await navigate(url, index);
   }
   async function executeAgent() {
-    const context = chats.contextos[project];
+    const tareaDestino = nav.tarea, context = chats.contextos[project];
     if (!context?.test_command)
       throw new Error(
         "Configura el repositorio, commit base, archivos y comando de pruebas en el chat antes de ejecutar.",
@@ -326,17 +326,8 @@
   }
   let completionPending = false;
   onMount(() => {
-    let closed = false,
-      unlisten: (() => void) | undefined;
-    void listen<{ project_id: string }>("agent:completed", (event) => {
-      if (event.payload.project_id === project) completionPending = true;
-    })
-      .then((fn) => {
-        if (closed) fn();
-        else unlisten = fn;
-      })
-      .catch(() => {});
-    return () => { closed = true; preview.dispose(); unlisten?.(); };
+    const detener = alCompletarAgente(id => { if (id === project) completionPending = true; });
+    return () => { preview.dispose(); detener(); };
   });
   let polling = false;
   sondearVisible(async () => {

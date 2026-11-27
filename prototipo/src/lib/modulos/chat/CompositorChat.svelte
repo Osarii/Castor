@@ -7,7 +7,7 @@
     enviando = false,
     placeholder = 'Escribe qué quieres construir o consultar (ej. «crm para tienda de empanadas», «estado»)...',
     mostrarSugerencias = false,
-    borrador = '',
+    borrador = $bindable(''),
     onEnviar,
   }: {
     deshabilitado?: boolean;
@@ -15,12 +15,12 @@
     placeholder?: string;
     mostrarSugerencias?: boolean;
     borrador?: string;
-    onEnviar: (texto: string) => Promise<boolean>;
+    onEnviar: (borrador: string) => Promise<boolean>;
   } = $props();
 
-  let texto = $state('');
+  const entradaId = $props.id();
   let area: HTMLTextAreaElement | undefined = $state();
-  $effect(() => { if (borrador) texto = borrador; });
+
 
   const sugerencias = [
     'crm para tienda de empanadas',
@@ -30,14 +30,14 @@
   ];
 
   async function enviar() {
-    const limpio = texto.trim();
+    const limpio = borrador.trim();
     if (!limpio || deshabilitado || enviando) return;
-    if (await onEnviar(limpio)) texto = '';
+    if (await onEnviar(limpio)) borrador = '';
     requestAnimationFrame(() => area?.focus());
   }
 
   function aplicarSugerencia(s: string) {
-    texto = s;
+    borrador = s;
     requestAnimationFrame(() => area?.focus());
   }
 </script>
@@ -61,11 +61,11 @@
     }}
   >
     <div class="compositor-titulo"><Icono nombre="chat" /><span>Mensaje a Quimera</span></div>
-    <label class="sr-only" for="compositor-chat-entrada">Mensaje para el orquestador</label>
+    <label class="sr-only" for={entradaId}>Mensaje para el orquestador</label>
     <textarea
-      id="compositor-chat-entrada"
+      id={entradaId}
       bind:this={area}
-      bind:value={texto}
+      bind:value={borrador}
       rows="2"
       disabled={deshabilitado || enviando}
       {placeholder}
@@ -75,7 +75,7 @@
       <button
         type="submit"
         class="btn btn-pri"
-        disabled={deshabilitado || enviando || !texto.trim()}
+        disabled={deshabilitado || enviando || !borrador.trim()}
         aria-label="Continuar y enviar mensaje al agente"
       >
         {#if enviando}
@@ -95,7 +95,7 @@
   .compositor-titulo :global(.ic) { width:15px; height:15px; color:var(--pri-t); }
   .acciones .btn { border-radius:999px; flex-shrink:0; }
   .ayuda-teclado { font-size:.625rem; line-height:1.5; }
-  @media(max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .btn { margin-left:auto; } }
+  @container ventana (max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .btn { margin-left:auto; } }
   .compositor {
     display: flex;
     flex-direction: column;

@@ -1,27 +1,37 @@
 <script lang="ts">
-  import { nav, irPestana, irProyecto, irSeccion, buscarProyecto, seleccionarChatProyecto, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { nav, irPestana, irProyecto, irSeccion } = usarNavegacion();
+
+  import { buscarProyecto, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
-  import VistaChat from '../chat/VistaChat.svelte';
-  import DesignMode from '../design/DesignMode.svelte';
-  import TrabajoPersistente from '../persistente/TrabajoPersistente.svelte';
+  import { getContext } from 'svelte';
+  import { esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
+  import DisenoVentana from '$lib/shell/DisenoVentana.svelte';
+  let fasesAbiertas = $state(false);
+  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  function medirPagina(pagina: HTMLElement) {
+    fasesAbiertas = pagina.clientWidth >= 760;
+    const medir = () => { if (pagina.clientWidth < 760) fasesAbiertas = false; };
+    medir(); const observer = new ResizeObserver(medir); observer.observe(pagina);
+    return { destroy: () => observer.disconnect() };
+  }
   import TableroProyecto from './TableroProyecto.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
-  import DiffTarea from './DiffTarea.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
   import { chats } from '$lib/estado';
 
   const proyecto = $derived(nav.proyecto ? buscarProyecto(nav.proyecto) : null);
   const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });
   const tarea = $derived(tareasUI.objetivos.find((o) => o.id === nav.tarea));
-  $effect(() => { if (proyecto) seleccionarChatProyecto(proyecto.id); });
-  $effect(() => { if (nav.tarea && tarea) marcarVista(nav.tarea); });
+
+  $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
   const etiquetas = { necesita: 'Te necesita', trabajando: 'Trabajando', hecha: 'Hecha', error: 'Error', dormida: 'En pausa' } as const;
   const nombres: Record<string, string> = { chat: 'Chat', fases: 'Fases', diff: 'Cambios', diseno: 'Diseño' };
   function cambiar(id: typeof nav.pestana) { irPestana(id); if (nav.tarea && ['chat','fases','diff','diseno'].includes(id)) recordarPestana(nav.tarea, id as 'chat' | 'fases' | 'diff' | 'diseno'); }
   function teclas(e: KeyboardEvent) {
-    if (!tarea || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+    if (!visible() || !esNavegacionEnfocada(nav) || e.defaultPrevented || !tarea || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
     const i = Number(e.key) - 1;
     if (i >= 0 && i < pestanasProyecto.length) { e.preventDefault(); cambiar(pestanasProyecto[i].id); }
   }
@@ -31,7 +41,7 @@
 
 {#if proyecto}
   {@const estado = tarea ? estadoTarea(tarea) : null}
-  <section class="proyecto-pagina">
+  <section class="proyecto-pagina" use:medirPagina>
     <header class="barra-vista cab">
       {#if tarea}
         <button class="b fantasma miga" onclick={() => irProyecto(proyecto.id)} title="Ver el tablero del proyecto">{proyecto.nombre}</button>
@@ -43,12 +53,20 @@
       {/if}
     </header>
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
+    <div class="cuerpo-proyecto">
     <div class="vista">
     {#if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
-    {:else if nav.pestana === 'chat'}<VistaChat />
-    {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases"><TrabajoPersistente trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} /></div>
-    {:else if nav.pestana === 'diff'}{#key tarea.id}<DiffTarea objetivo={tarea} />{/key}
-    {:else}<DesignMode />{/if}
+    {:else if nav.pestana === 'chat'}{#await import('../chat/VistaChat.svelte')}<p role="status">Abriendo chat…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el chat.</p>{/await}
+    {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} />{:catch}<p role="alert">No se pudieron abrir las fases.</p>{/await}</div>
+    {:else if nav.pestana === 'diff'}{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}
+    {:else}<DisenoVentana />{/if}
+    </div>
+    {#if tarea && nav.pestana !== 'diseno'}
+      <details class="fases-ventana" bind:open={fasesAbiertas}>
+        <summary>Fases de la tarea</summary>
+        {#if fasesAbiertas}{#await import('$lib/shell/PanelDerecho.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el panel de fases.</p>{/await}{/if}
+      </details>
+    {/if}
     </div>
   </section>
 {:else}
@@ -63,7 +81,12 @@
   .pestanas button{height:34px;padding:0 10px;white-space:nowrap;color:var(--txt2);font-size: var(--f-base);box-shadow:inset 0 -2px transparent}
   .pestanas button:hover{color:var(--txt)}
   .pestanas button[aria-current]{color:var(--txt);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
-  .vista{flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
+  .cuerpo-proyecto{display:flex;flex:1;min-height:0;min-width:0}
+  .fases-ventana{flex:none;max-width:280px;overflow:auto;border-left:1px solid var(--linea);background:var(--panel)}
+  .fases-ventana[open]{width:260px}
+  .fases-ventana summary{cursor:pointer;padding:12px;font-size:var(--f-sec);color:var(--txt2)}
+  @container ventana (max-width:759px){.cuerpo-proyecto{flex-direction:column}.fases-ventana,.fases-ventana[open]{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--linea)}.cab{flex-wrap:wrap}.cab .pil{margin-left:auto}.miga{max-width:40%}.cab h1{flex:1}.vista{padding:12px}}
+  .vista{min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
   :global(.tarea-fases .cabecera),:global(.tarea-fases .herramientas),:global(.tarea-fases .col-lista){display:none}:global(.tarea-fases .modulo-persistente){padding:0}:global(.tarea-fases .panel-contenido){display:block}:global(.tarea-fases .fases),:global(.tarea-fases .banner-operador),:global(.tarea-fases .blq-cab){display:none}
-  @media(max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
+  @container ventana (max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
 </style>

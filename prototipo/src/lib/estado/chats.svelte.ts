@@ -178,3 +178,7 @@ export function recargarChatsDesdeAlmacen(): void {
   chats.porProyecto = leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS, {});
   chats.contextos = leerAlmacen<Record<string, ContextoLocalProyecto>>(CLAVE_CONTEXTOS, {});
 }
+
+export function claveBorrador(proyecto: string, tarea: string | null): string {
+  return tarea ? JSON.stringify([proyecto, tarea]) : proyecto;
+}

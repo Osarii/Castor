@@ -1,16 +1,13 @@
 <script lang="ts">
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
-  import { onMount, tick } from 'svelte';
-  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, irPestana, retroceder } from '$lib/estado';
-  import { pasoSiguiente } from '$lib/estado/tareasModelo';
+  import { onMount } from 'svelte';
+  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Ventana from './lib/shell/Ventana.svelte';
   import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
   import Arbol from '$lib/shell/Arbol.svelte';
-  import PanelDerecho from '$lib/shell/PanelDerecho.svelte';
   import Riel from '$lib/shell/Riel.svelte';
   import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
@@ -21,6 +18,7 @@
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { tareasUI } from '$lib/estado/tareas.svelte';
+  import { escritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
 
   let verPortalPublico = $state(
@@ -37,23 +35,7 @@
   const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   let proyectosCargados = false;
-  const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
-  const paso = $derived(pasoSiguiente(tareaActual?.estado ?? 'dormida', nav.pestana === 'diseno' ? 'chat' : (nav.pestana as 'chat' | 'fases' | 'diff')));
   let entradaElegida = false;
-  let contenido = $state<HTMLDivElement>();
-  let vistaAnterior = '';
-  $effect(() => {
-    const vista = [nav.seccion, nav.proyecto, nav.tarea, nav.pestana, nav.entrada].join(':');
-    if (!vistaAnterior || vistaAnterior === vista) { vistaAnterior = vista; return; }
-    vistaAnterior = vista;
-    if (movimientoReducido()) return;
-    void tick().then(() => {
-      if (!movimientoReducido()) contenido?.animate(
-        [{ transform:'translateY(5px)', opacity:.72 }, { transform:'none', opacity:1 }],
-        { duration:170, easing:'cubic-bezier(.2,.8,.2,1)' },
-      );
-    });
-  });
 
 
   $effect(() => {
@@ -84,7 +66,7 @@
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario, false);
+  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario && [...escritorio.trabajos, ...escritorio.paneles].some(v => !v.minimizada), false);
 
   $effect(() => {
     if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
@@ -149,36 +131,11 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil} derechoVisible={!!(nav.proyecto && tareaActual && nav.pestana !== 'diseno')}>
+    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
       {#snippet escritorioBarra()}<BarraEscritorio />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
-      <main class="app-main" id="vista-principal" tabindex="-1">
-      <div class="app-content" bind:this={contenido}>
-        {#if nav.proyecto}
-          {#await import('$lib/modulos/proyecto/Proyecto.svelte')}<p role="status">Abriendo proyecto…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el proyecto.</p>{/await}
-        {:else if nav.seccion === 'hoy'}
-          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
-        {:else if nav.seccion === 'entradas'}
-          {#if nav.entrada === 'reportes'}
-            {#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}
-          {:else}
-            {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
-          {/if}
-        {:else if nav.seccion === 'biblioteca'}
-          {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
-        {:else if nav.seccion === 'ajustes'}
-          {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}
-        {:else}
-          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
-        {/if}
-      </div>
-      {#if nav.proyecto && tareaActual && paso.accion}
-        <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
-      {/if}
-      </main>
-      {#snippet derecho()}<PanelDerecho />{/snippet}
     </Ventana>
     <Paleta />
     <Recorrido />
@@ -191,7 +148,6 @@
   .aviso-actualizacion{position:fixed;right:16px;bottom:72px;width:min(360px,calc(100vw - 32px));z-index:50}
   :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
   :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
-  .app-next{flex:none;display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;border-top:1px solid var(--linea);background:var(--panel-2)}.app-next p{flex:1;min-width:0;margin:0;font-size: var(--f-sec);color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--pri);outline-offset:2px}
   .puerta {
     position: fixed;

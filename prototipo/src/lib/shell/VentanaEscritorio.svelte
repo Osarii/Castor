@@ -2,15 +2,17 @@
   import { flushSync, onMount, setContext, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
+  import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
+  import { colocarVentana, limitarVentana, leerVentana, guardarVentana, mosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { cuadrosVentana, cuadrosRestaurar } from './movimiento';
-  let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
-    id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
+  let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children }: {
+    id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
   } = $props();
-  setContext('quimera:ventana-visible', () => !minimizada);
+  let estrecha = $state(false);
+  const compacta = $derived(estrecha || area.ancho < 652 || (escritorio.trabajos.filter(v => !v.minimizada).length > 2 && area.alto < 492));
+  setContext('quimera:ventana-visible', () => !minimizada && (!compacta || escritorio.activa === id));
   let rect = $state<Rectangulo>({ x:0, y:0, ancho:0, alto:0 });
   let maximizada = $state(false);
   let montada = $state(false);
@@ -28,6 +30,8 @@
   let ultimaOrganizacion = -1;
   let inicio = true;
   onMount(() => {
+    const media = matchMedia('(max-width:720px)');
+    const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
     oculta = minimizada; anterior = minimizada; montada = true;
     if (!principal && !minimizada && !movimientoReducido()) {
       const botonBarra = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`)?.getBoundingClientRect();
@@ -42,7 +46,7 @@
       const apertura = animacion;
       void apertura.finished.then(() => { if (animacion === apertura) animacion = null; }).catch(() => {});
     }
-    return () => { cancelAnimationFrame(cuadroGesto); animacion?.cancel(); opacidades.forEach(a => a.cancel()); };
+    return () => { media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); animacion?.cancel(); opacidades.forEach(a => a.cancel()); };
   });
   $effect(() => {
     const ahora = minimizada;
@@ -103,10 +107,11 @@
   }
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, organizar = escritorio.organizar;
+    const visibles = escritorio.trabajos.filter(v => !v.minimizada).map(v => v.id);
     if (!montada || !a.ancho || !a.alto) return;
     untrack(() => {
       if (organizar !== ultimaOrganizacion || !rect.ancho) {
-        rect = limitarVentana((inicio && leerVentana(id)) || colocarVentana(a,indice,principal), a); maximizada = false; inicio = false;
+        rect = limitarVentana((inicio && leerVentana(id)) || (trabajo ? mosaico(a, Math.max(1, visibles.length), Math.max(0, visibles.indexOf(id))) : colocarVentana(a,indice,principal)), a); maximizada = false; inicio = false;
       } else rect = limitarVentana(rect,a);
       ultimaOrganizacion = organizar;
     });
@@ -114,10 +119,10 @@
   const estilo = $derived(maximizada ? 'inset:0;width:100%;height:100%' : `left:${rect.x}px;top:${rect.y}px;width:${rect.ancho}px;height:${rect.alto}px`);
   let gesto: { pointer: number; x:number; y:number; rect:Rectangulo; modo:'mover' | 'tamano'; final:Rectangulo } | null = null;
   function empezar(e: PointerEvent, modo: 'mover' | 'tamano') {
-    if (e.button !== 0 || maximizada || window.innerWidth <= 720) return;
+    if (e.button !== 0 || maximizada || compacta) return;
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
+    if (minimizada) { mostrarVentana(id); }
     ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
     interactuando = modo;
@@ -152,10 +157,10 @@
     interactuando = '';
   }
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
-    if (!e.key.startsWith('Arrow') || maximizada) return;
+    if (!e.key.startsWith('Arrow') || maximizada || compacta) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
     if (cerrando) cerrando = false;
-    if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
+    if (minimizada) { mostrarVentana(id); }
     ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
@@ -168,8 +173,8 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={oculta && minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+  aria-label="Ventana {titulo}" inert={(oculta && minimizada) || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
   <header class="ventana-cabecera">
@@ -195,6 +200,9 @@
   .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:2px solid var(--focus-line); border-radius:13px; }
   .en-gesto:not(.moviendo) .contorno { display:block; }
   .activa .cristal { border-color:var(--focus-line); }
+  .compacta { inset:0!important; width:100%!important; height:100%!important; }
+  .compacta .ventana-tamano { display:none; }
+  .inactiva-estrecha { display:none; }
   .minimizada { pointer-events:none; visibility:hidden; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
   .activa .ventana-cabecera { background:var(--panel-2); }
@@ -206,9 +214,9 @@
   .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:7px; transition:background-color var(--t-rapido),color var(--t-rapido); }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
-  .ventana-contenido { flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 12px 12px; }
-  .principal .ventana-contenido { display:flex; overflow:hidden; }
-  .principal .ventana-contenido :global(> main) { flex:1; min-width:0; min-height:0; background:transparent; }
+  .ventana-contenido { container-type:inline-size; container-name:ventana; flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 12px 12px; }
+  .trabajo .ventana-contenido { display:flex; overflow:hidden; }
+  .trabajo .ventana-contenido :global(> main) { flex:1; min-width:0; min-height:0; background:transparent; }
   .ventana-tamano { position:absolute; bottom:0; right:1px; width:36px; height:36px; display:grid; place-items:end; padding:5px; font-size:.625rem; color:var(--txt2); cursor:nwse-resize; touch-action:none; }
   .maximizada .ventana-tamano { display:none; }
   @media(max-width:720px) {

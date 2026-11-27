@@ -1,12 +1,10 @@
 <script lang="ts">
   // Avance real del objetivo del proyecto leído desde servicioObjetivos.listar() cada 5 s (sin bloquear).
-  import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     etiquetaEstadoObjetivo,
     etiquetaEstadoTarea,
-    servicioObjetivos,
-    type ObjetivoPersistente,
   } from '$lib/servicios/objetivos';
 
   let {
@@ -19,7 +17,7 @@
     refrescarClave?: number;
   } = $props();
 
-  let objetivos = $state<ObjetivoPersistente[]>([]);
+  const objetivos = $derived(tareasUI.objetivos);
   let cargando = $state(false);
   let error = $state<string | null>(null);
   let abierto = $state(false);
@@ -42,7 +40,6 @@
 
   async function cargar(silencioso: boolean) {
     if (!objetivoActivoId) {
-      objetivos = [];
       error = null;
       return;
     }
@@ -50,7 +47,8 @@
       cargando = true;
     }
     try {
-      objetivos = await servicioObjetivos.listar();
+      await cargarTareas(true);
+      if (tareasUI.error) throw new Error(tareasUI.error);
       error = null;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -59,7 +57,7 @@
     }
   }
 
-  sondearVisible(() => cargar(objetivos.length > 0), 5000, () => !!objetivoActivoId);
+
 
   $effect(() => {
     void refrescarClave;

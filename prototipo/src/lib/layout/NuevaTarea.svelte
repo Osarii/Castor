@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { irTarea } = usarNavegacion();
+
   import Portal from '$lib/ui/Portal.svelte';
-  import { proyectos, chats, agregarMensajeChat, cargarTareas, irTarea, tareasUI } from '$lib/estado';
+  import { proyectos, chats, agregarMensajeChat, cargarTareas, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
   import { open } from '@tauri-apps/plugin-dialog';

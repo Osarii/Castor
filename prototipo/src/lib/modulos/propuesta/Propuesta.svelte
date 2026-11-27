@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { propuesta, crearDesdePropuesta, abrirEnLienzo } from '$lib/estado';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { abrirEnLienzo } = usarNavegacion();
+  import { propuesta, crearDesdePropuesta } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
 
   // «Llegó la transcripción»: Quimera ya preparó el proyecto; el FDE solo pulsa Crear.

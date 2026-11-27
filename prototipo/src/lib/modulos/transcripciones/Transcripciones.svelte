@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { nav } = usarNavegacion();
+
   import { onMount } from 'svelte';
   import { servicios } from '$lib/servicios';
-  import { propuesta, proyectos, nav, buscarProyecto, cargarProyectos } from '$lib/estado';
+  import { propuesta, proyectos, buscarProyecto, cargarProyectos } from '$lib/estado';
   import type { Turno } from '$lib/tipos';
   import Propuesta from '$lib/modulos/propuesta/Propuesta.svelte';
   import Conversacion from './Conversacion.svelte';

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { mostrarPrincipal } from './escritorio.svelte';
   import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
-  import { apariencia, alternarMenuCompacto } from './apariencia.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   const movil = new MediaQuery('(max-width: 720px)');
@@ -19,7 +18,6 @@
   </div>
   <div class="menu-footer">
     <button class:on={nav.seccion === 'ajustes'} aria-label="Ajustes" title="Accesibilidad y agentes" onclick={() => { mostrarPrincipal(); irSeccion('ajustes'); }}><Icono nombre="usuario" /><span>Ajustes</span></button>
-    <button class="plegar-menu" aria-label={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} title={apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'} aria-expanded={!apariencia.menuCompacto} onclick={alternarMenuCompacto}><Icono nombre="panel" /><span>{apariencia.menuCompacto ? 'Expandir menú' : 'Plegar menú'}</span></button>
   </div>
 </nav>
 <style>
@@ -33,7 +31,6 @@
   .riel :global(.ic) { width:16px; height:16px; }
   .riel small { margin-left:auto; min-width:16px; height:16px; border-radius:8px; padding:0 4px; color:var(--sidebar-aviso-texto); background:var(--sidebar-aviso); font: 600 0.625rem/1rem var(--sans); text-align:center; }
   .menu-footer { display:grid; gap:4px; border-top:1px solid var(--linea); padding-top:7px; flex:none; }
-  .plegar-menu { font-size: 0.75rem !important; color:var(--txt2) !important; }
   :global(.menu-compacto) .riel { padding-inline:6px; }
   :global(.menu-compacto) .riel button { justify-content:center; padding-inline:0; }
   :global(.menu-compacto) .riel button > span { display:none; }
@@ -45,7 +42,6 @@
     .menu-footer { display:flex; border:0; padding:0; }
     .riel button { flex-direction:column; justify-content:center; gap:3px; min-width:0; min-height:max(46px, calc(46px * var(--escala-texto, 1))); height:auto; padding:3px; font-size: 0.5625rem; }
     .riel button > span { max-width:100%; overflow-wrap:anywhere; line-height:1.1; }
-    .menu-footer .plegar-menu { display:none; }
     :global(.menu-compacto) .riel button > span { display:inline; }
     .riel small { position:absolute; top:0; right:0; }
     .riel button.on::before { left:25%; right:25%; top:auto; bottom:2px; width:auto; height:2px; }

@@ -35,3 +35,41 @@ test('Ajustes se abre sin proyecto ni tarea y permite volver a la tarea', async 
   expect(nav.tarea).toBe('tarea-1');
   expect(nav.pestana).toBe('fases');
 });
+
+test('dos ventanas mantienen proyecto, tarea, pestaña e historial independientes', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const a = crearNavegacion(), b = crearNavegacion();
+  a.irTarea('aislado-a', 'tarea-a', 'fases');
+  b.irTarea('aislado-b', 'tarea-b', 'chat');
+  a.irPestana('diff');
+  b.irPestana('diseno');
+  a.retroceder();
+  expect([a.nav.proyecto, a.nav.tarea, a.nav.pestana]).toEqual(['aislado-a','tarea-a','fases']);
+  expect([b.nav.proyecto, b.nav.tarea, b.nav.pestana]).toEqual(['aislado-b','tarea-b','diseno']);
+  expect(a.historial.adelante).toBe(true);
+  expect(b.historial.adelante).toBe(false);
+  b.retroceder();
+  expect(b.nav.pestana).toBe('chat');
+  a.avanzar();
+  expect(a.nav.pestana).toBe('diff');
+});
+
+test('el shell sigue el foco sin reescribir el contexto de otra ventana', async () => {
+  const { crearNavegacion, enfocarNavegacion, navegacionPrincipal, esNavegacionEnfocada } = await import('./navegacion.svelte');
+  const a = crearNavegacion(), b = crearNavegacion();
+  try {
+    a.irTarea('foco-a', 'a'); b.irTarea('foco-b', 'b');
+    enfocarNavegacion(a);
+    irPestana('fases');
+    expect(nav.proyecto).toBe('foco-a');
+    enfocarNavegacion(b);
+    expect(nav.proyecto).toBe('foco-b');
+    expect(esNavegacionEnfocada(b.nav)).toBe(true);
+    irPestana('diff');
+    expect(a.nav.pestana).toBe('fases');
+    expect(b.nav.pestana).toBe('diff');
+    a.nav.arbolVisible = false;
+    expect(b.nav.arbolVisible).toBe(false);
+    b.nav.arbolVisible = true;
+  } finally { enfocarNavegacion(navegacionPrincipal); }
+});
