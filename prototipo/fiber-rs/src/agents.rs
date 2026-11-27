@@ -405,7 +405,12 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
     verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
-    let pruebas = manifiesto.project.test_command.as_deref().ok_or("Falta test_command en el manifiesto")?;
+    // Sin comando en el manifiesto se deduce del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
+    let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
+        .or_else(|| crate::objetivo_completar::detectar_comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
+        .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
+        .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
+    let pruebas = pruebas.as_str();
     #[cfg(windows)]
     let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
     #[cfg(not(windows))]

@@ -48,6 +48,19 @@ fn completar_proyecto(p: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Último recurso para sitios sin pruebas: un repositorio con páginas HTML, o todavía sin código.
+/// Solo comprueba que quede al menos una página; el auditor y la persona revisan el resto.
+pub fn comando_pagina_estatica(repo: &Path) -> Option<String> {
+    let entradas: Vec<_> = std::fs::read_dir(repo).ok()?.flatten().map(|e| e.path()).collect();
+    let es_html = |p: &Path| p.extension().is_some_and(|x| x == "html");
+    let tiene_html = entradas.iter().any(|p| es_html(p))
+        || std::fs::read_dir(repo.join("src")).is_ok_and(|d| d.flatten().any(|e| es_html(&e.path())));
+    let sin_codigo = entradas.iter().all(|p| p.file_name().and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with('.') || n.eq_ignore_ascii_case("README.md") || n == "LICENSE"));
+    if !tiene_html && !sin_codigo { return None; }
+    Some(if cfg!(windows) { "dir /s /b *.html >nul".into() } else { "find . -name '*.html' -not -path './.git/*' | grep -q .".into() })
+}
+
 /// Deduce el comando de pruebas por los archivos de la raíz del repositorio.
 pub fn detectar_comando_pruebas(repo: &Path) -> Option<String> {
     let hay = |f: &str| repo.join(f).exists();
@@ -120,5 +133,20 @@ mod tests {
         assert_eq!(detectar_comando_pruebas(&d).as_deref(), Some("bun test"));
         std::fs::write(d.join("package.json"), r#"{"scripts":{"test":"vitest"}}"#).unwrap();
         assert_eq!(detectar_comando_pruebas(&d).as_deref(), Some("bun run test"));
+    }
+
+    #[test]
+    fn pagina_estatica_solo_para_web_o_repositorio_vacio() {
+        let d = std::env::temp_dir().join(format!("quimera-estatica-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("README.md"), "x").unwrap();
+        assert!(super::comando_pagina_estatica(&d).is_some());
+        std::fs::write(d.join("app.rb"), "x").unwrap();
+        assert!(super::comando_pagina_estatica(&d).is_none());
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("src/index.html"), "x").unwrap();
+        assert!(super::comando_pagina_estatica(&d).is_some());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
