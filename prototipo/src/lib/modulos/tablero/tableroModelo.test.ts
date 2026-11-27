@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { armarTablero, type TareaTablero } from './tableroModelo';
+import { armarTablero, filtrarTablero, type TareaTablero } from './tableroModelo';
 import type { TareaObjetivo, EstadoTarea } from '$lib/servicios/objetivos';
 
 const proyectos = [{ id: 'p', nombre: 'Empanadas' }, { id: 'a', nombre: 'Andy' }, { id: 'v', nombre: 'Sin tareas' }];
@@ -17,12 +17,55 @@ test('agrupa por proyecto y conserva varias tareas y el orden real del plan', ()
   const modelo = armarTablero(proyectos, tareas);
   expect(modelo.columnas).toEqual([1, 2, 3]);
   expect(modelo.grupos.map(g => g.proyecto.id)).toEqual(['p', 'a', 'v']);
-  expect(modelo.grupos[0].filas.map(f => f.tarea.titulo)).toEqual(['Título uno', 'Título dos']);
-  expect(modelo.grupos[0].filas[0].celdas.map(f => f?.id)).toEqual(['z', 'b', 'a']);
-  expect(modelo.grupos[0].filas[1].celdas).toEqual([tareas[2].objetivo.tareas[0], null, null]);
+  expect(modelo.grupos[0].filas.map(f => f.tarea.titulo)).toEqual(['Título dos', 'Título uno']);
+  expect(modelo.grupos[0].filas[1].celdas.map(f => f?.id)).toEqual(['z', 'b', 'a']);
+  expect(modelo.grupos[0].filas[0].celdas).toBe(tareas[2].objetivo.tareas);
   expect(modelo.grupos[2].filas).toEqual([]);
-  expect(modelo.grupos[0].filas[0].celdas[0]).toBe(fases[0]);
-  expect(modelo.grupos[0].filas[0].tarea).toBe(tareas[1]);
+  expect(modelo.grupos[0].filas[1].celdas[0]).toBe(fases[0]);
+  expect(modelo.grupos[0].filas[1].tarea).toBe(tareas[1]);
+});
+
+test('prioriza atención entre proyectos y tareas sin alterar el orden de los empates ni las entradas', () => {
+  const tareas = [tarea('normal'), tarea('atención', proyectos[1], [fase('a', 'bloqueada')]), tarea('otra', proyectos[1], [fase('b', 'parcial')])];
+  const vista = filtrarTablero(armarTablero(proyectos, tareas), 'todas', '');
+  expect(vista.grupos.map(g => g.proyecto.id)).toEqual(['a', 'p']);
+  expect(vista.grupos[0].filas.map(f => f.tarea.id)).toEqual(['atención', 'otra']);
+  expect(vista.sinTareas.map(p => p.id)).toEqual(['v']);
+  expect(tareas.map(t => t.id)).toEqual(['normal', 'atención', 'otra']);
+});
+
+test('combina búsqueda sin tildes por proyecto o título con todos los filtros y contadores de tareas', () => {
+  const tareas = [
+    tarea('panadería', proyectos[0], [fase('v', 'verificada'), fase('c', 'en_curso'), fase('e', 'fallida'), fase('a', 'esperando_aprobacion')]),
+    tarea('lista', proyectos[0], [fase('v1', 'verificada'), fase('v2', 'verificada')]),
+    tarea('vacía', proyectos[1]),
+  ];
+  const modelo = armarTablero(proyectos, tareas);
+  const vista = filtrarTablero(modelo, 'todas', ' EMPANADAS ');
+  expect(vista.resumen).toEqual({ todas: 2, necesitan: 1, en_curso: 1, verificadas: 1, fallidas: 1 });
+  for (const filtro of ['necesitan', 'en_curso', 'fallidas'] as const) {
+    expect(filtrarTablero(modelo, filtro, 'PANADERIA').grupos[0].filas.map(f => f.tarea.id)).toEqual(['panadería']);
+  }
+  expect(filtrarTablero(modelo, 'verificadas', '').grupos[0].filas.map(f => f.tarea.id)).toEqual(['lista']);
+  expect(filtrarTablero(modelo, 'todas', 'inexistente').grupos).toEqual([]);
+  expect(filtrarTablero(modelo, 'en_curso', '').sinTareas).toEqual([]);
+  expect(filtrarTablero(modelo, 'todas', 'sin tareas').sinTareas).toEqual([proyectos[2]]);
+  expect(vista.grupos[0]).toMatchObject({ cantidad: 2, verificadas: 3, total: 6 });
+});
+
+test('el avance solo cuenta fases verificadas y no considera un plan vacío terminado', () => {
+  const modelo = armarTablero(proyectos, [tarea('mixta', proyectos[0], [fase('v', 'verificada'), fase('d', 'descartada'), fase('p', 'parcial')]), tarea('vacía')]);
+  expect(modelo.grupos[0].filas[0]).toMatchObject({ verificadas: 1, total: 3, filtros: { verificadas: false } });
+  expect(modelo.grupos[0].filas[1]).toMatchObject({ verificadas: 0, total: 0, filtros: { verificadas: false } });
+});
+
+test('incluye espera del operador sin fases y revisión manual pendiente en atención', () => {
+  const espera = tarea('espera');
+  espera.objetivo.estado = 'esperando_operador';
+  const manual = tarea('manual', proyectos[0], [{ ...fase('m', 'pendiente'), revision_manual: true }]);
+  const vista = filtrarTablero(armarTablero(proyectos, [espera, manual]), 'necesitan', '');
+  expect(vista.resumen.necesitan).toBe(2);
+  expect(vista.grupos[0].filas).toHaveLength(2);
 });
 
 test('no inventa fases ni filas para proyectos eliminados y maneja planes vacíos', () => {
