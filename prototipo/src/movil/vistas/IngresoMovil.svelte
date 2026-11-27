@@ -8,7 +8,6 @@
     registrarCuentaEmpresario,
     sesion,
   } from '../estado/sesion.svelte';
-  import EscanearQrMovil from './EscanearQrMovil.svelte';
 
   let vista = $state<'entrar' | 'crear' | 'qr'>('entrar');
   let correo = $state('');
@@ -51,7 +50,10 @@
 
 <div class="ingreso-limpio">
   {#if vista === 'qr'}
-    <EscanearQrMovil oncancelar={() => cambiarVista('entrar')} />
+    {#await import('./EscanearQrMovil.svelte')}
+      <p role="status">Abriendo escáner…</p>
+    {:then modulo}<modulo.default oncancelar={() => cambiarVista('entrar')} />
+    {:catch}<p role="alert">No se pudo abrir el escáner.</p>{/await}
   {:else}
     <div class="cab-marca">
       <span class="logo-grande" aria-hidden="true"><Logo /></span>

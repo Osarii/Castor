@@ -10,7 +10,7 @@
     if (!fase || ocupado) return;
     if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     ocupado = true; error = '';
-    try { await servicioObjetivos.aprobarTarea(objetivo.id, fase.id, 'boton:TarjetaAprobacion'); await cargarTareas(); }
+    try { await servicioObjetivos.aprobarTarea(objetivo.id, fase.id, 'boton:TarjetaAprobacion'); await cargarTareas(true); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { ocupado = false; }
   }

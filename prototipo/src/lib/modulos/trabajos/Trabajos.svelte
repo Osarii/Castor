@@ -29,6 +29,7 @@
   import PrivacidadFde from './PrivacidadFde.svelte';
   import TableroTrabajos from './TableroTrabajos.svelte';
   import VincularQr from './VincularQr.svelte';
+  let { visible = true }: { visible?: boolean } = $props();
 
   const PANTALLAS: readonly { id: VistaTrabajos; titulo: string }[] = [
     { id: 'inicio', titulo: '1 · Inicio (Bienvenido de nuevo)' },
@@ -52,15 +53,18 @@
   const enLinea = $derived(estaEnLinea());
   let dialogo: HTMLDialogElement | undefined = $state();
   let cancelarRealtime: (() => void) | null = null;
+  let montado = $state(false);
+  let suscripcionVersion = 0;
 
   async function suscribirRealtimeEscritorio() {
+    const version = ++suscripcionVersion;
     if (cancelarRealtime) {
       cancelarRealtime();
       cancelarRealtime = null;
     }
     try {
       const ses = await servicioSupabaseMovil.obtenerSesion();
-      if (!ses) return;
+      if (!ses || version !== suscripcionVersion || !visible) return;
       cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(
         ses.userId,
         () => {
@@ -83,14 +87,25 @@
   }
 
   onMount(() => {
+    montado = true;
     iniciarMonitorConexion();
     if (!trabajos.cargado) cargarTrabajos();
     if (!avisos.cargado) cargarAvisos();
     if (dispositivos.lista.length === 0) cargarDispositivos();
-    void suscribirRealtimeEscritorio();
+  });
+
+  $effect(() => {
+    if (!montado) return;
+    if (visible) void suscribirRealtimeEscritorio();
+    else {
+      suscripcionVersion++;
+      cancelarRealtime?.();
+      cancelarRealtime = null;
+    }
   });
 
   onDestroy(() => {
+    suscripcionVersion++;
     if (cancelarRealtime) cancelarRealtime();
     detenerMonitorConexion();
   });
@@ -154,7 +169,7 @@
       {:else if trabajos.vista === 'avisos'}
         <BandejaAvisos />
       {:else if trabajos.vista === 'vincular'}
-        <VincularQr />
+        <VincularQr {visible} />
       {:else if trabajos.vista === 'privacidad'}
         <PrivacidadFde />
       {:else}

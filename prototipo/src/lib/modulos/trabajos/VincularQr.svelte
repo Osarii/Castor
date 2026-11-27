@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { irVistaTrabajos } from '$lib/estado';
   import {
     actualizarCuentaRegresivaQr,
@@ -13,8 +13,8 @@
   import { generarMatrizQr } from '$lib/util/qr';
   import LoginFdeEscritorio from './LoginFdeEscritorio.svelte';
 
-  let reloj = 0;
-  let sondeo = 0;
+  let { visible = true }: { visible?: boolean } = $props();
+  let montado = $state(false);
 
   const matriz = $derived(
     authFde.codigoActivo ? generarMatrizQr(authFde.codigoActivo.cargaQr) : null
@@ -29,24 +29,29 @@
 
   const vencido = $derived(Boolean(authFde.codigoActivo) && authFde.segundosRestantes <= 0);
 
-  onMount(async () => {
+  onMount(() => {
+    montado = true;
     // La sesión ya la carga App.svelte al arrancar; volver a pedirla aquí desmontaba esta pantalla en bucle.
     if (authFde.usuario && !authFde.codigoActivo && !authFde.recienVinculado) {
-      await generarCodigoQrReal();
+      void generarCodigoQrReal();
     }
-    reloj = window.setInterval(() => {
+  });
+
+  $effect(() => {
+    if (!montado || !visible) return;
+    actualizarCuentaRegresivaQr();
+    const reloj = window.setInterval(() => {
       if (authFde.codigoActivo) actualizarCuentaRegresivaQr();
     }, 1000);
-    sondeo = window.setInterval(() => {
+    const sondeo = window.setInterval(() => {
       if (authFde.usuario && authFde.codigoActivo && authFde.segundosRestantes > 0) {
         void verificarCanjeCodigo();
       }
     }, 2000);
-  });
-
-  onDestroy(() => {
-    if (reloj) clearInterval(reloj);
-    if (sondeo) clearInterval(sondeo);
+    return () => {
+      clearInterval(reloj);
+      clearInterval(sondeo);
+    };
   });
 </script>
 

@@ -4,9 +4,7 @@
   import { cambiarTema, tema } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
-  import AppEmpresario from './empresario/AppEmpresario.svelte';
   import { detenerAuthMovil, iniciarAuthMovil, sesion } from './estado/sesion.svelte';
-  import AppFdeMovil from './fde/AppFdeMovil.svelte';
   import FaltaSupabase from './vistas/FaltaSupabase.svelte';
   import IngresoMovil from './vistas/IngresoMovil.svelte';
   import { abrirActualizacion, actualizacion, consultarActualizacion, descartarActualizacion } from './servicios/actualizaciones.svelte';
@@ -94,9 +92,15 @@
       <IngresoMovil />
     </main>
   {:else if sesion.perfil.rol === 'empresario'}
-    <AppEmpresario />
+    {#await import('./empresario/AppEmpresario.svelte')}
+      <main class="movil-cuerpo sin-barra" role="status">Cargando tu espacio…</main>
+    {:then modulo}<modulo.default />
+    {:catch}<main class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
   {:else}
-    <AppFdeMovil />
+    {#await import('./fde/AppFdeMovil.svelte')}
+      <main class="movil-cuerpo sin-barra" role="status">Cargando tu espacio…</main>
+    {:then modulo}<modulo.default />
+    {:catch}<main class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
   {/if}
 </div>
 

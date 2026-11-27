@@ -6,6 +6,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { internet } from './estadoInternet.svelte';
   import { direccionInternet } from './direccionInternet';
+  let { visible = true }: { visible?: boolean } = $props();
   let entrada = $state(''), error = $state(''), ocupado = $state(false), listo = false, destruido = false;
   let editando = false, sondeando = false, aplicada = 0;
   let pagina = $state<Snapshot | null>(null);
@@ -39,12 +40,16 @@
     const disponible = !ocupado;
     if (consulta && revision !== aplicada && disponible) untrack(() => { aplicada = revision; entrada = consulta; navegar(); });
   });
-  const reloj = setInterval(() => {
-    if (!listo || ocupado || sondeando || destruido || !pagina || document.hidden) return;
-    sondeando = true;
-    void dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido) { pagina = p; if (!editando) entrada = p.url; } }).catch(e => { if (!destruido) error = String(e); }).finally(() => sondeando = false);
-  },1500);
-  onDestroy(() => { destruido = true; clearInterval(reloj); void dispatch('', 'close').catch(() => {}); });
+  $effect(() => {
+    if (!visible) return;
+    const reloj = setInterval(() => {
+      if (!listo || ocupado || sondeando || destruido || !pagina || document.hidden) return;
+      sondeando = true;
+      void dispatch<Snapshot | null>('', 'poll').then(p => { if (p && !destruido && visible) { pagina = p; if (!editando) entrada = p.url; } }).catch(e => { if (!destruido && visible) error = String(e); }).finally(() => sondeando = false);
+    },1500);
+    return () => clearInterval(reloj);
+  });
+  onDestroy(() => { destruido = true; void dispatch('', 'close').catch(() => {}); });
 </script>
 
 <section class="internet" aria-busy={ocupado} aria-label="Navegador de Internet">

@@ -5,12 +5,6 @@
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, irPestana, retroceder } from '$lib/estado';
   import { pasoSiguiente } from '$lib/estado/tareasModelo';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
-  import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
-  import Escucha from '$lib/modulos/escucha/Escucha.svelte';
-  import Castor from '$lib/modulos/castor/Castor.svelte';
-  import Ajustes from '$lib/modulos/ajustes/Ajustes.svelte';
-  import Proyecto from '$lib/modulos/proyecto/Proyecto.svelte';
-  import Lista from '$lib/modulos/proyecto/Lista.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Ventana from './lib/shell/Ventana.svelte';
   import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
@@ -146,12 +140,23 @@
       {#snippet arbol()}<Arbol />{/snippet}
       <main class="app-main" id="vista-principal" tabindex="-1">
       <div class="app-content">
-        {#if nav.proyecto}<Proyecto />
-        {:else if nav.seccion === 'hoy'}<Lista />
-        {:else if nav.seccion === 'entradas'}{#if nav.entrada === 'reportes'}<Escucha />{:else}<Reuniones />{/if}
-        {:else if nav.seccion === 'biblioteca'}<Castor />
-        {:else if nav.seccion === 'ajustes'}<Ajustes />
-        {:else}<Lista />{/if}
+        {#if nav.proyecto}
+          {#await import('$lib/modulos/proyecto/Proyecto.svelte')}<p role="status">Abriendo proyecto…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el proyecto.</p>{/await}
+        {:else if nav.seccion === 'hoy'}
+          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
+        {:else if nav.seccion === 'entradas'}
+          {#if nav.entrada === 'reportes'}
+            {#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}
+          {:else}
+            {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
+          {/if}
+        {:else if nav.seccion === 'biblioteca'}
+          {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
+        {:else if nav.seccion === 'ajustes'}
+          {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}
+        {:else}
+          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
+        {/if}
       </div>
       {#if nav.proyecto && tareaActual && paso.accion}
         <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>

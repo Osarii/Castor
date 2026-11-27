@@ -41,14 +41,14 @@
   async function continuar(id: string) {
     if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     continuando = id; error = '';
-    try { await servicioObjetivos.continuar(id, true); await cargarTareas(); }
+    try { await servicioObjetivos.continuar(id, true); await cargarTareas(true); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { continuando = ''; }
   }
   async function recuperar(id: string, faseId: string) {
     if (!window.confirm('Se volverán a comprobar el checkpoint, HEAD y la auditoría de esta entrega sin iniciar agentes. ¿Recuperar última entrega?')) return;
     recuperando = `${id}:${faseId}`; error = '';
-    try { await servicioObjetivos.recuperarUltima(id, faseId); await cargarTareas(); }
+    try { await servicioObjetivos.recuperarUltima(id, faseId); await cargarTareas(true); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { recuperando = ''; }
   }

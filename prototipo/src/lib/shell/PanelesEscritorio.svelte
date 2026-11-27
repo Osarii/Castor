@@ -1,11 +1,4 @@
 <script lang="ts">
-  import NavegadorInternet from './NavegadorInternet.svelte';
-  import Ajustes from '$lib/modulos/ajustes/Ajustes.svelte';
-  import Reuniones from '$lib/modulos/reuniones/Reuniones.svelte';
-  import Escucha from '$lib/modulos/escucha/Escucha.svelte';
-  import Biblioteca from '$lib/modulos/castor/Castor.svelte';
-  import Trabajos from '$lib/modulos/trabajos/Trabajos.svelte';
-  import Concentracion from './Concentracion.svelte';
   import { nav } from '$lib/estado';
   import { untrack } from 'svelte';
   import { aplicaciones, escritorio, cerrarPanel } from './escritorio.svelte';
@@ -23,13 +16,21 @@
   {@const app = aplicaciones.find(a => a.id === panel.id)!}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} indice={i + 1} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
     <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador'}>
-      {#if panel.id === 'navegador'}<NavegadorInternet />
-      {:else if panel.id === 'ajustes'}<Ajustes />
-      {:else if panel.id === 'reuniones'}<Reuniones />
-      {:else if panel.id === 'reportes'}<Escucha />
-      {:else if panel.id === 'trabajos'}<Trabajos />
-      {:else if panel.id === 'concentracion'}<Concentracion />
-      {:else}<Biblioteca />{/if}
+      {#if panel.id === 'navegador'}
+        {#await import('./NavegadorInternet.svelte')}<p role="status">Abriendo navegador…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudo abrir el navegador.</p>{/await}
+      {:else if panel.id === 'ajustes'}
+        {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}
+      {:else if panel.id === 'reuniones'}
+        {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
+      {:else if panel.id === 'reportes'}
+        {#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}
+      {:else if panel.id === 'trabajos'}
+        {#await import('$lib/modulos/trabajos/Trabajos.svelte')}<p role="status">Abriendo trabajos…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudieron abrir los trabajos.</p>{/await}
+      {:else if panel.id === 'concentracion'}
+        {#await import('./Concentracion.svelte')}<p role="status">Abriendo concentración…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir concentración.</p>{/await}
+      {:else}
+        {#await import('$lib/modulos/castor/Castor.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
+      {/if}
     </div>
   </VentanaEscritorio>
 {/each}

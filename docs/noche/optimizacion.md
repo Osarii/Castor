@@ -54,3 +54,21 @@ El build de escritorio tiene también dos chunks `dist-js` de 0,11 y 1,11 kB. En
 ## Verificación de este cambio
 
 `bun test src`: 267 pasan, 0 fallan. `bun run check`: 0 errores, 0 avisos; archivo mayor 950 líneas, dentro del límite. `bun run build` y `bun run build:movil`: ambos completan. No hubo cambios de Rust. Duda pendiente: decidir si la tipografía de marca necesita glifos no latinos para nombres futuros; la interfaz actual es española.
+
+## O2 · Optimización aplicada (27 de noviembre de 2026)
+
+Se separaron las vistas de escritorio por apertura de sección o panel y, en móvil, las vistas por rol y el escáner QR. `jsqr` solo se carga al abrir la cámara cuando no existe `BarcodeDetector`. El navegador de escritorio deja de sondear al minimizarse; Trabajos suspende la suscripción Realtime y los dos intervalos del QR y los reanuda al restaurarse. `cargarTareas()` comparte la petición en curso; las acciones que modifican tareas piden una lectura posterior para no mostrar el resultado anterior a la acción. Un test cubre concurrencia, lectura posterior, fallo y reintento.
+
+| Medida de compilación, una muestra | Antes O2 | Después O2 |
+| --- | ---: | ---: |
+| JS principal de escritorio | 499,79 kB (156,87 gzip) | 153,28 kB (49,63 gzip) |
+| CSS principal de escritorio | 235,14 kB (38,69 gzip) | 83,97 kB (14,78 gzip), más 20,85 kB (5,62 gzip) de CSS compartido inicial |
+| JS de entrada móvil | 509,53 kB (155,22 gzip) | 19,22 kB (7,62 gzip) + 297,76 kB (82,63 gzip) compartidos iniciales |
+| CSS de entrada móvil | 54,18 kB (10,74 gzip) | 26,52 kB (6,69 gzip) |
+| `dist/`, `du -sk` | 2696 KiB | 2820 KiB (+124 KiB) |
+| `dist-movil/`, `du -sk` | 1904 KiB | 1928 KiB (+24 KiB) |
+| Build escritorio / móvil, tiempo Vite | 5,97 / 3,63 s | 3,73 / 2,64 s |
+
+Los archivos de entrada no representan todos los recursos iniciales: el HTML de escritorio precarga también módulos compartidos, y las vistas diferidas se cargan al abrirse. La reducción de bytes iniciales implica más archivos y aumenta el tamaño en disco del directorio de build; **no se ha demostrado una reducción del tamaño del instalador o APK**. Los tiempos de build son muestras únicas y no miden arranque. El aumento de `dist/` y `dist-movil/` es una regresión de tamaño que debe resolverse o aceptarse con una medición de empaquetado antes de publicar.
+
+Verificación final: `bun test src` 268 pasan, 0 fallan; `bun run check` 0 errores y 0 avisos, máximo 950 líneas; ambos builds completan. No se cambió Rust, por lo que no correspondía `cargo test`. Quedan pendientes las cinco repeticiones de arranque y perfiles de RSS/fotogramas en escritorio y Android, tamaño de binario/APK de publicación y perfil de blur/contención Rust. Sin esos datos no se alteró el glass del diseño ni la concurrencia Rust. Duda: comprobar en sesión real la latencia al abrir por primera vez una vista diferida y el estado de suscripciones tras minimizar/restaurar varias ventanas.

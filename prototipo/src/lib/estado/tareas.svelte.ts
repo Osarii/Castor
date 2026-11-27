@@ -41,12 +41,17 @@ export function tareasVisibles() {
   }));
 }
 
-export async function cargarTareas() {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+let cargaEnCurso: Promise<void> | null = null;
+export function cargarTareas(actualizarTrasCurso = false): Promise<void> {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return Promise.resolve();
+  if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
   tareasUI.cargando = true;
-  try { tareasUI.objetivos = await servicioObjetivos.listar(); tareasUI.cargado = true; tareasUI.error = ''; }
-  catch (e) { tareasUI.error = e instanceof Error ? e.message : String(e); }
-  finally { tareasUI.cargando = false; }
+  cargaEnCurso = (async () => {
+    try { tareasUI.objetivos = await servicioObjetivos.listar(); tareasUI.cargado = true; tareasUI.error = ''; }
+    catch (e) { tareasUI.error = e instanceof Error ? e.message : String(e); }
+    finally { tareasUI.cargando = false; cargaEnCurso = null; }
+  })();
+  return cargaEnCurso;
 }
 
 /** Elimina la tarea de Castor y la quita de pestañas y fijadas. */

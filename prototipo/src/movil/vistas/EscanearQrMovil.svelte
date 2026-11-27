@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import jsQR from 'jsqr';
   import Icono from '$lib/ui/Icono.svelte';
   import { extraerCodigoQr } from '$lib/util/codigoQr';
   import { canjearCodigoMovil, sesion } from '../estado/sesion.svelte';
@@ -9,6 +8,7 @@
 
   let videoEl: HTMLVideoElement | undefined = $state();
   let stream: MediaStream | null = null;
+  let destruido = false;
   let rafId = 0;
   let camaraEstado = $state<'iniciando' | 'activa' | 'denegada'>('iniciando');
   let mensajeCamara = $state<string | null>(null);
@@ -43,7 +43,7 @@
     }
   }
 
-  function iniciarLectura() {
+  async function iniciarLectura() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -56,6 +56,8 @@
           }).BarcodeDetector
         : undefined;
     const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
+    const jsQR = detector ? null : (await import('jsqr')).default;
+    if (destruido) return;
 
     let ultimoCiclo = 0;
     const ciclo = async (ahora: number) => {
@@ -75,7 +77,7 @@
             canvas.height = videoEl.videoHeight;
             ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
             const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const res = jsQR(img.data, img.width, img.height);
+            const res = jsQR?.(img.data, img.width, img.height);
             if (res?.data) {
               await intentarCanje(res.data);
               return;
@@ -103,12 +105,13 @@
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      if (destruido) { detenerCamara(); return; }
       camaraEstado = 'activa';
       if (videoEl) {
         videoEl.srcObject = stream;
         await videoEl.play().catch(() => {});
       }
-      iniciarLectura();
+      await iniciarLectura();
     } catch {
       camaraEstado = 'denegada';
       mostrarManual = true;
@@ -116,7 +119,7 @@
     }
   });
 
-  onDestroy(() => detenerCamara());
+  onDestroy(() => { destruido = true; detenerCamara(); });
 
   function enviarManual(e: SubmitEvent) {
     e.preventDefault();

@@ -114,7 +114,7 @@
       });
       if (!repoDelProyecto) guardarContextoLocal(proyectoId, { ...obtenerContextoLocal(proyectoId), repo: ruta });
       agregarMensajeChat(proyectoId, { rol: 'sistema', texto: `Tarea «${nombre}» creada en pausa. Pulsa «Continuar» en Fases para iniciar el agente y consumir cuota.`, objetivoId: objetivo.id });
-      await cargarTareas();
+      await cargarTareas(true);
       irTarea(proyectoId, objetivo.id, 'fases');
       titulo = ''; criterio = '';
       alCerrar();
