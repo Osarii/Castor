@@ -79,7 +79,7 @@
   .minimizada { display:none; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
   .activa .ventana-cabecera { background:var(--panel-2); }
-  .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:.6875rem; font-weight:650; }
+  .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }
   .ventana-arrastre:active { cursor:grabbing; }
   .ventana-arrastre span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ventana-arrastre :global(.ic) { width:14px; height:14px; color:var(--pri-t); }

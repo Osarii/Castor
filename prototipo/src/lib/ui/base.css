@@ -16,7 +16,7 @@
 .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { background:var(--secundario-hover); }
 .b:active:not(:disabled) { transform: translateY(0) scale(.97); transition-duration: .06s; }
 .b:disabled { opacity: .45; cursor: not-allowed; }
-.b:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--pri), 0 0 0 4px var(--prif); }
+.b:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 2px; }
 .b.primario {
   color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
   background: var(--pri);
@@ -59,7 +59,7 @@ kbd, .tecla {
   transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
 .entrada:hover { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
-.entrada:focus-within { border-color: var(--pri); box-shadow: 0 0 0 4px var(--prif); }
+.entrada:focus-within { border-color: var(--focus-line); box-shadow: 0 0 0 2px var(--focus-line); }
 .entrada.mal { border-color: var(--rojo); }
 .entrada input, .entrada select {
   flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0;

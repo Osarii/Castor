@@ -71,19 +71,15 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font-size: 0.71875rem;
+    font-size: 0.75rem;
     font-weight: 500;
     transition: background-color 0.16s, color 0.16s;
   }
   .tab-inf:hover { background: var(--hover); color: var(--txt); }
   .tab-inf.activa {
     background: var(--prif);
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 700;
-  }
-  :global([data-theme='dark']) .tab-inf.activa {
-    background: var(--prif);
-    color: var(--pri);
   }
   .ic-wrap { position: relative; display: grid; place-items: center; }
   .insignia {
@@ -95,7 +91,7 @@
     padding: 0 5px;
     border-radius: 99px;
     background: var(--atn);
-    color: #fff;
+    color: var(--bg);
     font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;

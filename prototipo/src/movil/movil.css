@@ -36,7 +36,7 @@ body.teclado-movil .barra-inf { display: none; }
 body.teclado-movil .movil-cuerpo { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 
 body.app-movil-body :is(button, input, textarea, a):focus-visible {
-  outline: 2px solid var(--pri);
+  outline: 2px solid var(--focus-line);
   outline-offset: 2px;
 }
 
@@ -81,7 +81,7 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
   transition: background-color 0.16s, transform 0.12s;
 }
 
-.movil-cta:hover { background: var(--pri-t); }
+.movil-cta:hover { filter: brightness(1.08); }
 .movil-cta:active { transform: scale(0.98); }
 .movil-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -132,6 +132,6 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
 .movil-priv .ic {
   width: 15px;
   height: 15px;
-  color: var(--pri);
+  color: var(--pri-t);
   flex: none;
 }
