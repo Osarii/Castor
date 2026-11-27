@@ -50,8 +50,8 @@
     navegacion?.ir(dest);
   }
 
-  async function abrirDetalle(id: string) {
-    await abrirTrabajoFde(id);
+  function abrirDetalle(id: string) {
+    if (fde.seleccionadoId === id) void abrirTrabajoFde(id);
     navegacion?.ir(`trabajos/${id}`);
   }
 
@@ -114,15 +114,15 @@
   {/if}
 
   {#if tab === 'inicio'}
-    <InicioFdeMovil onirTab={irTab} onabrirTrabajo={(id) => void abrirDetalle(id)} />
+    <InicioFdeMovil onirTab={irTab} onabrirTrabajo={abrirDetalle} />
   {:else if tab === 'trabajos'}
     {#if enDetalle}
       <DetalleFdeMovil onvolver={() => navegacion?.volver()} />
     {:else}
-      <TrabajosFdeMovil onabrir={(id) => void abrirDetalle(id)} />
+      <TrabajosFdeMovil onabrir={abrirDetalle} />
     {/if}
   {:else if tab === 'avisos'}
-    <AvisosFdeMovil />
+    <AvisosFdeMovil onabrirTrabajo={abrirDetalle} />
   {:else}
     <YoFdeMovil />
   {/if}

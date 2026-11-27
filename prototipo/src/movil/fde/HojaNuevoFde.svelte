@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import { crearTrabajoDesdeHojaFde, fde } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
 
@@ -10,6 +11,7 @@
   let guardando = $state(false);
   let primerCampo = $state<HTMLInputElement>();
   let panel = $state<HTMLDivElement>();
+  const enLinea = $derived(estaEnLinea());
 
   function cerrar() { if (!guardando) oncerrar(); }
 
@@ -40,7 +42,7 @@
 
   async function enviar(e: SubmitEvent) {
     e.preventDefault();
-    if (!sesion.perfil?.id || !fde.escritorioConectado || guardando) return;
+    if (!sesion.perfil?.id || !enLinea || guardando) return;
     guardando = true;
     const res = await crearTrabajoDesdeHojaFde(sesion.perfil.id, cliente, nombre);
     guardando = false;
@@ -85,7 +87,7 @@
       </label>
 
       {#if fde.error}<p class="hoja-error" role="alert">{fde.error}</p>{/if}
-      <button type="submit" class="movil-cta" disabled={guardando || !fde.escritorioConectado}>
+      <button type="submit" class="movil-cta" disabled={guardando || !enLinea}>
         {guardando ? 'Creando…' : 'Crear trabajo'}
       </button>
     </form>

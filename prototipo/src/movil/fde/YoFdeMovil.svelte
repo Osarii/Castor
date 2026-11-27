@@ -1,11 +1,15 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import { desvincularDispositivoFde, fde, reiniciarEstadoFde } from '../estado/fde.svelte';
   import { cerrarSesionMovil, sesion } from '../estado/sesion.svelte';
   import { estadoPermisoAlertas, pedirPermisoAlertas, type PermisoAlertas } from '../servicios/alertas';
   import { actualizacion } from '../servicios/actualizaciones.svelte';
 
   let permiso = $state<PermisoAlertas>('no_soportado');
+  let confirmandoId = $state<string | null>(null);
+  let desvinculandoId = $state<string | null>(null);
+  const enLinea = $derived(estaEnLinea());
   $effect(() => {
     void estadoPermisoAlertas().then((p) => (permiso = p));
   });
@@ -19,10 +23,18 @@
     reiniciarEstadoFde();
     await cerrarSesionMovil();
   }
+
+  async function desvincular(id: string) {
+    if (!enLinea || desvinculandoId) return;
+    desvinculandoId = id;
+    const ok = await desvincularDispositivoFde(id);
+    desvinculandoId = null;
+    if (ok) confirmandoId = null;
+  }
 </script>
 
 <div class="yo-fde">
-  <section class="movil-card">
+  <section class="movil-card perfil-card">
     <span class="mono">Consultor FDE</span>
     <h1 class="movil-h1">{sesion.perfil?.nombre || 'Consultor'}</h1>
     <p class="movil-sub">{sesion.auth?.correo ?? ''}</p>
@@ -38,7 +50,12 @@
       <span class="mono">{fde.dispositivos.length}</span>
     </div>
 
-    {#if fde.dispositivos.length === 0}
+    <p class="movil-sub">Equipos vinculados a tu cuenta. El estado en línea de cada equipo no está disponible.</p>
+    {#if fde.cargando}
+      <p class="movil-sub" style="margin-top:6px">Cargando dispositivos…</p>
+    {:else if fde.error && fde.dispositivos.length === 0}
+      <p class="movil-sub" style="margin-top:6px">No se pudo cargar la lista de dispositivos.</p>
+    {:else if fde.dispositivos.length === 0}
       <p class="movil-sub" style="margin-top:6px">
         Aún no tienes dispositivos vinculados en tu cuenta.
       </p>
@@ -50,18 +67,22 @@
               <strong>{d.nombre}</strong>
               <small>Vinculado el {new Date(d.vinculado).toLocaleDateString('es')}</small>
             </div>
-            <button type="button" class="btn-desv" onclick={() => void desvincularDispositivoFde(d.id)}>
-              Desvincular
-            </button>
+            {#if confirmandoId === d.id}
+              <div class="eq-acciones">
+                <button type="button" class="btn-desv" disabled={!enLinea || desvinculandoId !== null} onclick={() => void desvincular(d.id)}>
+                  {desvinculandoId === d.id ? 'Desvinculando…' : 'Confirmar'}
+                </button>
+                <button type="button" class="btn-cancelar" disabled={desvinculandoId !== null} onclick={() => (confirmandoId = null)}>Cancelar</button>
+              </div>
+            {:else}
+              <button type="button" class="btn-desv" disabled={!enLinea} onclick={() => (confirmandoId = d.id)}>Desvincular</button>
+            {/if}
           </li>
         {/each}
       </ul>
     {/if}
 
-    <p class="qr-pronto">
-      <Icono nombre="qr" />
-      <span>Pronto: vincular nuevo equipo con QR</span>
-    </p>
+    <p class="movil-sub" style="margin-top:12px">Para vincular este teléfono, escanea desde él el código QR generado en el escritorio.</p>
   </section>
 
   {#if permiso !== 'no_soportado'}
@@ -102,6 +123,7 @@
 
 <style>
   .yo-fde { display: grid; gap: 12px; }
+  .perfil-card { border-top: 3px solid var(--pri); }
   .cab-eq { display: flex; justify-content: space-between; align-items: baseline; }
   .cab-eq h2 { margin: 2px 0 0; font-size: 1.03125rem; }
   .equipos { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
@@ -116,13 +138,10 @@
     min-height: 44px; padding: 0 12px; border-radius: 10px;
     background: var(--rojof); color: var(--rojo); font-size: 0.78125rem; font-weight: 600;
   }
+  .btn-desv:disabled, .btn-cancelar:disabled { opacity: .55; }
+  .eq-acciones { display: grid; gap: 4px; }
+  .btn-cancelar { min-height: 44px; color: var(--txt2); text-decoration: underline; }
   :global([data-theme='dark']) .btn-desv { color: var(--rojo); }
-  .qr-pronto {
-    margin: 12px 0 0; width: 100%; min-height: 44px; border-radius: 12px;
-    background: var(--panel-2); border: 1px dashed var(--linea2); color: var(--txt3);
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    font-size: 0.8125rem; font-weight: 600;
-  }
   .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.84375rem; color: var(--txt2); }
   .btn-salir {
     width: 100%; min-height: 46px; border-radius: 13px;

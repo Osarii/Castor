@@ -28,7 +28,7 @@
 </script>
 
 <div class="fde-ini">
-  <section class="movil-card">
+  <section class="movil-card resumen-card">
     <div class="marca-row">
       <span class="logo-sm" aria-hidden="true"><Logo /></span>
       <div>
@@ -43,14 +43,19 @@
         <span>Activos</span>
       </button>
       <button type="button" class="cifra alerta" onclick={() => onirTab('avisos')}>
-        <b>{cifras.esperando}</b>
-        <span>Esperando</span>
+        <b>{cifras.pendientes}</b>
+        <span>Avisos pendientes</span>
       </button>
-      <button type="button" class="cifra" onclick={() => onirTab('trabajos')}>
-        <b>{cifras.terminados}</b>
-        <span>Terminados</span>
+      <button type="button" class="cifra" onclick={() => onirTab('yo')}>
+        <b>{fde.dispositivos.length}</b>
+        <span>Dispositivos</span>
       </button>
     </div>
+    {#if cifras.pausados > 0}
+      <p class="movil-sub resumen-pausa">{cifras.pausados} {cifras.pausados === 1 ? 'trabajo pausado' : 'trabajos pausados'} · {cifras.terminados} terminados</p>
+    {:else if cifras.terminados > 0}
+      <p class="movil-sub resumen-pausa">{cifras.terminados} terminados</p>
+    {/if}
   </section>
 
   <section class="movil-card pc-card" aria-label="Estado de conexión">
@@ -59,7 +64,7 @@
         <span class="pc-ic"><Icono nombre="wifi" /></span>
         <div>
           <strong>{enLinea ? 'En línea' : 'Sin conexión'}</strong>
-          <small>Supabase · {cifras.activos} trabajos activos</small>
+          <small>Servicio de datos · {cifras.activos} trabajos activos</small>
         </div>
       </div>
       <span class="pill-pc" class:vivo={enLinea}>
@@ -68,9 +73,9 @@
     </div>
     <p class="pc-nota">
       {#if enLinea}
-        Los cambios y avisos se sincronizan con Supabase en tiempo real.
+        Los avisos se sincronizan al recibirlos y al reconectar.
       {:else}
-        Sin conexión con Supabase. Puedes consultar tus trabajos en solo lectura o reintentar.
+        Sin conexión. Puedes consultar los datos ya cargados o reintentar.
       {/if}
     </p>
     {#if !enLinea}
@@ -87,7 +92,9 @@
 
   <section class="movil-card" aria-label="Retomar último trabajo">
     <span class="mono">Retomar</span>
-    {#if reciente}
+    {#if fde.cargando}
+      <p class="movil-sub">Cargando trabajos…</p>
+    {:else if reciente}
       <button type="button" class="retomar-btn" onclick={() => onabrirTrabajo(reciente.id)}>
         <div class="ret-top">
           <strong>{tituloCorto(reciente.titulo) || reciente.titulo}</strong>
@@ -104,7 +111,7 @@
 
   <div class="rapidas">
     <button type="button" class="movil-sec" onclick={() => onirTab('yo')}>
-      <Icono nombre="qr" />Vincular escritorio
+      <Icono nombre="panel" />Ver dispositivos
     </button>
     <button
       type="button"
@@ -124,6 +131,7 @@
 
 <style>
   .fde-ini { display: grid; gap: 12px; }
+  .resumen-card { border-top: 3px solid var(--pri); }
   .marca-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .logo-sm { width: 38px; height: 38px; flex: none; }
   .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -142,6 +150,7 @@
   :global([data-theme='dark']) .cifra b { color: var(--pri-t); }
   .cifra.alerta b { color: var(--atn); }
   .cifra span { font-size: 0.75rem; color: var(--txt2); }
+  .resumen-pausa { margin-top: 10px; }
 
   .pc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pc-id { display: flex; align-items: center; gap: 10px; }
