@@ -1,6 +1,6 @@
 // Service Worker de Quimera móvil: precarga solo el shell estático.
 // Nunca guarda en caché llamadas a Supabase ni respuestas autenticadas.
-const CACHE = 'quimera-movil-v3';
+const CACHE = 'quimera-movil-v4';
 const PRECARGA = [
   './movil.html',
   './manifest.webmanifest',

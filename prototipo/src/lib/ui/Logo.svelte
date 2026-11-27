@@ -7,6 +7,6 @@
 </span>
 
 <style>
-  .logo { display:block; width:100%; height:100%; border-radius:24%; background:#f6faf9; }
+  .logo { display:block; width:100%; height:100%; }
   img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
 </style>

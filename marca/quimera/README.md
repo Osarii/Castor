@@ -2,12 +2,13 @@
 
 Identidad aplicada a escritorio, portal y aplicación móvil en Svelte.
 
-- `panda.png`: emblema transparente recreado a partir de la referencia aportada.
-- `app.png`: adaptación para instalación, con fondo claro y margen para máscaras.
+- `panda.png`: logo oficial (panda rojo sobre cuadro oscuro redondeado), sin margen.
+- `app.png`: el mismo con el margen de macOS, para escritorio, web y Windows.
+- `app-movil.png`: dibujo a sangre sobre `#241B19`, para iOS y Android.
 - `NombreMarca.svelte`: nombre Quimera con Nunito Variable de peso grueso y
   un detalle rojo en la Q. Mantiene el estilo redondeado de la referencia;
   no es una extracción de su tipografía original. La fuente se incluye localmente.
-- `Logo.svelte`: panda sobre una base clara para conservar los rasgos en ambos temas.
+- `Logo.svelte`: muestra el logo oficial en ambos temas.
 
 Desde `prototipo/`, `bun run iconos` regenera los iconos de Tauri (Windows,
 macOS, Android e iOS), favicon y PWA a partir de estos originales. Los nombres
