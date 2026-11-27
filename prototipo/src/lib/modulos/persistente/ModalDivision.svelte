@@ -1,5 +1,6 @@
 <script lang="ts">
   import Portal from '$lib/ui/Portal.svelte';
+  import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     servicioObjetivos,
@@ -67,7 +68,7 @@
 </script>
 
 <Portal>
-<div class="modal-telon" role="dialog" aria-modal="true" aria-labelledby="div-titulo">
+<div class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="div-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
       <div>

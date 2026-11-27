@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { pasosRecorrido, recorrido, terminarRecorrido } from './estadoRecorrido.svelte';
+  import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
 
   type Caja = { x: number; y: number; w: number; h: number };
   const MARGEN = 6, ANCHO = 340;
   let caja = $state<Caja | null>(null), vw = $state(1440), vh = $state(900), tarjeta = $state<HTMLElement>(), altoTarjeta = $state(180);
+  const anchoTarjeta = $derived(Math.max(0, Math.min(ANCHO, vw - 24)));
   const paso = $derived(pasosRecorrido[recorrido.paso]);
   const ultimo = $derived(recorrido.paso === pasosRecorrido.length - 1);
 
@@ -18,15 +20,15 @@
 
   // Coloca la tarjeta al lado del elemento con más espacio libre, sin salirse de la ventana.
   const pos = $derived.by(() => {
-    if (!caja) return { x: (vw - ANCHO) / 2, y: (vh - altoTarjeta) / 2 };
+    if (!caja) return { x: (vw - anchoTarjeta) / 2, y: (vh - altoTarjeta) / 2 };
     const lim = (v: number, max: number) => Math.max(12, Math.min(v, max - 12));
     const derecha = vw - (caja.x + caja.w), abajo = vh - (caja.y + caja.h);
     // Zonas grandes (la bandeja): la tarjeta va abajo y centrada dentro de la zona.
-    if (caja.w > vw * 0.45 && caja.h > vh * 0.45) return { x: lim(caja.x + (caja.w - ANCHO) / 2, vw - ANCHO), y: lim(caja.y + caja.h - altoTarjeta - 24, vh - altoTarjeta) };
-    if (derecha >= ANCHO + 24) return { x: caja.x + caja.w + 14, y: lim(caja.y, vh - altoTarjeta) };
-    if (caja.x >= ANCHO + 24) return { x: caja.x - ANCHO - 14, y: lim(caja.y, vh - altoTarjeta) };
-    if (abajo >= altoTarjeta + 24) return { x: lim(caja.x, vw - ANCHO), y: caja.y + caja.h + 14 };
-    return { x: lim(caja.x, vw - ANCHO), y: lim(caja.y - altoTarjeta - 14, vh - altoTarjeta) };
+    if (caja.w > vw * 0.45 && caja.h > vh * 0.45) return { x: lim(caja.x + (caja.w - anchoTarjeta) / 2, vw - anchoTarjeta), y: lim(caja.y + caja.h - altoTarjeta - 24, vh - altoTarjeta) };
+    if (derecha >= anchoTarjeta + 24) return { x: caja.x + caja.w + 14, y: lim(caja.y, vh - altoTarjeta) };
+    if (caja.x >= anchoTarjeta + 24) return { x: caja.x - anchoTarjeta - 14, y: lim(caja.y, vh - altoTarjeta) };
+    if (abajo >= altoTarjeta + 24) return { x: lim(caja.x, vw - anchoTarjeta), y: caja.y + caja.h + 14 };
+    return { x: lim(caja.x, vw - anchoTarjeta), y: lim(caja.y - altoTarjeta - 14, vh - altoTarjeta) };
   });
 
   function ir(d: number) {
@@ -38,7 +40,7 @@
   function teclas(e: KeyboardEvent) {
     if (!recorrido.activo) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); terminarRecorrido(); }
-    else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); ir(1); }
+    else if (e.key === 'ArrowRight' || (e.key === 'Enter' && document.activeElement === tarjeta)) { e.preventDefault(); ir(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); ir(-1); }
   }
   $effect(() => { if (recorrido.activo) { void recorrido.paso; void tick().then(() => { medir(); tarjeta?.focus(); }); } });
@@ -53,8 +55,8 @@
     {:else}
       <div class="velo"></div>
     {/if}
-    <div class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
-      style:left="{pos.x}px" style:top="{pos.y}px" style:width="{ANCHO}px">
+    <div class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
+      style:left="{pos.x}px" style:top="{pos.y}px" style:width="{anchoTarjeta}px">
       {#key recorrido.paso}
         <div class="contenido">
           <span class="lbl">Paso {recorrido.paso + 1} de {pasosRecorrido.length}</span>
@@ -82,7 +84,7 @@
     transition: left .32s var(--e-out), top .32s var(--e-out), width .32s var(--e-out), height .32s var(--e-out);
   }
   .tarjeta {
-    position: absolute; display: grid; gap: 12px; padding: 16px; outline: none;
+    position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;
     border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
     transition: left .32s var(--e-out), top .32s var(--e-out);

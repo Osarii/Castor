@@ -5,6 +5,7 @@
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
   import { open } from '@tauri-apps/plugin-dialog';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
+  import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import {
     aplicarRolesAManifiesto,
     crearConfigRolesPorDefecto,
@@ -124,12 +125,10 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (abierto && e.key === 'Escape') { e.preventDefault(); alCerrar(); } }} />
-
 {#if abierto}
 <Portal>
   <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
-    <div role="dialog" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo">
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={alCerrar}>
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
       <p>Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>

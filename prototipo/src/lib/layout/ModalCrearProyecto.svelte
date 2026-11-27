@@ -3,6 +3,7 @@
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { normalizarErrorServidor } from '$lib/estado/servidor';
   import Icono from '$lib/ui/Icono.svelte';
+  import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
 
   let {
     abierto = false,
@@ -51,16 +52,16 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && abierto) cerrar(); }} />
-
 {#if abierto}
 <Portal>
   <div class="modal-fondo" role="presentation" onclick={cerrar}></div>
   <div
     class="modal-caja"
     role="dialog"
+    tabindex="-1"
     aria-modal="true"
     aria-labelledby="crear-proy-titulo"
+    use:focoDialogo={cerrar}
   >
     <div class="modal-cab">
       <div>
