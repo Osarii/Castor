@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana } from './escritorio.svelte';
@@ -45,6 +45,9 @@
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
     rect = limitarVentana(modo === 'mover' ? {...rect,x:rect.x+dx,y:rect.y+dy} : {...rect,ancho:rect.ancho+dx,alto:rect.alto+dy},area);
   }
+  function devolverFoco() {
+    void tick().then(() => (document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre') ?? document.querySelector<HTMLElement>('.barra-escritorio button'))?.focus());
+  }
 </script>
 
 <section class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada class:maximizada
@@ -56,9 +59,9 @@
       <Icono nombre={icono} /><span>{titulo}</span>
     </button>
     <div class="ventana-controles">
-      <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => minimizarVentana(id)}><Icono nombre="menos" /></button>
+      <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => { minimizarVentana(id); devolverFoco(); }}><Icono nombre="menos" /></button>
       <button aria-label={maximizada ? `Restaurar tamaño de ${titulo}` : `Maximizar ${titulo}`} title={maximizada ? 'Restaurar tamaño' : 'Maximizar'} aria-pressed={maximizada} onclick={() => maximizada = !maximizada}><Icono nombre="ajustar" /></button>
-      {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar panel" onclick={alCerrar}><Icono nombre="cerrar" /></button>{/if}
+      {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar panel" onclick={() => { alCerrar?.(); devolverFoco(); }}><Icono nombre="cerrar" /></button>{/if}
     </div>
   </header>
   <div class="ventana-contenido">{@render children()}</div>
@@ -77,13 +80,13 @@
   .ventana-arrastre span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ventana-arrastre :global(.ic) { width:14px; height:14px; color:var(--pri-t); }
   .ventana-controles { display:flex; gap:3px; }
-  .ventana-controles button { display:grid; place-items:center; width:27px; height:27px; color:var(--txt3); border-radius:6px; }
+  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:6px; }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
   .ventana-contenido { flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 12px 12px; }
   .principal .ventana-contenido { display:flex; overflow:hidden; }
   .principal .ventana-contenido :global(> main) { flex:1; min-width:0; min-height:0; background:transparent; }
-  .ventana-tamano { position:absolute; bottom:0; right:1px; padding:3px; font-size:.625rem; color:var(--txt3); cursor:nwse-resize; touch-action:none; }
+  .ventana-tamano { position:absolute; bottom:0; right:1px; width:36px; height:36px; display:grid; place-items:end; padding:5px; font-size:.625rem; color:var(--txt2); cursor:nwse-resize; touch-action:none; }
   .maximizada .ventana-tamano { display:none; }
   @media(max-width:720px) {
     .ventana-escritorio { inset:0!important; width:100%!important; height:100%!important; }

@@ -14,6 +14,7 @@
     abierto = false;
     const actual = !nav.proyecto && (nav.seccion === id || (nav.seccion === 'entradas' && nav.entrada === id));
     if (actual) mostrarPrincipal(); else abrirPanel(id);
+    void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
   }
   function teclado(e: KeyboardEvent) {
     const bs = [...lanzador.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
@@ -53,7 +54,7 @@
 
 <style>
   .barra-escritorio { position:relative; z-index:45; display:flex; align-items:center; gap:6px; padding:5px 7px; width:fit-content; max-width:100%; justify-self:center; border:1px solid var(--linea2); border-radius:13px; background:var(--riel); backdrop-filter:var(--glass-filter,none); box-shadow:var(--sombra-ventana); }
-  button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:30px; padding:3px 9px; border:1px solid transparent; border-radius:8px; font-size:.6875rem; color:var(--txt2); white-space:nowrap; }
+  button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; min-width:36px; padding:3px 9px; border:1px solid transparent; border-radius:8px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; }
   button:hover, .seleccionada { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   button :global(.ic) { width:14px; height:14px; }
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }

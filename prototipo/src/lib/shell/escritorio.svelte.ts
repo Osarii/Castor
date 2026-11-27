@@ -34,9 +34,14 @@ export function abrirPanel(id: Aplicacion) {
 export function cerrarPanel(id: Aplicacion) {
   escritorio.paneles = escritorio.paneles.filter(p => p.id !== id);
   escritorio.orden = escritorio.orden.filter(v => v !== id);
-  escritorio.activa = escritorio.orden.at(-1) ?? 'principal';
+  if (escritorio.activa === id) enfocarVisible();
 }
 export function minimizarVentana(id: string) {
   if (id === 'principal') escritorio.principalMinimizada = true;
   else { const p = escritorio.paneles.find(p => p.id === id); if (p) p.minimizada = true; }
+  if (escritorio.activa === id) enfocarVisible();
+}
+function enfocarVisible() {
+  const visible = [...escritorio.orden].reverse().find(id => id === 'principal' ? !escritorio.principalMinimizada : escritorio.paneles.some(p => p.id === id && !p.minimizada));
+  escritorio.activa = visible ?? '';
 }

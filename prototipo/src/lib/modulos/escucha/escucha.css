@@ -541,6 +541,7 @@
     justify-content: center;
     z-index: 100;
     padding: 16px;
+    overflow: auto;
   }
   .escucha-ambito .modal-caja {
     background: var(--panel);
@@ -548,6 +549,7 @@
     border: 1px solid var(--linea2);
     box-shadow: var(--sombra-panel);
     width: 100%;
+    min-width: 0;
     max-width: 580px;
     max-height: 90vh;
     display: flex;
@@ -570,7 +572,7 @@
   }
   .escucha-ambito .modal-cuerpo {
     padding: 18px;
-    overflow-y: auto;
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -638,6 +640,8 @@
   .escucha-ambito .btn-elim-adj {
     color: var(--rojo);
     font-size: 0.75rem;
+    min-width: 36px;
+    min-height: 36px;
   }
 
   .escucha-ambito .tabla-auditoria {

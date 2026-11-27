@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import { irProyecto, irTarea, nav, proyectos, tareasUI, tareasVisibles, fijarTarea, abrirPestanaTarea, cerrarMenuMovil } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import Icono from '$lib/ui/Icono.svelte';
@@ -7,6 +8,7 @@
   import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   let modalProyecto = $state(false), modalTarea = $state(false), proyectoInicial = $state('');
+  const movil = new MediaQuery('(max-width: 720px)');
   let menu = $state<DatosMenuTarea | null>(null);
   function abrirMenu(e: MouseEvent | KeyboardEvent, t: (typeof tareas)[number]) {
     const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect(), m = e instanceof MouseEvent && e.type === 'contextmenu';
@@ -25,7 +27,7 @@
   function siguiente() { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrir(t); }
 </script>
 <svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} />
-<aside data-recorrido="arbol" class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} aria-label="Proyectos y tareas">
+<aside data-recorrido="arbol" class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} inert={movil.current && !nav.menuMovil} aria-label="Proyectos y tareas">
   <div class="sec"><span>PROYECTOS</span><button aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button></div>
   {#if !proyectos.cargado && !proyectos.lista.length}<p role="status">Cargando proyectos…</p>{:else if proyectos.error}<p role="alert">No se pudieron cargar los proyectos.</p>{:else if !proyectos.lista.length}<p>Aún no hay proyectos. Añade un proyecto para empezar.</p>{/if}
   {#each proyectos.lista as p (p.id)}

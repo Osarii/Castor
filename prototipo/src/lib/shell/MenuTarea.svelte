@@ -77,9 +77,9 @@
 
 <style>
   .menu-tarea { position: fixed; z-index: 80; min-width: 176px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border: 1px solid var(--linea2); border-radius: var(--r-panel); box-shadow: var(--sombra-menu); color: var(--txt); animation: aparecer .12s var(--e-out) both; transform-origin: top left; }
-  button { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px; border-radius: var(--r-control); font-size: var(--f-sec); text-align: left; color: var(--txt); }
+  button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: var(--r-control); font-size: var(--f-sec); text-align: left; color: var(--txt); }
   button :global(.ic) { width: 14px; height: 14px; color: var(--txt3); }
-  button:hover, button:focus-visible { background: var(--hover); outline: none; }
+  button:hover, button:focus-visible { background: var(--hover); }
   button.peligro, button.peligro :global(.ic) { color: var(--rojo); }
   hr { border: 0; border-top: 1px solid var(--linea); margin: 3px 4px; }
   @keyframes aparecer { from { opacity: 0; transform: scale(.97); } }

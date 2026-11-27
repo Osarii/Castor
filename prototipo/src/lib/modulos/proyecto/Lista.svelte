@@ -154,8 +154,8 @@
   .work-views button.activa { background:var(--panel-2); border-color:var(--linea2); color:var(--txt); }
   .ticket { position:relative; margin-bottom:8px; }
   .ticket .fila { margin:0; align-items:start; padding-top:32px; min-height:116px; }
-  .ticket-project { position:absolute; top:11px; left:12px; right:40px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.625rem; color:var(--txt3); }
-  .ticket-menu { position:absolute; top:5px; right:5px; display:grid; place-items:center; width:30px; height:26px; border-radius:5px; color:var(--txt3); }
+  .ticket-project { position:absolute; top:11px; left:12px; right:45px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--f-sec); color:var(--txt3); }
+  .ticket-menu { position:absolute; top:5px; right:5px; display:grid; place-items:center; width:36px; height:36px; border-radius:5px; color:var(--txt2); }
   .ticket-menu:hover, .ticket-menu[aria-expanded="true"] { background:var(--hover); color:var(--txt); }
   .ticket-menu :global(.ic) { width:15px; height:15px; }
   @media(max-width:720px) { .work-views { padding-left:14px; padding-right:14px; } }

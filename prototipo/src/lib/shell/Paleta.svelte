@@ -14,11 +14,12 @@
   type Opcion = { id: string; grupo: 'Internet' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
 
   let consulta = $state(''), sel = $state(0), campo = $state<HTMLInputElement>(), lista = $state<HTMLElement>();
+  let origen: HTMLElement | null = null;
   let modalTarea = $state(false), modalProyecto = $state(false);
   const tareas = $derived(tareasVisibles());
   const norm = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 
-  function cerrar() { tareasUI.buscarAbierto = false; consulta = ''; sel = 0; }
+  function cerrar() { tareasUI.buscarAbierto = false; consulta = ''; sel = 0; queueMicrotask(() => origen?.isConnected && origen.focus()); }
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
 
   const comandos = $derived<Opcion[]>([
@@ -65,7 +66,7 @@
     if ((k === 'k' || k === 'j') && !e.shiftKey) { e.preventDefault(); tareasUI.buscarAbierto ? cerrar() : (tareasUI.buscarAbierto = true); }
     else if (k === 'n' && !e.shiftKey && proyectos.lista.length) { e.preventDefault(); modalTarea = true; }
   }
-  $effect(() => { if (tareasUI.buscarAbierto) { sel = 0; queueMicrotask(() => campo?.focus()); } });
+  $effect(() => { if (tareasUI.buscarAbierto) { origen = document.activeElement as HTMLElement; sel = 0; queueMicrotask(() => campo?.focus()); } });
   $effect(() => { void consulta; sel = 0; });
 </script>
 
@@ -73,18 +74,18 @@
 
 {#if tareasUI.buscarAbierto}
   <div class="fondo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-    <div class="paleta" role="dialog" aria-modal="true" aria-label="Buscar o ejecutar">
+    <div class="paleta" role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
       <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca una tarea, un proyecto o un comando…" aria-label="Buscar o ejecutar" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
       <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
         {#each grupos as { g, items } (g)}
           <div class="gr lbl">{g}</div>
           {#each items as o (o.id)}
             {@const i = opciones.indexOf(o)}
-            <div id={`op-${o.id}`} class="op" class:act={i === sel} role="option" tabindex="-1" aria-selected={i === sel} onmousemove={() => (sel = i)} onclick={() => elegir(o)} onkeydown={() => {}}>
+            <button type="button" id={`op-${o.id}`} class="op" class:act={i === sel} role="option" tabindex="-1" aria-selected={i === sel} onmousemove={() => (sel = i)} onclick={() => elegir(o)}>
               {#if o.estado}<IconoEstado estado={o.estado} />{:else if o.icono}<Icono nombre={o.icono} />{/if}
               <span class="t"><span>{o.titulo}</span>{#if o.detalle}<small>{o.detalle}</small>{/if}</span>
               {#if o.tecla}<kbd>{o.tecla}</kbd>{/if}
-            </div>
+            </button>
           {/each}
         {:else}
           <p class="nada">Nada coincide con «{consulta}».</p>
@@ -102,11 +103,12 @@
   .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: 14vh 16px 16px; background: rgba(4, 8, 14, .45); backdrop-filter: blur(3px); animation: fundido .14s ease-out both; }
   .paleta { width: min(600px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2); box-shadow: 0 24px 64px -16px rgba(0, 0, 0, .55), 0 1px 0 var(--resalte) inset; animation: emerger .18s var(--e-resorte) both; }
   .q { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--linea); color: var(--txt3); }
+  .q:focus-within { box-shadow: inset 0 0 0 2px var(--focus-line); }
   .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--txt); font-size: 0.9375rem; user-select: text; }
   .q input::placeholder { color: var(--txt3); }
   .lst { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
   .gr { padding: 8px 10px 4px; }
-  .op { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; border-radius: 8px; color: var(--txt); cursor: default; }
+  .op { display: flex; align-items: center; gap: 10px; width:100%; min-height: 36px; padding: 4px 10px; border-radius: 8px; color: var(--txt); text-align:left; }
   .op.act { background: var(--hover); box-shadow: 0 0 0 1px var(--linea2) inset; }
   .op :global(.ic), .op :global(svg.estado) { width: 16px; height: 16px; color: var(--txt3); flex: none; }
   .op .t { flex: 1; min-width: 0; display: grid; }

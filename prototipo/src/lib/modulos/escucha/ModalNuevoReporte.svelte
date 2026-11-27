@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focoDialogo } from './focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import type { AdjuntoEscucha, TipoReporte } from '$lib/servicios/escucha';
   let {
@@ -19,11 +20,11 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" role="dialog" aria-modal="true">
+  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-nuevo-reporte" use:focoDialogo={alCerrar}>
     <div class="modal-caja grande">
       <div class="modal-cab">
-        <h3>Registrar nuevo reporte en Escucha</h3>
-        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
+        <h3 id="titulo-nuevo-reporte">Registrar nuevo reporte en Escucha</h3>
+        <button type="button" class="b fantasma solo-icono" aria-label="Cerrar nuevo reporte" onclick={alCerrar}>✕</button>
       </div>
       <form onsubmit={enviarNuevoReporte}>
         <div class="modal-cuerpo">
@@ -93,7 +94,7 @@
                 {#each nuevosArchivos as a (a.id)}
                   <li>
                     <span>{a.nombre} ({(a.tamano / 1024).toFixed(1)} KB)</span>
-                    <button type="button" class="btn-elim-adj" onclick={() => eliminarAdjuntoNuevo(a.id)}>✕</button>
+                    <button type="button" class="btn-elim-adj" aria-label={`Eliminar adjunto ${a.nombre}`} onclick={() => eliminarAdjuntoNuevo(a.id)}>✕</button>
                   </li>
                 {/each}
               </ul>

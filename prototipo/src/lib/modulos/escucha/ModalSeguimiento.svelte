@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focoDialogo } from './focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type EstadoReporte, type TipoReporte } from '$lib/servicios/escucha';
   let { segId = $bindable(), segToken = $bindable(), segCargando, segResultado,
@@ -13,11 +14,11 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" role="dialog" aria-modal="true">
+  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-seguimiento" use:focoDialogo={alCerrar}>
     <div class="modal-caja">
       <div class="modal-cab">
-        <h3>Consultar seguimiento con clave privada</h3>
-        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
+        <h3 id="titulo-seguimiento">Consultar seguimiento con clave privada</h3>
+        <button type="button" class="b fantasma solo-icono" aria-label="Cerrar seguimiento" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         <p class="texto-ayuda">

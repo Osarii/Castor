@@ -31,8 +31,8 @@
     } catch(e) { if (!destruido) error = String(e instanceof Error ? e.message : e); }
     finally { ocupado = false; }
   }
-  function navegar(nueva = false) {
-    try { const url = direccionInternet(entrada); void ejecutar(nueva && pagina ? 'tab_new' : 'navigate',{url}); }
+  function navegar() {
+    try { const url = direccionInternet(entrada); void ejecutar('navigate',{url}); }
     catch(e) { error = String(e instanceof Error ? e.message : e); }
   }
   $effect(() => {
@@ -57,7 +57,7 @@
     {#each tabs as tab (tab.id)}
       <div class:activa={tab.active}><button aria-label="Abrir pestaña {tab.title || tab.url}" aria-current={tab.active ? 'page' : undefined} disabled={ocupado} onclick={() => ejecutar('tab_switch',{id:tab.id})}>{tab.title || tab.url}</button>{#if tabs.length > 1}<button aria-label="Cerrar pestaña {tab.title || tab.url}" disabled={ocupado} onclick={() => ejecutar('tab_close',{id:tab.id})}>×</button>{/if}</div>
     {/each}
-    <button aria-label="Nueva pestaña del navegador" disabled={ocupado} onclick={() => { entrada = 'https://www.google.com'; navegar(true); }}><Icono nombre="mas" /></button>
+    <button aria-label="Duplicar pestaña actual" title="Duplicar pestaña actual" disabled={!pagina || ocupado} onclick={() => { if (pagina) void ejecutar('tab_new',{url:pagina.url}); }}><Icono nombre="mas" /></button>
   </nav>
   <form onsubmit={(e) => { e.preventDefault(); navegar(); }}>
     <button type="button" aria-label="Volver en el navegador" disabled={!pagina || ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
@@ -77,12 +77,12 @@
   .tabs { display:flex; overflow:auto; gap:5px; min-height:32px; }
   .tabs > div { display:flex; min-width:0; max-width:200px; border:1px solid var(--linea); border-radius:7px; }
   .tabs .activa { background:var(--sel); border-color:var(--focus-line); }
-  button { display:flex; align-items:center; justify-content:center; padding:6px; border-radius:6px; color:var(--txt2); }
+  button { display:flex; align-items:center; justify-content:center; min-width:36px; min-height:36px; padding:6px; border-radius:6px; color:var(--txt2); }
   button:hover:not(:disabled) { background:var(--hover); }
   button:disabled { opacity:.45; cursor:default; }
-  .tabs button { font-size:.6875rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tabs button { font-size:var(--f-sec); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   form { display:flex; align-items:center; gap:4px; }
-  input { flex:1; min-width:0; padding:9px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); font-size:.8125rem; }
+  input { flex:1; min-width:0; padding:9px; border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); font-size:var(--f-base); }
   .error { color:var(--rojo); font-size:.75rem; overflow-wrap:anywhere; padding:8px; background:var(--rojof); border-radius:8px; }
   .estado-carga { margin:0; color:var(--txt2); font-size:.75rem; }
   .pagina { flex:1; min-height:120px; overflow:hidden; }

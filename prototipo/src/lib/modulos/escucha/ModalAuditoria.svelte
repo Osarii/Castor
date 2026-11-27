@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focoDialogo } from './focoDialogo';
   import { ETIQUETAS_ACCIONES, type AuditoriaEscucha } from '$lib/servicios/escucha';
   let { auditoria, cargandoAuditoria, alCerrar }: {
     auditoria: AuditoriaEscucha[];
@@ -7,11 +8,11 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" role="dialog" aria-modal="true">
+  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-auditoria" use:focoDialogo={alCerrar}>
     <div class="modal-caja">
       <div class="modal-cab">
-        <h3>Auditoría de acciones</h3>
-        <button type="button" class="b fantasma solo-icono" onclick={alCerrar}>✕</button>
+        <h3 id="titulo-auditoria">Auditoría de acciones</h3>
+        <button type="button" class="b fantasma solo-icono" aria-label="Cerrar auditoría" onclick={alCerrar}>✕</button>
       </div>
       <div class="modal-cuerpo">
         {#if cargandoAuditoria}
