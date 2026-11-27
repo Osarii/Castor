@@ -1,5 +1,27 @@
 import { test, expect } from 'bun:test';
-import { colocarVentana, limitarVentana, leerVentana, guardarVentana, olvidarVentanas, mosaico, cabeMosaico, leerTrabajo, guardarTrabajo } from './ventanasModelo';
+import { colocarVentana, limitarVentana, leerVentana, guardarVentana, olvidarVentanas, mosaico, cabeMosaico, leerTrabajo, guardarTrabajo, repartirVentana } from './ventanasModelo';
+
+test('el reparto sigue el área al plegar el árbol, agrandar y reducir el escritorio', () => {
+  for (const cantidad of [1, 2, 4]) {
+    let rect = mosaico({ ancho:1000, alto:700 }, cantidad, 0);
+    for (const area of [{ ancho:1400, alto:900 }, { ancho:1800, alto:1100 }, { ancho:800, alto:600 }]) {
+      rect = repartirVentana(rect, area, cantidad, 0, 1, null);
+      expect(rect).toEqual(mosaico(area, cantidad, 0));
+    }
+  }
+});
+
+test('el ajuste manual se limita al área y caduca al reorganizar, no al enfocar', () => {
+  const manual = { x:600, y:350, ancho:500, alto:400 };
+  const grande = { ancho:1800, alto:1100 };
+  expect(repartirVentana(manual, grande, 1, 0, 7, 7)).toEqual(manual);
+  const reducido = repartirVentana(manual, { ancho:800, alto:600 }, 1, 0, 7, 7);
+  expect(reducido).toEqual({ x:300, y:200, ancho:500, alto:400 });
+  expect(repartirVentana(reducido, grande, 1, 0, 7, 7)).toEqual(reducido);
+  for (const cantidad of [1, 2, 4]) {
+    expect(repartirVentana(reducido, grande, cantidad, 0, 8, 7)).toEqual(mosaico(grande, cantidad, 0));
+  }
+});
 
 test('las ventanas conservan su cabecera y controles dentro de un escritorio más pequeño', () => {
   const r = limitarVentana({ x:1200, y:-30, ancho:800, alto:900 }, { ancho:390, alto:560 });

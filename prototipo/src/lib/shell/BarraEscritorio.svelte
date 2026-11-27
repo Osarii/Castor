@@ -84,11 +84,12 @@
   </div>
   <div class="ventanas-abiertas" onscroll={() => { if (centros.length) medirLupa(); }}>
     {#each escritorio.trabajos as ventana (ventana.id)}
-      <button data-ventana={ventana.id} class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {ventana.navegacion.nav.tarea ? tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'tarea' : 'área de trabajo'}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'Área de trabajo'}</span></button>
+      {@const titulo = tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'Área de trabajo'}
+      <button data-ventana={ventana.id} title={titulo} class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
     {/each}
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = aplicaciones.find(a => a.id === panel.id)!}
-      <button data-ventana={panel.id} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
+      <button data-ventana={panel.id} title={app.nombre} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
     {/each}
   </div>
   <span class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="girando" /><span>{trabajando} trabajando</span></span>
@@ -108,6 +109,9 @@
   .nueva-ventana[aria-disabled="true"] { color:var(--txt2); background:var(--panel); border-color:var(--linea2); }
   .lanzador { flex:none; }
   .ventanas-abiertas { display:flex; gap:4px; overflow:auto; min-width:0; }
+  .ventanas-abiertas button { flex:0 1 auto; max-width:15rem; }
+  .ventanas-abiertas button span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .ventanas-abiertas button :global(.ic) { flex:none; }
   .menu-paneles { position:absolute; top:calc(100% + 9px); left:0; min-width:200px; max-height:calc(100dvh - 80px); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:top left; animation:aparecer-menu .16s var(--e-out) both; }
   @keyframes aparecer-menu { from { transform:translateY(-6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
