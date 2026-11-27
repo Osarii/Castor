@@ -87,3 +87,20 @@ Verificación final: `bun test src` 268 pasan, 0 fallan; `bun run check` 0 error
 **Modo Diseño:** permanece en CDP. Quitarle el Chromium externo costaría sustituir su automatización de DOM y entrada, capturas, inspección, edición, navegación y sincronización de eventos por API nativas de WKWebView y equivalentes en Windows, además de revalidar sus flujos y rendimiento. No es un simple cambio de vista. En Windows el webview del sistema es **WebView2, basado en Chromium**: retiraría el proceso de Chromium que lanza hoy la app, pero no eliminaría Chromium como motor en esa plataforma.
 
 **Dudas y verificación pendiente:** elegir una estrategia de filtrado de red que funcione en macOS 13 y Windows sin elevar arranque, memoria ni tamaño; comprobar el aislamiento de IPC y los desvíos de red en una sesión Tauri real. Esta evaluación fue de código y API local, sin iniciar un navegador ni contactar servicios.
+
+## O3 · Segunda pasada (27 de noviembre de 2026)
+
+Se repitieron ambos builds sobre el árbol final de la noche, ya con los cambios de interfaz, móvil, seguridad y QA. La regresión concreta de recursos era que `@fontsource/jetbrains-mono/latin-{400,500,600}.css` incluía WOFF y WOFF2 de cada peso. `src/app.css` conserva los tres pesos y carga solo WOFF2, soportado por los webviews de las plataformas objetivo. No se modificaron dependencias ni procesos.
+
+| Medida | O1 después | O2 después | Antes O3, con cambios nocturnos | Después O3 |
+| --- | ---: | ---: | ---: | ---: |
+| `dist/`, `du -sk` | 2696 KiB | 2820 KiB | 2852 KiB | **2768 KiB** |
+| `dist-movil/`, `du -sk` | 1904 KiB | 1928 KiB | 1936 KiB | **1852 KiB** |
+| JS de entrada escritorio, sin comprimir (gzip) | 499,79 (156,87) kB | 153,28 (49,63) kB | 156,58 (50,44) kB | **156,58 (50,43) kB** |
+| JS de entrada móvil, sin comprimir (gzip) | 509,53 (155,22) kB | 19,22 (7,62) kB | 21,31 (8,32) kB | **21,31 (8,32) kB** |
+| CSS de entrada móvil, sin comprimir (gzip) | 54,18 (10,74) kB | 26,52 (6,69) kB | 27,47 (6,84) kB | **27,27 (6,80) kB** |
+| Tiempo Vite escritorio / móvil, una muestra | 4,77 / 3,30 s | 3,73 / 2,64 s | 4,27 / 2,96 s | **3,72 / 2,66 s** |
+
+La eliminación de WOFF ahorra **84 KiB** en cada directorio de build. Frente a la primera línea base de O1 (3240/2448 KiB), el árbol final mide 472 KiB menos en escritorio y 596 KiB menos en móvil. El directorio de escritorio todavía supera en 72 KiB el resultado de O1: O2 añadió archivos para carga diferida y el trabajo posterior añadió funciones. Revertir esa separación aumentaría los bytes de entrada; queda por comparar el tamaño del instalador real antes de decidir. El PNG de 582,23 kB sigue siendo el recurso individual mayor. La compilación de escritorio incluye `movil.html` por el contrato web existente; no se retiró sin comprobar sus consumidores publicados.
+
+Estas cifras miden archivos de build y duración de compilación, no arranque, RSS ni fluidez. `bun test src`: **289 aprobadas, 0 fallidas**; `bun run check`: **0 errores, 0 avisos**, máximo **950 líneas**; ambos builds correctos. No hubo cambios Rust en O3. Siguen pendientes las mediciones reales de O1/O2: cinco arranques fríos y calientes, RSS con ventanas visibles y minimizadas, cuadros con glass, latencia de primera apertura de vistas diferidas, descendientes Rust tras cerrar paneles, instalador release y APK por ABI. La app no estuvo disponible para una medición interactiva aislada, según QF.
