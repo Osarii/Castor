@@ -31,9 +31,18 @@
     const f = input.files?.[0];
     if (!f) return;
     try {
-      const blob = await validarImagen(f);
+      let blob = await validarImagen(f);
       const bitmap = await createImageBitmap(blob);
-      if (bitmap.width * bitmap.height > 16_000_000) { bitmap.close(); throw new Error('La imagen supera 16 megapíxeles.'); }
+      if (bitmap.width * bitmap.height > 16_000_000) {
+        if (blob.type === 'image/gif') { bitmap.close(); throw new Error('El GIF supera 16 megapíxeles.'); }
+        // Una foto enorme se reduce a resolución de pantalla: se acepta sin cargar la memoria.
+        const escala = Math.min(3840 / bitmap.width, 2400 / bitmap.height, Math.sqrt(16_000_000 / (bitmap.width * bitmap.height)));
+        const reducido = document.createElement('canvas');
+        reducido.width = Math.max(1, Math.round(bitmap.width * escala)); reducido.height = Math.max(1, Math.round(bitmap.height * escala));
+        reducido.getContext('2d')?.drawImage(bitmap, 0, 0, reducido.width, reducido.height);
+        const tipo = blob.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+        blob = await new Promise<Blob>((resolve, reject) => reducido.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo reducir la imagen.')), tipo, .9));
+      }
       let fotograma = blob;
       if (blob.type === 'image/gif') {
         const canvas = document.createElement('canvas');
