@@ -3,11 +3,40 @@
   import { crearTrabajoDesdeHojaFde, fde } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
 
-  let { oncreado }: { oncreado: () => void } = $props();
+  let { oncreado, oncerrar }: { oncreado: () => void; oncerrar: () => void } = $props();
 
   let cliente = $state('');
   let nombre = $state('');
   let guardando = $state(false);
+  let primerCampo = $state<HTMLInputElement>();
+  let panel = $state<HTMLDivElement>();
+
+  function cerrar() { if (!guardando) oncerrar(); }
+
+  $effect(() => {
+    if (!fde.hojaNuevoAbierta) return;
+    fde.error = null;
+    const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    queueMicrotask(() => primerCampo?.focus());
+    return () => anterior?.focus();
+  });
+
+  function tecla(e: KeyboardEvent) {
+    if (!fde.hojaNuevoAbierta) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cerrar();
+    } else if (e.key === 'Tab' && panel) {
+      const botones = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')];
+      const primero = botones[0];
+      const ultimo = botones.at(-1);
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault(); ultimo?.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault(); primero?.focus();
+      }
+    }
+  }
 
   async function enviar(e: SubmitEvent) {
     e.preventDefault();
@@ -23,9 +52,11 @@
   }
 </script>
 
+<svelte:window onkeydown={tecla} />
+
 {#if fde.hojaNuevoAbierta}
-  <div class="hoja-fondo" role="presentation" onclick={() => (fde.hojaNuevoAbierta = false)}></div>
-  <div class="hoja-panel" role="dialog" aria-modal="true" aria-labelledby="hoja-fde-titulo">
+  <div class="hoja-fondo" role="presentation" onclick={cerrar}></div>
+  <div bind:this={panel} class="hoja-panel" role="dialog" aria-modal="true" aria-labelledby="hoja-fde-titulo">
     <div class="asa" aria-hidden="true"></div>
     <div class="hoja-cab">
       <div>
@@ -36,7 +67,7 @@
         type="button"
         class="btn-x"
         aria-label="Cerrar hoja"
-        onclick={() => (fde.hojaNuevoAbierta = false)}
+        onclick={cerrar}
       >
         <Icono nombre="cerrar" />
       </button>
@@ -45,7 +76,7 @@
     <form class="form" onsubmit={enviar}>
       <label class="campo">
         <span>Cliente</span>
-        <input type="text" placeholder="Ej. Panadería El Trigo" bind:value={cliente} required />
+        <input bind:this={primerCampo} type="text" autocomplete="organization" placeholder="Ej. Panadería El Trigo" bind:value={cliente} required />
       </label>
 
       <label class="campo">
@@ -53,6 +84,7 @@
         <input type="text" placeholder="Ej. Control de pedidos diarios" bind:value={nombre} />
       </label>
 
+      {#if fde.error}<p class="hoja-error" role="alert">{fde.error}</p>{/if}
       <button type="submit" class="movil-cta" disabled={guardando || !fde.escritorioConectado}>
         {guardando ? 'Creando…' : 'Crear trabajo'}
       </button>
@@ -70,13 +102,15 @@
   .hoja-panel {
     position: fixed;
     left: 50%;
-    bottom: 0;
+    bottom: var(--movil-teclado-inset, 0px);
     transform: translateX(-50%);
     z-index: 41;
     width: min(480px, 100%);
     background: var(--panel);
     border-radius: 24px 24px 0 0;
-    padding: 12px 18px calc(24px + env(safe-area-inset-bottom));
+    padding: 12px calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+    max-height: min(calc(var(--movil-alto-visible, 100dvh) - 12px), calc(100dvh - env(safe-area-inset-top)));
+    overflow-y: auto;
     box-shadow: var(--sombra-panel);
   }
   .asa { width: 40px; height: 4px; border-radius: 99px; background: var(--linea2); margin: 0 auto 12px; }
@@ -87,6 +121,7 @@
     background: var(--panel-2); color: var(--txt2); display: grid; place-items: center;
   }
   .form { display: grid; gap: 12px; }
+  .hoja-error { margin: 0; color: var(--atn); font-size: 0.8125rem; }
   .campo { display: grid; gap: 5px; font-size: 0.84375rem; font-weight: 600; }
   .campo small { font-weight: 400; color: var(--txt3); }
   .campo input {

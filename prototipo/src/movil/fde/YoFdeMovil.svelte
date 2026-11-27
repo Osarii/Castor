@@ -58,10 +58,10 @@
       </ul>
     {/if}
 
-    <button type="button" class="qr-pronto" disabled aria-disabled="true">
+    <p class="qr-pronto">
       <Icono nombre="qr" />
       <span>Pronto: vincular nuevo equipo con QR</span>
-    </button>
+    </p>
   </section>
 
   {#if permiso !== 'no_soportado'}
@@ -118,10 +118,10 @@
   }
   :global([data-theme='dark']) .btn-desv { color: var(--rojo); }
   .qr-pronto {
-    margin-top: 12px; width: 100%; min-height: 44px; border-radius: 12px;
+    margin: 12px 0 0; width: 100%; min-height: 44px; border-radius: 12px;
     background: var(--panel-2); border: 1px dashed var(--linea2); color: var(--txt3);
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    font-size: 0.8125rem; font-weight: 600; opacity: 0.72; cursor: not-allowed;
+    font-size: 0.8125rem; font-weight: 600;
   }
   .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.84375rem; color: var(--txt2); }
   .btn-salir {

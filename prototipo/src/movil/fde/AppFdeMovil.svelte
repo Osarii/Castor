@@ -17,6 +17,7 @@
     resolverAvisoFde,
   } from '../estado/fde.svelte';
   import { sesion } from '../estado/sesion.svelte';
+  import { iniciarNavegacionMovil } from '../navegacion';
   import AvisosFdeMovil from './AvisosFdeMovil.svelte';
   import DetalleFdeMovil from './DetalleFdeMovil.svelte';
   import HojaNuevoFde from './HojaNuevoFde.svelte';
@@ -27,6 +28,7 @@
   type TabFde = 'inicio' | 'trabajos' | 'avisos' | 'yo';
   let tab = $state<TabFde>('inicio');
   let enDetalle = $state(false);
+  let navegacion: ReturnType<typeof iniciarNavegacionMovil> | null = null;
 
   const pendientes = $derived(fde.avisos.filter((a) => !a.resuelto).length);
   const enLinea = $derived(estaEnLinea());
@@ -45,22 +47,39 @@
   ]);
 
   function irTab(dest: TabFde) {
-    tab = dest;
-    enDetalle = false;
+    navegacion?.ir(dest);
   }
 
   async function abrirDetalle(id: string) {
     await abrirTrabajoFde(id);
-    tab = 'trabajos';
-    enDetalle = true;
+    navegacion?.ir(`trabajos/${id}`);
   }
 
+  function aplicarRuta(ruta: string) {
+    const [destino, id] = ruta.split('/');
+    if (destino === 'nuevo') {
+      fde.hojaNuevoAbierta = true;
+      return;
+    }
+    if (!['inicio', 'trabajos', 'avisos', 'yo'].includes(destino)) return;
+    fde.hojaNuevoAbierta = false;
+    tab = destino as TabFde;
+    enDetalle = destino === 'trabajos' && Boolean(id);
+    if (enDetalle && id && fde.seleccionadoId !== id) void abrirTrabajoFde(id);
+  }
+
+  $effect(() => {
+    if (fde.hojaNuevoAbierta && navegacion) navegacion.ir(`nuevo/${tab}`);
+  });
+
   onMount(() => {
+    navegacion = iniciarNavegacionMovil('fde', 'inicio', aplicarRuta);
     iniciarMonitorConexion();
     if (sesion.perfil?.id) void cargarDatosFde(sesion.perfil.id);
   });
 
   onDestroy(() => {
+    navegacion?.destruir();
     detenerRealtimeFde();
     detenerMonitorConexion();
   });
@@ -85,7 +104,7 @@
 
   <BannerAvisoReal
     aviso={fde.bannerAviso}
-    onresolver={(id) => void resolverAvisoFde(id)}
+    onresolver={resolverAvisoFde}
     oncerrar={cerrarBannerFde}
     onverBandeja={() => irTab('avisos')}
   />
@@ -98,7 +117,7 @@
     <InicioFdeMovil onirTab={irTab} onabrirTrabajo={(id) => void abrirDetalle(id)} />
   {:else if tab === 'trabajos'}
     {#if enDetalle}
-      <DetalleFdeMovil onvolver={() => (enDetalle = false)} />
+      <DetalleFdeMovil onvolver={() => navegacion?.volver()} />
     {:else}
       <TrabajosFdeMovil onabrir={(id) => void abrirDetalle(id)} />
     {/if}
@@ -109,7 +128,10 @@
   {/if}
 </main>
 
-<HojaNuevoFde oncreado={() => { tab = 'trabajos'; enDetalle = true; }} />
+<HojaNuevoFde
+  oncerrar={() => navegacion?.volver()}
+  oncreado={() => { if (fde.seleccionadoId) navegacion?.reemplazar(`trabajos/${fde.seleccionadoId}`); }}
+/>
 <BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => irTab(id as TabFde)} />
 
 <style>

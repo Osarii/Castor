@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
+  import { iniciarNavegacionMovil } from '../navegacion';
   import {
     entrarConCorreo,
     enviarRecuperacion,
@@ -17,11 +19,21 @@
   let mostrarClave = $state(false);
   let enviando = $state(false);
   let mensajeOk = $state<string | null>(null);
+  let navegacion: ReturnType<typeof iniciarNavegacionMovil> | null = null;
+
+  onMount(() => {
+    navegacion = iniciarNavegacionMovil('ingreso', 'entrar', (ruta) => {
+      if (ruta === 'entrar' || ruta === 'crear' || ruta === 'qr') {
+        vista = ruta;
+        sesion.error = null;
+        mensajeOk = null;
+      }
+    });
+    return () => navegacion?.destruir();
+  });
 
   function cambiarVista(nueva: 'entrar' | 'crear' | 'qr') {
-    vista = nueva;
-    sesion.error = null;
-    mensajeOk = null;
+    navegacion?.ir(nueva);
   }
 
   async function enviarFormulario(e: SubmitEvent) {
@@ -52,8 +64,11 @@
   {#if vista === 'qr'}
     {#await import('./EscanearQrMovil.svelte')}
       <p role="status">Abriendo escáner…</p>
-    {:then modulo}<modulo.default oncancelar={() => cambiarVista('entrar')} />
-    {:catch}<p role="alert">No se pudo abrir el escáner.</p>{/await}
+    {:then modulo}<modulo.default oncancelar={() => navegacion?.volver()} />
+    {:catch}
+      <p role="alert">No se pudo abrir el escáner.</p>
+      <button type="button" class="movil-sec" onclick={() => navegacion?.volver()}>Volver a entrar</button>
+    {/await}
   {:else}
     <div class="cab-marca">
       <span class="logo-grande" aria-hidden="true"><Logo /></span>

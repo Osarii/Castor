@@ -10,6 +10,7 @@
     resolverAvisoEmpresario,
   } from '../estado/empresario.svelte';
   import { sesion } from '../estado/sesion.svelte';
+  import { iniciarNavegacionMovil } from '../navegacion';
   import ContarProblema from './ContarProblema.svelte';
   import InicioEmpresario from './InicioEmpresario.svelte';
   import MiTrabajoEmpresario from './MiTrabajoEmpresario.svelte';
@@ -17,6 +18,9 @@
 
   type TabEmpresario = 'inicio' | 'contar' | 'trabajo' | 'yo';
   let tab = $state<TabEmpresario>('inicio');
+  let navegacion: ReturnType<typeof iniciarNavegacionMovil> | null = null;
+
+  function irTab(destino: TabEmpresario) { navegacion?.ir(destino); }
 
   const pendientes = $derived(empresario.avisos.filter((a) => !a.resuelto).length);
 
@@ -28,18 +32,21 @@
   ]);
 
   onMount(() => {
+    navegacion = iniciarNavegacionMovil('empresario', 'inicio', (ruta) => {
+      if (['inicio', 'contar', 'trabajo', 'yo'].includes(ruta)) tab = ruta as TabEmpresario;
+    });
     if (sesion.perfil?.id) void cargarDatosEmpresario(sesion.perfil.id);
   });
 
-  onDestroy(() => detenerRealtimeEmpresario());
+  onDestroy(() => { navegacion?.destruir(); detenerRealtimeEmpresario(); });
 </script>
 
 <main class="movil-cuerpo">
   <BannerAvisoReal
     aviso={empresario.bannerAviso}
-    onresolver={(id) => void resolverAvisoEmpresario(id)}
+    onresolver={resolverAvisoEmpresario}
     oncerrar={cerrarBannerEmpresario}
-    onverBandeja={() => (tab = 'trabajo')}
+    onverBandeja={() => irTab('trabajo')}
   />
 
   {#if empresario.error}
@@ -47,17 +54,17 @@
   {/if}
 
   {#if tab === 'inicio'}
-    <InicioEmpresario oncontar={() => (tab = 'contar')} ontrabajo={() => (tab = 'trabajo')} />
+    <InicioEmpresario oncontar={() => irTab('contar')} ontrabajo={() => irTab('trabajo')} />
   {:else if tab === 'contar'}
-    <ContarProblema onverTrabajo={() => (tab = 'trabajo')} />
+    <ContarProblema onverTrabajo={() => irTab('trabajo')} />
   {:else if tab === 'trabajo'}
-    <MiTrabajoEmpresario oncontar={() => (tab = 'contar')} />
+    <MiTrabajoEmpresario oncontar={() => irTab('contar')} />
   {:else}
     <YoEmpresario />
   {/if}
 </main>
 
-<BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => (tab = id as TabEmpresario)} />
+<BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => irTab(id as TabEmpresario)} />
 
 <style>
   .err-emp {

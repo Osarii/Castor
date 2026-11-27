@@ -41,6 +41,7 @@ export async function iniciarAuthMovil() {
   }
   sesion.cargando = true;
   try {
+    let canjeado = false;
     // Si la app se abrió con ?c=<codigo> desde la cámara del iPhone, canjea el código y limpia la URL.
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -53,13 +54,15 @@ export async function iniciarAuthMovil() {
         if (limpio) {
           const authQr = await srv.canjearCodigoQr(limpio, detectarNombreDispositivo());
           await hidratarPerfil(authQr);
-          return;
+          canjeado = true;
         }
       }
     }
 
-    const actual = await srv.obtenerSesion();
-    await hidratarPerfil(actual);
+    if (!canjeado) {
+      const actual = await srv.obtenerSesion();
+      await hidratarPerfil(actual);
+    }
   } catch (err) {
     sesion.error = err instanceof Error ? err.message : String(err);
   } finally {
