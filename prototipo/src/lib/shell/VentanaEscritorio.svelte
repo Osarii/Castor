@@ -68,7 +68,7 @@
       if (!esconder) await new Promise<void>(listo => requestAnimationFrame(() => listo()));
       if (gestoActual !== transicion) { if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
       // Salida sin arranque lento; la entrada se hace opaca pronto para que se vea el movimiento entero.
-      const ritmo: KeyframeAnimationOptions = { duration:esconder ? 460 : 320, fill:'both', easing:esconder ? 'cubic-bezier(.35,.15,.5,1)' : 'cubic-bezier(.2,.85,.25,1)' };
+      const ritmo: KeyframeAnimationOptions = { duration:esconder ? 600 : 320, fill:'both', easing:esconder ? 'cubic-bezier(.35,.15,.5,1)' : 'cubic-bezier(.2,.85,.25,1)' };
       animacion = elemento.animate(esconder ? cuadrosVentana(origen, barra, visible) : cuadrosRestaurar(origen, barra), ritmo);
       opacidades = Array.from(elemento.children, capa => capa.animate(esconder
         ? [{ opacity:1 }, { opacity:1, offset:.75 }, { opacity:0 }]
