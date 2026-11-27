@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
+  import IconoIa from '$lib/ui/IconoIa.svelte';
   import { METRICAS, abreviarTokens, agrupar, costoEstimado, sumar, tarifaModelo, type ListadoConsumo, type Metrica, type Precios, type Total } from '$lib/servicios/consumo';
 
   let listado = $state<ListadoConsumo>({ filas: [], ilegibles: 0 });
@@ -108,7 +109,7 @@
     <div class="agentes" aria-label="Llamadas por agente">
       {#each resumen.agentes as agente (agente.clave)}
         <div class="agente">
-          <div class="agente-cabecera"><h3>{etiquetas[agente.nombre] ?? agente.nombre}</h3><strong title={`${agente.total.invocaciones} llamadas`}>{agente.total.invocaciones.toLocaleString('es')} <small>llamadas</small></strong></div>
+          <div class="agente-cabecera"><h3>{#if agente.nombre === 'codex' || agente.nombre === 'claude' || agente.nombre === 'agy' || agente.nombre === 'antigravity'}<IconoIa proveedor={agente.nombre === 'agy' || agente.nombre === 'antigravity' ? 'antigravity' : agente.nombre} tamano={20} />{/if}{etiquetas[agente.nombre] ?? agente.nombre}</h3><strong title={`${agente.total.invocaciones} llamadas`}>{agente.total.invocaciones.toLocaleString('es')} <small>llamadas</small></strong></div>
           <div class="barra" role="meter" aria-label={`Proporción de llamadas de ${etiquetas[agente.nombre] ?? agente.nombre}`} aria-valuemin="0" aria-valuemax={resumen.llamadas} aria-valuenow={agente.total.invocaciones}><span style:width={`${resumen.llamadas ? agente.total.invocaciones / resumen.llamadas * 100 : 0}%`}></span></div>
           {#if agente.tokens != null}<p title={`${agente.tokens.toLocaleString('es')} tokens`}>{abreviarTokens(agente.tokens)} tokens informados</p>{/if}
         </div>
@@ -163,7 +164,7 @@
   section { display: grid; gap: 16px; font-size: var(--f-vista); line-height: 1.5; min-width: 0; }
   h2, h3, p { margin: 0; }
   h2 { font-size: 1.25rem; }
-  h3 { font-size: 1rem; }
+  h3 { display:flex; align-items:center; gap:8px; font-size: 1rem; }
   p { color: var(--txt2); }
   .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
   .cifras > div { display: grid; align-content: space-between; gap: 8px; padding: 16px; border: 1px solid var(--borde); border-radius: var(--r-control); background: var(--panel-2); }

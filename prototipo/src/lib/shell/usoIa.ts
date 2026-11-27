@@ -1,6 +1,6 @@
 export type VentanaUso = { usedPercent?: number | null; windowDurationMins?: number | null; resetsAt?: number | null; resetText?: string | null };
 export type LimitesUso = { primary?: VentanaUso | null; secondary?: VentanaUso | null };
-export type GrupoUso = LimitesUso & { name: string; marca: string };
+export type GrupoUso = LimitesUso & { name: string };
 
 export function porcentaje(ventana?: VentanaUso | null): number | null {
   const valor = ventana?.usedPercent;

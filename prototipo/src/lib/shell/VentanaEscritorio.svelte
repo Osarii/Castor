@@ -16,6 +16,7 @@
   let elemento: HTMLElement;
   let oculta = $state(false);
   let animacion: Animation | null = null;
+  let opacidades: Animation[] = [];
   let vuelo = $state(false);
   let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
@@ -32,13 +33,14 @@
       const dx = botonBarra ? botonBarra.left + botonBarra.width / 2 - ventana.left - ventana.width / 2 : 0;
       const dy = botonBarra ? botonBarra.top + botonBarra.height / 2 - ventana.top - ventana.height / 2 : 8;
       animacion = elemento.animate([
-        { transform:`translate3d(${dx}px, ${dy}px, 0) scale(.18)`, opacity:0 },
-        { transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
+        { transform:`translate3d(${dx}px, ${dy}px, 0) scale(.18)` },
+        { transform:'translate3d(0, 0, 0) scale(1)' },
       ], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+      opacidades = Array.from(elemento.children, capa => capa.animate([{ opacity:0 }, { opacity:1 }], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' }));
       const apertura = animacion;
       void apertura.finished.then(() => { if (animacion === apertura) animacion = null; }).catch(() => {});
     }
-    return () => { cancelAnimationFrame(cuadroGesto); animacion?.cancel(); };
+    return () => { cancelAnimationFrame(cuadroGesto); animacion?.cancel(); opacidades.forEach(a => a.cancel()); };
   });
   $effect(() => {
     const ahora = minimizada;
@@ -49,26 +51,30 @@
   async function transicionar(esconder: boolean) {
     const gestoActual = ++transicion;
     cerrando = false;
-    if (!esconder) { oculta = false; await tick(); if (gestoActual !== transicion) return; }
-    if (vuelo && animacion && !movimientoReducido()) animacion.reverse();
+    const preparar = !esconder && !vuelo;
+    if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = '0';
+    if (!esconder) { oculta = false; await tick(); if (gestoActual !== transicion) { if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; } }
+    if (vuelo && animacion && !movimientoReducido()) { animacion.reverse(); opacidades.forEach(a => a.reverse()); }
     else {
-      animacion?.cancel(); vuelo = false;
-      if (movimientoReducido() || !elemento) { oculta = esconder; return; }
+      animacion?.cancel(); opacidades.forEach(a => a.cancel()); vuelo = false;
+      if (movimientoReducido() || !elemento) { oculta = esconder; if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
       const destino = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`);
       const origen = elemento.getBoundingClientRect();
       const barra = destino?.getBoundingClientRect();
-      if (!barra || !origen.width || !origen.height) { oculta = esconder; return; }
+      if (!barra || !origen.width || !origen.height) { oculta = esconder; if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
       const visible = destino?.parentElement?.getBoundingClientRect() ?? barra;
       vuelo = true;
-      // La capa y el contenido se pintan antes de empezar; si no, esos cuadros se comen la animación.
-      if (!esconder) elemento.style.opacity = '0';
+      // WebKit necesita pintar el cristal antes del vuelo, sin desmontar su filtro.
       await new Promise<void>(listo => requestAnimationFrame(() => requestAnimationFrame(() => listo())));
-      if (gestoActual !== transicion) { elemento.style.opacity = ''; return; }
+      if (gestoActual !== transicion) { if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = ''; return; }
       // Restaurar no crece desde el botón: escalar tanto una ventana llena obliga a WebKit a repintarla.
       animacion = esconder
         ? elemento.animate(cuadrosVentana(origen, barra, visible), { duration:360, fill:'both', easing:'cubic-bezier(.45,0,.25,1)' })
         : elemento.animate(CUADROS_RESTAURAR, { duration:200, fill:'both', easing:'cubic-bezier(.2,.8,.2,1)' });
-      elemento.style.opacity = '';
+      opacidades = Array.from(elemento.children, capa => capa.animate(esconder
+        ? [{ opacity:1 }, { opacity:.9, offset:.7 }, { opacity:0 }]
+        : [{ opacity:0 }, { opacity:1 }], { duration:esconder ? 360 : 200, fill:'both', easing:esconder ? 'cubic-bezier(.45,0,.25,1)' : 'cubic-bezier(.2,.8,.2,1)' }));
+      if (preparar) for (const capa of elemento.children) (capa as HTMLElement).style.opacity = '';
     }
     const actual = animacion;
     if (!actual) return;
@@ -77,7 +83,7 @@
     if (gestoActual === transicion && animacion === actual) {
       oculta = minimizada;
       await tick();
-      if (gestoActual === transicion && animacion === actual) { actual.cancel(); animacion = null; vuelo = false; }
+      if (gestoActual === transicion && animacion === actual) { actual.cancel(); opacidades.forEach(a => a.cancel()); opacidades = []; animacion = null; vuelo = false; }
     }
   }
   async function cerrarAnimado() {
@@ -85,8 +91,9 @@
     cerrando = true;
     ++transicion;
     if (!movimientoReducido() && elemento) {
-      animacion?.cancel(); vuelo = false;
-      animacion = elemento.animate([{ transform:'scale(1)', opacity:1 }, { transform:'scale(.94)', opacity:0 }], { duration:140, easing:'ease-in' });
+      animacion?.cancel(); opacidades.forEach(a => a.cancel()); vuelo = false;
+      animacion = elemento.animate([{ transform:'scale(1)' }, { transform:'scale(.94)' }], { duration:140, easing:'ease-in' });
+      opacidades = Array.from(elemento.children, capa => capa.animate([{ opacity:1 }, { opacity:0 }], { duration:140, easing:'ease-in' }));
       const cierre = animacion;
       try { await cierre.finished; } catch { return; }
     }
@@ -110,7 +117,7 @@
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
-    ++transicion; animacion?.cancel(); animacion = null; vuelo = false;
+    ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
     interactuando = modo;
     e.preventDefault();
@@ -147,7 +154,7 @@
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
     if (cerrando) cerrando = false;
     if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
-    ++transicion; animacion?.cancel(); animacion = null; vuelo = false;
+    ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
@@ -160,7 +167,8 @@
 </script>
 
 <section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
+  aria-label="Ventana {titulo}" inert={minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
+  <div class="cristal" aria-hidden="true"></div>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
       onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
@@ -179,13 +187,11 @@
 </section>
 
 <style>
-  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--linea2); border-radius:13px; background:transparent; box-shadow:var(--sombra-ventana); isolation:isolate; transform-origin:center center; }
-  .ventana-escritorio::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
-  .en-vuelo, .en-gesto { box-shadow:none; }
-  .en-vuelo, .moviendo { will-change:transform,opacity; }
-  .en-vuelo::before, .en-gesto::before { backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .activa { border-color:var(--focus-line); }
-  .minimizada { visibility:hidden; opacity:0; pointer-events:none; }
+  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:13px; background:transparent; isolation:isolate; transform-origin:center center; }
+  .cristal { position:absolute; inset:0; z-index:-1; pointer-events:none; border:1px solid var(--linea2); border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); box-shadow:var(--sombra-ventana); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
+  .activa .cristal { border-color:var(--focus-line); }
+  .minimizada { pointer-events:none; }
+  .minimizada > * { opacity:0; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
   .activa .ventana-cabecera { background:var(--panel-2); }
   .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }

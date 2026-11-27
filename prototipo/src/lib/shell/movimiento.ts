@@ -4,8 +4,8 @@ export function caida(distancia: number, alcance = 90): number {
 }
 
 export const CUADROS_RESTAURAR: Keyframe[] = [
-  { transform:'translate3d(0, 18px, 0) scale(.97)', opacity:0 },
-  { transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
+  { transform:'translate3d(0, 18px, 0) scale(.97)' },
+  { transform:'translate3d(0, 0, 0) scale(1)' },
 ];
 
 export function cuadrosVentana(ventana: DOMRect, boton: DOMRect, visible: DOMRect): Keyframe[] {
@@ -15,8 +15,7 @@ export function cuadrosVentana(ventana: DOMRect, boton: DOMRect, visible: DOMRec
   const dy = centroY - (ventana.top + ventana.height / 2);
   const escala = Math.min(.22, boton.width / ventana.width, boton.height / ventana.height);
   return [
-    { offset:0, transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
-    { offset:.7, opacity:.9 },
-    { offset:1, transform:`translate3d(${dx}px, ${dy}px, 0) scale(${escala})`, opacity:0 },
+    { transform:'translate3d(0, 0, 0) scale(1)' },
+    { transform:`translate3d(${dx}px, ${dy}px, 0) scale(${escala})` },
   ];
 }

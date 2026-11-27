@@ -2,14 +2,16 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, tick } from 'svelte';
   import Portal from '$lib/ui/Portal.svelte';
+  import IconoIa from '$lib/ui/IconoIa.svelte';
   import { nombreVentana, porcentaje, reinicio, type GrupoUso, type LimitesUso } from './usoIa';
 
   let grupos = $state<GrupoUso[]>([
-    { name: 'Codex', marca: 'C' },
-    { name: 'Claude', marca: '✦' },
-    { name: 'Antigravity · Gemini', marca: 'G' },
-    { name: 'Antigravity · Claude y GPT', marca: 'A' }
+    { name: 'Codex' },
+    { name: 'Claude' },
+    { name: 'Antigravity · Gemini' },
+    { name: 'Antigravity · Claude y GPT' }
   ]);
+  const iconos = ['codex', 'claude', 'antigravity-gemini', 'antigravity-mixto'] as const;
   let cargando = $state(false);
   let abierto = $state(false);
   let actualizado = $state(0);
@@ -58,9 +60,9 @@
 
 <button bind:this={boton} class="isla" aria-label={`Uso de IA: ${grupos.map(g => `${g.name} ${porcentaje(g.primary) == null ? 'sin dato' : `${porcentaje(g.primary)}% usado`}`).join(', ')}`} aria-haspopup="dialog" aria-expanded={abierto} onclick={abrir}>
   <span class="titulo-isla">IA</span>
-  {#each grupos as grupo}
+  {#each grupos as grupo, i}
     {@const valor = porcentaje(grupo.primary)}
-    <span class="resumen" title={`${grupo.name}: ${valor == null ? 'Sin dato' : `${valor}% usado`}`}><span class="marca" aria-hidden="true">{grupo.marca}</span><strong>{valor == null ? '—' : `${Math.round(valor)}%`}</strong><span class="anillo" class:sin-dato={valor == null} style={`--uso:${valor ?? 0}%`} aria-hidden="true"></span></span>
+    <span class="resumen" title={`${grupo.name}: ${valor == null ? 'Sin dato' : `${valor}% usado`}`}><span class="marca"><IconoIa proveedor={iconos[i]} tamano={16} /></span><strong>{valor == null ? '—' : `${Math.round(valor)}%`}</strong><span class="anillo" class:sin-dato={valor == null} style={`--uso:${valor ?? 0}%`} aria-hidden="true"></span></span>
   {/each}
 </button>
 
@@ -70,10 +72,10 @@
     <div class="detalle" role="dialog" aria-label="Uso de IA" aria-modal="true" tabindex="-1" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); actualizarBoton?.focus(); } }}>
       <header><div><small>CUOTAS DE SUSCRIPCIÓN</small><h2>Uso de IA</h2></div><button bind:this={actualizarBoton} class="actualizar" disabled={cargando} onclick={() => void actualizar()}>{cargando ? 'Actualizando…' : 'Actualizar'}</button></header>
       <div class="tarjetas">
-        {#each grupos as grupo}
+        {#each grupos as grupo, i}
           {@const valor = porcentaje(grupo.primary)}
           <section class="tarjeta" aria-label={grupo.name}>
-            <div class="fila"><span class="marca grande" aria-hidden="true">{grupo.marca}</span><div><h3>{grupo.name}</h3><small>{nombreVentana(grupo.primary)}</small></div><strong>{valor == null ? 'Sin dato' : `${valor}%`}</strong></div>
+            <div class="fila"><span class="marca grande"><IconoIa proveedor={iconos[i]} tamano={24} /></span><div><h3>{grupo.name}</h3><small>{nombreVentana(grupo.primary)}</small></div><strong>{valor == null ? 'Sin dato' : `${valor}%`}</strong></div>
             <div class="barra" role="meter" aria-label={`Cuota usada de ${grupo.name}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={valor ?? undefined}><span style:width={`${valor ?? 0}%`}></span></div>
             <div class="pie"><span>{valor == null ? 'Cuota no disponible' : 'usado'}</span>{#if reinicio(grupo.primary)}<span>Reinicia {reinicio(grupo.primary)}</span>{/if}</div>
             {#if grupo.secondary}
@@ -95,7 +97,7 @@
   .isla:hover,.isla:focus-visible,.actualizar:hover{background:var(--hover)}
   .titulo-isla{font-size:.65rem;font-weight:800;color:var(--txt2);padding:0 3px}
   .resumen{display:flex;align-items:center;gap:4px;padding:0 5px;border-left:1px solid var(--linea);font-variant-numeric:tabular-nums}
-  .marca{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:6px;background:var(--panel-2);color:var(--pri-t);font-weight:800;font-size:.7rem}
+  .marca{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:6px;background:var(--panel-2);color:var(--txt)}
   .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
   .anillo.sin-dato{background:var(--linea2)}
   .fuera{position:fixed;inset:0;width:100%;height:100%;cursor:default;background:transparent}

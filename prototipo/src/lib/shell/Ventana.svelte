@@ -60,7 +60,6 @@
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
-  :global(.ventana:has(.en-vuelo, .en-gesto)) { --glass-filter:none; }
   .menu-compacto { --ancho-menu:52px; }
   header { min-width:0; border-radius:18px; overflow:hidden; box-shadow:0 2px 10px #0002; }
   .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr) 300px; gap:12px; min-height:0; }
