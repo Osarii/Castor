@@ -568,34 +568,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "castor"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "castor-browser-core",
- "castor-design-mode",
- "fiber-rs",
- "keyring",
- "log",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "servidor-rs",
- "sha2 0.10.9",
- "subtle",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tokio",
- "tokio-util",
- "uuid",
-]
-
-[[package]]
 name = "castor-browser-core"
 version = "0.0.0"
 dependencies = [
@@ -3434,6 +3406,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "quimera"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "castor-browser-core",
+ "castor-design-mode",
+ "fiber-rs",
+ "keyring",
+ "log",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "servidor-rs",
+ "sha2 0.10.9",
+ "subtle",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]
