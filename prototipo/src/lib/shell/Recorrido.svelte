@@ -81,13 +81,11 @@
   .foco {
     position: absolute; border-radius: 12px; pointer-events: none;
     box-shadow: 0 0 0 9999px rgba(4, 8, 14, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
-    transition: left .32s var(--e-out), top .32s var(--e-out), width .32s var(--e-out), height .32s var(--e-out);
   }
   .tarjeta {
     position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;
     border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
-    transition: left .32s var(--e-out), top .32s var(--e-out);
     animation: emerger .22s var(--e-resorte) both;
   }
   .contenido { display: grid; gap: 6px; animation: entrar .25s var(--e-out) both; }
@@ -96,7 +94,7 @@
   .teclas { display: flex; gap: 4px; margin-top: 2px; }
   .pie { display: flex; align-items: center; gap: 6px; }
   .puntos { display: flex; gap: 4px; margin-right: auto; }
-  .puntos i { width: 6px; height: 6px; border-radius: 3px; background: var(--linea2); transition: width .25s var(--e-out), background-color .25s; }
+  .puntos i { width: 6px; height: 6px; border-radius: 3px; background: var(--linea2); }
   .puntos i.visto { background: color-mix(in srgb, var(--txt3) 60%, transparent); }
   .puntos i.on { width: 16px; background: var(--pri); }
   @keyframes fundido { from { opacity: 0; } }

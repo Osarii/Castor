@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { flushSync, onMount, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana, mostrarPrincipal, abrirPanel, type Aplicacion } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { colocarVentana, limitarVentana, leerVentana, guardarVentana, type Rectangulo, type Limites } from './ventanasModelo';
-  import { cuadrosGenio } from './movimiento';
+  import { cuadrosVentana } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -17,6 +17,8 @@
   let oculta = $state(false);
   let animacion: Animation | null = null;
   let vuelo = $state(false);
+  let interactuando = $state(false);
+  let cuadroGesto = 0;
   let transicion = 0;
   let cerrando = false;
   let anterior = false;
@@ -30,14 +32,13 @@
       const dx = botonBarra ? botonBarra.left + botonBarra.width / 2 - ventana.left - ventana.width / 2 : 0;
       const dy = botonBarra ? botonBarra.top + botonBarra.height / 2 - ventana.top - ventana.height / 2 : 8;
       animacion = elemento.animate([
-        { transform:`translate(${dx}px, ${dy}px) scale(.18)`, opacity:0, offset:0 },
-        { transform:'translate(0, 0) scale(.96)', opacity:1, offset:.65 },
-        { transform:'translate(0, 0) scale(1.015)', opacity:1, offset:.84 },
-        { transform:'none', opacity:1, offset:1 },
-      ], { duration:340, easing:'cubic-bezier(.2,.75,.2,1)' });
-      void animacion.finished.catch(() => {});
+        { transform:`translate3d(${dx}px, ${dy}px, 0) scale(.18)`, opacity:0 },
+        { transform:'translate3d(0, 0, 0) scale(1)', opacity:1 },
+      ], { duration:220, easing:'cubic-bezier(.2,.8,.2,1)' });
+      const apertura = animacion;
+      void apertura.finished.then(() => { if (animacion === apertura) animacion = null; }).catch(() => {});
     }
-    return () => animacion?.cancel();
+    return () => { cancelAnimationFrame(cuadroGesto); animacion?.cancel(); };
   });
   $effect(() => {
     const ahora = minimizada;
@@ -47,33 +48,40 @@
   });
   async function transicionar(esconder: boolean) {
     const gestoActual = ++transicion;
-    if (vuelo && animacion && !movimientoReducido()) { animacion.reverse(); return; }
-    animacion?.cancel(); vuelo = false;
-    if (movimientoReducido() || !elemento) { oculta = esconder; return; }
+    cerrando = false;
     if (!esconder) { oculta = false; await tick(); if (gestoActual !== transicion) return; }
-    const destino = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`);
-    const origen = elemento.getBoundingClientRect();
-    const barra = destino?.getBoundingClientRect();
-    if (!barra || !origen.width || !origen.height) { oculta = esconder; return; }
-    vuelo = true;
-    animacion = elemento.animate(cuadrosGenio(origen, barra),
-      { duration:420, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'linear' });
+    if (vuelo && animacion && !movimientoReducido()) animacion.reverse();
+    else {
+      animacion?.cancel(); vuelo = false;
+      if (movimientoReducido() || !elemento) { oculta = esconder; return; }
+      const destino = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`);
+      const origen = elemento.getBoundingClientRect();
+      const barra = destino?.getBoundingClientRect();
+      if (!barra || !origen.width || !origen.height) { oculta = esconder; return; }
+      const visible = destino?.parentElement?.getBoundingClientRect() ?? barra;
+      vuelo = true;
+      animacion = elemento.animate(cuadrosVentana(origen, barra, visible),
+        { duration:240, fill:'both', direction: esconder ? 'normal' : 'reverse', easing:'cubic-bezier(.2,.8,.2,1)' });
+    }
     const actual = animacion;
+    if (!actual) return;
     try { await actual.finished; }
     catch { return; }
-    if (animacion === actual) {
+    if (gestoActual === transicion && animacion === actual) {
       oculta = minimizada;
       await tick();
-      if (animacion === actual) { actual.cancel(); animacion = null; vuelo = false; }
+      if (gestoActual === transicion && animacion === actual) { actual.cancel(); animacion = null; vuelo = false; }
     }
   }
   async function cerrarAnimado() {
     if (!alCerrar || cerrando) return;
     cerrando = true;
+    ++transicion;
     if (!movimientoReducido() && elemento) {
       animacion?.cancel(); vuelo = false;
       animacion = elemento.animate([{ transform:'scale(1)', opacity:1 }, { transform:'scale(.94)', opacity:0 }], { duration:140, easing:'ease-in' });
-      try { await animacion.finished; } catch { if (!cerrando) return; }
+      const cierre = animacion;
+      try { await cierre.finished; } catch { return; }
     }
     if (!cerrando) return;
     alCerrar(); devolverFoco();
@@ -95,8 +103,9 @@
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
-    animacion?.cancel(); vuelo = false;
+    ++transicion; animacion?.cancel(); animacion = null; vuelo = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
+    interactuando = true;
     e.preventDefault();
   }
   function mover(e: PointerEvent) {
@@ -104,28 +113,34 @@
     const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y, r = gesto.rect;
     const siguiente = limitarVentana(gesto.modo === 'mover' ? {...r,x:r.x+dx,y:r.y+dy} : {...r,ancho:r.ancho+dx,alto:r.alto+dy},area);
     gesto.final = siguiente;
-    if (gesto.modo === 'mover') elemento.style.transform = `translate3d(${siguiente.x-r.x}px,${siguiente.y-r.y}px,0)`;
-    else rect = siguiente;
+    if (!cuadroGesto) cuadroGesto = requestAnimationFrame(() => {
+      cuadroGesto = 0;
+      if (!gesto) return;
+      if (gesto.modo === 'mover') elemento.style.transform = `translate3d(${gesto.final.x-gesto.rect.x}px,${gesto.final.y-gesto.rect.y}px,0)`;
+      else rect = gesto.final;
+    });
   }
   function terminar() {
+    cancelAnimationFrame(cuadroGesto); cuadroGesto = 0;
     if (gesto) {
       const r = gesto.final;
       if (gesto.modo === 'mover') {
         const umbral = 18;
-        rect = { ...r, x: r.x < umbral ? 0 : area.ancho-r.x-r.ancho < umbral ? area.ancho-r.ancho : r.x,
-          y: r.y < umbral ? 0 : area.alto-r.y-r.alto < umbral ? area.alto-r.alto : r.y };
+        flushSync(() => rect = { ...r, x: r.x < umbral ? 0 : area.ancho-r.x-r.ancho < umbral ? area.ancho-r.ancho : r.x,
+          y: r.y < umbral ? 0 : area.alto-r.y-r.alto < umbral ? area.alto-r.alto : r.y });
         elemento.style.transform = '';
-      }
+      } else rect = r;
       guardarVentana(id, rect);
     }
     gesto = null;
+    interactuando = false;
   }
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
     if (!e.key.startsWith('Arrow') || maximizada) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
     if (cerrando) cerrando = false;
     if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); }
-    animacion?.cancel(); animacion = null; vuelo = false;
+    ++transicion; animacion?.cancel(); animacion = null; vuelo = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
@@ -137,8 +152,8 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo}
-  aria-label="Ventana {titulo}" style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-vuelo={vuelo} class:en-gesto={interactuando}
+  aria-label="Ventana {titulo}" inert={minimizada} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); animacion = null; } if (minimizada) { if (principal) mostrarPrincipal(); else abrirPanel(id as Aplicacion); } else enfocarVentana(id); }}>
   <header class="ventana-cabecera">
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
       onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
@@ -157,10 +172,11 @@
 </section>
 
 <style>
-  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--linea2); border-radius:13px; background:transparent; box-shadow:var(--sombra-ventana); isolation:isolate; }
+  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--linea2); border-radius:13px; background:transparent; box-shadow:var(--sombra-ventana); isolation:isolate; transform-origin:center center; }
   .ventana-escritorio::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
-  .en-vuelo { box-shadow:none; }
-  .en-vuelo::before { backdrop-filter:none; -webkit-backdrop-filter:none; }
+  .en-vuelo, .en-gesto { box-shadow:none; will-change:transform,opacity; }
+  .en-vuelo::before, .en-gesto::before { backdrop-filter:none; -webkit-backdrop-filter:none; }
+  .en-vuelo :global(*), .en-gesto :global(*) { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
   .activa { border-color:var(--focus-line); }
   .minimizada { display:none; }
   .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
