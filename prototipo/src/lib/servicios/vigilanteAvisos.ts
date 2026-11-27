@@ -6,6 +6,12 @@ import { sincronizarAvisosRemotos } from './avisosRemotos';
 let foto: FotoAvisos | null | undefined;
 let permisoPedido = false;
 
+function mismaFoto(anterior: FotoAvisos | null, siguiente: FotoAvisos): boolean {
+  if (!anterior) return false;
+  const claves = Object.keys(siguiente);
+  return claves.length === Object.keys(anterior).length && claves.every((clave) => anterior[clave] === siguiente[clave]);
+}
+
 function leerFoto(): FotoAvisos | null {
   try {
     const guardada: unknown = JSON.parse(localStorage.getItem(CLAVE_FOTO) ?? 'null');
@@ -43,8 +49,11 @@ export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = envi
   void sincronizarAvisosRemotos(objetivos).catch(() => { /* sin sesión o red, los avisos locales siguen funcionando */ });
   if (foto === undefined) foto = leerFoto();
   const resultado = transicionesAvisos(foto, objetivos);
+  const cambio = !mismaFoto(foto, resultado.foto);
   foto = resultado.foto;
-  try { localStorage.setItem(CLAVE_FOTO, JSON.stringify(foto)); } catch { /* se mantiene en memoria */ }
+  if (cambio) {
+    try { localStorage.setItem(CLAVE_FOTO, JSON.stringify(foto)); } catch { /* se mantiene en memoria */ }
+  }
   if (avisosActivos() && resultado.avisos.length) void entregar(resultado.avisos);
 }
 

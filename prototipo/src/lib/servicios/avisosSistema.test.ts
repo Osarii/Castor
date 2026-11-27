@@ -51,11 +51,12 @@ describe('transiciones de avisos', () => {
 describe('persistencia entre recargas', () => {
   const memoria = new Map<string, string>();
   const original = globalThis.localStorage;
-  globalThis.localStorage = { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => void memoria.set(k, v) } as Storage;
+  let escrituras = 0;
+  globalThis.localStorage = { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => { escrituras++; memoria.set(k, v); } } as Storage;
   const enviados: AvisoSistema[] = [];
   const pasar = (o: ObjetivoPersistente) => procesarAvisos([o], async (a) => void enviados.push(...a));
   const hecho = objetivo('verificado', [fase({ estado: 'verificada' })]);
-  beforeEach(() => { memoria.clear(); enviados.length = 0; reiniciarAvisos(); });
+  beforeEach(() => { memoria.clear(); enviados.length = 0; escrituras = 0; reiniciarAvisos(); });
   afterAll(() => { globalThis.localStorage = original; reiniciarAvisos(); });
 
   test('recargar no duplica y lo ocurrido con la app cerrada avisa una vez', () => {
@@ -65,6 +66,17 @@ describe('persistencia entre recargas', () => {
     reiniciarAvisos();
     pasar(hecho);
     expect(enviados).toHaveLength(1);
+  });
+
+  test('un sondeo sin novedades no vuelve a escribir la foto', () => {
+    pasar(objetivo('en_curso'));
+    expect(escrituras).toBe(1);
+    pasar(objetivo('en_curso'));
+    reiniciarAvisos();
+    pasar(objetivo('en_curso'));
+    expect(escrituras).toBe(1);
+    pasar(hecho);
+    expect(escrituras).toBe(2);
   });
 
   test('apagados actualiza la foto y una foto corrupta no provoca avalancha', () => {
