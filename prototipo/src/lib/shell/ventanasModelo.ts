@@ -55,6 +55,11 @@ export function mosaico(area: Limites, cantidad: number, indice: number): Rectan
   const alto = (area.alto - (filas - 1) * 12) / filas;
   return { x:(indice % columnas) * (ancho + 12), y:fila * (alto + 12), ancho, alto };
 }
+export function repartirVentana(rect: Rectangulo, area: Limites, cantidad: number, indice: number, organizacion: number, ajusteManual: number | null): Rectangulo {
+  return ajusteManual === organizacion && rect.ancho > 0
+    ? limitarVentana(rect, area)
+    : mosaico(area, cantidad, indice);
+}
 const CLAVE_TRABAJO = 'quimera:trabajo:v1';
 export type DestinoVentana = { id: string; proyecto: string | null; tarea: string | null; pestana: string; minimizada: boolean };
 export function leerTrabajo(): DestinoVentana[] {

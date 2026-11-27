@@ -93,6 +93,8 @@
   .fases-ventana summary{cursor:pointer;padding:12px;font-size:var(--f-sec);color:var(--txt2)}
   @container ventana (max-width:759px){.cuerpo-proyecto{flex-direction:column}.fases-ventana,.fases-ventana[open]{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--linea)}.cab{flex-wrap:wrap}.cab .pil{margin-left:auto}.miga{max-width:40%}.cab h1{flex:1}.vista{padding:12px}}
   .vista{min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
-  :global(.tarea-fases .cabecera),:global(.tarea-fases .herramientas),:global(.tarea-fases .col-lista){display:none}:global(.tarea-fases .modulo-persistente){padding:0}:global(.tarea-fases .panel-contenido){display:block}:global(.tarea-fases .fases),:global(.tarea-fases .banner-operador),:global(.tarea-fases .blq-cab){display:none}
+  .tarea-fases :global(.cabecera),.tarea-fases :global(.herramientas),.tarea-fases :global(.col-lista),.tarea-fases :global(.fases),.tarea-fases :global(.banner-operador),.tarea-fases :global(.blq-cab){display:none}
+  .tarea-fases :global(.modulo-persistente){padding:0}
+  .tarea-fases :global(.panel-contenido){display:block}
   @container ventana (max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
 </style>

@@ -4,7 +4,7 @@
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { limitarVentana, guardarVentana, mosaico, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
+  import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { cuadrosVentana, cuadrosRestaurar } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
@@ -29,6 +29,7 @@
   let cerrando = false;
   let anterior = false;
   let ultimaOrganizacion = -1;
+  let ajusteManual: number | null = null;
   onMount(() => {
     const media = matchMedia('(max-width:720px)');
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
@@ -110,11 +111,11 @@
     const ids = visibles;
     if (!montada || !a.ancho || !a.alto) return;
     untrack(() => {
-      if (organizar !== ultimaOrganizacion || !rect.ancho) {
-        // No se recuperan posiciones antiguas: cada arranque comienza sin solapes.
-        // La ventana saliente conserva su rectángulo durante el vuelo al dock.
-        if (!minimizada) { rect = mosaico(a, Math.max(1, ids.length), Math.max(0, ids.indexOf(id))); maximizada = false; }
-      } else rect = limitarVentana(rect,a);
+      // La ventana saliente conserva su rectángulo durante el vuelo al dock.
+      if (!minimizada) {
+        rect = repartirVentana(rect, a, Math.max(1, ids.length), Math.max(0, ids.indexOf(id)), organizar, ajusteManual);
+        if (organizar !== ultimaOrganizacion) maximizada = false;
+      }
       ultimaOrganizacion = organizar;
     });
   });
@@ -147,6 +148,7 @@
     cancelAnimationFrame(cuadroGesto); cuadroGesto = 0;
     if (gesto) {
       const r = gesto.final;
+      if (r.x !== rect.x || r.y !== rect.y || r.ancho !== rect.ancho || r.alto !== rect.alto) ajusteManual = escritorio.organizar;
       if (gesto.modo === 'mover') {
         const umbral = 18;
         flushSync(() => rect = { ...r, x: r.x < umbral ? 0 : area.ancho-r.x-r.ancho < umbral ? area.ancho-r.ancho : r.x,
@@ -168,6 +170,7 @@
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
     rect = limitarVentana(modo === 'mover' ? {...rect,x:rect.x+dx,y:rect.y+dy} : {...rect,ancho:rect.ancho+dx,alto:rect.alto+dy},area);
+    ajusteManual = escritorio.organizar;
     guardarVentana(id, rect);
   }
   function devolverFoco() {
