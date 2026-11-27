@@ -10,6 +10,7 @@ export function crearNavegacion() {
     seccion: 'proyectos' as Seccion,
     proyecto: null as string | null,
     tarea: null as string | null,
+    fase: null as string | null,
     pestana: 'lienzo' as PestanaProyecto,
     entrada: 'reuniones' as 'reuniones' | 'reportes',
     vistaProyectos: 'lista' as 'lista' | 'lienzo',
@@ -28,6 +29,7 @@ export function crearNavegacion() {
   function actualizarHistorial() { historial.atras = anteriores.length > 0; historial.adelante = siguientes.length > 0; }
   function registrar() { alActivar?.(nav); anteriores.push(destino()); siguientes.length = 0; actualizarHistorial(); }
   function restaurar(d: Destino) {
+    nav.fase = null;
     if (!(d.proyecto && d.tarea && alIrTarea?.(d.proyecto, d.tarea, nav))) { alActivar?.(nav); Object.assign(nav, d); }
     nav.menuMovil = false; actualizarHistorial();
   }
@@ -40,6 +42,7 @@ export function crearNavegacion() {
     nav.seccion = seccion;
     nav.proyecto = null;
     nav.tarea = null;
+    nav.fase = null;
     nav.abierto = null;
     nav.menuMovil = false;
     nav.pantalla = seccion === 'hoy' ? 'panel' : seccion === 'biblioteca' ? 'castor' : seccion === 'entradas' ? nav.entrada === 'reportes' ? 'escucha' : 'reuniones' : 'lienzo';
@@ -47,6 +50,7 @@ export function crearNavegacion() {
 
   function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
     registrar();
+    nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = id;
     nav.tarea = null;
@@ -59,6 +63,7 @@ export function crearNavegacion() {
   function irTarea(proyectoId: string, tareaId: string, pestana: PestanaProyecto = 'chat') {
     if (alIrTarea?.(proyectoId, tareaId, nav)) return;
     registrar();
+    nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = proyectoId;
     nav.abierto = proyectoId;
@@ -71,6 +76,7 @@ export function crearNavegacion() {
   function irPestana(pestana: PestanaProyecto) {
     if (nav.proyecto) {
       registrar();
+      nav.fase = null;
       nav.pestana = pestana;
       nav.pantalla = pestana === 'diseno' ? 'design' : pestana === 'chat' ? 'chat' : 'lienzo';
     }

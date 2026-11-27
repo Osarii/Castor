@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
@@ -8,12 +9,30 @@
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
 
-  let { objetivo, avisos = [], ocupado = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
+  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; seguirNavegacion?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
+  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  let seccion: HTMLElement;
   let abierta = $state<string | null>(null);
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
   const proyecto = $derived(nav.proyecto ?? '');
+
+  $effect(() => {
+    if (!seguirNavegacion || !visible() || objetivo.id !== nav.tarea || nav.pestana !== 'fases' || !nav.fase) return;
+    const id = nav.fase;
+    if (!objetivo.tareas.some(t => t.id === id)) return;
+    untrack(() => {
+      nav.fase = null;
+      void abrir(id, true);
+      void tick().then(() => {
+        if (!visible()) return;
+        const boton = seccion?.querySelector<HTMLButtonElement>('[aria-expanded="true"]');
+        boton?.focus({ preventScroll: true });
+        boton?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  });
 
   function integrar(tareaId: string) {
     if (!window.confirm(`¿Integrar la fase «${tareaId}» en la rama actual del repositorio?`)) return;
@@ -40,8 +59,8 @@
     try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
     catch (e) { errores[id] = String(e).includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : String(e); }
   }
-  async function abrir(id: string) {
-    abierta = abierta === id ? null : id;
+  async function abrir(id: string, forzar = false) {
+    abierta = !forzar && abierta === id ? null : id;
     if (abierta) for (const run of objetivo.tareas.find((t) => t.id === id)?.historial_misiones ?? []) await cargar(run);
     const actual = objetivo.tareas.find((t) => t.id === id)?.mision;
     if (abierta && actual && !vistas[actual]) await cargar(actual);
@@ -52,7 +71,7 @@
   }
 </script>
 
-<section class="fases" aria-label="Línea de tiempo de fases">
+<section bind:this={seccion} class="fases" aria-label="Línea de tiempo de fases">
   <h2 class="lbl">Fases · {objetivo.tareas.filter((t) => t.estado === 'verificada').length}/{objetivo.tareas.length} verificadas</h2>
   {#each avisos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
   <ol>

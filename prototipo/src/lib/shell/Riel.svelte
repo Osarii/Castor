@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { mostrarPrincipal } from './escritorio.svelte';
+  import { mostrarPrincipal, abrirPanel, escritorio } from './escritorio.svelte';
   import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -10,6 +10,7 @@
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
   <span class="dock-title" aria-hidden="true">Vistas</span>
   <div class="accesos">
+    <button class:on={escritorio.activa === 'tablero'} aria-label="Tablero" aria-current={escritorio.activa === 'tablero' ? 'page' : undefined} title="Tablero de fases" onclick={() => abrirPanel('tablero')}><Icono nombre="panel" /><span>Tablero</span></button>
     <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => { mostrarPrincipal(); irSeccion('proyectos'); }}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
     <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /><span>Proyectos</span></button>
     <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => { mostrarPrincipal(); ir('reuniones'); }}><Icono nombre="video" /><span>Reuniones</span></button>
@@ -38,7 +39,7 @@
   @media(max-width:720px) {
     .dock-title { display:none; }
     .riel { height:100%; align-self:stretch; flex-direction:row; align-items:center; gap:2px; padding:3px 5px; border:1px solid var(--linea2); border-radius:14px; }
-    .accesos { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; overflow:visible; }
+    .accesos { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; overflow:visible; }
     .menu-footer { display:flex; border:0; padding:0; }
     .riel button { flex-direction:column; justify-content:center; gap:3px; min-width:0; min-height:max(46px, calc(46px * var(--escala-texto, 1))); height:auto; padding:3px; font-size: 0.5625rem; }
     .riel button > span { max-width:100%; overflow-wrap:anywhere; line-height:1.1; }

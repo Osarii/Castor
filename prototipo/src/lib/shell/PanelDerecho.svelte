@@ -10,7 +10,7 @@
 <aside class="panel" aria-label="Fases de la tarea">
   {#if tarea}
     <CabeceraPanel titulo="Fases de la tarea" detalle={tarea.titulo} icono="nodo" />
-    <div class="contenido"><FasesResumen objetivo={tarea.objetivo} /></div>
+    <div class="contenido"><FasesResumen objetivo={tarea.objetivo} seguirNavegacion /></div>
   {/if}
 </aside>
 <style>

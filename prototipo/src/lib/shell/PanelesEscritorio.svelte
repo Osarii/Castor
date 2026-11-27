@@ -16,7 +16,11 @@
   {@const app = aplicaciones.find(a => a.id === panel.id)!}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} indice={i + 1} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
     <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador'}>
-      {#if panel.id === 'navegador'}
+      {#if panel.id === 'tablero'}
+        {#if !panel.minimizada}
+          {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}
+        {/if}
+      {:else if panel.id === 'navegador'}
         {#await import('./NavegadorInternet.svelte')}<p role="status">Abriendo navegador…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudo abrir el navegador.</p>{/await}
       {:else if panel.id === 'ajustes'}
         {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}

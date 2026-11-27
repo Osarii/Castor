@@ -26,6 +26,7 @@
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
 
   const comandos = $derived<Opcion[]>([
+    { id: 'c-tablero', grupo: 'Comandos', titulo: 'Abrir Tablero de fases', icono: 'panel', accion: () => abrirPanel('tablero') },
     { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'buscar', accion: () => buscarEnNavegador() },
     { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', tecla: '⌘N', accion: () => (modalTarea = true) },
     { id: 'c-proyecto', grupo: 'Comandos', titulo: 'Nuevo proyecto', icono: 'maletin', accion: () => (modalProyecto = true) },

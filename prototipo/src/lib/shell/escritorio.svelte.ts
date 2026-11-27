@@ -3,6 +3,7 @@ import { leerTrabajo, MAX_TRABAJO, olvidarVentana } from './ventanasModelo';
 import type { NombreIcono } from '$lib/iconos';
 
 export const aplicaciones = [
+  { id: 'tablero', nombre: 'Tablero', icono: 'panel' },
   { id: 'navegador', nombre: 'Navegador', icono: 'buscar' },
   { id: 'ajustes', nombre: 'Configuración', icono: 'ajustar' },
   { id: 'reuniones', nombre: 'Reuniones', icono: 'video' },
@@ -82,6 +83,12 @@ export function abrirTrabajo(proyecto: string, tarea: string) {
   escritorio.aviso = '';
   escritorio.organizar++;
   enfocarVentana(id);
+}
+export function abrirTareaTablero(proyecto: string, tarea: string, fase: string | null = null) {
+  const ventana = escritorio.trabajos.find(v => v.navegacion.nav.proyecto === proyecto && v.navegacion.nav.tarea === tarea) ?? escritorio.trabajos[0];
+  mostrarVentana(ventana.id);
+  ventana.navegacion.irTarea(proyecto, tarea, 'fases');
+  ventana.navegacion.nav.fase = fase;
 }
 export function restaurarTrabajo() {
   if (escritorio.trabajos.length > 1) return;

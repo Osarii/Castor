@@ -3,6 +3,22 @@ import { expect, test } from 'bun:test';
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
 const { nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
 
+test('la fase solicitada pertenece a su ventana y se cancela al navegar', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const a = crearNavegacion(), b = crearNavegacion();
+  a.irTarea('fase-p', 'fase-t', 'fases');
+  a.nav.fase = 'fase-2';
+  expect(b.nav.fase).toBeNull();
+  a.irPestana('diff');
+  expect(a.nav.fase).toBeNull();
+  a.nav.fase = 'fase-3';
+  a.retroceder();
+  expect(a.nav.fase).toBeNull();
+  a.nav.fase = 'fase-4';
+  a.irTarea('fase-p', 'otra-tarea');
+  expect(a.nav.fase).toBeNull();
+});
+
 test('Atrás y Adelante restauran la pestaña y el proyecto', () => {
   irSeccion('proyectos');
   irProyecto('proyecto-1', 'chat');

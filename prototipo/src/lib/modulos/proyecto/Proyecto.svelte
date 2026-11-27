@@ -10,10 +10,16 @@
   import { esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
   import DisenoVentana from '$lib/shell/DisenoVentana.svelte';
   let fasesAbiertas = $state(false);
+  $effect(() => { if (nav.fase && nav.pestana === 'fases') fasesAbiertas = true; });
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   function medirPagina(pagina: HTMLElement) {
-    fasesAbiertas = pagina.clientWidth >= 760;
-    const medir = () => { if (pagina.clientWidth < 760) fasesAbiertas = false; };
+    let ancha = pagina.clientWidth >= 760;
+    fasesAbiertas = ancha || !!nav.fase;
+    const medir = () => {
+      const siguiente = pagina.clientWidth >= 760;
+      if (ancha && !siguiente) fasesAbiertas = false;
+      ancha = siguiente;
+    };
     medir(); const observer = new ResizeObserver(medir); observer.observe(pagina);
     return { destroy: () => observer.disconnect() };
   }
