@@ -154,7 +154,7 @@
     position: fixed;
     inset: 0;
     z-index: 50;
-    background: rgba(5, 8, 14, 0.65);
+    background: rgba(0, 0, 0, 0.65);
     backdrop-filter: var(--blur, blur(12px));
     -webkit-backdrop-filter: var(--blur, blur(12px));
     animation: aparecer 0.2s ease-out;
@@ -191,7 +191,7 @@
   .mono-etiqueta {
     font: 600 0.6875rem var(--mono);
     letter-spacing: 0.08em;
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .modal-cab h2 {
     font-size: 1.25rem;
@@ -246,7 +246,7 @@
     transition: border-color var(--t-medio);
   }
   .campo input:focus {
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
   }
   .campo small {
@@ -261,9 +261,9 @@
     gap: 8px;
     padding: 10px 12px;
     border-radius: 10px;
-    background: rgba(217, 119, 111, 0.12);
-    border: 1px solid rgba(217, 119, 111, 0.3);
-    color: #d9776f;
+    background: color-mix(in srgb, var(--rojo) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--rojo) 30%, transparent);
+    color: var(--rojo);
     font-size: 0.78125rem;
   }
   .aviso-error :global(.ic) {

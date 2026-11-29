@@ -120,14 +120,14 @@
     border-radius: var(--r-sm);
     background: var(--panel);
   }
-  .hueco.listo { border-left-color: var(--pri); }
+  .hueco.listo { border-left-color: var(--pri-t); }
   .hueco.falta { border-left-color: var(--atn); background: var(--atnf); }
   .hueco.opcional, .hueco.redactar { border-left-color: var(--linea2); }
   .hueco-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
   .hueco-nombre { font-size: 0.75rem; color: var(--txt); }
   .hueco-estado { font: 600 0.6875rem var(--mono); color: var(--txt3); }
   .hueco.falta .hueco-estado { color: var(--atn); }
-  .hueco.listo .hueco-estado { color: var(--pri); }
+  .hueco.listo .hueco-estado { color: var(--pri-t); }
   .hueco-desc { font-size: 0.78125rem; color: var(--txt2); }
   .hueco-valor { font-size: 0.84375rem; color: var(--txt); }
   .hueco-valor small { color: var(--txt3); }

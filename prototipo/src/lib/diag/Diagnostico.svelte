@@ -56,10 +56,10 @@
 <style>
   .diag {
     position: fixed; right: 12px; bottom: 140px; z-index: 999; padding: 10px 12px; border-radius: 12px; max-height: 70vh; overflow: auto;
-    background: rgba(0, 0, 0, 0.82); color: #e8ffe0; font: 0.75rem/1.35 var(--mono); pointer-events: none;
+    background: var(--panel); color: var(--txt); font: 0.75rem/1.35 var(--mono); pointer-events: none;
   }
   table { border-collapse: collapse; margin-top: 6px; }
   td, th { padding: 1px 8px; text-align: right; }
   td:first-child, th:first-child { text-align: left; }
-  .mal td { color: #ffb4a8; }
+  .mal td { color: var(--rojo); }
 </style>

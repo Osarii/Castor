@@ -228,8 +228,8 @@
     gap: 5px;
     padding: 4px 9px;
     border-radius: 999px;
-    background: rgba(124, 179, 66, 0.16);
-    color: var(--pri);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--pri-t);
   }
   .insignia-ok :global(.ic) {
     width: 14px;
@@ -344,8 +344,8 @@
     gap: 6px;
     padding: 8px 10px;
     border-radius: 9px;
-    background: rgba(217, 119, 111, 0.14);
-    color: #c84b41;
+    background: color-mix(in srgb, var(--rojo) 14.000000000000002%, transparent);
+    color: var(--rojo);
     font-size: 0.78125rem;
   }
   .plan-pie {

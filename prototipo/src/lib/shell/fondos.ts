@@ -2,11 +2,11 @@ export const CLAVE_FONDO = 'quimera-fondo-v1';
 export const MAX_IMAGEN = 150 * 1024 * 1024;
 export const MAX_ASCII = 20_000;
 export const PARES = [
-  { id: 'cielo', nombre: 'Cielo', anterior: '#A9D8E8' },
+  { id: 'cielo', nombre: 'Grafito', anterior: '#A9D8E8' },
   { id: 'bruma', nombre: 'Bruma', anterior: '#D8EFF5' },
   { id: 'nieve', nombre: 'Nieve', anterior: '#F6FAF9' },
   { id: 'noche', nombre: 'Noche', anterior: '#211B1B' },
-  { id: 'granate', nombre: 'Granate', anterior: '#8C0E03' },
+  { id: 'granate', nombre: 'Rojo', anterior: '#8C0E03' },
 ] as const;
 export type ParFondo = (typeof PARES)[number]['id'];
 export function parFondo(valor: unknown): ParFondo {

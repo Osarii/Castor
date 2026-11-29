@@ -154,7 +154,7 @@
   padding: 10px 12px;
   border-radius: 11px;
   background: var(--sel);
-  color: var(--pri);
+  color: var(--pri-t);
   font-size: 0.84375rem;
   text-align: center;
 }
@@ -182,7 +182,7 @@
 .trab-priv-txt .ic {
   width: 15px;
   height: 15px;
-  color: var(--pri);
+  color: var(--pri-t);
 }
 
 .punto-estado {

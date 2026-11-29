@@ -150,7 +150,7 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(5, 8, 14, 0.65);
+    background: rgba(0, 0, 0, 0.65);
     backdrop-filter: var(--blur, blur(12px));
     -webkit-backdrop-filter: var(--blur, blur(12px));
     display: grid;
@@ -248,7 +248,7 @@
   }
   .meta-mision {
     font-size: 0.75rem;
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .codigo-payload {
     margin: 6px 0 0;

@@ -414,8 +414,8 @@
   }
   .modo-btn[aria-pressed='true'] {
     background: var(--prif);
-    color: var(--pri);
-    border-color: var(--pri);
+    color: var(--pri-t);
+    border-color: var(--pri-t);
   }
   :global([data-theme='dark']) .modo-btn[aria-pressed='true'] { color: var(--pri-t); }
 
@@ -444,7 +444,7 @@
     justify-content: center;
     gap: 8px;
   }
-  .btn-voz.on { background: var(--rojo); color: #fff; }
+  .btn-voz.on { background: var(--rojo); color: var(--sobre-error); }
   .ondas-vivas { padding: 10px 12px; border-radius: 12px; background: var(--prif); }
   .nota-mic {
     margin: 0;
@@ -482,7 +482,7 @@
   }
   .etapas-escucha li.activa {
     background: var(--prif);
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 700;
   }
   :global([data-theme='dark']) .etapas-escucha li.activa { color: var(--pri-t); }
@@ -532,7 +532,7 @@
   .enviado { text-align: center; display: grid; justify-items: center; gap: 8px; }
   .ic-ok {
     width: 54px; height: 54px; border-radius: 50%;
-    background: var(--prif); color: var(--pri);
+    background: var(--prif); color: var(--pri-t);
     display: grid; place-items: center;
   }
   .ic-ok :global(.ic) { width: 28px; height: 28px; }

@@ -21,13 +21,16 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 
 ## Implementación
 
-- Estructura visual de Deska con la paleta roja y azul pastel solicitada después:
-  modo claro con fondo `#F6FAF9`, texto `#211B1B`, rojo `#8C0E03`,
-  secundario `#A9D8E8` y acento suave `#D8EFF5`.
-- Modo oscuro con fondo `#211B1B`, texto `#F6FAF9`, superficies azules
-  atenuadas y rojo de acción `#B83228`; el rojo de texto se aclara a `#FFB8AE`.
-  Los botones secundarios conservan el azul pastel con texto oscuro.
-  El fondo del escritorio acompaña la paleta azul en ambos temas.
+- Paleta vigente **C, Grafito y rojo**, mediante `prototipo/src/app.css`.
+  Sustituye las paletas anteriores y conserva la estructura visual del compañero.
+- Claro: fondo `#F5F5F6`, panel `#FFFFFF`, texto `#17181A`, superficie suave y
+  selección `#E3E4E8`, acento `#B4232A` con texto `#FFFFFF`.
+- Oscuro: fondo `#121315`, panel `#1D1F22`, texto `#ECECEE`, superficie suave y
+  selección `#3A3D43`, acento `#E5484D` con texto `#121315`.
+- Rojo como único color de marca y secundarios grafito. El texto rojo utiliza
+  `--pri-t` (`#A01F25` claro, `#FF969A` oscuro) para AA sobre selecciones y tintes.
+  Éxito verde, aviso ámbar y error rosado con mensaje o icono además de color.
+  Logo y panda conservan sus recursos originales.
 - Marco de trabajo con fondo texturado estático, barra superior compacta,
   paneles con relieve y navegación lateral independiente.
 - Tablero de tareas, chat, diseño, ajustes, tarjetas y controles comparten
@@ -55,9 +58,9 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 ## Modo oscuro glass
 
 El tema oscuro utiliza superficies translúcidas, reflejos estáticos y blur de
-22 px en el marco principal, navegación y barras. Conserva la paleta roja y
-azul pastel; campos de escritura y menús mantienen mayor opacidad para leer.
-El tema claro conserva sus colores y superficies opacas.
+10 px en el marco principal, navegación y barras. Conserva la paleta C;
+campos, paneles de lectura y menús son opacos para conservar el contraste sobre
+fondos personalizados. El riel mantiene una opacidad del 96% en ambos temas.
 
 El blur del panel principal y de los laterales vive en una capa decorativa con
 `pointer-events: none`, para conservar las coordenadas de menús flotantes y
@@ -72,14 +75,17 @@ La marca raíz `data-solido` o `.solido` también conserva las superficies opaca
 Desde `prototipo/`:
 
 ```sh
-bun test
-bun --bun svelte-check --tsconfig ./tsconfig.json
+bun test src
+bun run check
 bun run build
-CASTOR_TEST_CHROMIUM_BIN=/usr/bin/chromium bun run test:design
+bun scripts/contraste.ts
 ```
 
-Las pruebas de navegador cubren ambos temas, navegación, tareas, chat, diseño,
+La suite de interacción existente contempla ambos temas, navegación, tareas, chat, diseño,
 login, portal, móvil, accesibilidad, valores iniciales y conservación de
 preferencias. Utilizan componentes de producción con datos y respuestas
 aislados exclusivamente en los archivos de prueba. No verifican la ejecución
 nativa de agentes ni sustituyen pruebas de integración en Windows/macOS.
+
+La entrega de paleta C no ejecuta navegador ni Playwright. Evidencia y límites:
+[paleta-c.md](../noche/paleta-c.md).

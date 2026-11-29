@@ -1,5 +1,5 @@
 // scripts/contraste.ts
-// Calcula las razones de contraste WCAG 2.1 para la paleta Medianoche en claro y oscuro.
+// Calcula las razones de contraste WCAG 2.1 para la paleta C: Grafito y rojo en claro y oscuro.
 // Umbrales WCAG AA: >= 4.5:1 para texto normal, >= 3.0:1 para componentes de UI, iconos y bordes.
 // Ejecutar con: bun scripts/contraste.ts
 
@@ -38,44 +38,18 @@ export function contrastRatio(c1: string, c2: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// Tokens de la paleta Medianoche
-// Ajustes realizados sobre los valores de maqueta para cumplir WCAG AA:
-// 1. Oscuro --txt3: ajustado de #6A7D95 a #74879E para superar 4.5:1 sobre --panel (#0F1824, 4.85:1) y --centro (#0B121B, 5.11:1).
-// 2. Oscuro --pri: ajustado de #4C82F2 a #3570E8 para que --sobre-pri (#FFFFFF) alcance 4.53:1 (umbral texto 4.5:1),
-//    manteniendo >= 3.9:1 sobre los fondos oscuros (#0F1824 y #0B121B).
-export const tokensOscuro: Record<string, string> = {
-  bg: '#070C13',
-  riel: '#05080E',
-  centro: '#0B121B',
-  panel: '#0F1824',
-  campo: '#080D14',
-  txt: '#E8EEF7',
-  txt2: '#9DAEC4',
-  txt3: '#74879E', // Ajustado desde #6A7D95
-  pri: '#3570E8',  // Ajustado desde #4C82F2
-  'pri-t': '#7FA8FF',
-  'sobre-pri': '#FFFFFF',
-  atn: '#F0C078',
-  ok: '#5FD1A3',
-  rojo: '#F2A0A0',
-};
-
-export const tokensClaro: Record<string, string> = {
-  bg: '#E9EEF6',
-  riel: '#DDE5F0',
-  centro: '#FFFFFF',
-  panel: '#F3F6FB',
-  campo: '#FFFFFF',
-  txt: '#0F1B2E',
-  txt2: '#41536C',
-  txt3: '#5A6C85',
-  pri: '#1F4FD0',
-  'pri-t': '#1F4FD0',
-  'sobre-pri': '#FFFFFF',
-  atn: '#8A5A12',
-  ok: '#117A58',
-  rojo: '#A13A3A',
-};
+// Se lee la fuente real para que una modificación del CSS invalide la prueba.
+const css = await Bun.file(new URL('../src/app.css', import.meta.url)).text();
+export function leerTokens(tema: 'claro' | 'oscuro'): Record<string, string> {
+  const selector = tema === 'claro' ? ":root[data-tema='claro']" : ":root[data-tema='oscuro']";
+  const inicio = css.indexOf(selector);
+  const bloque = css.slice(css.indexOf('{', inicio) + 1, css.indexOf('}', inicio));
+  const tokens = Object.fromEntries([...bloque.matchAll(/--([\w-]+):\s*(#[\da-f]{6});/gi)].map(m => [m[1], m[2]]));
+  if (!tokens.bg || !tokens.pri) throw new Error('Faltan los tokens del tema ' + tema);
+  return tokens;
+}
+export const tokensOscuro = leerTokens('oscuro');
+export const tokensClaro = leerTokens('claro');
 
 export interface EvaluacionPar {
   tema: 'claro' | 'oscuro';
@@ -109,15 +83,15 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
     });
   };
 
-  // 1. txt / txt2 / txt3 sobre centro y panel (texto, umbral 4.5:1)
-  for (const fondo of ['centro', 'panel']) {
+  // Texto, incluidos campos, selección y hover (4.5:1).
+  for (const fondo of ['centro', 'panel', 'campo', 'sel', 'hover', 'secundario-hover']) {
     for (const elem of ['txt', 'txt2', 'txt3']) {
       check(elem, fondo, 'texto', 4.5);
     }
   }
 
   // 2. pri-t sobre fondos (centro, panel, bg, riel) (texto, umbral 4.5:1)
-  for (const fondo of ['centro', 'panel', 'bg', 'riel']) {
+  for (const fondo of ['centro', 'panel', 'bg', 'riel', 'sel', 'secundario-hover']) {
     check('pri-t', fondo, 'texto', 4.5);
   }
 
@@ -129,19 +103,27 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
   // 4. sobre-pri sobre pri (texto sobre botón primario, umbral 4.5:1)
   check('sobre-pri', 'pri', 'texto', 4.5);
 
-  // 5. atn, ok, rojo sobre panel y centro (estados / iconos / texto, umbral 3.0:1 mínimo)
+  // Los estados también aparecen como texto normal: se exige 4.5:1.
   for (const fondo of ['centro', 'panel']) {
     for (const elem of ['atn', 'ok', 'rojo']) {
-      check(elem, fondo, 'icono/borde', 3.0);
+      check(elem, fondo, 'texto', 4.5);
     }
   }
 
+  check('sobre-error', 'rojo', 'texto', 4.5);
+  check('sobre-aviso', 'atn', 'texto', 4.5);
+  check('sobre-secundario', 'secundario', 'texto', 4.5);
+  for (const fondo of ['centro', 'panel', 'campo', 'sel']) {
+    check('linea2', fondo, 'icono/borde', 3);
+    check('focus-line', fondo, 'icono/borde', 3);
+  }
+  check('atn', 'atnf', 'texto', 4.5);
   return res;
 }
 
 function imprimirTabla() {
   console.log('='.repeat(80));
-  console.log('REVISIÓN DE CONTRASTE WCAG 2.1 — PALETA MEDIANOCHE');
+  console.log('REVISIÓN DE CONTRASTE WCAG 2.1 — PALETA C: GRAFITO Y ROJO');
   console.log('='.repeat(80));
 
   const filasOscuro = evaluarPares('oscuro', tokensOscuro);

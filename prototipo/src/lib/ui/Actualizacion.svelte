@@ -186,33 +186,33 @@
   }
 
   .actualizador-al-dia {
-    background-color: rgba(16, 185, 129, 0.08);
+    background-color: color-mix(in srgb, var(--ok) 8%, transparent);
     color: var(--ok);
-    border: 1px solid rgba(16, 185, 129, 0.2);
+    border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
   }
 
   .actualizador-disponible {
-    background-color: rgba(59, 130, 246, 0.08);
+    background-color: color-mix(in srgb, var(--txt2) 8%, transparent);
     color: var(--pri-t);
-    border: 1px solid rgba(59, 130, 246, 0.25);
+    border: 1px solid color-mix(in srgb, var(--txt2) 25%, transparent);
   }
 
   .actualizador-descargando {
-    background-color: rgba(99, 102, 241, 0.08);
+    background-color: color-mix(in srgb, var(--txt2) 8%, transparent);
     color: var(--pri-t);
-    border: 1px solid rgba(99, 102, 241, 0.25);
+    border: 1px solid color-mix(in srgb, var(--txt2) 25%, transparent);
   }
 
   .actualizador-instalando {
-    background-color: rgba(245, 158, 11, 0.08);
+    background-color: color-mix(in srgb, var(--atn) 8%, transparent);
     color: var(--atn);
-    border: 1px solid rgba(245, 158, 11, 0.25);
+    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
   }
 
   .actualizador-error {
-    background-color: rgba(239, 68, 68, 0.08);
+    background-color: color-mix(in srgb, var(--rojo) 8%, transparent);
     color: var(--rojo);
-    border: 1px solid rgba(239, 68, 68, 0.25);
+    border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent);
   }
 
   .actualizador-fila {

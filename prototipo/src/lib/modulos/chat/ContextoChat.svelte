@@ -162,6 +162,6 @@
     font-size: 0.78125rem;
   }
   .ctx-ok {
-    color: var(--pri);
+    color: var(--pri-t);
   }
 </style>

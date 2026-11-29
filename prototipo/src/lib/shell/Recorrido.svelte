@@ -78,10 +78,10 @@
 
 <style>
   .capa { position: fixed; inset: 0; z-index: 80; }
-  .velo { position: absolute; inset: 0; background: rgba(4, 8, 14, .58); animation: fundido .2s ease-out both; }
+  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); animation: fundido .2s ease-out both; }
   .foco {
     position: absolute; border-radius: 12px; pointer-events: none;
-    box-shadow: 0 0 0 9999px rgba(4, 8, 14, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
   }
   .tarjeta {
     position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;

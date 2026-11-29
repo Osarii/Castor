@@ -57,7 +57,7 @@
   .cab h2 { font-size: 1.0625rem; letter-spacing: -0.02em; }
   .cab .mono { color: var(--txt3); }
   .ico { width: 38px; height: 38px; border-radius: 11px; background: var(--pri); color: var(--sobre-pri); display: grid; place-items: center; flex: none; }
-  .tag { margin-left: auto; padding: 5px 9px; border-radius: 8px; background: var(--sel); color: var(--pri); }
+  .tag { margin-left: auto; padding: 5px 9px; border-radius: 8px; background: var(--sel); color: var(--pri-t); }
   .cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: end; }
   .datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
   .datos > div { position: relative; background: var(--panel); border-radius: 13px; padding: 11px 13px; }
@@ -72,7 +72,7 @@
   .hecho :global(.ok) { opacity: 1; transform: none; }
   .hecho { background: color-mix(in srgb, var(--ok) 18%, transparent); }
   .acc { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-  .err-msg { display: flex; align-items: center; gap: 6px; color: #d9776f; font-size: 0.8125rem; }
+  .err-msg { display: flex; align-items: center; gap: 6px; color: var(--rojo); font-size: 0.8125rem; }
   .err-msg :global(.ic) { width: 14px; height: 14px; flex: none; }
   .nota { font-size: 0.78125rem; color: var(--txt3); line-height: 1.4; }
   .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra var(--t-medio) var(--e-res); }

@@ -141,7 +141,7 @@
     padding: 6px 10px;
     border-radius: 99px;
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .permiso-nota { font-size: 0.75rem; color: var(--txt3); }
   .aviso-off {
@@ -162,7 +162,7 @@
     justify-items: center;
     gap: 8px;
   }
-  .todo-listo :global(.ic) { width: 28px; height: 28px; color: var(--pri); }
+  .todo-listo :global(.ic) { width: 28px; height: 28px; color: var(--pri-t); }
   .todo-listo p { margin: 0; }
 
   .lista-av { display: grid; gap: 12px; }

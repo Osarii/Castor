@@ -32,7 +32,7 @@ export function mapearProyecto(crudo: unknown): Proyecto {
     id: typeof p?.id === 'string' ? p.id : `proy-${Date.now()}`,
     nombre,
     iniciales,
-    color: typeof p?.color === 'string' ? p.color : '#7CB342',
+    color: typeof p?.color === 'string' ? p.color : 'var(--pri)',
     estado: (p?.estado as Proyecto['estado']) ?? 'nuevo',
     estadoTexto,
     subtitulo: typeof p?.subtitulo === 'string' ? p.subtitulo : estadoTexto,
@@ -81,7 +81,7 @@ export function mapearPropuesta(detalle: Detalle | null): Propuesta | null {
       { paso: 'contradicciones', dt: 'Por aclarar', dd: `${contradicciones.length} contradicciones`, nota: contradicciones[0]?.pregunta ?? '', alerta: contradicciones.length > 0 },
     ],
     proyecto: {
-      id: s.id, nombre, iniciales: nombre.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase(), color: '#7CB342',
+      id: s.id, nombre, iniciales: nombre.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase(), color: 'var(--pri)',
       estado: 'nuevo', estadoTexto: 'Requisitos listos', subtitulo: 'Requisitos listos', x: 0, y: 0, nuevo: true,
       dispositivo: s.dispositivo.id, dispositivo_id: s.dispositivo.id, sesion_id: s.id, tareas: [],
       resumen: { texto: requisito?.texto ?? nombre, pasos: 2, filas: [{ dt: 'Requisitos', dd: `${items.length}` }, { dt: 'Por aclarar', dd: `${contradicciones.length}`, alerta: contradicciones.length > 0 }] },

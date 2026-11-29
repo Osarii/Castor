@@ -47,6 +47,6 @@
   .pista { stroke: var(--linea2); }
   .valor { stroke: var(--pri); }
   .num { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-  b { font-size: 2.25rem; letter-spacing: -0.04em; color: var(--pri); line-height: 1; font-variant-numeric: tabular-nums; }
+  b { font-size: 2.25rem; letter-spacing: -0.04em; color: var(--pri-t); line-height: 1; font-variant-numeric: tabular-nums; }
   .mono { color: var(--txt3); margin-top: 2px; }
 </style>

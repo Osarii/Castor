@@ -200,7 +200,7 @@
     padding: 10px 12px;
     border-radius: 12px;
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     display: grid;
     gap: 6px;
   }
@@ -235,7 +235,7 @@
   .btn-mic.activo {
     background: var(--t-peligro);
     border-color: transparent;
-    color: #fff;
+    color: var(--sobre-error);
   }
   .btn-enviar {
     background: var(--pri);

@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Quimera",
+        "backgroundColor": "#121315",
         "width": 1440,
         "height": 900,
         "minWidth": 1100,

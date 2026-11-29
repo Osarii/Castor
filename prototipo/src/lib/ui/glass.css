@@ -3,33 +3,15 @@
    accesibilidad.svelte.ts pone data-solido donde el motor sí la informa. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:not([data-theme='light']):not([data-tema='claro']):not([data-solido]):not(.solido) {
-    --riel:#20283094;
-    --lado:#20283094;
-    --centro:#18212980;
-    --panel:#2b343d99;
-    --panel-2:#a9d8e81c;
-    --campo:#192229b8;
-    --workspace:transparent;
-    --workspace-nav:#202830a6;
-    --lane-surface:#d8eff508;
-    --lane-border:#d8eff51a;
-    --ticket-surface:#d8eff514;
-    --ticket-line:#d8eff526;
-    --linea:#d8eff51c;
-    --linea2:#a9d8e84d;
-    --resalte:#d8eff51c;
-    --sombra-tarjeta:inset 0 1px 0 #d8eff514,0 4px 16px #07121c18;
-    --sombra-ventana:inset 0 1px 0 #d8eff526,0 24px 60px #07121c70,0 4px 14px #07121c40;
+    --resalte:#ececee1c;
+    --sombra-tarjeta:inset 0 1px 0 #ececee14,0 4px 16px #00000018;
+    --sombra-ventana:inset 0 1px 0 #ececee26,0 24px 60px #00000070,0 4px 14px #00000040;
+    --riel:#121315f5;
     --glass-filter:blur(10px);
-    --glass-reflejo:linear-gradient(135deg,#d8eff50c,transparent 50%);
+    --glass-reflejo:linear-gradient(135deg,#ececee0c,transparent 50%);
   }
   :root[data-theme='light']:not([data-solido]):not(.solido) {
-    --riel:#f6faf994;
-    --lado:#edf6f794;
-    --centro:#f6faf980;
-    --panel:#ffffff99;
-    --workspace-nav:#edf6f7a6;
-    --ticket-surface:#ffffff8c;
+    --riel:#f5f5f6f5;
     --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
   }
@@ -62,5 +44,5 @@
 }
 /* Los menús conservan una superficie casi opaca sobre contenido de lectura. */
 :root:not([data-theme='light']):not([data-tema='claro']) .menu-tarea {
-  background:#263039fa;
+  background:var(--panel);
 }

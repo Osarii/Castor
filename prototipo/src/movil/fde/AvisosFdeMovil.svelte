@@ -95,7 +95,7 @@
     padding: 20px 12px; border-radius: 14px; background: var(--panel-2);
     text-align: center; color: var(--txt2); display: grid; justify-items: center; gap: 8px;
   }
-  .vacio :global(.ic) { width: 28px; height: 28px; color: var(--pri); }
+  .vacio :global(.ic) { width: 28px; height: 28px; color: var(--pri-t); }
   .vacio p { margin: 0; font-size: 0.84375rem; }
   .lista { display: grid; gap: 10px; }
   .card {

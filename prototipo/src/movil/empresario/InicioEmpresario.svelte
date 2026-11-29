@@ -90,7 +90,7 @@
     padding: 4px 10px;
     border-radius: 99px;
     background: var(--prif);
-    color: var(--pri);
+    color: var(--pri-t);
     font: 600 0.71875rem var(--mono);
   }
   :global([data-theme='dark']) .pill-etapa { color: var(--pri-t); }
@@ -102,7 +102,7 @@
     padding: 0 6px;
     border-radius: 99px;
     background: var(--atn);
-    color: #fff;
+    color: var(--sobre-aviso);
     font: 700 0.6875rem var(--mono);
     display: grid;
     place-items: center;

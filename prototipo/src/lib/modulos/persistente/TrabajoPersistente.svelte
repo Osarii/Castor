@@ -649,7 +649,7 @@
   .contexto-trabajo {
     display: block;
     margin-top: 4px;
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 600;
   }
   .cab-acciones {
@@ -662,7 +662,7 @@
   /* Banner de Operador Humano */
   .banner-operador {
     background: var(--atnf);
-    border: 1px solid rgba(185, 121, 30, 0.35);
+    border: 1px solid color-mix(in srgb, var(--atn) 35%, transparent);
     border-radius: var(--r-md);
     padding: 12px 16px;
     display: flex;
@@ -690,7 +690,7 @@
     padding: 6px 12px;
     border-radius: 8px;
     background: var(--atn);
-    color: var(--sobre-pri);
+    color: var(--sobre-aviso);
     font-weight: 600;
     font-size: 0.78125rem;
     flex: none;
@@ -810,7 +810,7 @@
     background: var(--panel);
   }
   .tarjeta-obj.seleccionada {
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     box-shadow: 0 0 0 1px var(--pri);
   }
   .tarjeta-obj.urgente {
@@ -854,7 +854,7 @@
   }
   .badge-est.curso {
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .badge-est.espera {
     background: var(--atnf);

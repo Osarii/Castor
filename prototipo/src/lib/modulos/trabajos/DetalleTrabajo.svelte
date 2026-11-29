@@ -423,7 +423,7 @@
   }
   .btn-persistente:hover {
     background: var(--hover);
-    border-color: var(--pri);
+    border-color: var(--pri-t);
   }
   .badge-est {
     padding: 4px 10px;
@@ -432,7 +432,7 @@
     background: var(--panel);
     color: var(--txt2);
   }
-  .badge-est.curso { background: var(--sel); color: var(--pri); }
+  .badge-est.curso { background: var(--sel); color: var(--pri-t); }
   .badge-est.espera { background: var(--atnf); color: var(--atn); }
 
   .resumen-grid {
@@ -456,7 +456,7 @@
     padding: 10px 14px;
     border-radius: 13px;
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -532,7 +532,7 @@
     background: var(--panel); border: 1px solid var(--linea2);
     color: var(--txt2); font-size: 0.75rem; font-weight: 600;
   }
-  .btn-renombrar:hover:not(:disabled) { color: var(--txt); border-color: var(--pri); }
+  .btn-renombrar:hover:not(:disabled) { color: var(--txt); border-color: var(--pri-t); }
   .btn-renombrar:disabled { opacity: 0.5; cursor: not-allowed; }
   .renombrar-form { display: grid; gap: 8px; margin: 6px 0 10px; }
   .renombrar-form input, .renombrar-form textarea {

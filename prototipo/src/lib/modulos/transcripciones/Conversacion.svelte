@@ -29,7 +29,7 @@
   .chat { display: flex; flex-direction: column; gap: 10px; }
   .msj { max-width: 72%; padding: 10px 14px; border-radius: 16px; transition: opacity var(--t-medio); }
   .msj .mono { display: block; color: var(--txt3); margin-bottom: 3px; }
-  .msj.fde { align-self: flex-end; background: rgba(124, 179, 66, 0.16); border-bottom-right-radius: 5px; }
+  .msj.fde { align-self: flex-end; background: color-mix(in srgb, var(--ok) 16%, transparent); border-bottom-right-radius: 5px; }
   .msj.emp { align-self: flex-start; background: var(--panel); border-bottom-left-radius: 5px; }
   .msj.sin { align-self: flex-start; background: var(--panel); border-bottom-left-radius: 5px; }
   .msj.flag { box-shadow: 0 0 0 1.5px var(--atn); }

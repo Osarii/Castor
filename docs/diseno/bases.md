@@ -45,7 +45,8 @@ Prioridad: **A** rompe o confunde, **B** se ve mal, **C** pulido.
 
 ## 3. Fundamentos (tokens)
 
-Se mantiene la paleta Medianoche de `src/app.css`. Cambios:
+La paleta vigente es **C, Grafito y rojo**, mediante los tokens de `src/app.css`
+(ver [APARIENCIA-DESKA.md](APARIENCIA-DESKA.md)). Sustituye a Medianoche y a rojo/azul pastel. Cambios:
 
 - **Color por rol, sin alias engañosos.** Quedan: `--bg --riel --lado --centro --panel --campo --hover --sel --linea --linea2 --txt --txt2 --txt3 --pri --pri-t --sobre-pri --atn --ok --rojo` + fondos suaves `--atnf --okf --rojof`. Los alias viejos se migran archivo por archivo y luego se borran.
 - **Fondo:** se quitan los degradados radiales del `body` (efecto web). Superficies planas; profundidad solo por `--linea` y un tono.
@@ -107,7 +108,7 @@ Cada paso: `bun test`, `svelte-check`, `bun run lineas`, `vite build` y revisió
 ## No verificado
 
 - Sesión real de Supabase y Tauri: el recorrido se hizo con `maqueta/prueba-maqueta.html` (datos de ejemplo).
-- Ratios de contraste: no medidos aún.
+- Contraste de la paleta C medido sobre los tokens reales; ver [paleta-c.md](../noche/paleta-c.md).
 - Móvil: no recorrido todavía.
 
 ## Estado de la implementación (2026-11-23)

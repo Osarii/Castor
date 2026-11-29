@@ -272,7 +272,7 @@
   .tab-btn:hover { background: var(--hover); color: var(--txt); }
   .tab-btn.activa {
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 700;
   }
   .tab-ic { position: relative; display: grid; place-items: center; }
@@ -285,7 +285,7 @@
     padding: 0 5px;
     border-radius: 99px;
     background: var(--atn);
-    color: #fff;
+    color: var(--sobre-aviso);
     font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;
@@ -312,7 +312,7 @@
     padding: 18px;
     box-shadow: var(--sombra-panel);
   }
-  .indice::backdrop { background: rgba(5, 8, 14, 0.65); backdrop-filter: var(--blur, blur(12px)); }
+  .indice::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: var(--blur, blur(12px)); }
   .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .indice-cab h2 { font-size: 1rem; }
   .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -327,7 +327,7 @@
   }
   .indice-lista button[aria-current='page'] {
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 600;
   }
 

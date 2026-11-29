@@ -183,7 +183,7 @@
           )}{#if d}<rect
               {...drawingBounds(d)}
               fill="none"
-              stroke="#2563eb"
+              stroke="var(--focus-line)"
               stroke-dasharray="4"
             />{/if}{/if}
       </svg>
@@ -252,7 +252,7 @@
   .canvas {
     flex: 1;
     overflow: auto;
-    background: #ddd;
+    background: var(--panel-2);
   }
   svg {
     display: block;
@@ -269,7 +269,7 @@
     border-radius: 6px;
   }
   button[aria-pressed="true"] {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--focus-line);
   }
   button:disabled {
     opacity: 0.4;

@@ -85,7 +85,7 @@
 <style>
   .preview {
     overflow: auto;
-    background: #e8e9eb;
+    background: var(--panel-2);
     min-height: 0;
     height: 100%;
   }
@@ -93,8 +93,8 @@
     display: block;
   }
   .selection {
-    fill: #3b82f622;
-    stroke: #2563eb;
+    fill: var(--prif);
+    stroke: var(--focus-line);
     stroke-width: 2;
     pointer-events: none;
   }

@@ -189,7 +189,7 @@
   font-size: 0.75rem;
 }
 .design-workspace :focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--focus-line);
   outline-offset: 2px;
 }
 
@@ -597,7 +597,7 @@
 .design-workspace .setup-caption { margin-left:auto; padding:8px 10px; border:1px solid var(--linea2); border-radius:8px; font-size: 0.75rem; }
 .design-workspace .project-setup .project-bar { padding:0 17px 17px; gap:12px; }
 .design-workspace .project-bar input, .design-workspace .project-bar select { min-height:36px; }
-.design-workspace .project-bar > button { min-height:36px; background:var(--pri); border-color:var(--pri); color:var(--sobre-pri); font-weight:650; }
+.design-workspace .project-bar > button { min-height:36px; background:var(--pri); border-color: var(--pri-t); color:var(--sobre-pri); font-weight:650; }
 .design-workspace .server-controls, .design-workspace .browser-navigation, .design-workspace .browser-tabs { background:var(--panel); border:1px solid var(--linea); border-radius:10px; padding:9px 12px; }
 .design-workspace .server-controls { border-bottom:1px solid var(--linea); }
 .design-workspace .browser-navigation button, .design-workspace .browser-navigation input { min-height:34px; }

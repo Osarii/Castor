@@ -30,7 +30,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     border-radius: var(--r-md);
-    color: var(--pri);
+    color: var(--pri-t);
   }
 
   .portal-escucha .marca-titulo {
@@ -79,7 +79,7 @@
 
   .portal-escucha .nav-tab.activo {
     background: var(--panel);
-    color: var(--pri);
+    color: var(--pri-t);
     box-shadow: none;
     border: 1px solid var(--linea);
   }
@@ -135,7 +135,7 @@
 
   .portal-escucha .input-texto:focus {
     outline: none;
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
   }
 
@@ -198,7 +198,7 @@
   }
 
   .portal-escucha .opcion-tipo.seleccionado {
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     background: var(--sel);
   }
 
@@ -226,7 +226,7 @@
 
   .portal-escucha .btn-subir:hover {
     background: var(--hover);
-    border-color: var(--pri);
+    border-color: var(--pri-t);
   }
 
   .portal-escucha .btn-subir input {
@@ -292,7 +292,7 @@
 
   .portal-escucha .btn-quitar:hover {
     color: var(--rojo);
-    background: rgba(229, 57, 53, 0.1);
+    background: color-mix(in srgb, var(--rojo) 10%, transparent);
   }
 
   /* Contacto y consentimiento */
@@ -377,8 +377,8 @@
 
   .portal-escucha .alerta-error {
     padding: var(--s3) var(--s4);
-    background: rgba(229, 57, 53, 0.12);
-    border: 1px solid rgba(229, 57, 53, 0.3);
+    background: color-mix(in srgb, var(--rojo) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--rojo) 30%, transparent);
     color: var(--rojo);
     border-radius: var(--r-sm);
     font-size: 0.8125rem;
@@ -417,7 +417,7 @@
     max-width: 580px;
     padding: var(--s3) var(--s4);
     background: var(--atnf);
-    border: 1px solid rgba(185, 121, 30, 0.3);
+    border: 1px solid color-mix(in srgb, var(--atn) 30%, transparent);
     border-radius: var(--r-sm);
     color: var(--atn);
     font-size: 0.8125rem;
@@ -563,8 +563,8 @@
   }
 
   .portal-escucha .badge-estado[data-estado='en_revision'] {
-    background: rgba(79, 127, 166, 0.15);
-    color: var(--pri);
+    background: color-mix(in srgb, var(--txt2) 15%, transparent);
+    color: var(--pri-t);
   }
 
   .portal-escucha .badge-estado[data-estado='planificado'] {

@@ -48,6 +48,6 @@
   p { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--txt2); }
   .error { color: var(--rojo); }
   button { font: inherit; text-decoration: underline; text-underline-offset: 3px; }
-  select:focus-visible, button:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+  select:focus-visible, button:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 2px; }
   select:disabled, button:disabled { opacity: .55; }
 </style>

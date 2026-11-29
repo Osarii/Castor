@@ -93,11 +93,11 @@
         <div class="qr-panel">
           <div class="qr-marco" class:vencido aria-label="Código QR de un solo uso">
             <svg viewBox="-2 -2 33 33" class="qr-svg" role="img" aria-label={`Código QR ${authFde.codigoActivo.codigo}`}>
-              <rect x="-2" y="-2" width="33" height="33" rx="2" fill="#faf8f0" />
+              <rect x="-2" y="-2" width="33" height="33" rx="2" fill="#ffffff" />
               {#each matriz as fila, r (r)}
                 {#each fila as oscuro, c (c)}
                   {#if oscuro}
-                    <rect x={c} y={r} width="1" height="1" fill="#0b3d2e" />
+                    <rect x={c} y={r} width="1" height="1" fill="#121315" />
                   {/if}
                 {/each}
               {/each}
@@ -178,7 +178,7 @@
   .qr-panel { display: grid; justify-items: center; gap: 14px; text-align: center; }
   .qr-marco {
     width: 210px; height: 210px; padding: 10px; border-radius: 18px;
-    background: #faf8f0; border: 1px solid var(--linea2); box-shadow: none;
+    background: #ffffff; border: 1px solid var(--linea2); box-shadow: none;
   }
   .qr-marco.vencido { opacity: 0.35; }
   .qr-svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
@@ -206,7 +206,7 @@
   }
   .eq-ic {
     width: 36px; height: 36px; border-radius: 10px; background: var(--panel);
-    color: var(--pri); display: grid; place-items: center; flex: none;
+    color: var(--pri-t); display: grid; place-items: center; flex: none;
   }
   .eq-txt { flex: 1; min-width: 0; display: grid; }
   .eq-txt strong { font-size: 0.875rem; }

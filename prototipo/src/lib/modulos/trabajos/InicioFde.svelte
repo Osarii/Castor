@@ -167,7 +167,7 @@
   .pc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .pc-ic {
     width: 40px; height: 40px; border-radius: 12px; background: var(--panel);
-    display: grid; place-items: center; color: var(--pri); flex: none;
+    display: grid; place-items: center; color: var(--pri-t); flex: none;
   }
   .pc-titulo { margin: 0; font-weight: 700; font-size: 0.9375rem; }
   .pc-sub { margin: 2px 0 0; font-size: 0.78125rem; color: var(--txt2); }
@@ -175,7 +175,7 @@
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
     background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
   }
-  .estado-pill.vivo { background: var(--sel); color: var(--pri); }
+  .estado-pill.vivo { background: var(--sel); color: var(--pri-t); }
   .pc-nota { margin: 10px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
   .btn-reco { margin-top: 12px; width: 100%; }
 

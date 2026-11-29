@@ -213,10 +213,10 @@
     opacity: 0;
     transform: scale(0.9);
   }
-  .rec-btn.on { background: #c4422f; color: #fff; }
+  .rec-btn.on { background: var(--pri); color: var(--sobre-pri); }
   .rec-btn.on::after {
     animation: pulso-rec 1.4s ease-out infinite;
-    border-color: #c4422f;
+    border-color: var(--pri-t);
   }
   @keyframes pulso-rec {
     0% { opacity: 0.6; transform: scale(0.95); }

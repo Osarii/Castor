@@ -63,7 +63,7 @@
     border: 1px solid color-mix(in srgb, var(--rojo) 35%, transparent);
   }
   :root[data-theme='dark'] .escucha-ambito .alerta.error {
-    color: #f08a7e;
+    color: var(--rojo);
   }
   .escucha-ambito .btn-cerrar-aviso {
     margin-left: auto;
@@ -341,7 +341,7 @@
   .escucha-ambito .input-select:focus,
   .escucha-ambito input:focus,
   .escucha-ambito textarea:focus {
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     outline: none;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
   }
@@ -379,8 +379,8 @@
 
   /* Caja Fiber */
   .escucha-ambito .fibra-box {
-    background: rgba(30, 107, 67, 0.05);
-    border: 1px solid rgba(30, 107, 67, 0.2);
+    background: color-mix(in srgb, var(--ok) 5%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
   }
   .escucha-ambito .fibra-cab {
     display: flex;
@@ -440,32 +440,32 @@
     text-transform: capitalize;
   }
   .escucha-ambito .badge-tipo.bug {
-    background: rgba(181, 58, 42, 0.12);
+    background: color-mix(in srgb, var(--rojo) 12%, transparent);
     color: var(--rojo);
   }
   :root[data-theme='dark'] .escucha-ambito .badge-tipo.bug {
-    color: #f08a7e;
+    color: var(--rojo);
   }
   .escucha-ambito .badge-tipo.recomendacion {
-    background: rgba(79, 127, 166, 0.14);
-    color: var(--pri);
+    background: color-mix(in srgb, var(--txt2) 14.000000000000002%, transparent);
+    color: var(--pri-t);
   }
   .escucha-ambito .badge-tipo.experiencia {
-    background: rgba(185, 121, 30, 0.14);
+    background: color-mix(in srgb, var(--atn) 14.000000000000002%, transparent);
     color: var(--atn);
   }
 
   .escucha-ambito .badge-estado.nuevo {
-    background: rgba(79, 127, 166, 0.14);
-    color: var(--pri);
+    background: color-mix(in srgb, var(--txt2) 14.000000000000002%, transparent);
+    color: var(--pri-t);
   }
   .escucha-ambito .badge-estado.en_revision {
-    background: rgba(185, 121, 30, 0.14);
+    background: color-mix(in srgb, var(--atn) 14.000000000000002%, transparent);
     color: var(--atn);
   }
   .escucha-ambito .badge-estado.planificado {
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .escucha-ambito .badge-estado.resuelto {
     background: color-mix(in srgb, var(--ok) 20%, transparent);
@@ -480,7 +480,7 @@
   }
 
   .escucha-ambito .badge-prioridad.alta {
-    background: rgba(181, 58, 42, 0.12);
+    background: color-mix(in srgb, var(--rojo) 12%, transparent);
     color: var(--rojo);
   }
   .escucha-ambito .badge-prioridad.media {
@@ -499,12 +499,12 @@
     font-size: 0.625rem;
     padding: 1px 5px;
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     border-radius: 4px;
     font-weight: 600;
   }
   .escucha-ambito .badge-cambios {
-    background: rgba(185, 121, 30, 0.14);
+    background: color-mix(in srgb, var(--atn) 14.000000000000002%, transparent);
     color: var(--atn);
     font-size: 0.71875rem;
     font-weight: 600;

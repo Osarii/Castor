@@ -146,7 +146,7 @@
     align-content: center;
     gap: 2px;
   }
-  .cifra b { font-size: 1.5625rem; font-weight: 700; color: var(--pri); font-variant-numeric: tabular-nums; }
+  .cifra b { font-size: 1.5625rem; font-weight: 700; color: var(--pri-t); font-variant-numeric: tabular-nums; }
   :global([data-theme='dark']) .cifra b { color: var(--pri-t); }
   .cifra.alerta b { color: var(--atn); }
   .cifra span { font-size: 0.75rem; color: var(--txt2); }
@@ -156,7 +156,7 @@
   .pc-id { display: flex; align-items: center; gap: 10px; }
   .pc-ic {
     width: 38px; height: 38px; border-radius: 11px; background: var(--panel-2);
-    color: var(--pri); display: grid; place-items: center; flex: none;
+    color: var(--pri-t); display: grid; place-items: center; flex: none;
   }
   .pc-id strong { display: block; font-size: 0.90625rem; }
   .pc-id small { display: block; font-size: 0.75rem; color: var(--txt2); }
@@ -164,7 +164,7 @@
     padding: 4px 10px; border-radius: 99px;
     background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
   }
-  .pill-pc.vivo { background: var(--prif); color: var(--pri); }
+  .pill-pc.vivo { background: var(--prif); color: var(--pri-t); }
   :global([data-theme='dark']) .pill-pc.vivo { color: var(--pri-t); }
   .pc-nota { margin: 8px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
 

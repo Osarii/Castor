@@ -292,9 +292,9 @@
 
   .tarjeta-rol select:focus-visible,
   .tarjeta-rol input:focus-visible {
-    outline: 2px solid var(--pri);
+    outline: 2px solid var(--focus-line);
     outline-offset: 2px;
-    border-color: var(--pri);
+    border-color: var(--pri-t);
   }
 
   .rol-modelo-custom {

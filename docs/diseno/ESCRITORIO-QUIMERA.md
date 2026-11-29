@@ -2,7 +2,7 @@
 
 La estructura de escritorio se inspira en la captura de Deska: ventanas
 superpuestas, dock lateral, lanzador de paneles y barra de ventanas inferior.
-Conserva la identidad Quimera, paleta roja y azul pastel, tema oscuro glass,
+Conserva la identidad Quimera, paleta C, Grafito y rojo, tema oscuro glass,
 tema claro y ajustes de accesibilidad.
 
 ## Opciones disponibles
@@ -50,10 +50,10 @@ el tamaño de la pantalla.
 Desde `prototipo/`:
 
 ```sh
-bun test
-bun --bun svelte-check --tsconfig ./tsconfig.json
+bun test src
+bun run check
 bun run build
-CASTOR_TEST_CHROMIUM_BIN=/usr/bin/chromium bun run test:design
+bun scripts/contraste.ts
 ```
 
 Las pruebas incluyen gestión real de ventanas, teclado, paneles, conservación
@@ -62,3 +62,10 @@ tema claro y oscuro, móvil y las regresiones existentes de diseño y navegador.
 Las respuestas nativas se aíslan en pruebas; no se inicia ningún agente.
 Esta implementación utiliza los componentes y servicios de Quimera y no
 incorpora servicios privados ni el binario de Deska.
+
+Los fondos incorporados usan grafito, blanco y rojo en ambos temas. Conservan
+los identificadores `cielo/bruma/nieve/noche/granate` para leer preferencias anteriores;
+«Cielo» se muestra como «Grafito» y «Granate» como «Rojo». No se borra la imagen,
+atenuación, ajuste ni ASCII guardados. Los colores antiguos solo permanecen en
+la tabla de migración y sus pruebas. Valores y contraste: [APARIENCIA-DESKA.md](APARIENCIA-DESKA.md)
+y [paleta-c.md](../noche/paleta-c.md).

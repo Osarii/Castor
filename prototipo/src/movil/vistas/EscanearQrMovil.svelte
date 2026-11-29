@@ -209,7 +209,7 @@
     position: absolute;
     width: 24px;
     height: 24px;
-    border-color: var(--pri);
+    border-color: var(--pri-t);
     border-style: solid;
     border-width: 0;
   }

@@ -33,8 +33,15 @@ Las animaciones programadas deben consultar `movimientoReducido` o
 
 ## Verificación
 
-Pruebas de validación y regresión: `bun test`.
-Pruebas de interacción: `bun run test:design` (Chromium), incluyendo:
+Pruebas de validación y regresión: `bun test src`.
+La paleta vigente es C, Grafito y rojo. `src/lib/ui/paleta.test.ts` lee los tokens
+reales de `app.css`: texto normal y estados ≥4,5:1; controles y foco ≥3:1.
+Incluye selección, hover, botones primarios/secundarios y fondos de estado
+superpuestos. `bun scripts/contraste.ts` imprime los pares sólidos.
+Error se distingue mediante mensaje o icono además de un rojo rosado; la acción
+principal conserva su rojo y el texto sobre acento propio de cada tema.
+
+Suite de interacción existente (no ejecutada para la entrega de paleta C), incluyendo:
 
 - Aumentar y reducir texto y comprobar su tamaño en componentes fuera de Ajustes.
 - Recargar y recuperar las preferencias.

@@ -125,7 +125,7 @@
   .bloque { display: grid; gap: 6px; }
   .bloque .lbl { display: flex; align-items: center; gap: 6px; }
   textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); resize: vertical; user-select: text; }
-  textarea:focus { outline: none; border-color: var(--pri); box-shadow: 0 0 0 3px var(--prif); }
+  textarea:focus { outline: none; border-color: var(--pri-t); box-shadow: 0 0 0 3px var(--prif); }
   textarea::placeholder { color: var(--txt3); }
   .paso { display: flex; align-items: center; gap: 4px; min-height: 26px; border-radius: var(--r-control); }
   .paso label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--f-base); }

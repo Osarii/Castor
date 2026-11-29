@@ -352,7 +352,7 @@
   }
 
   .btn-reintentar:focus-visible {
-    outline: 2px solid var(--pri);
+    outline: 2px solid var(--focus-line);
     outline-offset: 2px;
   }
 

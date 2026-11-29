@@ -69,7 +69,7 @@
     padding: 10px 12px;
     border-radius: 11px;
     background: var(--prif);
-    color: var(--pri);
+    color: var(--pri-t);
     font-size: 0.8125rem;
     text-align: center;
   }

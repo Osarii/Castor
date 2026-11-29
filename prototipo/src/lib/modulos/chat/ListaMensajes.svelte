@@ -168,7 +168,7 @@
     margin: 0 auto 10px;
     border-radius: 12px;
     background: var(--panel);
-    color: var(--pri);
+    color: var(--pri-t);
     display: grid;
     place-items: center;
   }
@@ -227,7 +227,7 @@
   }
   .hora {
     margin-left: auto;
-    opacity: 0.7;
+    color: var(--txt3);
   }
   .texto {
     margin: 0;
@@ -266,7 +266,7 @@
   }
   .btn-peligro {
     background: var(--rojo);
-    color: #fff;
+    color: var(--sobre-error);
   }
   .btn-peligro:hover {
     background: color-mix(in srgb, var(--rojo) 85%, black);

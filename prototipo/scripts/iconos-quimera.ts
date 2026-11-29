@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporal = mkdtempSync(join(tmpdir(), 'quimera-iconos-'));
-const FONDO = '#241B19';
+const FONDO = '#121315';
 function generar(args: string[]) {
   const result = spawnSync(process.execPath, ['--bun', 'x', '--no-install', 'tauri', 'icon', ...args], {
     cwd: root, stdio: 'inherit',

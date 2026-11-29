@@ -470,7 +470,7 @@
   }
   .badge-est.curso {
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .badge-est.espera {
     background: var(--atnf);
@@ -500,7 +500,7 @@
 
   .avisos-caja {
     background: var(--atnf);
-    border: 1px solid rgba(185, 121, 30, 0.25);
+    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
     border-radius: var(--r-sm);
     padding: 10px 14px;
     font-size: 0.78125rem;
@@ -554,7 +554,7 @@
     height: auto;
     padding: 0 10px;
     font-size: 0.71875rem;
-    color: #e05252;
+    color: var(--rojo);
   }
 
   .plegable-plan, .plegable-plantilla {

@@ -131,7 +131,7 @@
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: rgba(11, 36, 20, 0.45);
+    background: rgba(0, 0, 0, 0.45);
     animation: entra 0.16s var(--e-out);
   }
   .hoja-panel {
@@ -202,8 +202,8 @@
   }
   .chip[aria-pressed='true'], .radio-op[aria-pressed='true'] {
     background: var(--sel);
-    color: var(--pri);
-    border-color: var(--pri);
+    color: var(--pri-t);
+    border-color: var(--pri-t);
     font-weight: 600;
   }
   .err {

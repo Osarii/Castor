@@ -144,7 +144,7 @@
   .eliminar, .error { color: var(--rojo); }
   .aviso:empty { display: none; }
   .vacio { padding: 24px 0; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 2px; }
   button:disabled { opacity: .55; cursor: default; }
   @media (max-width: 720px) { .cuentas { padding: 16px; } form { align-items: stretch; flex-direction: column; } header { flex-wrap: wrap; } }
 </style>

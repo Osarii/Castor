@@ -227,7 +227,7 @@
   .alerta.error {
     background: var(--atnf);
     color: var(--atn);
-    border: 1px solid rgba(185, 121, 30, 0.25);
+    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
   }
   .form-division {
     display: grid;
@@ -263,7 +263,7 @@
   .huella {
     font: 0.71875rem var(--mono);
     word-break: break-all;
-    color: var(--pri);
+    color: var(--pri-t);
   }
   .prop-subt {
     margin: 8px 0 4px;

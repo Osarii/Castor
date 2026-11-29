@@ -680,7 +680,7 @@
   }
   .btn-toggle-modo {
     font-size: 0.75rem;
-    color: var(--pri);
+    color: var(--pri-t);
     font-weight: 600;
   }
   .btn-toggle-modo:hover {

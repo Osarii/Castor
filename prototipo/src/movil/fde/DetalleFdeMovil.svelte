@@ -365,7 +365,7 @@
   .meta-emp { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tomado-pill {
     margin-top: 8px; min-height: 44px; padding: 10px 14px; border-radius: 13px;
-    background: var(--prif); color: var(--pri);
+    background: var(--prif); color: var(--pri-t);
     display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 0.84375rem;
   }
   :global([data-theme='dark']) .tomado-pill { color: var(--pri-t); }
@@ -405,7 +405,7 @@
   }
   .btn-mic, .btn-send { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
   .btn-mic { background: var(--panel-2); border: 1px solid var(--linea2); color: var(--txt2); }
-  .btn-mic.on { background: var(--rojo); color: #fff; border-color: transparent; }
+  .btn-mic.on { background: var(--rojo); color: var(--sobre-error); border-color: transparent; }
   .btn-send { background: var(--pri); color: var(--sobre-pri); }
   .btn-send:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz { margin: 0; font-size: 0.78125rem; color: var(--txt2); }

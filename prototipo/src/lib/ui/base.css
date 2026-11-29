@@ -46,7 +46,7 @@ kbd, .tecla {
   font: 500 var(--f-etiqueta)/1rem var(--mono); color: var(--txt3);
   padding: 0 5px; border: 1px solid var(--linea2); border-radius: 4px; white-space: nowrap;
 }
-.b.primario kbd { color: color-mix(in srgb, var(--sobre-pri) 75%, transparent); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
+.b.primario kbd { color: var(--sobre-pri); border-color: color-mix(in srgb, var(--sobre-pri) 35%, transparent); }
 
 /* ---------- Campo ---------- */
 .campo { display: grid; gap: 4px; min-width: 0; }

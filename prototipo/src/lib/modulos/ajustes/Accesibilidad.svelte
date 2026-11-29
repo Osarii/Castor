@@ -55,7 +55,7 @@
   select { max-width:100%; min-width:0; min-height:38px; font: inherit; color:var(--txt); border:1px solid var(--linea2); border-radius:8px; background:var(--campo); padding:8px 10px; }
   .tamanio { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
   .tamanio .b { min-width:42px; justify-content:center; }
-  .movimiento input { width:24px; height:24px; flex:none; cursor:pointer; accent-color:var(--pri); }
+  .movimiento input { width:24px; height:24px; flex:none; cursor:pointer; accent-color: var(--pri); }
   .muestra { padding:18px 0; }
   ul { display:flex; flex-wrap:wrap; gap:10px; list-style:none; margin:10px 0 0; padding:0; }
   li { display:flex; align-items:center; gap:7px; font-size: .8125rem; padding:8px 10px; border:1px solid var(--linea); border-radius:8px; }

@@ -221,15 +221,15 @@
     flex: none;
   }
   .pildora.tono-ok {
-    background: rgba(124, 179, 66, 0.16);
-    color: var(--pri);
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--pri-t);
   }
   .pildora.tono-vivo {
     background: var(--atnf);
     color: var(--atn);
   }
   .pildora.tono-alerta {
-    background: rgba(217, 119, 111, 0.16);
-    color: #c84b41;
+    background: color-mix(in srgb, var(--rojo) 16%, transparent);
+    color: var(--rojo);
   }
 </style>

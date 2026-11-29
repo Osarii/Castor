@@ -73,7 +73,7 @@
     padding: 12px 14px;
     border-radius: 14px;
     background: var(--sel);
-    color: var(--pri);
+    color: var(--pri-t);
     font-size: 0.875rem;
   }
   .puntos {

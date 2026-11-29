@@ -254,8 +254,8 @@
   }
   .chip[aria-pressed='true'] {
     background: var(--sel);
-    color: var(--pri);
-    border-color: var(--pri);
+    color: var(--pri-t);
+    border-color: var(--pri-t);
     font-weight: 600;
   }
   .agrupar {
@@ -351,6 +351,6 @@
     flex: none;
   }
   .btn-fijar:hover { background: var(--hover); color: var(--txt); }
-  .btn-fijar.fijado { color: var(--pri); background: var(--sel); }
+  .btn-fijar.fijado { color: var(--pri-t); background: var(--sel); }
   .vacio { color: var(--txt2); margin: 12px 0 0; text-align: center; }
 </style>

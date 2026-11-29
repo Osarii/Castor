@@ -133,9 +133,9 @@
   textarea { width:100%; font-family:var(--mono); resize:vertical; }
   .vista { position:relative; height:150px; overflow:hidden; border:1px solid var(--linea2); border-radius:10px; }
   .vista img { width:100%; height:100%; object-fit:cover; } .vista img.contener { object-fit:contain; } .vista img.centrar { object-fit:none; }
-  .vista pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:#f6faf9; font:12px/1.1 var(--mono); text-align:center; white-space:pre; }
-  :global(:root[data-theme='light']) .vista pre { color:#211b1b; }
-  .velo { position:absolute; inset:0; background:#211b1b; pointer-events:none; }
+  .vista pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--txt); font:12px/1.1 var(--mono); text-align:center; white-space:pre; }
+  :global(:root[data-theme='light']) .vista pre { color:var(--bg); }
+  .velo { position:absolute; inset:0; background:var(--bg); pointer-events:none; }
   [role='alert'] { color:var(--rojo); }
   @media(max-width:720px) { .selector-fondo { padding:16px; } }
 </style>

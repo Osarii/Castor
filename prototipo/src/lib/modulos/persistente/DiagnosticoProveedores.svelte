@@ -294,7 +294,7 @@
   .alerta.error {
     background: var(--atnf);
     color: var(--atn);
-    border: 1px solid rgba(185, 121, 30, 0.25);
+    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
   }
   .vacio {
     padding: 40px 20px;
@@ -330,7 +330,7 @@
     gap: 6px;
   }
   .card-prov.ok {
-    border-color: rgba(124, 179, 66, 0.4);
+    border-color: color-mix(in srgb, var(--ok) 40%, transparent);
   }
   .cab-prov {
     display: flex;

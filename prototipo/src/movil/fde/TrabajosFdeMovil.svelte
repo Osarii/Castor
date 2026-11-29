@@ -162,7 +162,7 @@
     background: var(--panel-2); border: 1px solid var(--linea); color: var(--txt2);
     font-size: 0.78125rem; font-weight: 600;
   }
-  .chip[aria-pressed='true'] { background: var(--prif); color: var(--pri); border-color: var(--pri); }
+  .chip[aria-pressed='true'] { background: var(--prif); color: var(--pri-t); border-color: var(--pri-t); }
   :global([data-theme='dark']) .chip[aria-pressed='true'] { color: var(--pri-t); }
 
   .sec-cab { display: flex; justify-content: space-between; color: var(--txt3); margin: 12px 2px 6px; }
@@ -183,7 +183,7 @@
   .fila-sub { font-size: 0.75rem; color: var(--txt3); }
   .cont { padding: 2px 7px; border-radius: 7px; background: var(--panel); color: var(--txt2); border: 1px solid var(--linea); }
   .btn-pin { width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--txt3); border-left: 1px solid var(--linea); }
-  .btn-pin.on { color: var(--pri); background: var(--prif); }
+  .btn-pin.on { color: var(--pri-t); background: var(--prif); }
   .vacio { display: grid; gap: 10px; text-align: center; padding: 12px 0; color: var(--txt2); }
   .vacio p { margin: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

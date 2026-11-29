@@ -199,8 +199,8 @@
   }
   .sel-btn[aria-pressed='true'] {
     background: var(--prif);
-    color: var(--pri);
-    border-color: var(--pri);
+    color: var(--pri-t);
+    border-color: var(--pri-t);
   }
   .resumen-box {
     margin: 8px 0 12px;
@@ -224,7 +224,7 @@
     font-weight: 500;
   }
   .etapa-item.hecha { color: var(--txt); }
-  .etapa-item.actual { background: var(--prif); color: var(--pri); font-weight: 700; }
+  .etapa-item.actual { background: var(--prif); color: var(--pri-t); font-weight: 700; }
   :global([data-theme='dark']) .etapa-item.actual { color: var(--pri-t); }
   .bolita {
     width: 24px; height: 24px; border-radius: 50%;
@@ -239,7 +239,7 @@
     padding: 12px 14px;
     border-radius: 14px;
     background: var(--prif);
-    color: var(--pri);
+    color: var(--pri-t);
     display: flex;
     align-items: flex-start;
     gap: 10px;
