@@ -182,3 +182,10 @@ export function recargarChatsDesdeAlmacen(): void {
 export function claveBorrador(proyecto: string, tarea: string | null): string {
   return tarea ? JSON.stringify([proyecto, tarea]) : proyecto;
 }
+
+export function asegurarBorrador(proyecto: string, tarea: string | null): string {
+  const clave = claveBorrador(proyecto, tarea);
+  // Svelte rechaza enlazar undefined a una propiedad con $bindable('').
+  chats.borradores[clave] ??= '';
+  return clave;
+}

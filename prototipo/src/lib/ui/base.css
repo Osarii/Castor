@@ -78,7 +78,7 @@ kbd, .tecla {
 .pil .ic, .pil svg { width: 12px; height: 12px; }
 .pil { box-shadow: 0 0 0 1px currentColor inset; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset; }
 .pil.necesita { color: var(--atn); background: var(--atnf); }
-.pil.trabajando { color: var(--pri-t); background: var(--prif); }
+.pil.trabajando { color: var(--ok); background: var(--okf); }
 .pil.sin-ver { color: var(--ok); background: var(--okf); }
 .pil.hecha { color: var(--txt2); background: var(--hover); }
 .pil.error { color: var(--rojo); background: var(--rojof); }

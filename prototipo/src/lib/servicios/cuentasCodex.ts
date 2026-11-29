@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 export interface EstadoCuentaCodex {
   sesion_iniciada: boolean;
+  estado_sesion?: 'sesion_activa' | 'sin_sesion' | 'no_comprobable' | 'no_instalado' | 'error_de_ejecucion';
   detalle: string;
 }
 
