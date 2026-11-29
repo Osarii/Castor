@@ -6,6 +6,10 @@ mod design;
 mod design_agent;
 mod quimera;
 mod chat;
+mod asistente;
+mod asistente_acciones;
+mod asistente_proceso;
+mod voz;
 mod cuentas_codex;
 mod consumo;
 mod limites_codex;
@@ -141,6 +145,10 @@ pub fn run() {
             entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
             chat::chat_quimera,
+            asistente::asistente_proveedores,
+            asistente::asistente_consultar,
+            asistente::asistente_cancelar,
+            voz::asistente_voz,
             design::design_mode,
             vista_cambios::diff_lineas,
             vista_cambios::resumen_actividad,
