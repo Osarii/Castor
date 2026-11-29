@@ -1,11 +1,11 @@
-import { leerPreferencias } from './paseo';
+import { leerPreferencias } from './orbe';
 const clave = 'quimera-panda-v1';
 function cargar() {
   try { return leerPreferencias(localStorage.getItem(clave)); } catch { return leerPreferencias(null); }
 }
-export const panda = $state({ ...cargar(), guardado: true, sinEspacio: false, disponible: false, abierto: false });
+export const panda = $state({ ...cargar(), guardado: true });
 export function guardarPanda(cambio: Partial<ReturnType<typeof leerPreferencias>>) {
   Object.assign(panda, cambio);
-  try { localStorage.setItem(clave, JSON.stringify({ pasear: panda.pasear, reacciones: panda.reacciones, oculto: panda.oculto, x: panda.x })); panda.guardado = true; }
+  try { localStorage.setItem(clave, JSON.stringify({ reacciones: panda.reacciones, oculto: panda.oculto })); panda.guardado = true; }
   catch { panda.guardado = false; }
 }

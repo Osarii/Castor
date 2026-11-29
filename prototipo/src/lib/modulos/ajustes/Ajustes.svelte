@@ -52,7 +52,6 @@
   <GrupoAjustes icono="usuario" titulo="Panda asistente">
     <section aria-label="Panda asistente">
       <h2>Tu panda rojo</h2>
-      <label><input type="checkbox" checked={panda.pasear} onchange={(e) => guardarPanda({ pasear: e.currentTarget.checked })} /> Pasear por el escritorio</label>
       <label><input type="checkbox" checked={panda.reacciones} onchange={(e) => guardarPanda({ reacciones: e.currentTarget.checked })} /> Reaccionar a tareas y fases cargadas</label>
       <label><input type="checkbox" checked={panda.oculto} onchange={(e) => guardarPanda({ oculto: e.currentTarget.checked })} /> Ocultar el panda</label>
       <p>Con el panda oculto puedes usar el acceso «Asistente» o Ctrl/⌘ + Alt + P. Al escribir o reducir movimiento se queda quieto.</p>

@@ -163,7 +163,7 @@ pub fn run() {
             design::export_design_capture,
         ])
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed) {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 asistente::cancelar_activa();
             }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {

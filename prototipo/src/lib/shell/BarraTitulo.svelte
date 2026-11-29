@@ -10,7 +10,6 @@
   import { abrirPestanaTarea } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import UsoIa from './UsoIa.svelte';
-  import { panda } from '$lib/modulos/asistente/preferencias.svelte';
   const tareas = $derived(tareasVisibles());
   const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
   const necesitan = $derived(tareas.filter((t) => t.estado === 'necesita').length);
@@ -42,8 +41,7 @@
   <button class="buscar-internet" aria-label="Buscar en navegador" title="Buscar en navegador" onclick={() => buscarEnNavegador()}><Icono nombre="globo" /><span>Navegador</span></button>
   <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" /><span>Buscar o ejecutar…</span><kbd>⌘K</kbd></button>
   {#if necesitan}<button type="button" class="necesitan" data-recorrido="necesitan" aria-label={`${necesitan} tareas te necesitan. Ir a la siguiente`} title={`${necesitan} tareas te necesitan. Ir a la siguiente`} onclick={irANecesita}><Icono nombre="campana" /><span>{necesitan} te necesitan</span></button>{/if}
-  {#if panda.disponible && (panda.oculto || panda.sinEspacio)}<button data-panda-acceso class="tema-control" title="Abrir asistente · Ctrl/⌘ + Alt + P" aria-label="Abrir asistente" aria-expanded={panda.abierto} aria-keyshortcuts="Control+Alt+P Meta+Alt+P" onclick={() => window.dispatchEvent(new Event('quimera:asistente'))}><Icono nombre="usuario" /></button>{/if}
-  <button data-panda-tema class="tema-control" title={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={(e) => cambiarTema(e.currentTarget)}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
+  <button class="tema-control" title={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={(e) => cambiarTema(e.currentTarget)}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
   <span class="version" aria-label="Versión 0.1.0">v0.1.0</span>
 </div>
 <style>

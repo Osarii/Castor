@@ -1,6 +1,8 @@
 //! Proceso acotado y cancelable; nunca interpola texto en un shell.
 use std::{io::Read, process::{Child, Command, Stdio}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
+pub const FALLO_CLI: &str = "El CLI terminó con error. Revisa su sesión, cuota o compatibilidad y vuelve a comprobar.";
+
 static PROCESOS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 fn matar_grupo(pid: u32) {
     #[cfg(unix)]
@@ -51,7 +53,7 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
         if inicio.elapsed() >= plazo { return Err("La herramienta excedió el tiempo límite".into()); }
         if let Some(status) = hijo.0.try_wait().map_err(|_| "No se pudo consultar la herramienta")? {
-            if !status.success() { return Err("La herramienta falló. Revisa su sesión o compatibilidad.".into()); }
+            if !status.success() { return Err(FALLO_CLI.into()); }
             break;
         }
         if let Ok((i, resultado)) = rx.try_recv() {

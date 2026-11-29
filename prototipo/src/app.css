@@ -2,6 +2,8 @@
 @import './lib/ui/glass.css';
 @import './lib/ui/accesibilidad.css';
 
+:root { --panda-claro:#fff2df; --panda-oscuro:#292124; --panda-pliegue:#872b30; }
+
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;

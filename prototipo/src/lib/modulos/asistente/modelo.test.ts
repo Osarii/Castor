@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { elegirProveedor, estadoAsistente, proveedoresValidos, resumirContexto, validarRespuesta } from './modelo';
+import { elegirProveedor, proveedoresValidos, resumirContexto, validarRespuesta } from './modelo';
 const c = { proyectos: ['Uno'], tareas: [{ nombre: 'Prueba', estado: 'pausa' }], ventanas: ['principal'] };
 test('acepta solo acciones cerradas y destinos de la captura', () => {
   for (const a of [{ tipo: 'shell', comando: 'rm' }, { tipo: 'organizar', ruta: '/tmp' }, { tipo: 'vista', vista: 'terminal' }, { tipo: 'proyecto', proyecto: 1 }, { tipo: 'tarea', tarea: -1 }, { tipo: 'cerrar', ventana: 0.2 }, { tipo: 'tema', tema: 'system' }, { tipo: 'buscar', texto: '' }, { tipo: 'borrador', proyecto: 0, titulo: 'x', criterio: 'x', iniciar: true }]) {
@@ -15,12 +15,6 @@ test('recuerda solamente una elección disponible y no ofrece proveedores invent
   expect(elegirProveedor(['codex'], 'claude')).toBe('codex');
   expect(elegirProveedor([], 'codex')).toBe('');
   expect(proveedoresValidos(['codex', 'agy', 'shell', 'claude', 'codex'])).toEqual(['codex', 'claude']);
-});
-test('estados de mascota y cancelación vuelven a reposo', () => {
-  expect(estadoAsistente(false, false)).toBe('reposo');
-  expect(estadoAsistente(true, false)).toBe('pensando');
-  expect(estadoAsistente(false, true)).toBe('respondiendo');
-  expect(estadoAsistente(false, false)).toBe('reposo');
 });
 test('el resumen usa los estados reales de la captura', () => {
   expect(resumirContexto(c)).toContain('1 proyectos, 1 tareas y 1 ventanas');

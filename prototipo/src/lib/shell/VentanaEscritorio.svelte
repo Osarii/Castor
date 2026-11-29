@@ -193,7 +193,7 @@
   }
 </script>
 
-<section bind:this={elemento} data-ventana-id={id} class="ventana-escritorio" class:principal class:trabajo class:vuelo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:vuelo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
   aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{vuelo ? 40 : 10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>

@@ -44,7 +44,7 @@
 <svelte:window oncontextmenu={menuContextual} />
 <div class="ventana" class:menu-compacto={true} class:sin-arbol={!arbolVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
-  <header class="barra-superior" bind:this={superior}>{@render titulo()}</header>
+  <header class="barra-superior" bind:this={superior}><div class="titulo-contenido">{@render titulo()}</div>{@render mascota()}</header>
   <div class="cuerpo">
     {@render riel()}
     <aside>{@render arbol()}</aside>
@@ -63,7 +63,6 @@
       {/each}
       {#if escritorio.aviso}<p class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />
-      {@render mascota()}
     </div>
   </div>
   <footer class="barra-inferior" bind:this={inferior}>{@render escritorioBarra()}</footer>
@@ -74,7 +73,8 @@
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
   .menu-compacto { --ancho-menu:52px; }
-  .barra-superior { min-width:0; z-index:46; container:barra-titulo / inline-size; padding-left:env(titlebar-area-x, 0px); }
+  .titulo-contenido { flex:1; min-width:0; }
+  .barra-superior { position:relative; display:flex; align-items:center; gap:8px; min-width:0; z-index:46; container:barra-titulo / inline-size; padding-left:env(titlebar-area-x, 0px); }
   .barra-inferior { min-width:0; z-index:45; container:barra-ventanas / inline-size; display:flex; justify-content:center; }
   .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); gap:12px; min-height:0; }
   .cuerpo > aside { min-width:0; min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:12px; box-shadow:var(--sombra-ventana); }

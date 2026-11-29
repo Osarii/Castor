@@ -1,8 +1,8 @@
-use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, validar}, asistente_proceso::ejecutar};
+use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, esquema, validar_salida}, asistente_proceso::ejecutar};
 use fiber_rs::{cuentas_agente::{AlmacenCuentas, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, process::Command, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 static ACTIVA: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -26,13 +26,13 @@ impl Carpeta {
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 fn comando(app: &tauri::AppHandle, ia: IA) -> Result<Command, String> {
     if ia == IA::Codex { return Err("Codex no ofrece una barrera verificada para desactivar todas sus herramientas en este asistente.".into()); }
-    let bin = resolver_binario(ia.nombre(), None).ok_or("Herramienta no instalada")?;
+    let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR")).map(PathBuf::from)
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+        .unwrap_or(app.path().app_data_dir().map_err(|_| "No se pudo localizar la configuración de Quimera")?.join("fiber"));
     let store = AlmacenCuentas::para(&data, &PathBuf::from(home), ia.proveedor());
-    let cuenta = store.elegida()?.unwrap_or(PREDETERMINADA.into());
-    let ruta = store.ruta(&cuenta)?;
+    let cuenta = store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into());
+    let ruta = store.ruta(&cuenta).map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?;
     let mut cmd = Command::new(bin);
     cmd.env_clear();
     for key in ["HOME", "USERPROFILE", "PATH", "TMPDIR", "TEMP", "SystemRoot", "APPDATA", "LOCALAPPDATA"] {
@@ -56,34 +56,69 @@ fn copiar_comando(base: &Command) -> Command {
     for (key, value) in base.get_envs() { if let Some(value) = value { cmd.env(key, value); } }
     cmd
 }
-fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> bool {
-    let mut cmd = copiar_comando(base);
-    cmd.current_dir(&dir.0);
-    if ia == IA::Codex { cmd.arg("exec"); }
-    cmd.arg("--help");
-    let Ok(help) = ejecutar(&mut cmd, cancel, Duration::from_secs(5)) else { return false; };
-    let flags: &[&str] = match ia {
-        IA::Codex => &["--ignore-user-config", "--ignore-rules", "--ephemeral"],
-        IA::Claude => &["--safe-mode", "--tools", "--disallowedTools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--max-turns"],
-    };
-    // Versiones sin las barreras necesarias no se ofrecen.
-    if flags.iter().any(|f| !help.contains(f)) { return false; }
-    let mut cmd = copiar_comando(base);
-    cmd.current_dir(&dir.0);
-    match ia {
-        IA::Codex => { cmd.args(["--ignore-user-config", "login", "status"]); }
-        IA::Claude => { cmd.args(["auth", "status", "--json"]); }
+// Una entrada por ejecutable y revisión del archivo; nunca cachea la sesión.
+static CAPACIDAD: Mutex<Option<(PathBuf, u64, std::time::SystemTime, String)>> = Mutex::new(None);
+fn capacidades(base: &Command, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<String, String> {
+    let bin = PathBuf::from(base.get_program());
+    let meta = std::fs::metadata(&bin).map_err(|_| "Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
+    let revision = meta.modified().map_err(|_| "No se pudo comprobar el ejecutable de Claude Code")?;
+    if let Ok(cache) = CAPACIDAD.lock() {
+        if let Some((ruta, tam, fecha, version)) = cache.as_ref() {
+            if ruta == &bin && *tam == meta.len() && *fecha == revision { return Ok(version.clone()); }
+        }
     }
-    ejecutar(&mut cmd, cancel, Duration::from_secs(5)).is_ok_and(|s| suscripcion(ia, &s))
+    let correr = |args: &[&str]| {
+        let mut cmd = copiar_comando(base);
+        cmd.current_dir(&dir.0).args(args);
+        ejecutar(&mut cmd, cancel, Duration::from_secs(5))
+    };
+    let salida = correr(&["--version"])?;
+    let version = salida.split_whitespace().next().filter(|v| v.len() <= 40 && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .ok_or("Versión de Claude Code no reconocida. Actualiza el CLI y vuelve a comprobar.")?.to_string();
+    let help = correr(&["--help"])?;
+    let flags = ["--safe-mode", "--tools", "--disallowedTools", "--strict-mcp-config", "--mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--json-schema", "--output-format", "--system-prompt"];
+    if flags.iter().any(|f| !help.contains(f)) {
+        return Err(format!("Claude Code {version} incompatible: faltan barreras o salida estructurada. Actualiza el CLI y vuelve a comprobar."));
+    }
+    // auth help solo procesa argumentos: no lee una sesión ni consulta al modelo.
+    let prueba = correr(&["--max-turns", "1", "auth", "help"]).map_err(|e| {
+        if e == crate::asistente_proceso::FALLO_CLI { format!("Claude Code {version} incompatible: el parser rechaza --max-turns. Actualiza el CLI.") } else { e }
+    })?;
+    if !prueba.contains("auth") || !prueba.contains("status") {
+        return Err(format!("Claude Code {version} incompatible: no se pudo verificar --max-turns. Actualiza el CLI."));
+    }
+    match correr(&["--quimera-opcion-inexistente", "auth", "help"]) {
+        Err(e) if e == crate::asistente_proceso::FALLO_CLI => {},
+        Err(e) => return Err(e),
+        Ok(_) => return Err(format!("Claude Code {version} incompatible: el parser no rechaza opciones desconocidas.")),
+    }
+    if let Ok(mut cache) = CAPACIDAD.lock() { *cache = Some((bin, meta.len(), revision, version.clone())); }
+    Ok(version)
 }
+fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<(), String> {
+    let version = capacidades(base, dir, cancel)?;
+    let mut cmd = copiar_comando(base);
+    cmd.current_dir(&dir.0).args(["auth", "status", "--json"]);
+    let salida = ejecutar(&mut cmd, cancel, Duration::from_secs(5)).map_err(|e| {
+        if e == crate::asistente_proceso::FALLO_CLI { format!("Claude Code {version}: no se pudo comprobar la sesión. Inicia sesión en el CLI con la cuenta elegida en Ajustes.") } else { e }
+    })?;
+    let datos: serde_json::Value = serde_json::from_str(&salida).map_err(|_| "Estado de sesión del CLI inválido. Actualiza Claude Code y vuelve a comprobar.")?;
+    if datos["loggedIn"] != true { return Err(format!("Claude Code {version}: sesión ausente. Inicia sesión en el CLI y vuelve a comprobar.")); }
+    if !suscripcion(ia, &salida) { return Err(format!("Claude Code {version}: cuenta incompatible. Elige una sesión de suscripción claude.ai en Ajustes.")); }
+    Ok(())
+}
+#[derive(Serialize)]
+pub struct Disponibilidad { proveedores: Vec<IA>, version: String }
 #[tauri::command]
-pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<Vec<IA>, String> {
+pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<Disponibilidad, String> {
     if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para comprobar los proveedores".into()); }
     let cancel = reservar(id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        Ok([IA::Codex, IA::Claude].into_iter().filter(|ia| comando(&app, *ia).is_ok_and(|base| disponible(&base, *ia, &dir, &cancel))).collect())
+        let base = comando(&app, IA::Claude)?;
+        disponible(&base, IA::Claude, &dir, &cancel)?;
+        Ok(Disponibilidad { proveedores: vec![IA::Claude], version: capacidades(&base, &dir, &cancel)? })
     }).await.map_err(|_| "No se pudieron comprobar los proveedores")?
 }
 struct Turno;
@@ -107,23 +142,83 @@ fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
 pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto) -> Result<Respuesta, String> {
     if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar() { return Err("Consulta fuera de los límites".into()); }
     if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
-    let cancel = reservar(id)?;
+    let cancel = reservar(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
         let mut cmd = comando(&app, proveedor)?;
-        if !disponible(&cmd, proveedor, &dir, &cancel) { return Err("El proveedor no tiene una sesión de suscripción compatible".into()); }
+        disponible(&cmd, proveedor, &dir, &cancel)?;
         let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
         cmd.current_dir(&dir.0);
-        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--system-prompt", INSTRUCCIONES, "--", &datos]);
+        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &esquema(), "--system-prompt", INSTRUCCIONES, "--", &datos]);
+        let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id":id}));
         let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
-        validar(salida.trim(), &contexto)
+        validar_salida(salida.trim(), &contexto)
     }).await.map_err(|_| "No se pudo completar la consulta")?
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn parser_oculto_cache_incompatibilidad_y_sesion_sin_modelos() {
+        use std::os::unix::fs::PermissionsExt;
+        fn fixture(modo: &str) -> (Carpeta, Command) {
+            let dir = Carpeta::nueva().unwrap();
+            let bin = dir.0.join("claude-fixture");
+            std::fs::write(&bin, r#"#!/bin/sh
+printf '%s\n' "$*" >> "$REGISTRO"
+case "$*" in
+  *--version*) echo '2.1.312 (Claude Code)';;
+  *--quimera-opcion-inexistente*)
+    if [ "$MODO" = tolerante ]; then echo 'auth status'; else echo 'diagnóstico privado' >&2; exit 1; fi;;
+  *--max-turns*)
+    if [ "$MODO" = incompatible ]; then echo 'diagnóstico privado' >&2; exit 1; fi
+    echo 'Usage: claude auth [options] [command] status';;
+  *--help*) echo '--safe-mode --tools --disallowedTools --strict-mcp-config --mcp-config --no-session-persistence --setting-sources --settings --disable-slash-commands --json-schema --output-format --system-prompt';;
+  *'auth status --json'*)
+    case "$MODO" in
+      ausente) echo '{"loggedIn":false}';;
+      api) echo '{"loggedIn":true,"authMethod":"api_key"}';;
+      corrupto) echo 'diagnóstico privado';;
+      *) echo '{"loggedIn":true,"authMethod":"claude.ai"}';;
+    esac;;
+  *) echo 'Nunca consultar un modelo desde esta prueba' >&2; exit 1;;
+esac
+"#).unwrap();
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let mut cmd = Command::new(bin);
+            cmd.env_clear().env("REGISTRO", dir.0.join("invocaciones")).env("MODO", modo)
+                .args(["--safe-mode", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}"]);
+            (dir, cmd)
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (dir, base) = fixture("compatible");
+        assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.312");
+        assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.312");
+        disponible(&base, IA::Claude, &dir, &cancel).unwrap();
+        disponible(&base, IA::Claude, &dir, &cancel).unwrap();
+        let log = std::fs::read_to_string(dir.0.join("invocaciones")).unwrap();
+        assert_eq!(log.lines().count(), 6); // Cuatro pruebas de capacidad, dos de sesión.
+        assert_eq!(log.matches("auth status --json").count(), 2);
+        assert!(!log.contains("--print"));
+        assert!(log.lines().all(|l| l.contains("--safe-mode") && l.contains("disableAllHooks")));
+        // Un reemplazo del binario invalida la entrada, incluso con la misma ruta.
+        let bin = PathBuf::from(base.get_program());
+        let script = std::fs::read_to_string(&bin).unwrap();
+        std::fs::write(&bin, script.replace("2.1.312", "2.1.9999")).unwrap();
+        assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.9999");
+        for (modo, motivo) in [("incompatible", "parser rechaza --max-turns"), ("tolerante", "parser no rechaza"), ("ausente", "sesión ausente"), ("api", "cuenta incompatible"), ("corrupto", "Estado de sesión del CLI inválido")] {
+            let (dir, base) = fixture(modo);
+            let error = disponible(&base, IA::Claude, &dir, &cancel).unwrap_err();
+            assert!(error.contains(motivo), "{modo}: {error}");
+            assert!(!error.contains("diagnóstico privado"));
+        }
+        let (dir, base) = fixture("compatible");
+        cancel.store(true, Ordering::SeqCst);
+        assert_eq!(capacidades(&base, &dir, &cancel).unwrap_err(), "Consulta cancelada");
+    }
     #[test]
     fn solo_suscripciones_y_proveedores_cerrados() {
         assert!(suscripcion(IA::Claude, r#"{"loggedIn":true,"authMethod":"claude.ai"}"#));
