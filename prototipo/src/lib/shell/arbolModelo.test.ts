@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test';
 import { gruposArbol } from './arbolModelo';
 
+test('el menú angosto no hereda un panel invisible de la preferencia de escritorio', async () => {
+  const fuente = await Bun.file(new URL('./Ventana.svelte', import.meta.url)).text();
+  const expresion = fuente.match(/const mostrarArbol = \$derived\(([^\n]+)\);/)![1];
+  const visible = new Function('movil', 'nav', 'arbolVisible', `return ${expresion}`);
+  for (const escritorio of [false, true]) {
+    expect(visible({ current:true }, { menuMovil:false }, escritorio)).toBe(false);
+    expect(visible({ current:true }, { menuMovil:true }, escritorio)).toBe(true);
+    expect(visible({ current:false }, { menuMovil:false }, escritorio)).toBe(escritorio);
+  }
+});
+
 const proyectos = [{ id: 'a', nombre: 'Diseño' }, { id: 'b', nombre: 'Vacío' }];
 const tareas = [
   { proyecto: { id: 'a' }, titulo: 'Portada', estado: 'trabajando' as const },

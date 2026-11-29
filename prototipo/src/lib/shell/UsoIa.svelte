@@ -102,7 +102,7 @@
   .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
   .anillo.sin-dato{background:var(--linea2)}
   .fuera{position:fixed;inset:0;width:100%;height:100%;cursor:default;background:transparent}
-  .detalle{position:fixed;top:var(--borde-barra-superior,72px);left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:16px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
+  .detalle{position:fixed;bottom:var(--borde-barra-inferior,72px);left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:16px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
   header,.fila,.semana,.pie{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:14px}header small{color:var(--txt2);letter-spacing:.09em;font-size:.62rem;font-weight:800}h2,h3{margin:0}h2{font-size:1.125rem}h3{font-size:.875rem}
   .actualizar{padding:6px 10px;border:1px solid var(--linea2);border-radius:8px;color:var(--txt)}.actualizar:disabled{opacity:.6}
   .tarjetas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tarjeta{min-width:0;padding:12px;border:1px solid var(--linea);border-radius:12px;background:var(--campo)}

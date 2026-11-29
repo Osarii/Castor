@@ -53,3 +53,22 @@ Suite de interacción existente (no ejecutada para la entrega de paleta C), incl
 
 Estas comprobaciones validan el comportamiento de la interfaz, no constituyen
 una evaluación médica ni una certificación de accesibilidad.
+
+## Evolución del escritorio · noviembre de 2026
+
+Barras divididas y dock reordenable, tarjetas sin altura de texto fija y títulos
+multilínea. Los controles compartidos usan altura mínima, y las fases pueden
+crecer según el contenido. El panel de proyectos se retira también de la
+interacción al cerrarse; en ventana angosta depende del menú móvil, sin heredar
+una caja vacía de la preferencia de escritorio. Escape cierra proyectos y
+restaura foco, respetando menús y diálogos abiertos.
+
+El resplandor de actividad usa `--pri`, no el color de error. Solo transiciona
+opacidad; se apaga sin foco, oculto, al terminar, cerrar o fallar. Las preferencias
+de movimiento del sistema y de Quimera eliminan esa transición. Las pruebas
+cubren los estados que lo encienden y apagan, y la visibilidad de proyectos.
+
+La suite de código y contraste está en verde; el servicio de inspección visual
+no estuvo disponible. No se certifican aquí la lectura de pantalla, la disposición
+renderizada al 150% ni la operación con tacto en Android real. Véase
+[la entrega](../noche/diseno.md).

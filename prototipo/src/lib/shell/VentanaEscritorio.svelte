@@ -1,14 +1,17 @@
 <script lang="ts">
   import { flushSync, onMount, setContext, tick, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import IconoEstado from './IconoEstado.svelte';
+  import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
   import type { NombreIcono } from '$lib/iconos';
   import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { cuadrosVentana, cuadrosRestaurar, despuesDePintar } from './movimiento';
-  let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children }: {
+  let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
+    estado?: EstadoTarjeta; agente?: string;
   } = $props();
   let estrecha = $state(false);
   let mosaicoCompacto = $state(false);
@@ -203,41 +206,47 @@
       onkeydown={(e) => teclas(e,'mover')} ondblclick={() => maximizada = !maximizada}>
       <Icono nombre={icono} /><span>{titulo}</span>
     </button>
+    {#if estado}<span class="estado-ventana {estado}"><IconoEstado {estado} /><span>{{ trabajando:'En curso', necesita:'Te necesita', hecha:'Terminada', error:'Error', dormida:'En pausa' }[estado]}</span></span>{/if}
     <div class="ventana-controles">
       <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => { minimizarVentana(id); devolverFoco(); }}><Icono nombre="menos" /></button>
       <button aria-label={maximizada ? `Restaurar tamaño de ${titulo}` : `Maximizar ${titulo}`} title={maximizada ? 'Restaurar tamaño' : 'Maximizar'} aria-pressed={maximizada} onclick={() => maximizada = !maximizada}><Icono nombre="ajustar" /></button>
       {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar panel" onclick={cerrarAnimado}><Icono nombre="cerrar" /></button>{/if}
     </div>
   </header>
+  {#if agente}<div class="cuenta-agente"><Icono nombre="nodo" /><span>{agente}</span></div>{/if}
   <div class="ventana-contenido" aria-busy={!contenidoListo}>{#if contenidoListo}{@render children()}{:else}<p class="abriendo" role="status">Abriendo ventana…</p>{/if}</div>
   <button class="ventana-tamano" aria-label="Cambiar tamaño de {titulo}" title="Arrastra o usa las flechas para cambiar el tamaño"
     onpointerdown={(e) => empezar(e,'tamano')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar} onkeydown={(e) => teclas(e,'tamano')}>◢</button>
 </section>
 
 <style>
-  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:13px; background:transparent; isolation:isolate; transform-origin:center center; }
+  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:var(--r-dialogo); background:transparent; isolation:isolate; transform-origin:center center; }
   .cristal { position:absolute; inset:0; z-index:-1; pointer-events:none; border:1px solid var(--linea2); border-radius:inherit; background:var(--glass-reflejo,none),var(--centro); box-shadow:var(--sombra-ventana); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
   .vuelo { will-change:transform, opacity; }
   .vuelo .cristal { backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none; background:var(--escritorio); }
   .abriendo { padding:16px; color:var(--txt2); font-size:var(--f-sec); }
-  .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:2px solid var(--focus-line); border-radius:13px; }
+  .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:2px solid var(--focus-line); border-radius:var(--r-dialogo); }
   .en-gesto:not(.moviendo) .contorno { display:block; }
   .activa .cristal { border-color:var(--focus-line); }
   .compacta { inset:0!important; width:100%!important; height:100%!important; }
   .compacta .ventana-tamano { display:none; }
   .inactiva-estrecha { display:none; }
   .minimizada { pointer-events:none; visibility:hidden; }
-  .ventana-cabecera { flex-shrink:0; min-height:40px; display:flex; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:12px 12px 0 0; }
-  .activa .ventana-cabecera { background:var(--panel-2); }
-  .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:28px; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }
+  .ventana-cabecera { flex-shrink:0; min-height:2.75rem; display:flex;flex-wrap:wrap; align-items:center; gap:6px; padding:3px 7px; border-bottom:1px solid var(--linea); background:var(--workspace-nav); border-radius:var(--r-dialogo) var(--r-dialogo) 0 0; }
+  .activa .ventana-cabecera { background:var(--panel); }
+  .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:5rem; min-height:2rem; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }
   .ventana-arrastre:active { cursor:grabbing; }
   .ventana-arrastre span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ventana-arrastre :global(.ic) { width:14px; height:14px; color:var(--pri-t); }
+  .estado-ventana{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--f-sec);color:var(--txt2)}.estado-ventana.trabajando{color:var(--pri-t)}.estado-ventana.necesita{color:var(--atn)}.estado-ventana.hecha{color:var(--ok)}.estado-ventana.error{color:var(--rojo)}
+  .estado-ventana :global(svg.estado.trabajando){animation:none}
+  .cuenta-agente{display:flex;align-items:center;gap:8px;min-height:2rem;padding:4px 16px;background:var(--panel);border-bottom:1px solid var(--linea);font-size:var(--f-sec);color:var(--txt2)}.cuenta-agente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cuenta-agente :global(.ic){flex:none;width:14px;height:14px}
+  @media(max-width:540px){.estado-ventana>span{display:none}}
   .ventana-controles { display:flex; gap:3px; }
   .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:7px; transition:background-color var(--t-rapido),color var(--t-rapido); }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
-  .ventana-contenido { container-type:inline-size; container-name:ventana; flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 12px 12px; }
+  .ventana-contenido { container-type:inline-size; container-name:ventana; flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 var(--r-dialogo) var(--r-dialogo); }
   .trabajo .ventana-contenido { display:flex; overflow:hidden; }
   .trabajo .ventana-contenido :global(> main) { flex:1; min-width:0; min-height:0; background:transparent; }
   .ventana-tamano { position:absolute; bottom:0; right:1px; width:36px; height:36px; display:grid; place-items:end; padding:5px; font-size:.625rem; color:var(--txt2); cursor:nwse-resize; touch-action:none; }

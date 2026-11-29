@@ -83,13 +83,13 @@
   .proyecto-pagina{display:flex;flex-direction:column;height:calc(100% + 42px);min-width:0;margin:-18px -24px -24px}
   .cab{gap:6px}.cab h1{min-width:0}.miga{color:var(--txt2);padding:0 6px;max-width:220px;overflow:hidden;text-overflow:ellipsis}.sep{color:var(--txt3)}
   .cab .pil{flex:none;margin-left:4px}.cab .pil :global(.estado){width:12px;height:12px}
-  .pestanas{background:var(--panel);display:flex;gap:2px;flex:none;padding:0 12px;border-bottom:1px solid var(--linea);overflow-x:auto}
-  .pestanas button{height:34px;padding:0 10px;white-space:nowrap;color:var(--txt2);font-size: var(--f-base);box-shadow:inset 0 -2px transparent}
+  .pestanas{background:transparent;display:flex;gap:2px;flex:none;padding:4px 16px;border-bottom:1px solid var(--linea);overflow-x:auto}
+  .pestanas button{min-height:2.5rem;padding:4px 12px;border-radius:var(--r-control);white-space:nowrap;color:var(--txt2);font-size: var(--f-base);box-shadow:inset 0 -2px transparent}
   .pestanas button:hover{color:var(--txt)}
-  .pestanas button[aria-current]{color:var(--txt);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
+  .pestanas button[aria-current]{color:var(--txt);font-weight:600;background:var(--sel);box-shadow:none}
   .cuerpo-proyecto{display:flex;flex:1;min-height:0;min-width:0}
-  .fases-ventana{flex:none;max-width:280px;overflow:auto;border-left:1px solid var(--linea);background:var(--panel)}
-  .fases-ventana[open]{width:260px}
+  .fases-ventana{flex:none;max-width:22rem;overflow:auto;border-left:1px solid var(--linea);background:var(--panel)}
+  .fases-ventana[open]{width:20rem}
   .fases-ventana summary{cursor:pointer;padding:12px;font-size:var(--f-sec);color:var(--txt2)}
   @container ventana (max-width:759px){.cuerpo-proyecto{flex-direction:column}.fases-ventana,.fases-ventana[open]{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--linea)}.cab{flex-wrap:wrap}.cab .pil{margin-left:auto}.miga{max-width:40%}.cab h1{flex:1}.vista{padding:12px}}
   .vista{min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}

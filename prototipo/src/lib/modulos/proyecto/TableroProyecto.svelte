@@ -12,6 +12,7 @@
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
 
   let { proyecto }: { proyecto: Proyecto } = $props();
   type Nota = { id: string; texto: string };
@@ -29,7 +30,7 @@
     try { const datos = JSON.parse(localStorage.getItem(clave) ?? '{}'); notas = datos.notas ?? []; pasos = datos.pasos ?? []; kanban = datos.kanban ?? []; }
     catch { /* Sin datos guardados: notas vacías. */ }
     const repo = proyecto.repo || chats.contextos[proyecto.id]?.repo;
-    if (repo && '__TAURI_INTERNALS__' in window) void invoke<typeof git>('estado_git', { repo }).then((res) => { git = res; }).catch(() => { git = null; });
+    if (repo && '__TAURI_INTERNALS__' in window) void invoke<typeof git>('estado_git', { repo }).then((res) => { git = res; gitProyecto[proyecto.id] = res; }).catch(() => { git = null; gitProyecto[proyecto.id] = null; });
   });
   function guardar() {
     try { localStorage.setItem(clave, JSON.stringify({ notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban: $state.snapshot(kanban) })); }
@@ -112,16 +113,16 @@
 
 <style>
   .tablero { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; min-width: 0; }
-  .principal { min-width: 0; display: grid; gap: 6px; }
-  .cab { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px 0 10px; }
+  .principal { min-width: 0; display: grid; gap: 16px; }
+  .cab { display: flex; align-items: center; gap: 8px; flex-wrap:wrap; min-height: 2.5rem; padding: 0 2px 0 10px; }
   .cab .b { margin-left: auto; }
   .cnt { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
-  .git { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; margin-left: 6px; border-radius: 11px; background: var(--hover); font: 500 var(--f-etiqueta) var(--mono); color: var(--txt2); }
+  .git { display: inline-flex; align-items: center; gap: 5px; min-height: 1.75rem;max-width:100%;overflow-wrap:anywhere; padding: 0 8px; margin-left: 6px; border-radius: 11px; background: var(--hover); font: 500 var(--f-etiqueta) var(--mono); color: var(--txt2); }
   .git :global(.ic) { width: 12px; height: 12px; }
   .git b { font-weight: 500; color: var(--atn); }
   .fila-lista .t { text-align: left; }
-  .acc { display: flex; align-items: center; gap: 6px; }
-  .lateral { display: grid; gap: 16px; position: sticky; top: 0; }
+  .acc { display: flex;flex-wrap:wrap;justify-content:flex-end; align-items: center; gap: 6px; }
+  .lateral { padding:20px;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel);display: grid; gap: 16px; position: sticky; top: 0; }
   .bloque { display: grid; gap: 6px; }
   .bloque .lbl { display: flex; align-items: center; gap: 6px; }
   textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); resize: vertical; user-select: text; }
@@ -132,7 +133,7 @@
   .paso label span { overflow-wrap: anywhere; }
   .paso.hecho label span { color: var(--txt3); text-decoration: line-through; }
   .paso input { accent-color: var(--pri); margin: 0; }
-  .quitar { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--txt3); opacity: 0; }
+  .quitar { width: 22px; min-height: 1.75rem;max-width:100%;overflow-wrap:anywhere; display: grid; place-items: center; border-radius: 4px; color: var(--txt3); opacity: 0; }
   .paso:hover .quitar, .quitar:focus-visible { opacity: 1; }
   .quitar:hover { background: var(--hover); color: var(--txt); }
   .quitar :global(.ic) { width: 13px; height: 13px; }

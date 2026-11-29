@@ -1,9 +1,37 @@
 # Escritorio de Quimera en Svelte
 
 La estructura de escritorio se inspira en la captura de Deska: ventanas
-superpuestas, dock lateral, lanzador de paneles y barra de ventanas inferior.
+superpuestas, cápsulas superiores, riel flotante y dock inferior agrupado.
 Conserva la identidad Quimera, paleta C, Grafito y rojo, tema oscuro glass,
 tema claro y ajustes de accesibilidad.
+
+## Composición vigente · noviembre de 2026
+
+- Identidad Quimera y ruta del proyecto arriba a la izquierda. La rama procede
+  de la última lectura Git del tablero, compartida sin consultas adicionales.
+  Si solo hay referencia base, se etiqueta «Base»; no se inventa `main`.
+- Acciones de búsqueda, navegador y tema arriba a la derecha. Tareas abiertas
+  en una fila desplazable propia, conservando abrir/cerrar y sus estados.
+- Riel único de 64 px; proyectos, tareas y filtros en un panel desplegable
+  sobre el escritorio. Puede cerrarse con su botón o Escape, devolviendo foco.
+  Sin preferencia guardada comienza cerrado; se respeta la elección anterior.
+- Dock: lanzador y recuperación de ventanas a la izquierda, panda/asistente
+  al centro y atención/consumo a la derecha. Con poco espacio, los grupos se
+  reorganizan en filas; las ventanas abiertas siguen siendo desplazables.
+- Asistente de escritorio ancho sobre el dock, sin datos simulados. Muestra
+  el estado real, propuesta pendiente y acciones realizadas por separado.
+  «Detener» conserva la cancelación existente de consulta y aplicación.
+- Borde rojo de muy baja opacidad durante escritura, consulta o aplicación,
+  exclusivamente con panel abierto, foco y documento visible. Una capa sin
+  interacción, sombras interiores estáticas y transición de opacidad. No pulsa;
+  sin movimiento no transiciona. Error conserva su texto y apaga el borde.
+- Tarjetas con esquinas de 16–18 px, cabeceras compactas, foco rojo y estado
+  escrito con icono. Solo se muestra agente cuando existe en los datos reales.
+  Trabajo, fases y Ajustes heredan las mismas superficies y escala tipográfica.
+
+No se implementan ni simulan terminal o inspector de código. Las funciones de
+ventanas descritas a continuación se conservan. Evidencia y comprobaciones
+pendientes: [docs/noche/diseno.md](../noche/diseno.md).
 
 ## Opciones disponibles
 

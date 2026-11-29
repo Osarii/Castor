@@ -72,15 +72,15 @@
 </div>
 
 <style>
-  .ajustes { display: grid; gap: 20px; max-width: 1040px; margin: 0 auto; padding: 12px 0 32px; }
-  .ajustes > header { padding:8px 0 20px;border-bottom:1px solid var(--linea); }
-  .ajustes section { background: var(--panel); border: 1px solid var(--linea); border-radius: 11px; box-shadow: var(--sombra-tarjeta); padding: 24px; }
+  .ajustes { display: grid; gap: 12px; max-width: 960px; margin: 0 auto; padding: 12px 0 32px; }
+  .ajustes > header { padding:12px 8px 24px; }
+  .ajustes section { padding: 16px 8px; }
   .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 0.8125rem; }
   .ajustes input[type="number"] { border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px 10px; width: 80px; }
   .ajustes input[type="checkbox"] { width: 16px; height: 16px; }
   .ajustes [role="alert"] { color: var(--rojo); margin-top: 12px; }
   @media(max-width:720px) { .ajustes section { padding: 16px; } }
-  h1 { margin: 0 0 8px; font-size: 1.75rem; }
+  h1 { margin: 0 0 8px; font-size: 1.5rem; }
   h2 { margin: 0 0 8px; font-size: 1rem; }
   p { margin: 0; color: var(--txt2); font-size: 0.8125rem; line-height: 1.65; }
 </style>

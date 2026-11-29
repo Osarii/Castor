@@ -4,16 +4,16 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:not([data-theme='light']):not([data-tema='claro']):not([data-solido]):not(.solido) {
     --riel:#12131594;
-    --lado:#1d1f2294;
-    --centro:#12131580;
-    --panel:#1d1f2299;
+    --lado:#1d1f22f5;
+    --centro:#121315ee;
+    --panel:#1d1f22;
     --panel-2:#ececee1c;
-    --campo:#121315b8;
+    --campo:#121315;
     --workspace:transparent;
     --workspace-nav:#1d1f22a6;
     --lane-surface:#ececee08;
     --lane-border:#ececee1a;
-    --ticket-surface:#ececee14;
+    --ticket-surface:#1d1f22;
     --ticket-line:#ececee26;
     --linea:#ececee1c;
     --linea2:#ececee4d;
@@ -29,11 +29,11 @@
   :root[data-theme='light']:not([data-solido]):not(.solido),
   :root[data-tema='claro']:not([data-solido]):not(.solido) {
     --riel:#f5f5f694;
-    --lado:#f5f5f694;
-    --centro:#f5f5f680;
-    --panel:#ffffff99;
+    --lado:#f5f5f6f5;
+    --centro:#f5f5f6ee;
+    --panel:#ffffff;
     --workspace-nav:#f5f5f6a6;
-    --ticket-surface:#ffffff8c;
+    --ticket-surface:#ffffff;
     --txt2:#303136;
     --txt3:#303136;
     --sidebar-texto:#303136;
@@ -44,12 +44,11 @@
 }
 
 /* Las ventanas aplican blur en su capa decorativa en VentanaEscritorio.svelte. */
-.ventana :is(.riel,.titulo,.estado) {
+.ventana :is(.riel,.capsula) {
   backdrop-filter:var(--glass-filter,none);
   -webkit-backdrop-filter:var(--glass-filter,none);
 }
 .ventana .cuerpo > aside {
-  position:relative;
   isolation:isolate;
 }
 .ventana .cuerpo > aside::before {

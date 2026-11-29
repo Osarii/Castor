@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aplicarAcciones, leerPreferencias, reaccionAnterior } from './orbe';
+import { mostrarResplandor, aplicarAcciones, leerPreferencias, reaccionAnterior } from './orbe';
 
 test('migra preferencias del paseo conservando ocultar y reacciones', () => {
   for (const valor of [null, '{', 'null', '[]']) expect(leerPreferencias(valor)).toEqual({ reacciones: true, oculto: false });
@@ -68,7 +68,7 @@ test('clic derecho sin pointerup no puede ocultar el acceso; pausa no cambia su 
   // Regresión estructural: se retiró el mecanismo completo, no otro evento para repararlo.
   expect(entrada).not.toMatch(/pointerdown|pointerup|pointercancel|visibility\s*:|z-index\s*:\s*9\b|interactuando|MutationObserver|\.animate\(|animation\s*:/);
   const ventana = await Bun.file(new URL('../../shell/Ventana.svelte', import.meta.url)).text();
-  expect(ventana).toMatch(/<header[^>]*barra-superior[^>]*>[^\n]*\{@render mascota\(\)\}/);
+  expect(ventana).toMatch(/<footer[^>]*barra-inferior[^>]*>[^\n]*\{@render mascota\(\)\}/);
   expect(entrada).toContain('min-height:48px');
   expect(entrada).toContain('data-panda-acceso');
   expect(entrada).toContain('aria-keyshortcuts="Control+Alt+P Meta+Alt+P"');
@@ -104,4 +104,16 @@ test('el ciclo real distingue propuesta, aplicación, escritura y errores', () =
   expect(etiqueta('ejecutando', { acciones: [1] }, false, '1/1 · Abrir proyecto: Uno')).toBe('1/1 · Abrir proyecto: Uno');
   expect(etiqueta('listo', { acciones: [] }, false, '')).toBe('Respuesta lista');
   expect(etiqueta('listo', { acciones: [1] }, true, '')).toBe('Acciones aplicadas');
+});
+
+// El borde refleja actividad real y no usa un temporizador independiente del asistente.
+test('resplandor solo durante actividad con el panel abierto, visible y enfocado', () => {
+  for (const estado of ['leyendo', 'pensando', 'comprobando', 'ejecutando'] as const) {
+    expect(mostrarResplandor(true, true, true, estado)).toBe(true);
+    expect(mostrarResplandor(false, true, true, estado)).toBe(false);
+    expect(mostrarResplandor(true, false, true, estado)).toBe(false);
+    expect(mostrarResplandor(true, true, false, estado)).toBe(false);
+  }
+  for (const estado of ['reposo', 'esperando', 'listo', 'error'] as const)
+    expect(mostrarResplandor(true, true, true, estado)).toBe(false);
 });

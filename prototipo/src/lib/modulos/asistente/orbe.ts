@@ -1,3 +1,9 @@
+import type { Estado } from './modelo';
+
+export function mostrarResplandor(abierto: boolean, foco: boolean, visible: boolean, estado: Estado) {
+  return abierto && foco && visible && ['leyendo', 'pensando', 'comprobando', 'ejecutando'].includes(estado);
+}
+
 export function leerPreferencias(texto: string | null) {
   let v: Record<string, unknown> = {};
   try { const dato = JSON.parse(texto ?? '{}'); if (dato && typeof dato === 'object') v = dato; } catch {}

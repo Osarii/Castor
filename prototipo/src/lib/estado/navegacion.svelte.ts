@@ -3,7 +3,7 @@ export type Seccion = 'hoy' | 'entradas' | 'proyectos' | 'biblioteca' | 'ajustes
 export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno';
 export type Pantalla = 'panel' | 'reuniones' | 'escucha' | 'quimera' | 'lienzo' | 'chat' | 'trabajos' | 'design' | 'transcripciones';
 
-function leerArbol() { try { return localStorage.getItem('quimera:proyectos-visible') !== '0'; } catch { return true; } }
+function leerArbol() { try { return localStorage.getItem('quimera:proyectos-visible') === '1'; } catch { return false; } }
 const interfaz = $state({ arbolVisible:leerArbol(), menuMovil:false });
 export function crearNavegacion() {
   const nav = $state({
