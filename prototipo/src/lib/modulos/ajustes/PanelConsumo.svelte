@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
+  import { consultarLimitesConfirmados, presentarVentana, type ConsultaLimites, type LimitesCodex } from './limitesConsumo';
   import { METRICAS, abreviarTokens, agrupar, costoEstimado, sumar, tarifaModelo, type ListadoConsumo, type Metrica, type Precios, type Total } from '$lib/servicios/consumo';
 
   let listado = $state<ListadoConsumo>({ filas: [], ilegibles: 0 });
@@ -13,9 +14,7 @@
   let iniciado = $state(false);
   let disponible = $state(false);
   let firmaListado = '';
-  let limites = $state<{ planType?: string; primary?: Ventana; secondary?: Ventana } | null>(null);
-  let errorLimites = $state('');
-  type Ventana = { usedPercent?: number; windowDurationMins?: number; resetsAt?: number };
+  let consulta = $state<ConsultaLimites>({ cargando: false, error: '', lectura: null });
   const etiquetas: Record<string, string> = { codex: 'Codex', claude: 'Claude', agy: 'Antigravity', antigravity: 'Antigravity' };
   const roles: Record<string, string> = { implementer: 'Implementador', supervisor: 'Supervisor', auditor: 'Auditor', redactor: 'Redactor', planificador: 'Planificador' };
   const nombres: Record<Metrica, string> = { entrada: 'leídos', salida: 'escritos', cache_lectura: 'reutilizados (caché)', cache_escritura: 'guardados en caché' };
@@ -82,13 +81,8 @@
     try { localStorage.setItem('castor.consumo.modelos.v1', JSON.stringify(precios)); }
     catch { error = 'No se pudieron guardar los precios en este dispositivo.'; }
   }
-  async function consultarLimites() {
-    errorLimites = ''; limites = null;
-    try { limites = await invoke('limites_codex'); }
-    catch (e) { errorLimites = String(e); }
-  }
-  function textoVentana(v?: Ventana | null): string {
-    return `${v?.usedPercent == null ? 'sin dato' : `${v.usedPercent}% usado`}; duración ${v?.windowDurationMins ?? 'sin dato'} min; reinicio ${v?.resetsAt ? new Date(v.resetsAt * 1000).toLocaleString('es') : 'sin dato'}`;
+  function consultarLimites() {
+    return consultarLimitesConfirmados(consulta, (mensaje) => window.confirm(mensaje), () => invoke<LimitesCodex>('limites_codex'));
   }
 </script>
 
@@ -106,10 +100,11 @@
 
   {#if resumen.agentes.length}
     <div class="agentes" aria-label="Llamadas por agente">
+      <p>Proporción de llamadas registradas</p>
       {#each resumen.agentes as agente (agente.clave)}
         <div class="agente">
           <div class="agente-cabecera"><h3>{#if agente.nombre === 'codex' || agente.nombre === 'claude' || agente.nombre === 'agy' || agente.nombre === 'antigravity'}<IconoIa proveedor={agente.nombre === 'agy' || agente.nombre === 'antigravity' ? 'antigravity' : agente.nombre} tamano={20} />{/if}{etiquetas[agente.nombre] ?? agente.nombre}</h3><strong title={`${agente.total.invocaciones} llamadas`}>{agente.total.invocaciones.toLocaleString('es')} <small>llamadas</small></strong></div>
-          <div class="barra" role="meter" aria-label={`Proporción de llamadas de ${etiquetas[agente.nombre] ?? agente.nombre}`} aria-valuemin="0" aria-valuemax={resumen.llamadas} aria-valuenow={agente.total.invocaciones}><span style:width={`${resumen.llamadas ? agente.total.invocaciones / resumen.llamadas * 100 : 0}%`}></span></div>
+          <div class="barra" role="meter" aria-label={`Proporción de llamadas registradas de ${etiquetas[agente.nombre] ?? agente.nombre}`} aria-valuemin="0" aria-valuemax={resumen.llamadas} aria-valuenow={agente.total.invocaciones}><span style:width={`${resumen.llamadas ? agente.total.invocaciones / resumen.llamadas * 100 : 0}%`}></span></div>
           {#if agente.tokens != null}<p title={`${agente.tokens.toLocaleString('es')} tokens`}>{abreviarTokens(agente.tokens)} tokens informados</p>{/if}
         </div>
       {/each}
@@ -127,7 +122,7 @@
       {#if !resumen.costo.disponible && resumen.conTokens}Falta el modelo o su precio para estimar el costo. {/if}
       {#if resumen.costo.disponible && resumen.costo.parcial}El costo suma solo los tokens con dato y precio. {/if}
       {#if listado.ilegibles}{listado.ilegibles.toLocaleString('es')} archivos de evidencia no se pudieron leer. {/if}
-      El costo usa precios de API; no representa la suscripción.
+      El costo es una estimación con precios de API; no es una factura ni la cuota restante de la suscripción.
     </p>
   {:else if listado.ilegibles}<p class="nota">{listado.ilegibles.toLocaleString('es')} archivos de evidencia no se pudieron leer.</p>{/if}
   {/if}
@@ -152,10 +147,27 @@
     {/if}
   </details>
   <details><summary>Límites de suscripción de Codex</summary>
-    <p>Consulta experimental a OpenAI a través del CLI de Codex.</p>
-    <button class="b" onclick={consultarLimites}>Consultar límites de Codex</button>
-    {#if errorLimites}<p role="alert">{errorLimites}</p>{/if}
-    {#if limites}<p>Plan: {limites.planType ?? 'sin dato'}</p><p>Ventana principal: {textoVentana(limites.primary)}</p><p>Ventana secundaria: {textoVentana(limites.secondary)}</p>{/if}
+    <p>Consulta experimental: abrirá el CLI de Codex y consultará a OpenAI, previa confirmación. La lectura corresponde a la cuenta elegida al consultar; la respuesta no identifica una cuenta concreta.</p>
+    <p>Los recibos históricos no tienen identidad de cuenta suficiente y no se atribuyen a la cuenta elegida hoy.</p>
+    <button class="b" onclick={consultarLimites} disabled={consulta.cargando}>Consultar límites de Codex</button>
+    <p role="status">{consulta.cargando ? 'Consultando límites…' : ''}</p>
+    {#if consulta.error}<p role="alert">{consulta.error}</p>{/if}
+    {#if consulta.lectura}
+      <p>{consulta.error || consulta.cargando ? 'Lectura anterior' : 'Lectura recibida'}. Hora local de consulta (recepción): {new Date(consulta.lectura.consultadoEn).toLocaleString('es')}. No garantiza la hora de medición del proveedor.</p>
+      <p>Plan informado: {consulta.lectura.datos.planType || 'Sin dato'}</p>
+      {#each [{ nombre: 'principal', dato: consulta.lectura.datos.primary }, { nombre: 'secundaria', dato: consulta.lectura.datos.secondary }] as ventana}
+        {@const vista = presentarVentana(ventana.dato)}
+        <div class="ventana-cuota">
+          <h3>Ventana {ventana.nombre}</h3>
+          {#if vista.restante !== null}
+            <p>{vista.restante.toLocaleString('es')}% restante · {vista.usado?.toLocaleString('es')}% usado informado</p>
+            <div class="barra" role="meter" aria-label={`Porcentaje restante de la ventana ${ventana.nombre}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={vista.restante}><span style:width={`${vista.restante}%`}></span></div>
+          {:else}<p>Porcentaje restante: Sin dato</p>{/if}
+          <p>Duración: {vista.duracion} · Reinicio informado: {vista.reinicio}</p>
+          {#if vista.reinicioPasado}<p>El reinicio informado ya pasó; falta consultar otra vez para conocer la cuota. Esta fecha no confirma que se haya repuesto.</p>{/if}
+        </div>
+      {/each}
+    {/if}
   </details>
 </section>
 
@@ -186,4 +198,6 @@
   .fila p { flex-basis: 100%; }
   details label { display: inline-grid; gap: 4px; margin: 10px 12px 0 0; }
   input { max-width: 180px; }
+  .ventana-cuota { margin-top: 12px; overflow-wrap: anywhere; }
+  .ventana-cuota p { margin-top: 4px; }
 </style>
