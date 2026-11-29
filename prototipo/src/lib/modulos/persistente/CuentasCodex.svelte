@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   import { nav, buscarProyecto, chats } from '$lib/estado';
@@ -116,6 +117,7 @@
             {#if cuenta.detalle}<p>{cuenta.detalle}</p>{/if}
             {#if limitacion}<p>{limitacion}</p>{/if}
             <code>{cuenta.ruta}</code>
+            <CuotaCuenta proveedor={proveedor === 'Claude' ? 'claude' : proveedor === 'Gravity' ? 'agy' : 'codex'} cuenta={cuenta.id} />
             {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}
             {#if esperando.includes(cuenta.id)}<p class="instruccion">Completa el acceso en Terminal y pulsa «Comprobar».</p>{/if}
           </div>

@@ -39,6 +39,8 @@
         {#await import('./Concentracion.svelte')}<p role="status">Abriendo concentración…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir concentración.</p>{/await}
       {:else if panel.id === 'actividad'}
         {#await import('./Actividad.svelte')}<p role="status">Abriendo actividad…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la actividad.</p>{/await}
+      {:else if panel.id === 'cuotas'}
+        {#await import('$lib/modulos/cuotas/PanelCuotas.svelte')}<p role="status">Abriendo cuotas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las cuotas.</p>{/await}
       {:else if panel.id === 'consumo'}
         {#await import('$lib/modulos/ajustes/PanelConsumo.svelte')}<p role="status">Abriendo consumo…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el consumo.</p>{/await}
       {:else if panel.id === 'notas'}

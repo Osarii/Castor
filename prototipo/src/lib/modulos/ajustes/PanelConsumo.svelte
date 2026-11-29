@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
-  import { consultarLimitesConfirmados, presentarVentana, type ConsultaLimites, type LimitesCodex } from './limitesConsumo';
+  import { abrirPanel } from '$lib/shell/escritorio.svelte';
   import { METRICAS, abreviarTokens, agrupar, costoEstimado, sumar, tarifaModelo, type ListadoConsumo, type Metrica, type Precios, type Total } from '$lib/servicios/consumo';
 
   let listado = $state<ListadoConsumo>({ filas: [], ilegibles: 0 });
@@ -14,7 +14,6 @@
   let iniciado = $state(false);
   let disponible = $state(false);
   let firmaListado = '';
-  let consulta = $state<ConsultaLimites>({ cargando: false, error: '', lectura: null });
   const etiquetas: Record<string, string> = { codex: 'Codex', claude: 'Claude', agy: 'Antigravity', antigravity: 'Antigravity' };
   const roles: Record<string, string> = { implementer: 'Implementador', supervisor: 'Supervisor', auditor: 'Auditor', redactor: 'Redactor', planificador: 'Planificador' };
   const nombres: Record<Metrica, string> = { entrada: 'leídos', salida: 'escritos', cache_lectura: 'reutilizados (caché)', cache_escritura: 'guardados en caché' };
@@ -81,9 +80,7 @@
     try { localStorage.setItem('castor.consumo.modelos.v1', JSON.stringify(precios)); }
     catch { error = 'No se pudieron guardar los precios en este dispositivo.'; }
   }
-  function consultarLimites() {
-    return consultarLimitesConfirmados(consulta, (mensaje) => window.confirm(mensaje), () => invoke<LimitesCodex>('limites_codex'));
-  }
+
 </script>
 
 <section aria-labelledby="consumo">
@@ -146,29 +143,7 @@
       {#each METRICAS as m}<label>{nombres[m]} <input aria-label={`${modeloEditar} ${nombres[m]}`} type="number" min="0" step="any" value={precios[modeloEditar.trim()]?.[m] ?? tarifaModelo(modeloEditar.trim())?.[m] ?? ''} oninput={(e) => ponerPrecio(m, e.currentTarget.value)} /></label>{/each}
     {/if}
   </details>
-  <details><summary>Límites de suscripción de Codex</summary>
-    <p>Consulta experimental: abrirá el CLI de Codex y consultará a OpenAI, previa confirmación. La lectura corresponde a la cuenta elegida al consultar; la respuesta no identifica una cuenta concreta.</p>
-    <p>Los recibos históricos no tienen identidad de cuenta suficiente y no se atribuyen a la cuenta elegida hoy.</p>
-    <button class="b" onclick={consultarLimites} disabled={consulta.cargando}>Consultar límites de Codex</button>
-    <p role="status">{consulta.cargando ? 'Consultando límites…' : ''}</p>
-    {#if consulta.error}<p role="alert">{consulta.error}</p>{/if}
-    {#if consulta.lectura}
-      <p>{consulta.error || consulta.cargando ? 'Lectura anterior' : 'Lectura recibida'}. Hora local de consulta (recepción): {new Date(consulta.lectura.consultadoEn).toLocaleString('es')}. No garantiza la hora de medición del proveedor.</p>
-      <p>Plan informado: {consulta.lectura.datos.planType || 'Sin dato'}</p>
-      {#each [{ nombre: 'principal', dato: consulta.lectura.datos.primary }, { nombre: 'secundaria', dato: consulta.lectura.datos.secondary }] as ventana}
-        {@const vista = presentarVentana(ventana.dato)}
-        <div class="ventana-cuota">
-          <h3>Ventana {ventana.nombre}</h3>
-          {#if vista.restante !== null}
-            <p>{vista.restante.toLocaleString('es')}% restante · {vista.usado?.toLocaleString('es')}% usado informado</p>
-            <div class="barra" role="meter" aria-label={`Porcentaje restante de la ventana ${ventana.nombre}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={vista.restante}><span style:width={`${vista.restante}%`}></span></div>
-          {:else}<p>Porcentaje restante: Sin dato</p>{/if}
-          <p>Duración: {vista.duracion} · Reinicio informado: {vista.reinicio}</p>
-          {#if vista.reinicioPasado}<p>El reinicio informado ya pasó; falta consultar otra vez para conocer la cuota. Esta fecha no confirma que se haya repuesto.</p>{/if}
-        </div>
-      {/each}
-    {/if}
-  </details>
+  <button class="b" onclick={() => abrirPanel('cuotas')}>Ver cuotas por cuenta</button>
 </section>
 
 <style>
@@ -191,13 +166,11 @@
   .nota { padding: 12px 14px; border: 1px solid var(--borde);border-radius:var(--r-control); background: var(--superficie-secundaria); }
   details { border-top: 1px solid var(--borde); padding-top: 10px; min-width: 0; }
   summary { cursor: pointer; font-weight: 700; }
-  details > p, details > button { margin-top: 10px; }
+  details > p { margin-top: 10px; }
   .fila { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere; }
   .fila strong { flex-basis: 100%; }
   .fila span { color: var(--txt2); }
   .fila p { flex-basis: 100%; }
   details label { display: inline-grid; gap: 4px; margin: 10px 12px 0 0; }
   input { max-width: 180px; }
-  .ventana-cuota { margin-top: 12px; overflow-wrap: anywhere; }
-  .ventana-cuota p { margin-top: 4px; }
 </style>

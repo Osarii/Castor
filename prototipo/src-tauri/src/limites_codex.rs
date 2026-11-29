@@ -1,10 +1,8 @@
-use fiber_rs::{cuentas_codex::AlmacenCuentas, objetivo_proveedores::resolver_binario};
 use serde::Serialize;
 use serde_json::Value;
-use std::{io::{BufRead, BufReader, Write}, path::Path, process::{Command, Stdio}, sync::mpsc, time::{Duration, Instant}};
-use tauri::Manager;
+use std::{io::{BufRead, BufReader, Read, Write}, path::Path, process::{Command, Stdio}, sync::mpsc, time::{Duration, Instant}};
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Ventana {
     used_percent: Option<f64>,
@@ -12,7 +10,7 @@ pub struct Ventana {
     resets_at: Option<u64>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitesCodex {
     plan_type: Option<String>,
@@ -23,9 +21,9 @@ pub struct LimitesCodex {
 fn ventana(v: Option<&Value>) -> Option<Ventana> {
     let v = v?;
     Some(Ventana {
-        used_percent: v.get("usedPercent").and_then(Value::as_f64),
+        used_percent: v.get("usedPercent").and_then(Value::as_f64).filter(|n| n.is_finite() && (0.0..=100.0).contains(n)),
         window_duration_mins: v.get("windowDurationMins").and_then(Value::as_u64),
-        resets_at: v.get("resetsAt").and_then(Value::as_u64),
+        resets_at: v.get("resetsAt").and_then(Value::as_u64).filter(|n| *n > 0),
     })
 }
 
@@ -38,14 +36,14 @@ fn parsear(v: &Value) -> Option<LimitesCodex> {
     })
 }
 
-fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, String> {
+pub(crate) fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, String> {
     let mut child = comando.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn().map_err(|_| "No se pudo abrir Codex app-server")?;
     let resultado = (|| {
         let stdout = child.stdout.take().ok_or("No se pudo leer la salida de Codex")?;
         let (tx, rx) = mpsc::sync_channel(1);
         let _lector = std::thread::spawn(move || {
-            for linea in BufReader::new(stdout).lines() {
+            for linea in BufReader::new(stdout.take(65_536)).lines() {
                 if tx.send(linea).is_err() { break }
             }
         });
@@ -74,26 +72,37 @@ fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, Str
     resultado
 }
 
+pub(crate) fn comando_cuenta(bin: &Path, ruta: &Path) -> Command {
+    let mut comando = Command::new(bin);
+    comando.arg("app-server").env("CODEX_HOME", ruta)
+        .env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY")
+        .current_dir(std::env::temp_dir());
+    comando
+}
+
 #[tauri::command]
 pub async fn limites_codex(app: tauri::AppHandle) -> Result<LimitesCodex, String> {
-    let bin = resolver_binario("codex", None).ok_or("Codex no está instalado")?;
-    let data = std::env::var_os("ORCHESTOR_DATA_DIR").map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("No se pudo resolver HOME")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let cuentas = AlmacenCuentas::nuevo(&data, Path::new(&home));
-        let elegida = cuentas.elegida()?.unwrap_or_else(|| "predeterminada".into());
-        let ruta = cuentas.ruta(&elegida)?;
-        let mut comando = Command::new(bin);
-        comando.arg("app-server").env("CODEX_HOME", ruta);
-        consultar(comando, Duration::from_secs(20))
-    }).await.map_err(|e| e.to_string())?
+    let copia = app.clone();
+    let elegida = tauri::async_runtime::spawn_blocking(move || {
+        crate::cuentas_codex::almacen_agente(&copia, fiber_rs::cuentas_agente::Proveedor::Codex)?.elegida()
+    }).await.map_err(|_| "No se pudo leer la cuenta elegida")??.unwrap_or_else(|| "predeterminada".into());
+    let lectura = crate::cuotas::cuota_cuenta(app, "codex".into(), elegida).await?;
+    lectura.datos.ok_or_else(|| lectura.motivo.unwrap_or_else(|| "Codex no devolvió límites".into()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn perfil_explicito_y_valores_invalidos() {
+        let comando = comando_cuenta(Path::new("/doble/codex"), Path::new("/doble/cuenta trabajo"));
+        assert_eq!(comando.get_args().collect::<Vec<_>>(), ["app-server"]);
+        let entorno: std::collections::HashMap<_, _> = comando.get_envs().collect();
+        assert_eq!(entorno[std::ffi::OsStr::new("CODEX_HOME")], Some(std::ffi::OsStr::new("/doble/cuenta trabajo")));
+        assert_eq!(entorno[std::ffi::OsStr::new("OPENAI_API_KEY")], None);
+        let l = parsear(&serde_json::json!({"result":{"rateLimits":{"primary":{"usedPercent":101,"resetsAt":0}}}})).unwrap();
+        assert_eq!(l.primary.unwrap(), Ventana { used_percent: None, window_duration_mins: None, resets_at: None });
+    }
     #[test]
     fn filtra_identidad_y_agota_tiempo() {
         let v: Value = serde_json::json!({"id":2,"result":{"accountId":"privado","rateLimits":{"planType":"plus","primary":{"usedPercent":20,"windowDurationMins":300,"resetsAt":123}}}});

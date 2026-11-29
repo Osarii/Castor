@@ -9,6 +9,14 @@ static CLAUDE_DISABLED: AtomicBool = AtomicBool::new(false);
 static AGY_DISABLED: AtomicBool = AtomicBool::new(false);
 const MAX_OUTPUT: usize = 65_536;
 
+pub(crate) fn motivo_sin_cuenta(proveedor: &str) -> Option<&'static str> {
+    match proveedor {
+        "claude" => Some("El CLI de Claude no acredita la cuenta de su respuesta de uso; su sesión puede compartirse mediante el llavero. No se consulta ni se atribuye a este perfil."),
+        "agy" => Some("Gravity no garantiza aislamiento de sesión ni identidad de cuenta en su respuesta de uso. No se consulta ni se atribuye a este perfil."),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Ventana { used_percent: Option<f64>, window_duration_mins: u64, resets_at: Option<u64>, reset_text: Option<String> }

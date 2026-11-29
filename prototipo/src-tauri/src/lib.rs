@@ -12,6 +12,7 @@ mod asistente_proceso;
 mod cuentas_codex;
 mod consumo;
 mod limites_codex;
+mod cuotas;
 mod uso_ia;
 mod config_agentes;
 pub mod escucha;
@@ -119,6 +120,8 @@ pub fn run() {
             cuentas_codex::agy_estado_sesion,
             consumo::listar_consumo,
             limites_codex::limites_codex,
+            cuotas::cuotas_cuentas,
+            cuotas::cuota_cuenta,
             uso_ia::uso_claude,
             uso_ia::uso_antigravity,
             config_agentes::claude_llavero,
