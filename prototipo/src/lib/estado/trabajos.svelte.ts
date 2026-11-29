@@ -1,3 +1,4 @@
+import { authFde, esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
 // Estado del módulo Quimera Trabajos (control remoto del FDE, cliente delgado).
 import { servicios } from '$lib/servicios';
 import type { NuevoTrabajoEntrada, PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
@@ -36,12 +37,14 @@ export const trabajos = $state({
 });
 
 export async function cargarTrabajos() {
+  const usuarioId = authFde.usuario?.id;
   trabajos.error = null;
   try {
     const [lista, perfil] = await Promise.all([
       servicios.listarTrabajos(),
       servicios.obtenerPerfilFde(),
     ]);
+    if (usuarioId !== authFde.usuario?.id) return;
     trabajos.lista = lista;
     trabajos.perfil = perfil;
     if (!trabajos.seleccionadoId && lista.length > 0) {
@@ -243,6 +246,7 @@ export async function crearLanzamientoActual(
   origen: OrigenLanzamientoDb
 ): Promise<LanzamientoDb | null> {
   trabajos.error = null;
+  if (!esConsultor()) { trabajos.error = AVISO_CONSULTOR; return null; }
   trabajos.lanzando = true;
   try {
     const nuevo = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
@@ -257,6 +261,7 @@ export async function crearLanzamientoActual(
 }
 
 export async function cargarUltimoLanzamientoActual(trabajoId: string): Promise<LanzamientoDb | null> {
+  if (!esConsultor()) return null;
   try {
     const ult = await servicioSupabaseMovil.obtenerUltimoLanzamiento(trabajoId);
     trabajos.ultimoLanzamiento = ult;

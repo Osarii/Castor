@@ -1,3 +1,4 @@
+import { authFde, esConsultor } from '$lib/estado/authEscritorio.svelte';
 // Estado de avisos «Necesitan tu decisión» conectado a Supabase Realtime.
 import { servicios } from '$lib/servicios';
 import { mapearAvisoDb } from '$lib/servicios/supabaseEscritorio';
@@ -22,9 +23,12 @@ export const avisos = $state({
 let cancelarRealtime: (() => void) | null = null;
 
 export async function cargarAvisos() {
+  const usuarioId = authFde.usuario?.id;
   avisos.error = null;
   try {
-    avisos.lista = await servicios.listarAvisos();
+    const lista = await servicios.listarAvisos();
+    if (usuarioId !== authFde.usuario?.id) return;
+    avisos.lista = lista;
     avisos.cargado = true;
   } catch (err) {
     avisos.error = err instanceof Error ? err.message : String(err);
@@ -35,10 +39,12 @@ export async function cargarAvisos() {
     cancelarRealtime();
     cancelarRealtime = null;
   }
+  if (!esConsultor()) return;
   try {
     const ses = await servicioSupabaseMovil.obtenerSesion();
-    if (ses?.userId) {
+    if (ses?.userId && ses.userId === authFde.usuario?.id && esConsultor()) {
       cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(ses.userId, (nuevoDb) => {
+        if (ses.userId !== authFde.usuario?.id || !esConsultor()) return;
         const nuevo = mapearAvisoDb(nuevoDb);
         if (!avisos.lista.some((a) => a.id === nuevo.id)) {
           avisos.lista = [nuevo, ...avisos.lista];

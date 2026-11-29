@@ -2,6 +2,8 @@
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount } from 'svelte';
+  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos } from '$lib/estado';
+  import { supabase } from '$lib/supabase';
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -54,6 +56,12 @@
       void cargarReuniones();
     }
     if (!authFde.usuario) {
+      detenerRealtimeAvisos();
+      trabajos.lista = []; trabajos.perfil = null; trabajos.cargado = false;
+      trabajos.ultimoLanzamiento = null; trabajos.seleccionadoId = null; trabajos.ultimoTrabajoId = null;
+      trabajos.hojaNuevoAbierta = false; trabajos.vista = 'inicio';
+      avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false;
+      dispositivos.codigoQr = null; dispositivos.recienVinculado = null; dispositivos.segundosRestantes = 0;
       proyectosCargados = false;
       entradaElegida = false;
     }
@@ -78,9 +86,13 @@
     actualizarVisibilidad();
     document.addEventListener('visibilitychange', actualizarVisibilidad);
     void iniciarAuthEscritorio();
+    const suscripcion = supabase?.auth.onAuthStateChange((evento, sesion) => {
+      if (evento === 'SIGNED_OUT') authFde.usuario = null;
+      if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) authFde.usuario.correo = sesion.user.email ?? '';
+    }).data.subscription;
     // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
-    return () => { document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
+    return () => { suscripcion?.unsubscribe(); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
 
@@ -106,7 +118,7 @@
     </section>
   </main>
 {:else if !authFde.usuario}
-  <main class="puerta">
+  <main class="puerta puerta-login">
     <button
       type="button"
       class="puerta-tema btn-ic"
@@ -115,18 +127,7 @@
     >
       <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
     </button>
-    <section class="puerta-card">
-      <LoginFdeEscritorio />
-      <div class="puerta-pie-publico">
-        <button
-          type="button"
-          class="b fantasma ancho"
-          onclick={() => { verPortalPublico = true; }}
-        >
-          Abrir el portal público de reportes
-        </button>
-      </div>
-    </section>
+    <LoginFdeEscritorio abrirPortal={() => { verPortalPublico = true; }} />
   </main>
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
@@ -187,11 +188,8 @@
     font-family: var(--mono);
     font-size: 0.75rem;
   }
-  .puerta-pie-publico {
-    margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid var(--linea);
-  }
+  .puerta-login { padding:0; display:block; }
+  .puerta-tema { z-index:2; }
   @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;

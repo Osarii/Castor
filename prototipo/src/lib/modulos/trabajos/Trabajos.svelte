@@ -7,6 +7,7 @@
     cargarTrabajos,
     conteoAvisosPendientes,
     detenerMonitorConexion,
+    detenerRealtimeAvisos,
     dispositivos,
     estaEnLinea,
     iniciarMonitorConexion,
@@ -108,6 +109,7 @@
     suscripcionVersion++;
     if (cancelarRealtime) cancelarRealtime();
     detenerMonitorConexion();
+    detenerRealtimeAvisos();
   });
 
   function saltar(id: VistaTrabajos) {

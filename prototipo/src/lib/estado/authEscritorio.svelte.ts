@@ -1,4 +1,5 @@
 // Estado de sesión real del FDE en escritorio y vinculación QR real con Supabase.
+import { iniciarGithub } from '$lib/servicios/githubEscritorio';
 import { supabase, supabaseConfigurado } from '$lib/supabase';
 import { construirCargaQr, generarCodigoSeguro, VIGENCIA_QR_MS } from '$lib/util/codigoQr';
 
@@ -12,13 +13,15 @@ export type UsuarioFdeEscritorio = {
   id: string;
   correo: string;
   nombre: string;
+  esFde: boolean;
 };
 
 export interface ServicioAuthEscritorio {
   readonly configurado: boolean;
   readonly urlMovil: string;
   obtenerSesionFde(): Promise<UsuarioFdeEscritorio | null>;
-  iniciarSesionFde(correo: string, contrasena: string): Promise<UsuarioFdeEscritorio>;
+  iniciarSesionGithub(signal: AbortSignal, alIntercambiar: () => void): Promise<void>;
+  actualizarCorreo(correo: string): Promise<string>;
   cerrarSesion(): Promise<void>;
   guardarCodigo(usuarioId: string, codigo: string, expiraIso: string): Promise<void>;
   consultarCodigoUsado(codigo: string): Promise<boolean>;
@@ -44,48 +47,22 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
       .select('rol, nombre')
       .eq('id', u.id)
       .maybeSingle();
-    if (perfil?.rol !== 'fde') return null;
-    return { id: u.id, correo: u.email ?? '', nombre: perfil.nombre || 'Consultor FDE' };
+    return { id: u.id, correo: u.email ?? '', nombre: perfil?.nombre || 'Usuario de Quimera', esFde: perfil?.rol === 'fde' };
   },
 
-  async iniciarSesionFde(correo, contrasena) {
-    if (!supabase) throw new Error('Falta configurar Supabase en .env.local.');
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: correo.trim(),
-      password: contrasena,
-    });
-    if (error || !data.user) {
-      // Un fallo de red o de política de seguridad no es una contraseña mala: se dice tal cual.
-      const sinRespuesta = Boolean(error) && (error?.name === 'AuthRetryableFetchError' || !error?.status);
-      // Supabase responde 401 «Invalid API key» cuando la clave anon compilada en la app no es válida.
-      const claveInvalida = error?.status === 401 || /api key/i.test(error?.message ?? '');
-      throw new Error(
-        claveInvalida
-          ? 'La clave de Supabase de esta versión de Quimera no es válida. No es tu contraseña: avisa a quien publicó la app.'
-          : sinRespuesta
-            ? `No se pudo conectar con Supabase (${error?.message ?? 'sin respuesta'}). Revisa la conexión.`
-            : 'Correo o contraseña incorrectos.',
-      );
-    }
-    const { data: perfil, error: errPerfil } = await supabase
-      .from('perfiles')
-      .select('rol, nombre')
-      .eq('id', data.user.id)
-      .maybeSingle();
-    if (errPerfil || perfil?.rol !== 'fde') {
-      await supabase.auth.signOut();
-      throw new Error('Esta cuenta no tiene rol de consultor FDE.');
-    }
-    return {
-      id: data.user.id,
-      correo: data.user.email ?? correo.trim(),
-      nombre: perfil.nombre || 'Consultor FDE',
-    };
+  iniciarSesionGithub: iniciarGithub,
+
+  async actualizarCorreo(correo) {
+    if (!supabase) throw new Error('Falta configurar Supabase.');
+    const { data, error } = await supabase.auth.updateUser({ email: correo });
+    if (error) throw new Error('No se pudo solicitar el cambio de correo. Revisa la dirección, la conexión o intenta más tarde.');
+    return data.user.email ?? '';
   },
 
   async cerrarSesion() {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw new Error('No se pudo cerrar la sesión. Reintenta.');
   },
 
   async guardarCodigo(usuarioId, codigo, expiraIso) {
@@ -140,6 +117,11 @@ export function restablecerServicioAuthEscritorio() {
 export const authFde = $state({
   configurado: true,
   cargando: false,
+  esperandoGithub: false,
+  completandoGithub: false,
+  guardandoCorreo: false,
+  mensajeCorreo: null as string | null,
+  errorCorreo: null as string | null,
   usuario: null as UsuarioFdeEscritorio | null,
   codigoActivo: null as { codigo: string; cargaQr: string; expiraMs: number } | null,
   segundosRestantes: 0,
@@ -156,7 +138,7 @@ export async function iniciarAuthEscritorio() {
   try {
     const u = await servicioActual.obtenerSesionFde();
     authFde.usuario = u;
-    if (u) {
+    if (u?.esFde) {
       authFde.dispositivosReales = await servicioActual.listarDispositivos(u.id);
     }
   } catch (err) {
@@ -166,31 +148,77 @@ export async function iniciarAuthEscritorio() {
   }
 }
 
-export async function entrarFdeEscritorio(correo: string, contrasena: string): Promise<boolean> {
+let intentoGithub: AbortController | null = null;
+
+export async function entrarConGithub(): Promise<boolean> {
+  if (intentoGithub) return false;
+  const intento = new AbortController();
+  intentoGithub = intento;
   authFde.error = null;
-  if (!correo.trim() || !correo.includes('@')) {
-    authFde.error = 'Escribe un correo electrónico válido.';
-    return false;
-  }
-  if (contrasena.length < 6) {
-    authFde.error = 'Escribe tu contraseña (mínimo 6 caracteres).';
-    return false;
-  }
+  authFde.esperandoGithub = true;
   try {
-    const u = await servicioActual.iniciarSesionFde(correo, contrasena);
-    authFde.usuario = u;
-    authFde.dispositivosReales = await servicioActual.listarDispositivos(u.id);
+    await servicioActual.iniciarSesionGithub(intento.signal, () => { authFde.completandoGithub = true; });
+    if (intento.signal.aborted) return false;
+    const usuario = await servicioActual.obtenerSesionFde();
+    if (!usuario) throw new Error('No se recibió una sesión. Inicia un nuevo intento.');
+    authFde.usuario = usuario;
+    if (usuario.esFde) {
+      // Un fallo de dispositivos no invalida una sesión correcta.
+      try { authFde.dispositivosReales = await servicioActual.listarDispositivos(usuario.id); }
+      catch { authFde.error = 'Entraste, pero no se pudieron cargar los dispositivos. Reintenta desde Vincular.'; }
+    } else authFde.dispositivosReales = [];
     return true;
   } catch (err) {
-    authFde.error = err instanceof Error ? err.message : String(err);
+    if (!intento.signal.aborted) authFde.error = err instanceof Error ? err.message : String(err);
     return false;
+  } finally {
+    intentoGithub = null;
+    authFde.esperandoGithub = false;
+    authFde.completandoGithub = false;
   }
 }
 
+export function cancelarAccesoGithub() {
+  if (!authFde.completandoGithub) intentoGithub?.abort();
+}
+
+export async function cambiarCorreoEscritorio(correo: string): Promise<boolean> {
+  if (authFde.guardandoCorreo) return false;
+  authFde.errorCorreo = null;
+  authFde.mensajeCorreo = null;
+  const email = correo.trim();
+  if (!authFde.usuario || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    authFde.errorCorreo = 'Escribe un correo electrónico válido.';
+    return false;
+  }
+  if (email === authFde.usuario.correo) {
+    authFde.errorCorreo = 'Ese ya es tu correo actual.';
+    return false;
+  }
+  authFde.guardandoCorreo = true;
+  try {
+    const usuario = authFde.usuario;
+    const actual = await servicioActual.actualizarCorreo(email);
+    if (authFde.usuario === usuario) authFde.usuario.correo = actual;
+    authFde.mensajeCorreo = 'Revisa tu correo para confirmar el cambio. Según la configuración, también debes confirmarlo en la dirección anterior.';
+    return true;
+  } catch (err) {
+    authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo solicitar el cambio de correo.';
+    return false;
+  } finally { authFde.guardandoCorreo = false; }
+}
+
+export const AVISO_CONSULTOR = 'Esta sección usa datos de clientes en la nube. Un administrador debe habilitarte como consultor para acceder a Trabajos, teléfono, vinculación QR y avisos.';
+
+export function esConsultor(): boolean { return authFde.usuario?.esFde === true; }
+
 export async function cerrarSesionEscritorio() {
   authFde.error = null;
-  await servicioActual.cerrarSesion();
+  try { await servicioActual.cerrarSesion(); }
+  catch { authFde.error = 'No se pudo cerrar la sesión. Reintenta.'; return; }
   authFde.usuario = null;
+  authFde.mensajeCorreo = null;
+  authFde.errorCorreo = null;
   authFde.codigoActivo = null;
   authFde.segundosRestantes = 0;
   authFde.recienVinculado = false;
@@ -198,7 +226,7 @@ export async function cerrarSesionEscritorio() {
 }
 
 export async function generarCodigoQrReal(): Promise<string | null> {
-  if (!authFde.usuario) return null;
+  if (!esConsultor() || !authFde.usuario) { authFde.error = AVISO_CONSULTOR; return null; }
   authFde.error = null;
   authFde.recienVinculado = false;
   const codigo = generarCodigoSeguro();
@@ -228,7 +256,7 @@ export function actualizarCuentaRegresivaQr() {
 }
 
 export async function verificarCanjeCodigo(): Promise<boolean> {
-  if (!authFde.usuario || !authFde.codigoActivo) return false;
+  if (!esConsultor() || !authFde.usuario || !authFde.codigoActivo) return false;
   const usado = await servicioActual.consultarCodigoUsado(authFde.codigoActivo.codigo);
   if (usado) {
     authFde.recienVinculado = true;
@@ -241,6 +269,7 @@ export async function verificarCanjeCodigo(): Promise<boolean> {
 }
 
 export async function desvincularDispositivoReal(id: string): Promise<boolean> {
+  if (!esConsultor()) { authFde.error = AVISO_CONSULTOR; return false; }
   authFde.error = null;
   try {
     await servicioActual.eliminarDispositivo(id);

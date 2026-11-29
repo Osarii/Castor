@@ -1,4 +1,5 @@
 mod internet;
+mod auth_github;
 mod browser_lifecycle;
 mod capture_export;
 mod design;
@@ -32,6 +33,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(design::DesignState::default())
         .manage(internet::InternetState::default())
+        .manage(auth_github::AuthGithub::default())
         .setup(|app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -80,6 +82,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            auth_github::github_preparar,
+            auth_github::github_esperar,
+            auth_github::github_cancelar,
+            auth_github::github_abrir,
             secretos::secretos,
             internet::internet_browser,
             cuentas_codex::cuentas_codex_listar,

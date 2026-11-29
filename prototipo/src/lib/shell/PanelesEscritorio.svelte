@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
   import { nav } from '$lib/estado';
   import { untrack } from 'svelte';
   import { aplicaciones, escritorio, cerrarPanel } from './escritorio.svelte';
@@ -27,9 +28,9 @@
       {:else if panel.id === 'reuniones'}
         {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
       {:else if panel.id === 'reportes'}
-        {#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}
+        {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
       {:else if panel.id === 'trabajos'}
-        {#await import('$lib/modulos/trabajos/Trabajos.svelte')}<p role="status">Abriendo trabajos…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudieron abrir los trabajos.</p>{/await}
+        {#if authFde.usuario?.esFde}{#await import('$lib/modulos/trabajos/Trabajos.svelte')}<p role="status">Abriendo trabajos…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudieron abrir los trabajos.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
       {:else if panel.id === 'concentracion'}
         {#await import('./Concentracion.svelte')}<p role="status">Abriendo concentración…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir concentración.</p>{/await}
       {:else if panel.id === 'actividad'}

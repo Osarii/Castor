@@ -1,3 +1,4 @@
+import { esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
 // Servicio del módulo «Escucha»: integración de reportes, seguimiento con hash,
 // adjuntos validados en Rust y creación de trabajos para Fiber.
 import { supabase } from '$lib/supabase';
@@ -249,6 +250,7 @@ export function descargarArchivo(nombre: string, datos: unknown, mime = 'applica
 // ---------------------------------------------------------------------------
 
 function obtenerCliente() {
+  if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
   if (!supabase) throw new Error('Falta configurar Supabase en .env.local.');
   return supabase;
 }

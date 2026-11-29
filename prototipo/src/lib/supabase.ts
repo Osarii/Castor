@@ -22,6 +22,8 @@ export const supabase: SupabaseClient | null = supabaseConfigurado
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        // El HTML móvil conserva su flujo actual, incluidas las sesiones de Android.
+        flowType: typeof document !== 'undefined' && document.body.classList.contains('app-movil-body') ? 'implicit' : 'pkce',
       },
     })
   : null;

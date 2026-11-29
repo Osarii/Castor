@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
   import { usarNavegacion, tareasVisibles, tareasUI } from '$lib/estado';
   import { pasoSiguiente } from '$lib/estado/tareasModelo';
   import { tick } from 'svelte';
@@ -30,7 +31,7 @@
           {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
         {:else if nav.seccion === 'entradas'}
           {#if nav.entrada === 'reportes'}
-            {#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}
+            {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
           {:else}
             {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
           {/if}

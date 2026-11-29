@@ -1,3 +1,4 @@
+import { esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
 // Servicios reales del escritorio: Supabase para FDE/trabajos/avisos/dispositivos
 // y Tauri (servidor Go local) para proyectos, reuniones, transcripciones y casos.
 import { supabase } from '$lib/supabase';
@@ -88,6 +89,7 @@ export function mapearAvisoDb(a: AvisoDb): AvisoFde {
 }
 
 async function obtenerUsuarioId(): Promise<string> {
+  if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
   const ses = await servicioSupabaseMovil.obtenerSesion();
   if (!ses) throw new Error('Inicia sesión como FDE para continuar.');
   return ses.userId;
@@ -96,6 +98,7 @@ async function obtenerUsuarioId(): Promise<string> {
 export const serviciosReales: Servicios = {
   async listarDispositivos(): Promise<Dispositivo[]> {
     if (enTauri()) return serviciosTauri.listarDispositivos();
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const ses = await servicioSupabaseMovil.obtenerSesion();
     if (!ses) return [];
     const lista = await servicioSupabaseMovil.listarDispositivos(ses.userId);
@@ -154,6 +157,7 @@ export const serviciosReales: Servicios = {
   },
 
   async listarTrabajos(): Promise<Trabajo[]> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const ses = await servicioSupabaseMovil.obtenerSesion();
     if (!ses) return [];
     const filas = await servicioSupabaseMovil.listarTrabajos();
@@ -195,6 +199,7 @@ export const serviciosReales: Servicios = {
   },
 
   async renombrarTrabajo(id: string, titulo: string): Promise<Trabajo> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const actualizado = await servicioSupabaseMovil.renombrarTrabajo(id, titulo);
     return mapearTrabajoDb(actualizado);
   },
@@ -210,6 +215,7 @@ export const serviciosReales: Servicios = {
     texto: string,
     origen: 'texto' | 'voz'
   ): Promise<MensajeTrabajo> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const ev = await servicioSupabaseMovil.crearEvento(
       id,
       origen === 'voz' ? 'instruccion_voz' : 'instruccion',
@@ -225,6 +231,7 @@ export const serviciosReales: Servicios = {
   },
 
   async listarAvisos(): Promise<AvisoFde[]> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const ses = await servicioSupabaseMovil.obtenerSesion();
     if (!ses) return [];
     const filas = await servicioSupabaseMovil.listarAvisos(ses.userId);
@@ -232,6 +239,7 @@ export const serviciosReales: Servicios = {
   },
 
   async resolverAviso(avisoId: string): Promise<AvisoFde> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     const res = await servicioSupabaseMovil.resolverAviso(avisoId);
     return mapearAvisoDb(res);
   },
@@ -261,6 +269,7 @@ export const serviciosReales: Servicios = {
   },
 
   async desvincularDispositivo(id: string): Promise<void> {
+    if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
     await servicioSupabaseMovil.desvincularDispositivo(id);
   },
 };

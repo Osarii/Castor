@@ -14,7 +14,10 @@ const {
   cerrarSesionEscritorio,
   configurarServicioAuthEscritorio,
   desvincularDispositivoReal,
-  entrarFdeEscritorio,
+  entrarConGithub,
+  cancelarAccesoGithub,
+  cambiarCorreoEscritorio,
+  iniciarAuthEscritorio,
   generarCodigoQrReal,
   restablecerServicioAuthEscritorio,
   verificarCanjeCodigo,
@@ -24,18 +27,18 @@ function crearDobleEscritorio(opciones?: { rol?: 'fde' | 'empresario'; urlMovil?
   let usado = false;
   let ultimoCodigo = '';
   const dispositivos: DispositivoReal[] = [];
+  let sesion = false;
+  let consultas = 0;
+  let actualizaciones = 0;
+  const usuario = { id: 'fde-1', correo: 'fde@quimera.example', nombre: 'Usuario de Quimera', esFde: (opciones?.rol ?? 'fde') === 'fde' };
 
   const servicio: ServicioAuthEscritorio = {
     configurado: true,
     urlMovil: opciones?.urlMovil ?? 'https://quimera.example/movil.html',
-    async obtenerSesionFde() { return null; },
-    async iniciarSesionFde(correo) {
-      if ((opciones?.rol ?? 'fde') !== 'fde') {
-        throw new Error('Esta cuenta no tiene rol de consultor FDE.');
-      }
-      return { id: 'fde-1', correo, nombre: 'Consultor FDE' };
-    },
-    async cerrarSesion() {},
+    async obtenerSesionFde() { return sesion ? { ...usuario } : null; },
+    async iniciarSesionGithub() { sesion = true; },
+    async actualizarCorreo() { actualizaciones++; return usuario.correo; },
+    async cerrarSesion() { sesion = false; },
     async guardarCodigo(_uid, codigo) {
       ultimoCodigo = codigo;
       usado = false;
@@ -44,6 +47,7 @@ function crearDobleEscritorio(opciones?: { rol?: 'fde' | 'empresario'; urlMovil?
       return codigo === ultimoCodigo && usado;
     },
     async listarDispositivos() {
+      consultas++;
       return [...dispositivos];
     },
     async eliminarDispositivo(id) {
@@ -54,6 +58,8 @@ function crearDobleEscritorio(opciones?: { rol?: 'fde' | 'empresario'; urlMovil?
 
   return {
     servicio,
+    consultas: () => consultas,
+    actualizaciones: () => actualizaciones,
     marcarCanjeado() {
       usado = true;
       dispositivos.unshift({ id: 'dev-1', nombre: 'iPhone', vinculado: new Date().toISOString() });
@@ -97,27 +103,31 @@ describe('login FDE de escritorio y vinculación QR real (doble en memoria)', ()
     authFde.recienVinculado = false;
     authFde.dispositivosReales = [];
     authFde.error = null;
+    authFde.errorCorreo = null; authFde.mensajeCorreo = null; authFde.guardandoCorreo = false; authFde.esperandoGithub = false;
   });
 
   afterEach(() => {
     restablecerServicioAuthEscritorio();
   });
 
-  test('rechaza cuentas sin rol FDE con mensaje claro', async () => {
+  test('admite cuentas sin rol FDE sin consultar dispositivos ni generar QR', async () => {
     const doble = crearDobleEscritorio({ rol: 'empresario' });
     configurarServicioAuthEscritorio(doble.servicio);
 
-    const ok = await entrarFdeEscritorio('cliente@negocio.com', 'secreta123');
-    expect(ok).toBe(false);
-    expect(authFde.usuario).toBeNull();
-    expect(authFde.error).toContain('rol de consultor FDE');
+    const ok = await entrarConGithub();
+    expect(ok).toBe(true);
+    expect(authFde.usuario?.esFde).toBe(false);
+    expect(doble.consultas()).toBe(0);
+    expect(await generarCodigoQrReal()).toBeNull();
+    expect(await desvincularDispositivoReal('ajeno')).toBe(false);
+    expect(authFde.error).toContain('administrador');
   });
 
   test('genera código, detecta vencimiento, detecta canje y desvincula dispositivo', async () => {
     const doble = crearDobleEscritorio();
     configurarServicioAuthEscritorio(doble.servicio);
 
-    expect(await entrarFdeEscritorio('fde@quimera.example', 'secreta123')).toBe(true);
+    expect(await entrarConGithub()).toBe(true);
     const codigo = await generarCodigoQrReal();
     expect(codigo?.length).toBe(8);
     expect(authFde.codigoActivo?.cargaQr).toContain(`?c=${codigo}`);
@@ -142,5 +152,100 @@ describe('login FDE de escritorio y vinculación QR real (doble en memoria)', ()
 
     await cerrarSesionEscritorio();
     expect(authFde.usuario).toBeNull();
+  });
+});
+
+
+describe('estados OAuth, sesión y correo de escritorio', () => {
+  afterEach(() => { restablecerServicioAuthEscritorio(); authFde.usuario = null; });
+  test('restaura una sesión existente sin iniciar OAuth', async () => {
+    const doble = crearDobleEscritorio({ rol: 'empresario' });
+    await doble.servicio.iniciarSesionGithub(new AbortController().signal, () => {});
+    doble.servicio.iniciarSesionGithub = async () => { throw new Error('No debe abrir OAuth'); };
+    configurarServicioAuthEscritorio(doble.servicio);
+    await iniciarAuthEscritorio();
+    expect(authFde.usuario?.esFde).toBe(false);
+    expect(doble.consultas()).toBe(0);
+  });
+  test('espera, evita intentos duplicados y cancela sin error ni sesión', async () => {
+    const doble = crearDobleEscritorio();
+    let llamadas = 0;
+    doble.servicio.iniciarSesionGithub = (signal) => new Promise((_, reject) => {
+      llamadas++;
+      signal.addEventListener('abort', () => reject(new Error('Cancelado')), { once: true });
+    });
+    configurarServicioAuthEscritorio(doble.servicio);
+    const pendiente = entrarConGithub();
+    expect(authFde.esperandoGithub).toBe(true);
+    expect(await entrarConGithub()).toBe(false);
+    expect(llamadas).toBe(1);
+    cancelarAccesoGithub();
+    expect(await pendiente).toBe(false);
+    expect(authFde.esperandoGithub).toBe(false);
+    expect(authFde.error).toBeNull();
+    expect(authFde.usuario).toBeNull();
+  });
+  test('muestra errores de puerto y permite reintentar', async () => {
+    const doble = crearDobleEscritorio();
+    const iniciar = doble.servicio.iniciarSesionGithub;
+    doble.servicio.iniciarSesionGithub = async () => { throw new Error('El puerto 47613 está ocupado.'); };
+    configurarServicioAuthEscritorio(doble.servicio);
+    expect(await entrarConGithub()).toBe(false);
+    expect(authFde.error).toContain('47613');
+    expect(authFde.esperandoGithub).toBe(false);
+    doble.servicio.iniciarSesionGithub = iniciar;
+    expect(await entrarConGithub()).toBe(true);
+  });
+  test('fallar dispositivos no bloquea la entrada del consultor', async () => {
+    const doble = crearDobleEscritorio();
+    doble.servicio.listarDispositivos = async () => { throw new Error('Sin red'); };
+    configurarServicioAuthEscritorio(doble.servicio);
+    expect(await entrarConGithub()).toBe(true);
+    expect(authFde.usuario?.esFde).toBe(true);
+  });
+  test('valida el correo y mantiene el actual hasta la confirmación', async () => {
+    const doble = crearDobleEscritorio();
+    configurarServicioAuthEscritorio(doble.servicio);
+    await entrarConGithub();
+    expect(await cambiarCorreoEscritorio('no válido')).toBe(false);
+    expect(await cambiarCorreoEscritorio(authFde.usuario!.correo)).toBe(false);
+    expect(doble.actualizaciones()).toBe(0);
+    expect(await cambiarCorreoEscritorio(' nuevo@quimera.example ')).toBe(true);
+    expect(authFde.usuario?.correo).toBe('fde@quimera.example');
+    expect(authFde.mensajeCorreo).toContain('confirmar');
+    expect(doble.actualizaciones()).toBe(1);
+  });
+  test('termina el canje final sin cancelar una sesión que ya se está guardando', async () => {
+    const doble = crearDobleEscritorio();
+    const iniciar = doble.servicio.iniciarSesionGithub;
+    let finalizar!: () => void;
+    let senal!: AbortSignal;
+    doble.servicio.iniciarSesionGithub = async (signal, alIntercambiar) => {
+      senal = signal;
+      alIntercambiar();
+      await new Promise<void>((resolve) => { finalizar = resolve; });
+      await iniciar(signal, alIntercambiar);
+    };
+    configurarServicioAuthEscritorio(doble.servicio);
+    const pendiente = entrarConGithub();
+    expect(authFde.completandoGithub).toBe(true);
+    cancelarAccesoGithub();
+    expect(senal.aborted).toBe(false);
+    finalizar();
+    expect(await pendiente).toBe(true);
+    expect(authFde.completandoGithub).toBe(false);
+  });
+  test('correo y cierre de sesión fallidos conservan la sesión', async () => {
+    const doble = crearDobleEscritorio();
+    configurarServicioAuthEscritorio(doble.servicio);
+    await entrarConGithub();
+    doble.servicio.actualizarCorreo = async () => { throw new Error('No se pudo solicitar el cambio.'); };
+    expect(await cambiarCorreoEscritorio('otro@quimera.example')).toBe(false);
+    expect(authFde.errorCorreo).toContain('No se pudo');
+    expect(authFde.guardandoCorreo).toBe(false);
+    doble.servicio.cerrarSesion = async () => { throw new Error('Sin red'); };
+    await cerrarSesionEscritorio();
+    expect(authFde.usuario).not.toBeNull();
+    expect(authFde.error).toContain('cerrar');
   });
 });

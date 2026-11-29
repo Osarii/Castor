@@ -5,6 +5,7 @@
   import {
     actualizarCuentaRegresivaQr,
     authFde,
+    AVISO_CONSULTOR,
     cerrarSesionEscritorio,
     desvincularDispositivoReal,
     generarCodigoQrReal,
@@ -12,7 +13,6 @@
   } from '$lib/estado/authEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { generarMatrizQr } from '$lib/util/qr';
-  import LoginFdeEscritorio from './LoginFdeEscritorio.svelte';
 
   let { visible = true }: { visible?: boolean } = $props();
   let montado = $state(false);
@@ -58,8 +58,8 @@
       </p>
     {:else if authFde.cargando}
       <p class="trab-guia">Comprobando sesión de consultor FDE…</p>
-    {:else if !authFde.usuario}
-      <LoginFdeEscritorio />
+    {:else if !authFde.usuario?.esFde}
+      <p class="trab-guia" role="status">{AVISO_CONSULTOR}</p>
     {:else}
       <div class="sesion-cab">
         <div>
