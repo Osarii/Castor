@@ -23,6 +23,10 @@
   }
   const teclaMenu = (e: KeyboardEvent, t: (typeof tareas)[number]) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) abrirMenu(e, t); };
   let cerrados = $state<Record<string, boolean>>({});
+  function cerrarProyectos() {
+    nav.arbolVisible = false; cerrarMenuMovil();
+    void tick().then(() => document.querySelector<HTMLButtonElement>('[data-proyectos]')?.focus());
+  }
   const tareas = $derived(tareasVisibles());
   let filtro = $state<FiltroArbol>('todas');
   const grupos = $derived(gruposArbol(proyectos.lista, tareas, filtro));
@@ -36,9 +40,9 @@
   function nueva(proyecto = '') { proyectoInicial = proyecto; modalTarea = true; }
   function siguiente() { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrir(t); }
 </script>
-<svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} />
+<svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} onkeydowncapture={(e) => { if (e.key === 'Escape' && (movil.current ? nav.menuMovil : nav.arbolVisible) && !menu && !modalProyecto && !modalTarea && !document.querySelector('[role="dialog"], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); cerrarProyectos(); } }} />
 <aside data-recorrido="arbol" class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} inert={movil.current && !nav.menuMovil} aria-label="Proyectos y tareas">
-  <header class="cabecera-proyectos"><div class="sec"><Icono nombre="maletin" /><h2>Proyectos</h2><span>{proyectos.lista.length}</span><button title="Añadir proyecto" aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button></div></header>
+  <header class="cabecera-proyectos"><div class="sec"><Icono nombre="maletin" /><h2>Proyectos</h2><span>{proyectos.lista.length}</span><button title="Añadir proyecto" aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button><button aria-label="Cerrar proyectos" onclick={cerrarProyectos}><Icono nombre="cerrar" /></button></div></header>
   <div class="filtros" role="group" aria-label="Estado de las tareas">
     {#each [{ id: 'todas', nombre: 'Todas', cantidad: tareas.length }, { id: 'trabajando', nombre: 'En curso', cantidad: trabajando }, { id: 'necesita', nombre: 'Te necesitan', cantidad: necesitan.length }] as const as opcion}
       <button aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>{opcion.nombre} <span>{opcion.cantidad}</span></button>

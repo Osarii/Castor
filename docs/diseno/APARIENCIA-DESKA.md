@@ -10,14 +10,17 @@ de los programas conectados.
 
 ## Referencia y límites de la inspección
 
-La referencia visual es la captura suministrada: escritorio cálido, paneles
-oscuros elevados, bordes finos, navegación tipo dock y acentos coral.
+La referencia vigente son las capturas suministradas, en especial
+`capturas/deska/demo.png`, y la lectura pública de [deska.dev](https://deska.dev/)
+el 29 de noviembre de 2026. Se observó la separación de barras por función,
+la densidad de las ventanas y la relación entre dock, asistente y escritorio.
+La búsqueda web entrega la descripción de la demo; no permite verificar sus
+interacciones renderizadas. No se descargó ni ejecutó su aplicación, ni se
+copiaron código, estilos, textos, marcas, iconos, fondos o imágenes.
 
-El archivo `Deska-2.7.0-win.zip` supera el límite de transferencia de 32 MiB de
-la herramienta disponible. No se inspeccionó su contenido, no se ejecutaron
-sus binarios y no se determinó si utiliza Node, Electron u otra tecnología.
-Esta entrega es una recreación visual original a partir de la imagen; no es
-una conversión ni ingeniería inversa verificada del código de Deska.
+La evolución implementada y sus límites están en
+[la entrega nocturna](../noche/diseno.md), que prevalece sobre las descripciones
+anteriores de barras y paneles de este documento.
 
 ## Implementación
 
@@ -31,8 +34,10 @@ una conversión ni ingeniería inversa verificada del código de Deska.
   `--pri-t` (`#A01F25` claro, `#FF969A` oscuro) para AA sobre selecciones y tintes.
   Éxito verde, aviso ámbar y error rosado con mensaje o icono además de color.
   Logo y panda conservan sus recursos originales.
-- Marco de trabajo con fondo texturado estático, barra superior compacta,
-  paneles con relieve y navegación lateral independiente.
+- Cápsula de identidad y ruta a la izquierda, acciones independientes a la
+  derecha; riel flotante de iconos grandes y proyectos/filtros desplegables.
+  Dock por grupos con ventanas, asistente al centro y atención/consumo.
+  Se conservan el fondo guardado y la textura original cuando corresponde.
 - Tablero de tareas, chat, diseño, ajustes, tarjetas y controles comparten
   superficies, bordes y colores. Los datos que muestran siguen siendo los de Quimera.
 - El tema oscuro y el dock compacto son valores iniciales cuando no existe una
@@ -57,10 +62,11 @@ una conversión ni ingeniería inversa verificada del código de Deska.
 
 ## Modo oscuro glass
 
-El tema oscuro utiliza superficies translúcidas, reflejos estáticos y blur de
-10 px en el marco principal, navegación y barras. Conserva la paleta C;
+Ambos temas utilizan reflejos estáticos y blur de 10 px en la capa exterior
+de las ventanas, el riel y las cápsulas superiores. El dock usa tinte sin blur. Conserva la paleta C;
 campos, paneles de lectura y menús son opacos para conservar el contraste sobre
-fondos personalizados. El riel mantiene una opacidad del 96% en ambos temas.
+fondos personalizados. El árbol desplegable tiene 96% de opacidad en ambos temas; paneles, campos y
+tarjetas de lectura son opacos. El centro de ventana tiene 93% de opacidad.
 
 El blur del panel principal y de los laterales vive en una capa decorativa con
 `pointer-events: none`, para conservar las coordenadas de menús flotantes y

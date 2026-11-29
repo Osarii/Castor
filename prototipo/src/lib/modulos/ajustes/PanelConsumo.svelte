@@ -188,7 +188,7 @@
   .agente-cabecera small { font-size: .875rem; font-weight: 400; color: var(--txt2); }
   .barra { height: 8px; margin: 8px 0; border-radius: 9px; background: var(--acento-fondo); overflow: hidden; }
   .barra span { display: block; height: 100%; border-radius: inherit; background: var(--acento); }
-  .nota { padding: 12px 14px; border-left: 3px solid var(--borde-fuerte); background: var(--superficie-secundaria); }
+  .nota { padding: 12px 14px; border: 1px solid var(--borde);border-radius:var(--r-control); background: var(--superficie-secundaria); }
   details { border-top: 1px solid var(--borde); padding-top: 10px; min-width: 0; }
   summary { cursor: pointer; font-weight: 700; }
   details > p, details > button { margin-top: 10px; }

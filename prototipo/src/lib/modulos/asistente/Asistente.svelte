@@ -24,6 +24,7 @@
   let escucha: Promise<UnlistenFn | null>;
   let validandoSesion = $state(false);
   let accionActual = $state(''), editando = $state(false);
+  let pasos = $state<string[]>([]);
   const estado: Estado = $derived(error ? 'error' : comprobando || (ocupado && validandoSesion) ? 'comprobando' : ocupado ? 'pensando' : aplicando ? 'ejecutando' : editando && mensaje.trim() ? 'leyendo' : respuesta?.acciones.length && !aplicada ? 'esperando' : respuesta ? 'listo' : 'reposo');
   const etiqueta = $derived(error ? error : estado === 'comprobando' ? 'Comprobando sesión…' : ocupado ? 'Pensando…' : aplicando ? accionActual : estado === 'leyendo' ? 'Leyendo tu mensaje' : estado === 'esperando' ? 'Revisa la propuesta' : aplicada ? 'Acciones aplicadas' : respuesta ? 'Respuesta lista' : 'Disponible');
   $effect(() => alEstado(estado, etiqueta));
@@ -72,6 +73,7 @@
     e.preventDefault();
     if (ocupado || aplicando || !proveedor || !mensaje.trim() || document.hidden) return;
     editando = false; error = ''; respuesta = null; aplicada = false; interrumpida = false; borrador = null; busqueda = ''; resumen = '';
+    pasos = [];
     captura = capturar();
     const consulta = crypto.randomUUID(); id = consulta; ocupado = true; validandoSesion = true;
     try {
@@ -99,6 +101,7 @@
       aplicada = await aplicarAcciones(respuesta.acciones, disponible, a => {
         if (!destinoVigente(a)) throw new Error('Un destino se cerró durante la propuesta. Envía el mensaje de nuevo.');
         ejecutar(a);
+        pasos = [...pasos, describir(a, captura.contexto)];
       }, (a, i) => { accionActual = `${i + 1}/${respuesta!.acciones.length} · ${describir(a, captura.contexto)}`; });
       if (!aplicada && actual === turno) { interrumpida = true; error = 'Se detuvieron las acciones pendientes. Las ya aplicadas se conservan; envía otra consulta.'; }
     } catch (e) { interrumpida = true; error = String(e); }
@@ -145,18 +148,22 @@
         {#each proveedores as p}<option value={p}>{p === 'codex' ? 'Codex · ChatGPT' : `Claude Code ${version}`}</option>{/each}
       </select>
     </label>
+    <details class="alcance"><summary>Alcance y privacidad</summary>
     <p class="ayuda">Usa tu suscripción y puede consumir su cuota. Se envían tu mensaje y los nombres y estados visibles de hasta 100 proyectos y tareas. No se envían archivos ni rutas.</p>
     <p class="ayuda">Cada mensaje es independiente; no se envía el historial. Puedes navegar, gestionar ventanas, buscar nombres, cambiar el tema o preparar un borrador. No puede buscar en Internet, clonar, editar archivos ni iniciar agentes.</p>
     <p class="ayuda">Codex no está habilitado aquí: todavía no hay una barrera verificada para desactivar todas sus herramientas. Puedes usar Claude Code compatible con una sesión de suscripción.</p>
+    </details>
     {#if !comprobando && !proveedores.length}<p>No hay un proveedor disponible. Revisa el motivo indicado y pulsa Volver a comprobar. El asistente de escritorio no está disponible en Android.</p>{/if}
     <button type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Volver a comprobar</button>
+    {#if ocupado || aplicando}<div class="actividad" role="status"><span class="indicador"></span>{etiqueta}</div>{/if}
     {#if respuesta}
       <p class="respuesta">{respuesta.texto}</p>
-      {#if respuesta.acciones.length}<ol>{#each respuesta.acciones as a}<li>{describir(a, captura.contexto)}</li>{/each}</ol>
+      {#if respuesta.acciones.length}<h3>Propuesta</h3><ol>{#each respuesta.acciones as a}<li>{describir(a, captura.contexto)}</li>{/each}</ol>
         <button class="primario" type="button" onclick={aplicar} disabled={aplicada || aplicando || interrumpida}>{aplicando ? 'Aplicando acciones…' : aplicada ? 'Propuesta aplicada' : interrumpida ? 'Propuesta interrumpida' : 'Confirmar y aplicar propuesta'}</button>
-        {#if aplicando}<button type="button" onclick={cancelar}>Cancelar acciones pendientes</button>{/if}
+        {#if aplicando}<button type="button" onclick={cancelar}>Detener</button>{/if}
       {/if}
     {/if}
+    {#if pasos.length}<h3>Acciones realizadas</h3><ol aria-label="Acciones realizadas">{#each pasos as paso}<li>{paso}</li>{/each}</ol>{/if}
     {#if resumen}<p role="status">{resumen}</p>{/if}
     {#if busqueda}<div><h3>Resultados de «{busqueda}»</h3>{#each resultados as r}<button class="resultado" type="button" onclick={r.abrir}>{r.nombre}</button>{:else}<p>No hay coincidencias en los proyectos y tareas cargados.</p>{/each}</div>{/if}
     {#if borrador}
@@ -165,7 +172,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <form onsubmit={consultar}>
       <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} onfocus={() => editando = true} oninput={() => editando = true} onblur={() => editando = false} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado || aplicando}></textarea></label>
-      {#if ocupado}<button type="button" onclick={cancelar}>Cancelar consulta</button>{:else}<button class="primario" type="submit" disabled={aplicando || comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
+      {#if ocupado}<button type="button" onclick={cancelar}>Detener</button>{:else}<button class="primario" type="submit" disabled={aplicando || comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
     </form>
   </div>
 </div>
@@ -174,7 +181,8 @@
 {/if}
 
 <style>
-  .asistente{position:relative;width:100%;max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 16px);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-panel);box-shadow:var(--sombra-panel);font-size:var(--f-cuerpo,.875rem)}
+  .asistente{position:relative;width:100%;max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 16px);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-dialogo);box-shadow:var(--sombra-ventana);font-size:var(--f-cuerpo,.875rem)}
+  .alcance{font-size:var(--f-sec);color:var(--txt2)}.alcance summary{cursor:pointer;padding:.5rem 0}.alcance p + p{margin-top:.5rem}.actividad{display:flex;align-items:center;gap:.6rem;padding:.8rem;border-radius:var(--r-control);background:var(--prif);color:var(--pri-t)}.indicador{width:.4rem;height:.4rem;border-radius:50%;background:currentColor;flex:none}
   header :global(svg){width:3.5rem;height:3.5rem}header{display:flex;gap:.5rem;align-items:center;padding:1rem;border-bottom:1px solid var(--linea)}header div{flex:1;min-width:0}h2{font-size:1rem;margin:0}h3{font-size:.9375rem;margin:1rem 0 .5rem}header p{margin:.25rem 0 0;color:var(--txt2);font-size:var(--f-sec)}
   .contenido{overflow:auto;padding:1rem;display:grid;gap:.75rem}label,.borrador,form{display:grid;gap:.5rem}input,select,textarea{width:100%;font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:.6rem}textarea{resize:vertical;min-height:4rem}textarea::placeholder{color:var(--txt2)}p{margin:0;line-height:1.5;overflow-wrap:anywhere}.ayuda{font-size:var(--f-sec);color:var(--txt2)}.respuesta{white-space:pre-wrap}ol{padding-left:1.3rem;margin:0;line-height:1.6;overflow-wrap:anywhere}
   button{min-height:2.25rem;padding:.4rem .75rem;border:1px solid var(--linea2);border-radius:var(--r-control);color:var(--txt);background:var(--campo)}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.55;cursor:default}.primario{background:var(--pri);color:var(--sobre-pri)}.primario:hover:not(:disabled){background:var(--pri-hover,var(--pri))}.resultado{display:block;width:100%;text-align:left;margin-top:.5rem}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}[role='alert']{color:var(--rojo)}

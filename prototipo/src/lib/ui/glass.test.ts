@@ -26,12 +26,12 @@ test('la composición del cristal respeta alfa y extremos', () => {
 
 for (const [i, tema, base] of [[0, 'oscuro', tokensOscuro], [1, 'claro', tokensClaro]] as const) {
   const cristal = tokens[i];
-  test(`cristal ${tema} conserva los alfa anteriores a la paleta C`, () => {
+  test(`cristal ${tema} reserva transparencia para el marco y deja opacas las superficies de lectura`, () => {
     const alfas = i === 0 ? {
-      riel: '94', lado: '94', centro: '80', panel: '99', 'panel-2': '1c', campo: 'b8',
+      riel: '94', lado: 'f5', centro: 'ee', panel: '', 'panel-2': '1c', campo: '',
       'workspace-nav': 'a6', 'lane-surface': '08', 'lane-border': '1a',
-      'ticket-surface': '14', 'ticket-line': '26', linea: '1c', linea2: '4d', resalte: '1c',
-    } : { riel: '94', lado: '94', centro: '80', panel: '99', 'workspace-nav': 'a6', 'ticket-surface': '8c' };
+      'ticket-surface': '', 'ticket-line': '26', linea: '1c', linea2: '4d', resalte: '1c',
+    } : { riel: '94', lado: 'f5', centro: 'ee', panel: '', 'workspace-nav': 'a6', 'ticket-surface': '' };
     for (const [nombre, alfa] of Object.entries(alfas)) {
       expect(cristal[nombre], nombre).toMatch(new RegExp(`^#[\\da-f]{6}${alfa}$`, 'i'));
       if (['riel', 'lado', 'centro', 'panel', 'campo', 'workspace-nav', 'ticket-surface'].includes(nombre)) {

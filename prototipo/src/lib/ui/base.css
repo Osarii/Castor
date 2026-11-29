@@ -4,7 +4,7 @@
 .b {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: var(--h-control-g); padding: 0 12px; border-radius: 9px;
+  min-height: var(--h-control-g); height:auto; padding: 0 12px; border-radius: 9px;
   font-weight: 600; font-size: var(--f-base); white-space: nowrap; letter-spacing: -.005em;
   color: var(--txt);
   background: var(--panel);
@@ -72,7 +72,7 @@ kbd, .tecla {
 
 /* ---------- Pildora de estado ---------- */
 .pil {
-  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 5px;
+  display: inline-flex; align-items: center; gap: 5px; min-height: 1.5rem; padding: 0 7px 0 5px;
   border-radius: 10px; font-size: 0.71875rem; font-weight: 600; white-space: nowrap;
 }
 .pil .ic, .pil svg { width: 12px; height: 12px; }
@@ -90,7 +90,7 @@ kbd, .tecla {
   border-bottom: 1px solid var(--linea); flex: none; min-width: 0;
   min-height: 52px;
 }
-.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -.02em; white-space: normal; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
 .barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
 .barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
 
@@ -189,6 +189,6 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.luci
 .filas-registros > .fila-lista:focus-within { background:var(--sel); box-shadow:inset 3px 0 var(--focus-line); }
 .filas-registros > .fila-lista.ahora { background:var(--sel); }
 
-div.vacio { width:min(100%,680px); margin:16px auto; padding:32px 24px; border:1px dashed var(--linea2); border-radius:var(--r-lg); background:color-mix(in srgb,var(--panel) 82%,transparent); }
+div.vacio { width:min(100%,680px); margin:16px auto; padding:40px 24px; }
 div.vacio .circ { border-color:var(--linea); }
 div.vacio p { max-width:48ch; line-height:1.55; }

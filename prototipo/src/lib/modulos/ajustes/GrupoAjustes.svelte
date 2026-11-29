@@ -11,12 +11,12 @@
 </details>
 
 <style>
-  details { min-width:0;border-bottom:1px solid var(--linea); }
+  details { min-width:0;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel);padding:4px 12px; }
   summary { display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 12px;border-radius:var(--r-control);cursor:pointer;color:var(--txt);list-style:none; }
   summary::-webkit-details-marker { display:none; }
   summary:hover { background:var(--hover); }
   summary:focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
   summary > span { flex:1;min-width:0;font-weight:700;font-size:.9375rem; }
   details[open] > summary > :global(.ic:last-child) { transform:rotate(90deg); }
-  .contenido { display:grid;gap:16px;padding:12px 0 20px;min-width:0; }
+  .contenido { display:grid;gap:16px;padding:8px 8px 20px;min-width:0; }
 </style>
