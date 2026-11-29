@@ -219,9 +219,8 @@ export async function cambiarCorreoEscritorio(correo: string): Promise<boolean> 
     return false;
   }
   authFde.guardandoCorreo = true;
-  const usuarioId = authFde.usuario.id;
+  const usuario = authFde.usuario;
   try {
-    const usuario = authFde.usuario;
     const actual = await servicioActual.actualizarCorreo(email);
     if (authFde.usuario !== usuario) return false;
     Object.assign(usuario, actual);
@@ -230,7 +229,7 @@ export async function cambiarCorreoEscritorio(correo: string): Promise<boolean> 
       : 'Correo actualizado. No hay una confirmación pendiente.';
     return true;
   } catch (err) {
-    if (authFde.usuario?.id === usuarioId) authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo solicitar el cambio de correo.';
+    if (authFde.usuario === usuario) authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo solicitar el cambio de correo.';
     return false;
   } finally { authFde.guardandoCorreo = false; }
 }

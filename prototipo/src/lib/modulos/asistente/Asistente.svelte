@@ -12,7 +12,7 @@
   let { cerrar }: { cerrar: () => void } = $props();
   const clave = 'quimera-asistente-proveedor-v1';
   let proveedores = $state<Proveedor[]>([]), proveedor = $state<Proveedor | ''>('');
-  let comprobando = $state(true), ocupado = $state(false), error = $state(''), mensaje = $state('');
+  let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state('');
   let respuesta = $state<Respuesta | null>(null), aplicada = $state(false), campo: HTMLTextAreaElement;
   let captura = $state.raw(capturar());
   let borrador = $state<{ proyecto: string; titulo: string; criterio: string } | null>(null);
@@ -53,16 +53,18 @@
     return { ps, ts, vs, contexto };
   }
   async function comprobar() {
+    if (comprobando || ocupado || document.hidden || !document.hasFocus()) return;
+    const consulta = crypto.randomUUID(); id = consulta;
     comprobando = true; error = '';
     try {
-      const lista = proveedoresValidos(await invoke('asistente_proveedores'));
-      if (!vigente) return;
+      const lista = proveedoresValidos(await invoke('asistente_proveedores', { id: consulta }));
+      if (!vigente || id !== consulta) return;
       proveedores = lista;
       let guardado: string | null = proveedor;
       try { guardado = localStorage.getItem(clave); } catch {}
       proveedor = elegirProveedor(lista, guardado);
-    } catch { if (vigente) error = 'No se pudieron comprobar las herramientas de IA. Vuelve a comprobar.'; }
-    finally { if (vigente) comprobando = false; }
+    } catch { if (vigente && id === consulta) error = 'No se pudieron comprobar las herramientas de IA. Vuelve a comprobar.'; }
+    finally { if (vigente && id === consulta) { comprobando = false; id = ''; } }
   }
   function recordar() {
     respuesta = null;
@@ -71,8 +73,8 @@
   }
   function cancelar() {
     const anterior = id;
-    id = ''; ocupado = false;
-    if (anterior) void invoke('asistente_cancelar', { id: anterior }).catch(() => { if (vigente) error = 'No se pudo cancelar la herramienta; su límite es de 60 segundos.'; });
+    id = ''; ocupado = false; comprobando = false;
+    if (anterior) void invoke('asistente_cancelar', { id: anterior }).catch(() => { if (vigente) error = 'No se pudo cancelar la herramienta; se detendrá como máximo en 70 segundos, incluida la comprobación de sesión.'; });
   }
   async function consultar(e: SubmitEvent) {
     e.preventDefault();
@@ -131,13 +133,15 @@
     campo?.focus();
     void comprobar();
     const soltar = () => { void dictado.detener(); };
-    const perderFoco = () => { void dictado.detener(true); };
+    const perderFoco = () => { cancelar(); void dictado.detener(true); };
+    const cambiarFoco = (e: FocusEvent) => { if (e.target instanceof Element && !e.target.closest('.asistente')) perderFoco(); };
     const ocultar = () => { if (document.hidden) { cancelar(); perderFoco(); } };
     const tecla = (e: KeyboardEvent) => { if (e.code === 'Space') soltar(); };
     window.addEventListener('pointerup', soltar);
     window.addEventListener('pointercancel', perderFoco);
     window.addEventListener('keyup', tecla);
     window.addEventListener('blur', perderFoco);
+    window.addEventListener('focusin', cambiarFoco);
     document.addEventListener('visibilitychange', ocultar);
     return () => {
       vigente = false; cancelar(); void dictado.detener(true);
@@ -145,6 +149,7 @@
       window.removeEventListener('pointercancel', perderFoco);
       window.removeEventListener('keyup', tecla);
       window.removeEventListener('blur', perderFoco);
+      window.removeEventListener('focusin', cambiarFoco);
       document.removeEventListener('visibilitychange', ocultar);
     };
   });
@@ -160,7 +165,8 @@
       </select>
     </label>
     <p class="ayuda">Usa tu suscripción y puede consumir su cuota. Se envían tu mensaje y los nombres y estados visibles de hasta 100 proyectos y tareas. No se envían archivos ni rutas.</p>
-    {#if !comprobando && !proveedores.length}<p>Inicia sesión en una herramienta compatible instalada en este equipo. Gravity no permite comprobar su sesión. El asistente de escritorio no está disponible en Android.</p>{/if}
+    <p class="ayuda">Codex no está habilitado aquí: todavía no hay una barrera verificada para desactivar todas sus herramientas. Puedes usar Claude Code compatible con una sesión de suscripción.</p>
+    {#if !comprobando && !proveedores.length}<p>No hay una sesión compatible comprobada. Inicia sesión en Claude Code y pulsa Volver a comprobar. El asistente de escritorio no está disponible en Android.</p>{/if}
     <button type="button" onclick={comprobar} disabled={comprobando || ocupado}>Volver a comprobar</button>
     {#if respuesta}
       <p class="respuesta">{respuesta.texto}</p>

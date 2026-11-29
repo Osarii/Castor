@@ -165,6 +165,9 @@ pub fn run() {
             design::export_design_capture,
         ])
         .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed) {
+                asistente::cancelar_activa();
+            }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 let design = window.state::<design::DesignState>().inner().clone();
                 let internet = window.state::<internet::InternetState>().inner().clone();
@@ -178,6 +181,8 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                asistente::cancelar_activa();
+                asistente_proceso::cancelar_todos();
                 app.state::<design::DesignState>().close();
                 app.state::<internet::InternetState>().close();
             }

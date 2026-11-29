@@ -269,6 +269,20 @@ describe('estados OAuth, sesión y correo de escritorio', () => {
     expect(await consulta).toBe(false);
     expect(authFde.usuario).toBeNull();
   });
+  test('un error de correo tardío no aparece al volver a entrar con la misma cuenta', async () => {
+    const doble = crearDobleEscritorio();
+    configurarServicioAuthEscritorio(doble.servicio);
+    await entrarConGithub();
+    let rechazar!: (error: Error) => void;
+    doble.servicio.actualizarCorreo = () => new Promise((_resolve, reject) => { rechazar = reject; });
+    const solicitud = cambiarCorreoEscritorio('nuevo@ejemplo.com');
+    await cerrarSesionEscritorio();
+    await entrarConGithub();
+    rechazar(new Error('Error de la sesión anterior'));
+    expect(await solicitud).toBe(false);
+    expect(authFde.usuario?.id).toBe('fde-1');
+    expect(authFde.errorCorreo).toBeNull();
+  });
   test('termina el canje final sin cancelar una sesión que ya se está guardando', async () => {
     const doble = crearDobleEscritorio();
     const iniciar = doble.servicio.iniciarSesionGithub;

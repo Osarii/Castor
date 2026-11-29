@@ -7,7 +7,7 @@ use tauri::Manager;
 static ACTIVA: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
-pub enum IA { Codex, Claude }
+pub enum IA { #[serde(skip_deserializing)] Codex, Claude }
 impl IA {
     fn nombre(self) -> &'static str { match self { Self::Codex => "codex", Self::Claude => "claude" } }
     fn proveedor(self) -> Proveedor { match self { Self::Codex => Proveedor::Codex, Self::Claude => Proveedor::Claude } }
@@ -25,6 +25,7 @@ impl Carpeta {
 }
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 fn comando(app: &tauri::AppHandle, ia: IA) -> Result<Command, String> {
+    if ia == IA::Codex { return Err("Codex no ofrece una barrera verificada para desactivar todas sus herramientas en este asistente.".into()); }
     let bin = resolver_binario(ia.nombre(), None).ok_or("Herramienta no instalada")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR")).map(PathBuf::from)
@@ -39,6 +40,7 @@ fn comando(app: &tauri::AppHandle, ia: IA) -> Result<Command, String> {
     }
     cmd.env(if ia == IA::Codex { "CODEX_HOME" } else { "CLAUDE_CONFIG_DIR" }, ruta);
     cmd.env("DISABLE_AUTOUPDATER", "1").env("DISABLE_TELEMETRY", "1");
+    cmd.args(["--safe-mode", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}"]);
     Ok(cmd)
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
@@ -49,6 +51,7 @@ fn suscripcion(ia: IA, s: &str) -> bool {
 }
 fn copiar_comando(base: &Command) -> Command {
     let mut cmd = Command::new(base.get_program());
+    cmd.args(base.get_args());
     cmd.env_clear();
     for (key, value) in base.get_envs() { if let Some(value) = value { cmd.env(key, value); } }
     cmd
@@ -61,7 +64,7 @@ fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -
     let Ok(help) = ejecutar(&mut cmd, cancel, Duration::from_secs(5)) else { return false; };
     let flags: &[&str] = match ia {
         IA::Codex => &["--ignore-user-config", "--ignore-rules", "--ephemeral"],
-        IA::Claude => &["--safe-mode", "--tools", "--strict-mcp-config", "--no-session-persistence"],
+        IA::Claude => &["--safe-mode", "--tools", "--disallowedTools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--max-turns"],
     };
     // Versiones sin las barreras necesarias no se ofrecen.
     if flags.iter().any(|f| !help.contains(f)) { return false; }
@@ -69,15 +72,17 @@ fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -
     cmd.current_dir(&dir.0);
     match ia {
         IA::Codex => { cmd.args(["--ignore-user-config", "login", "status"]); }
-        IA::Claude => { cmd.args(["--safe-mode", "auth", "status", "--json"]); }
+        IA::Claude => { cmd.args(["auth", "status", "--json"]); }
     }
     ejecutar(&mut cmd, cancel, Duration::from_secs(5)).is_ok_and(|s| suscripcion(ia, &s))
 }
 #[tauri::command]
-pub async fn asistente_proveedores(app: tauri::AppHandle) -> Result<Vec<IA>, String> {
+pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<Vec<IA>, String> {
+    if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para comprobar los proveedores".into()); }
+    let cancel = reservar(id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let cancel = Arc::new(AtomicBool::new(false));
         Ok([IA::Codex, IA::Claude].into_iter().filter(|ia| comando(&app, *ia).is_ok_and(|base| disponible(&base, *ia, &dir, &cancel))).collect())
     }).await.map_err(|_| "No se pudieron comprobar los proveedores")?
 }
@@ -87,13 +92,22 @@ impl Drop for Turno { fn drop(&mut self) { if let Ok(mut a) = ACTIVA.lock() { *a
 pub fn asistente_cancelar(id: String) {
     if let Ok(a) = ACTIVA.lock() { if let Some((actual, cancel)) = a.as_ref() { if actual == &id { cancel.store(true, Ordering::SeqCst); } } }
 }
+pub fn cancelar_activa() {
+    if let Ok(a) = ACTIVA.lock() { if let Some((_, cancel)) = a.as_ref() { cancel.store(true, Ordering::SeqCst); } }
+}
+fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
+    if uuid::Uuid::parse_str(&id).is_err() { return Err("Identificador inválido".into()); }
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut a = ACTIVA.lock().map_err(|_| "Asistente ocupado")?;
+    if a.is_some() { return Err("Ya hay una consulta en curso".into()); }
+    *a = Some((id, cancel.clone()));
+    Ok(cancel)
+}
 #[tauri::command]
 pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto) -> Result<Respuesta, String> {
     if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar() { return Err("Consulta fuera de los límites".into()); }
-    let cancel = Arc::new(AtomicBool::new(false));
-    { let mut a = ACTIVA.lock().map_err(|_| "Asistente ocupado")?;
-      if a.is_some() { return Err("Ya hay una consulta en curso".into()); }
-      *a = Some((id, cancel.clone())); }
+    if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
+    let cancel = reservar(id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
@@ -101,22 +115,11 @@ pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: I
         if !disponible(&cmd, proveedor, &dir, &cancel) { return Err("El proveedor no tiene una sesión de suscripción compatible".into()); }
         let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
         cmd.current_dir(&dir.0);
-        match proveedor {
-            IA::Codex => { cmd.args(["exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--json", "-c", "approval_policy=\"never\"", "-c", "features.shell_tool=false", "-c", "features.multi_agent=false", "-c", "mcp_servers={}", "-c", "web_search=\"disabled\"", "-c", "model_provider=\"openai\"", "-c", "forced_login_method=\"chatgpt\""]);
-                cmd.arg(format!("{INSTRUCCIONES}\nDATOS JSON:\n{datos}")); }
-            IA::Claude => { cmd.args(["--safe-mode", "--print", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}", "--system-prompt", INSTRUCCIONES, "--", &datos]); }
-        }
+        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--system-prompt", INSTRUCCIONES, "--", &datos]);
         let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
-        let texto = if proveedor == IA::Codex { mensaje_codex(&salida)? } else { salida };
-        validar(texto.trim(), &contexto)
+        validar(salida.trim(), &contexto)
     }).await.map_err(|_| "No se pudo completar la consulta")?
-}
-fn mensaje_codex(s: &str) -> Result<String, String> {
-    let mensajes: Vec<String> = s.lines().filter_map(|linea| serde_json::from_str::<serde_json::Value>(linea).ok())
-        .filter(|v| v["type"] == "item.completed" && v["item"]["type"] == "agent_message")
-        .filter_map(|v| v["item"]["text"].as_str().map(str::to_owned)).collect();
-    mensajes.last().cloned().ok_or("Codex no devolvió una respuesta".into())
 }
 #[cfg(test)]
 mod tests {
@@ -127,6 +130,23 @@ mod tests {
         assert!(!suscripcion(IA::Claude, r#"{"loggedIn":true,"authMethod":"api_key"}"#));
         assert!(!suscripcion(IA::Claude, r#"{"loggedIn":false,"authMethod":"claude.ai"}"#));
         assert!(serde_json::from_str::<IA>("\"shell\"").is_err());
-        assert!(mensaje_codex("{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"text\":\"no\"}}").is_err());
+        assert!(serde_json::from_str::<IA>("\"codex\"").is_err());
+    }
+    #[test]
+    fn las_comprobaciones_conservan_el_entorno_y_las_barreras() {
+        let mut base = Command::new("proveedor-de-prueba");
+        base.env_clear().env("HOME", "/vacio").args(["--safe-mode", "--settings", "{\"disableAllHooks\":true}"]);
+        let copia = copiar_comando(&base);
+        assert_eq!(copia.get_args().collect::<Vec<_>>(), base.get_args().collect::<Vec<_>>());
+        assert_eq!(copia.get_envs().collect::<Vec<_>>(), base.get_envs().collect::<Vec<_>>());
+    }
+    #[test]
+    fn cancela_tambien_la_comprobacion_y_no_admite_dos_procesos() {
+        assert!(reservar("invalido".into()).is_err());
+        let cancel = reservar(uuid::Uuid::new_v4().to_string()).unwrap();
+        let _turno = Turno;
+        assert!(reservar(uuid::Uuid::new_v4().to_string()).is_err());
+        cancelar_activa();
+        assert!(cancel.load(Ordering::SeqCst));
     }
 }

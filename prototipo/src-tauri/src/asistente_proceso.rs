@@ -1,15 +1,26 @@
 //! Proceso acotado y cancelable; nunca interpola texto en un shell.
-use std::{io::Read, process::{Child, Command, Stdio}, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
+use std::{io::Read, process::{Child, Command, Stdio}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
+
+static PROCESOS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+fn matar_grupo(pid: u32) {
+    #[cfg(unix)]
+    { let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+    #[cfg(windows)]
+    { let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+}
+pub fn cancelar_todos() {
+    // Al salir no queda tiempo para que el hilo atienda la señal de cancelación.
+    if let Ok(procesos) = PROCESOS.lock() { for pid in procesos.iter() { matar_grupo(*pid); } }
+}
 
 struct Hijo(Child);
 impl Drop for Hijo {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        { let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{}", self.0.id())]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
-        #[cfg(windows)]
-        { let _ = Command::new("taskkill").args(["/PID", &self.0.id().to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+        let mut procesos = PROCESOS.lock().ok();
+        matar_grupo(self.0.id());
         let _ = self.0.kill();
         let _ = self.0.wait();
+        if let Some(procesos) = procesos.as_mut() { procesos.retain(|pid| *pid != self.0.id()); }
     }
 }
 pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) -> Result<String, String> {
@@ -17,7 +28,11 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
+    let mut procesos = PROCESOS.lock().map_err(|_| "No se pudo registrar la herramienta de IA")?;
+    if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
     let mut hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?);
+    procesos.push(hijo.0.id());
+    drop(procesos);
     let salida = hijo.0.stdout.take().ok_or("Sin salida del proveedor")?;
     let errores = hijo.0.stderr.take().ok_or("Sin diagnóstico del proveedor")?;
     let (tx, rx) = std::sync::mpsc::channel();
@@ -82,6 +97,26 @@ mod tests {
         let inicio = Instant::now();
         assert!(ejecutar(Command::new("/bin/sleep").arg("10"), &cancel, Duration::from_secs(5)).is_err());
         hilo.join().unwrap();
+        assert!(inicio.elapsed() < Duration::from_secs(2));
+    }
+    #[test]
+    fn limita_ambas_salidas_y_termina_descendientes_con_pipes_abiertos() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        // Solo comandos locales de prueba; ningún proveedor ni credencial.
+        for script in ["/usr/bin/yes x", "/usr/bin/yes x >&2"] {
+            assert!(ejecutar(Command::new("/bin/sh").args(["-c", script]), &cancel, Duration::from_secs(2)).is_err());
+        }
+        let inicio = Instant::now();
+        assert_eq!(ejecutar(Command::new("/bin/sh").args(["-c", "sleep 10 & echo listo"]), &cancel, Duration::from_secs(2)).unwrap(), "listo\n");
+        assert!(inicio.elapsed() < Duration::from_secs(2));
+    }
+    #[test]
+    fn termina_el_grupo_sin_esperar_al_bucle_de_cancelacion() {
+        use std::os::unix::process::CommandExt;
+        let mut hijo = Command::new("/bin/sleep").arg("10").process_group(0).spawn().unwrap();
+        let inicio = Instant::now();
+        matar_grupo(hijo.id());
+        assert!(!hijo.wait().unwrap().success());
         assert!(inicio.elapsed() < Duration::from_secs(2));
     }
 }

@@ -11,9 +11,10 @@ int main(int argc, char **argv) {
             assert(quimera_voz_permisos());
         } else {
             assert(!quimera_voz_permisos());
-            NSString *json = [NSString stringWithUTF8String:quimera_voz(0, 1, false)];
-            assert([json containsString:@"NSMicrophoneUsageDescription"]);
         }
+        assert(errorLanzamiento(NSBundle.mainBundle) != nil);
+        NSString *json = [NSString stringWithUTF8String:quimera_voz(0, 1, false)];
+        assert([json containsString:@"Finder"]);
         quimera_voz(1, 10, false);
         NSString *stale = [NSString stringWithUTF8String:quimera_voz(0, 9, false)];
         assert([stale containsString:@"reposo"]);

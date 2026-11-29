@@ -2,6 +2,7 @@
 #import <Speech/Speech.h>
 #import <AVFoundation/AVFoundation.h>
 #include <dlfcn.h>
+#include <unistd.h>
 
 // Clases resueltas al pulsar: Speech/AVFoundation no añaden carga al lanzamiento.
 static AVMediaType audioType;
@@ -28,6 +29,14 @@ static NSString *errorPermisos(NSDictionary *info) {
 }
 
 bool quimera_voz_permisos(void) { return errorPermisos(NSBundle.mainBundle.infoDictionary) == nil; }
+
+static NSString *errorLanzamiento(NSBundle *bundle) {
+    // Un plist incrustado no cambia el proceso responsable de TCC en tauri dev.
+    if (![bundle.bundleURL.pathExtension isEqualToString:@"app"] ||
+        ![bundle.executableURL.URLByDeletingLastPathComponent.lastPathComponent isEqualToString:@"MacOS"] || getppid() != 1)
+        return @"Por seguridad, la voz solo funciona desde Quimera.app abierta desde Finder. No está disponible con tauri dev ni al ejecutar el binario desde una terminal. Puedes escribir el mensaje.";
+    return errorPermisos(bundle.infoDictionary);
+}
 
 // Todo el puente se llama en el hilo principal; ningún objeto de audio existe al arrancar.
 @interface QuimeraVoz : NSObject
@@ -60,9 +69,12 @@ bool quimera_voz_permisos(void) { return errorPermisos(NSBundle.mainBundle.infoD
 - (void)stop {
     self.held = NO; self.finishing = NO;
     [self.timer invalidate]; self.timer = nil;
+    @try {
     [self.engine stop];
     if (self.tapped) { [self.engine.inputNode removeTapOnBus:0]; self.tapped = NO; }
     [self.request endAudio]; [self.task cancel];
+    } @catch (NSException *exception) { self.error = @"El sistema no pudo cerrar el dispositivo de audio correctamente."; }
+    self.tapped = NO;
     self.task = nil; self.request = nil; self.engine = nil; self.recognizer = nil;
     self.state = @"reposo";
 }
@@ -131,7 +143,7 @@ bool quimera_voz_permisos(void) { return errorPermisos(NSBundle.mainBundle.infoD
     if (identifier <= self.identifier) return;
     [self stop]; self.identifier = identifier; self.text = @""; self.error = @"";
     // TCC termina el proceso si falta una clave: comprobar ANTES de cualquier API de permisos/audio.
-    NSString *permissionError = errorPermisos(NSBundle.mainBundle.infoDictionary);
+    NSString *permissionError = errorLanzamiento(NSBundle.mainBundle);
     if (permissionError) { [self fail:permissionError]; return; }
     if (!NSApp.active) { [self fail:@"Vuelve a Quimera y mantén pulsado Hablar."]; return; }
     if (!cargarFrameworks()) { [self fail:@"Este macOS no ofrece los frameworks necesarios para voz."]; return; }

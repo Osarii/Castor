@@ -75,9 +75,10 @@
     if (e.key === 'ArrowDown') { e.preventDefault(); void mover(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); void mover(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); elegir(opciones[sel]); }
-    else if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); }
   }
   function teclasGlobales(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.repeat || document.querySelector('[aria-modal="true"]') && !tareasUI.buscarAbierto) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.altKey && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); if (tareasUI.buscarAbierto) cerrar(); nuevaVentana(); return; }
     if (!mod || e.altKey) return;
