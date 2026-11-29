@@ -23,6 +23,8 @@ pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
 mod preparacion;
+mod terminal;
+mod inspector;
 #[cfg(debug_assertions)]
 mod ui_bridge;
 use tauri::Manager;
@@ -37,6 +39,7 @@ pub fn run() {
         .manage(design::DesignState::default())
         .manage(internet::InternetState::default())
         .manage(auth_github::AuthGithub::default())
+        .manage(terminal::Terminales::default())
         .setup(|app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -85,6 +88,15 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            terminal::terminal_abrir,
+            terminal::terminal_leer,
+            terminal::terminal_escribir,
+            terminal::terminal_redimensionar,
+            terminal::terminal_cerrar,
+            inspector::inspector_arbol,
+            inspector::inspector_contenido,
+            inspector::inspector_cambios,
+            inspector::inspector_diff,
             auth_github::github_preparar,
             auth_github::github_esperar,
             auth_github::github_cancelar,
@@ -164,6 +176,7 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
             }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
@@ -179,6 +192,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
                 asistente_proceso::cancelar_todos();
                 app.state::<design::DesignState>().close();

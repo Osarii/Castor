@@ -72,7 +72,7 @@ export function leerTrabajo(): DestinoVentana[] {
           !/^(principal|trabajo-[\w-]+)$/.test(v.id) || ids.has(v.id) ||
           !(v.proyecto === null || typeof v.proyecto === 'string') ||
           !(v.tarea === null || typeof v.tarea === 'string') || (v.tarea && !v.proyecto) ||
-          !['chat','fases','diff','diseno','resumen','lienzo'].includes(v.pestana) || typeof v.minimizada !== 'boolean') return false;
+          !['chat','fases','diff','diseno','resumen','lienzo','codigo'].includes(v.pestana) || typeof v.minimizada !== 'boolean') return false;
       const clave = `${v.proyecto}:${v.tarea}`;
       if (v.tarea && tareas.has(clave)) return false;
       ids.add(v.id); if (v.tarea) tareas.add(clave);

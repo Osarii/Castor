@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 export type Seccion = 'hoy' | 'entradas' | 'proyectos' | 'biblioteca' | 'ajustes';
-export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno';
+export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno' | 'codigo';
 export type Pantalla = 'panel' | 'reuniones' | 'escucha' | 'quimera' | 'lienzo' | 'chat' | 'trabajos' | 'design' | 'transcripciones';
 
 function leerArbol() { try { return localStorage.getItem('quimera:proyectos-visible') === '1'; } catch { return false; } }

@@ -29,9 +29,10 @@ tema claro y ajustes de accesibilidad.
   escrito con icono. Solo se muestra agente cuando existe en los datos reales.
   Trabajo, fases y Ajustes heredan las mismas superficies y escala tipográfica.
 
-No se implementan ni simulan terminal o inspector de código. Las funciones de
-ventanas descritas a continuación se conservan. Evidencia y comprobaciones
-pendientes: [docs/noche/diseno.md](../noche/diseno.md).
+Terminales e inspector de código se incorporan con carga diferida y conservan
+las ventanas descritas a continuación. Alcance, límites y comprobaciones:
+[terminales e inspector](../noche/terminal.md). Evidencia del diseño general:
+[docs/noche/diseno.md](../noche/diseno.md).
 
 ## Opciones disponibles
 

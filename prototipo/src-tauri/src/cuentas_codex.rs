@@ -49,7 +49,7 @@ fn almacen(app: &tauri::AppHandle) -> Result<AlmacenCuentas, String> {
     Ok(AlmacenCuentas::nuevo(&data, Path::new(&home)))
 }
 
-fn almacen_agente(app: &tauri::AppHandle, proveedor: Proveedor) -> Result<AlmacenAgente, String> {
+pub(crate) fn almacen_agente(app: &tauri::AppHandle, proveedor: Proveedor) -> Result<AlmacenAgente, String> {
     let data = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from).or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from)).unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("No se pudo resolver el directorio de usuario")?;
     Ok(AlmacenAgente::para(&data, Path::new(&home), proveedor))

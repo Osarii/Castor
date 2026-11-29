@@ -1,0 +1,89 @@
+use super::*;
+use std::{path::Path, time::{Duration, Instant}};
+
+#[test]
+fn limita_tamano_y_buffer() {
+    assert!(tamano(0, 24).is_err());
+    assert!(tamano(80, 121).is_err());
+    assert!(tamano(400, 120).is_ok());
+    assert_eq!(MAX_SESIONES, 4);
+}
+
+#[cfg(unix)]
+fn salida(sesion: &Sesion, condicion: impl Fn(&str) -> bool) -> String {
+    let inicio = Instant::now();
+    let mut bytes = vec![];
+    while inicio.elapsed() < Duration::from_secs(5) {
+        {
+            let mut b = sesion.salida.0.lock().unwrap();
+            bytes.extend(b.bytes.drain(..));
+            sesion.salida.1.notify_one();
+        }
+        let texto = String::from_utf8_lossy(&bytes).into_owned();
+        if condicion(&texto) { return texto; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("PTY sin respuesta dentro del plazo");
+}
+
+#[cfg(unix)]
+#[test]
+fn pty_real_entrada_resize_y_cierre_de_hijos() {
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.args(["-m", "-c", "sleep 60 & hijo=$!; printf 'HIJO:%s\\n' \"$hijo\"; read linea; printf 'ENTRADA:%s\\n' \"$linea\"; wait"]);
+    entorno::preparar(&mut cmd, std::env::vars_os(), None).unwrap();
+    let sesion = iniciar(cmd, 80, 24).unwrap();
+    let texto = salida(&sesion, |s| s.contains("HIJO:") && s.contains('\n'));
+    let pid: u32 = texto.split("HIJO:").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap();
+    let shell = sesion.child.process_id().unwrap();
+    sesion.master.resize(tamano(100, 30).unwrap()).unwrap();
+    assert_eq!(sesion.master.get_size().unwrap().cols, 100);
+    sesion.writer.lock().unwrap().write_all(b"persona\n").unwrap();
+    assert!(salida(&sesion, |s| s.contains("ENTRADA:persona")).contains("ENTRADA:persona"));
+    drop(sesion);
+    for proceso in [pid, shell] {
+        unsafe extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
+        let inicio = Instant::now();
+        while unsafe { kill(proceso as i32, 0) } == 0 && inicio.elapsed() < Duration::from_secs(2) { std::thread::sleep(Duration::from_millis(10)); }
+        assert_ne!(unsafe { kill(proceso as i32, 0) }, 0, "El proceso {proceso} sigue vivo");
+        assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(3), "Se esperaba ESRCH, no falta de permisos");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn contrapresion_no_acumula_salida_y_cierra_sin_consumidor() {
+    let mut cmd = CommandBuilder::new("/usr/bin/yes");
+    entorno::preparar(&mut cmd, std::env::vars_os(), None).unwrap();
+    let sesion = iniciar(cmd, 80, 24).unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(sesion.salida.0.lock().unwrap().bytes.len() <= MAX_SALIDA);
+    let inicio = Instant::now();
+    drop(sesion);
+    assert!(inicio.elapsed() < Duration::from_secs(3));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn cierra_trabajos_del_pty_aunque_el_shell_ya_haya_salido() {
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.args(["-m", "-c", "/bin/sh -c 'trap \"\" HUP; printf \"HIJO:%s\\n\" \"$$\"; exec sleep 60' & read listo; exit"]);
+    entorno::preparar(&mut cmd, std::env::vars_os(), None).unwrap();
+    let mut sesion = iniciar(cmd, 80, 24).unwrap();
+    let texto = salida(&sesion, |s| s.contains("HIJO:") && s.contains('\n'));
+    let pid: i32 = texto.split("HIJO:").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap();
+    sesion.writer.lock().unwrap().write_all(b"salir\n").unwrap();
+    sesion.child.wait().unwrap();
+    unsafe extern "C" { fn kill(pid: i32, sig: i32) -> i32; }
+    assert_eq!(unsafe { kill(pid, 0) }, 0);
+    drop(sesion);
+    let inicio = Instant::now();
+    while unsafe { kill(pid, 0) } == 0 && inicio.elapsed() < Duration::from_secs(2) { std::thread::sleep(Duration::from_millis(10)); }
+    assert_ne!(unsafe { kill(pid, 0) }, 0);
+}
+
+#[test]
+fn gravity_no_finge_aislamiento() {
+    let mut cmd = CommandBuilder::new("sh");
+    assert!(entorno::preparar(&mut cmd, std::iter::empty(), Some(("agy", Path::new("/cuenta"), Path::new("/cli/agy")))).is_err());
+}

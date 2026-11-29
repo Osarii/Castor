@@ -9,6 +9,12 @@
   import { getContext } from 'svelte';
   import { esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
   import DisenoVentana from '$lib/shell/DisenoVentana.svelte';
+  import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
+  let errorTerminal = $state('');
+  async function terminal(e: Event) {
+    try { await abrirTerminalHumana(e, { repo: contextoReal?.repo }); errorTerminal = ''; }
+    catch (e) { errorTerminal = String(e); }
+  }
   let fasesAbiertas = $state(false);
   $effect(() => { if (nav.fase && nav.pestana === 'fases') fasesAbiertas = true; });
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
@@ -57,11 +63,15 @@
       {:else}
         <h1>{proyecto.nombre}</h1><span class="sub">Proyecto</span>
       {/if}
+      <button class="b" disabled={!contextoReal?.repo} onclick={terminal}>Abrir terminal</button>
+      {#if !tarea}<button class="b" onclick={() => cambiar(nav.pestana === 'codigo' ? 'lienzo' : 'codigo')}>{nav.pestana === 'codigo' ? 'Volver al tablero' : 'Código'}</button>{/if}
     </header>
+    {#if errorTerminal}<p role="alert">{errorTerminal}</p>{/if}
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
     <div class="cuerpo-proyecto">
     <div class="vista">
-    {#if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
+    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<p role="status">Abriendo código…</p>{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<p role="alert">No se pudo abrir el inspector.</p>{/await}{/key}
+    {:else if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
     {:else if nav.pestana === 'chat'}{#await import('../chat/VistaChat.svelte')}<p role="status">Abriendo chat…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el chat.</p>{/await}
     {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} />{:catch}<p role="alert">No se pudieron abrir las fases.</p>{/await}</div>
     {:else if nav.pestana === 'diff'}{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}

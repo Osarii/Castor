@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { elegirProveedor, proveedoresValidos, resumirContexto, validarRespuesta } from './modelo';
 const c = { proyectos: ['Uno'], tareas: [{ nombre: 'Prueba', estado: 'pausa' }], ventanas: ['principal'] };
 test('acepta solo acciones cerradas y destinos de la captura', () => {
-  for (const a of [{ tipo: 'shell', comando: 'rm' }, { tipo: 'organizar', ruta: '/tmp' }, { tipo: 'vista', vista: 'terminal' }, { tipo: 'proyecto', proyecto: 1 }, { tipo: 'tarea', tarea: -1 }, { tipo: 'cerrar', ventana: 0.2 }, { tipo: 'tema', tema: 'system' }, { tipo: 'buscar', texto: '' }, { tipo: 'borrador', proyecto: 0, titulo: 'x', criterio: 'x', iniciar: true }]) {
+  for (const a of [{ tipo: 'panel', panel: 'terminal' }, { tipo: 'terminal', texto: 'comando' }, { tipo: 'shell', comando: 'rm' }, { tipo: 'organizar', ruta: '/tmp' }, { tipo: 'vista', vista: 'terminal' }, { tipo: 'proyecto', proyecto: 1 }, { tipo: 'tarea', tarea: -1 }, { tipo: 'cerrar', ventana: 0.2 }, { tipo: 'tema', tema: 'system' }, { tipo: 'buscar', texto: '' }, { tipo: 'borrador', proyecto: 0, titulo: 'x', criterio: 'x', iniciar: true }]) {
     expect(() => validarRespuesta({ texto: 'x', acciones: [a] }, c)).toThrow();
   }
   expect(validarRespuesta({ texto: 'x', acciones: [{ tipo: 'proyecto', proyecto: 0 }, { tipo: 'tema', tema: 'claro' }] }, c).acciones).toHaveLength(2);

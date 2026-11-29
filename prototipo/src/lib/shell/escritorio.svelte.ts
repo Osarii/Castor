@@ -2,8 +2,10 @@ import { crearNavegacion, navegacionPrincipal, enfocarNavegacion, alNavegarTarea
 import { leerTrabajo, MAX_TRABAJO, olvidarVentana } from './ventanasModelo';
 import type { NombreIcono } from '$lib/iconos';
 import { despuesDePintar } from './movimiento';
+import { panelesHerramientas } from '$lib/modulos/registro';
 
 export const aplicaciones = [
+  ...panelesHerramientas,
   { id: 'tablero', nombre: 'Tablero', icono: 'panel' },
   { id: 'navegador', nombre: 'Navegador', icono: 'globo' },
   { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes' },

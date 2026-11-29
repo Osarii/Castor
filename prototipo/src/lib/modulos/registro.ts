@@ -8,4 +8,6 @@ export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
   { id: 'fases', titulo: 'Fases' },
   { id: 'diff', titulo: 'Diff' },
   { id: 'diseno', titulo: 'Diseño / Navegador' },
+  { id: 'codigo', titulo: 'Código' },
 ];
+export const panelesHerramientas = [{ id: 'terminal', nombre: 'Terminales', icono: 'portatil' }] as const;
