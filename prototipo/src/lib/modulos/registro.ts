@@ -16,4 +16,5 @@ export const panelesHerramientas = [
   { id: 'terminal', nombre: 'Terminales', icono: 'portatil' },
   { id: 'inspector', nombre: 'Inspector', icono: 'codigo' },
   { id: 'notas', nombre: 'Notas rápidas', icono: 'notas' },
+  { id: 'skills', nombre: 'Skills y plugins', icono: 'libro' },
 ] as const;

@@ -101,6 +101,10 @@ fn validar_url(valor: &str) -> Result<reqwest::Url, String> {
 #[tauri::command]
 pub async fn github_abrir(url: String) -> Result<(), String> {
     let url = validar_url(&url)?.to_string();
+    abrir_navegador(url).await
+}
+
+pub(crate) async fn abrir_navegador(url: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
         let resultado = Command::new("/usr/bin/open").arg(&url).status();

@@ -34,8 +34,8 @@ test('las reglas de reflujo escalan con texto al 150 %, sin ocultar acciones', (
 });
 
 test('herramientas distintas, registradas y cargadas solo al abrir', async () => {
-  expect(panelesHerramientas.map(p => p.id)).toEqual(['terminal', 'inspector', 'notas']);
-  expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(3);
+  expect(panelesHerramientas.map(p => p.id)).toEqual(['terminal', 'inspector', 'notas', 'skills']);
+  expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(4);
   const paneles = await leer('../../shell/PanelesEscritorio.svelte');
   expect(paneles).toContain("import('$lib/modulos/inspector/PanelInspector.svelte')");
   expect(dock).toContain("['terminal', 'navegador', 'inspector', 'notas']");

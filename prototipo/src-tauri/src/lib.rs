@@ -1,5 +1,6 @@
 mod internet;
 mod auth_github;
+mod skills;
 mod browser_lifecycle;
 mod capture_export;
 mod design;
@@ -102,6 +103,7 @@ pub fn run() {
             auth_github::github_esperar,
             auth_github::github_cancelar,
             auth_github::github_abrir,
+            skills::skills_abrir_repositorio,
             secretos::secretos,
             internet::internet_browser,
             cuentas_codex::cuentas_codex_listar,
