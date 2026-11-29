@@ -1,6 +1,7 @@
 <script lang="ts">
   import GrupoAjustes from './GrupoAjustes.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
+  import { panda, guardarPanda } from '$lib/modulos/asistente/preferencias.svelte';
   import Correo from './Correo.svelte';
   import SelectorFondo from '$lib/shell/SelectorFondo.svelte';
   import CuentasCodex from '$lib/modulos/persistente/CuentasCodex.svelte';
@@ -48,6 +49,16 @@
   {#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}
   <GrupoAjustes abierto icono="usuario" titulo="Cuenta y correo"><Correo /></GrupoAjustes>
   <GrupoAjustes abierto icono="sol" titulo="Tu espacio"><SelectorFondo /><Accesibilidad /></GrupoAjustes>
+  <GrupoAjustes icono="usuario" titulo="Panda asistente">
+    <section aria-label="Panda asistente">
+      <h2>Tu panda rojo</h2>
+      <label><input type="checkbox" checked={panda.pasear} onchange={(e) => guardarPanda({ pasear: e.currentTarget.checked })} /> Pasear por el escritorio</label>
+      <label><input type="checkbox" checked={panda.reacciones} onchange={(e) => guardarPanda({ reacciones: e.currentTarget.checked })} /> Reaccionar a tareas y fases cargadas</label>
+      <label><input type="checkbox" checked={panda.oculto} onchange={(e) => guardarPanda({ oculto: e.currentTarget.checked })} /> Ocultar el panda</label>
+      <p>Con el panda oculto puedes usar el acceso «Asistente» o Ctrl/⌘ + Alt + P. Al escribir o reducir movimiento se queda quieto.</p>
+      {#if !panda.guardado}<p role="status">El cambio se aplica en esta sesión; no se pudo guardar en este equipo.</p>{/if}
+    </section>
+  </GrupoAjustes>
   <GrupoAjustes abierto icono="nodo" titulo="Agentes y ejecución">
   <section aria-labelledby="concurrencia-global"><h2 id="concurrencia-global">Concurrencia máxima global de fases</h2><label>Fases simultáneas (1 a 4)<input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima global de fases" value={concurrencia} onchange={cambiarConcurrencia} /></label><p>El límite global se combina con el máximo definido en cada objetivo.</p></section>
   <CuentasCodex />

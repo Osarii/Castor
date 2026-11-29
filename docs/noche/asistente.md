@@ -2,10 +2,13 @@
 
 ## Cómo se usa
 
-En la app de escritorio, después de entrar, pulsa **Asistente**, encima de la
-barra inferior. También puedes usar **Ctrl + Alt + P** o **⌘ + ⌥ + P**.
+En la app de escritorio, después de entrar, pulsa **el panda rojo de cuerpo
+entero**, en el suelo de la zona de trabajo, encima de la barra inferior.
+El panda es el botón: tiene nombre accesible, tooltip, foco visible y permite
+usar **Ctrl + Alt + P** o **⌘ + ⌥ + P**.
 Este atajo no aparece en los otros controles de Quimera. Escape cierra el panel
-y devuelve el foco al botón. El panel permite seguir trabajando en la app.
+y devuelve el foco al botón. El chat es un globo junto al panda, acotado al
+área disponible de la ventana; permite seguir trabajando en la app.
 
 1. Elige una herramienta disponible. La elección se guarda en este equipo.
 2. Escribe un mensaje, por ejemplo: «Abre mis proyectos y usa el tema claro».
@@ -13,15 +16,22 @@ y devuelve el foco al botón. El panel permite seguir trabajando en la app.
 4. Revisa la respuesta y la lista completa de acciones. Pulsa **Confirmar y
    aplicar propuesta** para ejecutarlas. Cerrar ventanas puede descartar sus
    borradores: se indica en la propuesta. La ventana principal se minimiza.
+   El panda camina hasta un punto libre junto al destino, lo señala y aplica
+   cada acción, en ese orden. El acercamiento dura como máximo 1,1 segundos
+   y la señal 350 ms. Si el control está en una barra o el árbol lateral,
+   señala desde el borde más próximo del área de trabajo.
 5. Para una tarea nueva, revisa el título y el criterio editables y pulsa
    **Revisar en Nueva tarea**. El formulario habitual pide tu confirmación para
    crearla en pausa. Iniciar agentes sigue requiriendo pulsar Continuar en Fases.
 
-Puedes cancelar mientras piensa. Cerrar el panel u ocultar el documento cancela
+Puedes cancelar mientras piensa o durante el recorrido. Cerrar el panel,
+cambiar de aplicación u ocultar el documento cancela
 la consulta y descarta cualquier resultado tardío. No se guarda el chat.
 Una consulta trabaja con una captura: si sus destinos desaparecen, se pide
 consultar de nuevo. Una propuesta de varias acciones no es una transacción;
-si una acción invalida otra, se detiene y lo informa.
+si una acción invalida otra, se detiene y lo informa. Una propuesta interrumpida
+queda bloqueada para no volver a ejecutar acciones ya aplicadas: envía otra
+consulta para continuar. Los destinos se vuelven a comprobar antes de cada acción.
 
 ## Qué herramientas aparecen
 
@@ -84,24 +94,82 @@ stdout y stderr a 64 KiB cada uno; ante exceso, error, cancelación o plazo se
 termina el proceso y su grupo en Unix o su árbol mediante taskkill en Windows.
 No se conserva la salida de diagnóstico en el chat.
 
-## Panda rojo y carga
+## Panda rojo: paseo, control y carga
 
 `Panda.svelte` contiene un SVG original, pequeño, con orejas, antifaz claro y
 cola anillada. Sigue la dirección de `marca/quimera/panda.png`,
 `lib/assets/quimera-panda.png` y `ui/Logo`, y usa los tokens de `app.css`.
 No se modificaron esas marcas ni se copiaron recursos de Deska.
 
-Tiene estados reposo, pensando y respondiendo. Solo la cola al pensar lleva
-movimiento CSS; se detiene con `prefers-reduced-motion`, la preferencia de
-Quimera y `data-oculta`.
+Camina por el suelo con patas y cola animadas y orienta la cabeza hacia el
+recorrido. Alterna pausas de 18, 29 y 40 segundos, sentado, dormido o saludando.
+Se puede arrastrar; al soltar cae al suelo libre más cercano y recuerda su
+coordenada horizontal en este equipo. Escape o cancelar el puntero devuelve
+el arrastre a su origen. Al cambiar el tamaño de la ventana se acota la posición.
+Los huecos transparentes del SVG dejan pasar los clics; solo su dibujo responde.
 
-Antes de abrir solo existen el botón, su booleano y el atajo. El panel, modelo
-de validación y mascota se importan bajo demanda. No hay sondeo, temporizadores,
-procesos, consulta de sesiones ni micrófono del asistente al arrancar. Al cerrar
-se desmontan el panel y sus listeners. El formulario de tarea se importa solo
-al solicitarlo. No se añadieron paquetes, fuentes, imágenes raster ni servicios.
-El build confirma un chunk separado para Asistente; eso no demuestra por sí
-solo una mejora o igualdad de memoria, tamaño del binario o tiempo de arranque.
+El recorrido evita controles, campos, avisos y cabeceras, usando rectángulos
+con margen. Si no hay suelo libre, el panda cede el lugar y aparece **Abrir
+asistente** en la barra superior, sin superponerse a otros botones. Mientras
+se manipula la app con el puntero se aparta y se suspende la búsqueda de rutas;
+al terminar se revisa el espacio. Ante menús o diálogos se oculta temporalmente.
+No pasea al escribir, tener el foco en el panda, arrastrarlo o mantener el chat
+abierto. Con movimiento reducido permanece estático, en una capa inferior a
+las ventanas para que los nuevos controles no queden tapados.
+
+En **Ajustes → Panda asistente** se puede desactivar **Pasear**, desactivar
+**Reacciones** u **Ocultar el panda**. Se guardan localmente, con aviso si falla
+el almacenamiento. Ocultarlo mantiene el acceso accesible de la barra superior
+y el atajo. Sin paseo, con el panda oculto, sin espacio o con movimiento reducido,
+las propuestas confirmadas se aplican directamente, conservando la validación.
+
+Las reacciones leen únicamente tareas y fases que la app ya tiene cargadas:
+una tarea necesita atención o una fase se verificó o falló. Hay como máximo un
+globo, separado al menos 90 segundos del anterior, con **Ir a Fases** y
+**Descartar**. Un mismo estado no se repite y un aviso deja de mostrarse si ya
+no coincide con los datos cargados. No se consultan servicios para alimentarlo
+ni se interrumpe la escritura o un diálogo para mostrarlo.
+
+Solo se animan `transform` y `opacity`, con CSS y Web Animations, sin librerías
+ni bucles `requestAnimationFrame`. Hay un único temporizador de paseo espaciado.
+Se cancela y se desconectan las observaciones del escritorio cuando la app está
+oculta o sin foco, el panda está oculto o se reduce el movimiento. Los cambios
+del escritorio se revisan por eventos, agrupados en una microtarea; no hay sondeo
+de posiciones por fotograma. Las mutaciones internas del panda y del chat no
+disparan búsquedas de obstáculos. El paseo no añade procesos ni consultas de sesión.
+
+El SVG, las preferencias y la lógica local pequeña se cargan con el acceso.
+El chat y su validación siguen en un chunk diferido; solo al abrir se comprueba
+la sesión. Al cerrar se desmontan el panel y sus listeners. El formulario de
+tarea se importa solo al solicitarlo. No se añadieron paquetes, fuentes,
+imágenes raster ni servicios. El tamaño, memoria y arranque en hardware real
+no se han medido; no se afirma igualdad de consumo a partir del build.
+
+### Decisiones y dudas resueltas sin consulta
+
+- El paseo se limita al suelo. Subirse a ventanas era opcional; se omite para
+  conservar previsibilidad y evitar controles de sus cabeceras.
+- Las rutas locales admiten hasta tres tramos rectos. Un destino sin recorrido
+  seguro interrumpe la propuesta e informa cómo continuar; no atraviesa controles.
+- Una acción local sin control visible se señala desde la posición actual.
+  No se abren ventanas ni se ejecutan acciones adicionales para representar el gesto.
+- No se incorporan voz, cambios móviles, acciones nuevas ni cambios en Rust.
+
+### Verificación de esta entrega
+
+`paseo.test.ts` cubre recorrido y rodeos, paredes sin paso, obstáculos, suelo,
+límites del globo, aproximación a controles, estados y bloqueo del paseo,
+preferencias corruptas, reacciones basadas en datos y el orden caminar → señalar
+→ aplicar con cancelación durante el recorrido y entre acciones.
+
+- `bun test src`: 390 pruebas, 0 fallos.
+- `bun run check`: 0 errores y 0 avisos; ningún archivo supera 950 líneas.
+- `bun run build`: en verde; chat separado (`Asistente`, 15,28 kB / 5,88 kB gzip).
+- Detector de diseño de los componentes principales: sin hallazgos.
+
+Pendiente de verificación manual en WebKit/Tauri: silueta y tooltip al tamaño
+real, arrastre, foco, cambios de ventanas y fluidez en hardware. No se ejecutó
+Playwright, Chromium, agentes, servicios reales ni pruebas Rust (no se tocó Rust).
 
 ## Solo texto · decisión de la persona
 

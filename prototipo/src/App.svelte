@@ -147,6 +147,7 @@
       {#snippet escritorioBarra()}<BarraEscritorio />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
+      {#snippet mascota()}{#if enTauri}<EntradaAsistente />{/if}{/snippet}
     </Ventana>
     <div class="avisos-flotantes">
       <AvisoCorreo integrado abrir={() => { mostrarPrincipal(); irSeccion('ajustes'); }} />
@@ -154,7 +155,6 @@
     </div>
     <Paleta />
     <Recorrido />
-    {#if enTauri}<EntradaAsistente />{/if}
   </div>
 {/if}
 {#if diag}<Diagnostico />{/if}

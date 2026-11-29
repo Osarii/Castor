@@ -9,7 +9,7 @@
   import { fondo } from './fondos.svelte';
   import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
-  let { titulo, escritorioBarra, riel, arbol, arbolVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; arbolVisible?: boolean } = $props();
+  let { titulo, escritorioBarra, riel, arbol, mascota, arbolVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; mascota: Snippet; arbolVisible?: boolean } = $props();
   let superficie: HTMLDivElement;
   let superior: HTMLElement;
   let inferior: HTMLElement;
@@ -63,6 +63,7 @@
       {/each}
       {#if escritorio.aviso}<p class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />
+      {@render mascota()}
     </div>
   </div>
   <footer class="barra-inferior" bind:this={inferior}>{@render escritorioBarra()}</footer>

@@ -7,8 +7,10 @@
   import { olvidarVentanas } from '$lib/shell/ventanasModelo';
   import { elegirProveedor, proveedoresValidos, validarRespuesta, estadoAsistente, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion } from './modelo';
   import Panda from './Panda.svelte';
+  import { caminarAplicar } from './paseo';
 
-  let { cerrar }: { cerrar: () => void } = $props();
+  let { cerrar, acompanar, detener }: { cerrar: () => void; acompanar: (destino: HTMLElement | null, vigente: () => boolean) => Promise<boolean>; detener: () => void } = $props();
+  let aplicando = $state(false), interrumpida = $state(false), turno = 0;
   const clave = 'quimera-asistente-proveedor-v1';
   let proveedores = $state<Proveedor[]>([]), proveedor = $state<Proveedor | ''>('');
   let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state('');
@@ -51,14 +53,16 @@
     catch { error = 'La elección se usará en esta sesión; no se pudo guardar en este equipo.'; }
   }
   function cancelar() {
+    if (aplicando) { interrumpida = true; error = 'Recorrido cancelado. Las acciones ya aplicadas se conservan; envía otra consulta para continuar.'; }
+    turno++; aplicando = false; detener();
     const anterior = id;
     id = ''; ocupado = false; comprobando = false;
     if (anterior) void invoke('asistente_cancelar', { id: anterior }).catch(() => { if (vigente) error = 'No se pudo cancelar la herramienta; se detendrá como máximo en 70 segundos, incluida la comprobación de sesión.'; });
   }
   async function consultar(e: SubmitEvent) {
     e.preventDefault();
-    if (ocupado || !proveedor || !mensaje.trim() || document.hidden) return;
-    error = ''; respuesta = null; aplicada = false; borrador = null; busqueda = ''; resumen = '';
+    if (ocupado || aplicando || !proveedor || !mensaje.trim() || document.hidden) return;
+    error = ''; respuesta = null; aplicada = false; interrumpida = false; borrador = null; busqueda = ''; resumen = '';
     captura = capturar();
     const consulta = crypto.randomUUID(); id = consulta; ocupado = true;
     try {
@@ -73,17 +77,34 @@
     if (a.tipo === 'mostrar' || a.tipo === 'minimizar' || a.tipo === 'cerrar') return [...escritorio.trabajos, ...escritorio.paneles].some(v => v.id === captura.vs[a.ventana]?.id);
     return true;
   }
-  function aplicar() {
-    if (!respuesta || aplicada) return;
+  function destino(a: Accion): HTMLElement | null {
+    const buscar = (atributo: string, id: string) => document.querySelector<HTMLElement>(`[${atributo}="${CSS.escape(id)}"]:not([inert]):not([hidden])`);
+    switch (a.tipo) {
+      case 'mostrar': case 'minimizar': case 'cerrar': return buscar('data-ventana-id', captura.vs[a.ventana].id) ?? buscar('data-ventana', captura.vs[a.ventana].id);
+      case 'panel': return buscar('data-ventana-id', a.panel) ?? document.querySelector('.anadir-panel');
+      case 'proyecto': case 'borrador': return buscar('data-panda-proyecto', captura.ps[a.proyecto].id);
+      case 'tarea': return buscar('data-panda-tarea', captura.ts[a.tarea].id);
+      case 'tema': return document.querySelector('[data-panda-tema]');
+      case 'buscar': return document.querySelector('[data-recorrido="buscar"]');
+      case 'vista': case 'organizar': return document.querySelector('.ventana-escritorio.activa');
+      default: return null;
+    }
+  }
+  async function aplicar() {
+    if (!respuesta || aplicada || aplicando || interrumpida) return;
+    const actual = ++turno;
+    const disponible = () => vigente && turno === actual && !document.hidden && document.hasFocus() && !document.querySelector('[aria-modal="true"]');
+    aplicando = true; error = '';
     try {
       validarRespuesta(respuesta, captura.contexto);
       if (respuesta.acciones.some(a => !destinoVigente(a))) throw new Error('La app cambió desde la consulta. Envía el mensaje de nuevo para actualizar los destinos.');
-      for (const a of respuesta.acciones) {
+      aplicada = await caminarAplicar(respuesta.acciones, a => acompanar(destino(a), disponible), disponible, a => {
         if (!destinoVigente(a)) throw new Error('Un destino se cerró durante la propuesta. Envía el mensaje de nuevo.');
         ejecutar(a);
-      }
-      aplicada = true;
-    } catch (e) { error = String(e); }
+      });
+      if (!aplicada && actual === turno) { interrumpida = true; error = 'No se pudo completar el recorrido. Las acciones ya aplicadas se conservan; envía otra consulta o desactiva Pasear en Ajustes.'; }
+    } catch (e) { interrumpida = true; error = String(e); }
+    finally { if (actual === turno) aplicando = false; }
   }
   function ejecutar(a: Accion) {
     switch (a.tipo) {
@@ -128,7 +149,7 @@
   <header><Panda {estado} /><div><h2>Tu asistente Quimera</h2><p role="status">{ocupado ? 'Pensando…' : respuesta ? 'Propuesta lista para revisar' : '¿Qué quieres hacer?'}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
   <div class="contenido">
     <label>Herramienta de IA
-      <select bind:value={proveedor} onchange={recordar} disabled={ocupado || comprobando || !proveedores.length}>
+      <select bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
         {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'Sin sesión compatible'}</option>{/if}
         {#each proveedores as p}<option value={p}>{p === 'codex' ? 'Codex · ChatGPT' : 'Claude Code'}</option>{/each}
       </select>
@@ -136,11 +157,12 @@
     <p class="ayuda">Usa tu suscripción y puede consumir su cuota. Se envían tu mensaje y los nombres y estados visibles de hasta 100 proyectos y tareas. No se envían archivos ni rutas.</p>
     <p class="ayuda">Codex no está habilitado aquí: todavía no hay una barrera verificada para desactivar todas sus herramientas. Puedes usar Claude Code compatible con una sesión de suscripción.</p>
     {#if !comprobando && !proveedores.length}<p>No hay una sesión compatible comprobada. Inicia sesión en Claude Code y pulsa Volver a comprobar. El asistente de escritorio no está disponible en Android.</p>{/if}
-    <button type="button" onclick={comprobar} disabled={comprobando || ocupado}>Volver a comprobar</button>
+    <button type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Volver a comprobar</button>
     {#if respuesta}
       <p class="respuesta">{respuesta.texto}</p>
       {#if respuesta.acciones.length}<ol>{#each respuesta.acciones as a}<li>{describir(a, captura.contexto)}</li>{/each}</ol>
-        <button class="primario" type="button" onclick={aplicar} disabled={aplicada}>{aplicada ? 'Propuesta aplicada' : 'Confirmar y aplicar propuesta'}</button>
+        <button class="primario" type="button" onclick={aplicar} disabled={aplicada || aplicando || interrumpida}>{aplicando ? 'El panda acompaña la propuesta…' : aplicada ? 'Propuesta aplicada' : interrumpida ? 'Propuesta interrumpida' : 'Confirmar y aplicar propuesta'}</button>
+        {#if aplicando}<button type="button" onclick={cancelar}>Cancelar recorrido y acciones pendientes</button>{/if}
       {/if}
     {/if}
     {#if resumen}<p role="status">{resumen}</p>{/if}
@@ -150,8 +172,8 @@
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <form onsubmit={consultar}>
-      <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado}></textarea></label>
-      {#if ocupado}<button type="button" onclick={cancelar}>Cancelar consulta</button>{:else}<button class="primario" type="submit" disabled={comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
+      <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado || aplicando}></textarea></label>
+      {#if ocupado}<button type="button" onclick={cancelar}>Cancelar consulta</button>{:else}<button class="primario" type="submit" disabled={aplicando || comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
     </form>
   </div>
 </div>
@@ -160,9 +182,9 @@
 {/if}
 
 <style>
-  .asistente{position:fixed;right:1rem;bottom:calc(var(--borde-barra-inferior,72px) + 3.5rem);z-index:55;width:min(26rem,calc(100vw - 2rem));max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 4rem);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-panel);box-shadow:var(--sombra-panel);font-size:var(--f-cuerpo,.875rem)}
-  header{display:flex;gap:.5rem;align-items:center;padding:1rem;border-bottom:1px solid var(--linea)}header div{flex:1;min-width:0}h2{font-size:1rem;margin:0}h3{font-size:.9375rem;margin:1rem 0 .5rem}header p{margin:.25rem 0 0;color:var(--txt2);font-size:var(--f-sec)}
+  .asistente{position:relative;width:100%;max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 16px);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-panel);box-shadow:var(--sombra-panel);font-size:var(--f-cuerpo,.875rem)}
+  header :global(svg){width:3.5rem;height:3.5rem}header{display:flex;gap:.5rem;align-items:center;padding:1rem;border-bottom:1px solid var(--linea)}header div{flex:1;min-width:0}h2{font-size:1rem;margin:0}h3{font-size:.9375rem;margin:1rem 0 .5rem}header p{margin:.25rem 0 0;color:var(--txt2);font-size:var(--f-sec)}
   .contenido{overflow:auto;padding:1rem;display:grid;gap:.75rem}label,.borrador,form{display:grid;gap:.5rem}input,select,textarea{width:100%;font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:.6rem}textarea{resize:vertical;min-height:4rem}textarea::placeholder{color:var(--txt2)}p{margin:0;line-height:1.5;overflow-wrap:anywhere}.ayuda{font-size:var(--f-sec);color:var(--txt2)}.respuesta{white-space:pre-wrap}ol{padding-left:1.3rem;margin:0;line-height:1.6;overflow-wrap:anywhere}
   button{min-height:2.25rem;padding:.4rem .75rem;border:1px solid var(--linea2);border-radius:var(--r-control);color:var(--txt);background:var(--campo)}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.55;cursor:default}.primario{background:var(--pri);color:var(--sobre-pri)}.primario:hover:not(:disabled){background:var(--pri-hover,var(--pri))}.resultado{display:block;width:100%;text-align:left;margin-top:.5rem}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}[role='alert']{color:var(--rojo)}
-  @media(max-width:480px){.asistente{right:.5rem;width:calc(100vw - 1rem)}}
+
 </style>
