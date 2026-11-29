@@ -16,7 +16,7 @@
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
 
-  let { abierto, proyectoInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; alCerrar: () => void } = $props();
+  let { abierto, proyectoInicial = '', tituloInicial = '', criterioInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; tituloInicial?: string; criterioInicial?: string; alCerrar: () => void } = $props();
   let proyectoId = $state('');
   let titulo = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
@@ -68,6 +68,7 @@
   $effect(() => {
     if (!abierto) return;
     proyectoId = proyectoInicial || proyectos.lista[0]?.id || '';
+    if (tituloInicial || criterioInicial) { titulo = tituloInicial; criterio = criterioInicial; }
   });
   $effect(() => {
     const p = proyectos.lista.find((item) => item.id === proyectoId);

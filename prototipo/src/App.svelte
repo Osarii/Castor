@@ -16,6 +16,7 @@
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
   import BarraEscritorio from '$lib/shell/BarraEscritorio.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
+  import EntradaAsistente from '$lib/shell/EntradaAsistente.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
@@ -140,6 +141,7 @@
     </Ventana>
     <Paleta />
     <Recorrido />
+    {#if enTauri}<EntradaAsistente />{/if}
     {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}
   </div>
 {/if}
