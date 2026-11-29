@@ -58,6 +58,7 @@ export interface TareaInput {
   variantes: VarianteAgente[];
   revision_manual?: boolean;
   archivos_aceptacion?: string[];
+  prueba_aceptacion?: string;
   cuenta?: string;
 }
 
@@ -96,6 +97,7 @@ export interface TareaObjetivo {
   depende_de: string[];
   revision_manual: boolean;
   archivos_aceptacion: string[];
+  prueba_aceptacion?: string | null;
   agentes: string[];
   motivo: string;
   firma_error?: string | null;
@@ -113,6 +115,9 @@ export interface TareaObjetivo {
 }
 
 export interface ObjetivoPersistente {
+  cuenta_codex?: string | null;
+  cuenta_claude?: string | null;
+  cuenta_agy?: string | null;
   mensajes?: MensajeCola[];
   id: string;
   titulo: string;

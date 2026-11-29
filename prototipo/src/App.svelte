@@ -150,6 +150,9 @@
       {#snippet mascota()}{#if enTauri}<EntradaAsistente />{/if}{/snippet}
     </Ventana>
     <div class="avisos-flotantes">
+      {#if enTauri}
+        {#await import('$lib/modulos/automatizaciones/AvisoAutomatizaciones.svelte') then modulo}<modulo.default />{/await}
+      {/if}
       <AvisoCorreo integrado abrir={() => { mostrarPrincipal(); irSeccion('ajustes'); }} />
       {#if enTauri}<Actualizacion />{/if}
     </div>

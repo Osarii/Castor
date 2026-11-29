@@ -38,14 +38,14 @@ export async function permisoAvisos(): Promise<boolean> {
   } catch { return false; }
 }
 
-async function enviar(avisos: AvisoSistema[]): Promise<void> {
+export async function enviarAvisosSistema(avisos: AvisoSistema[]): Promise<void> {
   if (!(await permisoAvisos())) return;
   try { for (const aviso of avisos) sendNotification({ title: aviso.titulo, body: aviso.cuerpo }); }
   catch { /* un aviso perdido no debe afectar a la app */ }
 }
 
 /** Recibe cada listado correcto de objetivos. La foto se guarda antes de avisar para no repetir tras recargar. */
-export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = enviar): void {
+export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = enviarAvisosSistema): void {
   void sincronizarAvisosRemotos(objetivos).catch(() => { /* sin sesión o red, los avisos locales siguen funcionando */ });
   if (foto === undefined) foto = leerFoto();
   const resultado = transicionesAvisos(foto, objetivos);
