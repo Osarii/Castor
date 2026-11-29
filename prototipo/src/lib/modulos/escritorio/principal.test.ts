@@ -1,0 +1,99 @@
+import { expect, test } from 'bun:test';
+import { parse } from 'svelte/compiler';
+import { panelesHerramientas } from '../registro';
+
+const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
+const dock = await leer('../../shell/BarraEscritorio.svelte');
+const ventana = await leer('../../shell/Ventana.svelte');
+const panda = await leer('../../shell/EntradaAsistente.svelte');
+const uso = await leer('../../shell/UsoIa.svelte');
+const titulo = await leer('../../shell/BarraTitulo.svelte');
+
+// Contratos de disposición del CSS de producción; no sustituyen una medición en WebKit.
+test('dock: tres grupos en flujo, sin reserva fija ni panda superpuesto', () => {
+  expect(dock).toContain('grid-template-columns:minmax(0,1fr) minmax(16rem,24rem) minmax(0,1fr)');
+  expect(dock).toContain('class="centro-asistente">{@render mascota()}');
+  expect(dock).not.toContain('gap:18rem');
+  expect(ventana).not.toMatch(/entrada-asistente[^}]*position:absolute/);
+  expect(dock).toContain('max-height:42dvh; overflow-y:auto');
+  expect(dock).toContain('min-width:0');
+});
+
+test('las reglas de reflujo escalan con texto al 150 %, sin ocultar acciones', () => {
+  const limites = [...dock.matchAll(/@container barra-ventanas \(max-width:([\d.]+)rem\)/g)].map(m => +m[1]);
+  expect(limites).toContain(68);
+  expect(limites).toContain(38);
+  // A 150 %, 1366 px cae en dos filas y 800 px en una columna (rem raíz de 24 px).
+  expect(1366 / 24).toBeLessThan(68);
+  expect(800 / 24).toBeLessThan(38);
+  expect(dock).toContain('grid-column:1/-1;grid-row:1');
+  expect(dock).not.toMatch(/\.anadir-panel span[^}]*display:none/);
+  expect(uso).toMatch(/\.isla\{[^}]*flex-wrap:wrap/);
+  expect(uso).not.toMatch(/height:32px|\.resumen[^}]*display:none/);
+  expect(titulo).not.toMatch(/\.base[^}]*display:none/);
+});
+
+test('herramientas distintas, registradas y cargadas solo al abrir', async () => {
+  expect(panelesHerramientas.map(p => p.id)).toEqual(['terminal', 'inspector', 'notas']);
+  expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(3);
+  const paneles = await leer('../../shell/PanelesEscritorio.svelte');
+  expect(paneles).toContain("import('$lib/modulos/inspector/PanelInspector.svelte')");
+  expect(dock).toContain("['terminal', 'navegador', 'inspector', 'notas']");
+  expect(dock.match(/<Icono nombre="mas"/g)).toHaveLength(1);
+  const iconos = await leer('../../ui/Icono.svelte');
+  expect(iconos).toContain('portatil: Terminal, monitor: Monitor');
+});
+
+test('el menú escapa del scroll del dock y permite teclado con retorno de foco', () => {
+  expect(dock).toContain('<Portal><div bind:this={menu}');
+  expect(dock).toContain('!menu?.contains(e.target as Node)');
+  const cuerpo = dock.split('function teclado(e: KeyboardEvent) {')[1].split('  function mostrarEscritorio')[0];
+  const botones = [0, 1, 2].map(i => ({ focus: () => { enfocado = i; } }));
+  let enfocado = 0, abierto = true, devuelto = false;
+  const teclado = new Function('menu', 'document', 'boton', 'evento', `let abierto = true; function teclado(e) {${cuerpo.slice(0, cuerpo.lastIndexOf('}')).replace(/<HTMLButtonElement>/g, '').replace(' as HTMLButtonElement', '')}} teclado(evento); return abierto;`);
+  const probar = (key: string) => teclado({ querySelectorAll: () => botones }, { activeElement: botones[enfocado] }, { focus: () => devuelto = true }, { key, preventDefault() {} });
+  probar('ArrowUp'); expect(enfocado).toBe(2);
+  probar('ArrowDown'); expect(enfocado).toBe(0);
+  probar('End'); expect(enfocado).toBe(2);
+  probar('Home'); expect(enfocado).toBe(0);
+  abierto = probar('Escape'); expect(abierto).toBe(false); expect(devuelto).toBe(true);
+  expect(probar('Tab')).toBe(false);
+});
+
+test('el panda conserva su identidad compacto y el borrador requiere revisión', async () => {
+  expect(panda).not.toContain('nombre="usuario"');
+  expect(panda).toContain('<Panda {estado} />');
+  expect(panda).toContain('mensajeInicial={borrador}');
+  expect(panda).toContain('maxlength="3000"');
+  const enviar = panda.match(/onsubmit=\{([^\n]+)\}/)?.[1] ?? '';
+  expect(enviar).toContain('abierto = true');
+  expect(enviar).not.toMatch(/invoke|fetch|consultar/);
+  const chat = await leer('../asistente/Asistente.svelte');
+  expect(chat).toContain('$state(untrack(() => mensajeInicial))');
+});
+
+test('los componentes nuevos y las barras son Svelte válido', async () => {
+  for (const texto of [dock, ventana, panda, uso, titulo, await leer('./EscritorioVacio.svelte'), await leer('../inspector/PanelInspector.svelte')]) {
+    expect(() => parse(texto, { modern: true })).not.toThrow();
+  }
+});
+
+test('las cápsulas conservan superficie cuando el modo sólido quita el reflejo', async () => {
+  for (const texto of [panda, titulo, await leer('./EscritorioVacio.svelte')]) {
+    expect(texto).toContain('background:var(--glass-reflejo,none),var(--barra-cristal)');
+    expect(texto).not.toContain('backdrop-filter:');
+  }
+});
+
+test('abrir proyectos no deja el menú móvil abierto en escritorio', async () => {
+  const vacio = await leer('./EscritorioVacio.svelte');
+  const cuerpo = vacio.split('async function abrirProyectos() {')[1].split('  async function abrirPaneles')[0];
+  const ejecutar = new Function('window', 'nav', 'mostrarPrincipal', 'irSeccion', 'tick', 'document', `return (async () => {${cuerpo.slice(0, cuerpo.lastIndexOf('}')).replace('<HTMLButtonElement>', '')}})()`);
+  for (const movil of [false, true]) {
+    const nav = { arbolVisible: false, menuMovil: false };
+    let visible = false, seccion = '', enfocado = false;
+    await ejecutar({ matchMedia: () => ({ matches: movil }) }, nav, () => visible = true, (s: string) => seccion = s, () => Promise.resolve(), { querySelector: () => ({ focus: () => enfocado = true }) });
+    expect(nav).toEqual({ arbolVisible: !movil, menuMovil: movil });
+    expect([visible, seccion, enfocado]).toEqual([true, 'proyectos', true]);
+  }
+});

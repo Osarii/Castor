@@ -34,7 +34,7 @@
     <button class="ib historial" title="Atrás" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
     <button class="ib historial" title="Adelante" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
     <Icono nombre="sig" /><span class="miga" title={miga}>{miga}</span>
-    {#if rama || proyecto?.base_commit}<span class="base" title={rama ? `Rama: ${rama}. Última lectura al abrir el proyecto.` : `Referencia base: ${proyecto?.base_commit}`}><Icono nombre="nodo" /><span>{rama || `Base: ${proyecto?.base_commit}`}</span></span>{/if}
+    {#if rama || proyecto?.base_commit}<Icono nombre="sig" /><span class="base" title={rama ? `Rama: ${rama}. Última lectura al abrir el proyecto.` : `Referencia base: ${proyecto?.base_commit}`}><Icono nombre="nodo" /><span>{rama || `Base: ${proyecto?.base_commit}`}</span></span>{/if}
   </div>
   <div class="capsula acciones">
     <button class="ib" aria-label="Buscar en navegador" title="Buscar en navegador" onclick={() => buscarEnNavegador()}><Icono nombre="globo" /></button>
@@ -49,17 +49,17 @@
   {/if}
 </div>
 <style>
-  .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;min-width:0;color:var(--txt)}
-  .capsula{display:flex;align-items:center;gap:6px;min-height:3.25rem;padding:5px 10px;border:1px solid var(--linea);border-radius:var(--r-capsula);background:var(--barra-cristal);box-shadow:var(--sombra-tarjeta)}
-  .identidad{min-width:0;max-width:calc(100% - 14rem)}.acciones{flex:none;margin-left:auto}
+  .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;min-width:0;max-height:30dvh;overflow:auto;scrollbar-width:thin;color:var(--txt)}
+  .capsula{display:flex;align-items:center;gap:6px;min-height:3.25rem;padding:5px 10px;border:1px solid var(--linea2);border-radius:var(--r-capsula);background:var(--glass-reflejo,none),var(--barra-cristal);box-shadow:var(--sombra-tarjeta)}
+  .identidad{min-width:0;max-width:100%;flex-wrap:wrap;row-gap:8px}.acciones{flex:none;margin-left:auto}
   .marca-app{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;padding:0 6px;flex:none}.marca-app :global(.logo){width:1.6rem;height:1.6rem}.marca-app strong{font-size:1rem;font-weight:650;letter-spacing:-.025em}
   .ib,.buscar{display:flex;align-items:center;justify-content:center;gap:8px;min-width:2.25rem;min-height:2.25rem;border-radius:var(--r-control);color:var(--txt2);flex:none}.buscar{padding:4px 8px;font-size:var(--f-sec)}
   button:hover:not(:disabled){background:var(--hover);color:var(--txt)}button:disabled{opacity:.35}button:focus-visible,a:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
-  .miga{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--f-base);font-weight:650}.base{display:flex;align-items:center;gap:6px;min-width:0;max-width:12rem;color:var(--txt2);font:var(--f-sec) var(--mono)}.base span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.identidad :global(> .ic){flex:none;color:var(--txt3);width:12px}
+  .miga{min-width:0;overflow-wrap:anywhere;font-size:var(--f-base);font-weight:650}.base{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;padding:6px 10px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:var(--f-sec) var(--mono)}.base span{overflow-wrap:anywhere;min-width:0}.identidad :global(> .ic){flex:none;color:var(--txt3);width:12px}
   .pestanas{display:flex;gap:6px;flex-basis:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:1px 2px 4px}
   .pestana{display:flex;align-items:center;flex:none;max-width:18rem;border:1px solid var(--linea);border-radius:var(--r-control);background:var(--barra-cristal);color:var(--txt2);font-size:var(--f-sec)}.pestana.activa{border-color:var(--focus-line);color:var(--txt);background:var(--panel)}
   .abrir{display:flex;align-items:center;gap:6px;min-width:0;min-height:2.25rem;padding:4px 8px}.abrir :global(svg){flex:none}.abrir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cerrar{display:grid;place-items:center;min-width:2.25rem;min-height:2.25rem;border-radius:var(--r-control)}.cerrar :global(.ic){width:12px;height:12px}
-  @media(max-width:1050px){.base,.buscar kbd{display:none}.identidad{max-width:calc(100% - 12rem)}}
-  @media(max-width:720px){.identidad{max-width:100%;flex:1}.acciones{padding:3px 5px}.marca-app strong,.buscar span{display:none}.capsula{min-height:2.75rem;padding-inline:5px}.historial{min-width:1.75rem}.miga{max-width:32vw}}
+  @media(max-width:1050px){.buscar kbd{display:none}.identidad{flex:1;flex-basis:60%}.acciones{margin-left:0}}
+  @media(max-width:720px){.identidad{max-width:100%;flex:1}.acciones{padding:3px 5px}.marca-app strong,.buscar span{display:none}.capsula{min-height:2.75rem;padding-inline:5px}.historial{min-width:1.75rem}.miga{max-width:100%}}
   @media(max-width:420px){.titulo{gap:6px}.identidad{flex-basis:100%}.acciones{margin-left:0}.miga{max-width:none}}
 </style>

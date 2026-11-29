@@ -1,18 +1,19 @@
 <script lang="ts">
   import { mostrarPrincipal, abrirPanel, escritorio } from './escritorio.svelte';
-  import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
+  import { ir, irSeccion, nav, tareasVisibles, proyectos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   const movil = new MediaQuery('(max-width: 720px)');
   const arbolAbierto = $derived(movil.current ? nav.menuMovil : nav.arbolVisible);
   const necesitan = $derived(tareasVisibles().filter((t) => t.estado === 'necesita').length);
+  const trabajando = $derived(tareasVisibles().filter((t) => t.estado === 'trabajando').length);
 </script>
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
   <span class="dock-title" aria-hidden="true">Vistas</span>
   <div class="accesos">
-    <button class:on={escritorio.activa === 'tablero'} aria-label="Tablero" aria-current={escritorio.activa === 'tablero' ? 'page' : undefined} title="Tablero de fases" onclick={() => abrirPanel('tablero')}><Icono nombre="panel" /><span>Tablero</span></button>
-    <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => { mostrarPrincipal(); irSeccion('proyectos'); }}><Icono nombre="maletin" /><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
-    <button class="plegar-proyectos" aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre={arbolAbierto ? 'atras' : 'sig'} /><span>Proyectos</span></button>
+    <button class:on={escritorio.activa === 'tablero'} aria-label={trabajando ? `Tablero, ${trabajando} tareas en curso` : 'Tablero'} aria-current={escritorio.activa === 'tablero' ? 'page' : undefined} title="Tablero de fases" onclick={() => abrirPanel('tablero')}><span class="miniatura mosaico" aria-hidden="true"><i></i><i></i><i></i></span><span>Tablero</span>{#if trabajando}<small title="Tareas en curso">{trabajando}</small>{/if}</button>
+    <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => { mostrarPrincipal(); irSeccion('proyectos'); }}><span class="miniatura trabajo" aria-hidden="true"><i></i><i></i><i></i></span><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
+    <button class="plegar-proyectos" class:on={arbolAbierto} aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre="maletin" /><span>Proyectos</span>{#if proyectos.lista.length}<small>{proyectos.lista.length}</small>{/if}</button>
     <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => { mostrarPrincipal(); ir('reuniones'); }}><Icono nombre="video" /><span>Reuniones</span></button>
     <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => { mostrarPrincipal(); ir('escucha'); }}><Icono nombre="chat" /><span>Reportes</span></button>
     <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => { mostrarPrincipal(); irSeccion('biblioteca'); }}><Icono nombre="libro" /><span>Biblioteca</span></button>
@@ -31,10 +32,11 @@
 
   .riel :global(.ic) { width:21px; height:21px; }
   .riel small { margin-left:auto; min-width:21px; height:21px; border-radius:8px; padding:0 4px; color:var(--sidebar-aviso-texto); background:var(--sidebar-aviso); font: 600 0.625rem/1rem var(--sans); text-align:center; }
+  .miniatura{display:grid!important;grid-template-columns:1fr 1fr;gap:3px;width:2rem;height:1.6rem;padding:3px;border:1px solid currentColor;border-radius:4px;flex:none;opacity:.9}.miniatura i{border-radius:1px;background:currentColor;opacity:.55}.miniatura i:first-child{grid-row:span 2}.miniatura.trabajo{grid-template-columns:1fr}.miniatura.trabajo i:first-child{grid-row:auto}.miniatura.trabajo i{width:100%;height:3px}
   .menu-footer { display:grid; gap:4px; border-top:1px solid var(--linea); padding-top:7px; flex:none; }
   :global(.menu-compacto) .riel { padding-inline:6px; }
-  :global(.menu-compacto) .riel button { justify-content:center; padding-inline:0; }
-  :global(.menu-compacto) .riel button > span { display:none; }
+  :global(.menu-compacto) .riel button { flex-direction:column; justify-content:center; gap:6px; padding:8px 2px; font-size:.6875rem; }
+  :global(.menu-compacto) .riel button > span { display:block; max-width:100%; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
   :global(.menu-compacto) .riel small { position:absolute; top:0; right:0; }
   @media(max-width:720px) {
     .dock-title { display:none; }

@@ -53,8 +53,8 @@
     <section aria-label="Panda asistente">
       <h2>Tu panda rojo</h2>
       <label><input type="checkbox" checked={panda.reacciones} onchange={(e) => guardarPanda({ reacciones: e.currentTarget.checked })} /> Reaccionar a tareas y fases cargadas</label>
-      <label><input type="checkbox" checked={panda.oculto} onchange={(e) => guardarPanda({ oculto: e.currentTarget.checked })} /> Ocultar el panda</label>
-      <p>Con el panda oculto puedes usar el acceso «Asistente» o Ctrl/⌘ + Alt + P. Al escribir o reducir movimiento se queda quieto.</p>
+      <label><input type="checkbox" checked={panda.oculto} onchange={(e) => guardarPanda({ oculto: e.currentTarget.checked })} /> Panda compacto, sin avisos espontáneos</label>
+      <p>El panda permanece como acceso al asistente, con su estado y entrada. También puedes abrirlo con Ctrl/⌘ + Alt + P. El dibujo no se anima.</p>
       {#if !panda.guardado}<p role="status">El cambio se aplica en esta sesión; no se pudo guardar en este equipo.</p>{/if}
     </section>
   </GrupoAjustes>

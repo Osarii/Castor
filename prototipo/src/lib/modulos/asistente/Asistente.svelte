@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { proyectos, tareasVisibles, irProyecto, irTarea, irSeccion, abrirPestanaTarea } from '$lib/estado';
@@ -10,12 +10,13 @@
   import Panda from './Panda.svelte';
   import { aplicarAcciones } from './orbe';
 
-  let { cerrar, alEstado }: { cerrar: () => void; alEstado: (estado: Estado, texto: string) => void } = $props();
+  let { cerrar, alEstado, mensajeInicial = '' }: { cerrar: () => void; alEstado: (estado: Estado, texto: string) => void; mensajeInicial?: string } = $props();
   let aplicando = $state(false), interrumpida = $state(false), turno = 0;
   const clave = 'quimera-asistente-proveedor-v1';
   let proveedores = $state<Proveedor[]>([]), proveedor = $state<Proveedor | ''>('');
   let version = $state('');
-  let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state('');
+  // El borrador se copia una vez; abrir el asistente nunca lo envía.
+  let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state(untrack(() => mensajeInicial));
   let respuesta = $state<Respuesta | null>(null), aplicada = $state(false), campo: HTMLTextAreaElement;
   let captura = $state.raw(capturar());
   let borrador = $state<{ proyecto: string; titulo: string; criterio: string } | null>(null);

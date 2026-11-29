@@ -144,7 +144,7 @@
   <div id="contenido" class="app-shell" tabindex="-1">
     <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil}>
       {#snippet titulo()}<BarraTitulo />{/snippet}
-      {#snippet escritorioBarra()}<BarraEscritorio />{/snippet}
+      {#snippet escritorioBarra(mascota)}<BarraEscritorio {mascota} />{/snippet}
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
       {#snippet mascota()}{#if enTauri}<EntradaAsistente />{/if}{/snippet}

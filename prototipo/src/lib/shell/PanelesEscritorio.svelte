@@ -19,6 +19,8 @@
     <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador' || panel.id === 'terminal'}>
       {#if panel.id === 'terminal'}
         {#await import('$lib/modulos/terminal/TerminalPanel.svelte')}<p role="status">Abriendo terminales…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">No se pudieron abrir las terminales.</p>{/await}
+      {:else if panel.id === 'inspector'}
+        {#await import('$lib/modulos/inspector/PanelInspector.svelte')}<p role="status">Abriendo inspector…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el inspector.</p>{/await}
       {:else if panel.id === 'tablero'}
         {#if !panel.minimizada}
           {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}

@@ -93,11 +93,10 @@
 {/if}
 
 <style>
-  .isla{overflow:hidden;display:flex;align-items:center;gap:3px;flex:none;height:32px;padding:3px 7px;border:1px solid var(--linea2);border-radius:999px;background:var(--panel);background-clip:padding-box;color:var(--txt);white-space:nowrap;box-shadow:var(--sombra-tarjeta);font-size:var(--f-sec)}
-  @container barra-titulo (max-width:118.75rem){.isla{min-width:36px;min-height:36px;justify-content:center}.resumen{display:none}}
+  .isla{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:2.75rem;padding:8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--panel);color:var(--txt);font-size:var(--f-sec)}
   .isla:hover,.isla:focus-visible,.actualizar:hover{background:var(--hover)}
-  .titulo-isla{font-size:.65rem;font-weight:800;color:var(--txt2);padding:0 3px}
-  .resumen{display:flex;align-items:center;gap:4px;padding:0 5px;border-left:1px solid var(--linea);font-variant-numeric:tabular-nums}
+  .titulo-isla{font-size:var(--f-sec);font-weight:700;color:var(--txt2);padding:0 3px}
+  .resumen{display:flex;align-items:center;gap:4px;padding:2px 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .marca{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:6px;background:var(--panel-2);color:var(--txt)}
   .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
   .anillo.sin-dato{background:var(--linea2)}
@@ -110,5 +109,4 @@
   .barra{height:6px;margin:11px 0 5px;border-radius:99px;background:var(--linea2);overflow:hidden}.barra span{display:block;height:100%;border-radius:inherit;background:var(--pri-t)}.barra.secundaria{margin:6px 0 5px}.barra.secundaria span{background:var(--azul-texto)}
   .pie{justify-content:space-between;flex-wrap:wrap;font-size:.68rem}.semana{justify-content:space-between;border-top:1px solid var(--linea);margin-top:11px;padding-top:9px;font-size:.75rem}.semana strong{color:var(--txt);font-variant-numeric:tabular-nums}footer{margin-top:12px;font-size:.75rem}
   @media(max-width:450px){.tarjetas{grid-template-columns:1fr}}
-  @media(max-width:920px){.isla{gap:1px;padding-inline:4px}.titulo-isla,.resumen strong{display:none}.resumen{padding:0 3px}}
 </style>
