@@ -15,10 +15,15 @@ test('estados del correo provienen de Auth y distinguen GitHub de un cambio conf
   expect(datosCorreo({} as User).correoPendiente).toBe('');
 });
 
-test('solo permite un destino HTTPS explícito sin credenciales ni tokens', () => {
+test('permite omitir la página de confirmación para enviar con el retorno de Auth', () => {
+  expect(urlConfirmacionCorreo('')).toBeUndefined();
+  expect(urlConfirmacionCorreo('   ')).toBeUndefined();
+});
+
+test('si se configura un destino, exige HTTPS sin credenciales ni tokens', () => {
   expect(urlConfirmacionCorreo('https://correo.ejemplo.com/correo-confirmado.html')).toBe('https://correo.ejemplo.com/correo-confirmado.html');
-  for (const url of ['', 'http://localhost:3000', 'https://localhost/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'javascript:alert(1)', 'https://u:p@ejemplo.com', 'https://ejemplo.com/?token=x', 'https://ejemplo.com/#token']) {
-    expect(() => urlConfirmacionCorreo(url)).toThrow('Falta configurar');
+  for (const url of ['no es una URL', 'http://localhost:3000', 'https://localhost/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'javascript:alert(1)', 'https://u:p@ejemplo.com', 'https://ejemplo.com/?token=x', 'https://ejemplo.com/#token']) {
+    expect(() => urlConfirmacionCorreo(url)).toThrow('no es válida');
   }
 });
 

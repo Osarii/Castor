@@ -58,7 +58,7 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
   async actualizarCorreo(correo) {
     if (!supabase) throw new Error('Falta configurar Supabase.');
     const emailRedirectTo = urlConfirmacionCorreo(import.meta.env.VITE_URL_CONFIRMACION_CORREO ?? '');
-    const { data, error } = await supabase.auth.updateUser({ email: correo }, { emailRedirectTo });
+    const { data, error } = await supabase.auth.updateUser({ email: correo }, emailRedirectTo ? { emailRedirectTo } : undefined);
     if (error) throw new Error(errorCorreo(error));
     return datosCorreo(data.user);
   },
@@ -73,7 +73,7 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
   async reenviarCorreo(correo) {
     if (!supabase) throw new Error('Falta configurar Supabase.');
     const emailRedirectTo = urlConfirmacionCorreo(import.meta.env.VITE_URL_CONFIRMACION_CORREO ?? '');
-    const { error } = await supabase.auth.resend({ type: 'email_change', email: correo, options: { emailRedirectTo } });
+    const { error } = await supabase.auth.resend({ type: 'email_change', email: correo, options: emailRedirectTo ? { emailRedirectTo } : undefined });
     if (error) throw new Error(errorCorreo(error));
   },
 

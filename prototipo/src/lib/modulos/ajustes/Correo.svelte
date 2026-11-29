@@ -24,6 +24,7 @@
     <label for={`${id}-correo`}>Añadir o cambiar el correo</label>
     <input id={`${id}-correo`} type="email" autocomplete="email" required aria-describedby={`${id}-ayuda`} bind:value={correo} disabled={ocupado} />
     <p id={`${id}-ayuda`}>Te llegará un correo de confirmación. Si ya tenés uno, puede ser necesario confirmar el cambio en ambas direcciones.</p>
+    <p>El enlace confirma el correo antes de abrir la página final. Si esa página no carga o el navegador muestra un error, vuelve a Quimera y pulsa «Actualizar estado» para comprobarlo. Un enlace vencido o inválido no confirma el cambio.</p>
     <button type="submit" class="b" disabled={ocupado}>{authFde.guardandoCorreo ? 'Enviando…' : 'Solicitar cambio de correo'}</button>
   </form>
   {#if authFde.errorCorreo}<p class="error" role="alert">{authFde.errorCorreo}</p>{/if}

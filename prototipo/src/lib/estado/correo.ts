@@ -26,14 +26,15 @@ export function estadoCorreo(u: DatosCorreo): string {
   return u.correoConfirmado ? 'Correo confirmado' : 'Correo sin confirmar';
 }
 
-export function urlConfirmacionCorreo(valor: string): string {
+export function urlConfirmacionCorreo(valor: string): string | undefined {
+  if (!valor.trim()) return undefined;
   try {
     const u = new URL(valor);
     if (u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash &&
         u.hostname !== 'localhost' && !u.hostname.endsWith('.localhost') &&
         u.hostname !== '[::1]' && !/^127\./.test(u.hostname)) return u.href;
   } catch { /* La configuración incompleta se explica antes de enviar. */ }
-  throw new Error('Falta configurar la página HTTPS de confirmación de correo. Consulta docs/correo.md.');
+  throw new Error('La página de confirmación de correo configurada no es válida. Usa una URL HTTPS sin credenciales, parámetros ni fragmentos, fuera de localhost. Consulta docs/correo.md.');
 }
 
 export function errorCorreo(error: { code?: string; status?: number }): string {
