@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (v:unknown) => v;
-const { escritorio, abrirPanel, cerrarPanel, abrirTrabajo, abrirVentanaVacia, cerrarTrabajo, minimizarVentana, mostrarVentana, enfocarVentana, restaurarTrabajo } = await import('./escritorio.svelte');
+const { escritorio, abrirPanel, cerrarPanel, abrirTrabajo, abrirVentanaVacia, cerrarTrabajo, minimizarVentana, mostrarVentana, enfocarVentana, restaurarTrabajo, programarOrganizacion, terminarSalida } = await import('./escritorio.svelte');
 const { navegacionPrincipal, enfocarNavegacion, nav, irTarea } = await import('../estado/navegacion.svelte');
 afterEach(() => {
   escritorio.trabajos = [{id:'principal',navegacion:navegacionPrincipal,minimizada:false}];
   escritorio.paneles = []; escritorio.orden = ['principal']; escritorio.activa = 'principal'; escritorio.principalMinimizada = false;
+  escritorio.salidas = []; escritorio.distribucion = { revision:-1, ids:[] };
   enfocarNavegacion(navegacionPrincipal); navegacionPrincipal.irSeccion('proyectos'); escritorio.aviso = '';
 });
 
@@ -26,18 +27,75 @@ test('abrir una ventana vacía enfoca su lista y elegir tarea conserva esa venta
   expect(escritorio.aviso).toContain('4 ventanas');
 });
 
-test('paneles y trabajo reorganizan al cambiar visibilidad, pero enfocar conserva el ajuste manual', () => {
+test('solo abrir, cerrar, minimizar y restaurar solicitan mosaico, tanto trabajo como paneles', () => {
   let revision = escritorio.organizar;
   abrirPanel('tablero'); expect(escritorio.organizar).toBe(++revision);
   abrirPanel('tablero'); expect(escritorio.organizar).toBe(revision);
   minimizarVentana('tablero'); expect(escritorio.organizar).toBe(++revision);
+  minimizarVentana('tablero'); expect(escritorio.organizar).toBe(revision);
   abrirPanel('tablero'); expect(escritorio.organizar).toBe(++revision);
+  expect(escritorio.salidas).toEqual([]);
   cerrarPanel('tablero'); expect(escritorio.organizar).toBe(++revision);
   const v = abrirVentanaVacia()!; expect(escritorio.organizar).toBe(++revision);
   enfocarVentana('principal'); mostrarVentana(v.id); expect(escritorio.organizar).toBe(revision);
   minimizarVentana(v.id); expect(escritorio.organizar).toBe(++revision);
   mostrarVentana(v.id); expect(escritorio.organizar).toBe(++revision);
   cerrarTrabajo(v.id); expect(escritorio.organizar).toBe(++revision);
+  cerrarTrabajo(v.id); cerrarPanel('tablero'); minimizarVentana('inexistente');
+  expect(escritorio.organizar).toBe(revision);
+});
+
+test('el mosaico se publica una vez tras pintar la entrada y espera todos los vuelos de salida', () => {
+  const raf = globalThis.requestAnimationFrame, cancelar = globalThis.cancelAnimationFrame;
+  const pendientes = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  globalThis.requestAnimationFrame = fn => { pendientes.set(++id, fn); return id; };
+  globalThis.cancelAnimationFrame = id => { pendientes.delete(id); };
+  const pintar = () => { const lote = [...pendientes.values()]; pendientes.clear(); lote.forEach(fn => fn(0)); };
+  try {
+    // También el arranque publica un mosaico de la sesión restaurada.
+    const inicial = escritorio.distribucion;
+    programarOrganizacion(); pintar(); expect(escritorio.distribucion).toBe(inicial);
+    pintar(); expect(escritorio.distribucion.ids).toEqual(['principal']);
+    const anterior = escritorio.distribucion;
+    abrirPanel('notas');
+    const cancelarEntrada = programarOrganizacion();
+    expect(escritorio.distribucion).toBe(anterior);
+    pintar(); expect(escritorio.distribucion).toBe(anterior);
+    // Una segunda apertura cancela y agrupa la publicación pendiente.
+    abrirPanel('ajustes'); cancelarEntrada(); programarOrganizacion();
+    pintar(); expect(escritorio.distribucion).toBe(anterior);
+    pintar(); expect(escritorio.distribucion.ids).toEqual(['principal','notas','ajustes']);
+    const abierta = escritorio.distribucion;
+    pintar(); expect(escritorio.distribucion).toBe(abierta);
+    minimizarVentana('notas'); minimizarVentana('ajustes'); programarOrganizacion();
+    pintar(); pintar(); expect(escritorio.distribucion).toBe(abierta);
+    terminarSalida('notas'); programarOrganizacion();
+    pintar(); pintar(); expect(escritorio.distribucion).toBe(abierta);
+    terminarSalida('ajustes'); programarOrganizacion();
+    pintar(); expect(escritorio.distribucion).toBe(abierta);
+    pintar(); expect(escritorio.distribucion.ids).toEqual(['principal']);
+    mostrarVentana('notas'); programarOrganizacion(); pintar(); pintar();
+    expect(escritorio.distribucion.ids).toEqual(['principal','notas']);
+    cerrarPanel('notas'); programarOrganizacion(); pintar(); pintar();
+    expect(escritorio.distribucion.ids).toEqual(['principal']);
+    // Organizar explícitamente invalida el ajuste aunque no cambien las visibles.
+    escritorio.organizar++; programarOrganizacion(); pintar(); pintar();
+    expect(escritorio.distribucion.revision).toBe(escritorio.organizar);
+    const final = escritorio.distribucion;
+    const desmontar = programarOrganizacion(); desmontar(); pintar(); pintar();
+    expect(escritorio.distribucion).toBe(final);
+  } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = cancelar; }
+});
+
+test('revertir o cerrar durante minimizar libera el reparto pendiente', () => {
+  abrirPanel('notas'); minimizarVentana('notas');
+  expect(escritorio.salidas).toEqual(['notas']);
+  mostrarVentana('notas'); expect(escritorio.salidas).toEqual([]);
+  terminarSalida('notas'); expect(escritorio.salidas).toEqual([]);
+  minimizarVentana('notas'); cerrarPanel('notas'); expect(escritorio.salidas).toEqual([]);
+  const v = abrirVentanaVacia()!;
+  minimizarVentana(v.id); cerrarTrabajo(v.id); expect(escritorio.salidas).toEqual([]);
 });
 
 test('abrir, enfocar, minimizar, restaurar y cerrar conservan el destino', () => {

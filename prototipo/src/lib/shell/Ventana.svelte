@@ -4,16 +4,19 @@
   import TrabajoVentana from './TrabajoVentana.svelte';
   import { guardarTrabajo } from './ventanasModelo';
   import PanelesEscritorio from './PanelesEscritorio.svelte';
-  import { escritorio, mostrarPrincipal, restaurarTrabajo } from './escritorio.svelte';
+  import { escritorio, mostrarPrincipal, restaurarTrabajo, programarOrganizacion } from './escritorio.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
   import SelectorFondo from './SelectorFondo.svelte';
   import type { Snippet } from 'svelte';
   let { titulo, escritorioBarra, riel, arbol, arbolVisible = true }: { titulo: Snippet; escritorioBarra: Snippet; riel: Snippet; arbol: Snippet; arbolVisible?: boolean } = $props();
   let superficie: HTMLDivElement;
+  let superior: HTMLElement;
+  let inferior: HTMLElement;
   let area = $state({ ancho:0, alto:0 });
   let elegirFondo = $state(false);
   restaurarTrabajo();
+  $effect(() => programarOrganizacion());
   $effect(() => {
     guardarTrabajo(escritorio.trabajos.map(v => ({ id:v.id, minimizada:v.minimizada, proyecto:v.navegacion.nav.proyecto, tarea:v.navegacion.nav.tarea, pestana:v.navegacion.nav.pestana })));
   });
@@ -22,9 +25,16 @@
     try { localStorage.setItem('quimera:proyectos-visible', abierta ? '1' : '0'); } catch { /* Preferencia de sesión. */ }
   });
   onMount(() => {
-    const medir = () => { area = { ancho:superficie.clientWidth, alto:superficie.clientHeight }; };
-    medir(); const observer = new ResizeObserver(medir); observer.observe(superficie);
-    return () => observer.disconnect();
+    const medir = () => { const ancho = superficie.clientWidth, alto = superficie.clientHeight; if (ancho !== area.ancho || alto !== area.alto) area = { ancho, alto }; };
+    const medirBarras = () => {
+      const arriba = superior.getBoundingClientRect().bottom + 12, abajo = window.innerHeight - inferior.getBoundingClientRect().top + 12;
+      document.documentElement.style.setProperty('--borde-barra-superior', `${arriba}px`);
+      document.documentElement.style.setProperty('--borde-barra-inferior', `${abajo}px`);
+    };
+    medir(); medirBarras();
+    const observer = new ResizeObserver(() => { medir(); medirBarras(); });
+    observer.observe(superficie); observer.observe(superior); observer.observe(inferior);
+    return () => { observer.disconnect(); document.documentElement.style.removeProperty('--borde-barra-superior'); document.documentElement.style.removeProperty('--borde-barra-inferior'); };
   });
   function menuContextual(e: MouseEvent) {
     const blanco = e.target as HTMLElement;
@@ -34,7 +44,7 @@
 <svelte:window oncontextmenu={menuContextual} />
 <div class="ventana" class:menu-compacto={true} class:sin-arbol={!arbolVisible} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
-  <div class="barra-superior">{@render escritorioBarra()}</div>
+  <header class="barra-superior" bind:this={superior}>{@render titulo()}</header>
   <div class="cuerpo">
     {@render riel()}
     <aside>{@render arbol()}</aside>
@@ -42,7 +52,7 @@
       {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
         <div class="escritorio-vacio">
           <h1>Escritorio de Quimera</h1>
-          <p>Abre un panel o recupera tus ventanas desde la barra superior.</p>
+          <p>Abre un panel o recupera tus ventanas desde la barra inferior.</p>
           <button class="b" onclick={mostrarPrincipal}>Volver al área de trabajo</button>
           <button class="b" onclick={() => elegirFondo = !elegirFondo} aria-expanded={elegirFondo}>Cambiar fondo</button>
           {#if elegirFondo}<div class="selector-en-escritorio"><SelectorFondo /></div>{/if}
@@ -55,16 +65,16 @@
       <PanelesEscritorio {area} />
     </div>
   </div>
-  <footer class="barra-inferior">{@render titulo()}</footer>
+  <footer class="barra-inferior" bind:this={inferior}>{@render escritorioBarra()}</footer>
 </div>
 <style>
-  .ventana { --ancho-menu:52px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:48px minmax(0,1fr) 48px; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
+  .ventana { --ancho-menu:52px; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
   .menu-compacto { --ancho-menu:52px; }
-  .barra-superior { min-width:0; display:flex; align-items:center; justify-content:center; padding-left:env(titlebar-area-x, 0px); }
-  .barra-inferior { min-width:0; border-radius:18px; box-shadow:0 2px 10px #0002; }
+  .barra-superior { min-width:0; z-index:46; container:barra-titulo / inline-size; padding-left:env(titlebar-area-x, 0px); }
+  .barra-inferior { min-width:0; z-index:45; container:barra-ventanas / inline-size; display:flex; justify-content:center; }
   .cuerpo { display:grid; grid-template-columns:var(--ancho-menu) 224px minmax(0,1fr); gap:12px; min-height:0; }
   .cuerpo > aside { min-width:0; min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:12px; box-shadow:var(--sombra-ventana); }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
@@ -80,7 +90,7 @@
     .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
   }
   @media(max-width:720px) {
-    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); grid-template-rows:48px minmax(0,1fr) 48px; padding:6px; gap:6px; }
+    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); padding:6px; gap:6px; }
     .barra-superior { padding-left:0; }
     .ventana.ventana .cuerpo { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) var(--h-navegacion); gap:6px; position:relative; }
     .cuerpo :global(> .riel) { grid-row:2; }
