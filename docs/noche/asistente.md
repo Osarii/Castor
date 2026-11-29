@@ -91,9 +91,8 @@ cola anillada. Sigue la dirección de `marca/quimera/panda.png`,
 `lib/assets/quimera-panda.png` y `ui/Logo`, y usa los tokens de `app.css`.
 No se modificaron esas marcas ni se copiaron recursos de Deska.
 
-Tiene estados reposo, escuchando, pensando y respondiendo. Escuchando está
-preparado en la ilustración, pero no se activa porque no se entrega dictado
-propio. Solo la cola al pensar lleva movimiento CSS; se detiene con
+Tiene estados reposo, escuchando, pensando y respondiendo. Escuchando se activa
+cuando el puente nativo confirma que el micrófono está capturando. Solo la cola al pensar lleva movimiento CSS; se detiene con
 `prefers-reduced-motion`, la preferencia de Quimera y `data-oculta`.
 
 Antes de abrir solo existen el botón, su booleano y el atajo. El panel, modelo
@@ -104,49 +103,106 @@ al solicitarlo. No se añadieron paquetes, fuentes, imágenes raster ni servicio
 El build confirma un chunk separado para Asistente; eso no demuestra por sí
 solo una mejora o igualdad de memoria, tamaño del binario o tiempo de arranque.
 
-## Voz: investigación y pendiente
+## Voz nativa en macOS
 
-No se entrega un botón de voz. El chat es utilizable y permite pegar o editar
-texto antes de enviarlo; también puede recibir el dictado del teclado del
-sistema si la persona ya lo tiene configurado.
+Mantén **Mantén pulsado para hablar**, o enfoca ese botón con Tab y mantén la
+barra espaciadora. Suelta para detener el micrófono. El indicador muestra
+«Micrófono activo · Escuchando…» y el panda escucha. La captura dura como máximo
+30 segundos, también con un límite nativo independiente del frontend.
+Al soltar se esperan hasta tres segundos por las últimas palabras, con el
+micrófono detenido. El resultado se añade al campo Mensaje: puedes editarlo y
+debes pulsar **Enviar mensaje**. Las acciones mantienen la validación y
+confirmación habituales. El límite de 1000 caracteres del mensaje se conserva;
+si se recorta el dictado se informa, sin enviar nada.
 
-Se revisaron `CajaInstruccion.svelte`, `ContarProblema.svelte` y
-`DetalleFdeMovil.svelte`: usan `SpeechRecognition`/`webkitSpeechRecognition`.
-Eso no demuestra soporte en el WKWebView de la app. WebKit documentó un caso
-donde el constructor existe pero no funciona en WKWebView:
-[incidencia 239816](https://bugs.webkit.org/show_bug.cgi?id=239816).
-No se habilita por la mera existencia del constructor.
+**Cancelar dictado**, perder foco, ocultar la app/el documento o cerrar el
+panel detiene la captura y descarta resultados tardíos. macOS también corta
+por notificaciones nativas de ocultación, pérdida de actividad y cierre de
+ventanas, aunque el frontend no responda. No hay escucha de fondo ni archivos
+de audio. En la primera pulsación macOS puede solicitar permisos; suelta,
+responde al diálogo y vuelve a mantener el botón. Dar permiso después de soltar
+no inicia una grabación. No se solicitan permisos al abrir el asistente.
 
-`Grabador.svelte` captura audio con MediaRecorder y muestra su duración, pero
-no convierte voz en texto. `obtener_transcripcion` obtiene transcripciones de
-sesiones del servicio existente; no es un transcriptor de micrófono local.
-Ninguno resuelve por sí solo pulsar para hablar en este asistente.
+Se usa español (`es-ES`). Si `supportsOnDeviceRecognition` está disponible,
+se exige `requiresOnDeviceRecognition`: un fallo local da un error, sin recurrir
+silenciosamente a la red. Si el equipo declara que no admite reconocimiento
+local, no se abre el micrófono: aparece una casilla que explica que **Apple
+procesará el audio**. Debes aceptarla explícitamente y volver a mantener el
+botón. La aceptación dura solo mientras el panel siga abierto y puede revocarse
+desmarcando la casilla. Esta transmisión es distinta del posterior envío del
+texto al proveedor de chat. No se ha usado ningún servicio de reconocimiento
+real durante las comprobaciones automáticas.
 
-macOS ofrece Speech y AVAudioEngine como frameworks del sistema. Una integración
-nativa futura necesitaría un puente Tauri, solicitar autorización al pulsar,
-cerrar captura al soltar/cancelar/ocultar, indicador visible, límite temporal
-y devolver solo texto editable; nunca ejecutar directamente el dictado.
-Para mantener el audio local hay que comprobar
-[supportsOnDeviceRecognition](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition)
-y exigir
-[requiresOnDeviceRecognition](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition),
-sin retroceder silenciosamente a reconocimiento por red.
+El puente `src-tauri/src/voz.rs` llama en el hilo principal al pequeño archivo
+Objective-C `voz_macos.m`, compilado por Clang desde `build.rs`. No se añadieron
+crates ni paquetes: se eligieron los encabezados tipados del SDK para evitar
+declaraciones manuales de Objective-C desde Rust. Speech y AVFoundation se
+abren mediante `dlopen` de rutas del sistema **solo al pulsar**; sus clases se
+resuelven entonces. `otool -L` del autocomprobador confirma que no están entre
+sus dependencias de lanzamiento. El motor, petición y tarea de reconocimiento
+se liberan al terminar; los frameworks del sistema permanecen cargados después
+del primer uso. El sondeo de estado (150 ms) solo existe durante el dictado y
+la breve finalización. El frontend sigue en el chunk diferido del asistente.
 
-No existe Info.plist personalizado ni configuración de esos permisos en el
-crate de escritorio revisado. Para capturar/reconocer habría que incorporar
-[NSMicrophoneUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nsmicrophoneusagedescription)
-y [NSSpeechRecognitionUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nsspeechrecognitionusagedescription)
-en el plist final y revisar el permiso de entrada de audio del perfil firmado
-si corresponde. La clave de Speech es necesaria incluso para reconocimiento
-local. No se añadieron permisos inactivos. Falta probar en una app firmada,
-micrófono real, español, permiso concedido/denegado y ocultación de ventana.
+El puente y su compilación se excluyen fuera de macOS. Windows y Linux
+conservan chat y muestran que la voz nativa es de macOS; Android no incorpora
+este asistente de escritorio ni los frameworks. No se usa Web Speech, Chromium,
+Electron, transcriptores externos ni dependencias descargadas.
+
+### Permisos también en desarrollo
+
+`src-tauri/Info.plist` incluye `NSMicrophoneUsageDescription` y
+`NSSpeechRecognitionUsageDescription`. Se revisó la caché utilizada por
+`Cargo.lock`: `tauri-build-2.7.5/src/codegen/context.rs:124` registra el plist
+para recompilar; `tauri-codegen-2.7.5/src/context.rs:284–326` lee precisamente
+el archivo junto a `tauri.conf.json` y lo incrusta con `embed_info_plist!` en
+macOS/dev. La configuración `bundle.macOS.infoPlist` por sí sola no sustituye
+esa lectura de desarrollo; por eso se usa el nombre convencional. El empaquetado
+también recoge ese archivo.
+
+Antes de cargar Speech o consultar/solicitar permisos, el puente comprueba
+**en ejecución** ambas cadenas no vacías del `NSBundle.mainBundle`. Si falta
+alguna, devuelve un error y no toca micrófono ni autorización: macOS puede
+terminar el proceso si se omite esta barrera. La prueba Rust confirma las
+claves reales incrustadas en su ejecutable de desarrollo. El autocomprobador
+nativo se ejecutó tanto con plist incrustado como sin él: el segundo devuelve
+el error esperado sin captura ni diálogo de permisos.
+
+### Pendiente con micrófono real
+
+- En `tauri dev` y en una app empaquetada/firmada, conceder y denegar cada
+  permiso; comprobar la recuperación desde Ajustes del Sistema. Si el perfil
+  firmado usa Hardened Runtime/App Sandbox, verificar el permiso de entrada
+  de audio que corresponda. No se modificó la política de firma existente.
+- Dictar español manteniendo botón y Espacio; comprobar últimas palabras,
+  edición, texto previo, límite de caracteres y que nunca se envía solo.
+- Soltar mientras aparece un permiso y concederlo después: no debe grabar
+  hasta otra pulsación. Repetir con cancelación, Escape, cierre del panel,
+  cambio de app, ocultación, ventana cerrada y pulsación de más de 30 segundos.
+- En un equipo con modelo local, probar sin red. En uno sin soporte local,
+  rechazar la casilla: no debe capturar; aceptarla y probar Apple requiere
+  una prueba manual autorizada. Si el sistema declara soporte local pero el
+  modelo falla, se muestra error y no hay alternativa automática por red.
+- Desconectar/reconectar micrófono, probar sin entrada y con otra app usando
+  audio. Comprobar VoiceOver, escala de texto y apariencia en ambos temas.
+- Medir arranque, memoria y tamaño final frente a la base; no se afirma
+  equivalencia medida. Falta compilación real en Windows/Linux/Android.
+
+Autocomprobación nativa reproducible desde la raíz (sin capturar audio):
+
+```sh
+rtk clang -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-parameter prototipo/src-tauri/tests/voz_macos.m -framework AppKit -o /tmp/quimera-voz-sin-plist
+rtk /tmp/quimera-voz-sin-plist
+rtk clang -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-parameter prototipo/src-tauri/tests/voz_macos.m -framework AppKit -Wl,-sectcreate,__TEXT,__info_plist,prototipo/src-tauri/Info.plist -o /tmp/quimera-voz-con-plist
+rtk /tmp/quimera-voz-con-plist verificar
+```
 
 ## Comprobaciones de esta entrega
 
-- `bun test src`: 354 pruebas pasan, sin fallos.
+- `bun test src`: 360 pruebas pasan, sin fallos; incluye seis de estados de voz.
 - `bun run check`: sin errores ni avisos; ningún archivo supera 950 líneas.
 - `bun run build`: pasa y genera el panel como chunk separado.
-- `cargo test --offline` en `prototipo/src-tauri`: 63 pasan y 2 fallan por
+- `cargo test --offline` en `prototipo/src-tauri`: 64 pasan y 2 fallan por
   `Operation not permitted` al abrir listeners locales del sistema.
   Son `auth_github::tests::cancelacion_y_plazo_liberan_listener` y
   `quimera::transporte::pruebas::devuelve_una_redireccion_sin_seguirla`.
