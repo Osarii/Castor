@@ -17,6 +17,8 @@ const {
   entrarConGithub,
   cancelarAccesoGithub,
   cambiarCorreoEscritorio,
+  actualizarCorreoEscritorio,
+  reenviarCorreoEscritorio,
   iniciarAuthEscritorio,
   generarCodigoQrReal,
   restablecerServicioAuthEscritorio,
@@ -37,7 +39,9 @@ function crearDobleEscritorio(opciones?: { rol?: 'fde' | 'empresario'; urlMovil?
     urlMovil: opciones?.urlMovil ?? 'https://quimera.example/movil.html',
     async obtenerSesionFde() { return sesion ? { ...usuario } : null; },
     async iniciarSesionGithub() { sesion = true; },
-    async actualizarCorreo() { actualizaciones++; return usuario.correo; },
+    async actualizarCorreo(correo) { actualizaciones++; return { correo: usuario.correo, correoPendiente: correo }; },
+    async obtenerCorreo() { return { ...usuario }; },
+    async reenviarCorreo() {},
     async cerrarSesion() { sesion = false; },
     async guardarCodigo(_uid, codigo) {
       ultimoCodigo = codigo;
@@ -214,6 +218,56 @@ describe('estados OAuth, sesión y correo de escritorio', () => {
     expect(authFde.usuario?.correo).toBe('fde@quimera.example');
     expect(authFde.mensajeCorreo).toContain('confirmar');
     expect(doble.actualizaciones()).toBe(1);
+    expect(authFde.usuario?.correoPendiente).toBe('nuevo@quimera.example');
+    expect(await cambiarCorreoEscritorio('NUEVO@quimera.example')).toBe(false);
+    expect(doble.actualizaciones()).toBe(1);
+    let enviado = '';
+    doble.servicio.reenviarCorreo = async correo => { enviado = correo; };
+    expect(await reenviarCorreoEscritorio()).toBe(true);
+    expect(enviado).toBe('nuevo@quimera.example');
+    doble.servicio.obtenerCorreo = async () => ({ id: 'fde-1', correo: enviado, correoPendiente: '', correoConfirmado: true });
+    expect(await actualizarCorreoEscritorio()).toBe(true);
+    expect(authFde.usuario?.correo).toBe(enviado);
+    expect(authFde.usuario?.correoPendiente).toBe('');
+    expect(await reenviarCorreoEscritorio()).toBe(false);
+  });
+  test('restaura pendientes desde Auth y conserva datos si falla la actualización o el reenvío', async () => {
+    const doble = crearDobleEscritorio();
+    doble.servicio.obtenerSesionFde = async () => ({ id:'fde-1', nombre:'Persona', esFde:false, correo:'actual@ejemplo.com', correoPendiente:'nuevo@ejemplo.com' });
+    configurarServicioAuthEscritorio(doble.servicio);
+    await iniciarAuthEscritorio();
+    expect(authFde.usuario?.correoPendiente).toBe('nuevo@ejemplo.com');
+    doble.servicio.obtenerCorreo = async () => { throw new Error('Sin conexión'); };
+    expect(await actualizarCorreoEscritorio()).toBe(false);
+    expect(authFde.usuario?.correo).toBe('actual@ejemplo.com');
+    doble.servicio.reenviarCorreo = async () => { throw new Error('Se alcanzó el límite de envíos'); };
+    expect(await reenviarCorreoEscritorio()).toBe(false);
+    expect(authFde.errorCorreo).toContain('límite');
+    expect(authFde.usuario?.correoPendiente).toBe('nuevo@ejemplo.com');
+    expect(authFde.guardandoCorreo).toBe(false);
+  });
+  test('descarta respuestas tardías y bloquea solicitudes duplicadas', async () => {
+    const doble = crearDobleEscritorio();
+    configurarServicioAuthEscritorio(doble.servicio);
+    await entrarConGithub();
+    let terminar!: (u: { correo:string; correoPendiente:string }) => void;
+    doble.servicio.actualizarCorreo = () => new Promise(resolve => { terminar = resolve; });
+    const solicitud = cambiarCorreoEscritorio('nuevo@ejemplo.com');
+    expect(await cambiarCorreoEscritorio('otro@ejemplo.com')).toBe(false);
+    await cerrarSesionEscritorio();
+    terminar({ correo:'actual@ejemplo.com', correoPendiente:'nuevo@ejemplo.com' });
+    expect(await solicitud).toBe(false);
+    expect(authFde.usuario).toBeNull();
+    expect(authFde.mensajeCorreo).toBeNull();
+    await entrarConGithub();
+    let actualizar!: (u: { id:string; correo:string }) => void;
+    doble.servicio.obtenerCorreo = () => new Promise(resolve => { actualizar = resolve; });
+    const consulta = actualizarCorreoEscritorio();
+    expect(await actualizarCorreoEscritorio()).toBe(false);
+    await cerrarSesionEscritorio();
+    actualizar({ id:'fde-1', correo:'viejo@ejemplo.com' });
+    expect(await consulta).toBe(false);
+    expect(authFde.usuario).toBeNull();
   });
   test('termina el canje final sin cancelar una sesión que ya se está guardando', async () => {
     const doble = crearDobleEscritorio();

@@ -5,7 +5,11 @@
   import { trabajos, avisos, dispositivos, detenerRealtimeAvisos } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
-  import { authFde, iniciarAuthEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
+  import { datosCorreo } from '$lib/estado/correo';
+  import { mostrarPrincipal } from '$lib/shell/escritorio.svelte';
+  import { irSeccion } from '$lib/estado';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Ventana from './lib/shell/Ventana.svelte';
   import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
@@ -82,17 +86,22 @@
 
   onMount(() => {
     document.documentElement.dataset.theme = tema.actual;
-    const actualizarVisibilidad = () => document.documentElement.toggleAttribute('data-oculta', document.hidden);
+    const alVolver = () => { if (!document.hidden && authFde.usuario?.correoPendiente) void actualizarCorreoEscritorio(); };
+    const actualizarVisibilidad = () => {
+      document.documentElement.toggleAttribute('data-oculta', document.hidden);
+      alVolver();
+    };
     actualizarVisibilidad();
     document.addEventListener('visibilitychange', actualizarVisibilidad);
+    window.addEventListener('focus', alVolver);
     void iniciarAuthEscritorio();
     const suscripcion = supabase?.auth.onAuthStateChange((evento, sesion) => {
       if (evento === 'SIGNED_OUT') authFde.usuario = null;
-      if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) authFde.usuario.correo = sesion.user.email ?? '';
+      if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
     // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
-    return () => { suscripcion?.unsubscribe(); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
+    return () => { suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
 
@@ -138,6 +147,7 @@
       {#snippet riel()}<Riel />{/snippet}
       {#snippet arbol()}<Arbol />{/snippet}
     </Ventana>
+    <AvisoCorreo abrir={() => { mostrarPrincipal(); irSeccion('ajustes'); }} />
     <Paleta />
     <Recorrido />
     {#if enTauri}<div class="aviso-actualizacion"><Actualizacion /></div>{/if}

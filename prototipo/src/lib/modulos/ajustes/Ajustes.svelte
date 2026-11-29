@@ -43,10 +43,10 @@
 </script>
 
 <div class="ajustes">
-  <header><h1>Ajustes</h1><p>Apariencia, accesibilidad y agentes</p></header>
+  <header><h1>Ajustes</h1><p>Cuenta, apariencia, accesibilidad y agentes</p></header>
+  <Correo />
   <SelectorFondo />
   <Accesibilidad />
-  <Correo />
   <section aria-labelledby="concurrencia-global"><h2 id="concurrencia-global">Concurrencia máxima global de fases</h2><label>Fases simultáneas (1 a 4)<input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima global de fases" value={concurrencia} onchange={cambiarConcurrencia} /></label><p>El límite global se combina con el máximo definido en cada objetivo.</p>{#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}</section>
   <section aria-labelledby="avisos-sistema"><h2 id="avisos-sistema">Avisos del sistema</h2><label><input type="checkbox" checked={avisos} onchange={cambiarAvisos} /> Avisar cuando una fase o un objetivo termine o necesite atención</label>{#if permitidos === false}<p>El sistema no ha concedido permiso para avisos. Si lo denegaste, actívalo en los ajustes del sistema.</p>{/if}</section>
   {#if macOS}<section aria-labelledby="llavero-claude"><h2 id="llavero-claude">Acceso al llavero de Claude</h2><label><input type="checkbox" aria-label="Permitir que Claude use el llavero de macOS" checked={permitirLlavero} onchange={cambiarLlavero} /> Permitir que Claude use el llavero de macOS</label><p>Desactivado por defecto. Al activarlo, Claude podrá ejecutar <code>/usr/bin/security</code> dentro de su sandbox y acceder a credenciales disponibles para tu usuario en el llavero.</p>{#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}</section>{/if}

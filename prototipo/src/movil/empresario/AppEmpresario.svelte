@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import BannerAvisoReal from '../componentes/BannerAvisoReal.svelte';
   import BarraInferior, { type DestinoBarra } from '../componentes/BarraInferior.svelte';
@@ -28,7 +29,7 @@
     { id: 'inicio', etiqueta: 'Inicio', icono: 'panel' },
     { id: 'contar', etiqueta: 'Contar', icono: 'mic' },
     { id: 'trabajo', etiqueta: 'Mi trabajo', icono: 'maletin', insignia: pendientes },
-    { id: 'yo', etiqueta: 'Yo', icono: 'usuario' },
+    { id: 'yo', etiqueta: 'Cuenta', icono: 'usuario' },
   ]);
 
   onMount(() => {
@@ -41,6 +42,7 @@
   onDestroy(() => { navegacion?.destruir(); detenerRealtimeEmpresario(); });
 </script>
 
+<CuentaCorreoMovil abrir={() => irTab('yo')} />
 <main class="movil-cuerpo">
   <BannerAvisoReal
     aviso={empresario.bannerAviso}

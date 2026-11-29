@@ -12,6 +12,7 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       input: {
+        correo: fileURLToPath(new URL('./correo-confirmado.html', import.meta.url)),
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         movil: fileURLToPath(new URL('./movil.html', import.meta.url)),
       },

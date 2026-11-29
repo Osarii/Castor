@@ -1,3 +1,6 @@
+> Continuación: la sección de correo se amplió en [correo.md](correo.md).
+> La configuración vigente del envío y del retorno está en [../correo.md](../correo.md).
+
 # Login GitHub de escritorio
 
 ## Entrega

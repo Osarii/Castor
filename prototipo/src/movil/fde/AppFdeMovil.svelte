@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import {
     detenerMonitorConexion,
@@ -44,7 +45,7 @@
     { id: 'inicio', etiqueta: 'Inicio', icono: 'panel' },
     { id: 'trabajos', etiqueta: 'Trabajos', icono: 'maletin' },
     { id: 'avisos', etiqueta: 'Avisos', icono: 'campana', insignia: pendientes },
-    { id: 'yo', etiqueta: 'Yo', icono: 'usuario' },
+    { id: 'yo', etiqueta: 'Cuenta', icono: 'usuario' },
   ]);
 
   function irTab(dest: TabFde) {
@@ -93,6 +94,7 @@
   });
 </script>
 
+<CuentaCorreoMovil abrir={() => irTab('yo')} />
 <main class="movil-cuerpo">
   <div class="barra-conexion" class:off={!enLinea} role="status">
     <div class="con-txt">

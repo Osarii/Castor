@@ -11,6 +11,7 @@
     generarCodigoQrReal,
     verificarCanjeCodigo,
   } from '$lib/estado/authEscritorio.svelte';
+  import { irSeccion } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { generarMatrizQr } from '$lib/util/qr';
 
@@ -63,7 +64,7 @@
     {:else}
       <div class="sesion-cab">
         <div>
-          <span class="mono">Sesión FDE · {authFde.usuario.correo}</span>
+          <button type="button" class="b" onclick={() => irSeccion('ajustes')}>Cuenta · {authFde.usuario.correo || 'Vincular correo'}</button>
           <h2 class="trab-h2">Vincular mi celular</h2>
         </div>
         <button type="button" class="btn-salir" onclick={() => void cerrarSesionEscritorio()}>

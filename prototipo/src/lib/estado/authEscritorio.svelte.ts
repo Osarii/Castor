@@ -1,4 +1,5 @@
 // Estado de sesión real del FDE en escritorio y vinculación QR real con Supabase.
+import { datosCorreo, errorCorreo, urlConfirmacionCorreo, type DatosCorreo } from './correo';
 import { iniciarGithub } from '$lib/servicios/githubEscritorio';
 import { supabase, supabaseConfigurado } from '$lib/supabase';
 import { construirCargaQr, generarCodigoSeguro, VIGENCIA_QR_MS } from '$lib/util/codigoQr';
@@ -9,7 +10,7 @@ export type DispositivoReal = {
   vinculado: string;
 };
 
-export type UsuarioFdeEscritorio = {
+export type UsuarioFdeEscritorio = DatosCorreo & {
   id: string;
   correo: string;
   nombre: string;
@@ -21,7 +22,9 @@ export interface ServicioAuthEscritorio {
   readonly urlMovil: string;
   obtenerSesionFde(): Promise<UsuarioFdeEscritorio | null>;
   iniciarSesionGithub(signal: AbortSignal, alIntercambiar: () => void): Promise<void>;
-  actualizarCorreo(correo: string): Promise<string>;
+  actualizarCorreo(correo: string): Promise<DatosCorreo>;
+  obtenerCorreo(): Promise<{ id: string } & DatosCorreo>;
+  reenviarCorreo(correo: string): Promise<void>;
   cerrarSesion(): Promise<void>;
   guardarCodigo(usuarioId: string, codigo: string, expiraIso: string): Promise<void>;
   consultarCodigoUsado(codigo: string): Promise<boolean>;
@@ -47,16 +50,31 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
       .select('rol, nombre')
       .eq('id', u.id)
       .maybeSingle();
-    return { id: u.id, correo: u.email ?? '', nombre: perfil?.nombre || 'Usuario de Quimera', esFde: perfil?.rol === 'fde' };
+    return { id: u.id, ...datosCorreo(u), nombre: perfil?.nombre || 'Usuario de Quimera', esFde: perfil?.rol === 'fde' };
   },
 
   iniciarSesionGithub: iniciarGithub,
 
   async actualizarCorreo(correo) {
     if (!supabase) throw new Error('Falta configurar Supabase.');
-    const { data, error } = await supabase.auth.updateUser({ email: correo });
-    if (error) throw new Error('No se pudo solicitar el cambio de correo. Revisa la dirección, la conexión o intenta más tarde.');
-    return data.user.email ?? '';
+    const emailRedirectTo = urlConfirmacionCorreo(import.meta.env.VITE_URL_CONFIRMACION_CORREO ?? '');
+    const { data, error } = await supabase.auth.updateUser({ email: correo }, { emailRedirectTo });
+    if (error) throw new Error(errorCorreo(error));
+    return datosCorreo(data.user);
+  },
+
+  async obtenerCorreo() {
+    if (!supabase) throw new Error('Falta configurar Supabase.');
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) throw new Error('No se pudo actualizar el correo. Revisa la conexión e intenta de nuevo.');
+    return { id: data.user.id, ...datosCorreo(data.user) };
+  },
+
+  async reenviarCorreo(correo) {
+    if (!supabase) throw new Error('Falta configurar Supabase.');
+    const emailRedirectTo = urlConfirmacionCorreo(import.meta.env.VITE_URL_CONFIRMACION_CORREO ?? '');
+    const { error } = await supabase.auth.resend({ type: 'email_change', email: correo, options: { emailRedirectTo } });
+    if (error) throw new Error(errorCorreo(error));
   },
 
   async cerrarSesion() {
@@ -120,6 +138,7 @@ export const authFde = $state({
   esperandoGithub: false,
   completandoGithub: false,
   guardandoCorreo: false,
+  actualizandoCorreo: false,
   mensajeCorreo: null as string | null,
   errorCorreo: null as string | null,
   usuario: null as UsuarioFdeEscritorio | null,
@@ -183,7 +202,7 @@ export function cancelarAccesoGithub() {
 }
 
 export async function cambiarCorreoEscritorio(correo: string): Promise<boolean> {
-  if (authFde.guardandoCorreo) return false;
+  if (authFde.guardandoCorreo || authFde.actualizandoCorreo) return false;
   authFde.errorCorreo = null;
   authFde.mensajeCorreo = null;
   const email = correo.trim();
@@ -191,19 +210,64 @@ export async function cambiarCorreoEscritorio(correo: string): Promise<boolean> 
     authFde.errorCorreo = 'Escribe un correo electrónico válido.';
     return false;
   }
-  if (email === authFde.usuario.correo) {
+  if (email.toLowerCase() === authFde.usuario.correo.toLowerCase()) {
     authFde.errorCorreo = 'Ese ya es tu correo actual.';
     return false;
   }
+  if (email.toLowerCase() === authFde.usuario.correoPendiente?.toLowerCase()) {
+    authFde.errorCorreo = 'Ese cambio ya está pendiente. Usa Reenviar confirmación.';
+    return false;
+  }
   authFde.guardandoCorreo = true;
+  const usuarioId = authFde.usuario.id;
   try {
     const usuario = authFde.usuario;
     const actual = await servicioActual.actualizarCorreo(email);
-    if (authFde.usuario === usuario) authFde.usuario.correo = actual;
-    authFde.mensajeCorreo = 'Revisa tu correo para confirmar el cambio. Según la configuración, también debes confirmarlo en la dirección anterior.';
+    if (authFde.usuario !== usuario) return false;
+    Object.assign(usuario, actual);
+    authFde.mensajeCorreo = actual.correoPendiente
+      ? 'Revisa tu correo para confirmar el cambio. Según la configuración, también debes confirmarlo en la dirección anterior.'
+      : 'Correo actualizado. No hay una confirmación pendiente.';
     return true;
   } catch (err) {
-    authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo solicitar el cambio de correo.';
+    if (authFde.usuario?.id === usuarioId) authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo solicitar el cambio de correo.';
+    return false;
+  } finally { authFde.guardandoCorreo = false; }
+}
+
+export async function actualizarCorreoEscritorio(): Promise<boolean> {
+  const usuario = authFde.usuario;
+  if (!usuario || authFde.actualizandoCorreo || authFde.guardandoCorreo) return false;
+  authFde.actualizandoCorreo = true;
+  authFde.errorCorreo = null;
+  authFde.mensajeCorreo = null;
+  try {
+    const actual = await servicioActual.obtenerCorreo();
+    if (authFde.usuario !== usuario || actual.id !== usuario.id) return false;
+    Object.assign(usuario, actual);
+    authFde.mensajeCorreo = actual.correoPendiente
+      ? 'Todavía falta confirmar el cambio. Revisa ambas bandejas de correo.'
+      : 'Estado del correo actualizado.';
+    return true;
+  } catch (err) {
+    if (authFde.usuario === usuario) authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo actualizar el correo.';
+    return false;
+  } finally { authFde.actualizandoCorreo = false; }
+}
+
+export async function reenviarCorreoEscritorio(): Promise<boolean> {
+  const usuario = authFde.usuario;
+  if (!usuario?.correoPendiente || authFde.guardandoCorreo || authFde.actualizandoCorreo) return false;
+  authFde.guardandoCorreo = true;
+  authFde.errorCorreo = null;
+  authFde.mensajeCorreo = null;
+  try {
+    await servicioActual.reenviarCorreo(usuario.correoPendiente);
+    if (authFde.usuario !== usuario) return false;
+    authFde.mensajeCorreo = 'Confirmación reenviada. Revisa el correo pendiente y, si corresponde, el anterior.';
+    return true;
+  } catch (err) {
+    if (authFde.usuario === usuario) authFde.errorCorreo = err instanceof Error ? err.message : 'No se pudo reenviar la confirmación.';
     return false;
   } finally { authFde.guardandoCorreo = false; }
 }

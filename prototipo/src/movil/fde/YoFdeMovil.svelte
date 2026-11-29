@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Correo from '$lib/modulos/ajustes/Correo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import { desvincularDispositivoFde, fde, reiniciarEstadoFde } from '../estado/fde.svelte';
@@ -40,6 +41,8 @@
     <p class="movil-sub">{sesion.auth?.correo ?? ''}</p>
     {#if actualizacion.instalada}<p class="movil-sub">Versión instalada: {actualizacion.instalada}</p>{/if}
   </section>
+
+  <Correo alSalir={salir} />
 
   <section class="movil-card">
     <div class="cab-eq">
@@ -114,11 +117,6 @@
     </ul>
   </section>
 
-  <section class="movil-card">
-    <button type="button" class="btn-salir" onclick={() => void salir()}>
-      Cerrar sesión
-    </button>
-  </section>
 </div>
 
 <style>
@@ -143,10 +141,5 @@
   .btn-cancelar { min-height: 44px; color: var(--txt2); text-decoration: underline; }
   :global([data-theme='dark']) .btn-desv { color: var(--rojo); }
   .puntos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.84375rem; color: var(--txt2); }
-  .btn-salir {
-    width: 100%; min-height: 46px; border-radius: 13px;
-    background: var(--rojof); color: var(--rojo);
-    border: 1px solid color-mix(in srgb, var(--rojo) 40%, transparent); font-weight: 700; font-size: 0.875rem;
-  }
-  :global([data-theme='dark']) .btn-salir { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
+
 </style>

@@ -1,25 +1,41 @@
 <script lang="ts">
-  import { authFde, cambiarCorreoEscritorio, cerrarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import { authFde, cambiarCorreoEscritorio, cerrarSesionEscritorio, actualizarCorreoEscritorio, reenviarCorreoEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import { estadoCorreo } from '$lib/estado/correo';
+  let { alSalir = cerrarSesionEscritorio }: { alSalir?: () => Promise<void> } = $props();
+  const ocupado = $derived(authFde.guardandoCorreo || authFde.actualizandoCorreo);
+  const id = $props.id();
   let correo = $state('');
 </script>
 
-<section aria-labelledby="ajuste-correo">
-  <h2 id="ajuste-correo">Correo</h2>
+<section aria-labelledby={`${id}-cuenta`}>
+  <h2 id={`${id}-cuenta`}>Cuenta</h2>
+  <p>{authFde.usuario?.nombre}</p>
+  <p>Usuario de GitHub: {authFde.usuario?.github ? `@${authFde.usuario.github}` : 'No disponible en esta sesión'}</p>
+  {#if authFde.usuario?.github}<p>El acceso a tu cuenta sigue siendo con GitHub.</p>{/if}
+  <h3>Correo</h3>
+  {#if authFde.usuario}<p>{estadoCorreo(authFde.usuario)}</p>{/if}
   <p>Correo actual: {authFde.usuario?.correo || 'Sin correo vinculado'}</p>
+  {#if authFde.usuario?.correoPendiente}
+    <p role="status">Por confirmar: <strong>{authFde.usuario.correoPendiente}</strong>. El correo actual se conserva hasta completar el cambio.</p>
+    <button type="button" class="b" disabled={ocupado} onclick={() => void reenviarCorreoEscritorio()}>Reenviar confirmación</button>
+  {/if}
+  <button type="button" class="b" disabled={ocupado} onclick={() => void actualizarCorreoEscritorio()}>{authFde.actualizandoCorreo ? 'Actualizando…' : 'Actualizar estado'}</button>
   <form onsubmit={(e) => { e.preventDefault(); void cambiarCorreoEscritorio(correo); }}>
-    <label for="nuevo-correo">Añadir o cambiar el correo</label>
-    <input id="nuevo-correo" type="email" autocomplete="email" required bind:value={correo} disabled={authFde.guardandoCorreo} />
-    <p>Te llegará un correo de confirmación. Si ya tenés uno, puede ser necesario confirmar el cambio en ambas direcciones.</p>
-    <button type="submit" class="b" disabled={authFde.guardandoCorreo}>{authFde.guardandoCorreo ? 'Enviando…' : 'Solicitar cambio de correo'}</button>
+    <label for={`${id}-correo`}>Añadir o cambiar el correo</label>
+    <input id={`${id}-correo`} type="email" autocomplete="email" required aria-describedby={`${id}-ayuda`} bind:value={correo} disabled={ocupado} />
+    <p id={`${id}-ayuda`}>Te llegará un correo de confirmación. Si ya tenés uno, puede ser necesario confirmar el cambio en ambas direcciones.</p>
+    <button type="submit" class="b" disabled={ocupado}>{authFde.guardandoCorreo ? 'Enviando…' : 'Solicitar cambio de correo'}</button>
   </form>
   {#if authFde.errorCorreo}<p class="error" role="alert">{authFde.errorCorreo}</p>{/if}
   {#if authFde.mensajeCorreo}<p role="status">{authFde.mensajeCorreo}</p>{/if}
-  <button type="button" class="b fantasma" onclick={() => void cerrarSesionEscritorio()}>Cerrar sesión</button>
+  <button type="button" class="b fantasma" disabled={ocupado} onclick={() => void alSalir()}>Cerrar sesión</button>
   {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
 </section>
 
 <style>
   section { padding:24px; background:var(--panel); border:1px solid var(--linea); border-radius:var(--r-panel); }
+  h3 { margin:20px 0 8px; font-size:1rem; }
+  button { min-height:44px; margin:4px 4px 4px 0; }
   h2 { margin:0 0 12px; font-size:1rem; }
   form { display:grid; gap:12px; margin:20px 0; }
   label { font-size:var(--f-sec); }
