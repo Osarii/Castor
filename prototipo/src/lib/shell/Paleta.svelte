@@ -11,10 +11,11 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-  import { abrirPanel, escritorio, abrirVentanaVacia } from './escritorio.svelte';
+  import { abrirPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana } from './escritorio.svelte';
+  import { filasVentanas, seleccionarVentana } from './paletaVentanas';
   import { olvidarVentanas } from './ventanasModelo';
 
-  type Opcion = { id: string; grupo: 'Internet' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
+  type Opcion = { id: string; grupo: 'Internet' | 'Ventanas' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
 
   let consulta = $state(''), sel = $state(0), campo = $state<HTMLInputElement>(), lista = $state<HTMLElement>();
   let origen: HTMLElement | null = null;
@@ -27,6 +28,9 @@
     if (abrirVentanaVacia()) void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
   }
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
+  function recuperarVentana(id: string) {
+    if (seleccionarVentana(id, escritorio, mostrarVentana)) void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+  }
 
   const comandos = $derived<Opcion[]>([
     { id: 'c-ventana', grupo: 'Comandos', titulo: escritorio.trabajos.length >= 4 ? 'Nueva ventana · Máximo de 4: cierra una' : 'Nueva ventana', icono: 'monitor', tecla: '⌘⌥N / Ctrl+Alt+N', accion: nuevaVentana },
@@ -48,15 +52,17 @@
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);
   const opciones = $derived.by<Opcion[]>(() => {
+    if (!tareasUI.buscarAbierto) return [];
     const busqueda = consulta.trim();
     const q = norm(busqueda);
+    const v: Opcion[] = filasVentanas(escritorio, aplicaciones, proyectos.lista, tareasUI.objetivos, busqueda).map(x => ({ ...x, id: `v-${x.id}`, grupo: 'Ventanas', accion: () => recuperarVentana(x.id) }));
     const t: Opcion[] = tareas.map((x) => ({ id: `t-${x.id}`, grupo: 'Tareas', titulo: x.titulo, detalle: `${x.proyecto.nombre} · ${resumenTarea(x.objetivo, x.estado)}`, estado: x.estado, accion: () => abrirTarea(x.id, x.proyecto.id) }));
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
     const todas = [...t, ...p, ...comandos];
-    if (!q) return [...t.slice(0, 6), ...comandos];
-    return [{ id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
+    if (!q) return [...v, ...t.slice(0, 6), ...comandos];
+    return [{ id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...v, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
   });
-  const grupos = $derived(['Internet', 'Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
+  const grupos = $derived(['Internet', 'Ventanas', 'Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
 
   function elegir(o: Opcion | undefined) { if (!o) return; cerrar(); o.accion(); }
   async function mover(d: number) {
@@ -83,6 +89,7 @@
   }
   $effect(() => { if (tareasUI.buscarAbierto) { origen = document.activeElement as HTMLElement; sel = 0; queueMicrotask(() => campo?.focus()); } });
   $effect(() => { void consulta; sel = 0; });
+  $effect(() => { if (sel >= opciones.length) sel = Math.max(0, opciones.length - 1); });
 </script>
 
 <svelte:window onkeydown={teclasGlobales} />
@@ -91,7 +98,7 @@
 <Portal>
   <div class="fondo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
     <div class="paleta" role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
-      <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca una tarea, un proyecto o un comando…" aria-label="Buscar o ejecutar" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
+      <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca ventanas, tareas, proyectos o comandos…" aria-label="Buscar o ejecutar" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
       <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
         {#each grupos as { g, items } (g)}
           <div class="gr lbl">{g}</div>
