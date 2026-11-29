@@ -11,10 +11,8 @@ test('Internet search opens the internal tab and dispatches navigation, tabs and
       if (command !== 'internet_browser') return original(command,args);
       (window as any).__appearanceCalls.push({command,args});
       if (args.action === 'open' || args.action === 'close') return {};
-      if (args.action === 'tabs') return [{id:'a',title:'Página de prueba',url,active:true}];
-      if (args.action === 'poll') return null;
       url = args.data.url ?? url;
-      return {session_id:'internet-test',url,title:'Página de prueba',width:1000,height:700,elements:[],paint:[],capabilities:[]};
+      return {url,tabs:[{id:'a',title:'Página de prueba',url,active:true}]};
     };
   });
   await page.getByRole('button',{name:'Buscar o ejecutar',exact:true}).click();
@@ -28,7 +26,7 @@ test('Internet search opens the internal tab and dispatches navigation, tabs and
   await expect(page.getByRole('button',{name:'Mostrar pestaña Navegador'})).toBeVisible();
   await address.fill('example.com'); await browser.getByRole('button',{name:'Buscar o navegar',exact:true}).click();
   await expect(address).toHaveValue('https://example.com/');
-  await browser.getByRole('button',{name:'Nueva pestaña del navegador'}).click();
+  await browser.getByRole('button',{name:'Duplicar pestaña actual'}).click();
   await browser.getByRole('button',{name:'Volver en el navegador'}).click();
   await address.fill('javascript:alert(1)'); await browser.getByRole('button',{name:'Buscar o navegar',exact:true}).click();
   await expect(browser.getByRole('alert')).toContainText('Solo se admiten');
@@ -48,11 +46,10 @@ test('a second search waits for navigation; polling preserves address edits and 
     (window as any).isTauri = true;
     const original = (window as any).__TAURI_INTERNALS__.invoke;
     let url = '', count = 0;
-    const snapshot = () => ({session_id:'audit',url,title:'Página de auditoría',width:1000,height:700,elements:[],paint:[],capabilities:[],screenshot:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jw1sAAAAASUVORK5CYII='});
+    const snapshot = () => ({url,tabs:[{id:'audit',title:'Página de auditoría',url,active:true}]});
     (window as any).__TAURI_INTERNALS__.invoke = async (command: string,args: any) => {
       if (command !== 'internet_browser') return original(command,args);
       if (args.action === 'open' || args.action === 'close') return {};
-      if (args.action === 'tabs') return [{id:'audit',title:'Página de auditoría',url,active:true}];
       if (args.action === 'navigate') {
         if (++count === 1) await new Promise<void>(resolve => (window as any).__releaseNavigation = resolve);
         url = args.data.url;
@@ -67,7 +64,7 @@ test('a second search waits for navigation; polling preserves address edits and 
   };
   await search('primera consulta');
   const browser = page.getByRole('region',{name:'Ventana Navegador',exact:true});
-  await expect(browser.getByRole('status')).toHaveText('Cargando…');
+  await expect(browser.getByRole('region',{name:'Navegador de Internet'})).toHaveAttribute('aria-busy','true');
   await search('segunda consulta');
   await page.evaluate(() => (window as any).__releaseNavigation());
   const address = browser.getByRole('textbox',{name:'Buscar en Internet o introducir dirección'});

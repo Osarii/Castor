@@ -1,4 +1,5 @@
 mod internet;
+mod internet_policy;
 mod auth_github;
 mod browser_lifecycle;
 mod capture_export;
@@ -47,10 +48,8 @@ pub fn run() {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
                     let design = handle.state::<design::DesignState>().inner().clone();
-                    let internet = handle.state::<internet::InternetState>().inner().clone();
                     tauri::async_runtime::spawn_blocking(move || {
                         design.expire();
-                        internet.expire();
                     }).await.ok();
                 }
             });
@@ -84,7 +83,12 @@ pub fn run() {
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(|invoke| {
+            if invoke.message.webview_ref().label() != "main" {
+                invoke.resolver.reject("Acceso exclusivo de Quimera");
+                return true;
+            }
+            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             auth_github::github_preparar,
             auth_github::github_esperar,
             auth_github::github_cancelar,
@@ -161,7 +165,9 @@ pub fn run() {
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,
-        ])
+            ];
+            handler(invoke)
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 asistente::cancelar_activa();
@@ -182,7 +188,6 @@ pub fn run() {
                 asistente::cancelar_activa();
                 asistente_proceso::cancelar_todos();
                 app.state::<design::DesignState>().close();
-                app.state::<internet::InternetState>().close();
             }
         });
 }
