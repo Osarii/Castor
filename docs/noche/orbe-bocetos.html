@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Quimera · Dos caras para el asistente</title>
+<style>
+  /* Roles y valores de app.css, duplicados para abrir esta lámina sin la app. */
+  :root{color-scheme:dark;--bg:#121315;--panel:#1d1f22;--sel:#3a3d43;--txt:#ececee;--txt2:#ceced3;--pri:#e5484d;--pri-t:#ff969a;--ok:#8cdbb0;--atn:#efd08c;--rojo:#ffb3c8;--cara-clara:#fff2df;--cara-oscura:#292124}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.55 ui-rounded,"Avenir Next",system-ui,sans-serif}
+  main{max-width:960px;margin:auto;padding:clamp(20px,5vw,56px)}header{max-width:690px;margin-bottom:32px}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.08;letter-spacing:-.035em;margin:0 0 22px;font-weight:750}h2{font-size:1.15rem;margin:0}p{margin:8px 0 0;color:var(--txt2)}strong{color:var(--txt)}a{color:var(--pri-t);text-underline-offset:4px}a:focus-visible,summary:focus-visible{outline:2px solid var(--pri-t);outline-offset:5px}
+  .comparacion{border:1px solid var(--sel);border-radius:20px;overflow:hidden;background:var(--panel)}.fila{display:grid;grid-template-columns:1.5fr 1fr 1fr;align-items:center;gap:12px;padding:20px 26px;border-top:1px solid var(--sel)}.titulos{border-top:0;background:var(--bg);padding-block:22px}.titulos p{font-size:.82rem}.variante{text-align:center}.descripcion h3{font-size:1rem;margin:0}.descripcion p{font-size:.88rem;max-width:28ch}.numero{display:block;color:var(--txt2);font-size:.75rem;margin-top:5px}
+  figure{margin:0;display:grid;justify-items:center;gap:6px}.orbe{position:relative;width:96px;height:96px;display:grid;place-items:center;border:2px solid var(--sel);border-radius:50%;background:var(--bg)}.orbe svg{width:76px;height:76px;overflow:visible}.pixel{border-radius:28%;image-rendering:pixelated}.pixel svg{width:64px;height:64px;shape-rendering:crispEdges}.insignia{position:absolute;right:-6px;bottom:-3px;min-width:27px;height:27px;border-radius:9px;background:var(--panel);border:1px solid currentColor;color:var(--txt2);display:grid;place-items:center;font-size:16px;font-weight:700;line-height:1;padding:2px 5px}.pixel .insignia{border-radius:2px}figcaption{font-size:.75rem;color:var(--txt2)}
+  .cara{fill:var(--pri)}.claro{fill:var(--cara-clara)}.oscuro{fill:var(--cara-oscura)}.ojos{fill:var(--cara-oscura)}.boca{stroke:var(--cara-oscura);fill:none;stroke-width:2;stroke-linecap:round}
+  .leyendo .orbe{border-color:var(--pri-t)}.leyendo .ojos{transform:translateX(1px)}.leyendo .insignia{color:var(--pri-t)}
+  .pensando .orbe{border-style:dashed;border-color:var(--pri-t)}.pensando .ojos{transform:translateY(-1px)}.pensando .insignia{color:var(--pri-t);letter-spacing:1px}
+  .ejecutando .orbe{border-color:var(--pri);border-left-color:var(--sel);border-bottom-color:var(--sel)}.ejecutando .insignia{color:var(--pri-t)}
+  .esperando .orbe{border-color:var(--atn);outline:1px solid var(--atn);outline-offset:4px}.esperando .insignia{color:var(--atn)}
+  .listo .orbe{border-color:var(--ok)}.listo .insignia{color:var(--ok)}.error .orbe{border-color:var(--rojo)}.error .insignia{color:var(--rojo)}.cejas{display:none;fill:none;stroke:var(--cara-oscura);stroke-width:3}.error .cejas{display:block}
+  .bases{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:30px 0}.bases section{padding-left:16px;border-left:3px solid var(--sel)}.bases p,footer{font-size:.9rem}details{margin:26px 0}summary{cursor:pointer;font-weight:650}details p{max-width:72ch}footer{border-top:1px solid var(--sel);padding-top:22px}svg.biblioteca{position:absolute;width:0;height:0;overflow:hidden}
+  @media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f5f5f6;--panel:#fff;--sel:#e3e4e8;--txt:#17181a;--txt2:#47494f;--pri:#b4232a;--pri-t:#a01f25;--ok:#195537;--atn:#775000;--rojo:#a01846}}
+  @media(max-width:540px){main{padding:24px 16px}.fila{grid-template-columns:1.1fr 1fr 1fr;padding:18px 12px;gap:6px}.orbe{width:68px;height:68px}.orbe svg{width:54px;height:54px}.pixel svg{width:48px;height:48px}.descripcion p{font-size:.78rem}.titulos h2{font-size:.95rem}.titulos p{font-size:.72rem}.insignia{min-width:23px;height:23px;font-size:13px}.bases{grid-template-columns:1fr}}
+  @media print{main{padding:0}.fila{break-inside:avoid}body{print-color-adjust:exact}}
+</style>
+<svg class="biblioteca" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <!-- Bocetos propios: ningún recurso externo. La integración podrá reutilizar Panda.svelte. -->
+  <symbol id="vector" viewBox="0 0 100 100">
+    <path class="cara" d="M17 42Q7 7 23 10L39 26Q50 22 61 26L77 10Q93 7 83 42Q97 65 77 78Q50 95 23 78Q3 65 17 42Z"/>
+    <path class="claro" d="m20 17 12 14-10 6Zm60 0L68 31l10 6ZM18 46l23 11-12 17Q13 67 18 46Zm64 0L59 57l12 17q16-7 11-28ZM34 69q16-16 32 0l-5 13H39Z"/>
+    <g class="ojos"><ellipse cx="33" cy="54" rx="3.5" ry="5"/><ellipse cx="67" cy="54" rx="3.5" ry="5"/></g>
+    <path class="oscuro" d="M44 66h12l-6 7Z"/><path class="boca" d="m43 77 7 3 7-3"/><path class="cejas" d="m26 44 13 3m22 0 13-3"/>
+  </symbol>
+  <symbol id="pixel" viewBox="0 0 32 32">
+    <path class="oscuro" d="M3 3h7v3h12V3h7v11h2v10h-3v3h-5v2H9v-2H4v-3H1V14h2Z"/>
+    <path class="cara" d="M4 4h5v4h14V4h5v10h2v9h-4v3h-5v2H11v-2H6v-3H2v-9h2Z"/>
+    <path class="claro" d="M5 6h2v5H5Zm20 0h2v5h-2ZM4 16h4v2h4v4H8v-2H4Zm24 0h-4v2h-4v4h4v-2h4ZM12 22h8v2h2v2H10v-2h2Z"/>
+    <g class="ojos"><path d="M9 16h2v3H9Zm12 0h2v3h-2Z"/></g>
+    <path class="oscuro" d="M14 21h4v2h-4Zm1 4h2v1h-2Z"/><path class="cejas" d="m8 13 4 1m8 0 4-1" style="stroke-width:1"/>
+  </symbol>
+</defs></svg>
+<main>
+  <header><h1>El panda te cuenta<br>en qué está.</h1><p>Dos variantes para el mismo asistente de Quimera. Una cara fija, un estado claro y el escritorio libre para trabajar.</p><p><strong>Bocetos de estados, sin conexión al bot.</strong> «Escuchar» aquí significa atender lo que escribís; no hay micrófono.</p></header>
+  <div class="comparacion" aria-label="Comparación de las dos variantes en siete estados">
+    <div class="fila titulos"><div><h2>Un lenguaje común</h2><p>Texto + gesto + símbolo</p></div><div class="variante"><h2>Pixel art</h2><p>Cara en rejilla de 32 × 32</p></div><div class="variante"><h2>Vector</h2><p>Antifaz y curvas de Quimera</p></div></div>
+    <section class="fila reposo" aria-labelledby="reposo"><div class="descripcion"><h3 id="reposo">Reposo</h3><p>Disponible cuando lo necesites.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">·</span></div><figcaption>Disponible</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">·</span></div><figcaption>Disponible</figcaption></figure></section>
+    <section class="fila leyendo" aria-labelledby="leyendo"><div class="descripcion"><h3 id="leyendo">Escuchando tu texto</h3><p>Atento mientras escribís. El mensaje todavía no se envía.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">✎</span></div><figcaption>Leyendo</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">✎</span></div><figcaption>Leyendo</figcaption></figure></section>
+    <section class="fila pensando" aria-labelledby="pensando"><div class="descripcion"><h3 id="pensando">Pensando</h3><p>Consulta en curso. Aún no hay acciones aplicadas.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">···</span></div><figcaption>Pensando…</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">···</span></div><figcaption>Pensando…</figcaption></figure></section>
+    <section class="fila ejecutando" aria-labelledby="ejecutando"><div class="descripcion"><h3 id="ejecutando">Ejecutando una acción</h3><p>La acción confirmada está en curso. Aquí irá su nombre real.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">→</span></div><figcaption>Aplicando</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">→</span></div><figcaption>Aplicando</figcaption></figure></section>
+    <section class="fila esperando" aria-labelledby="esperando"><div class="descripcion"><h3 id="esperando">Esperando confirmación</h3><p>La propuesta necesita tu revisión para continuar.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">Ⅱ</span></div><figcaption>Revisa la propuesta</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">Ⅱ</span></div><figcaption>Revisa la propuesta</figcaption></figure></section>
+    <section class="fila listo" aria-labelledby="listo"><div class="descripcion"><h3 id="listo">Listo</h3><p>Terminó de aplicar lo confirmado. Sin celebración que interrumpa.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">✓</span></div><figcaption>Acciones aplicadas</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">✓</span></div><figcaption>Acciones aplicadas</figcaption></figure></section>
+    <section class="fila error" aria-labelledby="error"><div class="descripcion"><h3 id="error">Error</h3><p>El panel explicará la causa y el siguiente paso.</p></div><figure><div class="orbe pixel"><svg aria-hidden="true"><use href="#pixel"/></svg><span class="insignia" aria-hidden="true">!</span></div><figcaption>Requiere atención</figcaption></figure><figure><div class="orbe"><svg aria-hidden="true"><use href="#vector"/></svg><span class="insignia" aria-hidden="true">!</span></div><figcaption>Requiere atención</figcaption></figure></section>
+  </div>
+  <div class="bases"><section><h2>Pixel: más carácter</h2><p>Propuesta de base: tabla de cuadros de oneko.js, con arte de panda propio. Sin importar el paseo ni packs con permisos pendientes.</p></section><section><h2>Vector: menor cambio</h2><p>Recomendación: reutilizar la cabeza del panda actual. Estudiar el aro CSS de Pulse Orb; adaptar solo lo necesario, sin React ni shaders.</p></section></div>
+  <details><summary>Qué pasa con el paseo y el movimiento</summary><p>Propuesta: un acceso fijo en la barra, sin tapar ventanas. Aplicar una acción no dependerá de encontrar camino. El paseo, si se conserva, será opcional y decorativo. Esta lámina permanece quieta para comparar; en la app solo habría movimiento breve durante actividad, detenido con movimiento reducido o sin foco.</p></details>
+  <footer><p>Paleta vigente: Grafito y rojo. Tema claro u oscuro según el sistema. Dibujos HTML/CSS/SVG propios, sin fuentes, imágenes, scripts ni recursos de Deska. No hay tareas reales en esta lámina ni se guarda una elección.</p><p><a href="auditoria-bot.md">Leer la auditoría, las licencias y los costos propuestos</a></p></footer>
+</main>
+</html>
