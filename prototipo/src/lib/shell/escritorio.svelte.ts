@@ -1,6 +1,7 @@
 import { crearNavegacion, navegacionPrincipal, enfocarNavegacion, alNavegarTarea, alActivarNavegacion, type Navegacion, type PestanaProyecto } from '$lib/estado/navegacion.svelte';
 import { leerTrabajo, MAX_TRABAJO, olvidarVentana } from './ventanasModelo';
 import type { NombreIcono } from '$lib/iconos';
+import { despuesDePintar } from './movimiento';
 
 export const aplicaciones = [
   { id: 'tablero', nombre: 'Tablero', icono: 'panel' },
@@ -24,7 +25,24 @@ export const escritorio = $state({
   activa: 'principal' as string,
   orden: ['principal'],
   organizar: 0,
+  salidas: [] as string[],
+  distribucion: { revision: -1, ids: [] as string[] },
 });
+export function ventanasVisibles() {
+  return [...escritorio.trabajos, ...escritorio.paneles].filter(v => !v.minimizada).map(v => v.id);
+}
+/** Una publicación por gesto, después de pintar la entrada o completar todas las salidas. */
+export function programarOrganizacion(): () => void {
+  const revision = escritorio.organizar;
+  if (escritorio.salidas.length) return () => {};
+  return despuesDePintar(() => {
+    if (revision !== escritorio.organizar || escritorio.salidas.length) return;
+    escritorio.distribucion = { revision, ids: ventanasVisibles() };
+  });
+}
+export function terminarSalida(id: string) {
+  if (escritorio.salidas.includes(id)) escritorio.salidas = escritorio.salidas.filter(v => v !== id);
+}
 export function enfocarVentana(id: string) {
   if (escritorio.activa === id) return;
   const trabajo = escritorio.trabajos.find(v => v.id === id);
@@ -38,19 +56,25 @@ export function mostrarPrincipal() {
 export function abrirPanel(id: Aplicacion) {
   const panel = escritorio.paneles.find(p => p.id === id);
   if (!panel || panel.minimizada) escritorio.organizar++;
+  terminarSalida(id);
   if (panel) panel.minimizada = false;
   else escritorio.paneles.push({ id, minimizada: false });
   enfocarVentana(id);
 }
 export function cerrarPanel(id: Aplicacion) {
+  if (!escritorio.paneles.some(p => p.id === id)) return;
+  terminarSalida(id);
   escritorio.paneles = escritorio.paneles.filter(p => p.id !== id);
+  escritorio.organizar++;
   escritorio.orden = escritorio.orden.filter(v => v !== id);
   if (escritorio.activa === id) enfocarVisible();
-  escritorio.organizar++;
 }
 export function minimizarVentana(id: string) {
-  if ([...escritorio.trabajos, ...escritorio.paneles].some(v => v.id === id && !v.minimizada)) escritorio.organizar++;
   const trabajo = escritorio.trabajos.find(v => v.id === id);
+  const ventana = trabajo ?? escritorio.paneles.find(p => p.id === id);
+  if (!ventana || ventana.minimizada) return;
+  escritorio.salidas.push(id);
+  escritorio.organizar++;
   if (trabajo) { trabajo.minimizada = true; if (id === 'principal') escritorio.principalMinimizada = true; }
   else { const p = escritorio.paneles.find(p => p.id === id); if (p) p.minimizada = true; }
   if (escritorio.activa === id) enfocarVisible();
@@ -62,17 +86,18 @@ function enfocarVisible() {
 
 export function mostrarVentana(id: string) {
   const v = escritorio.trabajos.find(v => v.id === id);
-  if (v) { if (v.minimizada) escritorio.organizar++; v.minimizada = false; if (id === 'principal') escritorio.principalMinimizada = false; enfocarVentana(id); }
+  if (v) { if (v.minimizada) escritorio.organizar++; terminarSalida(id); v.minimizada = false; if (id === 'principal') escritorio.principalMinimizada = false; enfocarVentana(id); }
   else abrirPanel(id as Aplicacion);
 }
 export function cerrarTrabajo(id: string) {
-  if (id === 'principal') return;
+  if (id === 'principal' || !escritorio.trabajos.some(v => v.id === id)) return;
+  terminarSalida(id);
   olvidarVentana(id);
   escritorio.trabajos = escritorio.trabajos.filter(v => v.id !== id);
+  escritorio.organizar++;
   escritorio.orden = escritorio.orden.filter(v => v !== id);
   if (escritorio.activa === id) enfocarVisible();
   escritorio.aviso = '';
-  escritorio.organizar++;
 }
 export function abrirTrabajo(proyecto: string, tarea: string) {
   const abierta = escritorio.trabajos.find(v => v.navegacion.nav.proyecto === proyecto && v.navegacion.nav.tarea === tarea);
@@ -86,8 +111,8 @@ export function abrirVentanaVacia() {
   const id = `trabajo-${crypto.randomUUID()}`;
   const ventana = { id, navegacion, minimizada:false };
   escritorio.trabajos.push(ventana);
-  escritorio.aviso = '';
   escritorio.organizar++;
+  escritorio.aviso = '';
   enfocarVentana(id);
   return ventana;
 }
@@ -108,7 +133,6 @@ export function restaurarTrabajo() {
     if (v.id === 'principal') { escritorio.trabajos[0].minimizada = v.minimizada; escritorio.principalMinimizada = v.minimizada; }
     else if (escritorio.trabajos.length < MAX_TRABAJO) { escritorio.trabajos.push({ id:v.id, navegacion, minimizada:v.minimizada }); escritorio.orden.push(v.id); }
   }
-  escritorio.organizar++;
   enfocarVisible();
 }
 alNavegarTarea((proyecto, tarea, origen) => {
