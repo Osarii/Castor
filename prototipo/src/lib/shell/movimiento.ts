@@ -1,6 +1,7 @@
-export function caida(distancia: number, alcance = 90): number {
-  const d = Math.min(Math.abs(distancia) / alcance, 1);
-  return 1 - 3 * d * d + 2 * d * d * d;
+/** Deja pintar el marco antes de montar contenido; cancelar también evita montar ventanas ya cerradas. */
+export function despuesDePintar(montar: () => void): () => void {
+  let cuadro = requestAnimationFrame(() => { cuadro = requestAnimationFrame(montar); });
+  return () => cancelAnimationFrame(cuadro);
 }
 
 export function cuadrosVentana(ventana: DOMRect, boton: DOMRect, visible: DOMRect): Keyframe[] {

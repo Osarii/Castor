@@ -58,7 +58,7 @@
 
 <svelte:window onkeydown={(e) => { if (abierto && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); } }} />
 
-<button bind:this={boton} class="isla" aria-label={`Uso de IA: ${grupos.map(g => `${g.name} ${porcentaje(g.primary) == null ? 'sin dato' : `${porcentaje(g.primary)}% usado`}`).join(', ')}`} aria-haspopup="dialog" aria-expanded={abierto} onclick={abrir}>
+<button bind:this={boton} class="isla" title="Uso de IA" aria-label={`Uso de IA: ${grupos.map(g => `${g.name} ${porcentaje(g.primary) == null ? 'sin dato' : `${porcentaje(g.primary)}% usado`}`).join(', ')}`} aria-haspopup="dialog" aria-expanded={abierto} onclick={abrir}>
   <span class="titulo-isla">IA</span>
   {#each grupos as grupo, i}
     {@const valor = porcentaje(grupo.primary)}
@@ -94,6 +94,7 @@
 
 <style>
   .isla{display:flex;align-items:center;gap:3px;flex:none;height:32px;padding:3px 7px;border:1px solid var(--linea2);border-radius:999px;background:var(--panel);color:var(--txt);white-space:nowrap;box-shadow:var(--sombra-tarjeta);font-size:var(--f-sec)}
+  @container barra-titulo (max-width:118.75rem){.isla{min-width:36px;min-height:36px;justify-content:center}.resumen{display:none}}
   .isla:hover,.isla:focus-visible,.actualizar:hover{background:var(--hover)}
   .titulo-isla{font-size:.65rem;font-weight:800;color:var(--txt2);padding:0 3px}
   .resumen{display:flex;align-items:center;gap:4px;padding:0 5px;border-left:1px solid var(--linea);font-variant-numeric:tabular-nums}
@@ -101,7 +102,7 @@
   .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
   .anillo.sin-dato{background:var(--linea2)}
   .fuera{position:fixed;inset:0;width:100%;height:100%;cursor:default;background:transparent}
-  .detalle{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 84px);overflow:auto;padding:16px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
+  .detalle{position:fixed;top:var(--borde-barra-superior,72px);left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:16px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
   header,.fila,.semana,.pie{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:14px}header small{color:var(--txt2);letter-spacing:.09em;font-size:.62rem;font-weight:800}h2,h3{margin:0}h2{font-size:1.125rem}h3{font-size:.875rem}
   .actualizar{padding:6px 10px;border:1px solid var(--linea2);border-radius:8px;color:var(--txt)}.actualizar:disabled{opacity:.6}
   .tarjetas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tarjeta{min-width:0;padding:12px;border:1px solid var(--linea);border-radius:12px;background:var(--campo)}

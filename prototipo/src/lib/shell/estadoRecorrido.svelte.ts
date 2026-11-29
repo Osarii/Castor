@@ -22,7 +22,7 @@ export const pasosRecorrido: PasoRecorrido[] = [
   { objetivo: 'buscar', titulo: 'Buscar o ejecutar', texto: 'Escribe parte del nombre de una tarea, de un proyecto o de un comando: nueva tarea, cambiar de sección, cambiar el tema…', tecla: '⌘K' },
   { objetivo: 'pestanas', titulo: 'Tareas abiertas', texto: 'Cada tarea que abres queda como pestaña. Dentro de una tarea tienes Chat, Fases, Cambios y Diseño, y cambias entre ellas con ⌘1 a ⌘4.', tecla: '⌘1–4' },
   { titulo: 'Nada gasta cuota sin tu permiso', texto: 'Quimera propone las fases de cada tarea, pero ningún agente arranca hasta que pulsas «Continuar». Antes de hacerlo puedes revisar los cambios y pedir ajustes en el chat.' },
-  { objetivo: 'trabajando', titulo: 'Agentes trabajando', texto: 'Arriba ves cuántos agentes trabajan. Desde esta barra puedes añadir paneles y recuperar ventanas. El tema se cambia desde la barra inferior. Puedes repetir este recorrido desde ⌘K.' },
+  { objetivo: 'trabajando', titulo: 'Agentes trabajando', texto: 'Abajo ves cuántos agentes trabajan. Desde esta barra puedes añadir paneles y recuperar ventanas. El tema se cambia desde la barra superior. Puedes repetir este recorrido desde ⌘K.' },
 ];
 
 export const recorrido = $state({ activo: false, paso: 0 });
