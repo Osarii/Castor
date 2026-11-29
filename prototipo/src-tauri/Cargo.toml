@@ -39,6 +39,7 @@ uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"
 subtle = "2"
 tauri-plugin-notification = "2"
+portable-pty = "=0.9.0"
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +
