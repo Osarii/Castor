@@ -3,6 +3,7 @@
   import FasesPrevistas from './FasesPrevistas.svelte';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
+  import { presentarVentanas, presentarVencimiento } from './horarioPresentacion';
   import {
     etiquetaEstadoObjetivo,
     etiquetaEstadoTarea,
@@ -56,6 +57,8 @@
   let nombrePlantillaInput = $state('');
 
   const urgente = $derived(requiereAtencionOperador(objetivo));
+  const ventanas = $derived(presentarVentanas(objetivo.politica.ventanas_utc));
+  const vencimiento = $derived(presentarVencimiento(objetivo.politica.vence_en));
   // Si una tarea ya muestra su propio «Continuar fase», el botón general sobra.
   const hayAprobacionEnTarjeta = $derived(
     objetivo.tareas.some(
@@ -121,13 +124,29 @@
         <strong>{objetivo.invocaciones_reservadas} / {objetivo.politica.max_invocaciones}</strong>
       </div>
     {/if}
-    {#if objetivo.politica.vence_en}
+    {#if objetivo.politica.vence_en !== undefined}
       <div class="dato-pol">
-        <span class="mono">Plazo de vencimiento UTC</span>
-        <strong>{new Date(objetivo.politica.vence_en).toLocaleString()}</strong>
+        <span class="mono">Vencimiento</span>
+        {#if vencimiento}
+          <strong>Hora local del equipo: {vencimiento.local}</strong>
+          <strong>Instante UTC: {vencimiento.utc}</strong>
+        {:else}
+          <strong>Vencimiento guardado inválido; no se puede interpretar como una fecha válida.</strong>
+        {/if}
       </div>
     {/if}
   </div>
+
+  <section class="horario-resumen" aria-label="Restricciones horarias">
+    <strong>Ventanas de nuevos intentos</strong>
+    <ul>{#each ventanas as ventana}<li>{ventana}</li>{/each}</ul>
+    <p>Las ventanas limitan nuevos intentos de trabajo pendiente. No detienen una misión activa al llegar
+      la hora final ni programan repeticiones. Las automatizaciones recurrentes siguen pendientes.</p>
+    <p>Quimera y el equipo deben estar funcionando; el equipo dormido no ejecuta trabajo y no se recuperan
+      automáticamente ejecuciones perdidas.</p>
+    <p>Con o sin ventana, siguen vigentes la pausa, las dependencias, el vencimiento y los límites del motor.
+      Una ventana abierta no garantiza un inicio inmediato.</p>
+  </section>
 
   {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
 
@@ -496,7 +515,15 @@
   .dato-pol strong {
     font-size: 0.84375rem;
     color: var(--txt);
+    overflow-wrap: anywhere;
   }
+  .horario-resumen {
+    font-size: 0.84375rem;
+    line-height: 1.5;
+    color: var(--txt2);
+  }
+  .horario-resumen strong { color: var(--txt); }
+  .horario-resumen p, .horario-resumen ul { margin: 6px 0; }
 
   .avisos-caja {
     background: var(--atnf);

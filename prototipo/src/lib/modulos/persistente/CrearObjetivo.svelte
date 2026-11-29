@@ -5,6 +5,7 @@
   import SelectorRoles from './SelectorRoles.svelte';
   import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
+  import { DIAS_ISO, validarHorarioFormulario } from './horarioPresentacion';
   import {
     servicioObjetivos,
     type ModoObjetivo,
@@ -133,12 +134,8 @@
   let error = $state<string | null>(null);
   let vistaPrevia = $state<VistaPreviaObjetivo | null>(null);
 
-  function parsearMinutos(hhmm: string): number {
-    const [h, m] = hhmm.split(':').map(Number);
-    return (h || 0) * 60 + (m || 0);
-  }
-
   function construirSolicitud(): NuevoObjetivoInput {
+    const { ventanas_utc, vence_en } = validarHorarioFormulario(habilitarVentana, horaInicio, horaFin, diasVentana, venceEn);
     let tareas = [];
 
     if (modoAvanzadoJson && planJson.trim()) {
@@ -205,16 +202,6 @@
       ];
     }
 
-    const ventanas_utc = habilitarVentana
-      ? [
-          {
-            dias: diasVentana,
-            inicio: parsearMinutos(horaInicio),
-            fin: parsearMinutos(horaFin),
-          },
-        ]
-      : [];
-
     return {
       solicitud_id: solicitudId,
       titulo: titulo.trim(),
@@ -228,7 +215,7 @@
         sustituciones: Math.max(0, ...tareas.map((t: any) => (t.variantes?.length ?? 1) - 1)),
         estancamiento: Number(estancamiento),
         ...(ventanas_utc.length > 0 ? { ventanas_utc } : {}),
-        ...(venceEn ? { vence_en: new Date(venceEn).toISOString() } : {}),
+        ...(vence_en ? { vence_en } : {}),
         ...(maxInvocaciones ? { max_invocaciones: Number(maxInvocaciones) } : {}),
         ...(maxFasesPorCorrida !== undefined && maxFasesPorCorrida !== null ? { max_fases_por_corrida: Number(maxFasesPorCorrida) } : {}),
         concurrencia_maxima_fases: Number(concurrenciaFases),
@@ -376,12 +363,14 @@
           </label>
 
           <label class="campo">
-            <span class="etiqueta">Plazo límite de vencimiento UTC (opcional):</span>
+            <span class="etiqueta">Vencimiento: fecha y hora local del equipo (opcional):</span>
             <input
               type="datetime-local"
               bind:value={venceEn}
               disabled={guardando || validando}
+              aria-describedby="vencimiento-ayuda"
             />
+            <span id="vencimiento-ayuda" class="modal-desc">Se guarda como un instante UTC usando la zona horaria del equipo.</span>
           </label>
         </div>
 
@@ -402,8 +391,15 @@
             bind:checked={habilitarVentana}
             disabled={guardando || validando}
           />
-          <span>Restringir ejecución a ventana horaria UTC diaria</span>
+          <span>Limitar nuevos intentos a una ventana horaria UTC</span>
         </label>
+        <p class="modal-desc">
+          La ventana limita nuevos intentos de trabajo pendiente. No detiene una misión activa al llegar
+          la hora final ni programa repeticiones. Las automatizaciones recurrentes siguen pendientes.
+          Quimera y el equipo deben estar funcionando; el equipo dormido no ejecuta trabajo y no se
+          recuperan automáticamente ejecuciones perdidas.
+        </p>
+        <p class="modal-desc">Con o sin ventana, siguen vigentes la pausa, las dependencias, el vencimiento y los límites del motor. Una ventana abierta no garantiza un inicio inmediato. El motor tiene la última palabra al validar el horario.</p>
 
         {#if habilitarVentana}
           <div class="grid-2 ventana-campos">
@@ -416,6 +412,15 @@
               <input type="time" bind:value={horaFin} disabled={guardando || validando} />
             </label>
           </div>
+          <fieldset class="dias-ventana" disabled={guardando || validando}>
+            <legend>Días de inicio (UTC)</legend>
+            {#each DIAS_ISO as dia, i}
+              <label class="casilla"><input type="checkbox" bind:group={diasVentana} value={i + 1} /><span>{dia}</span></label>
+            {/each}
+          </fieldset>
+          <p class="modal-desc">Ningún día seleccionado significa todos los días. Si el inicio es posterior al fin, termina al día siguiente y corresponde al día de inicio.</p>
+        {:else}
+          <p class="modal-desc">Sin restricción horaria</p>
         {/if}
       </section>
 
@@ -690,6 +695,15 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 12px;
+  }
+  .dias-ventana {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    border: 1px solid var(--linea);
+    border-radius: var(--r-sm);
+    min-width: 0;
+    font-size: 0.8125rem;
   }
   .campo {
     display: grid;
