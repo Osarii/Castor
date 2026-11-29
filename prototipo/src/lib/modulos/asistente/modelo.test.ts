@@ -20,7 +20,6 @@ test('estados de mascota y cancelación vuelven a reposo', () => {
   expect(estadoAsistente(false, false)).toBe('reposo');
   expect(estadoAsistente(true, false)).toBe('pensando');
   expect(estadoAsistente(false, true)).toBe('respondiendo');
-  expect(estadoAsistente(false, false, true)).toBe('escuchando');
   expect(estadoAsistente(false, false)).toBe('reposo');
 });
 test('el resumen usa los estados reales de la captura', () => {

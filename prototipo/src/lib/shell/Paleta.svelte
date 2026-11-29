@@ -35,7 +35,7 @@
   const comandos = $derived<Opcion[]>([
     { id: 'c-ventana', grupo: 'Comandos', titulo: escritorio.trabajos.length >= 4 ? 'Nueva ventana · Máximo de 4: cierra una' : 'Nueva ventana', icono: 'monitor', tecla: '⌘⌥N / Ctrl+Alt+N', accion: nuevaVentana },
     { id: 'c-tablero', grupo: 'Comandos', titulo: 'Abrir Tablero de fases', icono: 'panel', accion: () => abrirPanel('tablero') },
-    { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'buscar', accion: () => buscarEnNavegador() },
+    { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'globo', accion: () => buscarEnNavegador() },
     { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', tecla: '⌘N', accion: () => (modalTarea = true) },
     { id: 'c-proyecto', grupo: 'Comandos', titulo: 'Nuevo proyecto', icono: 'maletin', accion: () => (modalProyecto = true) },
     { id: 'c-siguiente', grupo: 'Comandos', titulo: 'Ir a la siguiente que me necesita', icono: 'campana', tecla: '⌘⇧J', accion: () => { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrirTarea(t.id, t.proyecto.id); } },
@@ -43,7 +43,7 @@
     { id: 'c-reuniones', grupo: 'Comandos', titulo: 'Ir a Reuniones', icono: 'video', accion: () => ir('reuniones') },
     { id: 'c-reportes', grupo: 'Comandos', titulo: 'Ir a Reportes', icono: 'chat', accion: () => ir('escucha') },
     { id: 'c-biblioteca', grupo: 'Comandos', titulo: 'Ir a Biblioteca', icono: 'libro', accion: () => irSeccion('biblioteca') },
-    { id: 'c-cuentas', grupo: 'Comandos', titulo: 'Ajustes: Cuentas de Codex', icono: 'usuario', accion: () => irSeccion('ajustes') },
+    { id: 'c-cuentas', grupo: 'Comandos', titulo: 'Ajustes: Cuentas de Codex', icono: 'ajustes', accion: () => irSeccion('ajustes') },
     { id: 'c-actividad', grupo: 'Comandos', titulo: 'Ver actividad y decisiones pendientes', icono: 'campana', tecla: '⌘⇧A', accion: () => abrirPanel('actividad') },
     { id: 'c-consumo', grupo: 'Comandos', titulo: 'Ver consumo medido', icono: 'onda', accion: () => abrirPanel('consumo') },
     { id: 'c-notas', grupo: 'Comandos', titulo: 'Abrir notas rápidas', icono: 'libro', tecla: '⌘⇧N', accion: () => abrirPanel('notas') },
@@ -60,7 +60,7 @@
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
     const todas = [...t, ...p, ...comandos];
     if (!q) return [...v, ...t.slice(0, 6), ...comandos];
-    return [{ id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'buscar', accion:() => buscarEnNavegador(busqueda) }, ...v, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
+    return [{ id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'globo', accion:() => buscarEnNavegador(busqueda) }, ...v, ...todas.filter((o) => norm(`${o.titulo} ${o.detalle ?? ''}`).includes(q))];
   });
   const grupos = $derived(['Internet', 'Ventanas', 'Tareas', 'Proyectos', 'Comandos'].map((g) => ({ g, items: opciones.filter((o) => o.grupo === g) })).filter((x) => x.items.length));
 

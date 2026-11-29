@@ -44,7 +44,7 @@
 
 <section class="start" class:start-empty={!ready} aria-label="Inicio del navegador">
   {#if !ready}
-    <div class="unconnected"><span><Icono nombre="panel" /></span><h2>Abre el proyecto para ver la página</h2><p>Al abrirlo se cargará la vista previa.</p></div>
+    <div class="unconnected"><span><Icono nombre="globo" /></span><h2>Abre el proyecto para ver la página</h2><p>Al abrirlo se cargará la vista previa.</p></div>
   {:else}
   <header class="start-top">
     <span class="session"><span class:connected={ready}></span>{name || "Tu espacio de trabajo"}</span>
@@ -71,7 +71,7 @@
       <nav class="shortcuts" aria-label="Visitados en esta sesión">
         {#each recent as target}
           <button disabled={blocked || !ready} title={label(target)} onclick={() => onopen(target)}>
-            <span><Icono nombre="portatil" /></span><small>{label(target)}</small>
+            <span><Icono nombre="globo" /></span><small>{label(target)}</small>
           </button>
         {/each}
       </nav>

@@ -18,7 +18,7 @@
     <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => { mostrarPrincipal(); irSeccion('biblioteca'); }}><Icono nombre="libro" /><span>Biblioteca</span></button>
   </div>
   <div class="menu-footer">
-    <button class:on={nav.seccion === 'ajustes'} aria-label="Cuenta y ajustes" title="Cuenta, correo y ajustes" onclick={() => { mostrarPrincipal(); irSeccion('ajustes'); }}><Icono nombre="usuario" /><span>Cuenta y ajustes</span></button>
+    <button class:on={nav.seccion === 'ajustes'} aria-current={nav.seccion === 'ajustes' ? 'page' : undefined} aria-label="Ajustes de la aplicación" title="Ajustes · Cuenta, apariencia y agentes" onclick={() => { mostrarPrincipal(); irSeccion('ajustes'); }}><Icono nombre="ajustes" /><span>Ajustes</span></button>
   </div>
 </nav>
 <style>

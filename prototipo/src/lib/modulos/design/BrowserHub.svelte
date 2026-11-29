@@ -117,7 +117,7 @@
       aria-label="Inicio del navegador"
       aria-pressed={home || !hasPage}
       onclick={() => (home = true)}
-      ><Icono nombre="panel" /><span>Inicio</span></button
+      ><Icono nombre="globo" /><span>Inicio</span></button
     >
     <span class="context">{name || "Navegador de proyecto"}</span>
     <details class="shields" bind:this={panel}>

@@ -5,8 +5,8 @@ import { despuesDePintar } from './movimiento';
 
 export const aplicaciones = [
   { id: 'tablero', nombre: 'Tablero', icono: 'panel' },
-  { id: 'navegador', nombre: 'Navegador', icono: 'buscar' },
-  { id: 'ajustes', nombre: 'Configuración', icono: 'ajustar' },
+  { id: 'navegador', nombre: 'Navegador', icono: 'globo' },
+  { id: 'ajustes', nombre: 'Ajustes', icono: 'ajustes' },
   { id: 'reuniones', nombre: 'Reuniones', icono: 'video' },
   { id: 'reportes', nombre: 'Reportes', icono: 'chat' },
   { id: 'biblioteca', nombre: 'Biblioteca', icono: 'libro' },

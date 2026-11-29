@@ -93,7 +93,7 @@
 {/if}
 
 <style>
-  .isla{display:flex;align-items:center;gap:3px;flex:none;height:32px;padding:3px 7px;border:1px solid var(--linea2);border-radius:999px;background:var(--panel);color:var(--txt);white-space:nowrap;box-shadow:var(--sombra-tarjeta);font-size:var(--f-sec)}
+  .isla{overflow:hidden;display:flex;align-items:center;gap:3px;flex:none;height:32px;padding:3px 7px;border:1px solid var(--linea2);border-radius:999px;background:var(--panel);background-clip:padding-box;color:var(--txt);white-space:nowrap;box-shadow:var(--sombra-tarjeta);font-size:var(--f-sec)}
   @container barra-titulo (max-width:118.75rem){.isla{min-width:36px;min-height:36px;justify-content:center}.resumen{display:none}}
   .isla:hover,.isla:focus-visible,.actualizar:hover{background:var(--hover)}
   .titulo-isla{font-size:.65rem;font-weight:800;color:var(--txt2);padding:0 3px}

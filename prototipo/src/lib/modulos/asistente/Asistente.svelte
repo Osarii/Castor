@@ -7,7 +7,6 @@
   import { olvidarVentanas } from '$lib/shell/ventanasModelo';
   import { elegirProveedor, proveedoresValidos, validarRespuesta, estadoAsistente, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion } from './modelo';
   import Panda from './Panda.svelte';
-  import { Dictado, type Voz } from './voz';
 
   let { cerrar }: { cerrar: () => void } = $props();
   const clave = 'quimera-asistente-proveedor-v1';
@@ -18,27 +17,7 @@
   let borrador = $state<{ proyecto: string; titulo: string; criterio: string } | null>(null);
   let formulario = $state(false), busqueda = $state(''), resumen = $state('');
   let id = '', vigente = true;
-  let voz = $state<Voz>({ estado: 'reposo', texto: '', error: '' });
-  let aceptarApple = $state(false), pedirApple = $state(false), mac = $state(false);
-  const dictado = new Dictado(
-    (operacion, id, aceptarApple) => invoke('asistente_voz', { operacion, id, aceptarApple }),
-    (valor, terminado) => {
-      if (!vigente) return;
-      voz = valor;
-      if (valor.estado === 'consentimiento') pedirApple = true;
-      if (terminado && valor.texto) {
-        const texto = [mensaje.trimEnd(), valor.texto].filter(Boolean).join(' ');
-        mensaje = texto.slice(0, 1000);
-        if (texto.length > 1000) voz = { ...valor, error: 'El mensaje llegó al límite de 1000 caracteres. Revisa el texto: se recortó el final del dictado.' };
-      }
-    },
-  );
-  const grabando = $derived(voz.estado === 'preparando' || voz.estado === 'escuchando');
-  const dictando = $derived(grabando || voz.estado === 'transcribiendo');
-  const estado = $derived(estadoAsistente(ocupado, !!respuesta, voz.estado === 'escuchando'));
-  function hablar() {
-    if (!ocupado && !dictando && !document.hidden && (!pedirApple || aceptarApple)) dictado.iniciar(aceptarApple);
-  }
+  const estado = $derived(estadoAsistente(ocupado, !!respuesta));
   const resultados = $derived(busqueda ? [
     ...proyectos.lista.filter(p => p.nombre.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(p => ({ nombre: p.nombre, abrir: () => irProyecto(p.id) })),
     ...tareasVisibles().filter(t => t.titulo.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(t => ({ nombre: t.titulo, abrir: () => irTarea(t.proyecto.id, t.id) })),
@@ -78,7 +57,7 @@
   }
   async function consultar(e: SubmitEvent) {
     e.preventDefault();
-    if (ocupado || dictando || !proveedor || !mensaje.trim() || document.hidden) return;
+    if (ocupado || !proveedor || !mensaje.trim() || document.hidden) return;
     error = ''; respuesta = null; aplicada = false; borrador = null; busqueda = ''; resumen = '';
     captura = capturar();
     const consulta = crypto.randomUUID(); id = consulta; ocupado = true;
@@ -129,26 +108,16 @@
     }
   }
   onMount(() => {
-    mac = /Mac/.test(navigator.platform);
     campo?.focus();
     void comprobar();
-    const soltar = () => { void dictado.detener(); };
-    const perderFoco = () => { cancelar(); void dictado.detener(true); };
-    const cambiarFoco = (e: FocusEvent) => { if (e.target instanceof Element && !e.target.closest('.asistente')) perderFoco(); };
-    const ocultar = () => { if (document.hidden) { cancelar(); perderFoco(); } };
-    const tecla = (e: KeyboardEvent) => { if (e.code === 'Space') soltar(); };
-    window.addEventListener('pointerup', soltar);
-    window.addEventListener('pointercancel', perderFoco);
-    window.addEventListener('keyup', tecla);
-    window.addEventListener('blur', perderFoco);
+    const ocultar = () => { if (document.hidden) cancelar(); };
+    const cambiarFoco = (e: FocusEvent) => { if (e.target instanceof Element && !e.target.closest('.asistente')) cancelar(); };
+    window.addEventListener('blur', cancelar);
     window.addEventListener('focusin', cambiarFoco);
     document.addEventListener('visibilitychange', ocultar);
     return () => {
-      vigente = false; cancelar(); void dictado.detener(true);
-      window.removeEventListener('pointerup', soltar);
-      window.removeEventListener('pointercancel', perderFoco);
-      window.removeEventListener('keyup', tecla);
-      window.removeEventListener('blur', perderFoco);
+      vigente = false; cancelar();
+      window.removeEventListener('blur', cancelar);
       window.removeEventListener('focusin', cambiarFoco);
       document.removeEventListener('visibilitychange', ocultar);
     };
@@ -156,7 +125,7 @@
 </script>
 
 <div class="asistente" role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !formulario) { e.preventDefault(); e.stopPropagation(); cerrar(); } }}>
-  <header><Panda {estado} /><div><h2>Tu asistente Quimera</h2><p role="status">{voz.estado === 'escuchando' ? 'Micrófono activo · Escuchando…' : voz.estado === 'preparando' ? 'Preparando voz: revisa los permisos de macOS' : ocupado ? 'Pensando…' : respuesta ? 'Propuesta lista para revisar' : '¿Qué quieres hacer?'}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
+  <header><Panda {estado} /><div><h2>Tu asistente Quimera</h2><p role="status">{ocupado ? 'Pensando…' : respuesta ? 'Propuesta lista para revisar' : '¿Qué quieres hacer?'}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
   <div class="contenido">
     <label>Herramienta de IA
       <select bind:value={proveedor} onchange={recordar} disabled={ocupado || comprobando || !proveedores.length}>
@@ -181,21 +150,8 @@
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <form onsubmit={consultar}>
-      <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado || dictando}></textarea></label>
-      {#if mac}
-        <button type="button" aria-pressed={grabando} disabled={ocupado || voz.estado === 'transcribiendo' || (pedirApple && !aceptarApple)}
-          onpointerdown={(e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); hablar(); } }}
-          onlostpointercapture={() => { void dictado.detener(); }}
-          onkeydown={(e) => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) hablar(); } }}
-          onkeyup={(e) => { if (e.code === 'Space') { e.preventDefault(); void dictado.detener(); } }}
-          onblur={() => { if (grabando) void dictado.detener(true); }}>Mantén pulsado para hablar</button>
-        <p class="ayuda">Mantén el botón o, con el botón enfocado, la barra espaciadora. Máximo 30 segundos. Al soltar, revisa y edita el texto antes de enviarlo.</p>
-        {#if pedirApple}<label class="consentimiento"><input type="checkbox" bind:checked={aceptarApple} disabled={grabando} /> Este equipo no ofrece dictado local en español. Acepto que Apple procese el audio para transcribirlo durante esta sesión.</label>{/if}
-        {#if voz.estado === 'transcribiendo'}<p role="status">Micrófono detenido · Terminando transcripción…</p>{/if}
-        {#if dictando}<button type="button" onclick={() => { void dictado.detener(true); }}>Cancelar dictado</button>{/if}
-        {#if voz.error}<p role="alert">{voz.error}</p>{/if}
-      {:else}<p class="ayuda">La voz nativa del asistente está disponible en macOS. Puedes escribir tu mensaje aquí.</p>{/if}
-      {#if ocupado}<button type="button" onclick={cancelar}>Cancelar consulta</button>{:else}<button class="primario" type="submit" disabled={dictando || comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
+      <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado}></textarea></label>
+      {#if ocupado}<button type="button" onclick={cancelar}>Cancelar consulta</button>{:else}<button class="primario" type="submit" disabled={comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
     </form>
   </div>
 </div>
@@ -204,7 +160,6 @@
 {/if}
 
 <style>
-  .consentimiento{display:flex;align-items:flex-start;font-size:var(--f-sec)}.consentimiento input{width:auto;margin-top:.25rem}
   .asistente{position:fixed;right:1rem;bottom:calc(var(--borde-barra-inferior,72px) + 3.5rem);z-index:55;width:min(26rem,calc(100vw - 2rem));max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 4rem);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-panel);box-shadow:var(--sombra-panel);font-size:var(--f-cuerpo,.875rem)}
   header{display:flex;gap:.5rem;align-items:center;padding:1rem;border-bottom:1px solid var(--linea)}header div{flex:1;min-width:0}h2{font-size:1rem;margin:0}h3{font-size:.9375rem;margin:1rem 0 .5rem}header p{margin:.25rem 0 0;color:var(--txt2);font-size:var(--f-sec)}
   .contenido{overflow:auto;padding:1rem;display:grid;gap:.75rem}label,.borrador,form{display:grid;gap:.5rem}input,select,textarea{width:100%;font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:.6rem}textarea{resize:vertical;min-height:4rem}textarea::placeholder{color:var(--txt2)}p{margin:0;line-height:1.5;overflow-wrap:anywhere}.ayuda{font-size:var(--f-sec);color:var(--txt2)}.respuesta{white-space:pre-wrap}ol{padding-left:1.3rem;margin:0;line-height:1.6;overflow-wrap:anywhere}

@@ -66,7 +66,7 @@
   {#if error}<div class="error" role="alert">{error}</div>{/if}
   {#if ocupado}<p role="status" class="estado-carga">Cargando…</p>{/if}
   {#if pagina?.screenshot}<div class="pagina"><DynamicPreview page={pagina} project="internet" enabled={false} selected={null} {dispatch} onselect={() => {}} onpage={(p) => { pagina = p; entrada = p.url; }} onerror={(e) => error = e} onactivity={(v) => ocupado = v} /></div>
-  {:else}<div class="inicio"><Icono nombre="buscar" /><h1>Explora Internet</h1><p>Busca información o introduce una dirección arriba. Las páginas se abren aquí, en el navegador de Quimera.</p></div>{/if}
+  {:else}<div class="inicio"><Icono nombre="globo" /><h1>Explora Internet</h1><p>Busca información o introduce una dirección arriba. Las páginas se abren aquí, en el navegador de Quimera.</p></div>{/if}
 </section>
 
 <style>

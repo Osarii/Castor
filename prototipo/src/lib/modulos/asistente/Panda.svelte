@@ -4,7 +4,7 @@
 </script>
 
 <!-- Silueta original: orejas, antifaz claro y cola anillada de panda rojo. -->
-<svg viewBox="0 0 96 80" aria-hidden="true" class:pensando={estado === 'pensando'} class:escuchando={estado === 'escuchando'}>
+<svg viewBox="0 0 96 80" aria-hidden="true" class:pensando={estado === 'pensando'}>
   <path class="cola" d="M66 67C91 76 96 47 78 44c-12-2-18 9-10 13 6 3 11-3 9-6" fill="none" stroke="var(--pri)" stroke-width="13" stroke-linecap="round" />
   <path d="m83 47 4 9m-10 9 5 7" fill="none" stroke="var(--txt)" stroke-width="5" />
   <path d="M20 62c0-19 45-20 45 0v10H20Z" fill="var(--txt)" />
@@ -21,7 +21,7 @@
 </svg>
 
 <style>
-  svg{width:3.5rem;height:3rem;flex:none}.pensando .cola{transform-origin:70px 60px;animation:cola 1.5s ease-in-out infinite alternate}.escuchando{transform:rotate(-5deg)}
+  svg{width:3.5rem;height:3rem;flex:none}.pensando .cola{transform-origin:70px 60px;animation:cola 1.5s ease-in-out infinite alternate}
   @keyframes cola{to{transform:rotate(-12deg)}}
   @media(prefers-reduced-motion:reduce){.pensando .cola{animation:none}}
   :global([data-oculta]) .cola,:global([data-estimulacion='reducida']) .cola{animation:none}

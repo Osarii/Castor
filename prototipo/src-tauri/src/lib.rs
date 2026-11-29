@@ -9,7 +9,6 @@ mod chat;
 mod asistente;
 mod asistente_acciones;
 mod asistente_proceso;
-mod voz;
 mod cuentas_codex;
 mod consumo;
 mod limites_codex;
@@ -148,7 +147,6 @@ pub fn run() {
             asistente::asistente_proveedores,
             asistente::asistente_consultar,
             asistente::asistente_cancelar,
-            voz::asistente_voz,
             design::design_mode,
             vista_cambios::diff_lineas,
             vista_cambios::resumen_actividad,

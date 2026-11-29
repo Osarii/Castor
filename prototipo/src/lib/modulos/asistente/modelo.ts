@@ -1,7 +1,7 @@
 export const paneles = ['tablero', 'navegador', 'ajustes', 'reuniones', 'reportes', 'biblioteca', 'trabajos', 'concentracion', 'actividad', 'consumo', 'notas'] as const;
 export const vistas = ['hoy', 'proyectos', 'entradas', 'biblioteca', 'ajustes'] as const;
 export type Proveedor = 'codex' | 'claude';
-export type Estado = 'reposo' | 'escuchando' | 'pensando' | 'respondiendo';
+export type Estado = 'reposo' | 'pensando' | 'respondiendo';
 export type Accion =
   | { tipo: 'vista'; vista: typeof vistas[number] }
   | { tipo: 'panel'; panel: typeof paneles[number] }
@@ -48,8 +48,8 @@ export function elegirProveedor(disponibles: readonly Proveedor[], guardado: str
 export function proveedoresValidos(valor: unknown): Proveedor[] {
   return Array.isArray(valor) ? [...new Set(valor.filter((p): p is Proveedor => p === 'codex' || p === 'claude'))] : [];
 }
-export function estadoAsistente(ocupado: boolean, respuesta: boolean, escuchando = false): Estado {
-  return escuchando ? 'escuchando' : ocupado ? 'pensando' : respuesta ? 'respondiendo' : 'reposo';
+export function estadoAsistente(ocupado: boolean, respuesta: boolean): Estado {
+  return ocupado ? 'pensando' : respuesta ? 'respondiendo' : 'reposo';
 }
 export function resumirContexto(c: Contexto): string {
   const estados = new Map<string, number>();
