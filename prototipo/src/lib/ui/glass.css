@@ -3,15 +3,41 @@
    accesibilidad.svelte.ts pone data-solido donde el motor sí la informa. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:not([data-theme='light']):not([data-tema='claro']):not([data-solido]):not(.solido) {
+    --riel:#12131594;
+    --lado:#1d1f2294;
+    --centro:#12131580;
+    --panel:#1d1f2299;
+    --panel-2:#ececee1c;
+    --campo:#121315b8;
+    --workspace:transparent;
+    --workspace-nav:#1d1f22a6;
+    --lane-surface:#ececee08;
+    --lane-border:#ececee1a;
+    --ticket-surface:#ececee14;
+    --ticket-line:#ececee26;
+    --linea:#ececee1c;
+    --linea2:#ececee4d;
+    /* Más tinta para leer sobre el rojo incorporado sin aumentar los alfa. */
+    --txt3:#ceced3;
+    --pri-t:#ffc2c4;
     --resalte:#ececee1c;
     --sombra-tarjeta:inset 0 1px 0 #ececee14,0 4px 16px #00000018;
     --sombra-ventana:inset 0 1px 0 #ececee26,0 24px 60px #00000070,0 4px 14px #00000040;
-    --riel:#121315f5;
     --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#ececee0c,transparent 50%);
   }
-  :root[data-theme='light']:not([data-solido]):not(.solido) {
-    --riel:#f5f5f6f5;
+  :root[data-theme='light']:not([data-solido]):not(.solido),
+  :root[data-tema='claro']:not([data-solido]):not(.solido) {
+    --riel:#f5f5f694;
+    --lado:#f5f5f694;
+    --centro:#f5f5f680;
+    --panel:#ffffff99;
+    --workspace-nav:#f5f5f6a6;
+    --ticket-surface:#ffffff8c;
+    --txt2:#303136;
+    --txt3:#303136;
+    --sidebar-texto:#303136;
+    --pri-t:#681419;
     --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
   }
@@ -44,5 +70,5 @@
 }
 /* Los menús conservan una superficie casi opaca sobre contenido de lectura. */
 :root:not([data-theme='light']):not([data-tema='claro']) .menu-tarea {
-  background:var(--panel);
+  background:#1d1f22fa;
 }
