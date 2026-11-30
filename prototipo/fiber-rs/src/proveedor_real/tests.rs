@@ -636,7 +636,7 @@
             programa: String::new(), args: vec![], cwd: dir.clone(),
             lectura_rx: vec![dir.clone()], escritura_rw: vec![dir.clone()],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
+            denegadas: vec![], permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
         };
         proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap();
         solicitud.escritura_rw.push(dir.parent().unwrap().to_path_buf());
@@ -665,7 +665,7 @@
         let solicitud = SolicitudAislada {
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.parent().unwrap().to_path_buf()], permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
             env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("TEST_SANDBOX_CANARY_FAILED"));
@@ -691,7 +691,7 @@
         let solicitud = SolicitudAislada {
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.clone()], permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
             env: vec![], timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("network allowed"));

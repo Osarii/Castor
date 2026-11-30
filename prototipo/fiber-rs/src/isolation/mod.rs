@@ -51,6 +51,8 @@ pub struct SolicitudAislada {
     pub cwd: PathBuf,
     pub lectura_rx: Vec<PathBuf>,
     pub escritura_rw: Vec<PathBuf>,
+    /// Rutas privadas que tampoco pueden leerse, aunque estén dentro del proyecto.
+    pub denegadas: Vec<PathBuf>,
     pub permitir_red: bool,
     pub modo: ModoAislamiento,
     pub permitir_llavero_agy: bool,

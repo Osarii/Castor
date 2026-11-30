@@ -247,7 +247,7 @@ pub fn ejecutar(plan: &Plan, worktree: &Path, aislamiento: &dyn Aislamiento, can
                 args: if cfg!(windows) { vec!["/C".into(), cmd.clone()] } else { vec!["-c".into(), cmd.clone()] },
                 cwd: worktree.clone(), lectura_rx: vec![worktree.clone()], escritura_rw: vec![worktree.clone(), tmp.clone()],
                 permitir_red: plan.red && !limpieza, modo: ModoAislamiento::ContenedorEstricto,
-                permitir_llavero_agy: false,
+                denegadas: vec![], permitir_llavero_agy: false,
                 env: ["TMPDIR", "BUN_INSTALL_CACHE_DIR", "npm_config_cache", "XDG_CACHE_HOME"].into_iter().map(|k| (k.into(), tmp.to_string_lossy().into_owned())).collect(),
                 timeout_ms: Some(timeout_ms),
             };

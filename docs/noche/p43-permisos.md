@@ -55,3 +55,20 @@ La prueba nativa crea únicamente archivos desechables: comprueba lectura/escrit
 - `git diff --check`: sin errores.
 
 No se verificaron sesiones reales de proveedores, instalación de dependencias bajo el perfil nuevo, interfaz nativa renderizada, Android, Windows ni rendimiento en hardware. No se instalaron ni descargaron dependencias, no se corrió Playwright y no se tocaron servicios reales ni credenciales del equipo. Queda pendiente ejecutar el test nativo y una tarea real con autenticación propia por archivo en un macOS que permita aplicar Seatbelt.
+
+## p44: correcciones de la revisión en Mac
+
+Esta sección actualiza las condiciones de Claude y Cargo descritas arriba. En Completo y Medio, el CLI se identifica comparando con `claude_bin`: sin `.credentials.json` en la carpeta elegida conserva **toda** su solicitud, incluido el ajuste del llavero y la ausencia de `CLAUDE_CONFIG_DIR` para la cuenta predeterminada. Solo se comprueba la existencia del archivo, nunca su contenido. Con sesión en el llavero trabaja con las reglas de siempre y sin bloqueo privado; el error de autenticación y los avisos lo explican.
+
+Las herramientas bajo el perfil privado ya no reciben `CLAUDE_CONFIG_DIR` ni permiso de lectura/escritura de las sesiones: hay denegaciones expresas para las carpetas configuradas de Claude, Codex y Antigravity, incluso dentro del proyecto. El CLI de Claude con perfil puede leer su configuración, pero no escribir `settings.json`, `settings.local.json`, `hooks`, `plugins`, `skills`, `commands`, `agents` ni `CLAUDE.md`. Se añadió una lista de rutas denegadas al contrato de proceso; los constructores anteriores la dejan vacía.
+
+Se retiró el `CARGO_HOME` temporal: se permite leer `~/.cargo/registry`, `git` y `bin`, sin escribir allí ni acceder a `credentials` o `credentials.toml`. `CARGO_TARGET_DIR` conserva su valor. No cambian modos, tareas guardadas ni interfaz fuera de los textos.
+
+Pruebas: fallback sin archivo para cuenta predeterminada y propia en ambos modos; herramientas sin sesión ni `CARGO_HOME` temporal; perfil con configuración inmutable y cachés de Cargo de solo lectura; avisos de interfaz. La prueba real ahora pasa por el adaptador y cubre tanto Claude como una herramienta, con sesiones y cachés desechables, sin leer credenciales reales.
+
+- `bun test src`: 564 pasan; `bun run check`: cero errores y advertencias, límite de líneas cumplido.
+- Fiber, `cargo test --offline`: 283 pasan, 13 fallan y dos ignoradas preexistentes. Persisten los doce fallos documentados en p43 y se suma el segundo caso real de sandbox: esta sesión rechaza Seatbelt (`sandbox_apply: Operation not permitted`) y listeners locales. No se omitieron esas pruebas.
+- `cargo test --offline permisos`: 16 pasan; comprobación estructural del perfil: una pasa. `cargo clippy --offline --all-targets`: cero errores, seis advertencias preexistentes.
+- Las nueve suites de integración, ejecutadas explícitamente: 71 pasan. `git diff --check`: sin errores. Ningún archivo de código modificado supera 950 líneas.
+
+Pendiente fuera del sandbox de esta sesión: ejecutar ambos casos reales y confirmar una tarea autenticada de Claude y `cargo test --offline` de un proyecto con dependencias ya descargadas. No se verificaron sesiones reales, otras plataformas ni rendimiento en hardware; no se instalaron dependencias ni se tocaron servicios o credenciales del equipo.
