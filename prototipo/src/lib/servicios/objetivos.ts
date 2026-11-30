@@ -661,6 +661,9 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('recuperar_ultima', { id, tarea, confirmado: true });
   },
 
+  async ampliarAlcance(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('ampliar_alcance', { id, tarea, confirmado: true });
+  },
   async pausar(id: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('pausar', { id });
   },

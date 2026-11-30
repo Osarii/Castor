@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { AGENTES, NOMBRE_AGENTE, type Agente } from '$lib/util/rolesAgentes';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import type { CuentaCuota } from '$lib/modulos/cuotas/modelo';
@@ -32,7 +33,7 @@
           <option value="">Cuenta del proveedor elegida en Roles</option>
           {#each cuentas.filter(c => c.proveedor === (t.variantes[0]?.agente === 'antigravity' ? 'agy' : t.variantes[0]?.agente)) as c}<option value={c.id}>{c.nombre} · {c.id}</option>{/each}
         </select></label>
-        {#each t.variantes as v}<p>Escritura autorizada: {Array.isArray(v.manifiesto.authorized_files) ? v.manifiesto.authorized_files.join(', ') : 'Sin alcance válido'}</p>{/each}
+        {#each t.variantes as v}<p>Escritura autorizada: {resumirAlcance(v.manifiesto.authorized_files)}</p>{/each}
       </li>
     {/each}</ol>
   {:else}<p role="alert">El formato del plan no es válido. Revísalo en Edición avanzada.</p>{/if}

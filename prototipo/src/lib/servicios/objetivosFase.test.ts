@@ -66,3 +66,9 @@ test('reejecutar una fase envía la confirmación explícita', async () => {
   await servicioObjetivos.reejecutarFase('obj-1', 'fase1');
   expect(invocaciones).toEqual([['objetivos', { accion: 'reejecutar_fase', datos: { id: 'obj-1', tarea: 'fase1', confirmado: true } }]]);
 });
+
+test('ampliar alcance guarda confirmación sin ejecutar agentes', async () => {
+  invocaciones.length = 0;
+  await servicioObjetivos.ampliarAlcance('obj-1', 'principal');
+  expect(invocaciones).toEqual([['objetivos', { accion: 'ampliar_alcance', datos: { id: 'obj-1', tarea: 'principal', confirmado: true } }]]);
+});

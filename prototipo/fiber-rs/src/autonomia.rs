@@ -454,6 +454,10 @@ pub fn comando(
     }
 
     let modificado = match accion {
+        "ampliar_alcance" => store.cambiar(id, "ampliar_alcance", &mut |o| {
+            crate::objetivo_alcance::ampliar(o, datos.get("tarea").and_then(Value::as_str).ok_or("Falta tarea")?,
+                datos.get("confirmado") == Some(&Value::Bool(true)))
+        })?,
         "pausar" => store.cambiar(id, "pausar", &mut |o| {
             o.pausado = true;
             Ok(())

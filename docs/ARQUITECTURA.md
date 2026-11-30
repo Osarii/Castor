@@ -84,3 +84,9 @@ En Rust, `lib.rs` registra comandos y cada responsabilidad tiene su módulo:
 Los recursos deben tener dueño y limpieza al desmontar. Reutilizar `util/sondeo.ts` para consultas sin solapamiento y con pausa al ocultarse el documento. Las sesiones de terminal ocultas o minimizadas no sondean; conservan el proceso manual y el búfer nativo acotado, que aplica contrapresión. Las automatizaciones suspenden su temporizador con el documento oculto y revisan vencimientos al volver. No cancelar una operación explícita ya autorizada únicamente por cambiar el foco.
 
 Objetivo de tamaño: menos de 400 líneas cuando la responsabilidad lo permita; techo obligatorio de 950. En archivos heredados grandes, extraer responsabilidades si la ampliación lo requiere, sin reescribir partes ajenas a la tanda. Evidencias y límites de esta revisión: `docs/noche/modularidad.md`.
+
+## Alcance de tareas (p41)
+
+Nueva tarea, Crear objetivo y el coordinador usan `**` por defecto: todo el proyecto, incluidos archivos en su raíz. El inventario que propone el planificador describe entregables, no restringe ese permiso. En Avanzado se pueden indicar rutas o `dir/**`; el resumen presenta «Todo el proyecto» antes de aprobar. `scope_audit.rs` valida patrones y rutas sin normalizar escapes; excluye las rutas protegidas de `contracts.rs`. La resolución física compartida rechaza enlaces y se usa al copiar/verificar candidatos. No se recorre el proyecto al arrancar ni al validar un manifiesto.
+
+`objetivo_alcance.rs` permite ampliar una fase limitada y pausada desde su resumen, con confirmación, incremento de revisión e invalidación de la aprobación previa. No inicia agentes. Conserva entregas, checkpoints y pruebas de aceptación inmutables: esas fases no ofrecen ampliación. El chat heredado mantiene sus fases con archivos exactos y pruebas de aceptación protegidas.

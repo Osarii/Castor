@@ -8,6 +8,7 @@
   import { duracionCorrida, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
+  import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
   import { resumirFases } from './resumenFases';
 
   let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; seguirNavegacion?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
@@ -56,6 +57,11 @@
     ejecutarAccion(() => servicioObjetivos.reejecutarFase(objetivo.id, tareaId), `Fase «${tareaId}» enviada a reejecutar.`);
   }
 
+  function ampliar(tareaId: string) {
+    if (!window.confirm('¿Permitir crear y modificar archivos en todo el proyecto? Git, secretos, enlaces y rutas externas siguen protegidos. La tarea seguirá en pausa y requerirá aprobación para ejecutar.')) return;
+    ejecutarAccion(() => servicioObjetivos.ampliarAlcance(objetivo.id, tareaId), 'Alcance ampliado a todo el proyecto.');
+  }
+
   function cancelar(tareaId: string) {
     if (!window.confirm(`¿Cancelar la fase en curso «${tareaId}»?`)) return;
     ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tareaId), `Fase «${tareaId}» cancelada.`);
@@ -101,6 +107,10 @@
         <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="numero {tarea.estado}">{tarea.estado === 'verificada' ? '✓' : i + 1}</span><span><strong title={tarea.criterio}>{fase.nombre}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small><small>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
         </button>
+        <p>Escritura: {alcanceTarea(tarea)}</p>
+        {#if objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso') && puedeAmpliarAlcance(tarea)}
+          <button type="button" class="accion-fase" disabled={ocupado} onclick={() => ampliar(tarea.id)}>Permitir todo el proyecto</button>
+        {/if}
         {#if abierta === tarea.id}
           <div class="detalle">
             <p><strong>Se pidió:</strong> {tarea.criterio}</p>

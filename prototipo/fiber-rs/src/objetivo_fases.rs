@@ -77,11 +77,14 @@ pub fn crear_por_fases(
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
             manifiesto.objective = tarea.criterio.clone();
-            manifiesto.authorized_files = fase.archivos.clone();
+            let alcance = if manifiesto.authorized_files.iter().any(|p| p == "**") {
+                vec!["**".into()]
+            } else { fase.archivos.clone() };
+            manifiesto.authorized_files = alcance.clone();
             if manifiesto.assignments.len() != 1 {
                 return Err("Las fases requieren una sola asignación por variante".into());
             }
-            manifiesto.assignments[0].write_scope = fase.archivos.clone();
+            manifiesto.assignments[0].write_scope = alcance;
             variante.manifiesto = serde_json::to_value(manifiesto).map_err(|e| e.to_string())?;
         }
         tareas.push(tarea);
@@ -163,6 +166,20 @@ mod tests {
                 cuenta: None,
             }],
         }
+    }
+
+    #[test]
+    fn las_fases_heredan_todo_el_proyecto_si_la_plantilla_lo_autoriza() {
+        let mut base = plantilla();
+        let m = &mut base.tareas[0].variantes[0].manifiesto;
+        m["authorized_files"] = json!(["**"]);
+        m["assignments"][0]["write_scope"] = json!(["**"]);
+        let fases = vec![FasePrevista { id:"web".into(), titulo:"Web".into(), area:"frontend".into(), detalle:"Crear web".into(), archivos:vec!["index.html".into()], depende_de:None, cuenta:None }];
+        let plan = crear_por_fases(base, &fases).unwrap();
+        let m = &plan.tareas[0].variantes[0].manifiesto;
+        assert_eq!(m["authorized_files"], json!(["**"]));
+        assert_eq!(m["assignments"][0]["write_scope"], json!(["**"]));
+        assert!(plan.tareas[0].revision_manual);
     }
 
     #[test]

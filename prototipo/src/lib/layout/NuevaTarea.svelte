@@ -2,6 +2,7 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
 
+  import { leerAlcance } from '$lib/modulos/persistente/alcance';
   import Portal from '$lib/ui/Portal.svelte';
   import { proyectos, chats, agregarMensajeChat, cargarTareas, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
@@ -30,9 +31,6 @@
   let pruebas = $state('');
   let comando = $state('');
   let error = $state('');
-  /** Alcance si el proyecto no definió uno: el código y la documentación del repositorio (raíces que Fiber permite). */
-  // Incluye tests/**: sin él el auditor exige pruebas que el implementador no puede escribir y la fase queda BLOQUEADA.
-  const ALCANCE_POR_DEFECTO = ['src/**', 'tests/**', 'docs/**'];
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
@@ -76,8 +74,8 @@
     const contexto = chats.contextos[p.id];
     repo = p.repo || contexto?.repo || '';
     base = p.base_commit || contexto?.base_commit || 'HEAD';
-    archivos = contexto?.archivos_codigo?.join('\n') || ALCANCE_POR_DEFECTO.join('\n');
-    pruebas = contexto?.archivos_pruebas?.join('\n') || '';
+    archivos = '';
+    pruebas = '';
     comando = contexto?.test_command || '';
   });
 
@@ -87,7 +85,7 @@
     const proyecto = proyectos.lista.find((p) => p.id === proyectoId);
     const ruta = repo.trim();
     const partida = base.trim();
-    const alcance = archivos.split('\n').map((x) => x.trim()).filter(Boolean);
+    const alcance = leerAlcance(archivos);
     const aceptacion = pruebas.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!proyecto || !nombre) { error = 'Escribe qué debe resolver la tarea.'; return; }
     if (!ruta) { error = 'Indica la carpeta del repositorio de este proyecto. Se guarda y no se vuelve a pedir.'; return; }
@@ -134,7 +132,7 @@
   <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
     <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={alCerrar}>
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
-      <p>Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
+      <p>Alcance por defecto: todo el proyecto. Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>
         <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
         <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
@@ -143,11 +141,11 @@
         {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
         <details><summary>Opciones avanzadas</summary>
           <div class="avanzado">
-            <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede modificar <code>src/</code> y <code>docs/</code>.</p>
+            <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede crear y modificar archivos en todo el proyecto. Se protegen Git, secretos, enlaces y rutas externas.</p>
             <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />
             <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
-            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="src/**" disabled={ocupado}></textarea></label>
+            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={ocupado}></textarea></label>
             <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={ocupado}></textarea></label>
             <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={ocupado} /></label>
             {#if !comando.trim()}<p class="ayuda" role="status">Este proyecto no tiene un comando de pruebas detectado. Escribe uno para ejecutar pruebas; si lo dejas vacío, el auditor verá que no se ejecutaron.</p>{/if}
