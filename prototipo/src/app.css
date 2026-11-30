@@ -206,6 +206,7 @@
   --e-out: cubic-bezier(.333333, 1, .666667, 1);
   --e-resorte: var(--e-out);
   --t-rapido: 150ms; --t-medio: 200ms;
+  --t-acordeon: 240ms;
   --e-res: var(--e-out); --e-cajon: var(--e-out); --t-cajon: .2s;
 
   /* Alias de nombres viejos a los tokens nuevos de rol */

@@ -23,7 +23,7 @@ test('plegar solo cierra el menú, guarda la preferencia y conserva el foco y lo
   expect(dock).toContain('aria-expanded={desplegada} aria-controls="contenido-barra-inferior"');
   expect(dock).toContain('id="contenido-barra-inferior" inert={!desplegada}');
   const atencion = dock.split('<div class="grupo-atencion"')[1];
-  for (const objetivo of ['necesitan', 'trabajando']) expect(atencion).toContain(`data-recorrido="${objetivo}"`);
+  for (const objetivo of ['necesitan', 'trabajando']) expect(atencion).toContain(`data-recorrido={!atencionDesplegada ? '${objetivo}' : undefined}`);
   expect(dock.match(/<svelte:window[^>]+>/)?.[0]).not.toContain('onkeydown');
 });
 
@@ -44,14 +44,25 @@ test('atención se pliega con preferencia propia, foco y contadores visibles par
   expect(resumen).toContain('{resumenAtencion}');
   expect(resumen).toContain('{trabajando} trabajando');
   for (const objetivo of ['necesitan', 'trabajando']) {
-    expect(resumen).toContain(`data-recorrido="${objetivo}"`);
+    expect(resumen).toContain(`data-recorrido={!atencionDesplegada ? '${objetivo}' : undefined}`);
     expect(dock).toContain(`data-recorrido={atencionDesplegada ? '${objetivo}' : undefined}`);
   }
   const contenido = dock.split('id="contenido-barra-atencion"')[1].split('</nav>')[0];
   expect(contenido).toContain('{#if atencionDesplegada}');
-  expect(contenido).toContain('class="contenido-atencion" transition:suave');
+  expect(contenido).toContain('class="contenido-atencion" transition:desplegar');
   expect(contenido).toContain("import('./UsoIa.svelte')");
   expect(uso).not.toMatch(/setInterval|setTimeout|onMount|consultar/);
+});
+
+test('ambos acordeones animan su tamaño sin saltar de ancho ni desmontarse antes de la salida', () => {
+  expect(dock).toContain('class="contenido-barra" transition:desplegar');
+  expect(dock).toContain('class="contenido-atencion" transition:desplegar');
+  expect(dock).not.toMatch(/\.grupo-(?:lanzador|atencion)\.plegada[^}]*width:auto/);
+  expect(dock).toContain('.grupo-lanzador,.grupo-atencion{gap:0}');
+  expect(dock).toContain('.resumen-abierto,.resumen-cerrado{grid-area:1/1;');
+  expect(dock).toContain('class="resumen-abierto" aria-hidden={!atencionDesplegada}');
+  expect(dock).toContain('class="resumen-cerrado" aria-hidden={atencionDesplegada}');
+  expect(dock).not.toContain('.grupo-atencion{align-self:stretch}');
 });
 
 // Contratos de disposición del CSS de producción; no sustituyen una medición en WebKit.

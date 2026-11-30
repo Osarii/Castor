@@ -1,5 +1,14 @@
 import { cubicOut } from 'svelte/easing';
+import { slide } from 'svelte/transition';
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+
+/** Anima también el espacio que ocupa; Svelte revierte desde el progreso actual. */
+export function desplegar(elemento: Element) {
+  return slide(elemento, {
+    duration: movimientoReducido() ? 0 : parseFloat(getComputedStyle(elemento).getPropertyValue('--t-acordeon')),
+    easing: cubicOut,
+  });
+}
 
 /** cubicOut equivale a --e-out; se mide el estilo solo al comenzar, nunca por cuadro. */
 export function suave(elemento: Element) {

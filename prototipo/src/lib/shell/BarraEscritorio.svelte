@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
+  import { suave, desplegar } from '$lib/ui/transicion';
   import { alternarBarra, CLAVE_ATENCION, textoVentanas } from '$lib/modulos/escritorio/barraModelo';
   import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
   import type { Snippet } from 'svelte';
@@ -74,7 +74,7 @@
   </button>
   <div id="contenido-barra-inferior" inert={!desplegada}>
   {#if desplegada}
-  <div class="contenido-barra" transition:suave>
+  <div class="contenido-barra" transition:desplegar>
   <div class="lanzador" bind:this={lanzador}>
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" title="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
@@ -110,16 +110,17 @@
   <div class="grupo-atencion" class:plegada={!atencionDesplegada}>
   <button class="plegar-barra resumen-atencion" bind:this={plegarAtencion} aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion" aria-label={`${atencionDesplegada ? 'Plegar' : 'Desplegar'} atención y uso de IA. ${resumenAtencion}. ${trabajando} trabajando`} onclick={alternarAtencion}>
     <span class="chevron" aria-hidden="true"><Icono nombre="sig" /></span>
-    {#if atencionDesplegada}
-      <Icono nombre="campana" /><span>Atención y uso de IA</span>
-    {:else}
-      <span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{resumenAtencion}</span>
-      <span class="trabajando" data-recorrido="trabajando" role="status"><Icono nombre="onda" />{trabajando} trabajando</span>
-    {/if}
+    <span class="resumen-etiquetas">
+      <span class="resumen-abierto" aria-hidden={!atencionDesplegada}><Icono nombre="campana" /><span>Atención y uso de IA</span></span>
+      <span class="resumen-cerrado" aria-hidden={atencionDesplegada}>
+        <span class="necesitan" data-recorrido={!atencionDesplegada ? 'necesitan' : undefined}><Icono nombre="campana" />{resumenAtencion}</span>
+        <span class="trabajando" data-recorrido={!atencionDesplegada ? 'trabajando' : undefined} role="status"><Icono nombre="onda" />{trabajando} trabajando</span>
+      </span>
+    </span>
   </button>
   <div id="contenido-barra-atencion" inert={!atencionDesplegada}>
   {#if atencionDesplegada}
-  <div class="contenido-atencion" transition:suave>
+  <div class="contenido-atencion" transition:desplegar>
   <button class="necesitan" data-recorrido={atencionDesplegada ? 'necesitan' : undefined} disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
   {#await import('./UsoIa.svelte')}
     <span role="status">Abriendo uso de IA…</span>
@@ -136,10 +137,16 @@
   .barra-escritorio { position:relative; z-index:45; display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,24rem) minmax(0,1fr); align-items:end; gap:12px; width:100%; min-width:0; max-height:42dvh; overflow-y:auto; scrollbar-width:thin; padding:3px; }
   .grupo-lanzador,.grupo-atencion { display:flex; align-items:center; gap:4px; min-width:0; padding:6px; border:1px solid var(--linea); border-radius:var(--r-capsula); background:var(--barra-cristal); box-shadow:var(--sombra-tarjeta); }
   .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
-  .grupo-lanzador.plegada,.grupo-atencion.plegada{width:auto;max-width:100%;gap:0}
-  .grupo-atencion.plegada{align-self:end}
+  /* El ancho y el resumen estables evitan saltos al invertir el despliegue. */
+  .grupo-lanzador,.grupo-atencion{gap:0}
+  .contenido-barra{padding-top:4px}
+  .contenido-atencion{padding-top:6px}
   .contenido-atencion{display:grid;gap:6px;min-width:0}
   .resumen-atencion{justify-self:start;flex-wrap:wrap;white-space:normal;text-align:left}
+  .resumen-etiquetas{display:grid;min-width:0}
+  .resumen-abierto,.resumen-cerrado{grid-area:1/1;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+  .resumen-cerrado,.plegada .resumen-abierto{visibility:hidden}
+  .plegada .resumen-cerrado{visibility:visible}
   .resumen-atencion .necesitan{display:flex;align-items:center;gap:6px}
   .necesitan{color:var(--atn)}.necesitan:disabled{color:var(--txt2);cursor:default}
   button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
@@ -165,6 +172,6 @@
   .trabajando :global(.ic) { width:14px; height:14px; }
   button:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
   @container barra-ventanas (max-width:90rem){.herramienta{flex-direction:column;gap:3px;font-size:.6875rem}.ventanas-abiertas button{flex-shrink:0}}
-  @container barra-ventanas (max-width:68rem){.barra-escritorio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.centro-asistente{grid-column:1/-1;grid-row:1;justify-self:center;width:min(100%,30rem)}.grupo-atencion{align-self:stretch}.grupo-lanzador{align-content:start}}
+  @container barra-ventanas (max-width:68rem){.barra-escritorio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.centro-asistente{grid-column:1/-1;grid-row:1;justify-self:center;width:min(100%,30rem)}.grupo-lanzador{align-content:start}}
   @container barra-ventanas (max-width:38rem){.barra-escritorio{grid-template-columns:minmax(0,1fr)}.grupo-atencion{justify-self:stretch;width:100%}.herramienta{flex-direction:row}.menu-paneles{max-width:calc(100vw - 24px)}}
 </style>
