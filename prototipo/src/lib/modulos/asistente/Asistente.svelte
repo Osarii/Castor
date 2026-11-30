@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -145,7 +146,7 @@
   });
 </script>
 
-<div class="asistente" role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !formulario) { e.preventDefault(); e.stopPropagation(); cerrar(); } }}>
+<div class="asistente" transition:suave|global role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !formulario) { e.preventDefault(); e.stopPropagation(); cerrar(); } }}>
   <header><Panda estado={estadoPanda} /><div><h2>Tu asistente Quimera</h2><p role="status">{etiquetaPanda}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
   <div class="contenido">
     <button type="button" aria-expanded={coordinando} disabled={ocupado || aplicando || comprobando} onclick={() => coordinando = !coordinando}>{coordinando ? 'Volver al asistente' : 'Coordinador de agentes'}</button>

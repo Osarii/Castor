@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cambioVista } from '$lib/ui/cambioVista';
   import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import BannerAvisoReal from '../componentes/BannerAvisoReal.svelte';
@@ -43,7 +44,7 @@
 </script>
 
 <CuentaCorreoMovil abrir={() => irTab('yo')} />
-<main class="movil-cuerpo">
+<main class="movil-cuerpo" use:cambioVista={tab}>
   <BannerAvisoReal
     aviso={empresario.bannerAviso}
     onresolver={resolverAvisoEmpresario}

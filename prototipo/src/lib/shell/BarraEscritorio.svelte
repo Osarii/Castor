@@ -1,5 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { suave } from '$lib/ui/transicion';
+  import { alternarBarra } from '$lib/modulos/escritorio/barraModelo';
+  import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasUI, tareasVisibles, abrirPestanaTarea, irTarea } from '$lib/estado';
@@ -9,15 +12,25 @@
   import { olvidarVentanas, MAX_TRABAJO } from './ventanasModelo';
   let { mascota }: { mascota: Snippet } = $props();
   let abierto = $state(false);
+  let desplegada = $state(cargarBarra());
+  let plegar: HTMLButtonElement;
+  const cantidadVentanas = $derived(escritorio.trabajos.length + escritorio.paneles.length);
+  const avisosPaneles = $derived(escritorio.paneles.map(p => datosPanel(p.id)).filter(p => p.estado).map(p => `${p.nombre}: ${p.estado}`).join(' · '));
+  function alternarDespliegue() {
+    abierto = false;
+    desplegada = alternarBarra(desplegada);
+    guardarBarra(desplegada);
+    plegar.focus();
+  }
   const trabajando = $derived(tareasVisibles().filter(t => t.estado === 'trabajando').length);
   const necesitan = $derived(tareasVisibles().filter(t => t.estado === 'necesita').length);
   function irANecesita() {
     const tarea = siguienteQueNecesita(tareasVisibles(), nav.tarea);
     if (tarea) { abrirPestanaTarea(tarea.id); irTarea(tarea.proyecto.id, tarea.id, 'fases'); }
   }
-  let lanzador: HTMLDivElement;
+  let lanzador = $state<HTMLDivElement>();
   let menu = $state<HTMLDivElement>();
-  let boton: HTMLButtonElement;
+  let boton = $state<HTMLButtonElement>();
   async function alternar() {
     abierto = !abierto;
     if (abierto) { await tick(); menu?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus(); }
@@ -31,7 +44,7 @@
   function teclado(e: KeyboardEvent) {
     const bs = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
     const i = bs.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === 'Escape') { e.preventDefault(); abierto = false; boton.focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); abierto = false; boton?.focus(); }
     if (e.key === 'Tab') abierto = false;
     if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); (e.key === 'Home' ? bs[0] : bs.at(-1))?.focus(); }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
@@ -45,12 +58,18 @@
 
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node) && !menu?.contains(e.target as Node)) abierto = false; }} />
 <nav class="barra-escritorio" aria-label="Ventanas del escritorio">
-  <div class="grupo-lanzador">
+  <div class="grupo-lanzador" class:plegada={!desplegada}>
+  <button class="plegar-barra" bind:this={plegar} aria-expanded={desplegada} aria-controls="contenido-barra-inferior" aria-label={`${desplegada ? 'Plegar' : 'Desplegar'} barra de ventanas. ${cantidadVentanas} ventanas abiertas${avisosPaneles ? ` · ${avisosPaneles}` : ''}`} title={avisosPaneles || 'Barra de ventanas'} onclick={alternarDespliegue}>
+    <Icono nombre="ventanas" /><span>{cantidadVentanas} ventanas</span>{#if avisosPaneles}<Icono nombre="onda" />{/if}
+  </button>
+  <div id="contenido-barra-inferior" inert={!desplegada}>
+  {#if desplegada}
+  <div class="contenido-barra" transition:suave>
   <div class="lanzador" bind:this={lanzador}>
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" title="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <Portal><div bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
+      <Portal><div transition:suave bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
         <button role="menuitem" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} onclick={() => { abierto = false; abrirVentanaVacia(); void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus()); }}><Icono nombre="ventanas" />Nueva ventana de trabajo</button>
         {#each aplicaciones as app (app.id)}<button role="menuitem" onclick={() => abrir(app.id)}><Icono nombre={app.icono} />{app.nombre}</button>{/each}
       </div></Portal>
@@ -74,6 +93,9 @@
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>
   <button class="herramienta" aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /><span>Escritorio</span></button>
   </div>
+  {/if}
+  </div>
+  </div>
   <div class="centro-asistente">{@render mascota()}</div>
   <div class="grupo-atencion">
   <button class="necesitan" data-recorrido="necesitan" disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
@@ -88,9 +110,10 @@
 <style>
   .barra-escritorio { position:relative; z-index:45; display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,24rem) minmax(0,1fr); align-items:end; gap:12px; width:100%; min-width:0; max-height:42dvh; overflow-y:auto; scrollbar-width:thin; padding:3px; }
   .grupo-lanzador,.grupo-atencion { display:flex; align-items:center; gap:4px; min-width:0; padding:6px; border:1px solid var(--linea); border-radius:var(--r-capsula); background:var(--barra-cristal); box-shadow:var(--sombra-tarjeta); }
-  .grupo-lanzador{flex-wrap:wrap;justify-content:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
+  .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
+  .grupo-lanzador.plegada{width:auto;max-width:100%;gap:0}
   .necesitan{color:var(--atn)}.necesitan:disabled{color:var(--txt2);cursor:default}
-  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:background-color var(--t-rapido),color var(--t-rapido); }
+  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
   .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
@@ -102,8 +125,7 @@
   .ventanas-abiertas button { flex:1 0 36px; min-width:36px; max-width:15rem; }
   .ventanas-abiertas button span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .ventanas-abiertas button :global(.ic) { flex:none; }
-  .menu-paneles { position:fixed; z-index:55; bottom:var(--borde-barra-inferior,84px); left:12px; min-width:200px; max-width:calc(100vw - 40px); max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px)); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; animation:aparecer-menu .16s var(--e-out) both; }
-  @keyframes aparecer-menu { from { transform:translateY(6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
+  .menu-paneles { position:fixed; z-index:55; bottom:var(--borde-barra-inferior,84px); left:12px; min-width:200px; max-width:calc(100vw - 40px); max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px)); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
   .trabajando { display:flex; align-items:center; gap:5px; flex:none; padding:0 5px; font:0.6875rem var(--mono); color:var(--ok); white-space:nowrap; }
   .trabajando :global(.ic) { width:14px; height:14px; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { focoDialogo } from './focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import type { AdjuntoEscucha, TipoReporte } from '$lib/servicios/escucha';
@@ -20,7 +21,7 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-nuevo-reporte" use:focoDialogo={alCerrar}>
+  <div class="modal-fondo" transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-nuevo-reporte" use:focoDialogo={alCerrar}>
     <div class="modal-caja grande">
       <div class="modal-cab">
         <h3 id="titulo-nuevo-reporte">Registrar nuevo reporte en Escucha</h3>

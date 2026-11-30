@@ -3,6 +3,7 @@
   export type DatosMenuTarea = { id: string; proyecto: string; fijada: boolean; x: number; y: number; origen?: HTMLElement | null; titulo?: string; tipo?: 'tarea' | 'proyecto'; tareas?: string[] };
 </script>
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea, irProyecto, irSeccion, nav, cerrarMenuMovil } = usarNavegacion();
 
@@ -74,7 +75,7 @@
 {#if menu}
   <!-- svelte-ignore a11y_interactive_supports_focus -->
 <Portal>
-  <div bind:this={caja} class="menu-tarea" role="menu" aria-label="Acciones de la tarea" style:left="{pos.x}px" style:top="{pos.y}px" onkeydown={teclas} oncontextmenu={(e) => e.preventDefault()}>
+  <div bind:this={caja} class="menu-tarea" transition:suave|global role="menu" aria-label="Acciones de la tarea" style:left="{pos.x}px" style:top="{pos.y}px" onkeydown={teclas} oncontextmenu={(e) => e.preventDefault()}>
     {#each opciones as op, i (op.etiqueta)}
       {#if i === 3 || ('peligro' in op && op.peligro)}<hr />{/if}
       <button role="menuitem" class:peligro={'peligro' in op && op.peligro} onclick={() => elegir(i)}><Icono nombre={op.icono} />{op.etiqueta}</button>
@@ -84,7 +85,7 @@
 {/if}
 
 <style>
-  .menu-tarea { position: fixed; z-index: 80; min-width: 176px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border: 1px solid var(--linea2); border-radius: var(--r-panel); box-shadow: var(--sombra-menu); color: var(--txt); animation: aparecer .12s var(--e-out) both; transform-origin: top left; }
+  .menu-tarea { position: fixed; z-index: 80; min-width: 176px; padding: 4px; display: grid; gap: 1px; background: var(--panel); border: 1px solid var(--linea2); border-radius: var(--r-panel); box-shadow: var(--sombra-menu); color: var(--txt); animation:none; transform-origin: top left; }
   button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: var(--r-control); font-size: var(--f-sec); text-align: left; color: var(--txt); }
   button :global(.ic) { width: 14px; height: 14px; color: var(--txt3); }
   button:hover, button:focus-visible { background: var(--hover); }

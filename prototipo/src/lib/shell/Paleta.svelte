@@ -125,8 +125,8 @@
 <NuevaTarea abierto={modalTarea} proyectoInicial={nav.proyecto ?? ''} alCerrar={() => (modalTarea = false)} />
 
 <style>
-  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: 14vh 16px 16px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(3px); animation: fundido .14s ease-out both; }
-  .paleta { width: min(600px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2); box-shadow: 0 24px 64px -16px rgba(0, 0, 0, .55), 0 1px 0 var(--resalte) inset; animation: emerger .18s var(--e-resorte) both; }
+  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: 14vh 16px 16px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(3px); animation:none; }
+  .paleta { width: min(600px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2); box-shadow: 0 24px 64px -16px rgba(0, 0, 0, .55), 0 1px 0 var(--resalte) inset; animation:none; }
   .q { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--linea); color: var(--txt3); }
   .q:focus-within { box-shadow: inset 0 0 0 2px var(--focus-line); }
   .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--txt); font-size: 0.9375rem; user-select: text; }
