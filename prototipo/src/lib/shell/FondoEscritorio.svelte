@@ -35,6 +35,7 @@
   .fondo-escritorio { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
   img { width:100%; height:100%; object-fit:cover; } img.contener { object-fit:contain; } img.centrar { object-fit:none; }
   .velo { position:absolute; inset:0; background:var(--bg); }
+  :global(:root[data-theme='light']) .velo, :global(:root[data-tema='claro']) .velo { display:none; }
   pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--txt); opacity:.6; font:clamp(10px,1.1vw,16px)/1.2 var(--mono); text-align:center; white-space:pre; }
   :global(:root[data-theme='light']) pre { color:var(--bg); }
 </style>

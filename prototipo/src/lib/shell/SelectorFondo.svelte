@@ -98,7 +98,7 @@
   {:else if borrador.tipo === 'imagen'}
     <label>Elegir imagen o GIF <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onchange={elegir} /></label>
     <label>Ajuste <select bind:value={borrador.ajuste}><option value="cubrir">Cubrir</option><option value="contener">Contener</option><option value="centrar">Centrar</option></select></label>
-    <label>Atenuación: {borrador.atenuacion}% <input type="range" min="0" max="80" step="5" bind:value={borrador.atenuacion} /></label>
+    <label>Atenuación: {borrador.atenuacion}% (solo modo oscuro) <input type="range" min="0" max="80" step="5" bind:value={borrador.atenuacion} /></label>
   {:else if borrador.tipo === 'ascii'}
     <div class="tipos" role="group" aria-label="Arte incorporado">
       {#each ASCII_INCORPORADOS as arte}<button type="button" onclick={() => { borrador.ascii = arte.cuadros.join('\n---\n'); cuadro = 0; }}>{arte.nombre}</button>{/each}
@@ -142,6 +142,7 @@
   .vista pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--txt); font:12px/1.1 var(--mono); text-align:center; white-space:pre; }
   :global(:root[data-theme='light']) .vista pre { color:var(--bg); }
   .velo { position:absolute; inset:0; background:var(--bg); pointer-events:none; }
+  :global(:root[data-theme='light']) .velo, :global(:root[data-tema='claro']) .velo { display:none; }
   [role='alert'] { color:var(--rojo); }
   @media(max-width:720px) { .selector-fondo { padding:16px; } }
 </style>
