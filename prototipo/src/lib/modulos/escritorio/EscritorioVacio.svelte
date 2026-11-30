@@ -17,7 +17,7 @@
 </script>
 
 <section class="escritorio-vacio" aria-labelledby="escritorio-titulo">
-  <div class="emblema"><Logo /></div>
+  <div class="emblema"><Logo recortado /></div>
   <h1 id="escritorio-titulo">Tu espacio para construir</h1>
   <p>Un proyecto, una tarea y tus herramientas.<br />Retoma el trabajo o prepara lo siguiente.</p>
   <div class="acciones">
@@ -34,7 +34,7 @@
 
 <style>
   .escritorio-vacio{position:absolute;inset:0;width:min(100%,38rem);height:fit-content;max-height:100%;overflow:auto;margin:auto;padding:clamp(16px,3vw,40px);border:1px solid var(--linea2);border-radius:var(--r-lg);background:var(--glass-reflejo,none),var(--barra-cristal);box-shadow:var(--sombra-ventana);color:var(--txt);text-align:center}
-  .emblema{display:grid;place-items:center;width:4rem;height:4rem;margin:0 auto 20px;border-radius:16px;background:var(--campo);border:1px solid var(--linea2)}.emblema :global(.logo){width:2.75rem;height:2.75rem}
+  .emblema{width:4rem;height:4rem;margin:0 auto 20px}
   h1{margin:0;font-size:clamp(1.5rem,2.5vw,2rem);line-height:1.15;letter-spacing:-.025em;text-wrap:balance}
   p{margin:16px auto 24px;color:var(--txt2);font-size:var(--f-base);line-height:1.6;text-wrap:balance}
   .acciones,.secundarias{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.secundarias{margin-top:20px;padding-top:16px;border-top:1px solid var(--linea)}

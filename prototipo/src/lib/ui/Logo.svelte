@@ -1,9 +1,11 @@
 <script lang="ts">
   import panda from '$lib/assets/quimera-panda.png';
+  import pandaRecortado from '$lib/assets/quimera-panda-recortado.png';
+  let { recortado = false }: { recortado?: boolean } = $props();
 </script>
 
 <span class="logo">
-  <img src={panda} alt="" draggable="false" />
+  <img src={recortado ? pandaRecortado : panda} alt="" draggable="false" />
 </span>
 
 <style>
