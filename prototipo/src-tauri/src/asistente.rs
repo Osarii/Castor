@@ -24,14 +24,14 @@ impl Carpeta {
     }
 }
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
-fn comando(app: &tauri::AppHandle, ia: IA) -> Result<Command, String> {
+fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
     if ia == IA::Codex { return Err("Codex no ofrece una barrera verificada para desactivar todas sus herramientas en este asistente.".into()); }
     let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR")).map(PathBuf::from)
         .unwrap_or(app.path().app_data_dir().map_err(|_| "No se pudo localizar la configuración de Quimera")?.join("fiber"));
     let store = AlmacenCuentas::para(&data, &PathBuf::from(home), ia.proveedor());
-    let cuenta = store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into());
+    let cuenta = match cuenta { Some(cuenta) => cuenta, None => store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into()) };
     let ruta = store.ruta(&cuenta).map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?;
     let mut cmd = Command::new(bin);
     cmd.env_clear();
@@ -116,7 +116,7 @@ pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let base = comando(&app, IA::Claude)?;
+        let base = comando(&app, IA::Claude, None)?;
         disponible(&base, IA::Claude, &dir, &cancel)?;
         Ok(Disponibilidad { proveedores: vec![IA::Claude], version: capacidades(&base, &dir, &cancel)? })
     }).await.map_err(|_| "No se pudieron comprobar los proveedores")?
@@ -139,22 +139,26 @@ fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
     Ok(cancel)
 }
 #[tauri::command]
-pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto) -> Result<Respuesta, String> {
+pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto, cuenta: Option<String>, planificar: Option<bool>, confirmado: Option<bool>) -> Result<Respuesta, String> {
+    if planificar == Some(true) { crate::coordinador::validar_confirmacion(cuenta.as_deref(), confirmado)?; }
     if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar() { return Err("Consulta fuera de los límites".into()); }
     if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
     let cancel = reservar(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let mut cmd = comando(&app, proveedor)?;
+        let mut cmd = comando(&app, proveedor, cuenta)?;
         disponible(&cmd, proveedor, &dir, &cancel)?;
         let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
         cmd.current_dir(&dir.0);
-        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &esquema(), "--system-prompt", INSTRUCCIONES, "--", &datos]);
+        let instrucciones = if planificar == Some(true) { crate::coordinador::INSTRUCCIONES_PLAN } else { INSTRUCCIONES };
+        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &esquema(), "--system-prompt", instrucciones, "--", &datos]);
         let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id":id}));
         let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
-        validar_salida(salida.trim(), &contexto)
+        let respuesta = validar_salida(salida.trim(), &contexto)?;
+        if planificar == Some(true) && !respuesta.acciones.is_empty() { return Err("La planificación solo admite un borrador sin acciones.".into()); }
+        Ok(respuesta)
     }).await.map_err(|_| "No se pudo completar la consulta")?
 }
 #[cfg(test)]

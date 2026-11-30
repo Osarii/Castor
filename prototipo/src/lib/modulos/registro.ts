@@ -11,6 +11,9 @@ export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
   { id: 'codigo', titulo: 'Código' },
 ];
 export const panelesCuotas = [{ id: 'cuotas', nombre: 'Cuotas por cuenta', icono: 'onda' }] as const;
+export const herramientasAsistente = [
+  { id: 'coordinador', nombre: 'Coordinador de agentes', cargar: () => import('./asistente/coordinador/Coordinador.svelte') },
+] as const;
 
 export const panelesHerramientas = [
   { id: 'automatizaciones', nombre: 'Automatizaciones', icono: 'reloj' },

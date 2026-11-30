@@ -9,6 +9,7 @@
   import { elegirProveedor, proveedoresValidos, validarRespuesta, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion, type Estado } from './modelo';
   import Panda from './Panda.svelte';
   import { aplicarAcciones } from './orbe';
+  import { herramientasAsistente } from '$lib/modulos/registro';
 
   let { cerrar, alEstado, mensajeInicial = '' }: { cerrar: () => void; alEstado: (estado: Estado, texto: string) => void; mensajeInicial?: string } = $props();
   let aplicando = $state(false), interrumpida = $state(false), turno = 0;
@@ -17,7 +18,7 @@
   let version = $state('');
   // El borrador se copia una vez; abrir el asistente nunca lo envía.
   let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state(untrack(() => mensajeInicial));
-  let respuesta = $state<Respuesta | null>(null), aplicada = $state(false), campo: HTMLTextAreaElement;
+  let respuesta = $state<Respuesta | null>(null), aplicada = $state(false), campo = $state<HTMLTextAreaElement>();
   let captura = $state.raw(capturar());
   let borrador = $state<{ proyecto: string; titulo: string; criterio: string } | null>(null);
   let formulario = $state(false), busqueda = $state(''), resumen = $state('');
@@ -26,9 +27,13 @@
   let validandoSesion = $state(false);
   let accionActual = $state(''), editando = $state(false);
   let pasos = $state<string[]>([]);
+  let coordinando = $state(false);
+  let estadoCoordinador = $state<Estado>('reposo'), textoCoordinador = $state('Coordinador disponible');
   const estado: Estado = $derived(error ? 'error' : comprobando || (ocupado && validandoSesion) ? 'comprobando' : ocupado ? 'pensando' : aplicando ? 'ejecutando' : editando && mensaje.trim() ? 'leyendo' : respuesta?.acciones.length && !aplicada ? 'esperando' : respuesta ? 'listo' : 'reposo');
   const etiqueta = $derived(error ? error : estado === 'comprobando' ? 'Comprobando sesión…' : ocupado ? 'Pensando…' : aplicando ? accionActual : estado === 'leyendo' ? 'Leyendo tu mensaje' : estado === 'esperando' ? 'Revisa la propuesta' : aplicada ? 'Acciones aplicadas' : respuesta ? 'Respuesta lista' : 'Disponible');
-  $effect(() => alEstado(estado, etiqueta));
+  const estadoPanda = $derived(coordinando ? estadoCoordinador : estado);
+  const etiquetaPanda = $derived(coordinando ? textoCoordinador : etiqueta);
+  $effect(() => alEstado(estadoPanda, etiquetaPanda));
   const resultados = $derived(busqueda ? [
     ...proyectos.lista.filter(p => p.nombre.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(p => ({ nombre: p.nombre, abrir: () => irProyecto(p.id) })),
     ...tareasVisibles().filter(t => t.titulo.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(t => ({ nombre: t.titulo, abrir: () => irTarea(t.proyecto.id, t.id) })),
@@ -141,8 +146,12 @@
 </script>
 
 <div class="asistente" role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !formulario) { e.preventDefault(); e.stopPropagation(); cerrar(); } }}>
-  <header><Panda {estado} /><div><h2>Tu asistente Quimera</h2><p role="status">{etiqueta}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
+  <header><Panda estado={estadoPanda} /><div><h2>Tu asistente Quimera</h2><p role="status">{etiquetaPanda}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
   <div class="contenido">
+    <button type="button" aria-expanded={coordinando} disabled={ocupado || aplicando || comprobando} onclick={() => coordinando = !coordinando}>{coordinando ? 'Volver al asistente' : 'Coordinador de agentes'}</button>
+    {#if coordinando}
+      {#await herramientasAsistente[0].cargar() then modulo}<modulo.default alEstado={(e, t) => { estadoCoordinador = e; textoCoordinador = t; }} />{:catch}<p role="alert">No se pudo abrir el coordinador. Cierra y vuelve a abrir el asistente.</p>{/await}
+    {:else}
     <label>Herramienta de IA
       <select bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
         {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'No disponible'}</option>{/if}
@@ -175,6 +184,7 @@
       <label>Mensaje<textarea bind:this={campo} bind:value={mensaje} onfocus={() => editando = true} oninput={() => editando = true} onblur={() => editando = false} rows="3" maxlength="1000" placeholder="Abre mis proyectos y usa el tema claro" disabled={ocupado || aplicando}></textarea></label>
       {#if ocupado}<button type="button" onclick={cancelar}>Detener</button>{:else}<button class="primario" type="submit" disabled={aplicando || comprobando || !proveedor || !mensaje.trim()}>Enviar mensaje</button>{/if}
     </form>
+    {/if}
   </div>
 </div>
 {#if formulario && borrador}
