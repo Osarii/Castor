@@ -11,8 +11,18 @@ export function leerVersiones(almacen?: Almacen): HistorialNotas {
   }
 }
 
-function comprobar(historial: HistorialNotas) {
+function comprobar(historial: HistorialNotas, almacen: Almacen) {
   if (historial.error) throw Error(historial.error);
+  const actual = leerVersiones(almacen);
+  if (actual.error) throw Error(actual.error);
+  if (JSON.stringify(actual.versiones) !== JSON.stringify(historial.versiones)) {
+    throw Error('El historial cambió en otra ventana. Recarga las versiones antes de reintentar. Los apuntes se conservan.');
+  }
+}
+
+export function conHistorialExclusivo<T>(accion: () => T): Promise<T> {
+  if (typeof navigator === 'undefined' || !navigator.locks) return Promise.reject(Error('Este entorno no permite bloquear el historial. No se modificará.'));
+  return navigator.locks.request(CLAVE_VERSIONES, accion);
 }
 
 function persistir(versiones: readonly VersionNota[], almacen: Almacen): HistorialNotas {
@@ -22,7 +32,7 @@ function persistir(versiones: readonly VersionNota[], almacen: Almacen): Histori
 }
 
 export function guardarVersion(historial: HistorialNotas, texto: string, almacen: Almacen = localStorage): HistorialNotas {
-  comprobar(historial);
+  comprobar(historial, almacen);
   if (texto.length === 0) throw Error('Escribe un apunte antes de guardar una versión.');
   if (historial.versiones.at(-1)?.texto === texto) throw Error('El texto ya existe en la última versión.');
   if (historial.versiones.length >= MAX_VERSIONES) throw Error('El límite es de 10 versiones. Elimina una versión para liberar espacio.');
@@ -36,7 +46,7 @@ export function guardarVersion(historial: HistorialNotas, texto: string, almacen
 }
 
 export function eliminarVersion(historial: HistorialNotas, id: string, confirmado: boolean, almacen: Almacen = localStorage): HistorialNotas {
-  comprobar(historial);
+  comprobar(historial, almacen);
   if (!confirmado) return historial;
   if (!historial.versiones.some(version => version.id === id)) throw Error('La versión ya no está disponible.');
   return persistir(historial.versiones.filter(version => version.id !== id), almacen);

@@ -317,3 +317,18 @@ describe('estados OAuth, sesión y correo de escritorio', () => {
     expect(authFde.error).toContain('cerrar');
   });
 });
+
+test('una restauración pendiente no resucita la sesión después de salir', async () => {
+  const doble = crearDobleEscritorio();
+  let resolver!: (u: Awaited<ReturnType<ServicioAuthEscritorio['obtenerSesionFde']>>) => void;
+  doble.servicio.obtenerSesionFde = () => new Promise(r => { resolver = r; });
+  configurarServicioAuthEscritorio(doble.servicio);
+  try {
+    const pendiente = iniciarAuthEscritorio();
+    await cerrarSesionEscritorio();
+    resolver({ id: 'A', nombre: 'Anterior', correo: 'a@ejemplo.com', esFde: true });
+    await pendiente;
+    expect(authFde.usuario).toBeNull();
+    expect(authFde.dispositivosReales).toEqual([]);
+  } finally { restablecerServicioAuthEscritorio(); authFde.usuario = null; }
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './servicio';
-  import { leerVersiones, guardarVersion, eliminarVersion } from './notasVersiones';
+  import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
   import { seleccionarVersion, type HistorialNotas } from './modelo';
   let contenido = $state('');
   let error = $state(false);
@@ -25,10 +25,11 @@
     cargado = true;
   });
   function limpiarAvisoVersion() { avisoVersion = ''; errorVersion = ''; }
-  function guardarRevision() {
+  async function guardarRevision() {
     limpiarAvisoVersion();
     try {
-      historial = guardarVersion(historial, contenido);
+      const texto = contenido;
+      historial = await conHistorialExclusivo(() => guardarVersion(historial, texto));
       seleccionId = historial.versiones.at(-1)!.id;
       confirmarEliminacion = false;
       avisoVersion = 'Versión guardada en este dispositivo.';
@@ -53,11 +54,12 @@
       avisoVersion = `Descarga solicitada: ${nombre}. Si no aparece, usa Copiar versión.`;
     } catch { errorVersion = 'No se pudo solicitar la descarga de la versión. Usa Copiar versión.'; }
   }
-  function eliminarRevision() {
+  async function eliminarRevision() {
     if (!seleccion || !confirmarEliminacion) return;
     limpiarAvisoVersion();
     try {
-      historial = eliminarVersion(historial, seleccion.id, true);
+      const id = seleccion.id;
+      historial = await conHistorialExclusivo(() => eliminarVersion(historial, id, true));
       seleccionId = '';
       confirmarEliminacion = false;
       avisoVersion = 'Versión eliminada. Los apuntes no han cambiado.';
@@ -112,6 +114,7 @@
     <h3 id="titulo-versiones">Versiones locales</h3>
     <p>Guardado manual. Hasta 10 versiones, 64 KiB por versión y 256 KiB en total (UTF-8).</p>
     <div class="acciones">
+      <button type="button" onclick={() => { historial = leerVersiones(); seleccionId = ''; confirmarEliminacion = false; limpiarAvisoVersion(); }}>Recargar versiones</button>
       <button type="button" disabled={!cargado || !!historial.error || contenido.length === 0} onclick={guardarRevision}>Guardar versión</button>
     </div>
     {#if historial.error}

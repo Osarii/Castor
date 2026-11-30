@@ -1,4 +1,4 @@
-import { servicioObjetivos, type NuevoObjetivoInput, type ObjetivoPersistente } from '$lib/servicios/objetivos';
+import type { servicioObjetivos, NuevoObjetivoInput, ObjetivoPersistente } from '$lib/servicios/objetivos';
 
 /** Copia solo el contrato de entrada: el motor crea fases, intentos y presupuesto nuevos. */
 export function prepararTrabajo(origen: ObjetivoPersistente, solicitud: string): NuevoObjetivoInput {
@@ -23,10 +23,13 @@ export function prepararTrabajo(origen: ObjetivoPersistente, solicitud: string):
 }
 
 export async function ejecutarTrabajo(origenId: string, solicitud: string,
-  motor: Pick<typeof servicioObjetivos, 'listar' | 'crear' | 'aprobarTarea' | 'continuar'> = servicioObjetivos) {
+  motor: Pick<typeof servicioObjetivos, 'listar' | 'crear' | 'aprobarTarea' | 'continuar'>,
+  prepararVinculo: (origenId: string) => (nueva: ObjetivoPersistente) => Promise<void>) {
   const origen = (await motor.listar()).find(o => o.id === origenId);
   if (!origen) throw new Error('El objetivo de referencia ya no existe.');
+  const vincular = prepararVinculo(origenId);
   const nueva = await motor.crear(prepararTrabajo(origen, solicitud));
+  await vincular(nueva);
   const primera = origen.tareas.find(t => t.depende_de.length === 0);
   // El clic autoriza el inicio; las revisiones manuales posteriores siguen en Fases.
   const resultado = primera?.revision_manual

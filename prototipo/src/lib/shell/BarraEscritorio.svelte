@@ -4,7 +4,6 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasUI, tareasVisibles, abrirPestanaTarea, irTarea } from '$lib/estado';
   import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia } from './escritorio.svelte';
-  import UsoIa from './UsoIa.svelte';
   import Portal from '$lib/ui/Portal.svelte';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { olvidarVentanas, MAX_TRABAJO } from './ventanasModelo';
@@ -78,7 +77,10 @@
   <div class="centro-asistente">{@render mascota()}</div>
   <div class="grupo-atencion">
   <button class="necesitan" data-recorrido="necesitan" disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
-  <UsoIa />
+  {#await import('./UsoIa.svelte')}
+    <span role="status">Abriendo uso de IA…</span>
+  {:then modulo}<modulo.default />
+  {:catch}<button class="b" onclick={() => abrirPanel('cuotas')}>Abrir cuotas de IA</button>{/await}
   <span title={`${trabajando} agentes trabajando`} class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="onda" /><span>{trabajando} trabajando</span></span>
   </div>
 </nav>

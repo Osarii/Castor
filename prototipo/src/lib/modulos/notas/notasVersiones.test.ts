@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { copiarNotas, exportarNotas, leerNotas, guardarNotas } from './servicio';
-import { leerVersiones, guardarVersion, eliminarVersion } from './notasVersiones';
+import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
 import { CLAVE_VERSIONES, MAX_TEXTO, MAX_TOTAL, seleccionarVersion, type HistorialNotas } from './modelo';
 
 const exacto = '# áé ñ 🦋\r\n<script>alert(1)</script>\nFin\r\n';
@@ -63,8 +63,6 @@ test('guardado manual, vacío y duplicado; dos textos conservan Unicode y CRLF/L
   expect(leerVersiones(almacen)).toEqual(historial);
   expect(historial.versiones.map(v => new TextEncoder().encode(v.texto)))
     .toEqual([exacto, segundo].map(t => new TextEncoder().encode(t)));
-  // Guardar y eliminar no vuelven a leer el almacenamiento.
-  expect(almacen.lecturas).toBe(2);
 });
 
 test('límite de 10 sin expulsión automática', () => {
@@ -178,4 +176,33 @@ test('seleccionar, copiar y exportar usan la revisión exacta y no el borrador',
     expect(revocada && retirado).toBe(true);
     expect(almacen.datos.get('quimera:notas-rapidas:v1')).toBe('Apunte previo');
   } finally { restaurar.reverse().forEach(fn => fn()); }
+});
+
+test('dos escritores no pierden ni resucitan versiones con una copia obsoleta', () => {
+  const almacen = almacenInicial();
+  const a = leerVersiones(almacen), b = leerVersiones(almacen);
+  const guardado = guardarVersion(a, 'A', almacen);
+  expect(() => guardarVersion(b, 'B', almacen)).toThrow('otra ventana');
+  expect(leerVersiones(almacen)).toEqual(guardado);
+  const eliminado = eliminarVersion(guardado, guardado.versiones[0].id, true, almacen);
+  expect(() => guardarVersion(guardado, 'B', almacen)).toThrow('Recarga');
+  expect(() => eliminarVersion(guardado, guardado.versiones[0].id, true, almacen)).toThrow('Recarga');
+  expect(leerVersiones(almacen)).toEqual(eliminado);
+});
+
+test('el bloqueo de origen serializa dos escritores y el segundo detecta su copia obsoleta', async () => {
+  const almacen = almacenInicial(), a = leerVersiones(almacen), b = leerVersiones(almacen);
+  let cola = Promise.resolve<unknown>(undefined);
+  const restaurar = sustituir(globalThis, 'navigator', { locks: { request(clave: string, accion: () => unknown) {
+    expect(clave).toBe(CLAVE_VERSIONES);
+    const turno = cola.then(accion); cola = turno.catch(() => {}); return turno;
+  } } });
+  try {
+    const resultados = await Promise.allSettled([
+      conHistorialExclusivo(() => guardarVersion(a, 'A', almacen)),
+      conHistorialExclusivo(() => guardarVersion(b, 'B', almacen)),
+    ]);
+    expect(resultados.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(leerVersiones(almacen).versiones.map(v => v.texto)).toEqual(['A']);
+  } finally { restaurar(); }
 });

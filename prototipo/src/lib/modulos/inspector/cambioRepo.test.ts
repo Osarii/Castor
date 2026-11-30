@@ -1,0 +1,25 @@
+import { expect, test } from 'bun:test';
+
+// Ejecuta la lógica del componente con efectos controlados, sin DOM ni IPC real.
+test('cambiar carpeta borra selección e invalida una lectura pendiente de la anterior', async () => {
+  const fuente = await Bun.file(new URL('./Inspector.svelte', import.meta.url)).text();
+  const script = fuente.split('<script lang="ts">')[1].split('</script>')[0]
+    .replace(/^  import .*;$/gm, '')
+    .replace("let { repo }: { repo: string } = $props();", "let repo = '/A';")
+    .replace(/\$state(?:<[^;]+?>)?\(/g, 'estado(');
+  const efectos: (() => void)[] = [];
+  let resolver!: (texto: string) => void;
+  const crear = new Function('estado', '$effect', 'untrack', 'contenido', 'diferencias', 'cambios',
+    new Bun.Transpiler({ loader: 'ts' }).transformSync(`${script}
+      return { elegir, cambiarRepo(r: string) { repo = r; }, estado: () => ({ ruta, texto, error, cargando, lista }) };`));
+  const inspector = crear((v: unknown) => v, (e: () => void) => efectos.push(e), (f: () => void) => f(),
+    () => new Promise<string>(r => { resolver = r; }), async () => [], async () => []);
+  efectos.forEach(e => e());
+  const pendiente = inspector.elegir('archivo.ts', null);
+  expect(inspector.estado().ruta).toBe('archivo.ts');
+  inspector.cambiarRepo('/B');
+  efectos.forEach(e => e());
+  resolver('Contenido privado de A');
+  await pendiente;
+  expect(inspector.estado()).toEqual({ ruta: '', texto: '', error: '', cargando: false, lista: [] });
+});

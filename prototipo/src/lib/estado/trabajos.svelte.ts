@@ -37,14 +37,14 @@ export const trabajos = $state({
 });
 
 export async function cargarTrabajos() {
-  const usuarioId = authFde.usuario?.id;
+  const usuario = authFde.usuario;
   trabajos.error = null;
   try {
     const [lista, perfil] = await Promise.all([
       servicios.listarTrabajos(),
       servicios.obtenerPerfilFde(),
     ]);
-    if (usuarioId !== authFde.usuario?.id) return;
+    if (usuario !== authFde.usuario) return;
     trabajos.lista = lista;
     trabajos.perfil = perfil;
     if (!trabajos.seleccionadoId && lista.length > 0) {
@@ -55,6 +55,7 @@ export async function cargarTrabajos() {
     }
     trabajos.cargado = true;
   } catch (err) {
+    if (usuario !== authFde.usuario) return;
     trabajos.error = err instanceof Error ? err.message : String(err);
   }
 }
@@ -263,7 +264,9 @@ export async function crearLanzamientoActual(
 export async function cargarUltimoLanzamientoActual(trabajoId: string): Promise<LanzamientoDb | null> {
   if (!esConsultor()) return null;
   try {
+    const usuario = authFde.usuario;
     const ult = await servicioSupabaseMovil.obtenerUltimoLanzamiento(trabajoId);
+    if (usuario !== authFde.usuario) return null;
     trabajos.ultimoLanzamiento = ult;
     return ult;
   } catch {

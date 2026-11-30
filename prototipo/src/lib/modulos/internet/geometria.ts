@@ -14,10 +14,12 @@ export function areaWeb(rect: AreaWeb, ancho: number, alto: number): AreaWeb | n
 export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null) => void) {
   let cuadro = 0, gesto = false;
   const ventana = elemento.closest('.ventana-escritorio');
+  const admitePopover = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
   const medir = () => {
     cuadro = 0;
     const animando = ventana?.getAnimations().some(a => a.playState === 'running');
-    const tapada = document.querySelector('[aria-modal="true"], dialog[open], [role="menu"], [popover]:popover-open > :not(.resplandor)');
+    const tapada = document.querySelector('[aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
+      || (admitePopover && document.querySelector('[popover]:popover-open > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
     cambio(gesto || animando || tapada || document.hidden || ventana?.matches('.minimizada, .en-gesto, .vuelo, .inactiva-estrecha') ? null : area);
     if (animando) programar();
@@ -26,7 +28,7 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   const empezar = () => { gesto = true; cambio(null); };
   const terminar = () => { gesto = false; programar(); };
   const cambios = new MutationObserver(programar);
-  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal'] });
+  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'inert'] });
   const tamano = new ResizeObserver(programar);
   tamano.observe(elemento);
   window.addEventListener('resize', programar);

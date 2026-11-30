@@ -15,7 +15,7 @@ pub fn cancelar_todos() {
     if let Ok(procesos) = PROCESOS.lock() { for pid in procesos.iter() { matar_grupo(*pid); } }
 }
 
-struct Hijo(Child);
+pub(crate) struct Hijo(pub(crate) Child);
 impl Drop for Hijo {
     fn drop(&mut self) {
         let mut procesos = PROCESOS.lock().ok();
@@ -25,16 +25,21 @@ impl Drop for Hijo {
         if let Some(procesos) = procesos.as_mut() { procesos.retain(|pid| *pid != self.0.id()); }
     }
 }
-pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) -> Result<String, String> {
-    if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+pub(crate) fn iniciar(cmd: &mut Command, cancel: Option<&AtomicBool>) -> Result<Hijo, String> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
     let mut procesos = PROCESOS.lock().map_err(|_| "No se pudo registrar la herramienta de IA")?;
-    if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
-    let mut hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?);
+    if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err("Consulta cancelada".into()); }
+    let hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?);
     procesos.push(hijo.0.id());
-    drop(procesos);
+    Ok(hijo)
+}
+
+pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) -> Result<String, String> {
+    if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut hijo = iniciar(cmd, Some(cancel))?;
+    if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
     let salida = hijo.0.stdout.take().ok_or("Sin salida del proveedor")?;
     let errores = hijo.0.stderr.take().ok_or("Sin diagnóstico del proveedor")?;
     let (tx, rx) = std::sync::mpsc::channel();

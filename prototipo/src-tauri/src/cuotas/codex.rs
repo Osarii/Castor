@@ -38,16 +38,17 @@ fn parsear(v: &Value) -> Option<LimitesCodex> {
 }
 
 pub(crate) fn consultar(mut comando: Command, limite: Duration) -> Result<LimitesCodex, String> {
-    let mut child = comando.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .spawn().map_err(|_| "No se pudo abrir Codex app-server")?;
+    comando.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut hijo = crate::asistente_proceso::iniciar(&mut comando, None)?;
+    let child = &mut hijo.0;
+    let stdout = child.stdout.take().ok_or("No se pudo leer la salida de Codex")?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    let lector = std::thread::spawn(move || {
+        for linea in BufReader::new(stdout.take(65_536)).lines() {
+            if tx.send(linea).is_err() { break }
+        }
+    });
     let resultado = (|| {
-        let stdout = child.stdout.take().ok_or("No se pudo leer la salida de Codex")?;
-        let (tx, rx) = mpsc::sync_channel(1);
-        let _lector = std::thread::spawn(move || {
-            for linea in BufReader::new(stdout.take(65_536)).lines() {
-                if tx.send(linea).is_err() { break }
-            }
-        });
         let stdin = child.stdin.as_mut().ok_or("No se pudo escribir a Codex")?;
         writeln!(stdin, "{}", serde_json::json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"quimera","title":"Quimera","version":"0.1.0"}}})).map_err(|_| "No se pudo inicializar Codex")?;
         stdin.flush().map_err(|_| "No se pudo inicializar Codex")?;
@@ -68,8 +69,9 @@ pub(crate) fn consultar(mut comando: Command, limite: Duration) -> Result<Limite
             }
         }
     })();
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(hijo);
+    drop(rx);
+    let _ = lector.join();
     resultado
 }
 
@@ -93,6 +95,20 @@ mod tests {
         assert_eq!(entorno[std::ffi::OsStr::new("OPENAI_API_KEY")], None);
         let l = parsear(&serde_json::json!({"result":{"rateLimits":{"primary":{"usedPercent":101,"resetsAt":0}}}})).unwrap();
         assert_eq!(l.primary.unwrap(), Ventana { used_percent: None, window_duration_mins: None, resets_at: None });
+    }
+    #[cfg(unix)]
+    #[test]
+    fn el_plazo_termina_descendientes_con_stdout_heredado() {
+        let carpeta = std::env::temp_dir().join(format!("quimera-cuota-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&carpeta).unwrap();
+        let marca = carpeta.join("sobrevivio");
+        let mut cmd = Command::new("/bin/sh");
+        cmd.env("MARCA", &marca).args(["-c", "(sleep 0.3; echo vivo > \"$MARCA\") & wait"]);
+        assert!(consultar(cmd, Duration::from_millis(50)).is_err());
+        std::thread::sleep(Duration::from_millis(450));
+        let sobrevivio = marca.exists();
+        std::fs::remove_dir_all(carpeta).unwrap();
+        assert!(!sobrevivio, "El descendiente siguió vivo después del plazo");
     }
     #[test]
     fn filtra_identidad_y_agota_tiempo() {

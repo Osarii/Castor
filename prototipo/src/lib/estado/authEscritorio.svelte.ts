@@ -149,21 +149,40 @@ export const authFde = $state({
   error: null as string | null,
 });
 
+let revisionAuth = 0;
+
+export function invalidarSesionEscritorio() {
+  revisionAuth++;
+  intentoGithub?.abort();
+  authFde.usuario = null;
+  authFde.cargando = false;
+  authFde.mensajeCorreo = null;
+  authFde.errorCorreo = null;
+  authFde.codigoActivo = null;
+  authFde.segundosRestantes = 0;
+  authFde.recienVinculado = false;
+  authFde.dispositivosReales = [];
+}
+
 export async function iniciarAuthEscritorio() {
+  const revision = ++revisionAuth;
   authFde.configurado = servicioActual.configurado;
   authFde.error = null;
   if (!servicioActual.configurado) return;
   authFde.cargando = true;
   try {
     const u = await servicioActual.obtenerSesionFde();
+    if (revision !== revisionAuth) return;
     authFde.usuario = u;
+    authFde.dispositivosReales = [];
     if (u?.esFde) {
-      authFde.dispositivosReales = await servicioActual.listarDispositivos(u.id);
+      const dispositivos = await servicioActual.listarDispositivos(u.id);
+      if (revision === revisionAuth) authFde.dispositivosReales = dispositivos;
     }
   } catch (err) {
-    authFde.error = err instanceof Error ? err.message : String(err);
+    if (revision === revisionAuth) authFde.error = err instanceof Error ? err.message : String(err);
   } finally {
-    authFde.cargando = false;
+    if (revision === revisionAuth) authFde.cargando = false;
   }
 }
 
@@ -171,24 +190,30 @@ let intentoGithub: AbortController | null = null;
 
 export async function entrarConGithub(): Promise<boolean> {
   if (intentoGithub) return false;
+  const revision = ++revisionAuth;
   const intento = new AbortController();
   intentoGithub = intento;
   authFde.error = null;
   authFde.esperandoGithub = true;
   try {
     await servicioActual.iniciarSesionGithub(intento.signal, () => { authFde.completandoGithub = true; });
-    if (intento.signal.aborted) return false;
+    if (intento.signal.aborted || revision !== revisionAuth) return false;
     const usuario = await servicioActual.obtenerSesionFde();
+    if (revision !== revisionAuth) return false;
     if (!usuario) throw new Error('No se recibió una sesión. Inicia un nuevo intento.');
     authFde.usuario = usuario;
     if (usuario.esFde) {
       // Un fallo de dispositivos no invalida una sesión correcta.
-      try { authFde.dispositivosReales = await servicioActual.listarDispositivos(usuario.id); }
-      catch { authFde.error = 'Entraste, pero no se pudieron cargar los dispositivos. Reintenta desde Vincular.'; }
+      try {
+        const dispositivos = await servicioActual.listarDispositivos(usuario.id);
+        if (revision !== revisionAuth) return false;
+        authFde.dispositivosReales = dispositivos;
+      }
+      catch { if (revision === revisionAuth) authFde.error = 'Entraste, pero no se pudieron cargar los dispositivos. Reintenta desde Vincular.'; }
     } else authFde.dispositivosReales = [];
-    return true;
+    return revision === revisionAuth;
   } catch (err) {
-    if (!intento.signal.aborted) authFde.error = err instanceof Error ? err.message : String(err);
+    if (!intento.signal.aborted && revision === revisionAuth) authFde.error = err instanceof Error ? err.message : String(err);
     return false;
   } finally {
     intentoGithub = null;
@@ -276,26 +301,23 @@ export const AVISO_CONSULTOR = 'Esta sección usa datos de clientes en la nube. 
 export function esConsultor(): boolean { return authFde.usuario?.esFde === true; }
 
 export async function cerrarSesionEscritorio() {
+  const usuario = authFde.usuario;
   authFde.error = null;
   try { await servicioActual.cerrarSesion(); }
-  catch { authFde.error = 'No se pudo cerrar la sesión. Reintenta.'; return; }
-  authFde.usuario = null;
-  authFde.mensajeCorreo = null;
-  authFde.errorCorreo = null;
-  authFde.codigoActivo = null;
-  authFde.segundosRestantes = 0;
-  authFde.recienVinculado = false;
-  authFde.dispositivosReales = [];
+  catch { if (usuario === authFde.usuario) authFde.error = 'No se pudo cerrar la sesión. Reintenta.'; return; }
+  if (usuario === authFde.usuario) invalidarSesionEscritorio();
 }
 
 export async function generarCodigoQrReal(): Promise<string | null> {
   if (!esConsultor() || !authFde.usuario) { authFde.error = AVISO_CONSULTOR; return null; }
+  const usuario = authFde.usuario;
   authFde.error = null;
   authFde.recienVinculado = false;
   const codigo = generarCodigoSeguro();
   const expiraMs = Date.now() + VIGENCIA_QR_MS;
   try {
     await servicioActual.guardarCodigo(authFde.usuario.id, codigo, new Date(expiraMs).toISOString());
+    if (usuario !== authFde.usuario) return null;
     authFde.codigoActivo = {
       codigo,
       cargaQr: construirCargaQr(codigo, servicioActual.urlMovil),
@@ -304,6 +326,7 @@ export async function generarCodigoQrReal(): Promise<string | null> {
     authFde.segundosRestantes = Math.ceil(VIGENCIA_QR_MS / 1000);
     return codigo;
   } catch (err) {
+    if (usuario !== authFde.usuario) return null;
     authFde.error = err instanceof Error ? err.message : String(err);
     return null;
   }
@@ -320,12 +343,17 @@ export function actualizarCuentaRegresivaQr() {
 
 export async function verificarCanjeCodigo(): Promise<boolean> {
   if (!esConsultor() || !authFde.usuario || !authFde.codigoActivo) return false;
+  const usuario = authFde.usuario;
+  const codigo = authFde.codigoActivo;
   const usado = await servicioActual.consultarCodigoUsado(authFde.codigoActivo.codigo);
+  if (usuario !== authFde.usuario || codigo !== authFde.codigoActivo) return false;
   if (usado) {
     authFde.recienVinculado = true;
     authFde.codigoActivo = null;
     authFde.segundosRestantes = 0;
-    authFde.dispositivosReales = await servicioActual.listarDispositivos(authFde.usuario.id);
+    const dispositivos = await servicioActual.listarDispositivos(usuario.id);
+    if (usuario !== authFde.usuario) return false;
+    authFde.dispositivosReales = dispositivos;
     return true;
   }
   return false;

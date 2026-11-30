@@ -1,3 +1,4 @@
+import { authFde } from './authEscritorio.svelte';
 // Dispositivos de la cuenta: equipos de escritorio y celulares vinculados por QR.
 import { servicios } from '$lib/servicios';
 import type { CodigoVinculacion, Dispositivo } from '$lib/tipos';
@@ -15,10 +16,14 @@ export const dispositivos = $state({
 });
 
 export async function cargarDispositivos() {
+  const usuario = authFde.usuario;
   dispositivos.error = null;
   try {
-    dispositivos.lista = await servicios.listarDispositivos();
+    const lista = await servicios.listarDispositivos();
+    if (usuario !== authFde.usuario) return;
+    dispositivos.lista = lista;
   } catch (err) {
+    if (usuario !== authFde.usuario) return false;
     dispositivos.error = err instanceof Error ? err.message : String(err);
   }
 }

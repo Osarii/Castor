@@ -56,8 +56,8 @@ test('aprobar un trabajo crea una ejecución nueva y autoriza solo la primera fa
     crear: async entrada => { expect(entrada.solicitud_id).toBe('nueva'); pasos.push('crear'); return { ...o, id: 'nueva' }; },
     aprobarTarea: async (id, tarea, fuente) => { expect([id, tarea, fuente]).toEqual(['nueva', 'revision', 'boton:automatizaciones']); pasos.push('aprobar'); return o; },
     continuar: async () => { throw new Error('No debe continuar dos veces'); },
-  });
-  expect(pasos).toEqual(['crear', 'aprobar']);
+  }, () => async nueva => { expect(nueva.id).toBe('nueva'); pasos.push('vincular'); });
+  expect(pasos).toEqual(['crear', 'vincular', 'aprobar']);
 });
 
 test('sin revisión manual se usa continuar con confirmación explícita y nunca el ID original', async () => {
@@ -67,7 +67,7 @@ test('sin revisión manual se usa continuar con confirmación explícita y nunca
     listar: async () => [o], crear: async () => ({ ...o, id: 'nueva' }),
     aprobarTarea: async () => { throw new Error('No hay revisión manual'); },
     continuar: async (id, confirmado) => { expect([id, confirmado]).toEqual(['nueva', true]); llamadas++; return o; },
-  });
+  }, () => async () => {});
   expect(llamadas).toBe(1);
 });
 
@@ -76,6 +76,46 @@ test('si falla crear no se despacha ni aprueba nada', async () => {
   await expect(ejecutarTrabajo(o.id, 'nueva', {
     listar: async () => [o], crear: async () => { throw new Error('Contrato obsoleto'); },
     aprobarTarea: async () => { envios++; return o; }, continuar: async () => { envios++; return o; },
-  })).rejects.toThrow('Contrato obsoleto');
+  }, () => async () => {})).rejects.toThrow('Contrato obsoleto');
   expect(envios).toBe(0);
+});
+
+test('sin proyecto no crea; si falla el despacho conserva el vínculo creado', async () => {
+  const o = origen(); let creado = false, vinculo = '';
+  const motor = { listar: async () => [o], crear: async () => { creado = true; return { ...o, id: 'nueva' }; },
+    aprobarTarea: async () => { throw Error('Despacho fallido'); }, continuar: async () => o };
+  await expect(ejecutarTrabajo(o.id, 'solicitud', motor, () => { throw Error('Sin proyecto'); })).rejects.toThrow('Sin proyecto');
+  expect(creado).toBe(false);
+  await expect(ejecutarTrabajo(o.id, 'solicitud', motor, () => async n => { vinculo = n.id; })).rejects.toThrow('Despacho fallido');
+  expect(vinculo).toBe('nueva');
+});
+
+test('el recorrido real registra el objetivo en el chat y tareasVisibles antes de un despacho fallido', async () => {
+  if (typeof (globalThis as any).$state === 'undefined') {
+    (globalThis as any).$state = Object.assign((v: unknown) => v, { snapshot: (v: unknown) => v });
+  }
+  const estado = await import('$lib/estado');
+  const proyectosAntes = estado.proyectos.lista, objetivosAntes = estado.tareasUI.objetivos;
+  const proyectoId = 'proyecto-recurrencia-prueba';
+  const anterior = estado.chats.porProyecto[proyectoId];
+  try {
+    estado.proyectos.lista = [{ id: proyectoId, nombre: 'Prueba', iniciales: 'P', color: '', estado: 'nuevo', estadoTexto: '', subtitulo: '',
+      x: 0, y: 0, resumen: { texto: '', pasos: 0, filas: [] }, etapas: [], dispositivo: '', tareas: [] }];
+    estado.agregarMensajeChat(proyectoId, { rol: 'sistema', texto: 'Origen', objetivoId: 'origen' });
+    const fuente = await Bun.file(new URL('./estado.ts', import.meta.url)).text();
+    const codigo = fuente.slice(fuente.indexOf('continuar: async'), fuente.indexOf('  avisar:')).trim().replace(/,$/, '');
+    const o = origen();
+    const motor = { listar: async () => [o], crear: async () => {
+      const nueva = { ...o, id: 'nueva-recurrencia' }; estado.tareasUI.objetivos = [nueva]; return nueva;
+    }, aprobarTarea: async () => { throw Error('Motor no disponible'); }, continuar: async () => o };
+    const cargar = async (ruta: string) => ruta === './trabajos' ? { ejecutarTrabajo }
+      : ruta === '$lib/estado' ? estado : { servicioObjetivos: motor };
+    const accion = new Function('cargar', new Bun.Transpiler({ loader: 'ts' }).transformSync(`return ({ ${codigo.replaceAll('import(', 'cargar(')} }).continuar;`))(cargar);
+    await expect(accion('origen', 'solicitud')).rejects.toThrow('Motor no disponible');
+    expect(estado.idsObjetivosProyecto(proyectoId)).toContain('nueva-recurrencia');
+    expect(estado.tareasVisibles().map(t => t.id)).toContain('nueva-recurrencia');
+  } finally {
+    estado.proyectos.lista = proyectosAntes; estado.tareasUI.objetivos = objetivosAntes;
+    if (anterior) estado.chats.porProyecto[proyectoId] = anterior; else delete estado.chats.porProyecto[proyectoId];
+  }
 });

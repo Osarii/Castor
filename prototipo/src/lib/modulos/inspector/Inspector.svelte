@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Carpeta from './Carpeta.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import { contenido, diferencias, cambios, type Cambio } from './servicio';
@@ -11,6 +12,10 @@
   let lista = $state<Cambio[]>([]), errorCambios = $state(''), leyendoCambios = $state(false);
   let versionLectura = 0;
   $effect(() => {
+    void repo;
+    untrack(() => { limpiar(); lista = []; errorCambios = ''; leyendoCambios = false; });
+  });
+  $effect(() => {
     const carpeta = repo;
     void revision;
     if (modo !== 'cambios' || !carpeta) return;
@@ -20,15 +25,17 @@
     return () => { activa = false; };
   });
   async function elegir(archivo: string, aviso: string | null) {
+    const carpeta = repo;
+    const vigente = () => version === versionLectura && carpeta === repo;
     const version = ++versionLectura;
     ruta = archivo; texto = ''; lineas = []; error = aviso ?? ''; cargando = false;
     if (aviso) return;
     cargando = true;
     try {
-      if (modo === 'archivos') { const t = await contenido(repo, archivo); if (version === versionLectura) texto = t; }
-      else { const l = await diferencias(repo, archivo, indice); if (version === versionLectura) lineas = l; }
-    } catch (e) { if (version === versionLectura) error = String(e); }
-    finally { if (version === versionLectura) cargando = false; }
+      if (modo === 'archivos') { const t = await contenido(carpeta, archivo); if (vigente()) texto = t; }
+      else { const l = await diferencias(carpeta, archivo, indice); if (vigente()) lineas = l; }
+    } catch (e) { if (vigente()) error = String(e); }
+    finally { if (vigente()) cargando = false; }
   }
   function limpiar() { versionLectura++; ruta = ''; texto = ''; lineas = []; error = ''; cargando = false; }
   function cambiar(valor: typeof modo) { limpiar(); modo = valor; }

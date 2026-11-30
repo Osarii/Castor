@@ -1,8 +1,12 @@
 <script lang="ts">
+  import IconoIa from '$lib/ui/IconoIa.svelte';
   import { abrirPanel } from './escritorio.svelte';
   import { cargadoresPaneles } from '$lib/modulos/registro';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
-  import Icono from '$lib/ui/Icono.svelte';
+  import { ultimasCuotas } from '$lib/modulos/cuotas/estado';
+  import { nombres, type Proveedor } from '$lib/modulos/cuotas/modelo';
+  import { porcentaje } from './usoIa';
+  const proveedores: Proveedor[] = ['codex', 'claude', 'agy'];
   import Portal from '$lib/ui/Portal.svelte';
 
   let abierto = $state(false);
@@ -10,7 +14,17 @@
 </script>
 
 <button class="isla" title="Ver cuotas por cuenta y reinicios" aria-haspopup="dialog" aria-expanded={abierto} onclick={() => abierto = true}>
-  <Icono nombre="onda" /><span>Uso de IA</span>
+  <span class="titulo-isla">IA</span>
+  {#each proveedores as proveedor}
+    {@const lectura = $ultimasCuotas[proveedor]}
+    {@const valor = porcentaje(lectura?.datos?.primary)}
+    <span class="resumen" title={`${nombres[proveedor]}: ${valor == null ? 'Sin dato; consulta una cuenta' : `${valor}% usado · cuenta ${lectura?.cuenta} · recibido ${lectura?.recibidoEn ? new Date(lectura.recibidoEn).toLocaleString('es') : 'Sin fecha'}`}`}>
+      <span class="marca"><IconoIa proveedor={proveedor === 'agy' ? 'antigravity-gemini' : proveedor} tamano={16} /></span>
+      <span class="proveedor">{nombres[proveedor]}</span>
+      <strong aria-label={valor == null ? 'Sin dato' : `${valor}% usado`}>{valor == null ? '—' : `${Math.round(valor)}%`}</strong>
+      <span class="anillo" class:sin-dato={valor == null} style={`--uso:${valor ?? 0}%`} aria-hidden="true"></span>
+    </span>
+  {/each}
 </button>
 
 {#if abierto}
@@ -34,9 +48,14 @@
 {/if}
 
 <style>
-  .isla{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:2.75rem;padding:8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--panel);color:var(--txt);font-size:var(--f-sec)}
+  .isla{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;min-height:2.75rem;padding:8px;border:1px solid var(--linea2);border-radius:var(--r-capsula);background:var(--panel);color:var(--txt);font-size:var(--f-sec)}
   .isla:hover,.isla:focus-visible{background:var(--hover)}
-  .isla :global(.ic){width:1rem;height:1rem;flex:none}
+  .titulo-isla{font-size:.6875rem;font-weight:800;color:var(--txt2);padding:0 3px}
+  .resumen{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:4px;min-width:0;max-width:100%;padding:3px 5px;font-variant-numeric:tabular-nums}
+  .proveedor{overflow-wrap:anywhere;font-size:.75rem}
+  .marca{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:6px;background:var(--panel-2)}
+  .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
+  .anillo.sin-dato{background:var(--linea2)}
   .fuera{position:fixed;inset:0;width:100%;height:100%;cursor:default;background:transparent}
   .detalle{position:fixed;bottom:var(--borde-barra-inferior,72px);left:50%;transform:translateX(-50%);width:min(30rem,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:16px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
   header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}h2{margin:0;font-size:1.125rem;flex:1}

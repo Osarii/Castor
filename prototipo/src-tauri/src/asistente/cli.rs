@@ -38,10 +38,13 @@ pub(super) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) ->
     for key in ["HOME", "USERPROFILE", "PATH", "TMPDIR", "TEMP", "SystemRoot", "APPDATA", "LOCALAPPDATA"] {
         if let Some(v) = std::env::var_os(key) { cmd.env(key, v); }
     }
-    cmd.env(if ia == IA::Codex { "CODEX_HOME" } else { "CLAUDE_CONFIG_DIR" }, ruta);
+    entorno_cuenta(&mut cmd, &cuenta, &ruta);
     cmd.env("DISABLE_AUTOUPDATER", "1").env("DISABLE_TELEMETRY", "1");
     cmd.args(["--safe-mode", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}"]);
     Ok(cmd)
+}
+fn entorno_cuenta(cmd: &mut Command, cuenta: &str, ruta: &std::path::Path) {
+    if cuenta != PREDETERMINADA { cmd.env("CLAUDE_CONFIG_DIR", ruta); }
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
     match ia {
@@ -169,6 +172,16 @@ esac
         let (dir, base) = fixture("compatible");
         cancel.store(true, Ordering::SeqCst);
         assert_eq!(capacidades(&base, &dir, &cancel).unwrap_err(), "Consulta cancelada");
+    }
+    #[test]
+    fn identidad_de_cuenta_sin_credenciales() {
+        for cuenta in [PREDETERMINADA, "personalizada"] {
+            let mut cmd = Command::new("claude");
+            cmd.env_clear();
+            entorno_cuenta(&mut cmd, cuenta, std::path::Path::new("/perfil"));
+            assert_eq!(cmd.get_envs().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), cuenta != PREDETERMINADA);
+            assert_eq!(copiar_comando(&cmd).get_envs().collect::<Vec<_>>(), cmd.get_envs().collect::<Vec<_>>());
+        }
     }
     #[test]
     fn solo_suscripciones_y_proveedores_cerrados() {

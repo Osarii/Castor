@@ -17,6 +17,8 @@ test('dock: tres grupos en flujo, sin reserva fija ni panda superpuesto', () => 
   expect(ventana).not.toMatch(/entrada-asistente[^}]*position:absolute/);
   expect(dock).toContain('max-height:42dvh; overflow-y:auto');
   expect(dock).toContain('min-width:0');
+  expect(dock).toContain("import('./UsoIa.svelte')");
+  expect(dock).not.toContain("import UsoIa from");
 });
 
 test('las reglas de reflujo escalan con texto al 150 %, sin ocultar acciones', () => {

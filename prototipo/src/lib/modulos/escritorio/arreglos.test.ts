@@ -28,11 +28,13 @@ test('actividad verde con icono y error rojo en los estados compartidos', async 
   expect(await leer('../../shell/VentanaEscritorio.svelte')).toContain('.estado-ventana.trabajando{color:var(--ok)}');
 });
 
-test('IA despliega el módulo por cuenta desde un botón compacto sin consultas globales', async () => {
+test('la píldora IA conserva el módulo por cuenta sin consultas globales', async () => {
   const uso = await leer('../../shell/UsoIa.svelte');
   const boton = uso.split('<button class="isla"')[1].split('</button>')[0];
-  expect(boton).toContain('Uso de IA');
-  expect(boton).not.toMatch(/#each|%|anillo/);
+  expect(boton).toContain('IA</span>');
+  expect(boton).toContain('#each proveedores');
+  expect(boton).toContain('Math.round(valor)');
+  expect(boton).toContain('class="anillo"');
   expect(uso).not.toMatch(/setInterval|setTimeout|onMount|visibilitychange|invoke|limites_codex|uso_claude|uso_antigravity/);
   expect(uso).toContain('use:focoDialogo={cerrar}');
   expect(uso).toContain('onclick={cerrar}>Cerrar');

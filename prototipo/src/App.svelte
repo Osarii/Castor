@@ -1,11 +1,11 @@
 <script lang="ts">
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { trabajos, avisos, dispositivos, detenerRealtimeAvisos } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
-  import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
   import { mostrarPrincipal } from '$lib/shell/escritorio.svelte';
@@ -41,35 +41,37 @@
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
   const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-  let proyectosCargados = false;
   let entradaElegida = false;
 
 
   $effect(() => {
-    if (authFde.usuario && !proyectosCargados) {
-      proyectosCargados = true;
-      void (async () => {
-        await cargarProyectos();
-        await cargarTareas();
-        if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
-          const primeras = tareasVisibles().find((t) => t.estado === 'necesita');
-          const id = primeras?.proyecto.id ?? undefined;
-          if (id) irProyecto(id);
-          entradaElegida = true;
-        }
-      })();
-      void cargarReuniones();
-    }
-    if (!authFde.usuario) {
+    const usuario = authFde.usuario;
+    let vigente = true;
+    untrack(() => {
       detenerRealtimeAvisos();
-      trabajos.lista = []; trabajos.perfil = null; trabajos.cargado = false;
+      trabajos.lista = []; trabajos.perfil = null; trabajos.cargado = false; trabajos.error = null;
       trabajos.ultimoLanzamiento = null; trabajos.seleccionadoId = null; trabajos.ultimoTrabajoId = null;
       trabajos.hojaNuevoAbierta = false; trabajos.vista = 'inicio';
-      avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false;
+      avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false; avisos.error = null;
       dispositivos.codigoQr = null; dispositivos.recienVinculado = null; dispositivos.segundosRestantes = 0;
-      proyectosCargados = false;
+      dispositivos.lista = dispositivos.lista.filter(d => d.sistema !== 'movil');
       entradaElegida = false;
-    }
+      if (usuario) {
+        void (async () => {
+          await cargarProyectos();
+          if (!vigente || authFde.usuario !== usuario) return;
+          await cargarTareas();
+          if (!vigente || authFde.usuario !== usuario) return;
+          if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
+            const primeras = tareasVisibles().find(t => t.estado === 'necesita');
+            if (primeras) irProyecto(primeras.proyecto.id);
+            entradaElegida = true;
+          }
+        })();
+        void cargarReuniones();
+      }
+    });
+    return () => { vigente = false; };
   });
 
   // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
@@ -97,7 +99,7 @@
     window.addEventListener('focus', alVolver);
     void iniciarAuthEscritorio();
     const suscripcion = supabase?.auth.onAuthStateChange((evento, sesion) => {
-      if (evento === 'SIGNED_OUT') authFde.usuario = null;
+      if (evento === 'SIGNED_OUT') invalidarSesionEscritorio();
       if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
     // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.

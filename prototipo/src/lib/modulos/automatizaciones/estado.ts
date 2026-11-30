@@ -14,7 +14,16 @@ export const automatizaciones = crearServicio({
   programar: (f, ms) => setTimeout(f, ms), cancelar: clearTimeout,
   continuar: async (id, solicitud) => {
     const { ejecutarTrabajo } = await import('./trabajos');
-    return ejecutarTrabajo(id, solicitud);
+    const { proyectos, idsObjetivosProyecto, agregarMensajeChat, cargarTareas } = await import('$lib/estado');
+    const { servicioObjetivos } = await import('$lib/servicios/objetivos');
+    return ejecutarTrabajo(id, solicitud, servicioObjetivos, origenId => {
+      const proyecto = proyectos.lista.find(p => idsObjetivosProyecto(p.id).includes(origenId));
+      if (!proyecto) throw new Error('No se encontró el proyecto de origen. Vincula el objetivo a un proyecto antes de repetirlo.');
+      return async nueva => {
+        agregarMensajeChat(proyecto.id, { rol: 'sistema', texto: `Ejecución de automatización: ${nueva.titulo}`, objetivoId: nueva.id });
+        await cargarTareas(true);
+      };
+    });
   },
   avisar: mensaje => {
     avisoAutomatizaciones.set(mensaje);

@@ -123,22 +123,23 @@
 
   async function manejarEnvioMensaje(texto: string) {
     if (!proyecto || enviando) return false;
+    const proyectoId = proyecto.id;
+    const tareaId = nav.tarea;
     const esControl = esMensajeControl(texto);
     const val = esControl ? validacionBase : validacionConstruir;
     if (!val.ok) {
       editandoContexto = true;
-      agregarMensajeChat(proyecto.id, {
+      agregarMensajeChat(proyectoId, {
+        objetivoId: tareaId,
         rol: 'sistema',
         texto: val.mensaje,
       });
       return false;
     }
 
-    const proyectoId = proyecto.id;
-    const tareaId = nav.tarea;
     const objetivoActivo = conversacion?.objetivoActivoId;
     enviando = true;
-    agregarMensajeChat(proyectoId, { rol: 'usuario', texto, objetivoId: nav.tarea });
+    agregarMensajeChat(proyectoId, { rol: 'usuario', texto, objetivoId: tareaId });
 
     try {
       const res = await servicioChatQuimera.enviar(texto, val.contexto);
@@ -160,6 +161,7 @@
     } catch (err) {
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
+        objetivoId: tareaId,
         texto: `No se pudo completar la consulta: ${err instanceof Error ? err.message : String(err)}`,
       });
       return false;
@@ -196,12 +198,14 @@
       });
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
+        objetivoId,
         texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
       });
       refrescarAvance += 1;
     } catch (err) {
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
+        objetivoId,
         texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
       });
     }

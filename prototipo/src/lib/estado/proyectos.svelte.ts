@@ -1,3 +1,4 @@
+import { authFde } from './authEscritorio.svelte';
 // Proyectos del FDE y la propuesta que Quimera prepara a partir de una transcripción.
 import { servicios } from '$lib/servicios';
 import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
@@ -49,13 +50,16 @@ export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: s
 }
 
 export async function cargarProyectos(): Promise<boolean> {
+  const usuario = authFde.usuario;
   proyectos.cargando = true;
   proyectos.error = null;
   let falloPrevio = false;
 
   try {
     await cargarDispositivos();
+    if (usuario !== authFde.usuario) return false;
   } catch (err) {
+    if (usuario !== authFde.usuario) return false;
     proyectos.error = normalizarErrorServidor(err);
     falloPrevio = true;
   }
@@ -70,7 +74,9 @@ export async function cargarProyectos(): Promise<boolean> {
       servicios.listarProyectos(),
       servicios.propuestaPendiente().catch(() => null),
     ]);
+    if (usuario !== authFde.usuario) return false;
     const enlaces = await cargarEnlacesProyecto().catch(() => ({}) as Record<string, string>);
+    if (usuario !== authFde.usuario) return false;
     proyectos.lista = aplicarEnlaces(lista, enlaces);
     if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
       propuesta.datos = prop;
@@ -80,12 +86,15 @@ export async function cargarProyectos(): Promise<boolean> {
     }
     return !falloPrevio;
   } catch (err) {
+    if (usuario !== authFde.usuario) return false;
     proyectos.error = normalizarErrorServidor(err);
     proyectos.lista = [];
     return false;
   } finally {
-    proyectos.cargado = true;
-    proyectos.cargando = false;
+    if (usuario === authFde.usuario) {
+      proyectos.cargado = true;
+      proyectos.cargando = false;
+    }
   }
 }
 
