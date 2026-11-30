@@ -2,6 +2,7 @@
 use crate::{mission::{validar_manifiesto, ManifiestoMision}, objetivos::{EstadoTarea, Objetivo}};
 
 pub fn ampliar(o: &mut Objetivo, tarea: &str, confirmado: bool) -> Result<(), String> {
+    if o.politica.permisos.is_some() { return Err("Usa el selector de permisos del resumen para cambiar el alcance de esta tarea".into()); }
     if !confirmado { return Err("Ampliar el alcance requiere confirmación explícita".into()); }
     if !o.pausado || o.cancelado || o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
         return Err("Pausa el objetivo y espera que terminen sus agentes antes de cambiar el alcance".into());

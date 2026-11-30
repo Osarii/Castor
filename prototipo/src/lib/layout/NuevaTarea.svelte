@@ -4,6 +4,8 @@
 
   import { leerAlcance } from '$lib/modulos/persistente/alcance';
   import Portal from '$lib/ui/Portal.svelte';
+  import SelectorPermisos from '$lib/modulos/permisos/SelectorPermisos.svelte';
+  import { leerModoPredeterminado } from '$lib/modulos/permisos/servicio';
   import { proyectos, chats, agregarMensajeChat, cargarTareas, tareasUI } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
@@ -20,6 +22,7 @@
   let { abierto, proyectoInicial = '', tituloInicial = '', criterioInicial = '', alCerrar }: { abierto: boolean; proyectoInicial?: string; tituloInicial?: string; criterioInicial?: string; alCerrar: () => void } = $props();
   let proyectoId = $state('');
   let titulo = $state('');
+  let permisos = $state(leerModoPredeterminado());
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
   let cuentaCodex = $state('');
   let cuentaClaude = $state('');
@@ -31,6 +34,7 @@
   let pruebas = $state('');
   let comando = $state('');
   let error = $state('');
+  $effect(() => { if (abierto) permisos = leerModoPredeterminado(); });
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
@@ -107,11 +111,12 @@
         budget: { max_provider_invocations: 3, max_repairs: 0 },
       }, roles);
       const objetivo = await servicioObjetivos.crear({
+        permisos_confirmados: permisos === 'completo',
         solicitud_id: crypto.randomUUID(), titulo: nombre,
         ...(cuentaCodex ? { cuenta_codex: cuentaCodex } : {}),
         ...(cuentaClaude ? { cuenta_claude: cuentaClaude } : {}),
         ...(cuentaAgy ? { cuenta_agy: cuentaAgy } : {}),
-        politica: { modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
+        politica: { permisos, modo: 'supervisado', intentos_por_agente: 10, intentos_totales: 10, sustituciones: 0, estancamiento: 3 },
         tareas: [{ id: 'principal', criterio: criterio.trim() || nombre, depende_de: [], revision_manual: true, archivos_aceptacion: aceptacion,
           variantes: [{ agente: roles.implementador.agente, manifiesto }],
         }],
@@ -134,6 +139,7 @@
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
       <p>Alcance por defecto: todo el proyecto. Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>
+        <SelectorPermisos valor={permisos} deshabilitado={ocupado} alCambiar={valor => { permisos = valor; }} />
         <label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
         <label>Nombre de la tarea<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Qué debe resolver…" disabled={ocupado} /></label>
         {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}

@@ -40,6 +40,7 @@ pub mod state_store;
 pub mod stores;
 pub mod trusted_runner;
 pub mod objetivos;
+pub mod permisos;
 pub mod objetivos_store;
 pub mod autonomia;
 pub mod objetivo_resultado;

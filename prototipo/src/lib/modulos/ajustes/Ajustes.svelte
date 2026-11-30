@@ -1,5 +1,6 @@
 <script lang="ts">
   import GrupoAjustes from './GrupoAjustes.svelte';
+  import AjustePermisos from '$lib/modulos/permisos/AjustePermisos.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
   import { panda, guardarPanda } from '$lib/modulos/asistente/preferencias.svelte';
   import Correo from './Correo.svelte';
@@ -59,6 +60,7 @@
     </section>
   </GrupoAjustes>
   <GrupoAjustes abierto icono="nodo" titulo="Agentes y ejecución">
+  <AjustePermisos />
   <section aria-labelledby="concurrencia-global"><h2 id="concurrencia-global">Concurrencia máxima global de fases</h2><label>Fases simultáneas (1 a 4)<input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima global de fases" value={concurrencia} onchange={cambiarConcurrencia} /></label><p>El límite global se combina con el máximo definido en cada objetivo.</p></section>
   <CuentasCodex />
   <CuentasCodex servicio={cuentasClaude} proveedor="Claude" titulo="Cuentas de Claude" limitacion="En macOS, Claude puede guardar OAuth en Keychain; CLAUDE_CONFIG_DIR separa configuración de archivo, pero no garantiza separar ese almacén del sistema." />

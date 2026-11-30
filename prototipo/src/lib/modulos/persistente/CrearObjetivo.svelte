@@ -1,5 +1,7 @@
 <script lang="ts">
   import Portal from '$lib/ui/Portal.svelte';
+  import SelectorPermisos from '$lib/modulos/permisos/SelectorPermisos.svelte';
+  import { leerModoPredeterminado } from '$lib/modulos/permisos/servicio';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
@@ -45,7 +47,8 @@
 
   let solicitudId = $state(crypto.randomUUID());
   let titulo = $state('');
-  let modo = $state<ModoObjetivo>('supervisado');
+  let permisos = $state(leerModoPredeterminado());
+  const modo = $derived<ModoObjetivo>(permisos === 'estricto' ? 'supervisado' : 'autonomo_controlado');
   let intentosAgente = $state(3);
   let intentosTotales = $state(6);
   let estancamiento = $state(2);
@@ -68,7 +71,7 @@
   // Tarea asistida
   let tareaId = $state('principal');
   let criterio = $state('');
-  let revisionManual = $state(true);
+  const revisionManual = $derived(permisos === 'estricto');
   let archivosAceptacionTexto = $state('');
   let dependenciasTexto = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
@@ -202,12 +205,14 @@
     }
 
     return {
+      permisos_confirmados: permisos === 'completo',
       solicitud_id: solicitudId,
       titulo: titulo.trim(),
       ...(cuentaCodex ? { cuenta_codex: cuentaCodex } : {}),
       ...(cuentaClaude ? { cuenta_claude: cuentaClaude } : {}),
       ...(cuentaAgy ? { cuenta_agy: cuentaAgy } : {}),
       politica: {
+        permisos,
         modo,
         intentos_por_agente: Number(intentosAgente),
         intentos_totales: Number(intentosTotales),
@@ -281,6 +286,7 @@
     {/if}
 
     <form class="form-crear" onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
+      <SelectorPermisos valor={permisos} deshabilitado={guardando || validando} alCambiar={valor => { permisos = valor; vistaPrevia = null; }} />
       <!-- Datos Generales -->
       <section class="bloque-form">
         <h3 class="sec-titulo">Definición principal</h3>
@@ -301,14 +307,7 @@
       <section class="bloque-form">
         <h3 class="sec-titulo">Política de intentos y límites</h3>
         <div class="grid-2">
-          <label class="campo">
-            <span class="etiqueta">Modo de autonomía:</span>
-            <select bind:value={modo} disabled={guardando || validando}>
-              <option value="supervisado">Supervisado: autorizar cada intento</option>
-              <option value="semiautonomo">Semiautónomo: pausa tras fallo</option>
-              <option value="autonomo_controlado">Autónomo controlado: reintentos y sustitución autorizados</option>
-            </select>
-          </label>
+          <div class="campo"><span class="etiqueta">Autonomía según permisos</span><p>{permisos === 'estricto' ? 'Aprobación por fase.' : 'Avance de las fases sin aprobaciones adicionales.'}</p></div>
 
           <label class="campo">
             <span class="etiqueta">Intentos por agente:</span>
@@ -355,7 +354,7 @@
             <input
               type="number"
               min="1"
-              placeholder="Ilimitado"
+              placeholder="600 si se deja vacío"
               bind:value={maxInvocaciones}
               disabled={guardando || validando}
             />
@@ -375,7 +374,7 @@
 
         <label class="campo">
           <span class="etiqueta">Máximo de fases por corrida (opcional):</span>
-          <input type="number" min="1" step="1" aria-label="Máximo de fases por corrida" placeholder="Sin límite" bind:value={maxFasesPorCorrida} disabled={guardando || validando} />
+          <input type="number" min="1" step="1" aria-label="Máximo de fases por corrida" placeholder="Sin límite" bind:value={maxFasesPorCorrida} disabled={guardando || validando || permisos === 'estricto'} />
         </label>
         <label class="campo">
           <span class="etiqueta">Concurrencia máxima de fases (1 a 4):</span>
@@ -500,14 +499,7 @@
             ></textarea>
           </label>
 
-          <label class="casilla">
-            <input
-              type="checkbox"
-              bind:checked={revisionManual}
-              disabled={guardando || validando}
-            />
-            <span>Exigir aprobación manual antes de cada intento</span>
-          </label>
+          <p>La aprobación por fase se define con el modo de permisos: {revisionManual ? 'activada en Estricto' : 'desactivada'}.</p>
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
@@ -718,7 +710,7 @@
     font-weight: 600;
     color: var(--txt);
   }
-  input[type='text'], input[type='number'], input[type='time'], input[type='datetime-local'], select, textarea {
+  input[type='text'], input[type='number'], input[type='time'], input[type='datetime-local'], textarea {
     width: 100%;
     border-radius: 8px;
     border: 1px solid var(--linea2);

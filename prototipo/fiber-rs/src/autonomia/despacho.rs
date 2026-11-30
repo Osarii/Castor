@@ -96,6 +96,7 @@ fn paso_filtrado(
                 continue;
             }
 
+            crate::permisos::comprobar_ejecucion(o)?;
             let tarea = &o.tareas[i];
             let variante = &tarea.entrada.variantes[tarea.variante];
             let pid = match variante.manifiesto.pointer("/project/id").and_then(Value::as_str) {

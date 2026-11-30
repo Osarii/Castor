@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
   import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
@@ -110,7 +111,7 @@
       guardado = true;
       agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}. Guardado en pausa.`, objetivoId: objetivo.id });
       tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
-      aviso = 'Objetivo guardado en pausa. Confirma cada fase para consumir cuota.';
+      aviso = 'Objetivo guardado en pausa. La ejecución con los modos nuevos está bloqueada hasta disponer de aislamiento compatible.';
     });
   }
   function continuar(id: string, tarea?: string) {
@@ -168,10 +169,12 @@
         <button onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
       </details>
       <details><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
-      <p>Se exige aprobación manual por fase. Revisa los ámbitos de escritura antes de guardar.</p>
+      <p>Se aplicará el modo de permisos de Ajustes. Revisa la política efectiva y los ámbitos de escritura antes de guardar.</p>
       <button onclick={revisar}>Validar y revisar plan con Fiber</button>
     </fieldset>
     {#if revision}
+      <p>{LIMITACION_MOTOR}</p>
+      <p>Permisos: {nombreGuardado(revision.previa.politica.permisos)}</p>
       <p>Cuentas: {resumenCuentas(revision.plan)} · Presupuesto máximo: {revision.plan.politica.max_invocaciones} invocaciones. Guardar no ejecuta agentes.</p>
       <ol>{#each revision.previa.tareas as t}<li><strong>{t.id}</strong>: {t.criterio}<p>{t.agentes.join(', ')} · depende de {t.depende_de.join(', ') || 'ninguna'} · {t.invocaciones_por_intento} invocaciones por intento</p>{#each t.contratos as c}<p>Escritura: {resumirAlcance(c.alcance)}</p>{/each}</li>{/each}</ol>
       <button class="primario" disabled={ocupado || guardado || texto !== revision.texto} onclick={guardar}>{guardado ? 'Guardado en pausa' : 'Aprobar plan y guardar en pausa'}</button>

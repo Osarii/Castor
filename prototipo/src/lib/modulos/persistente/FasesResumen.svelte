@@ -10,6 +10,7 @@
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
   import { resumirFases } from './resumenFases';
+  import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
 
   let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; seguirNavegacion?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
@@ -84,6 +85,7 @@
 </script>
 
 <section bind:this={seccion} class="fases" aria-label="Línea de tiempo de fases">
+  <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
   <h2 class="lbl">Fases · {resumen.verificadas}/{objetivo.tareas.length} verificadas</h2>
   <div class="resumen-fases">
     <p>{resumen.enCurso} fases en curso · {resumen.revision} para revisar · {resumen.bloqueadas} bloqueadas</p>
@@ -108,7 +110,7 @@
           <span class="numero {tarea.estado}">{tarea.estado === 'verificada' ? '✓' : i + 1}</span><span><strong title={tarea.criterio}>{fase.nombre}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small><small>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
         </button>
         <p>Escritura: {alcanceTarea(tarea)}</p>
-        {#if objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso') && puedeAmpliarAlcance(tarea)}
+        {#if objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso') && puedeAmpliarAlcance(tarea)}
           <button type="button" class="accion-fase" disabled={ocupado} onclick={() => ampliar(tarea.id)}>Permitir todo el proyecto</button>
         {/if}
         {#if abierta === tarea.id}

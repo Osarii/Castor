@@ -93,7 +93,7 @@ const crearFormulario = new Function('validarHorarioFormulario', 'servicioObjeti
   let error = null, vistaPrevia = null, validando = false, guardando = false;
   const modoAvanzadoJson = true, planJson = '[{"id":"t1","variantes":[]}]';
   const solicitudId = 'aislado', titulo = 'Borrador', cuentaCodex = '', cuentaClaude = '', cuentaAgy = '';
-  const modo = 'supervisado', intentosAgente = 3, intentosTotales = 6, estancamiento = 2;
+  const permisos = 'medio', modo = 'supervisado', intentosAgente = 3, intentosTotales = 6, estancamiento = 2;
   const maxInvocaciones = undefined, maxFasesPorCorrida = undefined, concurrenciaFases = 1, repartirCuentas = false;
   let cierres = 0;
   const alCrear = () => {}, alCerrar = () => { cierres++; };

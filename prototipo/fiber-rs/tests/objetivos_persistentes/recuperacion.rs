@@ -188,7 +188,7 @@ fn flujo_pausar_continuar_cancelar_y_descartar_tarea() {
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
     let obj = crear_entrada_prueba(&sid);
-    let res = comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    let res = guardar_heredado(&dir, obj);
     assert_eq!(res["pausado"], true);
 
     // Continuar

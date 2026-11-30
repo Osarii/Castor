@@ -65,6 +65,7 @@ pub(super) fn paso_concurrente(
     misiones: &MisionesActivas,
     objetivo_id: &str,
 ) -> Result<bool, String> {
+    crate::permisos::comprobar_ejecucion(&store.obtener(objetivo_id)?)?;
     let (tx, rx) = mpsc::channel::<Terminado>();
     let mut en_vuelo: Vec<Vuelo> = Vec::new();
     let mut lanzadas = false;

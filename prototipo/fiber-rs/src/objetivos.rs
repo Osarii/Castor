@@ -30,6 +30,8 @@ fn es_falso(valor: &bool) -> bool { !valor }
 /// Política de reintentos, límites y autonomía.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Politica {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permisos: Option<crate::permisos::ModoPermisos>,
     pub modo: Modo,
     pub intentos_por_agente: u32,
     pub intentos_totales: u32,
@@ -52,6 +54,7 @@ pub struct Politica {
 impl Default for Politica {
     fn default() -> Self {
         Self {
+            permisos: None,
             modo: Modo::Supervisado,
             intentos_por_agente: 3,
             intentos_totales: 6,
@@ -359,9 +362,9 @@ impl NuevoObjetivo {
                     .map_err(|e| format!("Manifiesto inválido en tarea '{}': {e}", t.id))?;
                 validar_manifiesto(&m)
                     .map_err(|e| format!("Error en manifiesto de tarea '{}': {e}", t.id))?;
-                if m.budget.as_ref().and_then(|b| b.max_repairs).unwrap_or(0) > 0 {
+                if m.budget.as_ref().and_then(|b| b.max_repairs).unwrap_or(0) > self.politica.permisos.map(|p| p.limites().0).unwrap_or(0) {
                     return Err(format!(
-                        "La tarea '{}' no admite reparaciones internas: los reintentos los gobierna la política del objetivo (max_repairs debe ser 0)",
+                        "La tarea '{}' supera las reparaciones internas admitidas por su política de permisos",
                         t.id
                     ));
                 }

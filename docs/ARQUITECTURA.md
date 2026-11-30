@@ -85,6 +85,10 @@ Los recursos deben tener dueño y limpieza al desmontar. Reutilizar `util/sondeo
 
 Objetivo de tamaño: menos de 400 líneas cuando la responsabilidad lo permita; techo obligatorio de 950. En archivos heredados grandes, extraer responsabilidades si la ampliación lo requiere, sin reescribir partes ajenas a la tanda. Evidencias y límites de esta revisión: `docs/noche/modularidad.md`.
 
+## Modos de permisos (p42)
+
+Permisos p42: `fiber-rs/src/permisos.rs` compila la política humana y `src/lib/modulos/permisos/` separa modelo, servicio y selectores. Las tareas guardadas sin `politica.permisos` conservan su política; nuevas entradas ausentes o desconocidas caen en Medio. La ejecución de los tres modos nuevos falla cerrada antes de gastar cuota: el aislamiento actual no cumple todas las garantías comunes. Estado parcial, decisiones y requisitos pendientes: [p42](noche/p42-permisos.md).
+
 ## Alcance de tareas (p41)
 
 Nueva tarea, Crear objetivo y el coordinador usan `**` por defecto: todo el proyecto, incluidos archivos en su raíz. El inventario que propone el planificador describe entregables, no restringe ese permiso. En Avanzado se pueden indicar rutas o `dir/**`; el resumen presenta «Todo el proyecto» antes de aprobar. `scope_audit.rs` valida patrones y rutas sin normalizar escapes; excluye las rutas protegidas de `contracts.rs`. La resolución física compartida rechaza enlaces y se usa al copiar/verificar candidatos. No se recorre el proyecto al arrancar ni al validar un manifiesto.

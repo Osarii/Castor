@@ -140,6 +140,7 @@ mod tests {
             solicitud_id: "123e4567-e89b-42d3-a456-426614174000".into(),
             titulo: "Plan".into(),
             politica: Politica {
+                permisos: None,
                 modo: Modo::Supervisado,
                 intentos_por_agente: 1,
                 intentos_totales: 1,

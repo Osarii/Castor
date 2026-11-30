@@ -160,8 +160,10 @@ pub fn comando(
     if matches!(accion, "crear" | "previsualizar") {
         let mut datos = datos;
         crate::objetivo_completar::completar_objetivo(&mut datos)?;
-        let entrada: NuevoObjetivo = serde_json::from_value(datos)
+        let confirmado = datos.get("permisos_confirmados") == Some(&Value::Bool(true));
+        let mut entrada: NuevoObjetivo = serde_json::from_value(datos)
             .map_err(|e| format!("Formato de entrada inválido para objetivo: {e}"))?;
+        crate::permisos::aplicar(&mut entrada, confirmado)?;
         entrada.validar()?;
 
         let mut contratos = Vec::new();
@@ -454,6 +456,7 @@ pub fn comando(
     }
 
     let modificado = match accion {
+        "cambiar_permisos" => store.cambiar(id, accion, &mut |o| crate::permisos::cambiar_datos(o, &datos))?,
         "ampliar_alcance" => store.cambiar(id, "ampliar_alcance", &mut |o| {
             crate::objetivo_alcance::ampliar(o, datos.get("tarea").and_then(Value::as_str).ok_or("Falta tarea")?,
                 datos.get("confirmado") == Some(&Value::Bool(true)))
@@ -463,6 +466,7 @@ pub fn comando(
             Ok(())
         })?,
         "continuar" => store.cambiar(id, "continuar", &mut |o| {
+            crate::permisos::comprobar_ejecucion(o)?;
             if o.cancelado || o.vencio(ahora_secs) {
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
             }
@@ -559,6 +563,7 @@ pub fn comando(
             let origen = datos.get("origen").and_then(Value::as_str)
                 .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
             let previo = store.obtener(id)?;
+            crate::permisos::comprobar_ejecucion(&previo)?;
             if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
                 return serde_json::to_value(previo).map_err(|e| e.to_string());
             }
@@ -897,47 +902,8 @@ pub fn comando(
 }
 
 #[cfg(test)]
-mod pruebas_aprobacion {
-    use super::*;
-    use crate::objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante};
-    use crate::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
-
-    #[test]
-    fn aprobar_tarea_registra_origen_y_es_idempotente() {
-        let dir = std::env::temp_dir().join(format!("aprobar-{}", Uuid::new_v4()));
-        let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
-        let politica = Politica { modo: Modo::Supervisado, ..Politica::default() };
-        let objetivo = NuevoObjetivo {
-            cuenta_codex: None,
-            cuenta_claude: None,
-            cuenta_agy: None,
-            solicitud_id: "objetivo-prueba".into(), titulo: "Prueba".into(), politica,
-            tareas: vec![TareaInput { id: "t1".into(), criterio: "ok".into(), depende_de: vec![],
-                variantes: vec![Variante { agente: "codex".into(), manifiesto: Value::Null }],
-                revision_manual: true, archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None }],
-        }.construir();
-        store.crear(&objetivo).unwrap();
-        drop(store);
-        let ejecutor: Arc<dyn EjecutorMision> = Arc::new(crate::runner::EjecutorFailClosed);
-        let datos = json!({"id":"objetivo-prueba", "tarea":"t1", "confirmado":true, "origen":"boton:TarjetaAprobacion"});
-        let sin_confirmar = json!({"id":"objetivo-prueba", "tarea":"t1"});
-        assert!(comando(&dir, ejecutor.clone(), "aprobar_tarea", sin_confirmar).unwrap_err().contains("confirmación"));
-        let lista = comando(&dir, ejecutor.clone(), "listar", Value::Null).unwrap();
-        for campo in ["base_integrada", "division_aplicada", "candidato_reversion", "historial_misiones", "uso_intentos", "diagnostico"] {
-            assert!(lista[0]["tareas"][0].get(campo).is_some(), "falta campo {campo}");
-        }
-        comando(&dir, ejecutor.clone(), "aprobar_tarea", datos.clone()).unwrap();
-        comando(&dir, ejecutor, "aprobar_tarea", datos).unwrap();
-        let store = JsonObjetivosStore::abrir(&dir).unwrap();
-        let eventos = store.eventos("objetivo-prueba").unwrap();
-        let aprobaciones: Vec<_> = eventos.as_array().unwrap().iter().filter(|e| e["tipo"] == "aprobar_tarea").collect();
-        assert_eq!(aprobaciones.len(), 1);
-        assert_eq!(aprobaciones[0]["documento"]["origen"], "boton:TarjetaAprobacion");
-        assert!(aprobaciones[0]["documento"]["hora"].as_str().is_some());
-        drop(store);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
+#[path = "autonomia/pruebas_aprobacion.rs"]
+mod pruebas_aprobacion;
 
 mod concurrente;
 mod despacho;
