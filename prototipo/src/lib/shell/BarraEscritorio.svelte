@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { suave } from '$lib/ui/transicion';
-  import { alternarBarra, CLAVE_ATENCION } from '$lib/modulos/escritorio/barraModelo';
+  import { alternarBarra, CLAVE_ATENCION, textoVentanas } from '$lib/modulos/escritorio/barraModelo';
   import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -22,6 +22,7 @@
     plegarAtencion.focus();
   }
   const cantidadVentanas = $derived(escritorio.trabajos.length + escritorio.paneles.length);
+  const resumenVentanas = $derived(textoVentanas(cantidadVentanas));
   const avisosPaneles = $derived(escritorio.paneles.map(p => datosPanel(p.id)).filter(p => p.estado).map(p => `${p.nombre}: ${p.estado}`).join(' · '));
   function alternarDespliegue() {
     abierto = false;
@@ -67,8 +68,9 @@
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node) && !menu?.contains(e.target as Node)) abierto = false; }} />
 <nav class="barra-escritorio" aria-label="Ventanas del escritorio">
   <div class="grupo-lanzador" class:plegada={!desplegada}>
-  <button class="plegar-barra" bind:this={plegar} aria-expanded={desplegada} aria-controls="contenido-barra-inferior" aria-label={`${desplegada ? 'Plegar' : 'Desplegar'} barra de ventanas. ${cantidadVentanas} ventanas abiertas${avisosPaneles ? ` · ${avisosPaneles}` : ''}`} title={avisosPaneles || 'Barra de ventanas'} onclick={alternarDespliegue}>
-    <Icono nombre="ventanas" /><span>{cantidadVentanas} ventanas</span>{#if avisosPaneles}<Icono nombre="onda" />{/if}
+  <button class="plegar-barra" bind:this={plegar} aria-expanded={desplegada} aria-controls="contenido-barra-inferior" aria-label={`${desplegada ? 'Plegar' : 'Desplegar'} barra de ventanas. ${resumenVentanas}${avisosPaneles ? ` · ${avisosPaneles}` : ''}`} title={avisosPaneles || 'Barra de ventanas'} onclick={alternarDespliegue}>
+    <Icono nombre="ventanas" /><span>{resumenVentanas}</span>{#if avisosPaneles}<Icono nombre="onda" />{/if}
+    <span class="chevron" aria-hidden="true"><Icono nombre="sig" /></span>
   </button>
   <div id="contenido-barra-inferior" inert={!desplegada}>
   {#if desplegada}
@@ -107,6 +109,7 @@
   <div class="centro-asistente">{@render mascota()}</div>
   <div class="grupo-atencion" class:plegada={!atencionDesplegada}>
   <button class="plegar-barra resumen-atencion" bind:this={plegarAtencion} aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion" aria-label={`${atencionDesplegada ? 'Plegar' : 'Desplegar'} atención y uso de IA. ${resumenAtencion}. ${trabajando} trabajando`} onclick={alternarAtencion}>
+    <span class="chevron" aria-hidden="true"><Icono nombre="sig" /></span>
     {#if atencionDesplegada}
       <Icono nombre="campana" /><span>Atención y uso de IA</span>
     {:else}
@@ -141,6 +144,11 @@
   .necesitan{color:var(--atn)}.necesitan:disabled{color:var(--txt2);cursor:default}
   button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
+  .plegar-barra { background:var(--panel); border-color:var(--linea2); color:var(--txt); cursor:pointer; }
+  .plegar-barra:hover { background:var(--hover); border-color:var(--focus-line); }
+  .chevron { display:flex; flex:none; transform:rotate(-90deg); transition:transform var(--t-rapido) var(--e-out); }
+  .plegar-barra[aria-expanded='true'] .chevron { transform:rotate(90deg); }
+  @media (prefers-reduced-motion:reduce) { .chevron { transition:none; } }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
   .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
   .abierta small { display:block; overflow:hidden; text-overflow:ellipsis; font-size:var(--f-etiqueta); font-weight:400; text-align:left; }

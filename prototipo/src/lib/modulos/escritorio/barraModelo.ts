@@ -9,3 +9,7 @@ export function leerBarraAbierta(valor: string | null): boolean {
 export function alternarBarra(abierta: boolean): boolean {
   return !abierta;
 }
+
+export function textoVentanas(cantidad: number): string {
+  return `${cantidad} ${cantidad === 1 ? 'ventana' : 'ventanas'}`;
+}
