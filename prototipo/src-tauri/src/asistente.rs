@@ -11,7 +11,7 @@ static ACTIVA: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
 pub struct Disponibilidad { proveedores: Vec<IA>, version: String }
 #[tauri::command]
 pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<Disponibilidad, String> {
-    if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para comprobar los proveedores".into()); }
+    if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para comprobar los proveedores".into()); }
     let cancel = reservar(id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
@@ -42,7 +42,7 @@ fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
 pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto, cuenta: Option<String>, planificar: Option<bool>, confirmado: Option<bool>) -> Result<Respuesta, String> {
     if planificar == Some(true) { crate::coordinador::validar_confirmacion(cuenta.as_deref(), confirmado)?; }
     if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar() { return Err("Consulta fuera de los límites".into()); }
-    if !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
+    if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
     let cancel = reservar(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;

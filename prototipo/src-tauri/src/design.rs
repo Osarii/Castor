@@ -147,7 +147,7 @@ mod tests {
 #[tauri::command]
 pub async fn design_mode(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
     state: tauri::State<'_, DesignState>,
     action: String,
     data: Value,
