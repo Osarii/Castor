@@ -8,7 +8,7 @@
   const fase = $derived(objetivo.tareas.find((t) => t.estado === 'esperando_aprobacion' || (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0)));
   async function continuar() {
     if (!fase || ocupado) return;
-    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
+    if (objetivo.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     ocupado = true; error = '';
     try { await servicioObjetivos.aprobarTarea(objetivo.id, fase.id, 'boton:TarjetaAprobacion'); await cargarTareas(true); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }

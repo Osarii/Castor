@@ -32,6 +32,7 @@ pub(super) fn registrar_intento(
         if consumir_notas {
             turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
+        turno.permisos = obj.politica.permisos;
         obj.invocaciones_reservadas += costo;
         let t = &mut obj.tareas[i];
         t.intento_aprobado = false;

@@ -40,6 +40,7 @@ pub mod state_store;
 pub mod stores;
 pub mod trusted_runner;
 pub mod objetivos;
+pub mod permisos;
 pub mod objetivos_store;
 pub mod autonomia;
 pub mod objetivo_resultado;
@@ -62,3 +63,5 @@ pub mod objetivo_validacion;
 pub mod cuentas_codex;
 pub mod cuentas_agente;
 pub mod mcp;
+
+mod permisos_proceso;

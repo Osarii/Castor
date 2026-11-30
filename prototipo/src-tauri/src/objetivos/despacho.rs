@@ -126,7 +126,6 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
         return Err("Este objetivo ya tiene un despacho activo".into());
     }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
-    store.obtener(id)?;
     let misiones = misiones();
     let _reserva = misiones.reservar("__recuperacion__", data, &uuid::Uuid::new_v4().to_string())
         .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
@@ -197,6 +196,7 @@ mod tests {
             cuenta_agy: None,
             solicitud_id: id.clone(), titulo: "Prueba sin agente".into(),
             politica: Politica {
+                permisos: None,
                 modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,
                 sustituciones: 0, estancamiento: 1, ventanas_utc: vec![],
                 vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false,

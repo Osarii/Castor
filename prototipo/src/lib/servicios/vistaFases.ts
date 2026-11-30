@@ -1,5 +1,7 @@
 // Servicio para fases detalladas, commit HEAD y actividad en vivo de corridas.
 import { invoke } from '@tauri-apps/api/core';
+import { prepararPermisos } from '$lib/modulos/permisos/servicio';
+import type { NuevoObjetivoInput } from './objetivos';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
 
 export type TipoPasoActividadRust =
@@ -61,6 +63,7 @@ export function crearObjetivoPorFases(
   plantilla: unknown,
   opciones: { maxFasesPorCorrida?: number; concurrenciaMaximaFases?: number; repartirCuentas?: boolean; cuentasFases?: Record<string, string>; cuentasReparto?: Record<string, string[]> } = {},
 ): Promise<unknown> {
+  if (plantilla && typeof plantilla === 'object' && 'politica' in plantilla) plantilla = prepararPermisos(plantilla as NuevoObjetivoInput);
   return invoke('crear_objetivo_por_fases', {
     prompt,
     repo,

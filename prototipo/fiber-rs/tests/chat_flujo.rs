@@ -70,14 +70,10 @@ fn la_segunda_fase_espera_verificacion_y_base_integrada() {
     let id = plan.solicitud_id.clone();
     let guion = Arc::new(Guion(Mutex::new(Vec::new())));
     let ejecutor: Arc<dyn EjecutorMision> = guion.clone();
-    let creado = comando(
-        &dir,
-        ejecutor.clone(),
-        "crear",
-        serde_json::to_value(plan).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(creado["pausado"], true);
+    // Una tarea guardada antes de p42 conserva sus aprobaciones y alcance.
+    let creado = plan.construir();
+    JsonObjetivosStore::abrir(&dir).unwrap().crear(&creado).unwrap();
+    assert!(creado.pausado);
     comando(&dir, ejecutor, "continuar", json!({"id":id})).unwrap();
     let mut db = JsonObjetivosStore::abrir(&dir).unwrap();
     let misiones = MisionesActivas::nueva(1);

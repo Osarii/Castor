@@ -168,7 +168,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
-        permitir_llavero_agy: cfg.permitir_llavero_claude,
+        denegadas: vec![], permitir_llavero_agy: cfg.permitir_llavero_claude,
         env: entorno_claude(cfg),
         timeout_ms: None,
     })
@@ -199,7 +199,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
         escritura_rw,
         permitir_red: true,
         modo: if cfg!(target_os = "macos") { ModoAislamiento::NativoDelAgente } else { ModoAislamiento::ContenedorEstricto },
-        permitir_llavero_agy: false,
+        denegadas: vec![], permitir_llavero_agy: false,
         env: vec![
             ("HOME".into(), cfg.home_dir.to_string_lossy().to_string()),
             ("CODEX_HOME".into(), cfg.codex_home.to_string_lossy().to_string()),
@@ -253,7 +253,7 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::TokenRestringidoAgy,
-        permitir_llavero_agy: cfg.permitir_llavero_agy,
+        denegadas: vec![], permitir_llavero_agy: cfg.permitir_llavero_agy,
         env: vec![
             ("HOME".into(), cfg.agy_home.to_string_lossy().to_string()),
         ],
@@ -555,7 +555,7 @@ mod tests {
             ("antigravity", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
             ("codex", vec!["exec".into(), "prompt".into()], vec!["exec", "-m", "model-x", "-c", "model_reasoning_effort=high", "prompt"]),
         ] {
-            let mut sol = SolicitudAislada { programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+            let mut sol = SolicitudAislada { programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None };
             aplicar_modelo(&mut sol, agente, &cfg);
             assert_eq!(sol.args, expected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
             assert_eq!(sol.args.last().map(String::as_str), Some("prompt"));
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn config_vacia_no_cambia_args() {
-        let mut sol = SolicitudAislada { programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![], timeout_ms: None };
+        let mut sol = SolicitudAislada { programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None };
         let args = sol.args.clone();
         aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
         assert_eq!(sol.args, args);

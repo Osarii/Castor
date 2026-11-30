@@ -2,6 +2,8 @@
 // Conexión exclusiva con el comando Tauri invoke('objetivos', { accion, datos })
 
 import { invoke } from '@tauri-apps/api/core';
+import { prepararPermisos } from '$lib/modulos/permisos/servicio';
+import type { ModoPermisos } from '$lib/modulos/permisos/modelo';
 import { idCuentaCodexValido } from './cuentasCodex';
 import type { Capture } from '$lib/modulos/design/service';
 import { AGENTES, esAgenteValido, validarConfigModelo } from '$lib/util/rolesAgentes';
@@ -33,6 +35,7 @@ export interface VentanaUtc {
 }
 
 export interface PoliticaObjetivo {
+  permisos?: ModoPermisos;
   modo: ModoObjetivo;
   intentos_por_agente: number;
   intentos_totales: number;
@@ -63,6 +66,7 @@ export interface TareaInput {
 }
 
 export interface NuevoObjetivoInput {
+  permisos_confirmados?: boolean;
   cuenta_codex?: string;
   cuenta_claude?: string;
   cuenta_agy?: string;
@@ -638,6 +642,7 @@ export const servicioObjetivos = {
   },
 
   async previsualizar(datos: NuevoObjetivoInput): Promise<VistaPreviaObjetivo> {
+    datos = prepararPermisos(datos);
     const val = validarNuevoObjetivo(datos);
     if (!val.ok) {
       throw new Error(val.error);
@@ -646,6 +651,7 @@ export const servicioObjetivos = {
   },
 
   async crear(datos: NuevoObjetivoInput): Promise<ObjetivoPersistente> {
+    datos = prepararPermisos(datos);
     const val = validarNuevoObjetivo(datos);
     if (!val.ok) {
       throw new Error(val.error);

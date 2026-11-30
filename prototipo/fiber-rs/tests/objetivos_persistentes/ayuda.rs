@@ -155,6 +155,7 @@ pub(crate) fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
         solicitud_id: solicitud_id.to_string(),
         titulo: "Objetivo Principal Persistente".into(),
         politica: Politica {
+            permisos: None,
             modo: Modo::Supervisado,
             intentos_por_agente: 3,
             intentos_totales: 6,
@@ -180,3 +181,12 @@ pub(crate) fn crear_entrada_prueba(solicitud_id: &str) -> NuevoObjetivo {
     }
 }
 
+
+/// Carga una tarea anterior a p42 para comprobar que conserva su comportamiento.
+pub(crate) fn guardar_heredado(dir: &std::path::Path, entrada: NuevoObjetivo) -> serde_json::Value {
+    use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
+    entrada.validar().unwrap();
+    let objetivo = entrada.construir();
+    JsonObjetivosStore::abrir(dir).unwrap().crear(&objetivo).unwrap();
+    serde_json::to_value(objetivo).unwrap()
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
   import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
@@ -110,13 +111,13 @@
       guardado = true;
       agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}. Guardado en pausa.`, objetivoId: objetivo.id });
       tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
-      aviso = 'Objetivo guardado en pausa. Confirma cada fase para consumir cuota.';
+      aviso = 'Objetivo guardado en pausa. Puedes iniciarlo desde Fases con los permisos y límites indicados para cada proveedor.';
     });
   }
   function continuar(id: string, tarea?: string) {
     void ejecutar(async () => {
       const o = tareasUI.objetivos.find(o => o.id === id);
-      if (!o || !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota. Consulta abajo la cuota por cuenta antes de confirmar.`)) return;
+      if (!o || (o.politica.permisos !== 'completo' && !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota. Consulta abajo la cuota por cuenta antes de confirmar.`))) return;
       await servicio.continuar(id, true, tarea); await cargarTareas(true);
     });
   }
@@ -145,7 +146,7 @@
 
 <section aria-label="Coordinador de agentes">
   <h3>Coordinar un pedido grande</h3>
-  <p>Revisa el plan antes de guardar. Planificar y continuar requieren tu confirmación y consumen cuota. El panda no tiene shell ni escribe en terminales. No publica, hace push ni borra.</p>
+  <p>Revisa el plan antes de guardar. Planificar consume cuota y requiere confirmación. Continuar consume cuota y respeta el modo elegido; Completo no pide otra aprobación. El panda no tiene shell ni escribe en terminales. No publica, hace push ni borra.</p>
   <fieldset disabled={ocupado || guardado}>
     <label>Proyecto<select bind:value={proyecto} onchange={cambiarProyecto}><option value="">Elige un proyecto</option>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
     <label>Pedido<textarea oninput={() => { texto = ''; revision = null; }} bind:value={pedido} rows="4" maxlength="2000"></textarea></label>
@@ -168,10 +169,12 @@
         <button onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
       </details>
       <details><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
-      <p>Se exige aprobación manual por fase. Revisa los ámbitos de escritura antes de guardar.</p>
+      <p>Se aplicará el modo de permisos de Ajustes. Revisa la política efectiva y los ámbitos de escritura antes de guardar.</p>
       <button onclick={revisar}>Validar y revisar plan con Fiber</button>
     </fieldset>
     {#if revision}
+      <p>{LIMITACION_MOTOR}</p>
+      <p>Permisos: {nombreGuardado(revision.previa.politica.permisos)}</p>
       <p>Cuentas: {resumenCuentas(revision.plan)} · Presupuesto máximo: {revision.plan.politica.max_invocaciones} invocaciones. Guardar no ejecuta agentes.</p>
       <ol>{#each revision.previa.tareas as t}<li><strong>{t.id}</strong>: {t.criterio}<p>{t.agentes.join(', ')} · depende de {t.depende_de.join(', ') || 'ninguna'} · {t.invocaciones_por_intento} invocaciones por intento</p>{#each t.contratos as c}<p>Escritura: {resumirAlcance(c.alcance)}</p>{/each}</li>{/each}</ol>
       <button class="primario" disabled={ocupado || guardado || texto !== revision.texto} onclick={guardar}>{guardado ? 'Guardado en pausa' : 'Aprobar plan y guardar en pausa'}</button>

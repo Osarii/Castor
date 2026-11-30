@@ -41,7 +41,7 @@ pub(crate) fn diagnostico_sin_secretos(texto: &str, limite: usize) -> String {
     sanear_texto(texto, limite)
 }
 
-pub const ERROR_AUTH_CLAUDE: &str = "Claude no puede leer tu sesión dentro del sandbox. Activa ‘Permitir llavero para Claude’ en Ajustes > Agentes o inicia sesión de nuevo con claude";
+pub const ERROR_AUTH_CLAUDE: &str = "Claude no pudo usar tu sesión. Inicia sesión de nuevo con claude. En Completo y Medio en macOS, si la sesión está en el llavero, Claude trabaja con las reglas de siempre y sin el bloqueo privado; conserva el ajuste ‘Permitir llavero para Claude’. El bloqueo privado solo se aplica con sesión por archivo";
 
 pub fn es_error_auth_claude(texto: &str) -> bool {
     let t = texto.to_ascii_lowercase();
@@ -318,6 +318,7 @@ echo ORCHESTOR_CANARY_V1
     }
 
     pub fn con_turno(mut self, turno: crate::turno_operador::TurnoOperador) -> Self {
+        self.aislamiento = crate::permisos_proceso::envolver(self.aislamiento, self.config.clone(), turno.permisos);
         self.turno = turno;
         self
     }
@@ -849,7 +850,7 @@ impl ProveedorMisionReal {
             escritura_rw: vec![ruta_candidato.to_path_buf()],
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
+            denegadas: vec![], permitir_llavero_agy: false,
             env: vec![
                 ("LANG".into(), "C".into()),
                 ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),

@@ -32,7 +32,7 @@
         let (cfg, base, dir) = cfg_con_repo();
         let captura = Arc::new(Captura(Mutex::new(Vec::new())));
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec![], false, Arc::new(AtomicBool::new(false)))
-            .con_turno(crate::turno_operador::TurnoOperador { notas: vec!["detalle del operador".into()], secretos: vec![] })
+            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec!["detalle del operador".into()], secretos: vec![] })
             .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
         let manifiesto = manifiesto_prueba(base);
         let _ = proveedor.supervisar(&manifiesto);
@@ -68,7 +68,7 @@
         let captura = Arc::new(CapturaClave { llamadas: Mutex::new(vec![]), valor: valor.into() });
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
             .con_contexto_auditoria(base, vec!["src/a.js".into()])
-            .con_turno(crate::turno_operador::TurnoOperador { notas: vec![], secretos: prestados });
+            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec![], secretos: prestados });
         let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
         let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
         let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();
@@ -636,7 +636,7 @@
             programa: String::new(), args: vec![], cwd: dir.clone(),
             lectura_rx: vec![dir.clone()], escritura_rw: vec![dir.clone()],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
+            denegadas: vec![], permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
         };
         proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap();
         solicitud.escritura_rw.push(dir.parent().unwrap().to_path_buf());
@@ -665,7 +665,7 @@
         let solicitud = SolicitudAislada {
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.parent().unwrap().to_path_buf()], permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
             env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("TEST_SANDBOX_CANARY_FAILED"));
@@ -691,7 +691,7 @@
         let solicitud = SolicitudAislada {
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.clone()], permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+            modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
             env: vec![], timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("network allowed"));

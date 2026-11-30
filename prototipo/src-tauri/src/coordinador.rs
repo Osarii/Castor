@@ -69,8 +69,8 @@ fn compilar(mut contexto: Contexto, texto: &str) -> Result<NuevoObjetivo, String
     plantilla.politica.intentos_por_agente = 1;
     plantilla.politica.intentos_totales = 1;
     plantilla.politica.sustituciones = 0;
-    plantilla.politica.max_invocaciones = Some(3 * fases.len() as u64);
-    plantilla.politica.max_fases_por_corrida = Some(1);
+    plantilla.politica.max_invocaciones = Some(32 * fases.len() as u64);
+    plantilla.politica.max_fases_por_corrida = None;
     let mut plan = fiber_rs::objetivo_fases::crear_por_fases(plantilla, &fases)?;
     for tarea in &mut plan.tareas {
         for variante in &mut tarea.variantes {
@@ -114,7 +114,7 @@ mod tests {
         let p = compilar(contexto(), &fases().to_string()).unwrap();
         assert_eq!(p.tareas.len(), 1);
         assert!(p.tareas[0].revision_manual);
-        assert_eq!(p.politica.max_invocaciones, Some(3));
+        assert_eq!(p.politica.max_invocaciones, Some(32));
         assert_eq!(p.tareas[0].variantes.len(), 1);
         assert_eq!(p.tareas[0].variantes[0].manifiesto["authorized_files"], serde_json::json!(["**"]));
         assert!(p.tareas[0].variantes[0].manifiesto["objective"].as_str().unwrap().contains("No publiques, hagas push ni borres"));

@@ -8,6 +8,7 @@
   import { tareasVisibles, cargarTareas, chats, tareasUI, abrirPestanaTarea } from '$lib/estado';
   import { resumenTarea } from '$lib/estado/tareasModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
+  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import type { Proyecto } from '$lib/tipos';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
@@ -44,7 +45,8 @@
   function quitarPaso(id: string) { pasos = pasos.filter((p) => p.id !== id); guardar(); }
   function abrir(id: string) { abrirPestanaTarea(id); irTarea(proyecto.id, id, tareasUI.pestanas[id] ?? 'chat'); }
   async function continuar(id: string) {
-    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
+    const objetivo = tareasUI.objetivos.find(o => o.id === id);
+    if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     continuando = id; error = '';
     try { await servicioObjetivos.continuar(id, true); await cargarTareas(true); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -68,7 +70,7 @@
     </div>
     {#if error}<div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo completar la acción</strong><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>{/if}
     {#if !tareas.length}
-      <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
+      <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases. Al continuar se aplica el modo de permisos elegido.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
       <div class="filas filas-registros">
         {#each tareas as t (t.id)}
@@ -78,6 +80,7 @@
             <IconoEstado estado={t.estado} />
             <button class="t" onclick={() => abrir(t.id)}><strong title={t.titulo}>{t.titulo}</strong><small>{resumenTarea(t.objetivo, t.estado)}</small></button>
             <span class="acc">
+              <span class="dato" title={LIMITACION_MOTOR}>Permisos: {nombreGuardado(t.objetivo.politica.permisos)}</span>
               {#if t.agente}<span class="dato">{t.agente}</span>{/if}
               {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Continuando…' : 'Continuar'}</button>{/if}
               {#each recuperables as fase (fase.id)}

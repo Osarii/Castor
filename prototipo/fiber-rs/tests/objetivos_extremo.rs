@@ -86,16 +86,14 @@ fn flujo_persistente_completo_con_fallos_sustitucion_y_reapertura() {
     });
     let dinamico: Arc<dyn EjecutorMision> = ejecutor.clone();
 
-    let creado = comando(
-        &dir,
-        dinamico.clone(),
-        "crear",
-        json!({"solicitud_id":sid,"titulo":"Flujo completo",
-            "politica":{"modo":"autonomo_controlado","intentos_por_agente":3,"intentos_totales":8,"sustituciones":1,"estancamiento":5},
-            "tareas":[tarea("a","pa"), tarea("b","pb")]}),
-    )
-    .unwrap();
-    assert_eq!(creado["pausado"], true);
+    // Reabre una tarea heredada: los modos nuevos se prueban en permisos/tests.rs.
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({"solicitud_id":sid,"titulo":"Flujo completo",
+        "politica":{"modo":"autonomo_controlado","intentos_por_agente":3,"intentos_totales":8,"sustituciones":1,"estancamiento":5},
+        "tareas":[tarea("a","pa"), tarea("b","pb")]})).unwrap();
+    entrada.validar().unwrap();
+    let creado = entrada.construir();
+    JsonObjetivosStore::abrir(&dir).unwrap().crear(&creado).unwrap();
+    assert!(creado.pausado);
 
     // Pausado: el trabajador no despacha nada.
     let mut db = JsonObjetivosStore::abrir(&dir).unwrap();

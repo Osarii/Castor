@@ -116,6 +116,7 @@ pub async fn crear_objetivo_por_fases(
     tauri::async_runtime::spawn_blocking(move || {
         let mut fases = leer_cache(&data, &prompt, &repo)?
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
+        let permisos_confirmados = plantilla.get("permisos_confirmados") == Some(&serde_json::Value::Bool(true));
         let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
         if let Some(max) = max_fases_por_corrida {
@@ -141,11 +142,13 @@ pub async fn crear_objetivo_por_fases(
         let ejecutor = std::sync::Arc::new(
             crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()),
         );
+        let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
+        datos["permisos_confirmados"] = serde_json::Value::Bool(permisos_confirmados);
         fiber_rs::autonomia::comando(
             &data,
             ejecutor,
             "crear",
-            serde_json::to_value(objetivo).map_err(|e| e.to_string())?,
+            datos,
         )
     })
     .await

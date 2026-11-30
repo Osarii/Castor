@@ -40,6 +40,12 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny process-exec (literal \"/usr/bin/security\"))".to_string());
     }
 
+    if solicitud.modo == ModoAislamiento::ProyectoPrivado {
+        lineas.push(super::privado::perfil(solicitud));
+    }
+    for ruta in &solicitud.denegadas {
+        lineas.push(format!("(deny file-read* file-write* (subpath \"{}\"))", escapar_sb(&ruta.to_string_lossy())));
+    }
     lineas.join("\n")
 }
 
@@ -190,7 +196,7 @@ mod tests {
             programa: programa.into(), args: args.iter().map(|s| (*s).into()).collect(),
             cwd: PathBuf::from("/tmp"), lectura_rx: vec![], escritura_rw: vec![],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false, env: vec![], timeout_ms: None,
+            denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None,
         }
     }
 
@@ -271,7 +277,7 @@ mod tests {
             escritura_rw: vec![PathBuf::from("/tmp/worktree-1")],
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
+            denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
             timeout_ms: None,
         };
@@ -294,7 +300,7 @@ mod tests {
             escritura_rw: vec![],
             permitir_red: true,
             modo: ModoAislamiento::TokenRestringidoAgy,
-            permitir_llavero_agy: false,
+            denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
             timeout_ms: None,
         };
@@ -314,7 +320,7 @@ mod tests {
             escritura_rw: vec![],
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
+            denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
             timeout_ms: None,
         };
@@ -336,7 +342,7 @@ mod tests {
             escritura_rw: vec![],
             permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto,
-            permitir_llavero_agy: false,
+            denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
             timeout_ms: None,
         };
@@ -366,7 +372,7 @@ mod tests {
                 escritura_rw: vec![],
                 permitir_red: false,
                 modo: ModoAislamiento::ContenedorEstricto,
-                permitir_llavero_agy: false,
+                denegadas: vec![], permitir_llavero_agy: false,
                 env: vec![],
             timeout_ms: None,
             };

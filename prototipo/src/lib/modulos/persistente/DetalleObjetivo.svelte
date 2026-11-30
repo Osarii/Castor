@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
@@ -106,6 +107,8 @@
 
   <!-- Resumen de Política -->
   <div class="politica-resumen">
+    <div class="dato-pol"><span>Permisos de la IA</span><strong>{nombreGuardado(objetivo.politica.permisos)}</strong></div>
+    <p>{LIMITACION_MOTOR}</p>
     <div class="dato-pol">
       <span class="mono">Modo de autonomía</span>
       <strong>{etiquetaModo(objetivo.politica.modo)}</strong>

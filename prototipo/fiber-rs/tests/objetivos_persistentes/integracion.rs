@@ -44,7 +44,7 @@ fn empalme_proponer_y_aplicar_division_real() {
         }],
     };
 
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
 
     // Proponer división en 2 grupos
     let prop = comando(
@@ -118,7 +118,7 @@ fn empalme_comprobar_proveedores_y_plan_host() {
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
     let obj = crear_entrada_prueba(&sid);
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
 
     // Comprobar proveedores
     let diag_prov = comando(&dir, ejecutor.clone(), "comprobar_proveedores", json!({})).unwrap();
@@ -150,7 +150,7 @@ fn empalme_registrar_validacion_host() {
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
     let obj = crear_entrada_prueba(&sid);
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
 
     // Registrar observación válida
     let res = comando(
@@ -200,7 +200,7 @@ fn empalme_objetivo_horario_ventanas_utc_y_espera_sin_fallar() {
     let mut obj = crear_entrada_prueba(&sid);
     obj.politica.ventanas_utc = vec![VentanaUtc::nueva(vec![1], 1, 2)];
 
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
     comando(&dir, ejecutor.clone(), "continuar", json!({ "id": sid })).unwrap();
 
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
@@ -277,7 +277,7 @@ fn empalme_preparar_reversion_y_confirmar_integracion() {
         ],
     };
 
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
 
     // Simulamos que t-1 fue verificada con la mision_id
     {
@@ -336,7 +336,7 @@ fn empalme_memoria_soluciones_integradas() {
     let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
 
     let obj = crear_entrada_prueba(&sid);
-    comando(&dir, ejecutor.clone(), "crear", json!(obj)).unwrap();
+    guardar_heredado(&dir, obj);
 
     // Marcar verificada
     {
