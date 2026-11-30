@@ -1,7 +1,7 @@
 mod cli;
 pub use cli::IA;
-use cli::{Carpeta, comando, disponible, capacidades};
-use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, esquema, validar_salida}, asistente_proceso::ejecutar};
+use cli::{Carpeta, comando, disponible, capacidades, configurar_consulta};
+use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, validar_salida}, asistente_proceso::ejecutar};
 use serde::Serialize;
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tauri::{Emitter, Manager};
@@ -52,7 +52,7 @@ pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: I
         let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
         cmd.current_dir(&dir.0);
         let instrucciones = if planificar == Some(true) { crate::coordinador::INSTRUCCIONES_PLAN } else { INSTRUCCIONES };
-        cmd.args(["--print", "--tools", "", "--disallowedTools", "*", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &esquema(), "--system-prompt", instrucciones, "--", &datos]);
+        configurar_consulta(&mut cmd, instrucciones, &datos);
         let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id":id}));
         let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
