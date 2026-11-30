@@ -1,4 +1,6 @@
-use crate::{cuentas_codex::almacen_agente, limites_codex::{self, LimitesCodex}};
+mod codex;
+pub(crate) use codex::LimitesCodex;
+use crate::cuentas_codex::almacen_agente;
 use fiber_rs::{cuentas_agente::{validar_id, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
 use serde::Serialize;
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
@@ -69,8 +71,8 @@ pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: Stri
         Ok(con_cache(cache, clave, Instant::now(), || {
             let resultado = (|| {
                 let bin = resolver_binario("codex", None).ok_or("Codex no está instalado")?;
-                let comando = limites_codex::comando_cuenta(&bin, &ruta);
-                limites_codex::consultar(comando, Duration::from_secs(20))
+                let comando = codex::comando_cuenta(&bin, &ruta);
+                codex::consultar(comando, Duration::from_secs(20))
             })();
             match resultado {
                 Ok(datos) => Lectura { datos: Some(datos), recibido_en: SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64), ..inicial },

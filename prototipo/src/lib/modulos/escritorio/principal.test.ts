@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 import { parse } from 'svelte/compiler';
-import { panelesHerramientas } from '../registro';
+import { panelesHerramientas, panelesCuotas, cargadoresPaneles } from '../registro';
 
 const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
 const dock = await leer('../../shell/BarraEscritorio.svelte');
 const ventana = await leer('../../shell/Ventana.svelte');
-const panda = await leer('../../shell/EntradaAsistente.svelte');
+const panda = await leer('../asistente/EntradaAsistente.svelte');
 const uso = await leer('../../shell/UsoIa.svelte');
 const titulo = await leer('../../shell/BarraTitulo.svelte');
 
@@ -36,9 +36,10 @@ test('las reglas de reflujo escalan con texto al 150 %, sin ocultar acciones', (
 test('herramientas distintas, registradas y cargadas solo al abrir', async () => {
   expect(panelesHerramientas.map(p => p.id)).toEqual(['automatizaciones', 'terminal', 'inspector', 'notas', 'skills']);
   expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(5);
+  expect(Object.keys(cargadoresPaneles).sort()).toEqual([...panelesHerramientas, ...panelesCuotas].map(p => p.id).sort());
   const paneles = await leer('../../shell/PanelesEscritorio.svelte');
-  expect(paneles).toContain("import('$lib/modulos/inspector/PanelInspector.svelte')");
-  expect(paneles).toContain("import('$lib/modulos/automatizaciones/Automatizaciones.svelte')");
+  expect(paneles).toContain('cargadoresPaneles[id]');
+  expect(paneles).toContain('mensajesPaneles[id]');
   expect(dock).toContain("['terminal', 'navegador', 'inspector', 'notas']");
   expect(dock.match(/<Icono nombre="mas"/g)).toHaveLength(1);
   const iconos = await leer('../../ui/Icono.svelte');

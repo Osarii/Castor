@@ -44,7 +44,7 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 
 ## Convenciones y trampas conocidas
 - Verifica siempre: `cargo test` y `cargo clippy --all-targets` en `fiber-rs` y `src-tauri`; `bun test`; `bunx --bun svelte-check --tsconfig ./tsconfig.json`.
-- `bun run check` falla por el límite de 950 líneas en `Escucha.svelte` y `EscuchaPublico.svelte` (deuda conocida).
+- `bun run check` verifica el límite de 950 líneas y los tipos de Svelte/TypeScript. La revisión de noviembre pasa sin errores ni advertencias; no omitir el control de líneas.
 - `tauri dev` con el plugin de Cloudflare de `vite.config.ts` deja colgada la ruta `/`: usa `vite.tauri.config.ts` (`--config '{"build":{"beforeDevCommand":"bun --bun vite --config vite.tauri.config.ts"}}'`).
 - Un comando Tauri síncrono bloquea la ventana: los que lanzan procesos o tocan disco deben ser `async` con `spawn_blocking`.
 - Windows: el aislamiento (AppContainer) está portado, pero falta probarlo de punta a punta con misiones reales. Las pruebas de `fiber-rs` pasan en Windows con Git instalado.
@@ -55,3 +55,32 @@ Svelte (src/)  ──invoke──▶  Tauri (src-tauri/)  ──▶  fiber-rs (m
 Los resultados persistentes de `objetivos-resultados/<run_id>.json` agregan `file_diffs` (`path`, `added_lines`, `removed_lines`, `patch`, `truncated`) y referencias opcionales `before_capture_id`/`after_capture_id`. El parche se limita a 32 KiB por archivo; las capturas viven en el almacén SQLite de Diseño. Los campos nuevos usan valores predeterminados al leer resultados antiguos.
 
 `fase_evidencia` es un comando Tauri asíncrono que lee un resultado por UUID en `objetivos-resultados`, valida su ruta física dentro del almacén y consulta capturas de Lodge por proyecto. Con `capture_id` y `momento` (`antes`/`despues`) valida la captura y guarda su ID en el resultado. Las operaciones de disco se ejecutan en `spawn_blocking`.
+
+## Módulos del escritorio (revisión noche/panda)
+
+Cada función de producto vive en `src/lib/modulos/<nombre>/`: componentes Svelte para interfaz y estado de interacción; `modelo.ts` y otros `.ts` puros para transformación/validación; `servicio.ts` para IPC, almacenamiento o red. El shell compone ventanas y navegación. No colocar lógica de producto en el shell ni importar componentes desde un modelo o servicio.
+
+| Módulo | Separación y carga |
+|---|---|
+| `asistente/` | `EntradaAsistente.svelte` es el acceso del shell; `Asistente.svelte` se importa al abrir. `modelo.ts` y `orbe.ts` validan respuestas y reacciones. `coordinador/` separa editor, modelo y servicio de planificación; se carga desde `herramientasAsistente`. |
+| `notas/` | `Notas.svelte`, `modelo.ts` (tipos, límites, validación y selección), `servicio.ts` (apuntes, portapapeles y descarga), `notasVersiones.ts` (persistencia del historial). Se conservan las claves v1 y los bytes del texto. |
+| `terminal/` | `TerminalPanel.svelte` compone sesiones; `TerminalSesion.svelte` presenta su estado. `sesion.ts` adapta xterm y controla eventos y recursos; `servicio.ts` concentra IPC y apertura humana; `modelo.ts` valida la entrada. xterm se carga con el panel. |
+| `inspector/` | Vistas de carpeta/archivo y panel de proyecto, con IPC en `servicio.ts`. Lectura bajo demanda, sin sondeo. |
+| `cuotas/` | Vista por cuenta, `modelo.ts` con tipos y presentación de ventanas; `servicio.ts` consulta cuentas explícitas. No se consultan cuotas desde el dock. |
+| `automatizaciones/` | Interfaz, modelo de fechas/historial, servicio con almacenamiento exclusivo y estado de aplicación. Un temporizador hasta el próximo vencimiento; no ejecuta agentes sin aprobación. |
+| `skills/` | Interfaz, validación y construcción de consultas en el modelo, servicio con caché acotada, plazos y cancelación. Sin consultas periódicas. |
+
+`registro.ts` contiene los metadatos de los paneles nuevos y `cargadoresPaneles`, sus fábricas de importación dinámica. `PanelesEscritorio.svelte` decide cuándo montar y presenta estados de carga/error, sin repetir rutas de estos módulos. Importar el registro no monta componentes ni inicia servicios. Mantener el listado de acciones permitidas del asistente separado: es una lista de permisos, no el catálogo completo de paneles.
+
+Los módulos pueden consumir contratos/modelos o componentes públicos de otro módulo (por ejemplo, Cuotas desde el coordinador). Los imports estáticos deben permanecer acíclicos; los tipos se importan con `import type`. Las referencias de composición diferida desde el registro al módulo no deben convertirse en imports estáticos. No agregar barriles que arrastren vistas o servicios al arranque.
+
+En Rust, `lib.rs` registra comandos y cada responsabilidad tiene su módulo:
+
+- `asistente.rs`: turnos, cancelación y comandos; `asistente/cli.rs`: entorno aislado, compatibilidad y sesión del CLI; `asistente_acciones.rs`: contrato y validación; `asistente_proceso.rs`: ejecución acotada.
+- `cuotas.rs`: cuentas, caché y consulta; `cuotas/codex.rs`: protocolo y tipos del proveedor. `limites_codex.rs` conserva el comando de compatibilidad y depende de Cuotas; Cuotas no depende de ese adaptador.
+- `terminal/mod.rs`: comandos y almacén de sesiones; `terminal/sesion.rs`: PTY y búfer acotado; `entorno.rs`: entorno de cuenta; `procesos.rs`: cierre de procesos; `tests.rs`: pruebas nativas.
+- `inspector/`: rutas, lectura segura, listado de directorios y Git separados; `coordinador.rs` solo compila el borrador confirmado.
+
+Los recursos deben tener dueño y limpieza al desmontar. Reutilizar `util/sondeo.ts` para consultas sin solapamiento y con pausa al ocultarse el documento. Las sesiones de terminal ocultas o minimizadas no sondean; conservan el proceso manual y el búfer nativo acotado, que aplica contrapresión. Las automatizaciones suspenden su temporizador con el documento oculto y revisan vencimientos al volver. No cancelar una operación explícita ya autorizada únicamente por cambiar el foco.
+
+Objetivo de tamaño: menos de 400 líneas cuando la responsabilidad lo permita; techo obligatorio de 950. En archivos heredados grandes, extraer responsabilidades si la ampliación lo requiere, sin reescribir partes ajenas a la tanda. Evidencias y límites de esta revisión: `docs/noche/modularidad.md`.

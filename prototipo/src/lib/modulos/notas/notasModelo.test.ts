@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './notasModelo';
+import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './servicio';
 
 const texto = '# Próxima revisión\r\n\r\nTildes: áéíóú, ñ; 🦋\n<script>sin procesar</script>\n';
 

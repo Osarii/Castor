@@ -23,14 +23,19 @@ export const automatizaciones = crearServicio({
 });
 
 export function iniciarAutomatizaciones() {
-  const detener = automatizaciones.iniciar();
+  let detener = () => {};
+  const visibilidad = () => {
+    detener();
+    if (!document.hidden) detener = automatizaciones.iniciar();
+  };
+  visibilidad();
   const volver = () => { if (!document.hidden) void automatizaciones.revisar(); };
   const sincronizar = (e: StorageEvent) => { if (e.key === CLAVE || e.key === null) volver(); };
-  document.addEventListener('visibilitychange', volver);
+  document.addEventListener('visibilitychange', visibilidad);
   window.addEventListener('focus', volver);
   window.addEventListener('storage', sincronizar);
   return () => {
-    detener(); document.removeEventListener('visibilitychange', volver);
+    detener(); document.removeEventListener('visibilitychange', visibilidad);
     window.removeEventListener('focus', volver); window.removeEventListener('storage', sincronizar);
   };
 }

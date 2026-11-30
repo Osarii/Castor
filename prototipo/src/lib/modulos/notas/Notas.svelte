@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './notasModelo';
-  import { leerVersiones, guardarVersion, eliminarVersion, seleccionarVersion, type HistorialNotas } from './notasVersiones';
+  import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './servicio';
+  import { leerVersiones, guardarVersion, eliminarVersion } from './notasVersiones';
+  import { seleccionarVersion, type HistorialNotas } from './modelo';
   let contenido = $state('');
   let error = $state(false);
   let copiando = $state(false);

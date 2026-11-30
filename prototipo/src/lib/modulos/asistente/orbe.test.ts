@@ -46,7 +46,7 @@ test('solo reacciona a hechos reales nuevos y retira los que desaparecen', () =>
   expect(anteriores.size).toBe(0);
 });
 
-const entrada = await Bun.file(new URL('../../shell/EntradaAsistente.svelte', import.meta.url)).text();
+const entrada = await Bun.file(new URL('../asistente/EntradaAsistente.svelte', import.meta.url)).text();
 const chat = await Bun.file(new URL('./Asistente.svelte', import.meta.url)).text();
 
 test('el atajo real abre con Ctrl o Meta y respeta repetición y diálogos', () => {

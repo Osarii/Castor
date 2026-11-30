@@ -119,7 +119,7 @@ test('interfaz válida, diferida y texto remoto sin HTML', async () => {
   expect(ui).not.toMatch(/setInterval|<img/);
   expect(ui).toContain('{repo.descripcion');
   const paneles = await Bun.file(new URL('../../shell/PanelesEscritorio.svelte', import.meta.url)).text();
-  expect(paneles).toContain("import('$lib/modulos/skills/Skills.svelte')");
+  expect(paneles).toContain('cargadoresPaneles[id]');
 });
 
 test('cancelar no deja consultas activas ni inicia reintentos automáticos', async () => {

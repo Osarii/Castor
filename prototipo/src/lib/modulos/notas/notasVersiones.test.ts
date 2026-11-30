@@ -1,9 +1,7 @@
 import { expect, test } from 'bun:test';
-import { copiarNotas, exportarNotas, leerNotas, guardarNotas } from './notasModelo';
-import {
-  CLAVE_VERSIONES, MAX_TEXTO, MAX_TOTAL, leerVersiones, guardarVersion,
-  eliminarVersion, seleccionarVersion, type HistorialNotas,
-} from './notasVersiones';
+import { copiarNotas, exportarNotas, leerNotas, guardarNotas } from './servicio';
+import { leerVersiones, guardarVersion, eliminarVersion } from './notasVersiones';
+import { CLAVE_VERSIONES, MAX_TEXTO, MAX_TOTAL, seleccionarVersion, type HistorialNotas } from './modelo';
 
 const exacto = '# áé ñ 🦋\r\n<script>alert(1)</script>\nFin\r\n';
 function almacenInicial(valor?: string) {
