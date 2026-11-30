@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { sinSolapar, sondear } from '$lib/util/sondeo';
+import { conPlazo } from '$lib/util/conPlazo';
 import * as servicio from './servicio';
 import { gestoHumano, entradaPermitida, type SolicitudTerminal, type TerminalAbierta } from './modelo';
 
@@ -9,7 +10,8 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
   alError: (error: string) => void;
   alFinalizar: () => void;
 }) {
-  let destruida = false, entradaHumana = false;
+  let destruida = false;
+  let eventoEntrada: Event | undefined;
   let composicion = '';
   let esperaComposicion: ReturnType<typeof setTimeout>;
   let id = '';
@@ -19,26 +21,27 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
   let cola = Promise.resolve();
   const term = new Terminal({ scrollback: 500, fontFamily: 'monospace', fontSize: 14, cursorBlink: false, screenReaderMode: true, allowProposedApi: false, theme: {} });
   const fit = new FitAddon();
-  term.loadAddon(fit);
-  term.open(host);
+  try { term.loadAddon(fit); term.open(host); }
+  catch (e) { term.dispose(); throw e; }
   // onData también recibe respuestas automáticas a secuencias PTY: solo pasa el gesto real en curso.
   const eventosEntrada = ['keydown', 'keypress', 'paste', 'input', 'compositionend'];
   const autorizar = (e: Event) => {
-    entradaHumana = gestoHumano(e);
+    eventoEntrada = e;
     // IME puede emitir onData después del evento: solo se acepta el texto exacto confirmado por la persona.
-    if (entradaHumana && (e.type === 'compositionend' || e.type === 'input')) {
+    if (gestoHumano(e) && (e.type === 'compositionend' || e.type === 'input')) {
       composicion = (e as InputEvent | CompositionEvent).data ?? '';
       clearTimeout(esperaComposicion); esperaComposicion = setTimeout(() => composicion = '', 100);
     }
-    queueMicrotask(() => entradaHumana = false);
   };
   for (const nombre of eventosEntrada) host.addEventListener(nombre, autorizar, true);
   term.attachCustomKeyEventHandler(e => gestoHumano(e));
   const entrada = term.onData(texto => {
+    // WebKit puede vaciar microtareas entre captura y destino; eventPhase dura todo el despacho.
+    const entradaHumana = !!eventoEntrada && gestoHumano(eventoEntrada) && eventoEntrada.eventPhase !== Event.NONE;
     if (!entradaPermitida(entradaHumana, texto, composicion) || !id || finalizada || destruida) return;
     composicion = ''; clearTimeout(esperaComposicion);
     if (new TextEncoder().encode(texto).length > 8192) { eventos.alError('Pega hasta 8 KiB a la vez.'); return; }
-    cola = cola.then(() => servicio.escribir(id, texto)).catch(e => { if (!destruida) eventos.alError(String(e)); });
+    cola = cola.then(() => finalizada || destruida ? undefined : conPlazo(servicio.escribir(id, texto), 'La terminal no respondió a la entrada.')).catch(fallar);
   });
   const tema = () => {
     const css = getComputedStyle(host);
@@ -59,37 +62,44 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
       const cols = Math.max(2, Math.min(400, size.cols)), rows = Math.max(1, Math.min(120, size.rows));
       if (term.cols === cols && term.rows === rows) return;
       term.resize(cols, rows);
-      if (id) void servicio.redimensionar(id, cols, rows).catch(e => { if (!destruida) eventos.alError(String(e)); });
+      if (id && !finalizada) void conPlazo(servicio.redimensionar(id, cols, rows), 'La terminal no respondió al cambio de tamaño.').catch(fallar);
     });
   }
   const observer = new ResizeObserver(medir); observer.observe(host);
   const leerSalida = sinSolapar(async () => {
     if (destruida || finalizada || !visible) return;
     try {
-      const salida = await servicio.leer(id);
+      const salida = await conPlazo(servicio.leer(id), 'La terminal no respondió a la lectura.');
       if (destruida) return;
       if (salida.bytes.length) await new Promise<void>(resolve => term.write(new Uint8Array(salida.bytes), resolve));
       if (destruida) return;
       if (salida.fin) { finalizada = true; detenerSondeo(); eventos.alFinalizar(); await servicio.cerrar(id); }
     } catch (e) {
-      if (!destruida) { finalizada = true; detenerSondeo(); eventos.alError(String(e)); eventos.alFinalizar(); }
+      fallar(e);
     }
   });
+  function fallar(error: unknown) {
+    if (destruida || finalizada) return;
+    finalizada = true; detenerSondeo();
+    eventos.alError(String(error)); eventos.alFinalizar();
+    if (id) void servicio.cerrar(id).catch(() => {});
+  }
   function actualizarVisibilidad(valor: boolean) {
     visible = valor;
     detenerSondeo();
     if (visible && id && !finalizada && !destruida) detenerSondeo = sondear(leerSalida, 60);
     if (visible) medir();
   }
-  void servicio.abrir(solicitud).then(async abierta => {
+  const apertura = servicio.abrir(solicitud).then(async abierta => {
     id = abierta.id;
-    if (destruida) { await servicio.cerrar(id); return; }
+    if (destruida || finalizada) { await servicio.cerrar(id); return; }
     eventos.alAbrir(abierta);
-    await servicio.redimensionar(id, term.cols, term.rows);
+    void conPlazo(servicio.redimensionar(id, term.cols, term.rows), 'La terminal no respondió al cambio de tamaño.').catch(fallar);
     medir();
     if (visible) term.focus();
     actualizarVisibilidad(visible);
-  }).catch(e => { if (!destruida) eventos.alError(String(e)); });
+  });
+  void conPlazo(apertura, 'La terminal tardó demasiado en abrirse.').catch(fallar);
   return { actualizarVisibilidad, destruir() {
     destruida = true; detenerSondeo(); clearTimeout(esperaComposicion); cancelAnimationFrame(raf);
     observer.disconnect(); temas.disconnect(); entrada.dispose();
