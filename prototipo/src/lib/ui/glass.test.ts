@@ -57,15 +57,21 @@ for (const [i, tema, base] of [[0, 'oscuro', tokensOscuro], [1, 'claro', tokensC
         for (const texto of ['txt', 'txt2', 'txt3', 'pri-t']) {
           expect(contrastRatio(t[texto], color), `${texto} / ${superficie} sobre ${fondo}`).toBeGreaterThanOrEqual(4.5);
         }
+        const control = componer(base.secundario + 'cc', color);
+        expect(contrastRatio(t['sobre-secundario'], control), `control suave / ${superficie}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
 }
 
-test('ambos selectores de tema claro reciben cristal y el vuelo conserva la alternativa liviana', async () => {
+test('ambos temas reciben tinte y el marco móvil no necesita desenfoque', async () => {
   expect(bloques[1][1]).toContain(":root[data-theme='light']:not([data-solido]):not(.solido)");
   expect(bloques[1][1]).toContain(":root[data-tema='claro']:not([data-solido]):not(.solido)");
   expect(css.match(/--glass-filter:blur\(10px\)/g)).toHaveLength(2);
   const ventana = await Bun.file(new URL('../shell/VentanaEscritorio.svelte', import.meta.url)).text();
+  const marco = ventana.match(/\.cristal \{([^}]+)\}/)?.[1] ?? '';
+  expect(marco).toContain('background:var(--centro)');
+  expect(marco).not.toContain('backdrop-filter:');
+  expect(ventana).not.toContain('.activa .cristal { border-color:var(--focus-line)');
   expect(ventana).toMatch(/\.vuelo \.cristal \{[^}]*backdrop-filter:none;[^}]*background:var\(--escritorio\)/);
 });

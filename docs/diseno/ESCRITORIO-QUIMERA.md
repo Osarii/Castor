@@ -71,10 +71,16 @@ En pantallas pequeñas las ventanas se ajustan al espacio disponible y se operan
 con sus controles y la barra inferior. No hace falta arrastrarlas fuera de la
 pantalla. La aplicación móvil instalable conserva su navegación propia.
 
-El desenfoque usa capas decorativas, sin transformar los contenedores de las
-vistas. Los menús flotantes y el navegador conservan sus coordenadas. Los
+El marco de las ventanas usa tinte sin desenfoque; el riel y las cápsulas
+conservan sus capas existentes. Los menús flotantes y el navegador conservan sus coordenadas. Los
 rectángulos se limitan al área disponible al mover, redimensionar o cambiar
 el tamaño de la pantalla.
+
+El refinamiento p32 comparte cabecera baja, controles sin cajas y borde neutro
+entre ventanas de trabajo, herramientas y terminales. El foco de teclado mantiene
+su contorno accesible. Internet y Diseño comparten pestañas verticales contraíbles
+y dirección redondeada, conservando sus acciones y límites. Véase
+[alcance y verificación de p32](../noche/p32.md).
 
 ## Verificación
 
