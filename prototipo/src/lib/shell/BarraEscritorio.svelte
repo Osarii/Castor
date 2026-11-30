@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { suave } from '$lib/ui/transicion';
-  import { alternarBarra } from '$lib/modulos/escritorio/barraModelo';
+  import { alternarBarra, CLAVE_ATENCION } from '$lib/modulos/escritorio/barraModelo';
   import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -14,6 +14,13 @@
   let abierto = $state(false);
   let desplegada = $state(cargarBarra());
   let plegar: HTMLButtonElement;
+  let atencionDesplegada = $state(cargarBarra(CLAVE_ATENCION));
+  let plegarAtencion: HTMLButtonElement;
+  function alternarAtencion() {
+    atencionDesplegada = alternarBarra(atencionDesplegada);
+    guardarBarra(atencionDesplegada, CLAVE_ATENCION);
+    plegarAtencion.focus();
+  }
   const cantidadVentanas = $derived(escritorio.trabajos.length + escritorio.paneles.length);
   const avisosPaneles = $derived(escritorio.paneles.map(p => datosPanel(p.id)).filter(p => p.estado).map(p => `${p.nombre}: ${p.estado}`).join(' · '));
   function alternarDespliegue() {
@@ -24,6 +31,7 @@
   }
   const trabajando = $derived(tareasVisibles().filter(t => t.estado === 'trabajando').length);
   const necesitan = $derived(tareasVisibles().filter(t => t.estado === 'necesita').length);
+  const resumenAtencion = $derived(!tareasUI.cargado ? 'Cargando tareas…' : `${necesitan} te necesitan${tareasUI.error ? ' · Sin actualizar' : ''}`);
   function irANecesita() {
     const tarea = siguienteQueNecesita(tareasVisibles(), nav.tarea);
     if (tarea) { abrirPestanaTarea(tarea.id); irTarea(tarea.proyecto.id, tarea.id, 'fases'); }
@@ -97,13 +105,27 @@
   </div>
   </div>
   <div class="centro-asistente">{@render mascota()}</div>
-  <div class="grupo-atencion">
-  <button class="necesitan" data-recorrido="necesitan" disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
+  <div class="grupo-atencion" class:plegada={!atencionDesplegada}>
+  <button class="plegar-barra resumen-atencion" bind:this={plegarAtencion} aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion" aria-label={`${atencionDesplegada ? 'Plegar' : 'Desplegar'} atención y uso de IA. ${resumenAtencion}. ${trabajando} trabajando`} onclick={alternarAtencion}>
+    {#if atencionDesplegada}
+      <Icono nombre="campana" /><span>Atención y uso de IA</span>
+    {:else}
+      <span class="necesitan" data-recorrido="necesitan"><Icono nombre="campana" />{resumenAtencion}</span>
+      <span class="trabajando" data-recorrido="trabajando" role="status"><Icono nombre="onda" />{trabajando} trabajando</span>
+    {/if}
+  </button>
+  <div id="contenido-barra-atencion" inert={!atencionDesplegada}>
+  {#if atencionDesplegada}
+  <div class="contenido-atencion" transition:suave>
+  <button class="necesitan" data-recorrido={atencionDesplegada ? 'necesitan' : undefined} disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
   {#await import('./UsoIa.svelte')}
     <span role="status">Abriendo uso de IA…</span>
   {:then modulo}<modulo.default />
   {:catch}<button class="b" onclick={() => abrirPanel('cuotas')}>Abrir cuotas de IA</button>{/await}
-  <span title={`${trabajando} agentes trabajando`} class="trabajando" data-recorrido="trabajando" role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="onda" /><span>{trabajando} trabajando</span></span>
+  <span title={`${trabajando} agentes trabajando`} class="trabajando" data-recorrido={atencionDesplegada ? 'trabajando' : undefined} role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="onda" /><span>{trabajando} trabajando</span></span>
+  </div>
+  {/if}
+  </div>
   </div>
 </nav>
 
@@ -111,7 +133,11 @@
   .barra-escritorio { position:relative; z-index:45; display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,24rem) minmax(0,1fr); align-items:end; gap:12px; width:100%; min-width:0; max-height:42dvh; overflow-y:auto; scrollbar-width:thin; padding:3px; }
   .grupo-lanzador,.grupo-atencion { display:flex; align-items:center; gap:4px; min-width:0; padding:6px; border:1px solid var(--linea); border-radius:var(--r-capsula); background:var(--barra-cristal); box-shadow:var(--sombra-tarjeta); }
   .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
-  .grupo-lanzador.plegada{width:auto;max-width:100%;gap:0}
+  .grupo-lanzador.plegada,.grupo-atencion.plegada{width:auto;max-width:100%;gap:0}
+  .grupo-atencion.plegada{align-self:end}
+  .contenido-atencion{display:grid;gap:6px;min-width:0}
+  .resumen-atencion{justify-self:start;flex-wrap:wrap;white-space:normal;text-align:left}
+  .resumen-atencion .necesitan{display:flex;align-items:center;gap:6px}
   .necesitan{color:var(--atn)}.necesitan:disabled{color:var(--txt2);cursor:default}
   button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }

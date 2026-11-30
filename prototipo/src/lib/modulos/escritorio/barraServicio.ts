@@ -1,11 +1,11 @@
 import { CLAVE_BARRA, leerBarraAbierta } from './barraModelo';
 
-export function cargarBarra(): boolean {
-  try { return leerBarraAbierta(localStorage.getItem(CLAVE_BARRA)); }
+export function cargarBarra(clave = CLAVE_BARRA): boolean {
+  try { return leerBarraAbierta(localStorage.getItem(clave)); }
   catch { return true; }
 }
 
-export function guardarBarra(abierta: boolean): void {
-  try { localStorage.setItem(CLAVE_BARRA, abierta ? 'abierta' : 'cerrada'); }
+export function guardarBarra(abierta: boolean, clave = CLAVE_BARRA): void {
+  try { localStorage.setItem(clave, abierta ? 'abierta' : 'cerrada'); }
   catch { /* La elección sigue vigente durante esta sesión. */ }
 }

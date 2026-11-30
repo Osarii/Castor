@@ -22,9 +22,36 @@ test('plegar solo cierra el menú, guarda la preferencia y conserva el foco y lo
   }
   expect(dock).toContain('aria-expanded={desplegada} aria-controls="contenido-barra-inferior"');
   expect(dock).toContain('id="contenido-barra-inferior" inert={!desplegada}');
-  const atencion = dock.split('<div class="grupo-atencion">')[1];
+  const atencion = dock.split('<div class="grupo-atencion"')[1];
   for (const objetivo of ['necesitan', 'trabajando']) expect(atencion).toContain(`data-recorrido="${objetivo}"`);
   expect(dock.match(/<svelte:window[^>]+>/)?.[0]).not.toContain('onkeydown');
+});
+
+test('atención se pliega con preferencia propia, foco y contadores visibles para el recorrido', () => {
+  const cuerpo = dock.split('  function alternarAtencion() {')[1].split('\n  }')[0];
+  const ejecutar = new Function('alternarBarra', 'guardarBarra', 'CLAVE_ATENCION', 'plegarAtencion', 'estado', `let atencionDesplegada = estado; ${cuerpo}; return atencionDesplegada;`);
+  for (const inicial of [true, false]) {
+    let guardada: unknown, foco = 0;
+    expect(ejecutar(alternarBarra, (valor: boolean, clave: string) => guardada = [valor, clave], 'atencion', { focus: () => foco++ }, inicial)).toBe(!inicial);
+    expect(guardada).toEqual([!inicial, 'atencion']);
+    expect(foco).toBe(1);
+  }
+  expect(dock).toContain('$state(cargarBarra(CLAVE_ATENCION))');
+  expect(dock).toContain('aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion"');
+  expect(dock).toContain('id="contenido-barra-atencion" inert={!atencionDesplegada}');
+  const resumen = dock.split('class="plegar-barra resumen-atencion"')[1].split('</button>')[0];
+  expect(resumen).toContain('onclick={alternarAtencion}');
+  expect(resumen).toContain('{resumenAtencion}');
+  expect(resumen).toContain('{trabajando} trabajando');
+  for (const objetivo of ['necesitan', 'trabajando']) {
+    expect(resumen).toContain(`data-recorrido="${objetivo}"`);
+    expect(dock).toContain(`data-recorrido={atencionDesplegada ? '${objetivo}' : undefined}`);
+  }
+  const contenido = dock.split('id="contenido-barra-atencion"')[1].split('</nav>')[0];
+  expect(contenido).toContain('{#if atencionDesplegada}');
+  expect(contenido).toContain('class="contenido-atencion" transition:suave');
+  expect(contenido).toContain("import('./UsoIa.svelte')");
+  expect(uso).not.toMatch(/setInterval|setTimeout|onMount|consultar/);
 });
 
 // Contratos de disposición del CSS de producción; no sustituyen una medición en WebKit.

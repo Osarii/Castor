@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { alternarBarra, leerBarraAbierta } from './barraModelo';
+import { alternarBarra, CLAVE_ATENCION, leerBarraAbierta } from './barraModelo';
 import { cargarBarra, guardarBarra } from './barraServicio';
 
 test('la barra empieza abierta y solo acepta el cierre explícito guardado', () => {
@@ -11,16 +11,25 @@ test('la barra empieza abierta y solo acepta el cierre explícito guardado', () 
 
 test('la preferencia sobrevive una recarga y funciona sin almacenamiento', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let valor: string | null = null;
+  const valores = new Map<string, string>();
   try {
     Object.defineProperty(globalThis, 'localStorage', { configurable:true, value: {
-      getItem: () => valor, setItem: (_clave: string, dato: string) => { valor = dato; },
+      getItem: (clave: string) => valores.get(clave) ?? null,
+      setItem: (clave: string, dato: string) => { valores.set(clave, dato); },
     } });
+    expect(cargarBarra(CLAVE_ATENCION)).toBe(true);
     guardarBarra(false); expect(cargarBarra()).toBe(false);
+    expect(cargarBarra(CLAVE_ATENCION)).toBe(true);
+    guardarBarra(false, CLAVE_ATENCION);
     guardarBarra(true); expect(cargarBarra()).toBe(true);
+    expect(cargarBarra(CLAVE_ATENCION)).toBe(false);
+    guardarBarra(true, CLAVE_ATENCION);
+    expect(cargarBarra(CLAVE_ATENCION)).toBe(true);
     Object.defineProperty(globalThis, 'localStorage', { configurable:true, get() { throw new Error('Bloqueado'); } });
     expect(cargarBarra()).toBe(true);
     expect(() => guardarBarra(false)).not.toThrow();
+    expect(cargarBarra(CLAVE_ATENCION)).toBe(true);
+    expect(() => guardarBarra(false, CLAVE_ATENCION)).not.toThrow();
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
     else Reflect.deleteProperty(globalThis, 'localStorage');

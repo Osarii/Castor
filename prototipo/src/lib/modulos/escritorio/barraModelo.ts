@@ -1,4 +1,5 @@
 export const CLAVE_BARRA = 'quimera-barra-inferior-v1';
+export const CLAVE_ATENCION = 'quimera-barra-atencion-v1';
 
 /** Solo un cierre explícito cambia el valor inicial, incluso con datos corruptos. */
 export function leerBarraAbierta(valor: string | null): boolean {
