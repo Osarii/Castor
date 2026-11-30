@@ -28,6 +28,31 @@ fn salida(sesion: &Sesion, condicion: impl Fn(&str) -> bool) -> String {
 
 #[cfg(unix)]
 #[test]
+fn shell_interactivo_real_muestra_prompt_recibe_entrada_y_sale() {
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.arg("-i");
+    entorno::preparar(&mut cmd, std::env::vars_os(), None).unwrap();
+    cmd.env("PS1", "QUIMERA_PTY_LISTO> ");
+    let mut sesion = iniciar(cmd, 80, 24).unwrap();
+    assert!(salida(&sesion, |s| s.contains("QUIMERA_PTY_LISTO> ")).contains("QUIMERA_PTY_LISTO> "));
+    sesion.writer.lock().unwrap().write_all(b"printf 'RESPUESTA:%s\\n' \"$((19 + 23))\"; exit\r").unwrap();
+    assert!(salida(&sesion, |s| s.contains("RESPUESTA:42")).contains("RESPUESTA:42"));
+    let inicio = Instant::now();
+    while !sesion.salida.0.lock().unwrap().fin && inicio.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(sesion.salida.0.lock().unwrap().fin, "El lector debe terminar al salir del shell");
+    let mut estado = sesion.child.try_wait().unwrap();
+    while estado.is_none() && inicio.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+        estado = sesion.child.try_wait().unwrap();
+    }
+    assert!(estado.expect("El shell debe haber salido").success());
+    drop(sesion);
+}
+
+#[cfg(unix)]
+#[test]
 fn pty_real_entrada_resize_y_cierre_de_hijos() {
     let mut cmd = CommandBuilder::new("/bin/sh");
     cmd.args(["-m", "-c", "sleep 60 & hijo=$!; printf 'HIJO:%s\\n' \"$hijo\"; read linea; printf 'ENTRADA:%s\\n' \"$linea\"; wait"]);

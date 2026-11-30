@@ -12,22 +12,27 @@
   let controlador = $state<ReturnType<typeof montarSesion>>();
   $effect(() => controlador?.actualizarVisibilidad(visible));
 
-  onMount(() => {
-    const actual = montarSesion(host, solicitud, {
-      alAbrir: abierta => { sesion = abierta; },
-      alError: mensaje => { error = mensaje; },
-      alFinalizar: () => { finalizada = true; },
-    });
-    controlador = actual;
-    return () => actual.destruir();
-  });
+  function iniciar() {
+    controlador?.destruir(); controlador = undefined;
+    sesion = null; error = ''; finalizada = false;
+    try {
+      controlador = montarSesion(host, solicitud, {
+        alAbrir: abierta => { sesion = abierta; },
+        alError: mensaje => { error = mensaje; },
+        alFinalizar: () => { finalizada = true; },
+      });
+      controlador.actualizarVisibilidad(visible);
+    } catch (e) { error = String(e); finalizada = true; }
+  }
+  onMount(() => { iniciar(); return () => controlador?.destruir(); });
 </script>
 
 <section class="sesion" hidden={!visible} aria-label={sesion?.titulo ?? 'Abriendo terminal'}>
   <header><strong>{sesion?.titulo ?? (solicitud.proveedor ? `${solicitud.proveedor === 'codex' ? 'Codex' : 'Claude'} · ${solicitud.nombreCuenta}` : 'Terminal del proyecto')}</strong><span>{finalizada ? 'Proceso terminado' : 'Solo entrada manual'}</span></header>
   {#if sesion}<code class="carpeta">{sesion.carpeta}</code>{/if}
   {#if sesion?.cli}<p>CLI disponible: <code>{sesion.cli}</code> (variable QUIMERA_CLI). Para iniciar sesión, escribe el comando del proveedor: <code>{sesion.titulo.startsWith('Claude ·') ? 'claude auth login' : 'codex login'}</code>. {sesion.titulo.startsWith('Claude ·') ? 'Claude puede compartir el llavero del sistema; la carpeta separa su configuración de archivo.' : ''}</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if !sesion && !error}<p role="status">Abriendo terminal…</p>{/if}
+  {#if error}<p role="alert">{error}</p>{#if finalizada}<button class="b" onclick={iniciar}>Reintentar</button>{/if}{/if}
   <div class="pantalla" bind:this={host}></div>
 </section>
 <style>

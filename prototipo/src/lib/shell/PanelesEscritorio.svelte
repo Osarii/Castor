@@ -5,6 +5,7 @@
   import { untrack, type Component } from 'svelte';
   import { aplicaciones, escritorio, cerrarPanel } from './escritorio.svelte';
   import VentanaEscritorio from './VentanaEscritorio.svelte';
+  import PanelDiferido from './PanelDiferido.svelte';
   import type { Limites } from './ventanasModelo';
   let { area }: { area: Limites } = $props();
   // Una sola instancia de cada vista evita duplicar formularios e identificadores.
@@ -21,7 +22,7 @@
       {#if panel.id in cargadoresPaneles}
         {@const id = panel.id as keyof typeof cargadoresPaneles}
         {@const cargar = cargadoresPaneles[id] as () => Promise<{ default: Component<{ visible?: boolean }> }>}
-        {#await cargar()}<p role="status">{mensajesPaneles[id][0]}</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p role="alert">{mensajesPaneles[id][1]}</p>{/await}
+        <PanelDiferido {cargar} mensajes={mensajesPaneles[id]} visible={!panel.minimizada} />
       {:else if panel.id === 'tablero'}
         {#if !panel.minimizada}
           {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}
