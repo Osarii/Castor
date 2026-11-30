@@ -1,4 +1,5 @@
 import { CLAVE_FONDO, FONDO_INICIAL, leerFondo, normalizarFondo, type Fondo } from './fondos';
+import { crearUrlsFondo, liberarUrlsFondo } from '$lib/modulos/escritorio/imagenesFondo';
 
 function cargar() {
   try { return leerFondo(localStorage.getItem(CLAVE_FONDO)); }
@@ -36,10 +37,8 @@ async function operar(modo: IDBTransactionMode, accion: (store: IDBObjectStore) 
 }
 
 function urls(imagen: Blob | null, fija: Blob | null) {
-  if (url) URL.revokeObjectURL(url);
-  if (quieto) URL.revokeObjectURL(quieto);
-  url = imagen ? URL.createObjectURL(imagen) : '';
-  quieto = fija ? URL.createObjectURL(fija) : url;
+  liberarUrlsFondo(url, quieto);
+  ({ url, quieto } = imagen ? crearUrlsFondo(imagen, fija ?? imagen) : { url: '', quieto: '' });
   estadoFondo.url = url;
   estadoFondo.quieto = quieto;
 }

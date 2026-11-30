@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+// @ts-expect-error Svelte no publica tipos de su API interna.
+import { proxy } from 'svelte/internal/client';
 
-if (typeof (globalThis as Record<string, unknown>).$state === 'undefined') {
+{
   const s = ((val: unknown) => val) as unknown as {
     (val: unknown): unknown;
     snapshot: (val: unknown) => unknown;
   };
   s.snapshot = (val: unknown) => val;
-  (globalThis as Record<string, unknown>).$state = s;
+  Object.defineProperty(globalThis, '$state', { configurable: true, writable: true, value: s });
 }
 
 const {
@@ -50,6 +52,19 @@ describe('estado de chats por proyecto', () => {
     chats.porProyecto = {};
     chats.contextos = {};
     chats.activoProyectoId = null;
+  });
+
+  test('serializa el estado reactivo sin perder texto ni acciones pendientes', () => {
+    chats.porProyecto = proxy({});
+    chats.contextos = proxy({});
+    const accion = { intencion: 'cancelar' as const, objetivoId: 'objetivo', estado: 'pendiente' as const };
+    const texto = 'Texto con tildes, "comillas" y\nsalto de línea';
+    agregarMensajeChat('reactivo', { rol: 'usuario', texto, accionPendiente: accion });
+    guardarContextoLocal('reactivo', { repo: '/repo', base_commit: 'abc', archivos_codigo: ['a.ts'], archivos_pruebas: ['a.test.ts'] });
+    chats.porProyecto = {}; chats.contextos = {};
+    recargarChatsDesdeAlmacen();
+    expect(chats.porProyecto.reactivo.mensajes[0]).toMatchObject({ texto, accionPendiente: accion });
+    expect(obtenerContextoLocal('reactivo').archivos_codigo).toEqual(['a.ts']);
   });
 
   test('crea conversación por proyecto, persiste mensajes y los recupera al recargar', () => {

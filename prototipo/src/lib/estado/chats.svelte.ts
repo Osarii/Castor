@@ -71,11 +71,11 @@ export const chats = $state({
 });
 
 function persistirChats() {
-  escribirAlmacen(CLAVE_CHATS, $state.snapshot(chats.porProyecto));
+  escribirAlmacen(CLAVE_CHATS, chats.porProyecto);
 }
 
 function persistirContextos() {
-  escribirAlmacen(CLAVE_CONTEXTOS, $state.snapshot(chats.contextos));
+  escribirAlmacen(CLAVE_CONTEXTOS, chats.contextos);
 }
 
 export function generarIdMensaje(): string {
@@ -98,7 +98,7 @@ export function asegurarConversacion(proyectoId: string): ConversacionProyecto {
   };
   chats.porProyecto[proyectoId] = nueva;
   persistirChats();
-  return nueva;
+  return chats.porProyecto[proyectoId];
 }
 
 export function seleccionarChatProyecto(proyectoId: string): ConversacionProyecto {

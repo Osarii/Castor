@@ -41,6 +41,10 @@
     --glass-filter:blur(10px);
     --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
   }
+  :root:not([data-solido]):not(.solido) {
+    --cuotas-fondo:var(--centro);
+    --cuotas-tarjeta:color-mix(in srgb,var(--panel) 65%,transparent);
+  }
 }
 
 /* El marco de las ventanas usa tinte sin blur para mover y redimensionar con fluidez. */

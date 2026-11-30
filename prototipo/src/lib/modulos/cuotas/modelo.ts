@@ -34,11 +34,17 @@ export type Lectura = {
 };
 export const nombres: Record<Proveedor, string> = { codex: 'Codex', claude: 'Claude', agy: 'Gravity' };
 
-export function ventanas(lectura: Lectura | null, ahora = Date.now()) {
+export function fechaLectura(lectura?: Lectura | null) {
+  const fecha = lectura?.recibidoEn;
+  return typeof fecha === 'number' && Number.isFinite(fecha) && fecha >= 0 && Number.isFinite(new Date(fecha).getTime())
+    ? new Date(fecha).toLocaleString('es') : '—';
+}
+
+export function ventanas(lectura?: Lectura | null, ahora = Date.now()) {
   const datos = [lectura?.datos?.primary, lectura?.datos?.secondary];
   return [{ nombre: 'Sesión', minutos: 300 }, { nombre: 'Semana', minutos: 10080 }].map(({ nombre, minutos }) => {
     const dato = datos.find(d => d?.windowDurationMins === minutos);
     const vista = presentarVentana(dato, ahora);
-    return { nombre, ...vista, motivo: lectura?.motivo || (!dato ? 'El proveedor no informó esta ventana con duración verificable.' : 'El proveedor no informó un porcentaje válido.') };
+    return { nombre, ...vista, motivo: !lectura ? 'Sin consultar' : lectura.motivo ? 'Cuota no disponible' : !dato ? 'Ventana no informada' : 'Porcentaje no válido' };
   });
 }
