@@ -20,24 +20,47 @@ test('WebKit sin popover no lanza y el árbol visible oculta la webview', () => 
     originales.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
     Object.defineProperty(globalThis, k, { configurable: true, writable: true, value });
   };
-  let medir!: FrameRequestCallback, arbol = false;
-  const eventos = { addEventListener() {}, removeEventListener() {} };
+  let medir!: FrameRequestCallback, arbol = false, oculta = false, inerte = false, cuadros = 0;
+  let mutar!: MutationCallback;
+  const escuchas = new Map<string, EventListener>();
+  const eventos = { addEventListener(tipo: string, f: EventListener) { escuchas.set(tipo, f); }, removeEventListener(tipo: string) { escuchas.delete(tipo); } };
   const doc = { ...eventos, body: {}, hidden: false, querySelector(s: string) {
     if (s.includes(':popover-open')) throw new SyntaxError('Selector no soportado');
     return s.includes('aside') && arbol ? {} : null;
   } };
-  const observador = class { observe() {} disconnect() {} };
+  const observador = class { constructor(f: MutationCallback) { mutar = f; } observe() {} disconnect() {} };
+  const tamano = class { observe() {} disconnect() {} };
+  class Elemento {
+    contains() { return false; }
+    matches() { return false; }
+    closest(selector: string) { return selector.includes('[inert]') && inerte ? {} : null; }
+    querySelector() { return null; }
+    getBoundingClientRect() { return rect; }
+    checkVisibility() { return !oculta; }
+  }
   const rect = { x: 0, y: 0, width: 100, height: 100 };
   let area: unknown;
   try {
     for (const [k, v] of Object.entries({ document: doc, window: eventos, innerWidth: 500, innerHeight: 500,
-      CSS: { supports: () => false }, MutationObserver: observador, ResizeObserver: observador,
-      requestAnimationFrame: (f: FrameRequestCallback) => { medir = f; return 1; }, cancelAnimationFrame() {} })) sustituir(k, v);
-    const detener = seguirVista({ closest: () => null, getBoundingClientRect: () => rect } as unknown as HTMLElement, a => { area = a; });
+      CSS: { supports: () => false }, Element: Elemento, MutationObserver: observador, ResizeObserver: tamano,
+      requestAnimationFrame: (f: FrameRequestCallback) => { cuadros++; medir = f; return 1; }, cancelAnimationFrame() {} })) sustituir(k, v);
+    const detener = seguirVista(new Elemento() as unknown as HTMLElement, a => { area = a; });
     try {
       medir(0); expect(area).toEqual(rect);
       arbol = true; medir(0); expect(area).toBeNull();
+      arbol = false; oculta = true; medir(0); expect(area).toBeNull();
+      oculta = false; inerte = true; medir(0); expect(area).toBeNull();
+      inerte = false; medir(0); expect(area).toEqual(rect);
+      escuchas.get('pointerdown')!({ target: new Elemento() } as unknown as Event);
+      expect(area).toEqual(rect);
+      const anteriores = cuadros;
+      mutar([{ type: 'attributes', target: new Elemento() } as unknown as MutationRecord], {} as MutationObserver);
+      expect(cuadros).toBe(anteriores);
+      doc.hidden = true;
+      escuchas.get('visibilitychange')!(new Event('visibilitychange'));
+      expect(area).toBeNull();
     } finally { detener(); }
+    expect(escuchas.size).toBe(0);
   } finally {
     for (const [k, descriptor] of originales) {
       if (descriptor) Object.defineProperty(globalThis, k, descriptor); else Reflect.deleteProperty(globalThis, k);

@@ -18,13 +18,16 @@
   const activa = $derived(visible && escritorio.activa === 'navegador');
   function recibir(next: PaginaInternet) {
     if (destruido) return;
-    pagina = next;
+    if (JSON.stringify(pagina) !== JSON.stringify(next)) pagina = next;
     if (!editando && next.url) entrada = next.url;
   }
   async function ejecutar(action: string, data: Record<string, unknown> = {}) {
     if (ocupado) return;
     ocupado = true; error = '';
-    try { recibir(await navegador.enviar(action, data)); versionVista++; }
+    try {
+      recibir(await navegador.enviar(action, data));
+      if (['navigate', 'tab_new', 'tab_switch', 'tab_close'].includes(action)) versionVista++;
+    }
     catch (e) { if (!destruido) error = String(e instanceof Error ? e.message : e); }
     finally { ocupado = false; }
   }
@@ -42,9 +45,14 @@
     const clave = JSON.stringify(datos) + versionVista;
     if (!pagina.tabs.length || clave === ultima) return;
     ultima = clave;
-    untrack(() => { void navegador.enviar('layout', datos).catch(e => { if (!destruido) error = String(e); }); });
+    untrack(() => { void navegador.colocar(datos).catch(e => { ultima = ''; if (!destruido) error = String(e); }); });
   });
-  onMount(() => seguirVista(visor, siguiente => area = siguiente));
+  onMount(() => {
+    const detener = seguirVista(visor, siguiente => area = siguiente);
+    const salir = () => { void navegador.cerrar().catch(() => {}); };
+    window.addEventListener('pagehide', salir);
+    return () => { detener(); window.removeEventListener('pagehide', salir); };
+  });
   sondearVisible(async () => {
     if (!pagina.tabs.length || ocupado || destruido) return;
     try { recibir(await navegador.enviar('poll')); }

@@ -1,4 +1,15 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { crearCiclo } from './ciclo';
+
+let inicio: Promise<number> | undefined;
+let orden = 0;
+export function limpiarVistasInternet() {
+  if (isTauri()) {
+    inicio = invoke<number>('internet_browser', { action: 'reset', data: {} });
+    // El primer comando vuelve a propagar el fallo; evita un rechazo sin consumidor al arrancar.
+    void inicio.catch(console.error);
+  }
+}
 
 export interface PaginaInternet {
   url: string | null;
@@ -7,24 +18,16 @@ export interface PaginaInternet {
 
 export function crearNavegador() {
   const session = crypto.randomUUID();
-  let cola = Promise.resolve();
+  const sequence = ++orden;
   let abierta = false;
-  let cerrada = false;
-  function enviar(action: string, data: Record<string, unknown> = {}): Promise<PaginaInternet> {
-    const resultado = cola.then(async () => {
-      if (!isTauri()) throw new Error('La navegación integrada está disponible en la aplicación de escritorio de Quimera.');
-      if (cerrada && action !== 'close') throw new Error('Navegador cerrado');
-      if (!abierta && action !== 'close') {
-        await invoke('internet_browser', { action: 'open', data: { session } });
-        abierta = true;
-      }
-      return invoke<PaginaInternet>('internet_browser', { action, data: { ...data, session } });
-    });
-    cola = resultado.then(() => {}, () => {});
-    return resultado;
-  }
-  return {
-    enviar,
-    cerrar() { cerrada = true; return enviar('close'); },
-  };
+  const arranque = inicio;
+  return crearCiclo<PaginaInternet>(async (action, data) => {
+    if (!isTauri()) throw new Error('La navegación integrada está disponible en la aplicación de escritorio de Quimera.');
+    const generation = await arranque;
+    if (!abierta && action !== 'close') {
+      await invoke('internet_browser', { action: 'open', data: { session, generation, sequence } });
+      abierta = true;
+    }
+    return invoke<PaginaInternet>('internet_browser', { action, data: { ...data, session, generation } });
+  });
 }

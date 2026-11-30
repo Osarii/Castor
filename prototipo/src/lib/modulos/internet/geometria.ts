@@ -14,6 +14,7 @@ export function areaWeb(rect: AreaWeb, ancho: number, alto: number): AreaWeb | n
 export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null) => void) {
   let cuadro = 0, gesto = false;
   const ventana = elemento.closest('.ventana-escritorio');
+  const superposicion = '[aria-modal="true"], dialog, [role="menu"], [popover], .ventana > .cuerpo > aside';
   const admitePopover = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
   const medir = () => {
     cuadro = 0;
@@ -21,19 +22,30 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
     const tapada = document.querySelector('[aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
       || (admitePopover && document.querySelector('[popover]:popover-open > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
-    cambio(gesto || animando || tapada || document.hidden || ventana?.matches('.minimizada, .en-gesto, .vuelo, .inactiva-estrecha') ? null : area);
+    const admiteVisibilidad = typeof elemento.checkVisibility === 'function';
+    const estilo = admiteVisibilidad ? null : getComputedStyle(elemento);
+    const oculta = admiteVisibilidad ? !elemento.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) : estilo?.visibility !== 'visible' || estilo?.opacity === '0';
+    cambio(gesto || animando || tapada || oculta || document.hidden || elemento.closest('[inert], [hidden], [aria-hidden="true"]') || ventana?.matches('.minimizada, .en-gesto, .vuelo, .inactiva-estrecha') ? null : area);
     if (animando) programar();
   };
   const programar = () => { if (!cuadro) cuadro = requestAnimationFrame(medir); };
-  const empezar = () => { gesto = true; cambio(null); };
+  const empezar = (evento: PointerEvent) => {
+    if (!(evento.target instanceof Element) || !evento.target.closest('.ventana-arrastre, .ventana-tamano')) return;
+    gesto = true; cambio(null);
+  };
   const terminar = () => { gesto = false; programar(); };
-  const cambios = new MutationObserver(programar);
-  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'inert'] });
+  const visibilidad = () => { if (document.hidden) cambio(null); else terminar(); };
+  const relevante = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || !!nodo.querySelector(superposicion));
+  const cambios = new MutationObserver(registros => {
+    if (registros.some(r => r.type === 'attributes' ? relevante(r.target) : [...r.addedNodes, ...r.removedNodes].some(relevante))) programar();
+  });
+  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'aria-hidden', 'hidden', 'inert'] });
   const tamano = new ResizeObserver(programar);
   tamano.observe(elemento);
   window.addEventListener('resize', programar);
   window.addEventListener('scroll', programar, true);
-  document.addEventListener('visibilitychange', programar);
+  document.addEventListener('visibilitychange', visibilidad);
+  window.addEventListener('blur', terminar);
   document.addEventListener('pointerdown', empezar, true);
   document.addEventListener('pointerup', terminar, true);
   document.addEventListener('pointercancel', terminar, true);
@@ -42,7 +54,8 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
     cancelAnimationFrame(cuadro); cambios.disconnect(); tamano.disconnect();
     window.removeEventListener('resize', programar);
     window.removeEventListener('scroll', programar, true);
-    document.removeEventListener('visibilitychange', programar);
+    document.removeEventListener('visibilitychange', visibilidad);
+    window.removeEventListener('blur', terminar);
     document.removeEventListener('pointerdown', empezar, true);
     document.removeEventListener('pointerup', terminar, true);
     document.removeEventListener('pointercancel', terminar, true);

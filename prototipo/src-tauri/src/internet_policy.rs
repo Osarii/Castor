@@ -26,6 +26,7 @@ pub fn builder(app: tauri::AppHandle, label: &str, target: Url) -> WebviewBuilde
     WebviewBuilder::new(label, WebviewUrl::External(target))
         .incognito(true)
         .disable_drag_drop_handler()
+        .initialization_script_for_all_frames("document.addEventListener('visibilitychange',()=>{if(document.hidden){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});document.querySelectorAll('video').forEach(v=>{if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.()});}});")
         .on_navigation(|target| url(target.as_str()).is_ok())
         .on_new_window(move |target, _| {
             // Los enlaces con target=_blank permanecen en la vista aislada actual.

@@ -187,7 +187,25 @@ pub fn run() {
             ];
             handler(invoke)
         })
+        .on_page_load(|view, payload| {
+            if view.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                let state = view.state::<internet::InternetState>().inner().clone();
+                let generation = state.invalidate();
+                // No tomar el cerrojo en el hilo de interfaz: add_child puede estar esperándolo.
+                tauri::async_runtime::spawn_blocking(move || state.close_invalidated(generation));
+            }
+        })
         .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Resized(size) if size.width == 0 || size.height == 0) {
+                let state = window.state::<internet::InternetState>().inner().clone();
+                let parent = window.clone();
+                tauri::async_runtime::spawn_blocking(move || state.hide_if_minimized(&parent));
+            }
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                let state = window.state::<internet::InternetState>().inner().clone();
+                let generation = state.invalidate();
+                tauri::async_runtime::spawn_blocking(move || state.close_invalidated(generation));
+            }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
