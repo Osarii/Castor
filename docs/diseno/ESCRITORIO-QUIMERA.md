@@ -60,7 +60,9 @@ con un mensaje de estado, sin sonidos, destellos ni ejecución de agentes.
 - Maximizar ocupa el área disponible y restaurar recupera el tamaño anterior.
 - «Organizar ventanas» devuelve la distribución inicial. «Mostrar escritorio»
   minimiza todas las ventanas y mantiene el lanzador y los accesos disponibles.
-- Solo hay una instancia de cada panel. Navegar a esa vista en el área principal
+- Solo hay una instancia de cada panel, salvo Terminales: cada sesión tiene
+  su ventana independiente, hasta cuatro, sin pestañas internas. Navegar a otra
+  vista conserva las terminales. En las demás vistas, navegar al área principal
   retira el panel adicional para evitar formularios e identificadores duplicados.
 - La distribución de ventanas pertenece a la sesión actual. Las preferencias
   previas de tema, texto, accesibilidad y menú siguen guardándose como antes.

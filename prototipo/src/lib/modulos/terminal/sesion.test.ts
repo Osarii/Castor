@@ -5,6 +5,7 @@ import * as servicioTerminal from './servicio';
 let enviarEntrada: (texto: string) => void = () => {};
 const pintados: number[][] = [];
 let mediciones = 0;
+let dimensiones = { cols: 100, rows: 30 };
 mock.module('@xterm/xterm', () => ({ Terminal: class {
   cols = 80; rows = 24; options = {};
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} focus() {} dispose() {}
@@ -12,12 +13,13 @@ mock.module('@xterm/xterm', () => ({ Terminal: class {
   resize(cols: number, rows: number) { this.cols = cols; this.rows = rows; }
   write(bytes: Uint8Array, terminar: () => void) { pintados.push([...bytes]); terminar(); }
 } }));
-mock.module('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { mediciones++; return { cols: 100, rows: 30 }; } } }));
+mock.module('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { mediciones++; return dimensiones; } } }));
 const { montarSesion } = await import('./sesion');
 
 function prepararEntorno() {
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
+  const observadores = new Map<Element, () => void>();
   const doc = Object.assign(new EventTarget(), { hidden: false, documentElement: {} });
   const anteriores = new Map<string, PropertyDescriptor | undefined>();
   const entorno: Record<string, unknown> = {
@@ -26,13 +28,17 @@ function prepararEntorno() {
     requestAnimationFrame: (callback: FrameRequestCallback) => { frames.set(++frameId, callback); return frameId; },
     cancelAnimationFrame: (id: number) => { frames.delete(id); },
     MutationObserver: class { observe() {} disconnect() {} },
-    ResizeObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class {
+      constructor(private medir: () => void) {}
+      observe(host: Element) { observadores.set(host, this.medir); }
+      disconnect() { for (const [host, medir] of observadores) if (medir === this.medir) observadores.delete(host); }
+    },
   };
   for (const [clave, valor] of Object.entries(entorno)) {
     anteriores.set(clave, Object.getOwnPropertyDescriptor(globalThis, clave));
     Object.defineProperty(globalThis, clave, { configurable: true, value: valor });
   }
-  return { doc, pintar() {
+  return { doc, redimensionar(host: Element) { observadores.get(host)?.(); }, pintar() {
     const pendientes = [...frames.values()]; frames.clear();
     for (const callback of pendientes) callback(0);
   }, restaurar() {
@@ -123,6 +129,39 @@ test('entrada humana, pausa sin solapar y cierre de la sesión', async () => {
     sesion.destruir();
     for (const espia of espias) espia.mockRestore();
     restaurar();
+  }
+});
+
+test('cada ventana redimensiona y cierra su propia PTY; minimizar conserva la otra', async () => {
+  const entorno = prepararEntorno();
+  let abiertas = 0;
+  const abrir = spyOn(servicioTerminal, 'abrir').mockImplementation(async () => ({ id: `pty-${++abiertas}`, titulo: 'Terminal', carpeta: '/proyecto', cli: null }));
+  const cerrar = spyOn(servicioTerminal, 'cerrar').mockResolvedValue();
+  const resize = spyOn(servicioTerminal, 'redimensionar').mockResolvedValue();
+  const leer = spyOn(servicioTerminal, 'leer').mockResolvedValue({ bytes: [], fin: false });
+  const hosts = [0, 1].map(() => Object.assign(new EventTarget(), { clientWidth: 300, clientHeight: 200 }) as unknown as HTMLDivElement);
+  const sesiones = hosts.map((host, i) => montarSesion(host, { clave: `terminal-${i}` }, { alAbrir() {}, alError() {}, alFinalizar() {} }));
+  try {
+    await Bun.sleep(5);
+    sesiones.forEach(s => s.actualizarVisibilidad(true)); entorno.pintar();
+    await Bun.sleep(5); resize.mockClear();
+    dimensiones = { cols: 120, rows: 40 };
+    entorno.redimensionar(hosts[0]); entorno.pintar();
+    await Bun.sleep(5);
+    expect(resize.mock.calls).toEqual([['pty-1', 120, 40]]);
+    sesiones[0].actualizarVisibilidad(false);
+    expect(cerrar).not.toHaveBeenCalled();
+    sesiones[1].destruir();
+    expect(cerrar.mock.calls).toEqual([['pty-2']]);
+    sesiones[0].actualizarVisibilidad(true); entorno.pintar();
+    await Bun.sleep(5);
+    expect(abiertas).toBe(2);
+    expect(cerrar.mock.calls).toEqual([['pty-2']]);
+    sesiones[0].destruir();
+    expect(cerrar.mock.calls).toEqual([['pty-2'], ['pty-1']]);
+  } finally {
+    dimensiones = { cols: 100, rows: 30 };
+    abrir.mockRestore(); cerrar.mockRestore(); resize.mockRestore(); leer.mockRestore(); entorno.restaurar();
   }
 });
 

@@ -2,11 +2,42 @@ import { afterEach, expect, test } from 'bun:test';
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (v:unknown) => v;
 const { escritorio, abrirPanel, cerrarPanel, abrirTrabajo, abrirVentanaVacia, cerrarTrabajo, minimizarVentana, mostrarVentana, enfocarVentana, restaurarTrabajo, programarOrganizacion, terminarSalida } = await import('./escritorio.svelte');
 const { navegacionPrincipal, enfocarNavegacion, nav, irTarea } = await import('../estado/navegacion.svelte');
+const { terminalesUI } = await import('../modulos/terminal/estado.svelte');
+const { abrirTerminal, datosPanel } = await import('./escritorio.svelte');
 afterEach(() => {
+  terminalesUI.solicitudes = [];
   escritorio.trabajos = [{id:'principal',navegacion:navegacionPrincipal,minimizada:false}];
   escritorio.paneles = []; escritorio.orden = ['principal']; escritorio.activa = 'principal'; escritorio.principalMinimizada = false;
   escritorio.salidas = []; escritorio.distribucion = { revision:-1, ids:[] };
   enfocarNavegacion(navegacionPrincipal); navegacionPrincipal.irSeccion('proyectos'); escritorio.aviso = '';
+});
+
+test('terminales independientes: abrir, minimizar, restaurar, navegar y cerrar solo una', () => {
+  abrirPanel('terminal');
+  const primera = escritorio.paneles[0];
+  expect(primera.id).toBe('terminal');
+  expect(datosPanel(primera.id).nombre).toBe('Nueva terminal');
+  const segunda = abrirTerminal({ proveedor: 'codex', cuenta: 'prueba', nombreCuenta: 'Prueba' });
+  const solicitud = terminalesUI.solicitudes[1];
+  minimizarVentana(primera.id); minimizarVentana(segunda);
+  mostrarVentana(primera.id); mostrarVentana(segunda);
+  expect(escritorio.paneles).toHaveLength(2);
+  expect(escritorio.paneles[0]).toBe(primera);
+  expect(terminalesUI.solicitudes[1]).toBe(solicitud);
+  expect(datosPanel(segunda).nombre).toBe('Codex · Prueba');
+  navegacionPrincipal.irSeccion('ajustes');
+  expect(terminalesUI.solicitudes[1]).toBe(solicitud);
+  cerrarPanel(primera.id);
+  expect(escritorio.paneles.map(p => p.id)).toEqual([segunda]);
+  expect(terminalesUI.solicitudes).toEqual([solicitud]);
+  abrirPanel('terminal'); abrirPanel('terminal'); abrirPanel('terminal');
+  minimizarVentana(segunda);
+  abrirPanel('terminal');
+  expect(escritorio.paneles).toHaveLength(4);
+  expect(terminalesUI.solicitudes).toHaveLength(4);
+  expect(escritorio.aviso).toContain('cuatro terminales');
+  cerrarPanel(segunda);
+  expect(() => abrirTerminal({ repo: '/otro' })).not.toThrow();
 });
 
 test('abrir una ventana vacía enfoca su lista y elegir tarea conserva esa ventana', () => {

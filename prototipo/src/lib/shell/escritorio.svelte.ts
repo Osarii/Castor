@@ -3,6 +3,8 @@ import { leerTrabajo, MAX_TRABAJO, olvidarVentana } from './ventanasModelo';
 import type { NombreIcono } from '$lib/iconos';
 import { despuesDePintar } from './movimiento';
 import { panelesHerramientas, panelesCuotas } from '$lib/modulos/registro';
+import { terminalesUI, solicitar } from '$lib/modulos/terminal/estado.svelte';
+import { esTerminal, type IdTerminal, type SolicitudTerminal } from '$lib/modulos/terminal/modelo';
 
 export const aplicaciones = [
   ...panelesHerramientas,
@@ -19,10 +21,11 @@ export const aplicaciones = [
   { id: 'consumo', nombre: 'Consumo', icono: 'onda' },
 ] as const satisfies readonly { id: string; nombre: string; icono: NombreIcono }[];
 export type Aplicacion = (typeof aplicaciones)[number]['id'];
+export type IdPanel = Aplicacion | IdTerminal;
 export const escritorio = $state({
   trabajos: [{ id:'principal', navegacion:navegacionPrincipal, minimizada:false }] as { id:string; navegacion:Navegacion; minimizada:boolean }[],
   aviso: '',
-  paneles: [] as { id: Aplicacion; minimizada: boolean }[],
+  paneles: [] as { id: IdPanel; minimizada: boolean }[],
   principalMinimizada: false,
   activa: 'principal' as string,
   orden: ['principal'],
@@ -56,6 +59,24 @@ export function mostrarPrincipal() {
   mostrarVentana('principal');
 }
 export function abrirPanel(id: Aplicacion) {
+  if (id === 'terminal') {
+    try { abrirTerminal(); } catch (e) { escritorio.aviso = String(e); }
+    return;
+  }
+  registrarPanel(id);
+}
+export function abrirTerminal(datos?: Omit<SolicitudTerminal, 'clave'>) {
+  const id = solicitar(datos);
+  registrarPanel(id);
+  escritorio.aviso = '';
+  return id;
+}
+export function datosPanel(id: string) {
+  const app = aplicaciones.find(a => a.id === (esTerminal(id) ? 'terminal' : id))!;
+  const terminal = terminalesUI.solicitudes.find(s => s.clave === id);
+  return { ...app, nombre: terminal?.titulo ?? app.nombre, estado: terminal?.estado };
+}
+function registrarPanel(id: IdPanel) {
   const panel = escritorio.paneles.find(p => p.id === id);
   if (!panel || panel.minimizada) escritorio.organizar++;
   terminarSalida(id);
@@ -63,10 +84,14 @@ export function abrirPanel(id: Aplicacion) {
   else escritorio.paneles.push({ id, minimizada: false });
   enfocarVentana(id);
 }
-export function cerrarPanel(id: Aplicacion) {
+export function cerrarPanel(id: IdPanel) {
   if (!escritorio.paneles.some(p => p.id === id)) return;
   terminarSalida(id);
   escritorio.paneles = escritorio.paneles.filter(p => p.id !== id);
+  if (esTerminal(id)) {
+    terminalesUI.solicitudes = terminalesUI.solicitudes.filter(s => s.clave !== id);
+    olvidarVentana(id);
+  }
   escritorio.organizar++;
   escritorio.orden = escritorio.orden.filter(v => v !== id);
   if (escritorio.activa === id) enfocarVisible();
@@ -89,6 +114,7 @@ function enfocarVisible() {
 export function mostrarVentana(id: string) {
   const v = escritorio.trabajos.find(v => v.id === id);
   if (v) { if (v.minimizada) escritorio.organizar++; terminarSalida(id); v.minimizada = false; if (id === 'principal') escritorio.principalMinimizada = false; enfocarVentana(id); }
+  else if (escritorio.paneles.some(p => p.id === id)) registrarPanel(id as IdPanel);
   else abrirPanel(id as Aplicacion);
 }
 export function cerrarTrabajo(id: string) {

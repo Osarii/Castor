@@ -3,9 +3,10 @@
   import { nav } from '$lib/estado';
   import { cargadoresPaneles, mensajesPaneles } from '$lib/modulos/registro';
   import { untrack, type Component } from 'svelte';
-  import { aplicaciones, escritorio, cerrarPanel } from './escritorio.svelte';
+  import { datosPanel, escritorio, cerrarPanel } from './escritorio.svelte';
   import VentanaEscritorio from './VentanaEscritorio.svelte';
   import PanelDiferido from './PanelDiferido.svelte';
+  import { esTerminal } from '$lib/modulos/terminal/modelo';
   import type { Limites } from './ventanasModelo';
   let { area }: { area: Limites } = $props();
   // Una sola instancia de cada vista evita duplicar formularios e identificadores.
@@ -16,13 +17,13 @@
 </script>
 
 {#each escritorio.paneles as panel, i (panel.id)}
-  {@const app = aplicaciones.find(a => a.id === panel.id)!}
+  {@const app = datosPanel(panel.id)}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} indice={i + 1} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
-    <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador' || panel.id === 'terminal'}>
-      {#if panel.id in cargadoresPaneles}
-        {@const id = panel.id as keyof typeof cargadoresPaneles}
-        {@const cargar = cargadoresPaneles[id] as () => Promise<{ default: Component<{ visible?: boolean }> }>}
-        <PanelDiferido {cargar} mensajes={mensajesPaneles[id]} visible={!panel.minimizada} />
+    <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador' || esTerminal(panel.id)}>
+      {#if esTerminal(panel.id) || panel.id in cargadoresPaneles}
+        {@const id = (esTerminal(panel.id) ? 'terminal' : panel.id) as keyof typeof cargadoresPaneles}
+        {@const cargar = cargadoresPaneles[id] as () => Promise<{ default: Component<{ visible?: boolean; id?: string }> }>}
+        <PanelDiferido {cargar} mensajes={mensajesPaneles[id]} visible={!panel.minimizada} id={panel.id} />
       {:else if panel.id === 'tablero'}
         {#if !panel.minimizada}
           {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}

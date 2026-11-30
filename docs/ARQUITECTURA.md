@@ -64,7 +64,7 @@ Cada función de producto vive en `src/lib/modulos/<nombre>/`: componentes Svelt
 |---|---|
 | `asistente/` | `EntradaAsistente.svelte` es el acceso del shell; `Asistente.svelte` se importa al abrir. `modelo.ts` y `orbe.ts` validan respuestas y reacciones. `coordinador/` separa editor, modelo y servicio de planificación; se carga desde `herramientasAsistente`. |
 | `notas/` | `Notas.svelte`, `modelo.ts` (tipos, límites, validación y selección), `servicio.ts` (apuntes, portapapeles y descarga), `notasVersiones.ts` (persistencia del historial). Se conservan las claves v1 y los bytes del texto. |
-| `terminal/` | `TerminalPanel.svelte` compone sesiones; `TerminalSesion.svelte` presenta su estado. `sesion.ts` adapta xterm y controla eventos y recursos; `servicio.ts` concentra IPC y apertura humana; `modelo.ts` valida la entrada. xterm se carga con el panel. |
+| `terminal/` | `TerminalPanel.svelte` configura una sesión por ventana; `TerminalSesion.svelte` presenta su estado. `sesion.ts` adapta xterm y controla eventos y recursos; `servicio.ts` concentra IPC y apertura humana; `modelo.ts` valida la entrada. xterm se carga con el panel. |
 | `inspector/` | Vistas de carpeta/archivo y panel de proyecto, con IPC en `servicio.ts`. Lectura bajo demanda, sin sondeo. |
 | `cuotas/` | Vista por cuenta, `modelo.ts` con tipos y presentación de ventanas; `servicio.ts` consulta cuentas explícitas. No se consultan cuotas desde el dock. |
 | `automatizaciones/` | Interfaz, modelo de fechas/historial, servicio con almacenamiento exclusivo y estado de aplicación. Un temporizador hasta el próximo vencimiento; no ejecuta agentes sin aprobación. |

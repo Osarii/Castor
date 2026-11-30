@@ -3,9 +3,8 @@ import { gestoHumano, type SolicitudTerminal, type TerminalAbierta } from './mod
 
 export async function abrirTerminalHumana(evento: Event, datos: Omit<SolicitudTerminal, 'clave'>) {
   if (!gestoHumano(evento)) return;
-  const [{ solicitar }, { abrirPanel }] = await Promise.all([import('./estado.svelte'), import('$lib/shell/escritorio.svelte')]);
-  solicitar(datos);
-  abrirPanel('terminal');
+  const { abrirTerminal } = await import('$lib/shell/escritorio.svelte');
+  abrirTerminal(datos);
 }
 export const abrir = (solicitud: SolicitudTerminal) => invoke<TerminalAbierta>('terminal_abrir', { repo: solicitud.repo ?? null, proveedor: solicitud.proveedor ?? null, cuenta: solicitud.cuenta ?? null });
 export const cerrar = (id: string) => invoke<void>('terminal_cerrar', { id });
