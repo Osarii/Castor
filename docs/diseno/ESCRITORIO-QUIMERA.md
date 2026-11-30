@@ -60,7 +60,9 @@ con un mensaje de estado, sin sonidos, destellos ni ejecución de agentes.
 - Maximizar ocupa el área disponible y restaurar recupera el tamaño anterior.
 - «Organizar ventanas» devuelve la distribución inicial. «Mostrar escritorio»
   minimiza todas las ventanas y mantiene el lanzador y los accesos disponibles.
-- Solo hay una instancia de cada panel. Navegar a esa vista en el área principal
+- Solo hay una instancia de cada panel, salvo Terminales: cada sesión tiene
+  su ventana independiente, hasta cuatro, sin pestañas internas. Navegar a otra
+  vista conserva las terminales. En las demás vistas, navegar al área principal
   retira el panel adicional para evitar formularios e identificadores duplicados.
 - La distribución de ventanas pertenece a la sesión actual. Las preferencias
   previas de tema, texto, accesibilidad y menú siguen guardándose como antes.
@@ -69,10 +71,16 @@ En pantallas pequeñas las ventanas se ajustan al espacio disponible y se operan
 con sus controles y la barra inferior. No hace falta arrastrarlas fuera de la
 pantalla. La aplicación móvil instalable conserva su navegación propia.
 
-El desenfoque usa capas decorativas, sin transformar los contenedores de las
-vistas. Los menús flotantes y el navegador conservan sus coordenadas. Los
+El marco de las ventanas usa tinte sin desenfoque; el riel y las cápsulas
+conservan sus capas existentes. Los menús flotantes y el navegador conservan sus coordenadas. Los
 rectángulos se limitan al área disponible al mover, redimensionar o cambiar
 el tamaño de la pantalla.
+
+El refinamiento p32 comparte cabecera baja, controles sin cajas y borde neutro
+entre ventanas de trabajo, herramientas y terminales. El foco de teclado mantiene
+su contorno accesible. Internet y Diseño comparten pestañas verticales contraíbles
+y dirección redondeada, conservando sus acciones y límites. Véase
+[alcance y verificación de p32](../noche/p32.md).
 
 ## Verificación
 

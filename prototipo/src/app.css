@@ -187,7 +187,12 @@
   --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
-  --r-control: 9px; --r-panel: 16px; --r-dialogo: 18px;
+  --r-control: 18px; --r-panel: 16px; --r-dialogo: 18px;
+  --r-boton:999px;
+  --marco-linea:color-mix(in srgb,var(--linea) 30%,transparent);
+  --marco-activo:color-mix(in srgb,var(--txt3) 45%,transparent);
+  --control-suave:color-mix(in srgb,var(--secundario) 80%,transparent);
+  --h-cabecera:2.5rem;
   --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
   /* Alturas de app de escritorio */
   --h-fila: 36px; --h-control: 32px; --h-control-g: 36px; --h-barra: 52px;
@@ -273,7 +278,7 @@ button, input, select, textarea {
 
 /* Los formularios se integran con la superficie, incluso sin estilos locales. */
 select, input, textarea, fieldset { box-sizing:border-box; }
-select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), textarea {
+:where(select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), textarea) {
   border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt);
 }
 select { appearance:none; -webkit-appearance:none; padding:7px 32px 7px 10px; background-image:linear-gradient(45deg,transparent 50%,var(--txt2) 50%),linear-gradient(135deg,var(--txt2) 50%,transparent 50%); background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%; background-size:5px 5px; background-repeat:no-repeat; cursor:pointer; }
@@ -362,7 +367,7 @@ svg.lucide {
   gap: 6px;
   min-height: var(--h-control-g);
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: var(--r-boton);
   font-weight: 600;
   color: var(--sobre-pri);
   white-space: nowrap;

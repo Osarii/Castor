@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasUI, tareasVisibles, abrirPestanaTarea, irTarea } from '$lib/estado';
-  import { aplicaciones, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia } from './escritorio.svelte';
+  import { aplicaciones, datosPanel, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia } from './escritorio.svelte';
   import Portal from '$lib/ui/Portal.svelte';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { olvidarVentanas, MAX_TRABAJO } from './ventanasModelo';
@@ -40,7 +40,7 @@
     minimizarVentana('principal');
     for (const p of [...escritorio.trabajos, ...escritorio.paneles]) minimizarVentana(p.id);
   }
-  function abrirDesdeBarra(id: Aplicacion) { abrirPanel(id); }
+  function abrirDesdeBarra(id: string) { mostrarVentana(id); }
 </script>
 
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node) && !menu?.contains(e.target as Node)) abierto = false; }} />
@@ -67,8 +67,8 @@
       <button data-ventana={ventana.id} title={titulo} class="abierta" class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
     {/each}
     {#each escritorio.paneles as panel (panel.id)}
-      {@const app = aplicaciones.find(a => a.id === panel.id)!}
-      <button data-ventana={panel.id} title={app.nombre} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
+      {@const app = datosPanel(panel.id)}
+      <button data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
     {/each}
   </div>
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>
@@ -94,6 +94,7 @@
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
   .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
+  .abierta small { display:block; overflow:hidden; text-overflow:ellipsis; font-size:var(--f-etiqueta); font-weight:400; text-align:left; }
   button :global(.ic) { width:1.125rem; height:1.125rem; flex:none; pointer-events:none; }
   .anadir-panel { border-color:var(--linea2); background:var(--panel); }
   .lanzador { flex:none; }

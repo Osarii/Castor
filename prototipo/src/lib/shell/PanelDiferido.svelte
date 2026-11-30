@@ -1,10 +1,11 @@
 <script lang="ts">
   import { untrack, type Component } from 'svelte';
   import { conPlazo } from '$lib/util/conPlazo';
-  let { cargar, mensajes, visible }: {
-    cargar: () => Promise<{ default: Component<{ visible?: boolean }> }>;
+  let { cargar, mensajes, visible, id }: {
+    cargar: () => Promise<{ default: Component<{ visible?: boolean; id?: string }> }>;
     mensajes: readonly [string, string];
     visible: boolean;
+    id?: string;
   } = $props();
   const iniciar = () => conPlazo(cargar(), 'La vista tardó demasiado en abrirse.');
   let carga = $state(untrack(iniciar));
@@ -15,7 +16,7 @@
   {#await carga}
     <p role="status">{mensajes[0]}</p>
   {:then modulo}
-    <modulo.default {visible} />
+    <modulo.default {visible} {id} />
   {:catch error}
     <p role="alert">{mensajes[1]} {detalle(error)}</p>
     <button class="b" onclick={() => carga = iniciar()}>Reintentar</button>

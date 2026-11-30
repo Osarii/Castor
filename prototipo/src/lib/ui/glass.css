@@ -43,7 +43,7 @@
   }
 }
 
-/* Las ventanas aplican blur en su capa decorativa en VentanaEscritorio.svelte. */
+/* El marco de las ventanas usa tinte sin blur para mover y redimensionar con fluidez. */
 .ventana :is(.riel,.capsula) {
   backdrop-filter:var(--glass-filter,none);
   -webkit-backdrop-filter:var(--glass-filter,none);

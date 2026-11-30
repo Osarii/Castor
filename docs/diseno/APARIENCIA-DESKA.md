@@ -62,15 +62,15 @@ anteriores de barras y paneles de este documento.
 
 ## Modo oscuro glass
 
-Ambos temas utilizan reflejos estáticos y blur de 10 px en la capa exterior
-de las ventanas, el riel y las cápsulas superiores. El dock usa tinte sin blur. Conserva la paleta C;
+Ambos temas utilizan reflejos estáticos y blur de 10 px en el riel y las
+cápsulas superiores. Las ventanas y el dock usan tinte sin blur. Conserva la paleta C;
 campos, paneles de lectura y menús son opacos para conservar el contraste sobre
 fondos personalizados. El árbol desplegable tiene 96% de opacidad en ambos temas; paneles, campos y
 tarjetas de lectura son opacos. El centro de ventana tiene 93% de opacidad.
 
-El blur del panel principal y de los laterales vive en una capa decorativa con
-`pointer-events: none`, para conservar las coordenadas de menús flotantes y
-las herramientas del navegador. No se añaden animaciones al efecto.
+El blur del lateral del escritorio vive en una capa decorativa con
+`pointer-events: none`. El marco móvil de las ventanas prescinde de ese efecto
+para reducir composición al arrastrar y redimensionar.
 
 `glass.css` activa las transparencias solo cuando existe soporte de
 `backdrop-filter` y no se solicita `prefers-reduced-transparency: reduce`.

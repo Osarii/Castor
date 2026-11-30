@@ -8,3 +8,16 @@ export function entradaPermitida(enGesto: boolean, texto: string, composicion: s
   return enGesto || (!!composicion && texto === composicion && !texto.includes('\x1b'));
 }
 export const MAX_TERMINALES = 4;
+
+export type IdTerminal = 'terminal' | `terminal-${string}`;
+export function esTerminal(id: string): id is IdTerminal {
+  return id === 'terminal' || id.startsWith('terminal-');
+}
+export function siguienteTerminal(ids: readonly string[]): IdTerminal {
+  if (ids.filter(esTerminal).length >= MAX_TERMINALES) throw new Error('Máximo de cuatro terminales. Cierra una para abrir otra.');
+  return ids.includes('terminal') ? `terminal-${crypto.randomUUID()}` : 'terminal';
+}
+export function tituloTerminal(s?: SolicitudTerminal): string {
+  if (!s) return 'Nueva terminal';
+  return s.proveedor ? `${{ codex: 'Codex', claude: 'Claude', agy: 'Gravity' }[s.proveedor]} · ${s.nombreCuenta ?? s.cuenta ?? 'Perfil'}` : 'Terminal del proyecto';
+}

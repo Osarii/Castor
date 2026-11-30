@@ -51,7 +51,6 @@
     <span class="connection">{ready ? "Proyecto conectado" : "Sin conexión al proyecto"}</span>
   </header>
   <div class="center">
-    <p class="eyebrow">QUIMERA · NAVEGADOR</p>
     <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
     <div class="clock">
       <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
@@ -92,7 +91,7 @@
   .start {
     min-height: 440px; height: 100%; box-sizing: border-box;
     display: flex; flex-direction: column; padding: 24px clamp(20px, 4vw, 60px);
-    color: var(--txt); background: var(--bg); position: relative; isolation: isolate;
+    color: var(--txt); background: var(--panel); position: relative; isolation: isolate;
     overflow: auto;
   }
   .start-top { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 0.6875rem; color: var(--txt2); }
@@ -101,13 +100,12 @@
   .session > .connected { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 12%, transparent); }
   .connection { font-size: 0.625rem; color: var(--txt3); }
   .center { width: min(100%, 650px); margin: auto; padding: 44px 0; text-align: center; }
-  .eyebrow { font-size: 0.625rem; letter-spacing: .22em; color: var(--txt2); }
-  h2 { font-size: clamp(1.5rem, calc(2.6vw * var(--escala-texto, 1)), 2.375rem); font-weight: 450; line-height: 1.15; letter-spacing: -.055em; margin: 24px 0; }
+  h2 { font-size: clamp(1.25rem, calc(2vw * var(--escala-texto, 1)), 1.75rem); font-weight: 450; line-height: 1.25; letter-spacing: -.03em; margin: 24px 0; }
   h2 em { font-family: Georgia, serif; font-weight: 400; color: var(--txt2); }
   .clock { display: flex; flex-direction: column; gap: 4px; margin-bottom: 26px; }
   time { font-size: 1.6875rem; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
   .clock > span { font-size: 0.6875rem; color: var(--txt3); }
-  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: 18px; background: var(--panel); box-shadow: none; }
+  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: var(--r-boton); background: var(--campo); box-shadow: none; }
   form:focus-within { outline: 2px solid var(--pri-t); outline-offset: 3px; }
   form :global(.ic) { color: var(--txt2); flex-shrink: 0; }
   input { min-width: 0; width: 100%; background: transparent !important; border: 0 !important; padding: 10px 0 !important; outline: 0; font: inherit; font-size: 0.75rem; }

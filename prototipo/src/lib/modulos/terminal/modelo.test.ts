@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { gestoHumano, entradaPermitida } from './modelo';
+import { gestoHumano, entradaPermitida, siguienteTerminal, tituloTerminal } from './modelo';
 import { abrirTerminalHumana } from './servicio';
 test('rechaza eventos sintéticos de modelos y del puente', () => {
   expect(gestoHumano(new Event('click'))).toBe(false);
@@ -15,4 +15,22 @@ test('admite el texto confirmado de IME sin autorizar respuestas automáticas de
 });
 test('la apertura sintética no llega a cargar estado ni a invocar Tauri', async () => {
   await expect(abrirTerminalHumana(new Event('click'), { proveedor: 'codex', cuenta: 'predeterminada' })).resolves.toBeUndefined();
+});
+
+test('conserva el ID antiguo, distingue ventanas y cuenta también las minimizadas', () => {
+  expect(siguienteTerminal([])).toBe('terminal');
+  const ids = ['terminal'];
+  while (ids.length < 4) ids.push(siguienteTerminal(ids));
+  expect(new Set(ids).size).toBe(4);
+  expect(() => siguienteTerminal(ids)).toThrow('Máximo de cuatro');
+  expect(siguienteTerminal(ids.slice(1))).toBe('terminal');
+  expect(siguienteTerminal(['notas', 'inspector'])).toBe('terminal');
+});
+
+test('títulos de ventana con proveedor y perfil, sin confundir Gravity con Claude', () => {
+  expect(tituloTerminal()).toBe('Nueva terminal');
+  expect(tituloTerminal({ clave: 'terminal', repo: '/proyecto' })).toBe('Terminal del proyecto');
+  for (const [proveedor, nombre] of [['codex', 'Codex'], ['claude', 'Claude'], ['agy', 'Gravity']] as const) {
+    expect(tituloTerminal({ clave: 'terminal', proveedor, nombreCuenta: 'Prueba' })).toBe(`${nombre} · Prueba`);
+  }
 });

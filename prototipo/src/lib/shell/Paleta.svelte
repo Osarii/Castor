@@ -11,7 +11,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-  import { abrirPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana } from './escritorio.svelte';
+  import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana } from './escritorio.svelte';
   import { filasVentanas, seleccionarVentana } from './paletaVentanas';
   import { olvidarVentanas } from './ventanasModelo';
 
@@ -55,7 +55,7 @@
     if (!tareasUI.buscarAbierto) return [];
     const busqueda = consulta.trim();
     const q = norm(busqueda);
-    const v: Opcion[] = filasVentanas(escritorio, aplicaciones, proyectos.lista, tareasUI.objetivos, busqueda).map(x => ({ ...x, id: `v-${x.id}`, grupo: 'Ventanas', accion: () => recuperarVentana(x.id) }));
+    const v: Opcion[] = filasVentanas(escritorio, escritorio.paneles.map(p => ({ ...datosPanel(p.id), id: p.id })), proyectos.lista, tareasUI.objetivos, busqueda).map(x => ({ ...x, id: `v-${x.id}`, grupo: 'Ventanas', accion: () => recuperarVentana(x.id) }));
     const t: Opcion[] = tareas.map((x) => ({ id: `t-${x.id}`, grupo: 'Tareas', titulo: x.titulo, detalle: `${x.proyecto.nombre} · ${resumenTarea(x.objetivo, x.estado)}`, estado: x.estado, accion: () => abrirTarea(x.id, x.proyecto.id) }));
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
     const todas = [...t, ...p, ...comandos];

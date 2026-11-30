@@ -247,7 +247,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background: var(--panel);
     color: var(--txt);
   }
   .privacy-bar {
@@ -255,7 +255,7 @@
     align-items: center;
     gap: 12px;
     padding: 7px 10px;
-    border-bottom: 1px solid var(--linea);
+    border-bottom: 1px solid var(--marco-linea);
     background: var(--panel);
   }
   .privacy-bar button {

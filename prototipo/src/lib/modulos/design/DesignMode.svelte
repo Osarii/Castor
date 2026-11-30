@@ -3,6 +3,8 @@
   const { abrirChat, nav } = usarNavegacion();
   import "./design-mode.css";
   import BrowserHub from "./BrowserHub.svelte";
+  import Pestanas from "../internet/Pestanas.svelte";
+  import Icono from "$lib/ui/Icono.svelte";
   import VisualStyles from "./VisualStyles.svelte";
   import { createPreviewOwner } from "./previewOwner";
   import { previewVisibility } from "./previewVisibility.svelte";
@@ -483,28 +485,12 @@
           })}>Detener servidor</button
       ><small>Abre la dirección local de tu proyecto.</small>
     </div>{/if}
-  {#if ready && engine === "cdp"}<nav
-      class="toolbar browser-tabs"
-      aria-label="Pestañas del navegador"
-    >
-      {#each browserTabs as browserTab}<button
-          disabled={blocked}
-          aria-pressed={browserTab.active}
-          onclick={() =>
-            run(() => browserAction("tab_switch", { id: browserTab.id }))}
-          >{browserTab.title || "Proyecto"}</button
-        ><button
-          aria-label={`Cerrar ${browserTab.title || "pestaña"}`}
-          disabled={blocked || browserTabs.length <= 1}
-          onclick={() =>
-            run(() => browserAction("tab_close", { id: browserTab.id }))}
-          >×</button
-        >{/each}<button
-        disabled={blocked || browserTabs.length >= 5 || !page}
-        onclick={() => run(() => browserAction("tab_new", { url }))}
-        >Nueva pestaña</button
-      >
-    </nav>{/if}
+  <div class="browser-frame">
+  {#if ready && engine === "cdp"}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page} puedeCerrar={browserTabs.length > 1}
+    alAbrir={id => void run(() => browserAction("tab_switch", { id }))}
+    alCerrar={id => void run(() => browserAction("tab_close", { id }))}
+    alCrear={() => void run(() => browserAction("tab_new", { url }))} />{/if}
+  <div class="browser-body">
   <div class="toolbar browser-navigation" hidden={!ready}>
     <button
       aria-label="Atrás"
@@ -514,7 +500,7 @@
           engine === "cdp"
             ? browserAction("history_back")
             : navigate(history[index - 1], index - 1),
-        )}>←</button
+        )}><Icono nombre="atras" /></button
     >
     <button
       aria-label="Adelante"
@@ -525,12 +511,12 @@
           engine === "cdp"
             ? browserAction("history_forward")
             : navigate(history[index + 1], index + 1),
-        )}>→</button
+        )}><Icono nombre="sig" /></button
     >
     <button
       aria-label="Recargar"
       disabled={blocked || !page}
-      onclick={() => run(() => navigate(url, index))}>↻</button
+      onclick={() => run(() => navigate(url, index))}><Icono nombre="girando" /></button
     >
     <form
       onsubmit={(e) => {
@@ -923,6 +909,8 @@
           archivos anteriores y posteriores a la ejecución.</small
         >{/if}
     </aside>
+  </div>
+  </div>
   </div>
 </section>
 {#if draw && drawPage}<ScreenshotEditor
