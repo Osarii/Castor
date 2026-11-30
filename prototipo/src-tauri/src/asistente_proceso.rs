@@ -3,6 +3,24 @@ use std::{io::Read, process::{Child, Command, Stdio}, sync::{Arc, Mutex, atomic:
 
 pub const FALLO_CLI: &str = "El CLI terminó con error. Revisa su sesión, cuota o compatibilidad y vuelve a comprobar.";
 
+pub(crate) fn causa_error(sobre: &serde_json::Value) -> Option<&'static str> {
+    let subtipo = sobre["subtype"].as_str().unwrap_or("");
+    if sobre["is_error"] != true && !subtipo.starts_with("error_") { return None; }
+    // Solo se muestran mensajes propios; stdout puede contener rutas, credenciales o el prompt.
+    let diagnostico = serde_json::json!([sobre["errors"], sobre["error"], sobre["result"]]).to_string().to_ascii_lowercase();
+    Some(match subtipo {
+        "error_max_turns" => "Claude alcanzó el máximo de turnos sin completar la respuesta estructurada.",
+        "error_max_budget_usd" => "Claude alcanzó el límite de presupuesto de la consulta.",
+        "error_rate_limit" | "error_quota" => "Claude no pudo completar la consulta por su cuota o límite de uso. Revisa el consumo de la cuenta.",
+        "error_authentication" | "error_session" => "La sesión de Claude no es válida o venció. Inicia sesión con la cuenta elegida en Ajustes.",
+        _ if ["rate_limit", "rate limit", "quota", "usage limit", "credit balance", "hit your limit"].iter().any(|s| diagnostico.contains(s)) =>
+            "Claude no pudo completar la consulta por su cuota o límite de uso. Revisa el consumo de la cuenta.",
+        _ if ["authentication", "not logged in", "login required", "session expired", "invalid_api_key", "invalid api key", "oauth token"].iter().any(|s| diagnostico.contains(s)) =>
+            "La sesión de Claude no es válida o venció. Inicia sesión con la cuenta elegida en Ajustes.",
+        _ => FALLO_CLI,
+    })
+}
+
 static PROCESOS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 fn matar_grupo(pid: u32) {
     #[cfg(unix)]
@@ -54,12 +72,11 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
     drop(tx);
     let mut streams = [None, None];
     let inicio = Instant::now();
-    loop {
+    let status = loop {
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
         if inicio.elapsed() >= plazo { return Err("La herramienta excedió el tiempo límite".into()); }
         if let Some(status) = hijo.0.try_wait().map_err(|_| "No se pudo consultar la herramienta")? {
-            if !status.success() { return Err(FALLO_CLI.into()); }
-            break;
+            break status;
         }
         if let Ok((i, resultado)) = rx.try_recv() {
             let bytes = resultado.map_err(|_| "No se pudo leer la respuesta")?;
@@ -67,7 +84,7 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
             streams[i] = Some(bytes);
         }
         std::thread::sleep(Duration::from_millis(20));
-    }
+    };
     drop(hijo);
     while streams.iter().any(Option::is_none) {
         let (i, resultado) = rx.recv_timeout(Duration::from_secs(1)).map_err(|_| "La herramienta dejó la salida abierta")?;
@@ -76,6 +93,9 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
         streams[i] = Some(bytes);
     }
     let [stdout, stderr] = streams;
+    if let Some(sobre) = stdout.as_deref().and_then(|s| serde_json::from_slice(s).ok())
+        && let Some(causa) = causa_error(&sobre) { return Err(causa.into()); }
+    if !status.success() { return Err(FALLO_CLI.into()); }
     let bytes = stdout.filter(|s| !s.is_empty()).or(stderr).unwrap_or_default();
     String::from_utf8(bytes).map_err(|_| "Respuesta no válida".into())
 }
@@ -83,6 +103,31 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[test]
+    fn diagnosticos_json_con_y_sin_codigo_de_error_no_exponen_datos() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        for (subtipo, detalle, esperado) in [
+            ("error_max_turns", "", "máximo de turnos"),
+            ("error_max_budget_usd", "", "presupuesto"),
+            ("error_during_execution", "You hit your limit", "cuota"),
+            ("error_during_execution", "OAuth token expired", "sesión"),
+            ("error_desconocido", "", FALLO_CLI),
+            ("success", "quota exceeded", "cuota"),
+        ] {
+            let sobre = serde_json::json!({"type":"result", "subtype":subtipo, "is_error":true,
+                "errors":[detalle, "/perfil/privado token=secreto correo@privado.test"], "result":"prompt privado"}).to_string();
+            for rc in ["0", "1"] {
+                let error = ejecutar(Command::new("/bin/sh").args(["-c", "printf '%s' \"$1\"; echo 'stderr privado' >&2; exit \"$2\"", "cli-falso", &sobre, rc]), &cancel, Duration::from_secs(2)).unwrap_err();
+                assert!(error.contains(esperado), "{error}");
+                assert!(!error.contains("privado") && !error.contains("secreto"));
+                let contexto = crate::asistente_acciones::Contexto { proyectos: vec![], tareas: vec![], ventanas: vec![] };
+                assert_eq!(crate::asistente_acciones::validar_salida(&sobre, &contexto).unwrap_err(), error);
+            }
+        }
+        for salida in ["diagnóstico privado", "{json roto", r#"{"subtype":"privado","is_error":false}"#] {
+            assert_eq!(ejecutar(Command::new("/bin/sh").args(["-c", "printf '%s' \"$1\"; exit 1", "cli-falso", salida]), &cancel, Duration::from_secs(2)).unwrap_err(), FALLO_CLI);
+        }
+    }
     #[test]
     fn cancela_y_agota_plazo_sin_proveedor_real() {
         let cancel = Arc::new(AtomicBool::new(true));

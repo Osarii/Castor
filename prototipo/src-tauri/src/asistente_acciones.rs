@@ -91,6 +91,7 @@ pub fn esquema() -> String {
 
 pub fn validar_salida(s: &str, c: &Contexto) -> Result<Respuesta, String> {
     let sobre: serde_json::Value = serde_json::from_str(s).map_err(|_| "Formato de salida del CLI inválido. Vuelve a comprobar su compatibilidad.")?;
+    if let Some(causa) = crate::asistente_proceso::causa_error(&sobre) { return Err(causa.into()); }
     if sobre["type"] != "result" || sobre["subtype"] != "success" || sobre["is_error"] != false {
         return Err("El CLI no completó la respuesta. Revisa la sesión, cuota o límite de turnos.".into());
     }
@@ -127,7 +128,7 @@ mod tests {
     fn sobre_estructurado_estricto_y_compatibilidad_sin_extraer_prosa() {
         use serde_json::json;
         let respuesta = json!({"texto":"Propuesta", "acciones":[{"tipo":"proyecto","proyecto":0}]});
-        let sobre = json!({"type":"result","subtype":"success","is_error":false,"structured_output":respuesta,"result":"","usage":{}});
+        let sobre = json!({"type":"result","subtype":"success","is_error":false,"num_turns":2,"structured_output":respuesta,"result":"","usage":{}});
         assert!(validar_salida(&sobre.to_string(), &contexto()).is_ok());
         for (clave, valor) in [("type", json!("assistant")), ("subtype", json!("error_max_turns")), ("is_error", json!(true)), ("structured_output", json!({"texto":"x", "acciones":[{"tipo":"shell"}]}))] {
             let mut malo = sobre.clone(); malo[clave] = valor;

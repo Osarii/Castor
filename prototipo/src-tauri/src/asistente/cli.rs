@@ -46,6 +46,10 @@ fn entorno_cuenta(cmd: &mut Command, cuenta: &str, ruta: &std::path::Path) {
     }
     if cuenta != PREDETERMINADA { cmd.env("CLAUDE_CONFIG_DIR", ruta); }
 }
+pub(super) fn configurar_consulta(cmd: &mut Command, instrucciones: &str, datos: &str) {
+    // El comodín de disallowedTools bloquea también StructuredOutput, usado por json-schema.
+    cmd.args(["--print", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &crate::asistente_acciones::esquema(), "--system-prompt", instrucciones, "--", datos]);
+}
 fn suscripcion(ia: IA, s: &str) -> bool {
     match ia {
         IA::Codex => s.to_ascii_lowercase().contains("logged in using chatgpt"),
@@ -79,7 +83,7 @@ pub(super) fn capacidades(base: &Command, dir: &Carpeta, cancel: &Arc<AtomicBool
     let version = salida.split_whitespace().next().filter(|v| v.len() <= 40 && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
         .ok_or("Versión de Claude Code no reconocida. Actualiza el CLI y vuelve a comprobar.")?.to_string();
     let help = correr(&["--help"])?;
-    let flags = ["--safe-mode", "--tools", "--disallowedTools", "--strict-mcp-config", "--mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--json-schema", "--output-format", "--system-prompt"];
+    let flags = ["--safe-mode", "--tools", "--strict-mcp-config", "--mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--json-schema", "--output-format", "--system-prompt"];
     if flags.iter().any(|f| !help.contains(f)) {
         return Err(format!("Claude Code {version} incompatible: faltan barreras o salida estructurada. Actualiza el CLI y vuelve a comprobar."));
     }
@@ -114,6 +118,39 @@ pub(super) fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<Ato
 mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
+    #[cfg(unix)]
+    #[test]
+    fn consulta_estructurada_sin_bloquear_la_herramienta_interna() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let contexto = crate::asistente_acciones::Contexto { proyectos: vec![], tareas: vec![], ventanas: vec![] };
+        for instrucciones in [crate::asistente_acciones::INSTRUCCIONES, crate::coordinador::INSTRUCCIONES_PLAN] {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", r#"
+tools=no; turns=no; schema=no; mcp=no
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --disallowedTools)
+            if [ "$2" = '*' ]; then
+                echo '{"type":"result","subtype":"error_max_turns","is_error":true}'
+                exit 1
+            fi;;
+        --tools) [ "$2" = '' ] && tools=si;;
+        --max-turns) [ "$2" = 1 ] && turns=si;;
+        --json-schema) [ -n "$2" ] && schema=si;;
+        --mcp-config) [ "$2" = '{"mcpServers":{}}' ] && mcp=si;;
+    esac
+    shift
+done
+[ "$tools$turns$schema$mcp" = sisisisi ] || exit 2
+echo '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"","structured_output":{"texto":"Propuesta","acciones":[]}}'
+"#, "claude-falso"]);
+            configurar_consulta(&mut cmd, instrucciones, "{}");
+            let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(2)).unwrap();
+            assert_eq!(crate::asistente_acciones::validar_salida(&salida, &contexto).unwrap().texto, "Propuesta");
+            cmd.args(["--disallowedTools", "*"]);
+            assert!(ejecutar(&mut cmd, &cancel, Duration::from_secs(2)).unwrap_err().contains("máximo de turnos"));
+        }
+    }
     #[cfg(unix)]
     #[test]
     fn sesion_claude_con_identidad_heredada() {
@@ -161,7 +198,7 @@ case "$*" in
   *--max-turns*)
     if [ "$MODO" = incompatible ]; then echo 'diagnóstico privado' >&2; exit 1; fi
     echo 'Usage: claude auth [options] [command] status';;
-  *--help*) echo '--safe-mode --tools --disallowedTools --strict-mcp-config --mcp-config --no-session-persistence --setting-sources --settings --disable-slash-commands --json-schema --output-format --system-prompt';;
+  *--help*) echo '--safe-mode --tools --strict-mcp-config --mcp-config --no-session-persistence --setting-sources --settings --disable-slash-commands --json-schema --output-format --system-prompt';;
   *'auth status --json'*)
     case "$MODO" in
       ausente) echo '{"loggedIn":false}';;
