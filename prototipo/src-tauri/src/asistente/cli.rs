@@ -34,16 +34,16 @@ pub(super) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) ->
     let cuenta = match cuenta { Some(cuenta) => cuenta, None => store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into()) };
     let ruta = store.ruta(&cuenta).map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?;
     let mut cmd = Command::new(bin);
-    cmd.env_clear();
-    for key in ["HOME", "USERPROFILE", "PATH", "TMPDIR", "TEMP", "SystemRoot", "APPDATA", "LOCALAPPDATA"] {
-        if let Some(v) = std::env::var_os(key) { cmd.env(key, v); }
-    }
     entorno_cuenta(&mut cmd, &cuenta, &ruta);
     cmd.env("DISABLE_AUTOUPDATER", "1").env("DISABLE_TELEMETRY", "1");
     cmd.args(["--safe-mode", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}"]);
     Ok(cmd)
 }
 fn entorno_cuenta(cmd: &mut Command, cuenta: &str, ruta: &std::path::Path) {
+    cmd.env_clear();
+    for key in ["HOME", "USER", "LOGNAME", "USERPROFILE", "PATH", "TMPDIR", "TEMP", "SystemRoot", "APPDATA", "LOCALAPPDATA"] {
+        if let Some(v) = std::env::var_os(key) { cmd.env(key, v); }
+    }
     if cuenta != PREDETERMINADA { cmd.env("CLAUDE_CONFIG_DIR", ruta); }
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
@@ -114,6 +114,37 @@ pub(super) fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<Ato
 mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
+    #[cfg(unix)]
+    #[test]
+    fn sesion_claude_con_identidad_heredada() {
+        // El subproceso evita cambiar el entorno global de pruebas concurrentes.
+        if std::env::var("USER").as_deref() != Ok("quimera-p31") {
+            let salida = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "asistente::cli::tests::sesion_claude_con_identidad_heredada", "--nocapture"])
+                .env("USER", "quimera-p31").env("LOGNAME", "quimera-p31")
+                .env("ANTHROPIC_API_KEY", "no-heredar").env("CLAUDE_CONFIG_DIR", "/ajena")
+                .output().unwrap();
+            assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stdout));
+            return;
+        }
+        let dir = Carpeta::nueva().unwrap();
+        let mut base = Command::new("/bin/sh");
+        entorno_cuenta(&mut base, PREDETERMINADA, &dir.0);
+        base.args(["-c", r#"
+if [ "$USER" = quimera-p31 ] && [ "$LOGNAME" = quimera-p31 ] &&
+   [ "${ANTHROPIC_API_KEY+x}" != x ] && [ "${CLAUDE_CONFIG_DIR+x}" != x ]; then
+    echo '{"loggedIn":true,"authMethod":"claude.ai"}'
+else
+    echo '{"loggedIn":false}'
+fi
+"#]);
+        let salida = copiar_comando(&base).output().unwrap();
+        assert!(salida.status.success());
+        assert!(suscripcion(IA::Claude, &String::from_utf8_lossy(&salida.stdout)));
+        base.env_remove("USER");
+        let salida = copiar_comando(&base).output().unwrap();
+        assert!(!suscripcion(IA::Claude, &String::from_utf8_lossy(&salida.stdout)));
+    }
     #[cfg(unix)]
     #[test]
     fn parser_oculto_cache_incompatibilidad_y_sesion_sin_modelos() {

@@ -23,6 +23,8 @@ pub const ENV_AGY_BIN: &str = "ORCHESTOR_AGY_BIN";
 /// Variables del entorno que se pasan a los CLI aunque se limpie el resto.
 const VARS_HEREDADAS: &[&str] = &[
     "HOME",
+    "USER",
+    "LOGNAME",
     "USERPROFILE",
     "SystemRoot",
     "SYSTEMROOT",
@@ -428,6 +430,34 @@ mod tests {
             fs::set_permissions(&script, perms).unwrap();
         }
         script
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sesion_claude_con_identidad_heredada() {
+        // El subproceso evita cambiar el entorno global de pruebas concurrentes.
+        if std::env::var("USER").as_deref() != Ok("quimera-p31") {
+            let salida = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "objetivo_proveedores::tests::sesion_claude_con_identidad_heredada", "--nocapture"])
+                .env("USER", "quimera-p31").env("LOGNAME", "quimera-p31")
+                .env("ANTHROPIC_API_KEY", "no-heredar").env("CLAUDE_CONFIG_DIR", "/ajena")
+                .output().unwrap();
+            assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stdout));
+            return;
+        }
+        let script = crear_script_falso(r#"
+if [ "$USER" = quimera-p31 ] && [ "$LOGNAME" = quimera-p31 ] &&
+   [ "${ANTHROPIC_API_KEY+x}" != x ] && [ "${CLAUDE_CONFIG_DIR+x}" != x ]; then
+    echo '{"loggedIn":true}'
+else
+    echo '{"loggedIn":false}'
+fi
+"#);
+        let estado = sesion("claude", Some(&script));
+        let sin_usuario = sesion_con_entorno("claude", Some(&script), Some(&HashMap::from([("USER".into(), String::new())])));
+        fs::remove_dir_all(script.parent().unwrap()).unwrap();
+        assert_eq!(estado, SESION_ACTIVA);
+        assert_eq!(sin_usuario, SIN_SESION);
     }
 
     // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.
