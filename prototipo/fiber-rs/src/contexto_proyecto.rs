@@ -1,3 +1,6 @@
+#[path = "contexto_preparacion.rs"]
+mod preparacion;
+pub use preparacion::preparar;
 use serde::Serialize;
 use std::{fs, path::{Path, PathBuf}};
 
@@ -12,25 +15,37 @@ pub struct ContextoProyecto {
 
 pub fn detectar_contexto(repo: &Path) -> Result<ContextoProyecto, String> {
     let repo = repo.canonicalize().map_err(|e| format!("No se pudo resolver la ruta del repositorio: {e}"))?;
+    let toplevel = crate::safe_git::git_seguro(&repo, &["rev-parse", "--show-toplevel"])?;
+    if Path::new(&toplevel).canonicalize().ok().as_ref() != Some(&repo) {
+        return Err("Selecciona la carpeta raíz del proyecto, no una subcarpeta de otro repositorio.".into());
+    }
     let base_commit = crate::safe_git::head_sha(&repo).map_err(|e| format!("El directorio no es un repositorio Git válido o no tiene commits: {e}"))?;
     let raices_codigo: Vec<PathBuf> = ["src", "app", "lib"].into_iter().map(|d| repo.join(d)).filter(|p| p.is_dir()).collect();
     let mut rutas = Vec::new();
-    recolectar(&repo, &repo, &mut rutas)?;
+    recolectar(&repo, &repo, &mut rutas, &mut 5000)?;
     rutas.sort();
     let archivos_pruebas: Vec<_> = rutas.iter().filter(|r| es_prueba(r)).cloned().collect();
     let archivos_codigo = rutas.iter().filter(|r| es_codigo(r) && (raices_codigo.is_empty() || raices_codigo.iter().any(|base| base.strip_prefix(&repo).ok().is_some_and(|p| r.starts_with(&format!("{}/", p.to_string_lossy())))))).take(200).cloned().collect();
-    let comando_pruebas = comando_pruebas(&repo);
+    let comando_pruebas = comando_pruebas(&repo).or_else(|| {
+        archivos_pruebas.iter().any(|p| p.ends_with(".test.ts") || p.ends_with(".test.js")).then(|| "bun test".into())
+    });
     Ok(ContextoProyecto { repo: repo.to_string_lossy().into_owned(), base_commit, archivos_codigo, archivos_pruebas, comando_pruebas })
 }
 
-fn recolectar(repo: &Path, dir: &Path, rutas: &mut Vec<String>) -> Result<(), String> {
+fn recolectar(repo: &Path, dir: &Path, rutas: &mut Vec<String>, restantes: &mut usize) -> Result<(), String> {
+    // shortcut: inventario parcial acotado; usar un índice Git si se necesitan repositorios mayores.
+    if rutas.len() >= 500 || *restantes == 0 || dir.components().count() > repo.components().count() + 12 { return Ok(()); }
     for entrada in fs::read_dir(dir).map_err(|e| format!("No se pudo leer {}: {e}", dir.display()))? {
         let entrada = entrada.map_err(|e| format!("No se pudo leer una entrada: {e}"))?;
+        if rutas.len() >= 500 || *restantes == 0 { break; }
+        *restantes -= 1;
+        let tipo = entrada.file_type().map_err(|e| e.to_string())?;
+        if tipo.is_symlink() { continue; }
         let ruta = entrada.path();
         let nombre = entrada.file_name();
-        if ruta.is_dir() && (nombre.to_string_lossy().starts_with('.') || matches!(nombre.to_str(), Some("node_modules" | "target" | "dist" | "build" | "bin"))) { continue; }
-        if ruta.is_dir() { recolectar(repo, &ruta, rutas)?; }
-        else if ruta.is_file() && es_texto(&ruta) {
+        if tipo.is_dir() && (nombre.to_string_lossy().starts_with('.') || matches!(nombre.to_str(), Some("node_modules" | "target" | "dist" | "build" | "bin"))) { continue; }
+        if tipo.is_dir() { recolectar(repo, &ruta, rutas, restantes)?; }
+        else if tipo.is_file() && (es_codigo(&ruta.file_name().unwrap_or_default().to_string_lossy()) || es_prueba(&ruta.to_string_lossy())) && es_texto(&ruta) {
             if let Ok(rel) = ruta.strip_prefix(repo) { rutas.push(rel.to_string_lossy().replace('\\', "/")); }
         }
     }
@@ -38,6 +53,7 @@ fn recolectar(repo: &Path, dir: &Path, rutas: &mut Vec<String>) -> Result<(), St
 }
 
 fn es_texto(path: &Path) -> bool {
+    if !fs::metadata(path).is_ok_and(|m| m.len() <= 1_048_576) { return false; }
     fs::read(path).map(|b| !b.contains(&0) && std::str::from_utf8(&b).is_ok()).unwrap_or(false)
 }
 
@@ -53,10 +69,12 @@ fn es_codigo(ruta: &str) -> bool {
 }
 
 fn comando_pruebas(repo: &Path) -> Option<String> {
-    // Prioridad: Bun, pytest, unittest, Cargo, Make, Go.
+    // Solo detectar: nunca ejecutar pruebas durante la preparación.
     if let Ok(pkg) = fs::read_to_string(repo.join("package.json")) {
-        if serde_json::from_str::<serde_json::Value>(&pkg).ok().and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned)).is_some() {
-            return Some(if repo.join("bun.lock").exists() || repo.join("bun.lockb").exists() { "bun run test" } else { "npm test" }.into());
+        if let Some(test) = serde_json::from_str::<serde_json::Value>(&pkg).ok().and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned)) {
+            if !test.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|p| matches!(p, "node" | "npm" | "npx" | "yarn" | "pnpm")) {
+                return Some("bun --bun run test".into());
+            }
         }
     }
     if repo.join("pytest.ini").is_file() || repo.join("pyproject.toml").is_file() || repo.join("conftest.py").is_file() {
@@ -68,7 +86,7 @@ fn comando_pruebas(repo: &Path) -> Option<String> {
     if repo.join("tests").is_dir() && fs::read_dir(repo.join("tests")).ok().is_some_and(|it| it.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py"))) {
         return Some("python3 -m unittest discover -s tests".into());
     }
-    if repo.join("Cargo.toml").is_file() { return Some("cargo test".into()); }
+    if repo.join("Cargo.toml").is_file() { return Some("cargo test --offline".into()); }
     if repo.join("Makefile").is_file() && fs::read_to_string(repo.join("Makefile")).is_ok_and(|s| s.lines().any(|l| l.trim() == "test:")) { return Some("make test".into()); }
     if repo.join("go.mod").is_file() { return Some("go test ./...".into()); }
     None
@@ -99,7 +117,7 @@ mod tests {
         assert!(c.base_commit.len() == 40);
         assert_eq!(c.archivos_codigo, vec!["src/main.rs"]);
         assert_eq!(c.archivos_pruebas, vec!["tests/a.rs"]);
-        assert_eq!(c.comando_pruebas.as_deref(), Some("cargo test"));
+        assert_eq!(c.comando_pruebas.as_deref(), Some("cargo test --offline"));
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -107,7 +125,7 @@ mod tests {
     fn exige_repositorio_con_commit() {
         let p = std::env::temp_dir().join(format!("fiber-context-nogit-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&p).unwrap();
-        assert!(detectar_contexto(&p).unwrap_err().contains("Git válido o no tiene commits"));
+        assert!(detectar_contexto(&p).is_err());
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -127,10 +145,43 @@ mod tests {
         let p = repo();
         fs::write(p.join("package.json"), r#"{"scripts":{"test":"jest"}}"#).unwrap();
         fs::write(p.join("bun.lock"), "").unwrap();
-        assert_eq!(comando_pruebas(&p), Some("bun run test".into()));
+        assert_eq!(comando_pruebas(&p), Some("bun --bun run test".into()));
         fs::remove_file(p.join("package.json")).unwrap();
         fs::remove_file(p.join("bun.lock")).unwrap();
         assert_eq!(comando_pruebas(&p), None);
         fs::remove_dir_all(p).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod pruebas_seguridad {
+    use super::*;
+    #[test]
+    fn bun_sin_lock_y_cargo_siempre_offline() {
+        let root = std::env::temp_dir().join(format!("deteccion-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("package.json"), r#"{"scripts":{"test":"bun test src"}}"#).unwrap();
+        assert_eq!(comando_pruebas(&root).as_deref(), Some("bun --bun run test"));
+        fs::write(root.join("package.json"), r#"{"scripts":{"test":"npm run legacy"}}"#).unwrap();
+        assert_eq!(comando_pruebas(&root), None);
+        fs::write(root.join("Cargo.toml"), "").unwrap();
+        assert_eq!(comando_pruebas(&root).as_deref(), Some("cargo test --offline"));
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn inventario_no_sigue_enlaces_ni_ciclos() {
+        let root = std::env::temp_dir().join(format!("deteccion-{}", uuid::Uuid::new_v4()));
+        crate::safe_git::inicializar_repo_desechable(&root).unwrap();
+        fs::create_dir(root.join("src")).unwrap();
+        std::os::unix::fs::symlink(&root, root.join("src/ciclo")).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", root.join("src/secreto.ts")).unwrap();
+        fs::write(root.join("src/real.test.ts"), "import { test } from 'bun:test';").unwrap();
+        let c = detectar_contexto(&root).unwrap();
+        assert_eq!(c.archivos_pruebas, vec!["src/real.test.ts"]);
+        assert_eq!(c.comando_pruebas.as_deref(), Some("bun test"));
+        assert!(!c.archivos_codigo.iter().any(|r| r.contains("ciclo") || r.contains("secreto")));
+        assert!(detectar_contexto(&root.join("src")).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 }

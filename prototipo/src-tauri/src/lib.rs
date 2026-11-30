@@ -10,6 +10,7 @@ mod quimera;
 mod chat;
 mod asistente;
 mod coordinador;
+mod coordinador_alcance;
 mod asistente_acciones;
 mod asistente_proceso;
 mod cuentas_codex;
@@ -169,6 +170,8 @@ pub fn run() {
             asistente::asistente_proveedores,
             asistente::asistente_consultar,
             coordinador::coordinador_borrador,
+            coordinador::coordinador_preparar,
+            coordinador::coordinador_validar,
             asistente::asistente_cancelar,
             design::design_mode,
             vista_cambios::diff_lineas,

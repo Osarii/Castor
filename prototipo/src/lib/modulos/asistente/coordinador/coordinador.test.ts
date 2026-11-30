@@ -56,9 +56,9 @@ test('revisar no crea y cualquier edición invalida la confirmación anterior', 
   const revision = await servicio.revisar(texto);
   await expect(servicio.guardar(`${texto} `, revision, true)).rejects.toThrow('Revisa');
   await expect(servicio.guardar(texto, revision, false)).rejects.toThrow('Revisa');
-  expect(llamadas.map(([n]) => n)).toEqual(['previsualizar']);
+  expect(llamadas.map(([n]) => n)).toEqual(['coordinador_validar', 'previsualizar']);
   await servicio.guardar(texto, revision, true);
-  expect(llamadas.map(([n]) => n)).toEqual(['previsualizar', 'crear']);
+  expect(llamadas.map(([n]) => n)).toEqual(['coordinador_validar', 'previsualizar', 'coordinador_validar', 'crear']);
 });
 test('reutiliza aprobación, continuación, pausa y cancelación existentes', async () => {
   const { servicio, llamadas } = doble();
@@ -120,4 +120,37 @@ test('los roles por defecto también requieren cuenta explícita', () => {
 test('avisa cuando la primera fase espera la confirmación manual', () => {
   expect(avisoObjetivo({ tareas: [{ estado: 'pendiente', revision_manual: true, id: 'fase-1' }], avisos: [] } as unknown as ObjetivoPersistente))
     .toBe('0 de 1 fases listas. Necesita tu atención: fase-1.');
+});
+
+test('prepara un proyecto sin carpeta y traduce el comando detectado', async () => {
+  const llamadas: unknown[] = [];
+  const invocar = (async (nombre: string, args: unknown) => {
+    llamadas.push([nombre, args]);
+    return { ...contexto, comando_pruebas: null };
+  }) as typeof invoke;
+  const c = await crearServicioCoordinador(invocar).preparar('nasa');
+  expect(llamadas).toEqual([['coordinador_preparar', { proyectoId: 'nasa', repo: null }]]);
+  expect(c).toMatchObject({ proyecto_id: 'nasa', test_command: '', base_commit: contexto.base_commit });
+});
+
+test('el planificador propone alcance y pruebas para un repositorio vacío sin ejecutar', async () => {
+  const propuesta = { fases: [], archivos_codigo: ['src/nasa.ts'], archivos_pruebas: ['tests/nasa.test.ts'], test_command: 'bun test' };
+  const { servicio, llamadas } = doble({ texto: JSON.stringify(propuesta), acciones: [] });
+  const vacio = { ...contexto, archivos_codigo: [], archivos_pruebas: [], test_command: '' };
+  const r = await servicio.planificar('id', 'Hackathon NASA', vacio, 'personal', true);
+  expect(r.contexto).toEqual({ ...vacio, archivos_codigo: propuesta.archivos_codigo, archivos_pruebas: propuesta.archivos_pruebas, test_command: 'bun test' });
+  expect(llamadas.map(([nombre]) => nombre)).toEqual(['asistente_consultar', 'coordinador_borrador']);
+});
+
+test('si falta una decisión pregunta solo eso y no crea un borrador', async () => {
+  const { servicio, llamadas } = doble({ texto: JSON.stringify({ pregunta: '¿Qué datos de NASA quieres consultar?' }), acciones: [] });
+  await expect(servicio.planificar('id', 'NASA', contexto, 'personal', true)).rejects.toThrow('¿Qué datos de NASA');
+  expect(llamadas).toHaveLength(1);
+});
+
+test('acota el inventario para proyectos grandes sin exigir que el usuario lo recorte', () => {
+  const mensaje = mensajePlanificacion('Añade búsqueda', { ...contexto, archivos_codigo: Array.from({ length: 500 }, (_, i) => `src/modulo-${i}.ts`) });
+  expect(new TextEncoder().encode(mensaje).length).toBeLessThanOrEqual(4000);
+  expect(mensaje).toContain('src/modulo-0.ts');
+  expect(mensaje).toContain('archivos nuevos');
 });

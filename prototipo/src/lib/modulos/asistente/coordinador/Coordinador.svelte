@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { proyectos, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
+  import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
   import { abrirTareaTablero, escritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
@@ -17,7 +17,7 @@
 
   let { alEstado }: { alEstado: (estado: Estado, texto: string) => void } = $props();
 
-  let proyecto = $state(''), pedido = $state(''), repo = $state(''), base = $state(''), pruebas = $state('');
+  let proyecto = $state(nav.proyecto || chats.activoProyectoId || ''), pedido = $state(''), repo = $state(''), base = $state(''), pruebas = $state('');
   let codigo = $state(''), archivosPruebas = $state(''), cuenta = $state('');
   let cuentas = $state<CuentaCuota[]>([]), error = $state(''), aviso = $state('');
   let ocupado = $state(false), consulta = $state(''), vigente = true;
@@ -38,15 +38,26 @@
 
   function cambiarProyecto() {
     const c = obtenerContextoLocal(proyecto);
-    repo = c.repo || proyectos.lista.find(p => p.id === proyecto)?.repo || '';
+    repo = proyectos.lista.find(p => p.id === proyecto)?.repo || c.repo || '';
     base = c.base_commit || proyectos.lista.find(p => p.id === proyecto)?.base_commit || ''; pruebas = c.test_command || '';
     codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
     texto = ''; revision = null; guardado = false; error = ''; aviso = '';
+    if (proyecto) void ejecutar(preparar);
+  }
+  function aplicarContexto(c: ContextoCoordinador) {
+    repo = c.repo; base = c.base_commit; pruebas = c.test_command;
+    codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
+    guardarContextoLocal(proyecto, c);
+  }
+  async function preparar() {
+    const id = proyecto;
+    const c = await servicio.preparar(id, repo);
+    if (!vigente || id !== proyecto) return;
+    aplicarContexto({ ...c, archivos_codigo: [], archivos_pruebas: [] });
   }
   function contexto(): ContextoCoordinador {
-    if (!proyecto || !repo.trim() || !/^[a-f\d]{40}$/i.test(base) || !pruebas.trim() || !lineas(codigo).length || !lineas(archivosPruebas).length) {
-      throw new Error('Indica proyecto, repositorio, base Git de 40 caracteres, pruebas y archivos exactos.');
-    }
+    if (!proyecto) throw new Error('¿Para qué proyecto preparo el plan?');
+    if (!repo.trim() || !/^[a-f\d]{40}$/i.test(base)) throw new Error('No pude leer la carpeta del proyecto. Selecciona su carpeta en Avanzado.');
     return { proyecto_id: proyecto, repo: repo.trim(), base_commit: base, test_command: pruebas.trim(), archivos_codigo: lineas(codigo), archivos_pruebas: lineas(archivosPruebas) };
   }
   async function ejecutar(fn: () => Promise<void>) {
@@ -62,15 +73,24 @@
   }
   function planificar() {
     void ejecutar(async () => {
-      const c = contexto();
+      // Leer HEAD otra vez antes de enviar la petición al planificador.
+      const detectado = await servicio.preparar(proyecto, repo);
+      repo = detectado.repo; base = detectado.base_commit;
+      if (!pruebas) pruebas = detectado.test_command;
+      const elegido = contexto();
+      const c = { ...elegido,
+        archivos_codigo: elegido.archivos_codigo.length ? elegido.archivos_codigo : detectado.archivos_codigo,
+        archivos_pruebas: elegido.archivos_pruebas.length ? elegido.archivos_pruebas : detectado.archivos_pruebas };
       if (!cuenta || !window.confirm(`Planificar con Claude · cuenta ${cuenta}. Consume cuota de tu suscripción (porcentaje restante: consulta la lectura de esta cuenta). Se envían el pedido y las rutas relativas indicadas. ¿Confirmar?`)) return;
       const id = crypto.randomUUID(); consulta = id;
       try {
-        const plan = await servicio.planificar(id, pedido, c, cuenta, true);
+        const resultado = await servicio.planificar(id, pedido, c, cuenta, true);
+        const plan = resultado.plan;
         if (!vigente || consulta !== id) return;
         plan.titulo = pedido.trim().slice(0, 200);
         texto = JSON.stringify(asignar(plan), null, 2); revision = null; guardado = false;
-        guardarContextoLocal(proyecto, c);
+        aplicarContexto(resultado.contexto);
+        revision = await servicio.revisar(texto);
       } finally { if (consulta === id) consulta = ''; }
     });
   }
@@ -117,6 +137,7 @@
       cuentaClaude = cuenta; cuentaCodex = lista.find(c => c.proveedor === 'codex')?.id ?? ''; cuentaAgy = lista.find(c => c.proveedor === 'agy')?.id ?? '';
     }).catch(e => { if (vigente) error = String(e); });
     void cargarTareas();
+    if (proyecto) cambiarProyecto();
     return () => { vigente = false; detenerConsulta(); };
   });
 </script>
@@ -126,8 +147,9 @@
   <p>Revisa el plan antes de guardar. Planificar y continuar requieren tu confirmación y consumen cuota. El panda no tiene shell ni escribe en terminales. No publica, hace push ni borra.</p>
   <fieldset disabled={ocupado || guardado}>
     <label>Proyecto<select bind:value={proyecto} onchange={cambiarProyecto}><option value="">Elige un proyecto</option>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
-    <label>Pedido<textarea bind:value={pedido} rows="4" maxlength="2000"></textarea></label>
-    <details><summary>Contexto y permisos del plan</summary>
+    <label>Pedido<textarea oninput={() => { texto = ''; revision = null; }} bind:value={pedido} rows="4" maxlength="2000"></textarea></label>
+    <p role="status">{repo ? `Carpeta: ${repo}. Base Git: ${base.slice(0, 8)}. ${pruebas ? `Pruebas: ${pruebas}.` : 'El plan propondrá cómo verificar el proyecto.'}` : 'Prepararé una carpeta dedicada si el proyecto aún no tiene repositorio.'} Los archivos los propone el plan; podrás revisarlos antes de aprobar.</p>
+    <details oninput={() => { texto = ''; revision = null; }}><summary>Avanzado · contexto y permisos del plan</summary>
       <label>Repositorio<input bind:value={repo} /></label><label>Base Git (SHA-1)<input bind:value={base} maxlength="40" /></label>
       <label>Comando de pruebas del motor<input bind:value={pruebas} /></label>
       <label>Archivos de código autorizados, uno por línea<textarea bind:value={codigo} rows="3"></textarea></label>
@@ -144,14 +166,14 @@
       <details><summary>Roles, modelos y cuentas propuestas</summary><SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || guardado} compacto />
         <button onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
       </details>
-      <EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} />
+      <details><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
       <p>Se exige aprobación manual por fase. Revisa los ámbitos de escritura antes de guardar.</p>
       <button onclick={revisar}>Validar y revisar plan con Fiber</button>
     </fieldset>
     {#if revision}
       <p>Cuentas: {resumenCuentas(revision.plan)} · Presupuesto máximo: {revision.plan.politica.max_invocaciones} invocaciones. Guardar no ejecuta agentes.</p>
       <ol>{#each revision.previa.tareas as t}<li><strong>{t.id}</strong>: {t.criterio}<p>{t.agentes.join(', ')} · depende de {t.depende_de.join(', ') || 'ninguna'} · {t.invocaciones_por_intento} invocaciones por intento</p>{#each t.contratos as c}<p>Escritura: {c.alcance.join(', ')}</p>{/each}</li>{/each}</ol>
-      <button class="primario" disabled={ocupado || guardado || texto !== revision.texto} onclick={guardar}>{guardado ? 'Guardado en pausa' : 'Confirmar plan y guardar en pausa'}</button>
+      <button class="primario" disabled={ocupado || guardado || texto !== revision.texto} onclick={guardar}>{guardado ? 'Guardado en pausa' : 'Aprobar plan y guardar en pausa'}</button>
     {/if}
   {/if}
   <h3>Seguimiento real</h3>
@@ -173,5 +195,5 @@
 </section>
 
 <style>
-  section,fieldset,label{display:grid;gap:.6rem;min-width:0}section{gap:.85rem}fieldset{border:0;padding:0;margin:0}h3,h4,p{margin:0}h3{font-size:1rem}h4{font-size:var(--f-cuerpo)}p,li{font-size:var(--f-sec);line-height:1.5;overflow-wrap:anywhere}p{color:var(--txt2)}input,select,textarea{width:100%;padding:.6rem;border:1px solid var(--linea2);border-radius:var(--r-control);font:inherit;background:var(--campo);color:var(--txt)}textarea{resize:vertical}button{min-height:2.25rem;padding:.5rem .75rem;background:var(--campo);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-control);white-space:normal}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.55}.primario{background:var(--pri);color:var(--sobre-pri)}.primario:hover:not(:disabled){background:var(--pri-hover)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}summary{cursor:pointer;padding:.5rem 0}article{display:grid;gap:.6rem;padding-block:.75rem;border-top:1px solid var(--linea)}ol{padding-left:1.25rem;margin:0}[role=alert]{color:var(--rojo)}
+  section,fieldset,label{display:grid;gap:.6rem;min-width:0}section{gap:.85rem}fieldset{border:0;padding:0;margin:0}h3,h4,p{overflow-wrap:anywhere;margin:0}h3{font-size:1rem}h4{font-size:var(--f-cuerpo)}p,li{font-size:var(--f-sec);line-height:1.5;overflow-wrap:anywhere}p{color:var(--txt2)}input,select,textarea{width:100%;padding:.6rem;border:1px solid var(--linea2);border-radius:var(--r-control);font:inherit;background:var(--campo);color:var(--txt)}textarea{resize:vertical}button{min-height:2.25rem;padding:.5rem .75rem;background:var(--campo);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-control);white-space:normal}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.55}.primario{background:var(--pri);color:var(--sobre-pri)}.primario:hover:not(:disabled){background:var(--pri-hover)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}summary{cursor:pointer;padding:.5rem 0}article{display:grid;gap:.6rem;padding-block:.75rem;border-top:1px solid var(--linea)}ol{padding-left:1.25rem;margin:0}[role=alert]{color:var(--rojo)}
 </style>
