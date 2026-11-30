@@ -231,7 +231,7 @@
   .compacta { inset:0!important; width:100%!important; height:100%!important; }
   .compacta .ventana-tamano { display:none; }
   .inactiva-estrecha { display:none; }
-  .minimizada { pointer-events:none; visibility:hidden; }
+  .minimizada { display:none; }
   .ventana-cabecera { flex-shrink:0; min-height:var(--h-cabecera); display:flex;flex-wrap:wrap; align-items:center; gap:6px; padding:2px 7px; border-bottom:1px solid var(--marco-linea); background:transparent; border-radius:var(--r-dialogo) var(--r-dialogo) 0 0; }
   .activa .ventana-arrastre { color:var(--txt); }
   .ventana-arrastre { display:flex; align-items:center; gap:8px; flex:1; min-width:5rem; min-height:2rem; padding:0 5px; cursor:grab; touch-action:none; color:var(--txt2); font-size:var(--f-sec); font-weight:650; }

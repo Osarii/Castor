@@ -3,6 +3,7 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { ASCII_INCORPORADOS, PARES, cuadrosAscii, validarImagen, type Fondo } from './fondos';
   import { fondo, estadoFondo, aplicarFondo, cargarImagenFondo, guardarImagenFondo, restaurarFondo } from './fondos.svelte';
+  import { crearUrlsFondo, liberarUrlsFondo } from '$lib/modulos/escritorio/imagenesFondo';
   let borrador = $state<Fondo>({ ...fondo });
   let archivo = $state<Blob | null>(null);
   let fija = $state<Blob | null>(null);
@@ -21,7 +22,7 @@
     const actualizar = () => visible = !document.hidden;
     actualizar();
     document.addEventListener('visibilitychange', actualizar);
-    return () => { document.removeEventListener('visibilitychange', actualizar); if (vistaUrl) URL.revokeObjectURL(vistaUrl); if (vistaFija) URL.revokeObjectURL(vistaFija); };
+    return () => { document.removeEventListener('visibilitychange', actualizar); limpiarVista(); };
   });
   $effect(() => {
     if (borrador.tipo !== 'ascii' || cuadros.length < 2 || pausado || movimientoReducido()) return;
@@ -51,26 +52,31 @@
         const canvas = document.createElement('canvas');
         const escala = Math.min(1, 1920 / bitmap.width, 1080 / bitmap.height);
         canvas.width = Math.max(1, Math.round(bitmap.width * escala)); canvas.height = Math.max(1, Math.round(bitmap.height * escala));
-        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         fotograma = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo congelar el GIF.')), 'image/png'));
       }
-      if (vistaUrl) URL.revokeObjectURL(vistaUrl);
-      if (vistaFija) URL.revokeObjectURL(vistaFija);
+      liberarUrlsFondo(vistaUrl, vistaFija);
       archivo = blob; fija = fotograma;
-      vistaUrl = URL.createObjectURL(blob); vistaFija = URL.createObjectURL(fotograma);
+      ({ url: vistaUrl, quieto: vistaFija } = crearUrlsFondo(blob, fotograma));
       borrador.tipo = 'imagen'; error = '';
     } catch (err) { error = String(err); }
     finally { bitmap?.close(); input.value = ''; }
   }
   async function aplicar() {
     try {
-      if (borrador.tipo === 'imagen' && archivo && fija) await guardarImagenFondo(archivo, fija);
+      if (borrador.tipo === 'imagen' && archivo && fija) { await guardarImagenFondo(archivo, fija); limpiarVista(); }
       else if (borrador.tipo === 'imagen' && !estadoFondo.url) throw new Error('Selecciona una imagen primero.');
       aplicarFondo(borrador);
       error = estadoFondo.error;
     } catch (e) { error = String(e); }
   }
-  function restaurar() { restaurarFondo(); borrador = { ...fondo }; archivo = null; fija = null; error = estadoFondo.error; }
+  function limpiarVista() {
+    liberarUrlsFondo(vistaUrl, vistaFija); vistaUrl = ''; vistaFija = '';
+    archivo = null; fija = null;
+  }
+  function restaurar() {
+    restaurarFondo(); limpiarVista(); borrador = { ...fondo }; error = estadoFondo.error;
+  }
 </script>
 
 <section class="selector-fondo" aria-labelledby="titulo-fondo">
