@@ -16,24 +16,61 @@ pub struct ResultadoAuditoriaAlcance {
     pub violations: Vec<ViolacionAlcance>,
 }
 
-fn normalizar_ruta(ruta: &str) -> String {
-    ruta.trim()
-        .replace('\\', "/")
-        .trim_start_matches("./")
-        .to_string()
+/// Rutas portables estrictas; no normalizar entradas que podrían ocultar escapes.
+pub fn ruta_relativa_valida(ruta: &str) -> bool {
+    !ruta.is_empty() && ruta.trim() == ruta
+        && !ruta.contains(['\\', ':', '*', '?', '[', ']', '{', '}'])
+        && !ruta.chars().any(char::is_control)
+        && !ruta.split('/').any(|p| p.is_empty() || p == "." || p == ".." || p.ends_with(['.', ' '])
+            || es_dispositivo_windows(p))
+}
+
+fn es_dispositivo_windows(parte: &str) -> bool {
+    let nombre = parte.split('.').next().unwrap_or(parte);
+    match nombre.len() {
+        3 => ["con", "prn", "aux", "nul"].iter().any(|p| nombre.eq_ignore_ascii_case(p)),
+        4 => (nombre.as_bytes()[..3].eq_ignore_ascii_case(b"com") || nombre.as_bytes()[..3].eq_ignore_ascii_case(b"lpt"))
+            && matches!(nombre.as_bytes()[3], b'1'..=b'9'),
+        _ => false,
+    }
+}
+
+pub fn patron_valido(patron: &str) -> bool {
+    if patron == "**" { return true; }
+    let ruta = patron.strip_suffix("/**").or_else(|| patron.strip_suffix("/*"))
+        .or_else(|| patron.strip_suffix('/')).unwrap_or(patron);
+    ruta_relativa_valida(ruta) && !es_ruta_protegida(ruta)
+}
+
+/// Resuelve una ruta concreta sin seguir enlaces, incluidos destinos aún no creados.
+pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::PathBuf, String> {
+    if !ruta_relativa_valida(relativa) || es_ruta_protegida(relativa) {
+        return Err(format!("CANDIDATE_PATH_INVALID: {relativa}"));
+    }
+    let mut actual = raiz.to_path_buf();
+    for parte in std::iter::once("").chain(relativa.split('/')) {
+        if !parte.is_empty() { actual.push(parte); }
+        match std::fs::symlink_metadata(&actual) {
+            Ok(meta) if meta.file_type().is_symlink() => return Err(format!("CANDIDATE_PATH_SYMLINK: {relativa}")),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("CANDIDATE_PATH_IO: {relativa}: {e}")),
+            _ => {}
+        }
+    }
+    Ok(actual)
 }
 
 /// Comprueba si `ruta` coincide con un patrón de `write_scope`.
 pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
-    let r = normalizar_ruta(ruta);
-    let p = normalizar_ruta(patron);
-    if r.is_empty() || r.starts_with('/') || r.split('/').any(|s| s == "..") {
+    let r = ruta;
+    let p = patron;
+    if !ruta_relativa_valida(r) || es_ruta_protegida(r) || !patron_valido(p) {
         return false;
     }
+    if p == "**" { return true; }
     if let Some(prefijo) = p.strip_suffix("/**") {
         r == prefijo || r.starts_with(&format!("{prefijo}/"))
     } else if p.ends_with('/') {
-        r.starts_with(&p)
+        r.starts_with(p)
     } else if let Some(prefijo) = p.strip_suffix("/*") {
         if let Some(resto) = r.strip_prefix(&format!("{prefijo}/")) {
             !resto.contains('/')
@@ -56,8 +93,8 @@ pub fn auditar_alcance(archivos_modificados: &[String], write_scope: &[String]) 
     let mut violations = Vec::new();
 
     for archivo in archivos_modificados {
-        let norm = normalizar_ruta(archivo);
-        if norm.is_empty() || norm.starts_with('/') || norm.split('/').any(|s| s == "..") {
+        let norm = archivo.as_str();
+        if !ruta_relativa_valida(norm) {
             violations.push(ViolacionAlcance {
                 path: archivo.clone(),
                 reason: "PATH_ESCAPE".into(),
@@ -89,6 +126,37 @@ pub fn auditar_alcance(archivos_modificados: &[String], write_scope: &[String]) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn todo_el_proyecto_incluye_raiz_pero_nunca_secretos_git_ni_escapes() {
+        let scope = vec!["**".into()];
+        for ruta in ["index.html", "package.json", "Cargo.toml", "assets/icon.svg", ".github/workflows/check.yml", "src/app.ts"] {
+            assert!(ruta_autorizada(ruta, &scope), "{ruta}");
+            assert!(auditar_alcance(&[ruta.into()], &scope).ok);
+        }
+        for ruta in [".git", ".git/config", "lib/.git/hooks/pre-commit", ".env", ".env.local", ".envrc", "src/.env.prod", "llave.pem", "cert.key", ".ssh/id_rsa", "id_ed25519", "../escape", "./../escape", "/etc/passwd", "C:/escape", "C:\\escape", "src/../fuera", "./index.html", "", "src//x", ".git./config", "src/.git /config", "NUL", "con.txt", "COM1"] {
+            assert!(!ruta_autorizada(ruta, &scope), "{ruta}");
+            assert!(!auditar_alcance(&[ruta.into()], &scope).ok, "{ruta}");
+        }
+        for patron in ["*", "***", "**/src", "/**", "../**", "C:/**", ".git/**", ".env/**", "src//**", "src///"] { assert!(!patron_valido(patron), "{patron}"); }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rechaza_enlaces_intermedios_finales_y_colgantes() {
+        let root = std::env::temp_dir().join(format!("scope-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        for (nombre, destino) in [("enlace", "/tmp"), ("colgante", "/no/existe/fiber")] {
+            std::os::unix::fs::symlink(destino, root.join(nombre)).unwrap();
+            for ruta in [nombre.to_owned(), format!("{nombre}/nuevo.html")] {
+                assert!(ruta_autorizada(&ruta, &["**".into()]));
+                assert!(ruta_segura(&root, &ruta).is_err());
+            }
+        }
+        assert!(ruta_segura(&root, "nuevo/index.html").is_ok());
+        assert!(ruta_segura(&root, "../fuera").is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn permite_archivos_exactos_y_glob_doble_asterisco() {

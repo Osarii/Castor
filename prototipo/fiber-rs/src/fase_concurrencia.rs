@@ -93,6 +93,8 @@ mod tests {
 
     #[test]
     fn dependencias_y_alcances_deciden_si_dos_fases_pueden_concurrir() {
+        let total = plan(["**", "index.html"], vec![]);
+        assert!(!concurrentes(&total, 0, 1));
         let mut p = plan(["src/a.rs", "src/b.rs"], vec![]);
         p.tareas[0].estado = EstadoTarea::EnCurso;
         assert!(elegibles(&p, 1));

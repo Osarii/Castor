@@ -37,8 +37,6 @@ export type ValidacionContexto =
   | { ok: true; contexto: ContextoChatQuimera }
   | { ok: false; faltantes: string[]; errores: string[]; mensaje: string };
 
-export const RAICES_PERMITIDAS_FIBER = ['src/', 'tests/', 'workflows/', 'docs/'] as const;
-
 const INTENCIONES_VALIDAS: ReadonlySet<string> = new Set<IntencionChatQuimera>([
   'construir',
   'estado',
@@ -82,7 +80,7 @@ export function parsearListaRutas(texto: string): string[] {
 }
 
 /**
- * Valida una ruta exacta relativa permitida por Fiber (`src/`, `tests/`, `workflows/` o `docs/`).
+ * Valida una ruta exacta relativa al proyecto; Fiber revisa las protecciones al guardar.
  */
 export function validarRutaArchivoFiber(ruta: string): string | null {
   const limpia = ruta.trim();
@@ -102,9 +100,8 @@ export function validarRutaArchivoFiber(ruta: string): string | null {
   if (limpia.endsWith('/')) {
     return `La ruta «${limpia}» debe apuntar a un archivo concreto, no a una carpeta.`;
   }
-  const raizValida = RAICES_PERMITIDAS_FIBER.some((r) => limpia.startsWith(r) && limpia.length > r.length);
-  if (!raizValida) {
-    return `La ruta «${limpia}» debe empezar por src/, tests/, workflows/ o docs/.`;
+  if (limpia !== ruta || limpia.includes(':') || /[{}\x00-\x1f\x7f]/.test(limpia) || limpia.split('/').some(s => !s)) {
+    return `La ruta «${limpia}» no es una ruta relativa válida.`;
   }
   return null;
 }

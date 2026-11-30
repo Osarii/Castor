@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
   import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
   import { abrirTareaTablero, escritorio } from '$lib/shell/escritorio.svelte';
@@ -172,7 +173,7 @@
     </fieldset>
     {#if revision}
       <p>Cuentas: {resumenCuentas(revision.plan)} · Presupuesto máximo: {revision.plan.politica.max_invocaciones} invocaciones. Guardar no ejecuta agentes.</p>
-      <ol>{#each revision.previa.tareas as t}<li><strong>{t.id}</strong>: {t.criterio}<p>{t.agentes.join(', ')} · depende de {t.depende_de.join(', ') || 'ninguna'} · {t.invocaciones_por_intento} invocaciones por intento</p>{#each t.contratos as c}<p>Escritura: {c.alcance.join(', ')}</p>{/each}</li>{/each}</ol>
+      <ol>{#each revision.previa.tareas as t}<li><strong>{t.id}</strong>: {t.criterio}<p>{t.agentes.join(', ')} · depende de {t.depende_de.join(', ') || 'ninguna'} · {t.invocaciones_por_intento} invocaciones por intento</p>{#each t.contratos as c}<p>Escritura: {resumirAlcance(c.alcance)}</p>{/each}</li>{/each}</ol>
       <button class="primario" disabled={ocupado || guardado || texto !== revision.texto} onclick={guardar}>{guardado ? 'Guardado en pausa' : 'Aprobar plan y guardar en pausa'}</button>
     {/if}
   {/if}

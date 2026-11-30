@@ -69,8 +69,7 @@
   let tareaId = $state('principal');
   let criterio = $state('');
   let revisionManual = $state(true);
-  // svelte-ignore state_referenced_locally
-  let archivosAceptacionTexto = $state(pruebas.join('\n'));
+  let archivosAceptacionTexto = $state('');
   let dependenciasTexto = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
   let cuentaCodex = $state('');
@@ -96,12 +95,12 @@
       },
       objective: 'Implementar funcionalidad persistente verificable',
       plantilla: null,
-      authorized_files: archivos,
+      authorized_files: ['**'],
       assignments: [
         {
           id: 'principal',
           agent: agente,
-          write_scope: archivos,
+          write_scope: ['**'],
         },
       ],
       budget: {
@@ -428,6 +427,7 @@
       <section class="bloque-form">
         <div class="sec-cab">
           <h3 class="sec-titulo">Plan de trabajo y manifiesto S0</h3>
+          <p class="modal-desc">Escritura por defecto: todo el proyecto. Puedes restringirla en el manifiesto avanzado. Git, secretos, enlaces y rutas externas están protegidos.</p>
           <button
             type="button"
             class="btn-toggle-modo"

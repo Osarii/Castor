@@ -4,7 +4,7 @@
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,24 +139,7 @@ impl Drop for CandidatoTemporal {
     }
 }
 
-fn ruta_segura(raiz: &Path, relativa: &str) -> Result<PathBuf, String> {
-    let ruta = Path::new(relativa);
-    if ruta.components().next().is_none()
-        || !ruta.components().all(|c| matches!(c, Component::Normal(_)))
-    {
-        return Err(format!("CANDIDATE_PATH_INVALID: {relativa}"));
-    }
-    let mut actual = raiz.to_path_buf();
-    for componente in ruta.components() {
-        actual.push(componente);
-        if let Ok(meta) = fs::symlink_metadata(&actual) {
-            if meta.file_type().is_symlink() {
-                return Err(format!("CANDIDATE_PATH_SYMLINK: {relativa}"));
-            }
-        }
-    }
-    Ok(actual)
-}
+use crate::scope_audit::ruta_segura;
 
 fn huella_candidato(raiz: &Path, rutas: &[String]) -> Result<Vec<u8>, String> {
     let mut hash = Sha256::new();

@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::contracts::{es_ruta_protegida, sha256_hex};
+use crate::contracts::sha256_hex;
 
 pub const MISSION_SCHEMA: &str = "orchestor.mission/v1";
 pub const MAX_REPAIRS: u32 = 2;
@@ -19,7 +19,6 @@ pub const MISSION_REVIEWERS: &[&str] = &["claude", "codex", "antigravity"];
 /// Supervisor y auditor por omisión cuando el manifiesto no los indica.
 pub const SUPERVISOR_POR_DEFECTO: &str = "claude";
 pub const AUDITOR_POR_DEFECTO: &str = "claude";
-pub const MISSION_ROOTS: &[&str] = &["src/", "tests/", "workflows/", "docs/"];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "UPPERCASE")]
@@ -198,13 +197,8 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
             ));
         }
         for archivo in &a.write_scope {
-            if es_ruta_protegida(archivo) || archivo.contains("..") {
+            if !crate::scope_audit::patron_valido(archivo) {
                 return Err(format!("MANIFEST_PROTECTED_FILE: '{archivo}'"));
-            }
-            if !MISSION_ROOTS.iter().any(|r| archivo.starts_with(r)) {
-                return Err(format!(
-                    "MANIFEST_ROOT_INVALID: '{archivo}' fuera de raíces permitidas"
-                ));
             }
             if !archivos_asignados.insert(archivo.clone()) {
                 return Err(format!(
@@ -212,6 +206,9 @@ pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
                 ));
             }
         }
+    }
+    if m.assignments.len() > 1 && archivos_asignados.contains("**") {
+        return Err("MANIFEST_SCOPE_OVERLAP: todo el proyecto se solapa con los demás agentes".into());
     }
     let autorizados: HashSet<String> = m.authorized_files.iter().cloned().collect();
     if autorizados != archivos_asignados {
@@ -267,6 +264,28 @@ mod tests {
                 timeout_per_invocation_ms: Some(900_000),
             }),
         }
+    }
+
+    #[test]
+    fn admite_raiz_y_todo_el_proyecto_sin_aceptar_patrones_ambiguos() {
+        for alcance in [vec!["**"], vec!["index.html", "package.json", "assets/**"]] {
+            let mut m = manifiesto_valido();
+            m.assignments.truncate(1);
+            m.assignments[0].write_scope = alcance.iter().map(|p| (*p).into()).collect();
+            m.authorized_files = m.assignments[0].write_scope.clone();
+            assert!(validar_manifiesto(&m).is_ok());
+        }
+        for ruta in ["*", "***", "**/src", "../**", ".env", ".git/**", "key.pem", "C:/fuera", "/tmp/otro", "src//**"] {
+            let mut m = manifiesto_valido();
+            m.assignments.truncate(1);
+            m.assignments[0].write_scope = vec![ruta.into()];
+            m.authorized_files = vec![ruta.into()];
+            assert!(validar_manifiesto(&m).is_err(), "{ruta}");
+        }
+        let mut m = manifiesto_valido();
+        m.assignments[0].write_scope = vec!["**".into()];
+        m.authorized_files = m.assignments.iter().flat_map(|a| a.write_scope.clone()).collect();
+        assert!(validar_manifiesto(&m).unwrap_err().contains("OVERLAP"));
     }
 
     #[test]

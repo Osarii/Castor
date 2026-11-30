@@ -1,4 +1,4 @@
-//! El planificador propone archivos, nunca directorios, comodines ni enlaces.
+//! El planificador propone archivos; el alcance admite todo el proyecto de forma explícita.
 use std::{fs, path::Path};
 
 pub fn validar_plan(plan: &fiber_rs::objetivos::NuevoObjetivo) -> Result<(), String> {
@@ -7,7 +7,11 @@ pub fn validar_plan(plan: &fiber_rs::objetivos::NuevoObjetivo) -> Result<(), Str
         let m: fiber_rs::mission::ManifiestoMision = serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
         validar_comando(m.project.test_command.as_deref().unwrap_or(""))?;
         for ruta in m.authorized_files.iter().chain(m.assignments.iter().flat_map(|a| &a.write_scope)) {
-            validar(&m.project.repo, ruta)?;
+            if ruta == "**" { continue; }
+            if !fiber_rs::scope_audit::patron_valido(ruta) { return Err(format!("Alcance inválido: {ruta}")); }
+            if let Some(prefijo) = ruta.strip_suffix("/**").or_else(|| ruta.strip_suffix("/*")) {
+                fiber_rs::scope_audit::ruta_segura(Path::new(&m.project.repo), prefijo)?;
+            } else { validar(&m.project.repo, ruta)?; }
         }
     }
     Ok(())

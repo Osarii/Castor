@@ -103,6 +103,9 @@ pub fn receipt_hash(receipt: &Value) -> String {
 pub fn es_ruta_protegida(ruta: &str) -> bool {
     let norm = ruta.trim().replace('\\', "/").to_lowercase();
     let limpia = norm.trim_start_matches("./");
+    if limpia.split('/').any(|p| p == ".git" || p == ".ssh" || p == ".aws" || p == ".gnupg"
+        || p.starts_with(".env") || p == "id_rsa" || p == "id_ed25519" || p == "id_ecdsa" || p == "id_dsa"
+        || p.ends_with(".pem") || p.ends_with(".key") || p.ends_with(".p12") || p.ends_with(".pfx")) { return true; }
     PROTECTED_PATHS.iter().any(|p| {
         let prot = p.to_lowercase();
         limpia == prot || limpia.starts_with(&format!("{prot}/"))

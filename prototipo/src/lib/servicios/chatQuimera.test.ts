@@ -111,7 +111,7 @@ describe('chatQuimera: validación de contexto y rutas de alcance', () => {
     expect(res.errores.some((e) => e.includes('Archivos de pruebas'))).toBe(true);
   });
 
-  test('rechaza rutas con .., absolutas, con comodines o fuera de raíces permitidas', () => {
+  test('rechaza rutas con .., absolutas y con comodines', () => {
     const res = validarRutasAlcance({
       archivos_codigo: [
         '../secreto.ts',
@@ -127,7 +127,7 @@ describe('chatQuimera: validación de contexto y rutas de alcance', () => {
     expect(res.errores.some((e) => e.includes('..'))).toBe(true);
     expect(res.errores.some((e) => e.includes('relativa'))).toBe(true);
     expect(res.errores.some((e) => e.includes('comodines'))).toBe(true);
-    expect(res.errores.some((e) => e.includes('src/, tests/, workflows/ o docs/'))).toBe(true);
+
     expect(res.errores.some((e) => e.includes('dentro de docs/'))).toBe(true);
   });
 
@@ -253,4 +253,9 @@ describe('chatQuimera: servicio con doble de invoke', () => {
     expect(requiereConfirmacionAccion('informe')).toBe(false);
     expect(requiereConfirmacionAccion('ayuda')).toBe(false);
   });
+});
+
+test('admite archivos en la raíz y otras carpetas del proyecto', () => {
+  const res = validarRutasAlcance({ archivos_codigo: ['index.html', 'package.json', 'scripts/build.ts'], archivos_pruebas: ['tests/ok.test.ts'], exigirListas: true });
+  expect(res.ok).toBe(true);
 });
