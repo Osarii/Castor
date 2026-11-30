@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { focoDialogo } from './focoDialogo';
   import { ETIQUETAS_ACCIONES, type AuditoriaEscucha } from '$lib/servicios/escucha';
   let { auditoria, cargandoAuditoria, alCerrar }: {
@@ -8,7 +9,7 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-auditoria" use:focoDialogo={alCerrar}>
+  <div class="modal-fondo" transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-auditoria" use:focoDialogo={alCerrar}>
     <div class="modal-caja">
       <div class="modal-cab">
         <h3 id="titulo-auditoria">Auditoría de acciones</h3>

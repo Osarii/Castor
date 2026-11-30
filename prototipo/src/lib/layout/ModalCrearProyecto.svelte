@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { normalizarErrorServidor } from '$lib/estado/servidor';
@@ -57,7 +58,7 @@
   <div class="modal-fondo" role="presentation" onclick={cerrar}></div>
   <div
     class="modal-caja"
-    role="dialog"
+    transition:suave|global role="dialog"
     tabindex="-1"
     aria-modal="true"
     aria-labelledby="crear-proy-titulo"
@@ -157,7 +158,7 @@
     background: rgba(0, 0, 0, 0.65);
     backdrop-filter: var(--blur, blur(12px));
     -webkit-backdrop-filter: var(--blur, blur(12px));
-    animation: aparecer 0.2s ease-out;
+    animation:none;
   }
   .modal-caja {
     position: fixed;
@@ -171,7 +172,7 @@
     background: var(--panel);
     border: 1px solid var(--linea2);
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
-    animation: entrar 0.22s var(--e-res);
+    animation:none;
   }
   @keyframes aparecer {
     from { opacity: 0; }

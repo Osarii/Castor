@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { parse } from 'svelte/compiler';
 import { panelesHerramientas, panelesCuotas, cargadoresPaneles } from '../registro';
+import { alternarBarra } from './barraModelo';
 
 const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
 const dock = await leer('../../shell/BarraEscritorio.svelte');
@@ -8,6 +9,23 @@ const ventana = await leer('../../shell/Ventana.svelte');
 const panda = await leer('../asistente/EntradaAsistente.svelte');
 const uso = await leer('../../shell/UsoIa.svelte');
 const titulo = await leer('../../shell/BarraTitulo.svelte');
+
+test('plegar solo cierra el menú, guarda la preferencia y conserva el foco y los objetivos del recorrido', () => {
+  const cuerpo = dock.split('  function alternarDespliegue() {')[1].split('\n  }')[0];
+  const ejecutar = new Function('alternarBarra', 'guardarBarra', 'plegar', 'estado', `let abierto = true; let desplegada = estado; ${cuerpo}; return { abierto, desplegada };`);
+  for (const inicial of [true, false]) {
+    let guardada: boolean | undefined, foco = 0;
+    const resultado = ejecutar(alternarBarra, (valor: boolean) => guardada = valor, { focus: () => foco++ }, inicial);
+    expect(resultado).toEqual({ abierto:false, desplegada:!inicial });
+    expect(guardada).toBe(!inicial);
+    expect(foco).toBe(1);
+  }
+  expect(dock).toContain('aria-expanded={desplegada} aria-controls="contenido-barra-inferior"');
+  expect(dock).toContain('id="contenido-barra-inferior" inert={!desplegada}');
+  const atencion = dock.split('<div class="grupo-atencion">')[1];
+  for (const objetivo of ['necesitan', 'trabajando']) expect(atencion).toContain(`data-recorrido="${objetivo}"`);
+  expect(dock.match(/<svelte:window[^>]+>/)?.[0]).not.toContain('onkeydown');
+});
 
 // Contratos de disposición del CSS de producción; no sustituyen una medición en WebKit.
 test('dock: tres grupos en flujo, sin reserva fija ni panda superpuesto', () => {
@@ -49,7 +67,7 @@ test('herramientas distintas, registradas y cargadas solo al abrir', async () =>
 });
 
 test('el menú escapa del scroll del dock y permite teclado con retorno de foco', () => {
-  expect(dock).toContain('<Portal><div bind:this={menu}');
+  expect(dock).toContain('<Portal><div transition:suave bind:this={menu}');
   expect(dock).toContain('!menu?.contains(e.target as Node)');
   const cuerpo = dock.split('function teclado(e: KeyboardEvent) {')[1].split('  function mostrarEscritorio')[0];
   const botones = [0, 1, 2].map(i => ({ focus: () => { enfocado = i; } }));

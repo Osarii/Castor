@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { despuesDePintar, cuadrosVentana, cuadrosRestaurar } from './movimiento';
+import { despuesDePintar } from './movimiento';
 
 test('el contenido espera una pintura y se puede cancelar antes de cada cuadro', () => {
   const raf = globalThis.requestAnimationFrame, cancelar = globalThis.cancelAnimationFrame;
@@ -16,31 +16,20 @@ test('el contenido espera una pintura y se puede cancelar antes de cada cuadro',
   } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = cancelar; }
 });
 
-test('la ventana maximizada vuela desde su centro al botón, sin recorte', () => {
-  const cuadros = cuadrosVentana(
-    { left:120, top:80, width:800, height:600 } as DOMRect,
-    { left:450, top:710, width:40, height:36 } as DOMRect,
-    { left:300, right:700 } as DOMRect,
-  );
-  expect(cuadros[0].transform).toBe('translate3d(0, 0, 0) scale(1)');
-  expect(cuadros[1].transform).toBe('translate3d(-50px, 348px, 0) scale(0.05)');
-  expect(cuadros.every(cuadro => cuadro.opacity == null && cuadro.clipPath == null)).toBe(true);
-});
-
-test('si el botón quedó oculto por scroll, el vuelo acaba en el borde visible de la barra', () => {
-  const cuadros = cuadrosVentana(
-    { left:200, top:100, width:400, height:300 } as DOMRect,
-    { left:900, top:600, width:40, height:36 } as DOMRect,
-    { left:300, right:700 } as DOMRect,
-  );
-  expect(cuadros[1].transform).toBe('translate3d(300px, 368px, 0) scale(0.1)');
-});
-
-test('minimizar y restaurar vuelan hacia el botón de la barra inferior', () => {
-  const ventana = { left:120, top:180, width:800, height:600 } as DOMRect;
-  const boton = { left:450, top:820, width:40, height:36 } as DOMRect;
-  const salida = cuadrosVentana(ventana, boton, { left:300, right:700 } as DOMRect);
-  const entrada = cuadrosRestaurar(ventana, boton);
-  expect(salida[1].transform).toBe('translate3d(-50px, 358px, 0) scale(0.05)');
-  expect(entrada[0].transform).toBe('translate3d(-22.5px, 161.1px, 0) scale(.6)');
+test('terminar o cancelar la salida cierra una vez y no oculta una ventana restaurada', async () => {
+  const fuente = await Bun.file(new URL('./VentanaEscritorio.svelte', import.meta.url)).text();
+  const cuerpo = fuente.match(/function finalizarSalida\(\) \{([\s\S]*?)\n  \}/)![1];
+  const ejecutar = new Function('minimizada', 'estado', 'alCerrar', 'devolverFoco', 'terminarSalida', `
+    let cerrando = estado, oculta = false; const id = 'notas';
+    function finalizarSalida() {${cuerpo}}
+    finalizarSalida(); finalizarSalida(); return { cerrando, oculta };
+  `);
+  let cierres = 0, foco = 0;
+  const liberadas: string[] = [];
+  expect(ejecutar(false, true, () => cierres++, () => foco++, (id: string) => liberadas.push(id)))
+    .toEqual({ cerrando:false, oculta:false });
+  expect([cierres, foco]).toEqual([1, 1]);
+  expect(ejecutar(true, false, () => {}, () => {}, (id: string) => liberadas.push(id)).oculta).toBe(true);
+  expect(liberadas).toEqual(['notas', 'notas']);
+  expect(ejecutar(false, false, () => {}, () => {}, () => {}).oculta).toBe(false);
 });

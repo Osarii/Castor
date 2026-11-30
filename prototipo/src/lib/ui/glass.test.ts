@@ -73,5 +73,6 @@ test('ambos temas reciben tinte y el marco móvil no necesita desenfoque', async
   expect(marco).toContain('background:var(--centro)');
   expect(marco).not.toContain('backdrop-filter:');
   expect(ventana).not.toContain('.activa .cristal { border-color:var(--focus-line)');
-  expect(ventana).toMatch(/\.vuelo \.cristal \{[^}]*backdrop-filter:none;[^}]*background:var\(--escritorio\)/);
+  expect(ventana).not.toContain('.animate(');
+  expect(ventana).toContain('.en-gesto,.sin-movimiento { transition:none; }');
 });

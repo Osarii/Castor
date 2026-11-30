@@ -203,8 +203,8 @@
   --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
   --prif: color-mix(in srgb, var(--pri) 16%, transparent);
   --sombra-menu: var(--shadow-raised);
-  --e-out: cubic-bezier(.2, .8, .2, 1);
-  --e-resorte: cubic-bezier(.16, 1, .3, 1);
+  --e-out: cubic-bezier(.333333, 1, .666667, 1);
+  --e-resorte: var(--e-out);
   --t-rapido: 150ms; --t-medio: 200ms;
   --e-res: var(--e-out); --e-cajon: var(--e-out); --t-cajon: .2s;
 
@@ -296,7 +296,7 @@ input[type='range']::-webkit-slider-thumb { appearance:none; width:16px; height:
 input[type='file']::file-selector-button { margin-right:10px; padding:7px 10px; border:1px solid var(--linea2); border-radius:7px; background:var(--panel-2); color:var(--txt); font:inherit; cursor:pointer; }
 * { scrollbar-color:var(--linea2) transparent; scrollbar-width:thin; }
 fieldset { border:1px solid var(--linea2); border-radius:var(--r-md); }
-button:not(.ventana-arrastre):not(.ventana-tamano):active:not(:disabled), [role='menuitem']:active { scale:.97; }
+
 button, [role='menuitem'] { touch-action:manipulation; }
 :where(p, article, pre, code, blockquote, .contenido-lectura, [contenteditable='true']) { user-select:text; }
 :where(.app-shell, .ventana) { overscroll-behavior:none; }
@@ -440,3 +440,24 @@ input, textarea, pre, code { user-select: text; }
 button:disabled { cursor: not-allowed; }
 button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
 :where(h1, h2, h3, h4) { color: var(--txt); text-wrap: balance; }
+
+/* Movimiento compartido: sin medidas por cuadro, sin retrasar la interacción. */
+:root button:not(.ventana-arrastre,.ventana-tamano):not(:where(.terminal-panel, .internet, .sin-movimiento) *) {
+  transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-estimulacion='reducida']) button:is(.b,.btn,.btn-ic,.herramienta,.plegar-barra,.tab-inf,.movil-cta,.movil-sec,.ventana-controles > button):not(:where(.terminal-panel, .internet, .sin-movimiento) *):active:not(:disabled) { transform:scale(.98); }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :root:not([data-estimulacion='reducida']) button:is(.b,.btn,.btn-ic,.herramienta,.plegar-barra,.tab-inf,.movil-cta,.movil-sec,.ventana-controles > button):not(:where(.terminal-panel, .internet, .sin-movimiento) *):hover:not(:disabled):not(:active) { transform:translateY(-1px); }
+}
+.vista-a { animation:vista-suave-a var(--t-medio) var(--e-out); }
+.vista-b { animation:vista-suave-b var(--t-medio) var(--e-out); }
+@keyframes vista-suave-a { from { opacity:.8; } to { opacity:1; } }
+@keyframes vista-suave-b { from { opacity:.8; } to { opacity:1; } }
+/* Solo filas cortas conocidas; nunca las tablas ni el contenido de los paneles. */
+.filas:not(:has(> :nth-child(9))) > .fila-lista:not(:where(.terminal-panel, .internet) *),
+[data-recorrido='pestanas']:not(:has(> :nth-child(9))) > .pestana,
+.contenido-barra .ventanas-abiertas:not(:has(> :nth-child(9))) > button {
+  animation:entrar var(--t-rapido) var(--e-out);
+}

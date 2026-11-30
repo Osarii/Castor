@@ -7,12 +7,13 @@
   import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
-  import { cuadrosVentana, cuadrosRestaurar, despuesDePintar } from './movimiento';
+  import { despuesDePintar } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
     estado?: EstadoTarjeta; agente?: string;
   } = $props();
+  const sinMovimiento = $derived(id === 'navegador' || id.startsWith('terminal'));
   let estrecha = $state(false);
   let mosaicoCompacto = $state(false);
   const compacta = $derived(estrecha || area.ancho < 640 || mosaicoCompacto);
@@ -25,102 +26,35 @@
   let elemento: HTMLElement;
   let contorno: HTMLDivElement;
   let oculta = $state(false);
-  let animacion: Animation | null = null;
-  let opacidades: Animation[] = [];
-  let vuelo = $state(false);
-  let reversible = false;
+  let salida = $state(false);
   let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
-  let transicion = 0;
   let cerrando = $state(false);
-  let anterior = false;
   let ultimaOrganizacion = -1;
   let ajusteManual: number | null = null;
   onMount(() => {
     const media = matchMedia('(max-width:720px)');
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
-    oculta = minimizada; anterior = minimizada; montada = true;
+    oculta = minimizada; montada = true;
     if (minimizada) terminarSalida(id);
-    // El marco y su animación se pintan antes de importar o montar las vistas pesadas.
-    void tick().then(() => {
-      if (!montada) return;
-      if (!principal && !minimizada && !movimientoReducido()) {
-        const botonBarra = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`)?.getBoundingClientRect();
-        const ventana = elemento.getBoundingClientRect();
-        vuelo = true;
-        animacion = elemento.animate(botonBarra ? cuadrosRestaurar(ventana, botonBarra) : [
-          { transform:'translate3d(0,8px,0) scale(.97)', opacity:0 },
-          { transform:'translate3d(0,0,0) scale(1)', opacity:1 },
-        ], { duration:160, easing:'cubic-bezier(.2,.8,.2,1)' });
-        const apertura = animacion;
-        void apertura.finished.then(() => { if (animacion === apertura) { animacion = null; vuelo = false; } }).catch(() => {});
-      }
-    });
-    return () => { montada = false; terminarSalida(id); cancelarContenido(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); animacion?.cancel(); opacidades.forEach(a => a.cancel()); };
+    return () => { montada = false; terminarSalida(id); cancelarContenido(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
   });
   $effect(() => {
     const ahora = minimizada;
     if (montada && !contenidoListo) { cancelarContenido(); if (!ahora) cancelarContenido = despuesDePintar(() => contenidoListo = true); }
-    if (!montada || ahora === anterior) return;
-    anterior = ahora;
-    void transicionar(ahora);
+    if (!montada) return;
+    salida = ahora;
+    if (!ahora) oculta = false;
+    if (movimientoReducido() || sinMovimiento) untrack(finalizarSalida);
   });
-  async function transicionar(esconder: boolean) {
-    const gestoActual = ++transicion;
-    try {
-      cerrando = false;
-      const preparar = !esconder && !vuelo;
-      if (preparar) elemento.style.visibility = 'hidden';
-      if (!esconder) { oculta = false; await tick(); if (gestoActual !== transicion) { elemento.style.visibility = ''; return; } }
-      if (reversible && vuelo && animacion && !movimientoReducido()) { animacion.reverse(); opacidades.forEach(a => a.reverse()); }
-      else {
-        animacion?.cancel(); opacidades.forEach(a => a.cancel()); vuelo = false;
-        if (movimientoReducido() || !elemento) { oculta = esconder; elemento.style.visibility = ''; return; }
-        const destino = document.querySelector<HTMLElement>(`[data-ventana="${id}"]`);
-        const origen = elemento.getBoundingClientRect();
-        const barra = destino?.getBoundingClientRect();
-        if (!barra || !origen.width || !origen.height) { oculta = esconder; elemento.style.visibility = ''; return; }
-        const visible = destino?.parentElement?.getBoundingClientRect() ?? barra;
-        vuelo = true;
-        reversible = true;
-        // Minimizar responde al instante; al restaurar se deja pintar un cuadro lo que estaba oculto.
-        if (!esconder) await new Promise<void>(listo => requestAnimationFrame(() => listo()));
-        if (gestoActual !== transicion) { elemento.style.visibility = ''; return; }
-        // Salida sin arranque lento; la entrada se hace opaca pronto para que se vea el movimiento entero.
-        const ritmo: KeyframeAnimationOptions = { duration:esconder ? 280 : 200, fill:'both', easing:esconder ? 'cubic-bezier(.35,.15,.5,1)' : 'cubic-bezier(.2,.85,.25,1)' };
-        animacion = elemento.animate(esconder ? cuadrosVentana(origen, barra, visible) : cuadrosRestaurar(origen, barra), ritmo);
-        opacidades = [elemento.animate(esconder
-          ? [{ opacity:1 }, { opacity:1, offset:.75 }, { opacity:0 }]
-          : [{ opacity:0 }, { opacity:1, offset:.5 }, { opacity:1 }], ritmo)];
-        if (preparar) elemento.style.visibility = '';
-      }
-      const actual = animacion;
-      if (!actual) return;
-      try { await actual.finished; }
-      catch { return; }
-      if (gestoActual === transicion && animacion === actual) {
-        oculta = minimizada;
-        await tick();
-        if (gestoActual === transicion && animacion === actual) { actual.cancel(); opacidades.forEach(a => a.cancel()); opacidades = []; animacion = null; vuelo = false; }
-      }
-    } finally {
-      if (gestoActual === transicion && esconder) untrack(() => terminarSalida(id));
-    }
+  function finalizarSalida() {
+    if (cerrando) { cerrando = false; alCerrar?.(); devolverFoco(); }
+    else if (minimizada) { oculta = true; terminarSalida(id); }
   }
-  async function cerrarAnimado() {
+  function cerrarAnimado() {
     if (!alCerrar || cerrando) return;
     cerrando = true;
-    reversible = false;
-    ++transicion;
-    if (!movimientoReducido() && elemento) {
-      animacion?.cancel(); opacidades.forEach(a => a.cancel()); vuelo = true;
-      animacion = elemento.animate([{ transform:'scale(1)' }, { transform:'scale(.97)' }], { duration:100, easing:'ease-in' });
-      opacidades = [elemento.animate([{ opacity:1 }, { opacity:0 }], { duration:100, easing:'ease-in' })];
-      const cierre = animacion;
-      try { await cierre.finished; } catch { return; }
-    }
-    if (!cerrando) return;
-    alCerrar(); devolverFoco();
+    if (movimientoReducido() || sinMovimiento) finalizarSalida();
   }
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, distribucion = escritorio.distribucion;
@@ -144,7 +78,7 @@
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (minimizada) { mostrarVentana(id); }
-    ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
+    cerrando = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
     interactuando = modo;
     contorno.style.width = `${rect.ancho}px`; contorno.style.height = `${rect.alto}px`;
@@ -183,7 +117,7 @@
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
     if (cerrando) cerrando = false;
     if (minimizada) { mostrarVentana(id); }
-    ++transicion; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; vuelo = false;
+    cerrando = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
@@ -196,8 +130,8 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:vuelo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{vuelo ? 40 : 10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (cerrando) { cerrando = false; animacion?.cancel(); opacidades.forEach(a => a.cancel()); animacion = null; } if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
+<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+  aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} ontransitionend={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} ontransitioncancel={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} onpointerdowncapture={() => { if (cerrando) cerrando = false; if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
   <header class="ventana-cabecera">
@@ -220,10 +154,12 @@
 </section>
 
 <style>
-  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:var(--r-dialogo); background:transparent; isolation:isolate; transform-origin:center center; }
+  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:var(--r-dialogo); background:transparent; isolation:isolate; transform-origin:center center; transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
   .cristal { position:absolute; inset:0; z-index:-1; pointer-events:none; border:1px solid var(--marco-linea); border-radius:inherit; background:var(--centro); box-shadow:var(--sombra-ventana); }
-  .vuelo { will-change:transform, opacity; }
-  .vuelo .cristal { backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:none; background:var(--escritorio); }
+  .salida { opacity:0; transform:translateY(4px) scale(.98); pointer-events:none; }
+  .en-gesto,.sin-movimiento { transition:none; }
+  .sin-movimiento.salida { transform:none; }
+  @starting-style { .ventana-escritorio:not(.sin-movimiento) { opacity:0; transform:translateY(4px) scale(.98); } }
   .abriendo { padding:16px; color:var(--txt2); font-size:var(--f-sec); }
   .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:1px solid var(--marco-activo); border-radius:var(--r-dialogo); }
   .en-gesto:not(.moviendo) .contorno { display:block; }
@@ -243,7 +179,7 @@
   .cuenta-agente{display:flex;align-items:center;gap:8px;min-height:2rem;padding:4px 16px;background:var(--panel);border-bottom:1px solid var(--linea);font-size:var(--f-sec);color:var(--txt2)}.cuenta-agente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cuenta-agente :global(.ic){flex:none;width:14px;height:14px}
   @media(max-width:540px){.estado-ventana>span{display:none}}
   .ventana-controles { display:flex; gap:3px; }
-  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:var(--r-boton); transition:background-color var(--t-rapido),color var(--t-rapido); }
+  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:var(--r-boton); transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
   .ventana-contenido { container-type:inline-size; container-name:ventana; flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 var(--r-dialogo) var(--r-dialogo); }

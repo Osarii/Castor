@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { cerrarHojaNuevo, crearNuevoTrabajo, dispositivos, trabajos } from '$lib/estado';
   import type { SectorTrabajo } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
@@ -44,7 +45,7 @@
   <div class="hoja-fondo" role="presentation" onclick={cerrarHojaNuevo}></div>
   <div
     class="hoja-panel"
-    role="dialog"
+    transition:suave|global role="dialog"
     aria-modal="true"
     aria-labelledby="hoja-nuevo-titulo"
   >
@@ -147,7 +148,7 @@
     border-radius: 24px 24px 0 0;
     padding: 12px 20px 24px;
     box-shadow: var(--sombra-panel), 0 -1px 0 var(--linea2);
-    animation: subir 0.24s var(--e-res);
+    animation:none;
   }
   @keyframes subir {
     from { transform: translate(-50%, 40px); opacity: 0.4; }
