@@ -23,10 +23,14 @@ pub fn url(value: &str) -> Result<Url, String> {
 
 pub fn builder(app: tauri::AppHandle, label: &str, target: Url) -> WebviewBuilder<tauri::Wry> {
     let opener = label.to_owned();
-    WebviewBuilder::new(label, WebviewUrl::External(target))
+    let builder = WebviewBuilder::new(label, WebviewUrl::External(target))
         .incognito(true)
-        .disable_drag_drop_handler()
-        .initialization_script_for_all_frames("document.addEventListener('visibilitychange',()=>{if(document.hidden){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});document.querySelectorAll('video').forEach(v=>{if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.()});}});")
+        .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder.initialization_script_for_all_frames(include_str!("internet_fullscreen.js"));
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.initialization_script_for_all_frames("document.addEventListener('visibilitychange',()=>{if(document.hidden){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});document.querySelectorAll('video').forEach(v=>{if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.()});}});");
+    builder
         .on_navigation(|target| url(target.as_str()).is_ok())
         .on_new_window(move |target, _| {
             // Los enlaces con target=_blank permanecen en la vista aislada actual.

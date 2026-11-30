@@ -61,7 +61,7 @@ fn hide_all(session: &mut Session) {
 }
 
 fn hide(tab: &Webview) {
-    // WebKit puede presentar el vídeo en una superficie independiente.
+    // En macOS sale del modo dentro del panel antes de ocultar la vista hija.
     let _ = tab.eval("if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});document.querySelectorAll('video').forEach(v=>{if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.()});");
     if let Err(error) = tab.hide() {
         log::warn!("No se pudo ocultar la vista de Internet: {error}");
