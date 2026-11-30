@@ -1,4 +1,27 @@
 export type LineaDiff = { numero: number; texto: string; tipo: 'cabecera' | 'contexto' | 'agregada' | 'quitada'; ancla: string };
+export type ComentarioDiff = { id: string; archivo: string; ancla: string; texto: string; resuelto: boolean };
+export const TANDA_DIFF = 200;
+
+export function indexarComentarios(comentarios: ComentarioDiff[]) {
+  const indice = new Map<string, Map<string, ComentarioDiff[]>>();
+  for (const comentario of comentarios) {
+    let archivo = indice.get(comentario.archivo);
+    if (!archivo) indice.set(comentario.archivo, archivo = new Map());
+    const linea = archivo.get(comentario.ancla);
+    if (linea) linea.push(comentario);
+    else archivo.set(comentario.ancla, [comentario]);
+  }
+  return indice;
+}
+
+export function borradorComentarios(titulo: string, comentarios: ComentarioDiff[]) {
+  return `Revisa estos comentarios del diff de «${titulo}»:\n\n${comentarios.filter((c) => !c.resuelto).map((c) => `- ${c.archivo}:${c.ancla}: ${c.texto}`).join('\n')}`;
+}
+
+export function paginaDiff(patch: string, limite: number) {
+  const lineas = lineasDiff(patch);
+  return { lineas: lineas.slice(0, limite), total: lineas.length };
+}
 
 export function lineasDiff(patch: string): LineaDiff[] {
   let anterior = 0, nueva = 0;
