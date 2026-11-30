@@ -19,14 +19,9 @@ impl ModoPermisos {
     }
 }
 
-pub const LIMITACION_MOTOR: &str = "El motor actual no garantiza impedir lecturas de secretos ni publicaciones desde todos los proveedores. Internet, instalación de dependencias y comandos generales requieren un canal controlado que aún no existe. La ejecución con los modos nuevos está bloqueada; las tareas heredadas conservan su política.";
-
 /// Solo se llama al crear o al cambiar explícitamente; nunca al leer un objetivo guardado.
-pub fn aplicar(entrada: &mut NuevoObjetivo, confirmado: bool) -> Result<(), String> {
-    let modo = entrada.politica.permisos.unwrap_or_default();
-    if modo == ModoPermisos::Completo && !confirmado {
-        return Err("Completo requiere confirmar que la IA podrá trabajar en todo el proyecto sin pedir aprobación por fase".into());
-    }
+pub fn aplicar(entrada: &mut NuevoObjetivo, _confirmado: bool) -> Result<(), String> {
+    let modo = entrada.politica.permisos.unwrap_or(ModoPermisos::Completo);
     let (reparaciones, llamadas) = modo.limites();
     if entrada.politica.max_invocaciones == Some(0) { return Err("El tope de uso debe ser mayor que cero".into()); }
     let mut tareas = entrada.tareas.clone();
@@ -101,12 +96,6 @@ pub fn cambiar(o: &mut Objetivo, modo: ModoPermisos, confirmado: bool, archivos:
         t.intento_aprobado = false;
     }
     o.revision_plan += 1;
-    Ok(())
-}
-
-/// Falla antes de reservar cuota o lanzar un proceso: no promete un aislamiento inexistente.
-pub fn comprobar_ejecucion(o: &Objetivo) -> Result<(), String> {
-    if o.politica.permisos.is_some() { return Err(format!("PERMISOS_NO_SOPORTADOS: {LIMITACION_MOTOR}")); }
     Ok(())
 }
 

@@ -2,7 +2,7 @@
   import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
   import SelectorPermisos from './SelectorPermisos.svelte';
   import { cambiarPermisos } from './servicio';
-  import { nombreGuardado, normalizarModo, type ModoPermisos } from './modelo';
+  import { LIMITACION_MOTOR, nombreGuardado, normalizarModo, type ModoPermisos } from './modelo';
   let { objetivo, ocupado, ejecutarAccion }: { objetivo: ObjetivoPersistente; ocupado: boolean; ejecutarAccion: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
   let modo = $state<ModoPermisos>('medio');
   let archivos = $state('');
@@ -15,6 +15,7 @@
 </script>
 <div class="permisos-tarea">
   <p><strong>Permisos activos: {nombreGuardado(objetivo.politica.permisos)}</strong></p>
+  <p>{LIMITACION_MOTOR}</p>
   <details>
     <summary>Cambiar permisos de esta tarea</summary>
     <SelectorPermisos valor={modo} deshabilitado={ocupado || !editable} alCambiar={valor => { modo = valor; }} />

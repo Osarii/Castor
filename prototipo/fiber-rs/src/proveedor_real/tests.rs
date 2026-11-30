@@ -32,7 +32,7 @@
         let (cfg, base, dir) = cfg_con_repo();
         let captura = Arc::new(Captura(Mutex::new(Vec::new())));
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec![], false, Arc::new(AtomicBool::new(false)))
-            .con_turno(crate::turno_operador::TurnoOperador { notas: vec!["detalle del operador".into()], secretos: vec![] })
+            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec!["detalle del operador".into()], secretos: vec![] })
             .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
         let manifiesto = manifiesto_prueba(base);
         let _ = proveedor.supervisar(&manifiesto);
@@ -68,7 +68,7 @@
         let captura = Arc::new(CapturaClave { llamadas: Mutex::new(vec![]), valor: valor.into() });
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
             .con_contexto_auditoria(base, vec!["src/a.js".into()])
-            .con_turno(crate::turno_operador::TurnoOperador { notas: vec![], secretos: prestados });
+            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec![], secretos: prestados });
         let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
         let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
         let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();

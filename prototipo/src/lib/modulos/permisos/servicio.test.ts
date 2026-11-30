@@ -10,7 +10,7 @@ test('preferencia local, valores corruptos y snapshot de una tarea nueva', () =>
     setItem: (_: string, valor: string) => { guardado = valor; },
   } });
   try {
-    expect(leerModoPredeterminado()).toBe('medio');
+    expect(leerModoPredeterminado()).toBe('completo');
     guardado = 'full';
     expect(leerModoPredeterminado()).toBe('medio');
     const datos: NuevoObjetivoInput = { solicitud_id: 'id', titulo: 'Web', tareas: [],
@@ -22,11 +22,13 @@ test('preferencia local, valores corruptos y snapshot de una tarea nueva', () =>
     expect(prepararPermisos(datos).politica.permisos).toBe('estricto');
     expect(nuevo.politica.permisos).toBe('medio');
     expect(datos.politica.permisos).toBeUndefined();
+    guardado = null;
+    expect(prepararPermisos(datos).politica.permisos).toBe('completo');
     // Completo ya confirmado en Ajustes se adjunta explícitamente a cada nueva solicitud.
     guardarModoPredeterminado('completo');
     expect(prepararPermisos(datos).permisos_confirmados).toBe(true);
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('Sin almacenamiento'); } });
-    expect(leerModoPredeterminado()).toBe('medio');
+    expect(leerModoPredeterminado()).toBe('completo');
     expect(() => guardarModoPredeterminado('completo')).toThrow('Sin almacenamiento');
   } finally {
     if (anterior) Object.defineProperty(globalThis, 'localStorage', anterior);

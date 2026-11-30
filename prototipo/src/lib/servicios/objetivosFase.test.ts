@@ -52,7 +52,7 @@ test('crear y previsualizar envían la cuenta opcional sin cambiar el valor por 
     invocaciones.length = 0;
     await servicioObjetivos.previsualizar(datos);
     await servicioObjetivos.crear(datos);
-    const nuevos = { ...datos, permisos_confirmados: false, politica: { ...datos.politica, permisos: 'medio' } };
+    const nuevos = { ...datos, permisos_confirmados: true, politica: { ...datos.politica, permisos: 'completo' } };
     expect(invocaciones).toEqual([
       ['objetivos', { accion: 'previsualizar', datos: nuevos }],
       ['objetivos', { accion: 'crear', datos: nuevos }],

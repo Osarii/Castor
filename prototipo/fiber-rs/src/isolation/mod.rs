@@ -26,11 +26,15 @@ pub enum CanalSalida { Stdout, Stderr }
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+mod privado;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModoAislamiento {
+    /// macOS: proyecto y sesión propia, con bloqueo preventivo de datos privados.
+    ProyectoPrivado,
     /// El agente aplica su propio sandbox; macOS lo lanza sin Seatbelt externo.
     NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).

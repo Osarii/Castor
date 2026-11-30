@@ -40,6 +40,9 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny process-exec (literal \"/usr/bin/security\"))".to_string());
     }
 
+    if solicitud.modo == ModoAislamiento::ProyectoPrivado {
+        lineas.push(super::privado::perfil(solicitud));
+    }
     lineas.join("\n")
 }
 

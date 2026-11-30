@@ -126,7 +126,6 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
         return Err("Este objetivo ya tiene un despacho activo".into());
     }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
-    fiber_rs::permisos::comprobar_ejecucion(&store.obtener(id)?)?;
     let misiones = misiones();
     let _reserva = misiones.reservar("__recuperacion__", data, &uuid::Uuid::new_v4().to_string())
         .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;

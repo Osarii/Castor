@@ -1,5 +1,7 @@
 # p42: permisos de las IAs — implementación parcial, ejecución pendiente
 
+Estado histórico: [p43](p43-permisos.md) retira el bloqueo global y documenta la ejecución y sus límites efectivos por proveedor.
+
 ## Implementado
 
 Selector Completo / Medio / Estricto en Ajustes, Nueva tarea y Crear objetivo; indicador y cambio explícito desde el resumen de Fases. El detalle persistente también muestra la política guardada. Se conserva la paleta y se usan controles nativos, sin dependencias, sondeos, recorridos de proyecto ni servicios nuevos al arrancar.

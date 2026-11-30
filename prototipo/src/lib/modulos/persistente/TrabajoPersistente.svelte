@@ -163,7 +163,7 @@
 
   // Acciones de alto nivel sobre objetivos
   function autorizarYContinuar(obj: ObjetivoPersistente) {
-    const confirmar = window.confirm(
+    const confirmar = obj.politica.permisos === 'completo' || window.confirm(
       `¿Autorizas continuar «${obj.titulo}»? Esta acción puede iniciar agentes reales y consumir cuota.`,
     );
     if (!confirmar) return;
@@ -193,7 +193,8 @@
 
   // Acciones por tarea
   function aprobarIntentoTarea(objId: string, tareaId: string, origen = 'boton:DetalleObjetivo') {
-    if (!window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
+    const objetivo = objetivosDelProyecto.find(o => o.id === objId);
+    if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
       () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       `Intento autorizado para la tarea «${tareaId}».`,

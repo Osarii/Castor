@@ -85,9 +85,9 @@ Los recursos deben tener dueño y limpieza al desmontar. Reutilizar `util/sondeo
 
 Objetivo de tamaño: menos de 400 líneas cuando la responsabilidad lo permita; techo obligatorio de 950. En archivos heredados grandes, extraer responsabilidades si la ampliación lo requiere, sin reescribir partes ajenas a la tanda. Evidencias y límites de esta revisión: `docs/noche/modularidad.md`.
 
-## Modos de permisos (p42)
+## Modos de permisos (p43)
 
-Permisos p42: `fiber-rs/src/permisos.rs` compila la política humana y `src/lib/modulos/permisos/` separa modelo, servicio y selectores. Las tareas guardadas sin `politica.permisos` conservan su política; nuevas entradas ausentes o desconocidas caen en Medio. La ejecución de los tres modos nuevos falla cerrada antes de gastar cuota: el aislamiento actual no cumple todas las garantías comunes. Estado parcial, decisiones y requisitos pendientes: [p42](noche/p42-permisos.md).
+`fiber-rs/src/permisos.rs` compila la política humana y `src/lib/modulos/permisos/` separa modelo, servicio y selectores. Las tareas guardadas conservan su política; nuevas entradas sin elección usan Completo y valores desconocidos caen en Medio. `autonomia/intento.rs` transmite el modo al ejecutor mediante `TurnoOperador`. `permisos_proceso.rs` adapta los procesos y `isolation/privado.rs` genera el bloqueo Seatbelt de mejor esfuerzo para Claude en macOS, sin recorridos al arrancar. Codex mantiene su sandbox nativo y Antigravity las herramientas restringidas existentes: no se les da libertad sin protección equivalente. Estricto e heredadas conservan sus reglas. Capacidades, límites y pruebas: [p43](noche/p43-permisos.md); estado histórico: [p42](noche/p42-permisos.md).
 
 ## Alcance de tareas (p41)
 

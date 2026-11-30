@@ -111,13 +111,13 @@
       guardado = true;
       agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}. Guardado en pausa.`, objetivoId: objetivo.id });
       tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
-      aviso = 'Objetivo guardado en pausa. La ejecución con los modos nuevos está bloqueada hasta disponer de aislamiento compatible.';
+      aviso = 'Objetivo guardado en pausa. Puedes iniciarlo desde Fases con los permisos y límites indicados para cada proveedor.';
     });
   }
   function continuar(id: string, tarea?: string) {
     void ejecutar(async () => {
       const o = tareasUI.objetivos.find(o => o.id === id);
-      if (!o || !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota. Consulta abajo la cuota por cuenta antes de confirmar.`)) return;
+      if (!o || (o.politica.permisos !== 'completo' && !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota. Consulta abajo la cuota por cuenta antes de confirmar.`))) return;
       await servicio.continuar(id, true, tarea); await cargarTareas(true);
     });
   }
@@ -146,7 +146,7 @@
 
 <section aria-label="Coordinador de agentes">
   <h3>Coordinar un pedido grande</h3>
-  <p>Revisa el plan antes de guardar. Planificar y continuar requieren tu confirmación y consumen cuota. El panda no tiene shell ni escribe en terminales. No publica, hace push ni borra.</p>
+  <p>Revisa el plan antes de guardar. Planificar consume cuota y requiere confirmación. Continuar consume cuota y respeta el modo elegido; Completo no pide otra aprobación. El panda no tiene shell ni escribe en terminales. No publica, hace push ni borra.</p>
   <fieldset disabled={ocupado || guardado}>
     <label>Proyecto<select bind:value={proyecto} onchange={cambiarProyecto}><option value="">Elige un proyecto</option>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
     <label>Pedido<textarea oninput={() => { texto = ''; revision = null; }} bind:value={pedido} rows="4" maxlength="2000"></textarea></label>

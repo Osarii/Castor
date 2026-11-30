@@ -15,7 +15,7 @@ fn valida_nombre_valor_y_permiso_exactamente_una_vez() {
     assert_eq!(p.len(), 1);
     assert!(format!("{p:?}").contains("[REDACTADO]"));
     assert!(!format!("{p:?}").contains("valor-falso-123"));
-    let turno = crate::turno_operador::TurnoOperador { notas: vec![], secretos: p.clone() };
+    let turno = crate::turno_operador::TurnoOperador { permisos: None, notas: vec![], secretos: p.clone() };
     assert!(!format!("{turno:?}").contains("valor-falso-123"));
     assert!(tomar("obj", "t1", "m2").is_empty());
     borrar("CLAVE_FALSA_1");

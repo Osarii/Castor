@@ -1,5 +1,6 @@
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct TurnoOperador {
+    pub permisos: Option<crate::permisos::ModoPermisos>,
     pub notas: Vec<String>,
     pub secretos: Vec<crate::secretos::Prestado>,
 }
@@ -20,7 +21,7 @@ mod tests {
         let ruta = std::env::temp_dir();
         let cfg = crate::agents::ConfigAgentes { claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(), home_dir: ruta.clone(), codex_home: ruta.clone(), claude_config_dir: ruta.clone(), agy_home: ruta.clone(), worktree: ruta, permitir_llavero_agy: false, permitir_llavero_claude: false };
         let normal = crate::agents::construir_solicitud_rol(&cfg, "codex", crate::agents::RolAgente::Revision, "instrucción").unwrap();
-        let notas = con_notas("instrucción".into(), &TurnoOperador { notas: vec!["detalle".into()], secretos: vec![] });
+        let notas = con_notas("instrucción".into(), &TurnoOperador { permisos: None, notas: vec!["detalle".into()], secretos: vec![] });
         let mut con = crate::agents::construir_solicitud_rol(&cfg, "codex", crate::agents::RolAgente::Revision, &notas).unwrap();
         assert!(con.args.iter().any(|a| a.contains("detalle")));
         for (a, b) in con.args.iter_mut().zip(&normal.args) { if a.contains("detalle") { *a = b.clone(); } }

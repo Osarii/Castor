@@ -466,7 +466,6 @@ pub fn comando(
             Ok(())
         })?,
         "continuar" => store.cambiar(id, "continuar", &mut |o| {
-            crate::permisos::comprobar_ejecucion(o)?;
             if o.cancelado || o.vencio(ahora_secs) {
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
             }
@@ -563,7 +562,6 @@ pub fn comando(
             let origen = datos.get("origen").and_then(Value::as_str)
                 .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
             let previo = store.obtener(id)?;
-            crate::permisos::comprobar_ejecucion(&previo)?;
             if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
                 return serde_json::to_value(previo).map_err(|e| e.to_string());
             }
