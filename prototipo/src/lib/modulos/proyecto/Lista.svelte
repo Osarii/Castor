@@ -26,7 +26,7 @@
   const sinVer = (t: Tarea) => t.estado === 'hecha' && tareasUI.vistas[t.id] !== t.firma;
   const grupos = $derived([
     { id: 'necesita', titulo: 'Te necesita', color: 'var(--atn)', tareas: tareas.filter((t) => t.estado === 'necesita' || t.estado === 'error') },
-    { id: 'trabajando', titulo: 'Trabajando', color: 'var(--pri-t)', tareas: tareas.filter((t) => t.estado === 'trabajando') },
+    { id: 'trabajando', titulo: 'Trabajando', color: 'var(--ok)', tareas: tareas.filter((t) => t.estado === 'trabajando') },
     { id: 'sin-ver', titulo: 'Terminada sin ver', color: 'var(--ok)', tareas: tareas.filter(sinVer) },
     { id: 'reposo', titulo: 'En reposo', color: 'var(--txt3)', tareas: tareas.filter((t) => t.estado === 'dormida' || (t.estado === 'hecha' && !sinVer(t))) },
   ].filter((g) => g.tareas.length));

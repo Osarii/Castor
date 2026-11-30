@@ -1,10 +1,10 @@
 <script lang="ts">
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { abrirEnLienzo, irPestana, nav } = usarNavegacion();
+  const { irPestana, nav } = usarNavegacion();
 
   // Vista principal del chat de orquestación por proyecto.
   import { untrack } from 'svelte';
-  import { claveBorrador } from '$lib/estado/chats.svelte';
+  import { asegurarBorrador } from '$lib/estado/chats.svelte';
   import ContextoChat from './ContextoChat.svelte';
   import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
   import {
@@ -34,7 +34,7 @@
   );
   const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
 
-  const borradorClave = untrack(() => claveBorrador(nav.proyecto ?? '', nav.tarea));
+  const borradorClave = untrack(() => asegurarBorrador(nav.proyecto ?? '', nav.tarea));
   let repo = $state('');
   let baseCommit = $state('');
   let archivosCodigoTexto = $state('');
@@ -224,7 +224,6 @@
       <p class="sub">No hay proyectos cargados todavía. Crea o abre un proyecto para iniciar su chat.</p>
     </section>
   {:else}
-    <button type="button" class="ver-proyecto" onclick={() => abrirEnLienzo(proyecto.id)}>Ver proyecto</button>
     <ContextoChat bind:abierto={editandoContexto} bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} />
 
     <section class="blq chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
@@ -264,8 +263,6 @@
     flex-direction: column;
     gap: 12px;
   }
-  .ver-proyecto { align-self: flex-end; font-size: 0.75rem; color: var(--txt3); padding: 2px 6px; }
-  .ver-proyecto:hover { color: var(--txt); }
   .chat-panel {
     display: flex;
     flex-direction: column;

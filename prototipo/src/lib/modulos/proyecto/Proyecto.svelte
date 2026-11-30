@@ -30,6 +30,7 @@
     return { destroy: () => observer.disconnect() };
   }
   import TableroProyecto from './TableroProyecto.svelte';
+  import ChatTarea from '../chat/ChatTarea.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
   import { chats } from '$lib/estado';
@@ -72,7 +73,7 @@
     <div class="vista">
     {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<p role="status">Abriendo código…</p>{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<p role="alert">No se pudo abrir el inspector.</p>{/await}{/key}
     {:else if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
-    {:else if nav.pestana === 'chat'}{#await import('../chat/VistaChat.svelte')}<p role="status">Abriendo chat…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el chat.</p>{/await}
+    {:else if nav.pestana === 'chat'}<ChatTarea />
     {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} />{:catch}<p role="alert">No se pudieron abrir las fases.</p>{/await}</div>
     {:else if nav.pestana === 'diff'}{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}
     {:else}<DisenoVentana />{/if}

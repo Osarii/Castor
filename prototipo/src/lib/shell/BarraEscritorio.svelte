@@ -72,8 +72,8 @@
       <button data-ventana={panel.id} title={app.nombre} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label="Mostrar {app.nombre}" aria-pressed={!panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}</span></button>
     {/each}
   </div>
-  <button class="ordenar" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /></button>
-  <button aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /></button>
+  <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>
+  <button class="herramienta" aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /><span>Escritorio</span></button>
   </div>
   <div class="centro-asistente">{@render mascota()}</div>
   <div class="grupo-atencion">
@@ -102,7 +102,7 @@
   .menu-paneles { position:fixed; z-index:55; bottom:var(--borde-barra-inferior,84px); left:12px; min-width:200px; max-width:calc(100vw - 40px); max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px)); overflow:auto; padding:6px; background:var(--panel); border:1px solid var(--linea2); border-radius:11px; box-shadow:var(--sombra-menu); transform-origin:bottom left; animation:aparecer-menu .16s var(--e-out) both; }
   @keyframes aparecer-menu { from { transform:translateY(6px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
   .menu-paneles button { width:100%; justify-content:flex-start; min-height:36px; }
-  .trabajando { display:flex; align-items:center; gap:5px; flex:none; padding:0 5px; font:0.6875rem var(--mono); color:var(--txt2); white-space:nowrap; }
+  .trabajando { display:flex; align-items:center; gap:5px; flex:none; padding:0 5px; font:0.6875rem var(--mono); color:var(--ok); white-space:nowrap; }
   .trabajando :global(.ic) { width:14px; height:14px; }
   button:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
   @container barra-ventanas (max-width:90rem){.herramienta{flex-direction:column;gap:3px;font-size:.6875rem}.ventanas-abiertas button{flex-shrink:0}}

@@ -238,7 +238,7 @@
   .ventana-arrastre:active { cursor:grabbing; }
   .ventana-arrastre span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ventana-arrastre :global(.ic) { width:14px; height:14px; color:var(--pri-t); }
-  .estado-ventana{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--f-sec);color:var(--txt2)}.estado-ventana.trabajando{color:var(--pri-t)}.estado-ventana.necesita{color:var(--atn)}.estado-ventana.hecha{color:var(--ok)}.estado-ventana.error{color:var(--rojo)}
+  .estado-ventana{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--f-sec);color:var(--txt2)}.estado-ventana.trabajando{color:var(--ok)}.estado-ventana.necesita{color:var(--atn)}.estado-ventana.hecha{color:var(--ok)}.estado-ventana.error{color:var(--rojo)}
   .estado-ventana :global(svg.estado.trabajando){animation:none}
   .cuenta-agente{display:flex;align-items:center;gap:8px;min-height:2rem;padding:4px 16px;background:var(--panel);border-bottom:1px solid var(--linea);font-size:var(--f-sec);color:var(--txt2)}.cuenta-agente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cuenta-agente :global(.ic){flex:none;width:14px;height:14px}
   @media(max-width:540px){.estado-ventana>span{display:none}}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { etiquetaSesion } from './cuentaEstado';
   import { onMount } from 'svelte';
   import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -66,7 +67,7 @@
       const estado = await servicio.estado(cuenta.id);
       cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
       if (estado.sesion_iniciada) esperando = esperando.filter((id) => id !== cuenta.id);
-      aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : 'La sesión aún no está iniciada. Complétala en Terminal y vuelve a comprobar.';
+      aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : estado.detalle || etiquetaSesion(estado);
     }, `No se pudo comprobar la sesión de ${proveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
   }
 
@@ -95,10 +96,10 @@
 
 <section class="cuentas" aria-labelledby={idTitulo}>
   <header>
-    <div><h2 id={idTitulo}>{titulo}</h2><p>Elige la cuenta por defecto o selecciona otra al crear un objetivo. {limitacion}</p></div>
+    <div><h2 id={idTitulo}>{titulo}</h2><p>Elige la cuenta por defecto o selecciona otra al crear un objetivo.</p></div>
     <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
   </header>
-  <p class="instruccion">{proveedor === 'Gravity' ? '«Iniciar sesión» abre la Terminal del sistema; Gravity no garantiza separación entre cuentas.' : '«Iniciar sesión» y «Abrir terminal» abren una terminal integrada, sin escribir comandos. Escribe tú el comando de acceso y pulsa «Comprobar» al terminar.'} {limitacion}</p>
+  <p class="instruccion">{proveedor === 'Gravity' ? '«Iniciar sesión» abre la Terminal del sistema.' : 'Abre la terminal, escribe el comando de acceso y pulsa «Comprobar» al terminar.'} {limitacion}</p>
   <form onsubmit={crear}>
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
@@ -113,16 +114,15 @@
         <li>
           <div class="datos">
             <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Quimera</span>{/if}</div>
-            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{cuenta.sesion_iniciada ? 'Sesión iniciada' : 'Sin sesión iniciada'}</p>
-            {#if cuenta.detalle}<p>{cuenta.detalle}</p>{/if}
-            {#if limitacion}<p>{limitacion}</p>{/if}
+            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{etiquetaSesion(cuenta)}</p>
+            {#if cuenta.detalle && cuenta.detalle !== etiquetaSesion(cuenta)}<p>{cuenta.detalle}</p>{/if}
             <code>{cuenta.ruta}</code>
             <CuotaCuenta proveedor={proveedor === 'Claude' ? 'claude' : proveedor === 'Gravity' ? 'agy' : 'codex'} cuenta={cuenta.id} />
             {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}
             {#if esperando.includes(cuenta.id)}<p class="instruccion">Completa el acceso en Terminal y pulsa «Comprobar».</p>{/if}
           </div>
           <div class="acciones">
-            {#if proveedor === 'Gravity'}<p>Gravity no garantiza separar cuentas; no se ofrece una terminal de cuenta aislada.</p>{:else}<button type="button" class="b" disabled={ocupado} aria-label={`Abrir terminal de ${proveedor}, ${cuenta.nombre}`} onclick={(e) => abrirTerminal(e, cuenta)}>Abrir terminal</button>{/if}
+            {#if proveedor !== 'Gravity'}<button type="button" class="b" disabled={ocupado} aria-label={`Abrir terminal de ${proveedor}, ${cuenta.nombre}`} onclick={(e) => abrirTerminal(e, cuenta)}>Abrir terminal</button>{/if}
             <button type="button" class="b" disabled={ocupado} aria-label={`Iniciar sesión en ${cuenta.nombre}`} onclick={(e) => iniciar(e, cuenta)}>Iniciar sesión</button>
             <button type="button" class="b" disabled={ocupado} aria-label={`Comprobar ${cuenta.nombre}`} onclick={() => comprobar(cuenta)}>Comprobar</button>
             <button type="button" class="b" disabled={ocupado || cuenta.elegida} aria-label={`Elegir ${cuenta.nombre} por defecto`} onclick={() => elegir(cuenta)}>Elegir por defecto</button>

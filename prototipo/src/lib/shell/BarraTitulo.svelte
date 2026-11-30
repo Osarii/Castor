@@ -2,21 +2,18 @@
   import { buscarEnNavegador } from './estadoInternet.svelte';
   import { escritorio, cerrarPanel, cerrarTrabajo } from './escritorio.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
-  import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, alternarMenuMovil, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
+  import { nav, proyectos, tareasUI, tareasVisibles, retroceder, avanzar, historial, irTarea, irProyecto, cerrarPestanaTarea } from '$lib/estado';
   import { tema, cambiarTema } from '$lib/estado/tema.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
-  import { MediaQuery } from 'svelte/reactivity';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
   import { abrirPestanaTarea } from '$lib/estado';
   const tareas = $derived(tareasVisibles());
   const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));
   const rama = $derived(proyecto ? gitProyecto[proyecto.id]?.rama : undefined);
-  const movil = new MediaQuery('(max-width: 720px)');
   const miga = $derived(proyecto?.nombre ?? (nav.seccion === 'entradas' ? (nav.entrada === 'reportes' ? 'Reportes' : 'Reuniones') : nav.seccion === 'biblioteca' ? 'Biblioteca' : nav.seccion === 'ajustes' ? 'Ajustes' : 'Trabajo'));
-  function alternarArbol() { if (window.matchMedia('(max-width: 720px)').matches) alternarMenuMovil(); else nav.arbolVisible = !nav.arbolVisible; }
   function cerrar(id: string) {
     const siguiente = cerrarPestanaTarea(id);
     const ventana = escritorio.trabajos.find(v => v.navegacion.nav.tarea === id && v.id !== 'principal');
@@ -30,7 +27,6 @@
 <div class="titulo">
   <div class="capsula identidad">
     <a class="marca-app" href="#contenido" aria-label="Quimera"><Logo /><strong><NombreMarca /></strong></a>
-    <button data-proyectos class="ib" title="Proyectos y filtros" aria-label="Mostrar u ocultar proyectos" aria-expanded={movil.current ? nav.menuMovil : nav.arbolVisible} onclick={alternarArbol}><Icono nombre="menu" /></button>
     <button class="ib historial" title="Atrás" aria-label="Atrás" disabled={!historial.atras} onclick={retroceder}><Icono nombre="atras" /></button>
     <button class="ib historial" title="Adelante" aria-label="Adelante" disabled={!historial.adelante} onclick={avanzar}><Icono nombre="sig" /></button>
     <Icono nombre="sig" /><span class="miga" title={miga}>{miga}</span>
