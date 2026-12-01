@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
+  import { suave, modalNativo } from '$lib/ui/transicion';
   import { onDestroy, onMount } from 'svelte';
   import {
     avisos,
@@ -53,7 +53,7 @@
 
   const pendientes = $derived(conteoAvisosPendientes());
   const enLinea = $derived(estaEnLinea());
-  let dialogo: HTMLDialogElement | undefined = $state();
+  let indiceAbierto = $state(false);
   let cancelarRealtime: (() => void) | null = null;
   let montado = $state(false);
   let suscripcionVersion = 0;
@@ -114,7 +114,7 @@
   });
 
   function saltar(id: VistaTrabajos) {
-    dialogo?.close();
+    indiceAbierto = false;
     irVistaTrabajos(id);
   }
 </script>
@@ -183,7 +183,7 @@
     </div>
 
     <div class="pie">
-      <button type="button" class="trab-link" onclick={() => dialogo?.showModal()}>
+      <button type="button" class="trab-link" onclick={() => indiceAbierto = true}>
         Índice de pantallas
       </button>
       <button type="button" class="trab-link" onclick={() => irVistaTrabajos('privacidad')}>
@@ -195,10 +195,11 @@
 
 <HojaNuevoTrabajo />
 
-<dialog class="indice" bind:this={dialogo} aria-labelledby="indice-titulo">
+{#if indiceAbierto}
+<dialog class="indice" use:modalNativo transition:suave|global aria-labelledby="indice-titulo" oncancel={(e) => { e.preventDefault(); indiceAbierto = false; }}>
   <div class="indice-cab">
     <h2 id="indice-titulo">Índice de pantallas</h2>
-    <button type="button" class="trab-link" onclick={() => dialogo?.close()}>Cerrar</button>
+    <button type="button" class="trab-link" onclick={() => indiceAbierto = false}>Cerrar</button>
   </div>
   <ol class="indice-lista">
     {#each PANTALLAS as p (p.id)}
@@ -214,6 +215,7 @@
     {/each}
   </ol>
 </dialog>
+{/if}
 
 <style>
   .barra-conexion {

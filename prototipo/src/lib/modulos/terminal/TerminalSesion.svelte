@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { plegable } from '$lib/ui/transicion';
   import '@xterm/xterm/css/xterm.css';
   import { montarSesion } from './sesion';
   import type { SolicitudTerminal, TerminalAbierta } from './modelo';
@@ -30,7 +31,7 @@
 
 <section class="sesion" hidden={!visible} aria-label={sesion?.titulo ?? 'Abriendo terminal'}>
   <header><span role="status">{error ? 'Error' : finalizada ? 'Proceso terminado' : sesion ? 'En ejecución · Entrada manual' : 'Abriendo'}</span>{#if sesion}<code class="carpeta" title={sesion.carpeta}>{sesion.carpeta}</code>{/if}</header>
-  {#if sesion?.cli}<details><summary>CLI y ayuda de inicio de sesión</summary><p>CLI: <code>{sesion.cli}</code> (<code>QUIMERA_CLI</code>). Para iniciar sesión: <code>{sesion.titulo.startsWith('Claude ·') ? 'claude auth login' : 'codex login'}</code>. {sesion.titulo.startsWith('Claude ·') ? 'Claude puede compartir el llavero del sistema; la carpeta separa su configuración de archivo.' : ''}</p></details>{/if}
+  {#if sesion?.cli}<details use:plegable><summary>CLI y ayuda de inicio de sesión</summary><p>CLI: <code>{sesion.cli}</code> (<code>QUIMERA_CLI</code>). Para iniciar sesión: <code>{sesion.titulo.startsWith('Claude ·') ? 'claude auth login' : 'codex login'}</code>. {sesion.titulo.startsWith('Claude ·') ? 'Claude puede compartir el llavero del sistema; la carpeta separa su configuración de archivo.' : ''}</p></details>{/if}
   {#if !sesion && !error}<p role="status">Abriendo terminal…</p>{/if}
   {#if error}<p role="alert">{error}</p>{#if finalizada}<button class="b" onclick={iniciar}>Reintentar</button>{/if}{/if}
   <div class="pantalla" bind:this={host}></div>

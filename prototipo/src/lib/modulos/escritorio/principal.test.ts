@@ -128,7 +128,7 @@ test('herramientas distintas, registradas y cargadas solo al abrir', async () =>
 });
 
 test('el menú escapa del scroll del dock y permite teclado con retorno de foco', () => {
-  expect(dock).toContain('<Portal><div transition:suave bind:this={menu}');
+  expect(dock).toContain('<Portal><div transition:suave|global bind:this={menu}');
   expect(dock).toContain('!menu?.contains(e.target as Node)');
   const cuerpo = dock.split('function teclado(e: KeyboardEvent) {')[1].split('  function mostrarEscritorio')[0];
   const botones = [0, 1, 2].map(i => ({ focus: () => { enfocado = i; } }));

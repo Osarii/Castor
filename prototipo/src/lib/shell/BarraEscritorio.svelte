@@ -83,7 +83,7 @@
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" title="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <Portal><div transition:suave bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
+      <Portal><div transition:suave|global bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
         <button role="menuitem" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} onclick={() => { abierto = false; abrirVentanaVacia(); void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus()); }}><Icono nombre="ventanas" />Nueva ventana de trabajo</button>
         {#each aplicaciones as app (app.id)}<button role="menuitem" onclick={() => abrir(app.id)}><Icono nombre={app.icono} />{app.nombre}</button>{/each}
       </div></Portal>

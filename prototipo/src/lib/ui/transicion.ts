@@ -1,4 +1,5 @@
 import { cubicOut } from 'svelte/easing';
+import type { TransitionConfig } from 'svelte/transition';
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
 /** Los tokens pueden expresarse en ms o segundos; nunca se consulta estilo por cuadro. */
@@ -9,16 +10,27 @@ export function tiempoMovimiento(estilo: CSSStyleDeclaration, token = '--t-medio
 
 /** cubicOut equivale a --e-out; se mide el estilo solo al comenzar, nunca por cuadro. */
 export function suave(elemento: Element, opciones: { soloOpacidad?: boolean; lista?: number } = {}) {
-  const estilo = getComputedStyle(elemento);
-  const transformacion = estilo.transform === 'none' ? '' : estilo.transform;
-  const fondo = opciones.soloOpacidad || elemento.matches('.modal-fondo,.modal-telon,.hoja-fondo,.velo,.fondo,.scrim');
-  return {
-    // shortcut: las listas largas cambian al instante; perfilar antes de animar más de ocho filas.
-    duration: elemento.closest?.('.ventana-escritorio.salida,.ventana-escritorio.minimizada') ||
-      opciones.lista !== undefined && opciones.lista > 8 ? 0 : tiempoMovimiento(estilo),
-    css: (t: number) => fondo ? `opacity:${t}` : `opacity:${t};transform:${transformacion} translateY(${(1 - t) * 4}px) scale(${.98 + t * .02})`,
-    easing: cubicOut,
+  let configuracion: TransitionConfig | undefined;
+  // Las acciones conectan y abren el portal antes de medir su estilo y crear la animación.
+  return () => {
+    if (configuracion) return configuracion;
+    const estilo = getComputedStyle(elemento);
+    const transformacion = estilo.transform === 'none' ? '' : estilo.transform;
+    const fondo = opciones.soloOpacidad || elemento.matches('.modal-fondo,.modal-telon,.hoja-fondo,.velo,.fondo,.scrim');
+    return configuracion = {
+      // shortcut: las listas largas cambian al instante; perfilar antes de animar más de ocho filas.
+      duration: elemento.closest?.('.ventana-escritorio.salida,.ventana-escritorio.minimizada') ||
+        opciones.lista !== undefined && opciones.lista > 8 ? 0 : tiempoMovimiento(estilo),
+      css: (t: number) => fondo ? `opacity:${t}` : `opacity:${t};transform:${transformacion} translateY(${(1 - t) * 4}px) scale(${.98 + t * .02})`,
+      easing: cubicOut,
+    };
   };
+}
+
+/** Mantiene el modal nativo durante la salida de Svelte, incluido Escape. */
+export function modalNativo(nodo: HTMLDialogElement) {
+  nodo.showModal();
+  return { destroy() { nodo.close(); } };
 }
 
 /** Conserva details/summary nativos y su foco; solo retiene el contenido durante la salida. */

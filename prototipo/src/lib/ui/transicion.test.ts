@@ -5,7 +5,32 @@ const fuente = await Bun.file(new URL('./transicion.ts', import.meta.url)).text(
 const codigo = new Bun.Transpiler({ loader:'ts' }).transformSync(
   fuente.replace(/^import .*$/gm, '').replaceAll('export function', 'function'),
 );
-const crear = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'fondo = false', `${codigo}; return suave({ matches: () => fondo });`);
+const crear = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'fondo = false', `${codigo}; return suave({ matches: () => fondo })();`);
+
+test('el portal se mide después de abrir y una inversión reutiliza la matriz inicial', () => {
+  let conectado = false, lecturas = 0;
+  const diferir = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', `${codigo}; return suave({ matches: () => false });`);
+  const iniciar = diferir(() => {
+    lecturas++;
+    return { transform:conectado ? 'matrix(1, 0, 0, 1, -300, 0)' : 'none', getPropertyValue:() => conectado ? '200ms' : '' };
+  }, () => false, cubicOut);
+  expect(lecturas).toBe(0);
+  conectado = true;
+  const entrada = iniciar();
+  expect(entrada.duration).toBe(200);
+  expect(entrada.css(1)).toContain('matrix(1, 0, 0, 1, -300, 0)');
+  expect(iniciar()).toBe(entrada);
+  expect(lecturas).toBe(1);
+});
+
+test('el modal abre en la capa nativa y se cierra al destruirse tras la salida', () => {
+  let abierto = false;
+  const montar = new Function(`${codigo}; return modalNativo;`)();
+  const accion = montar({ showModal:() => abierto = true, close:() => abierto = false });
+  expect(abierto).toBe(true);
+  accion.destroy();
+  expect(abierto).toBe(false);
+});
 test('la transición conserva el centrado del diálogo y usa solo opacidad y transformación', () => {
   let lecturas = 0;
   const matriz = 'matrix(1, 0, 0, 1, -320, -200)';
@@ -31,7 +56,7 @@ test('el fondo de un diálogo se desvanece sin mover sus bordes', () => {
 });
 
 test('acepta tokens en segundos y limita las filas animadas sin cambiar las propiedades', () => {
-  const crearConOpciones = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'opciones', `${codigo}; return suave({ matches: () => false }, opciones);`);
+  const crearConOpciones = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'opciones', `${codigo}; return suave({ matches: () => false }, opciones)();`);
   const estilo = () => ({ transform:'none', getPropertyValue: () => '.2s' });
   expect(crearConOpciones(estilo, () => false, cubicOut, { lista:8 }).duration).toBe(200);
   expect(crearConOpciones(estilo, () => false, cubicOut, { lista:9 }).duration).toBe(0);
@@ -39,7 +64,7 @@ test('acepta tokens en segundos y limita las filas animadas sin cambiar las prop
 });
 
 test('cerrar el marco no encadena otra salida en sus paneles hijos', () => {
-  const crearAnidada = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', `${codigo}; return suave({ matches: () => false, closest: () => ({}) });`);
+  const crearAnidada = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', `${codigo}; return suave({ matches: () => false, closest: () => ({}) })();`);
   expect(crearAnidada(() => ({ transform:'none', getPropertyValue:() => '200ms' }), () => false, cubicOut).duration).toBe(0);
 });
 

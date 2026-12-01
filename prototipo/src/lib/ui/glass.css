@@ -41,10 +41,6 @@
     --glass-filter:none;
     --glass-reflejo:linear-gradient(135deg,#ffffff24,transparent 50%);
   }
-  :root:not([data-solido]):not(.solido) {
-    --cuotas-fondo:var(--centro);
-    --cuotas-tarjeta:color-mix(in srgb,var(--panel) 65%,transparent);
-  }
 }
 
 /* Los menús conservan una superficie casi opaca sobre contenido de lectura. */

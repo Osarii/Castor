@@ -442,19 +442,19 @@ button:disabled { cursor: not-allowed; }
 button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
 :where(h1, h2, h3, h4) { color: var(--txt); text-wrap: balance; }
 
-/* Movimiento compartido: sin medidas por cuadro ni capas permanentes. */
-:root button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *) {
+/* Respuesta transitoria: los estados ARIA no dejan capas transformadas en reposo.
+   La especificidad vence los transition:none locales; los velos solo animan su superficie. */
+:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) {
   transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out);
 }
-:root button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *):disabled { opacity:.45; }
+:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):disabled { opacity:.45; }
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-estimulacion='reducida']) button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *):is([aria-pressed='true'],[aria-expanded='true'],[aria-selected='true'],[aria-current]) { transform:scale(.99); }
-  :root:not([data-estimulacion='reducida']) button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *):active:not(:disabled) { transform:scale(.98); }
+  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):active:not(:disabled) { transform:scale(.98); }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  :root:not([data-estimulacion='reducida']) button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *):hover:not(:disabled):not(:active) { transform:translateY(-1px); }
+  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):hover:not(:disabled):not(:active) { transform:translateY(-1px); }
 }
 @media (prefers-reduced-motion:reduce) {
-  :root button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *) { transform:none; }
+  :root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { transform:none; }
 }
-:root[data-estimulacion='reducida'] button:not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso]):not(:where(.terminal-panel, .internet, .sin-movimiento) *) { transform:none; }
+:root:root[data-estimulacion='reducida'] :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { transform:none; }
