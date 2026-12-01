@@ -8,6 +8,9 @@ pub mod consulta;
 pub mod empresas;
 pub mod esquema;
 mod esquema_rankings;
+pub mod instalacion;
+mod instalacion_disco;
+mod instalacion_tipos;
 pub mod mcp;
 pub mod rankings;
 
@@ -15,6 +18,8 @@ pub mod rankings;
 mod tests;
 #[cfg(test)]
 mod rankings_tests;
+#[cfg(test)]
+mod instalacion_tests;
 
 pub struct Biblioteca;
 /// Activar al agregar el primer enganche de tarea (L3/L4); evita copias Git innecesarias en L1.
@@ -196,6 +201,11 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
             cache::limpiar_cache(data)?;
             Ok(json!({ "version": esquema::VERSION_CATALOGO, "limpiado": true }))
         }
+        "listar_instalados"
+        | "detalle_instalado"
+        | "aprobar_instalacion"
+        | "descartar_propuesta"
+        | "quitar_instalado" => instalacion::comando_instalacion(data, accion, datos),
         _ => Err("BIBLIOTECA_ACCION: acción desconocida de biblioteca".into()),
     }
 }

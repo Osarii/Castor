@@ -6,6 +6,8 @@ pub const URL_COMPONENTS_AITMPL: &str = "https://www.aitmpl.com/components.json"
 pub const URL_TRENDING_AITMPL: &str = "https://www.aitmpl.com/trending-data.json";
 pub const URL_COMPANIES_AITMPL: &str = "https://www.aitmpl.com/companies.json";
 pub const BASE_RAW_CLAUDE_TEMPLATES: &str = "https://raw.githubusercontent.com/davila7/claude-code-templates/main/";
+pub const BASE_RAW_CLAUDE_TEMPLATES_COMMIT: &str = "https://raw.githubusercontent.com/davila7/claude-code-templates/";
+pub const URL_COMMIT_CLAUDE_TEMPLATES: &str = "https://api.github.com/repos/davila7/claude-code-templates/commits/main";
 pub const URL_GITHUB_SEARCH: &str = "https://api.github.com/search/repositories";
 
 #[derive(Debug, Clone, Copy)]
@@ -90,8 +92,25 @@ pub fn url_archivo_repo(ruta_repo: &str) -> Result<String, String> {
     Ok(format!("{BASE_RAW_CLAUDE_TEMPLATES}{limpia}"))
 }
 
+pub fn url_archivo_repo_en_commit(commit_sha: &str, ruta_repo: &str) -> Result<String, String> {
+    let sha = fiber_rs::biblioteca::instalacion::validar_commit_sha(commit_sha)?;
+    let limpia = fiber_rs::biblioteca::esquema::validar_ruta_relativa(ruta_repo)?;
+    if !limpia.starts_with("cli-tool/components/") {
+        return Err("BIBLIOTECA_ARCHIVO: ruta fuera de cli-tool/components/".into());
+    }
+    Ok(format!("{BASE_RAW_CLAUDE_TEMPLATES_COMMIT}{sha}/{limpia}"))
+}
+
 pub async fn descargar_url(url_texto: &str, politica: PoliticaRed) -> Result<RespuestaHttp, String> {
     descargar_con_opciones(url_texto, politica, false).await
+}
+
+#[cfg(test)]
+pub(super) async fn descargar_url_prueba(
+    url_texto: &str,
+    politica: PoliticaRed,
+) -> Result<RespuestaHttp, String> {
+    descargar_con_opciones(url_texto, politica, true).await
 }
 
 async fn descargar_con_opciones(
@@ -260,6 +279,15 @@ mod tests {
         assert!(url_archivo_repo("cli-tool/components/skills/dev/rust/SKILL.md").is_ok());
         assert!(url_archivo_repo("cli-tool/components/../secret.txt").is_err());
         assert!(url_archivo_repo("README.md").is_err());
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            url_archivo_repo_en_commit(sha, "cli-tool/components/skills/dev/rust/SKILL.md").unwrap(),
+            format!("{BASE_RAW_CLAUDE_TEMPLATES_COMMIT}{sha}/cli-tool/components/skills/dev/rust/SKILL.md")
+        );
+        assert!(url_archivo_repo_en_commit("main", "cli-tool/components/skills/dev/rust/SKILL.md").is_err());
+        assert!(url_archivo_repo_en_commit(sha, "README.md").is_err());
+        let u_commit = Url::parse(URL_COMMIT_CLAUDE_TEMPLATES).unwrap();
+        assert!(validar_url(&u_commit, POLITICA_API_GITHUB.hosts_permitidos, false).is_ok());
     }
 
     #[tokio::test]

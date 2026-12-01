@@ -18,8 +18,9 @@
   } from './rankingsModelo';
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion, iconoListaRanking, tiposFiltroRanking } from './rankingsUi';
+  import type { ContextoInstalacionUi } from './instalacionModelo';
 
-  let { alIrAGithub }: { alIrAGithub: () => void } = $props();
+  let { alIrAGithub, contextoInstalacion }: { alIrAGithub: () => void; contextoInstalacion?: ContextoInstalacionUi } = $props();
 
   const LIMITES = [10, 25, 50] as const;
 
@@ -306,6 +307,7 @@
           {detalle}
           {cargandoDetalle}
           {errorDetalle}
+          {contextoInstalacion}
           alCerrar={cerrarDetalle}
           alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
         />

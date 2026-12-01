@@ -22,8 +22,8 @@
   } from './rankingsModelo';
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion } from './rankingsUi';
-
-  let { alIrAGithub }: { alIrAGithub: () => void } = $props();
+  import type { ContextoInstalacionUi } from './instalacionModelo';
+  let { alIrAGithub, contextoInstalacion }: { alIrAGithub: () => void; contextoInstalacion?: ContextoInstalacionUi } = $props();
 
   let respuesta = $state<RespuestaEmpresas | null>(null);
   let origen = $state<FiltroOrigenEmpresa>('todas');
@@ -348,6 +348,7 @@
               detalle={detalleElemento}
               cargandoDetalle={cargandoElemento}
               errorDetalle={errorElemento}
+              {contextoInstalacion}
               alCerrar={cerrarElemento}
               alReintentarDetalle={() => { if (elementoId) void abrirElemento(elementoId); }}
             />
@@ -385,13 +386,8 @@
   .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; }
   .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; }
   .grupo-cabecera h3 { font-size: var(--f-vista); font-weight: 650; }
-  .grid-empresas {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-    gap: 0.65rem; list-style: none; margin: 0; padding: 0; min-width: 0;
-  }
+  .grid-empresas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.65rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
   .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }
   .volver { justify-self: start; }
-  @media (max-width: 960px) {
-    .cuerpo.con-detalle, .controles { grid-template-columns: minmax(0, 1fr); }
-  }
+  @media (max-width: 960px) { .cuerpo.con-detalle, .controles { grid-template-columns: minmax(0, 1fr); } }
 </style>

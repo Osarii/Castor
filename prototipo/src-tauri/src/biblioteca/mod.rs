@@ -15,14 +15,15 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
+mod instalacion;
 mod rankings;
 mod red;
 
 #[derive(Clone)]
-struct CatalogoEnMemoria {
+pub(super) struct CatalogoEnMemoria {
     fuente: String,
     actualizado_en: u64,
-    catalogo: Arc<CatalogoValidado>,
+    pub(super) catalogo: Arc<CatalogoValidado>,
 }
 
 #[derive(Default)]
@@ -129,7 +130,7 @@ fn fecha_utc_yyyy_mm_dd(segundos_unix: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-async fn cargar_catalogo_en_memoria(
+pub(super) async fn cargar_catalogo_en_memoria(
     data: &Path,
     forzar: bool,
 ) -> Result<(CatalogoEnMemoria, bool, String), String> {
@@ -592,6 +593,7 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "rankings_resumen" => rankings::accion_rankings_resumen(&data, datos).await,
         "empresas" => rankings::accion_empresas(&data, datos).await,
         "empresa_detalle" => rankings::accion_empresa_detalle(&data, datos).await,
+        "preparar_instalacion" => instalacion::accion_preparar_instalacion(&data, datos).await,
         "github_buscar" => accion_github_buscar(&data, datos).await,
         "limpiar_cache" => {
             if let Ok(mut g) = estado().catalogo.lock() {

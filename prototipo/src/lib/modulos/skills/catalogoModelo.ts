@@ -155,7 +155,7 @@ export function descripcionPolitica(politica: string, bloqueado: boolean): strin
   }
   switch (politica) {
     case 'inspeccionable_texto':
-      return 'Archivos de texto inspeccionables. En esta vista puedes revisar su contenido y metadatos.';
+      return 'Archivos de texto instalables por proyecto. Revisa todos sus archivos antes de aprobar la instalación.';
     case 'requiere_aprobacion_reforzada':
       return 'Solo exploración: puede ejecutar programas o conectarse a internet y requiere aprobación reforzada.';
     default:

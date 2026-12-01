@@ -14,18 +14,22 @@
     type RespuestaArchivo,
   } from './catalogoModelo';
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
+  import AccionInstalacionDetalle from './AccionInstalacionDetalle.svelte';
+  import type { ContextoInstalacionUi } from './instalacionModelo';
   import { abrirRepositorio } from './servicio';
 
   let {
     detalle,
     cargandoDetalle = false,
     errorDetalle = '',
+    contextoInstalacion,
     alCerrar,
     alReintentarDetalle,
   }: {
     detalle: DetalleElemento | null;
     cargandoDetalle?: boolean;
     errorDetalle?: string;
+    contextoInstalacion?: ContextoInstalacionUi;
     alCerrar: () => void;
     alReintentarDetalle: () => void;
   } = $props();
@@ -161,6 +165,8 @@
     </section>
 
     <p class="politica">{descripcionPolitica(detalle.politica, seguridad.bloqueado)}</p>
+
+    <AccionInstalacionDetalle {detalle} {contextoInstalacion} />
 
     <section class="bloque" aria-label="Descripción y metadatos">
       <p class="descripcion">{detalle.description || 'Sin descripción indicada en el catálogo.'}</p>

@@ -17,8 +17,15 @@
     type RespuestaCatalogo,
   } from './catalogoModelo';
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
+  import type { ContextoInstalacionUi } from './instalacionModelo';
 
-  let { alIrAGithub }: { alIrAGithub: () => void } = $props();
+  let {
+    alIrAGithub,
+    contextoInstalacion,
+  }: {
+    alIrAGithub: () => void;
+    contextoInstalacion?: ContextoInstalacionUi;
+  } = $props();
 
   const LIMITE_PAGINA = 48;
 
@@ -316,6 +323,9 @@
                       <strong>{item.name}</strong>
                       <span class="pil hecha">{nombreTipoSingular(item.tipo)}</span>
                       <span class="pil hecha">{item.category}</span>
+                      {#if contextoInstalacion?.instaladosPorId[item.id]}
+                        <span class="pil trabajando">Instalado</span>
+                      {/if}
                     </div>
                     <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
                   </div>
@@ -363,6 +373,7 @@
           {detalle}
           {cargandoDetalle}
           {errorDetalle}
+          {contextoInstalacion}
           alCerrar={cerrarDetalle}
           alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
         />
