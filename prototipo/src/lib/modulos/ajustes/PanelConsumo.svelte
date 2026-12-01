@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
@@ -86,7 +87,7 @@
 <section aria-labelledby="consumo">
   <header><h2 id="consumo">Consumo medido</h2><p>Lo que informaron los agentes en este dispositivo.</p></header>
   {#if !iniciado}<p role="status">Cargando consumo…</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
 
   {#if disponible}
   <div class="cifras">
@@ -124,19 +125,19 @@
   {:else if listado.ilegibles}<p class="nota">{listado.ilegibles.toLocaleString('es')} archivos de evidencia no se pudieron leer.</p>{/if}
   {/if}
 
-  {#if resumen.modelos.length}<details><summary>Por modelo</summary>
+  {#if resumen.modelos.length}<details use:plegable><summary>Por modelo</summary>
     {#each resumen.modelos as grupo (grupo.clave)}<div class="fila"><strong>{grupo.nombre}</strong><span>{grupo.total.invocaciones.toLocaleString('es')} llamadas</span>{#if grupo.tokens != null}<span title={`${grupo.tokens.toLocaleString('es')} tokens`}>{abreviarTokens(grupo.tokens)} tokens</span>{/if}{#if grupo.costo.disponible}<span>USD {grupo.costo.valor.toFixed(4)}</span>{/if}<p>{detalle(grupo.total)}</p></div>{/each}
   </details>{/if}
-  {#if resumen.dias.length}<details><summary>Por día</summary>
+  {#if resumen.dias.length}<details use:plegable><summary>Por día</summary>
     {#each resumen.dias as grupo (grupo.clave)}<div class="fila"><strong>{grupo.nombre}</strong><span>{grupo.total.invocaciones.toLocaleString('es')} llamadas</span>{#if grupo.tokens != null}<span title={`${grupo.tokens.toLocaleString('es')} tokens`}>{abreviarTokens(grupo.tokens)} tokens</span>{/if}{#if grupo.costo.disponible}<span>USD {grupo.costo.valor.toFixed(4)}</span>{/if}<p>{detalle(grupo.total)}</p></div>{/each}
   </details>{/if}
-  <details><summary>Por llamada</summary>
+  <details use:plegable><summary>Por llamada</summary>
     {#each resumen.llamadasDetalle as { fila, recibo, total, costo }}
       <div class="fila"><strong>{etiquetas[recibo.agent] ?? recibo.agent} · {roles[recibo.role] ?? recibo.role}</strong>{#if recibo.fecha_ms}<span>{new Date(recibo.fecha_ms).toLocaleString('es')}</span>{/if}<span>{fila.objetivo_titulo ?? 'Corrida directa'}{fila.fase ? ` · ${fila.fase}` : ''}</span>{#if recibo.modelo}<span>{recibo.modelo}</span>{/if}{#if costo.disponible}<span>USD {costo.valor.toFixed(4)}</span>{/if}{#if detalle(total)}<p>{detalle(total)}</p>{/if}
       {#if !recibo.uso && recibo.exit_code && recibo.exit_code !== 0}<p>La llamada terminó con error.</p>{/if}</div>
     {/each}
   </details>
-  <details><summary>Editar precios por modelo</summary>
+  <details use:plegable><summary>Editar precios por modelo</summary>
     <p>USD por millón de tokens. Escribe el identificador exacto del modelo. El precio local reemplaza el automático.</p>
     <label>Modelo <input value={modeloEditar} oninput={(e) => modeloEditar = e.currentTarget.value} placeholder="ID del modelo" /></label>
     {#if modeloEditar.trim()}

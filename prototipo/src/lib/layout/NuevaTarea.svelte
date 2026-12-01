@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { suave } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
@@ -135,7 +136,7 @@
 
 {#if abierto}
 <Portal>
-  <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
+  <div class="velo" transition:suave|global><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
     <div transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={alCerrar}>
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
       <p>Alcance por defecto: todo el proyecto. Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
@@ -146,7 +147,7 @@
         {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
         {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" onclick={prepararCarpeta} disabled={ocupado || preparando}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
         {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
-        <details><summary>Opciones avanzadas</summary>
+        <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede crear y modificar archivos en todo el proyecto. Se protegen Git, secretos, enlaces y rutas externas.</p>
             <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />

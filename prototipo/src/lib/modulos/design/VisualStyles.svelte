@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { onDestroy } from "svelte";
   import type { Element } from "./service";
   import {
@@ -103,7 +104,7 @@
       Edita los valores y guarda una anotación. Fiber aplicará los cambios al
       código cuando ejecutes la solicitud.
     </p>
-    {#each visualGroups as group}<details
+    {#each visualGroups as group}<details use:plegable
         open={group.title === "Colores" || group.title === "Tipografía"}
       >
         <summary>{group.title}</summary>
@@ -154,13 +155,13 @@
           {/each}
         </div>
       </details>{/each}
-    {#if changes.length}<details class="change-list">
+    {#if changes.length}<details use:plegable class="change-list">
         <summary>Revisar cambios ({changes.length})</summary
         >{#each changes as [property, value]}<div>
             <code>{property}</code><span>{value}</span>
           </div>{/each}
       </details>{/if}
-    {#if error}<p role="alert" class="visual-error">{error}</p>{/if}
+    {#if error}<p transition:suave|global role="alert" class="visual-error">{error}</p>{/if}
     {#if saved}<p role="status" class="visual-saved">
         Anotación guardada. Pendiente de ejecutar con Fiber.
       </p>{/if}

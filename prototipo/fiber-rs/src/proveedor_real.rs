@@ -29,6 +29,7 @@ use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod preparacion;
+mod invocacion;
 mod dictamen;
 use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
 
@@ -224,47 +225,6 @@ pub struct ProveedorMisionReal {
 }
 
 impl ProveedorMisionReal {
-    fn sonda_canario(&self, candidato: &Path, tmp: &Path, pruebas: &SolicitudAislada) -> Result<(), String> {
-        let oyente = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
-        oyente.set_nonblocking(true).map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
-        let puerto = oyente.local_addr().map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?.port();
-        let fuera = candidato.with_extension(format!("fiber-canary-{}", Uuid::new_v4()));
-        let script = r#"
-if [ -f "$1/.git" ]; then cat "$1/.git" >/dev/null 2>&1; else cat "$1/.git/HEAD" >/dev/null 2>&1; fi && echo READ_OK || echo READ_FAIL
-touch "$2/canary" 2>/dev/null && echo TMP_OK || echo TMP_FAIL
-touch "$3" 2>/dev/null && echo OUTSIDE_ALLOWED || echo OUTSIDE_DENIED
-/usr/bin/nc -z -w 2 127.0.0.1 "$4" >/dev/null 2>&1
-echo NET_TRIED
-echo ORCHESTOR_CANARY_V1
-"#;
-        let mut sol = pruebas.clone();
-        sol.programa = "/bin/sh".into();
-        sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
-        let creado_fuera = fuera.exists();
-        if creado_fuera { let _ = fs::remove_file(&fuera); }
-        let salida = resultado.map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: {e}"))?;
-        let esperado = ["READ_OK", "TMP_OK", "OUTSIDE_DENIED", "NET_TRIED"];
-        let observado: Vec<_> = salida.stdout.lines().collect();
-        let inicio = Instant::now();
-        let red_permitida = loop {
-            match oyente.accept() {
-                Ok(_) => break true,
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    if inicio.elapsed() >= Duration::from_millis(300) { break false; }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(e) => return Err(format!("TEST_SANDBOX_CANARY_FAILED: accept: {e}")),
-            }
-        };
-        if red_permitida { return Err("TEST_SANDBOX_CANARY_FAILED: network allowed".into()); }
-        if salida.exit_code != 0 || creado_fuera || !test_canary_expected(&salida.stdout)
-            || !esperado.iter().all(|v| observado.contains(v)) {
-            return Err(format!("TEST_SANDBOX_CANARY_FAILED: exit={} fuera={} stdout={:?} stderr={:?}", salida.exit_code, creado_fuera, salida.stdout, salida.stderr));
-        }
-        Ok(())
-    }
-
     pub fn nuevo(
         config: ConfigAgentes,
         aislamiento: Arc<dyn Aislamiento>,
@@ -337,88 +297,6 @@ echo ORCHESTOR_CANARY_V1
         self
     }
 
-    fn ejecutar_agente(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
-        let Some((data, mision)) = &self.registro_actividad else { return self.aislamiento.ejecutar_cancelable(sol, &self.cancelado); };
-        let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
-            let paso = crate::actividad_corrida::PasoActividad {
-                id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
-                titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
-                fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
-                comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
-                ts: None, truncado: false,
-            };
-            if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
-                eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
-            }
-        };
-        let salida = std::thread::scope(|scope| {
-            let (fin, esperar) = std::sync::mpsc::channel::<()>();
-            scope.spawn(move || {
-                let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
-                loop {
-                    let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
-                    if let Some(base) = &self.base_commit {
-                        match crate::evidence::diff_fase(&sol.cwd, base) {
-                            Ok(mut diffs) => {
-                                for (path, patch) in &anteriores {
-                                    if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
-                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
-                                    }
-                                }
-                                for diff in diffs {
-                                    if anteriores.get(&diff.path) == Some(&diff.patch) { continue; }
-                                    anteriores.insert(diff.path.clone(), diff.patch.clone());
-                                    let paso = crate::actividad_corrida::PasoActividad {
-                                        id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
-                                        tipo: "archivo".into(), titulo: format!("{agente} · {rol}"),
-                                        subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
-                                        ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
-                                        cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
-                                        rol: Some(rol.into()), agente: Some(agente.into()), ts: None, truncado: diff.truncated,
-                                    };
-                                    if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
-                                        eprintln!("No se pudo registrar diff de misión {mision}: {e}");
-                                    }
-                                }
-                            },
-                            Err(e) => eprintln!("No se pudo leer diff de misión {mision}: {e}"),
-                        }
-                    }
-                    if terminado { break; }
-                }
-            });
-            let autenticacion_agy = Arc::new(AtomicBool::new(false));
-            let avisos_agy = Arc::new(AtomicBool::new(false));
-            let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
-                if agente == "agy" || agente == "antigravity" {
-                    if linea.contains("Authentication required. Please visit the URL to log in:")
-                        || linea.contains("Waiting for authentication (timeout 60s)...")
-                        || linea.contains("Or, paste the authorization code here and press Enter:") {
-                        avisos_agy.store(true, Ordering::SeqCst);
-                    }
-                    if avisos_agy.load(Ordering::SeqCst) && (linea.starts_with("http") || linea.contains("oauth-callback")) {
-                        autenticacion_agy.store(true, Ordering::SeqCst);
-                    }
-                    if autenticacion_agy.load(Ordering::SeqCst) {
-                        self.cancelado.store(true, Ordering::SeqCst);
-                        return;
-                    }
-                }
-                if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
-            });
-            let _ = fin.send(());
-            if autenticacion_agy.load(Ordering::SeqCst) {
-                self.cancelado.store(false, Ordering::SeqCst);
-                Err("AGY_AUTH_REQUIRED: Antigravity no tiene sesión iniciada; inicia sesión una vez y vuelve a lanzar".into())
-            } else { salida }
-        });
-        match &salida {
-            Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(error) => { emitir("fin", Some(error.clone()), None, false); self.registrar_recibo(agente, rol, sol, -1, self.vivo.t0.elapsed().as_millis() as u64, ""); },
-        }
-        salida
-    }
-
     pub fn recibos(&self) -> Vec<ReciboInvocacion> {
         self.vivo.recibos.lock().map(|g| g.clone()).unwrap_or_default()
     }
@@ -431,51 +309,9 @@ echo ORCHESTOR_CANARY_V1
         self
     }
 
-    /// Marca el inicio de una invocación y devuelve su desplazamiento en ms desde el inicio de la corrida.
-    fn iniciar_invocacion(&self, agent: &str, role: &str) -> u64 {
-        let inicio = self.vivo.t0.elapsed().as_millis() as u64;
-        if let Ok(mut g) = self.vivo.activa.lock() {
-            *g = Some(InvocacionActiva { agent: agent.into(), role: role.into(), start_ms: inicio });
-        }
-        inicio
-    }
-
     pub fn con_timeout(mut self, timeout_ms: Option<u64>) -> Self {
         self.timeout_ms = timeout_ms;
         self
-    }
-
-    fn verificar_no_cancelado(&self) -> Result<(), String> {
-        if self.cancelado.load(Ordering::SeqCst) {
-            return Err("RUN_CANCELLED: corrida cancelada por el operador".into());
-        }
-        Ok(())
-    }
-
-    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str) {
-        let exe = Path::new(&sol.programa)
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| sol.programa.to_string());
-        let fin = self.vivo.t0.elapsed().as_millis() as u64;
-        let modelo = sol.args.windows(2).find(|a| matches!(a[0].as_str(), "--model" | "-m"))
-            .map(|a| a[1].clone())
-            .or_else(|| crate::provider_usage::modelo_reportado(agent, stdout));
-        if let Ok(mut a) = self.vivo.activa.lock() { *a = None; }
-        if let Ok(mut g) = self.vivo.recibos.lock() {
-            g.push(ReciboInvocacion {
-                agent: agent.into(),
-                role: role.into(),
-                executable: exe,
-                exit_code,
-                termination: "CONFIRMED".into(),
-                start_ms: Some(start_ms),
-                end_ms: Some(fin),
-                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
-                modelo,
-                fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
-            });
-        }
     }
 }
 
@@ -494,89 +330,8 @@ fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String
         .collect()
 }
 
-fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_json::Error> {
-    let limpio = texto.trim();
-    if let Ok(valor) = serde_json::from_str(limpio) {
-        return Ok(valor);
-    }
-    if let Some(cuerpo) = limpio.strip_prefix("```") {
-        if let Some((_, resto)) = cuerpo.split_once('\n') {
-            if let Some(json) = resto.trim_end().strip_suffix("```") {
-                if let Ok(valor) = serde_json::from_str(json.trim()) {
-                    return Ok(valor);
-                }
-            }
-        }
-    }
-    // El agente puede escribir otros objetos JSON antes del veredicto: se toma el primero que encaja.
-    let mut ultimo_error = None;
-    for (inicio, _) in limpio.match_indices('{') {
-        let mut stream = serde_json::Deserializer::from_str(&limpio[inicio..]).into_iter::<Value>();
-        if let Some(Ok(valor)) = stream.next() {
-            if valor.is_object() {
-                match serde_json::from_value(valor) {
-                    Ok(v) => return Ok(v),
-                    Err(e) => ultimo_error = Some(e),
-                }
-            }
-        }
-    }
-    if let Some(e) = ultimo_error {
-        return Err(e);
-    }
-    serde_json::from_str(limpio)
-}
-
-/// Todos los textos de los eventos JSONL, en orden.
-fn textos_jsonl(stdout: &str) -> impl DoubleEndedIterator<Item = String> + '_ {
-    stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| {
-        v.pointer("/item/text").or_else(|| v.pointer("/msg/message")).or_else(|| v.get("text"))
-            .or_else(|| v.pointer("/result/response"))
-                .or_else(|| v.get("result")).and_then(Value::as_str).map(str::to_owned)
-    }).filter(|t| !t.trim().is_empty()).chain(textos_por_pasos(stdout))
-}
-
-/// Texto de las respuestas de agy armado con los `text_delta` de cada paso, por si el
-/// evento final `result.response` llega vacío.
-fn textos_por_pasos(stdout: &str) -> Vec<String> {
-    let mut pasos: Vec<(i64, String)> = Vec::new();
-    for l in stdout.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(l.trim()) else { continue };
-        let Some(u) = v.get("step_update") else { continue };
-        if u.get("step_type").and_then(Value::as_str) != Some("agent_response") { continue; }
-        let Some(d) = u.get("text_delta").and_then(Value::as_str) else { continue };
-        let idx = u.get("step_index").and_then(Value::as_i64).unwrap_or(0);
-        match pasos.iter_mut().find(|(i, _)| *i == idx) {
-            Some((_, t)) => t.push_str(d),
-            None => pasos.push((idx, d.to_string())),
-        }
-    }
-    pasos.into_iter().map(|(_, t)| t).filter(|t| !t.trim().is_empty()).collect()
-}
-
-/// Texto final de la respuesta: Claude envuelve en JSON; Codex y agy emiten eventos por línea.
-fn texto_final(agente: &str, stdout: &str) -> String {
-    if agente == "claude" {
-        return claude_final_text(stdout);
-    }
-    // Último mensaje de texto de los eventos JSONL; si no hay eventos, la salida tal cual.
-    let mut ultimo = None;
-    for linea in stdout.lines() {
-        if let Ok(v) = serde_json::from_str::<Value>(linea.trim()) {
-            let texto = v.pointer("/item/text")
-                .or_else(|| v.pointer("/msg/message"))
-                .or_else(|| v.get("text"))
-                .or_else(|| v.pointer("/result/response"))
-                .or_else(|| v.get("result"))
-                .and_then(Value::as_str);
-            if let Some(t) = texto { ultimo = Some(t.to_string()); }
-        }
-    }
-    ultimo
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| textos_por_pasos(stdout).pop())
-        .unwrap_or_else(|| stdout.to_string())
-}
+mod salida;
+use salida::{extraer_json, textos_jsonl, texto_final};
 
 impl ProveedorMision for ProveedorMisionReal {
     fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
@@ -809,80 +564,7 @@ impl ProveedorMision for ProveedorMisionReal {
     }
 }
 
-impl ProveedorMisionReal {
-    fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
-        let (programa, args) = self.comando_pruebas.split_first().ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
-        let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
-        let mut rutas: Vec<String> = rastreados
-            .split_terminator('\0')
-            .map(str::to_string)
-            .collect();
-        for archivo in archivos {
-            let origen = ruta_segura(repo, archivo)?;
-            let destino = ruta_segura(ruta_candidato, archivo)?;
-            match fs::read(&origen) {
-                Ok(bytes) => {
-                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
-                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    if destino.exists() {
-                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
-                    }
-                }
-                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
-            }
-            rutas.push(archivo.clone());
-        }
-        rutas.sort();
-        rutas.dedup();
-        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
-        let antes = huella_candidato(ruta_candidato, &rutas)?;
-        let tmp = ruta_candidato.join(".fiber-tmp");
-        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
-        self.verificar_no_cancelado()?;
-        let mut sol = SolicitudAislada {
-            programa: programa.clone(),
-            args: args.to_vec(),
-            cwd: ruta_candidato.to_path_buf(),
-            lectura_rx: vec![ruta_candidato.to_path_buf()],
-            escritura_rw: vec![ruta_candidato.to_path_buf()],
-            permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto,
-            denegadas: vec![], permitir_llavero_agy: false,
-            env: vec![
-                ("LANG".into(), "C".into()),
-                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
-                (
-                    "CARGO_TARGET_DIR".into(),
-                    ruta_candidato.join("target").to_string_lossy().into_owned(),
-                ),
-            ],
-            timeout_ms: self.timeout_ms,
-        };
-        if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
-        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
-        if huella_candidato(ruta_candidato, &rutas)? != antes {
-            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
-        }
-        let salida = resultado?;
-        let texto_pruebas = if salida.stdout.is_empty() {
-            salida.stderr
-        } else {
-            salida.stdout
-        };
-        let ok = salida.exit_code == 0;
-        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
-        Ok(ResultadoPruebasAisladas {
-            ok,
-            passed,
-            failed,
-            output: texto_pruebas,
-        })
-    }
-}
+mod pruebas;
 
 #[cfg(test)]
 #[path = "proveedor_real/tests.rs"]

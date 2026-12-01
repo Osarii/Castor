@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import SelectorPermisos from './SelectorPermisos.svelte';
   import { leerModoPredeterminado, guardarModoPredeterminado } from './servicio';
   import { NOMBRES, type ModoPermisos } from './modelo';
@@ -13,7 +14,7 @@
   <h2>Permisos para tareas nuevas · {NOMBRES[modo]}</h2>
   <SelectorPermisos valor={modo} alCambiar={guardar} />
   <p>Las tareas guardadas conservan su política. Puedes cambiarla desde su resumen cuando estén en pausa y sin entregas.</p>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
 </section>
 <style>
   section { padding:16px 8px; display:grid; gap:12px; }

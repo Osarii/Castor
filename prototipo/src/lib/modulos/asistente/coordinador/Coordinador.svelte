@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
@@ -151,7 +152,7 @@
     <label>Proyecto<select bind:value={proyecto} onchange={cambiarProyecto}><option value="">Elige un proyecto</option>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
     <label>Pedido<textarea oninput={() => { texto = ''; revision = null; }} bind:value={pedido} rows="4" maxlength="2000"></textarea></label>
     <p role="status">{repo ? `Carpeta: ${repo}. Base Git: ${base.slice(0, 8)}. ${pruebas ? `Pruebas: ${pruebas}.` : 'El plan propondrá cómo verificar el proyecto.'}` : 'Prepararé una carpeta dedicada si el proyecto aún no tiene repositorio.'} Los archivos los propone el plan; podrás revisarlos antes de aprobar.</p>
-    <details oninput={() => { texto = ''; revision = null; }}><summary>Avanzado · contexto y permisos del plan</summary>
+    <details use:plegable oninput={() => { texto = ''; revision = null; }}><summary>Avanzado · contexto y permisos del plan</summary>
       <label>Repositorio<input bind:value={repo} /></label><label>Base Git (SHA-1)<input bind:value={base} maxlength="40" /></label>
       <label>Comando de pruebas del motor<input bind:value={pruebas} /></label>
       <label>Archivos de código autorizados, uno por línea<textarea bind:value={codigo} rows="3"></textarea></label>
@@ -165,10 +166,10 @@
   {#if texto}
     {#if guardado}<button onclick={() => { guardado = false; texto = ''; revision = null; }}>Preparar otro pedido</button>{/if}
     <fieldset disabled={ocupado || guardado}>
-      <details><summary>Roles, modelos y cuentas propuestas</summary><SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || guardado} compacto />
+      <details use:plegable><summary>Roles, modelos y cuentas propuestas</summary><SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || guardado} compacto />
         <button onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
       </details>
-      <details><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
+      <details use:plegable><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
       <p>Se aplicará el modo de permisos de Ajustes. Revisa la política efectiva y los ámbitos de escritura antes de guardar.</p>
       <button onclick={revisar}>Validar y revisar plan con Fiber</button>
     </fieldset>
@@ -182,7 +183,7 @@
   {/if}
   <h3>Seguimiento real</h3>
   <button disabled={ocupado || tareasUI.cargando} onclick={() => void cargarTareas(true)}>Actualizar estados</button>
-  {#if tareasUI.error}<p role="alert">{tareasUI.error}</p>{/if}
+  {#if tareasUI.error}<p transition:suave|global role="alert">{tareasUI.error}</p>{/if}
   {#each vinculados as v (v.id)}
     <article><h4>{v.titulo} · {etiquetaEstadoObjetivo(v.objetivo.estado)}</h4><p role="status">{avisoObjetivo(v.objetivo)}</p>
       <p>Cuentas: {resumenCuentas(v.objetivo) || 'Predeterminadas del motor'}</p>
@@ -193,9 +194,9 @@
       </li>{/each}</ol>
     </article>
   {:else}<p>No hay objetivos vinculados a este proyecto.</p>{/each}
-  {#if cuentasUsadas.length}<details><summary>Cuota de las cuentas de ejecución</summary>{#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}<h4>{c.nombre} · {c.id}</h4><CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />{/each}</details>{/if}
+  {#if cuentasUsadas.length}<details use:plegable><summary>Cuota de las cuentas de ejecución</summary>{#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}<h4>{c.nombre} · {c.id}</h4><CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />{/each}</details>{/if}
   {#if ocupado}<p role="status">{consulta ? 'Planificando…' : 'Consultando el motor…'}</p>{/if}
-  {#if aviso}<p role="status">{aviso}</p>{/if}{#if error}<p role="alert">{error}</p>{/if}
+  {#if aviso}<p role="status">{aviso}</p>{/if}{#if error}<p transition:suave|global role="alert">{error}</p>{/if}
 </section>
 
 <style>

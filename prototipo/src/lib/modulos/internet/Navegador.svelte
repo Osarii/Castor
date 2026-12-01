@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Pestanas from './Pestanas.svelte';
@@ -72,7 +73,7 @@
     <div class="direccion"><input aria-label="Buscar en Internet o introducir dirección" placeholder="Busca en Internet o escribe una dirección…" bind:value={entrada} onfocus={() => editando = true} onblur={() => editando = false} />
     <button type="submit" disabled={ocupado || !entrada.trim()} aria-label="Buscar o navegar"><Icono nombre="buscar" /></button></div>
   </form>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error}<div transition:suave|global class="error" role="alert">{error}</div>{/if}
   <div class="pagina" bind:this={visor}>
     {#if pagina.url}
       <button class="entrar" onclick={() => ejecutar('focus')}>Enfocar la página</button>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cambioVista } from '$lib/ui/cambioVista';
+  import { suave } from '$lib/ui/transicion';
   import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import {
@@ -96,7 +96,7 @@
 </script>
 
 <CuentaCorreoMovil abrir={() => irTab('yo')} />
-<main class="movil-cuerpo" use:cambioVista={`${tab}:${enDetalle}`}>
+<main class="movil-cuerpo">
   <div class="barra-conexion" class:off={!enLinea} role="status">
     <div class="con-txt">
       <i class="punto" class:vivo={enLinea}></i>
@@ -121,9 +121,10 @@
   />
 
   {#if fde.error}
-    <p class="err-fde" role="alert">{fde.error}</p>
+    <p transition:suave|global class="err-fde" role="alert">{fde.error}</p>
   {/if}
 
+  <div class="vistas-moviles">
   {#if tab === 'inicio'}
     <InicioFdeMovil onirTab={irTab} onabrirTrabajo={abrirDetalle} />
   {:else if tab === 'trabajos'}
@@ -137,6 +138,7 @@
   {:else}
     <YoFdeMovil />
   {/if}
+  </div>
 </main>
 
 <HojaNuevoFde

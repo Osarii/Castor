@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onDestroy } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Ondas from '$lib/ui/Ondas.svelte';
@@ -132,7 +133,7 @@
   });
 </script>
 
-<div class="contar">
+<div transition:suave|global={{ soloOpacidad:true }} class="contar">
   {#if empresario.pasoContar === 'elegir'}
     <section class="movil-card">
       <span class="mono">Paso 1 de 3 · Cuéntanos</span>

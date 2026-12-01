@@ -1,3 +1,5 @@
+import { idCuentaCodexValido } from '$lib/util/cuentas';
+export { idCuentaCodexValido } from '$lib/util/cuentas';
 import { invoke } from '@tauri-apps/api/core';
 
 export interface EstadoCuentaCodex {
@@ -12,10 +14,6 @@ export interface CuentaCodex extends EstadoCuentaCodex {
   ruta: string;
   predeterminada: boolean;
   elegida: boolean;
-}
-
-export function idCuentaCodexValido(id: unknown): id is string {
-  return typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id);
 }
 
 /** El invocador inyectable permite usar un doble en memoria sin Tauri ni Terminal. */

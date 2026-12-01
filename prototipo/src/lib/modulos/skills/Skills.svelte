@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { categorias, type Vista, type Repositorio } from './modelo';
   import { servicioSkills, abrirRepositorio, type Resultado } from './servicio';
@@ -87,7 +88,7 @@
       {#if resultado.aviso}<p>{resultado.aviso}</p>{/if}
     {/if}
   </div>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   {#if vista !== 'busqueda' || resultado || error}
     <button class="b actualizar" disabled={cargando} onclick={consultar}>Volver a consultar</button>
   {/if}

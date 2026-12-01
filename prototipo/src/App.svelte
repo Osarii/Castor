@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
@@ -111,7 +112,7 @@
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
-    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p role="alert">No se pudo abrir el portal de reportes.</p>{/await}
+    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el portal de reportes.</p>{/await}
   </main>
 {:else if !authFde.configurado}
   <main class="puerta">

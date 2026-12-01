@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   // Avance real del objetivo del proyecto leído desde servicioObjetivos.listar() cada 5 s (sin bloquear).
   import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -75,6 +76,7 @@
 <section class="avance blq" aria-label="Avance real del objetivo">
   <button type="button" class="resumen-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Avance del objetivo{objetivoActual ? ` · ${etiquetaEstadoObjetivo(objetivoActual.estado)}` : ''}</button>
   {#if abierto}
+  <div transition:suave={{ soloOpacidad:true }}>
   <header class="blq-cab avance-cab">
     <div>
       <h2>Avance del objetivo</h2>
@@ -91,7 +93,7 @@
   </header>
 
   {#if error}
-    <p class="estado-nota" role="alert">
+    <p transition:suave|global class="estado-nota" role="alert">
       No se pudo leer el estado de objetivos: {error}
     </p>
   {:else if !objetivoActual}
@@ -128,6 +130,7 @@
       {/each}
     </ol>
   {/if}
+  </div>
   {/if}
 </section>
 

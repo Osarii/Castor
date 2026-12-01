@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -66,7 +67,7 @@
       <p role="status">Abriendo escáner…</p>
     {:then modulo}<modulo.default oncancelar={() => navegacion?.volver()} />
     {:catch}
-      <p role="alert">No se pudo abrir el escáner.</p>
+      <p transition:suave|global role="alert">No se pudo abrir el escáner.</p>
       <button type="button" class="movil-sec" onclick={() => navegacion?.volver()}>Volver a entrar</button>
     {/await}
   {:else}
@@ -133,7 +134,7 @@
       </div>
 
       {#if sesion.error}
-        <p class="msg-err" role="alert">{sesion.error}</p>
+        <p transition:suave|global class="msg-err" role="alert">{sesion.error}</p>
       {/if}
 
       {#if mensajeOk}

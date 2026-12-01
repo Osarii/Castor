@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { command, type Operation } from "./service";
   let {
     project,
@@ -28,7 +29,7 @@
 
 <section aria-label="Historial de cambios">
   <h2>Historial</h2>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   {#each operations as operation}<article>
       <strong>{operation.summary}</strong>
       <p>
@@ -60,12 +61,12 @@
               await onchange();
             })}>Cerrar registro interrumpido</button
         >{/if}
-      <details>
+      <details use:plegable>
         <summary>Evidencia de verificación</summary>
         <pre>{JSON.stringify(operation.verification, null, 2)}</pre>
       </details>
     </article>{/each}
-  {#if pending}<div role="alert">
+  {#if pending}<div transition:suave|global role="alert">
       <p>
         Se restaurarán los archivos de esta operación únicamente si conservan la
         versión registrada. Los cambios posteriores bloquean la reversión.
@@ -80,7 +81,7 @@
           })}>Confirmar reversión</button
       ><button onclick={() => (pending = null)}>Cancelar</button>
     </div>{/if}
-  {#if diff}<details open>
+  {#if diff}<details use:plegable open>
       <summary>Diferencias de archivos</summary>
       <pre>{diff}</pre>
     </details>{/if}

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ConsultaSeguimiento from './ConsultaSeguimiento.svelte';
+  import { formatearTamano, formatearFecha } from './presentacion';
+  import { suave, plegable } from '$lib/ui/transicion';
   import Logo from '$lib/ui/Logo.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import "./escucha-publico.css";
@@ -86,24 +89,6 @@
   onDestroy(() => {
     detenerMonitoreo();
   });
-
-  function formatearTamano(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  function formatearFecha(iso: string): string {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleString('es-ES', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-    } catch {
-      return iso;
-    }
-  }
 
   async function manejarSeleccionArchivos(evento: Event) {
     const input = evento.target as HTMLInputElement;
@@ -348,7 +333,7 @@
     {#if pestana === 'reportar'}
       {#if comprobanteGenerado}
         <!-- Pantalla de confirmación y entrega única de la clave privada -->
-        <section class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
+        <section transition:suave|global class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
           <div class="icono-exito" aria-hidden="true">
             <Icono nombre="hecho" />
           </div>
@@ -404,7 +389,7 @@
         <!-- Formulario de envío de reporte -->
         <form class="tarjeta form-reporte" onsubmit={enviarReporte}>
           {#if errorEnvio}
-            <div class="alerta-error" role="alert">{errorEnvio}</div>
+            <div transition:suave|global class="alerta-error" role="alert">{errorEnvio}</div>
           {/if}
 
           <!-- Selector de tipo -->
@@ -499,7 +484,7 @@
           </div>
 
           <!-- Metadatos técnicos opcionales -->
-          <details class="bloque-desplegable">
+          <details use:plegable class="bloque-desplegable">
             <summary class="desplegable-resumen">Detalles del entorno (opcional)</summary>
             <div class="desplegable-contenido fila-dos">
               <div class="campo">
@@ -635,130 +620,7 @@
 
     <!-- PESTAÑA: CONSULTAR SEGUIMIENTO -->
     {#if pestana === 'seguimiento'}
-      <section class="tarjeta panel-seguimiento">
-        <header class="seguimiento-cabecera">
-          <h2>Consulta de seguimiento con clave privada</h2>
-          <p class="seguimiento-desc">
-            Introduce el identificador y la clave privada de tu comprobante, o carga directamente el archivo JSON descargado.
-          </p>
-        </header>
-
-        <!-- Carga de comprobante mediante archivo -->
-        <div class="zona-importar-comprobante">
-          <label class="btn-secundario btn-archivo">
-            <Icono nombre="adjunto" />
-            <span>Cargar comprobante JSON</span>
-            <input type="file" accept=".json,application/json" onchange={importarComprobanteArchivo} />
-          </label>
-          <span class="o-divisor">— o ingresa los datos a mano —</span>
-        </div>
-
-        <form
-          class="form-consulta"
-          onsubmit={(e) => {
-            e.preventDefault();
-            void consultarSeguimiento();
-          }}
-        >
-          <div class="campo">
-            <label for="trackId" class="campo-label">Identificador de reporte (UUID)</label>
-            <input
-              id="trackId"
-              type="text"
-              class="input-texto mono"
-              placeholder="ej.: 87654321-4321-4321-4321-cba987654321"
-              required
-              bind:value={trackId}
-            />
-          </div>
-
-          <div class="campo">
-            <label for="trackToken" class="campo-label">Clave privada de seguimiento (token hex)</label>
-            <input
-              id="trackToken"
-              type="password"
-              class="input-texto mono"
-              placeholder="Token de 64 caracteres"
-              required
-              bind:value={trackToken}
-            />
-          </div>
-
-          {#if errorSeguimiento}
-            <div class="alerta-error" role="alert">{errorSeguimiento}</div>
-          {/if}
-
-          <div class="acciones-consulta">
-            <button type="submit" class="btn-principal" disabled={consultando || !trackId.trim() || !trackToken.trim()}>
-              {#if consultando}
-                <span>Consultando estado…</span>
-              {:else}
-                <Icono nombre="buscar" />
-                <span>Consultar estado</span>
-              {/if}
-            </button>
-          </div>
-        </form>
-
-        <!-- Detalle del seguimiento encontrado -->
-        {#if seguimiento}
-          <div class="resultado-seguimiento">
-            <div class="resultado-cabecera">
-              <div>
-                <span class="badge-tipo">{ETIQUETAS_TIPO[seguimiento.kind] || seguimiento.kind}</span>
-                <h3 class="resultado-titulo">{seguimiento.title}</h3>
-              </div>
-              <div class="badge-estado" data-estado={seguimiento.status}>
-                {ETIQUETAS_ESTADO[seguimiento.status] || seguimiento.status}
-              </div>
-            </div>
-
-            <div class="fechas-info mono">
-              <span>Recibido: {formatearFecha(seguimiento.creado)}</span>
-              <span>·</span>
-              <span>Actualizado: {formatearFecha(seguimiento.actualizado)}</span>
-            </div>
-
-            <!-- Monitoreo automático en vivo -->
-            <div class="barra-monitoreo">
-              <label class="switch-monitoreo">
-                <input type="checkbox" checked={monitoreoActivo} onchange={alternarMonitoreo} />
-                <span>Actualización automática cada 15 segundos</span>
-              </label>
-              {#if ultimaConsulta}
-                <span class="ultima-hora mono">Última revisión: {ultimaConsulta}</span>
-              {/if}
-            </div>
-
-            <!-- Historial de cambios de estado -->
-            <div class="historial-bloque">
-              <h4>Historial de estados</h4>
-              {#if seguimiento.history && seguimiento.history.length > 0}
-                <ol class="linea-tiempo">
-                  {#each seguimiento.history as h}
-                    <li class="item-tiempo">
-                      <span class="punto-tiempo"></span>
-                      <div class="contenido-tiempo">
-                        <strong class="estado-tiempo">{ETIQUETAS_ESTADO[h.status] || h.status}</strong>
-                        <span class="fecha-tiempo mono">{formatearFecha(h.at)}</span>
-                      </div>
-                    </li>
-                  {/each}
-                </ol>
-              {:else}
-                <p class="historial-vacio">Sin transiciones registradas aún.</p>
-              {/if}
-            </div>
-
-            <div class="aviso-privacidad">
-              <span class="icono-candado"><Icono nombre="candado" /></span>
-              <p>
-                <strong>Garantía de privacidad:</strong> Por seguridad, las notas internas, datos de contacto y archivos adjuntos no se exponen en este seguimiento público y son gestionados únicamente por el equipo consultor.
-              </p>
-            </div>
-          </div>
-        {/if}
-      </section>
+<ConsultaSeguimiento bind:trackId bind:trackToken {errorSeguimiento} {consultando} {seguimiento} {monitoreoActivo} {ultimaConsulta} {alternarMonitoreo} {consultarSeguimiento} {importarComprobanteArchivo} />
     {/if}
   </main>
 </div>

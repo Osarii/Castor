@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { untrack, type Component } from 'svelte';
   import { conPlazo } from '$lib/util/conPlazo';
   let { cargar, mensajes, visible, id }: {
@@ -18,7 +19,7 @@
   {:then modulo}
     <modulo.default {visible} {id} />
   {:catch error}
-    <p role="alert">{mensajes[1]} {detalle(error)}</p>
+    <p transition:suave|global role="alert">{mensajes[1]} {detalle(error)}</p>
     <button class="b" onclick={() => carga = iniciar()}>Reintentar</button>
   {/await}
   {#snippet failed(error, reset)}

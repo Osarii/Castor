@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
   import SelectorPermisos from './SelectorPermisos.svelte';
   import { cambiarPermisos } from './servicio';
@@ -16,7 +17,7 @@
 <div class="permisos-tarea">
   <p><strong>Permisos activos: {nombreGuardado(objetivo.politica.permisos)}</strong></p>
   <p>{LIMITACION_MOTOR}</p>
-  <details>
+  <details use:plegable>
     <summary>Cambiar permisos de esta tarea</summary>
     <SelectorPermisos valor={modo} deshabilitado={ocupado || !editable} alCambiar={valor => { modo = valor; }} />
     {#if modo === 'estricto'}<label>Archivos exactos autorizados, uno por línea<textarea bind:value={archivos} rows="3" disabled={ocupado || !editable} placeholder="src/main.ts"></textarea></label>{/if}

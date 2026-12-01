@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ListaObjetivos from './ListaObjetivos.svelte';
+  import FiltrosObjetivos from './FiltrosObjetivos.svelte';
+  import { suave, plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
@@ -327,7 +330,7 @@
 
   <!-- Banner de operador humano cuando se exige intervención -->
   {#if objetivosRequierenOperador.length > 0}
-    <div class="banner-operador" role="alert">
+    <div transition:suave|global class="banner-operador" role="alert">
       <div class="banner-icono">
         <Icono nombre="alerta" />
       </div>
@@ -348,7 +351,7 @@
   {/if}
 
   {#if avisoExito}
-    <div class="alerta exito" role="status">
+    <div transition:suave|global class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
       <button type="button" class="btn-cerrar-alerta" onclick={() => (avisoExito = null)}>✕</button>
@@ -356,12 +359,12 @@
   {/if}
 
   {#if errorGeneral}
-    <div class="banda" role="alert">
+    <div transition:suave|global class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo hablar con el motor de Quimera</strong>
         <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
-        <details><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+        <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
       </div>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
       <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
@@ -369,74 +372,7 @@
   {/if}
 
   <!-- Barra de herramientas y filtros -->
-  <div class="herramientas">
-    <div class="buscador">
-      <Icono nombre="buscar" />
-      <input
-        type="search"
-        placeholder="Buscar por título, ID de objetivo o tarea…"
-        bind:value={consulta}
-        aria-label="Buscar objetivos persistentes"
-      />
-      {#if consulta}
-        <button type="button" class="btn-limpiar" onclick={() => (consulta = '')}>✕</button>
-      {/if}
-    </div>
-
-    <div class="filtros">
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'todos'}
-        onclick={() => (filtro = 'todos')}
-      >
-        Todos ({objetivosDelProyecto.length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'activos'}
-        onclick={() => (filtro = 'activos')}
-      >
-        En ejecución ({objetivosDelProyecto.filter((o) => o.estado === 'en_curso').length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro urgente"
-        class:activo={filtro === 'requiere_operador'}
-        onclick={() => (filtro = 'requiere_operador')}
-      >
-        Requiere operador ({objetivosRequierenOperador.length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'pausados'}
-        onclick={() => (filtro = 'pausados')}
-      >
-        En pausa ({objetivosDelProyecto.filter((o) => o.estado === 'pausado').length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'verificados'}
-        onclick={() => (filtro = 'verificados')}
-      >
-        Verificados ({objetivosDelProyecto.filter((o) => o.estado === 'verificado').length})
-      </button>
-
-      <button
-        type="button"
-        class="btn-sec btn-sm"
-        disabled={cargando || ocupado}
-        onclick={cargarObjetivos}
-        title="Actualizar lista desde el motor"
-      >
-        <Icono nombre="girando" clase={cargando ? "gira" : ""} />
-      </button>
-    </div>
-  </div>
-
+<FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
   <!-- Vista Maestro-Detalle -->
   {#if cargando && !objetivosDelProyecto.length}
     <div class="estado-vacio">
@@ -477,52 +413,7 @@
   {:else}
     <div class="panel-contenido">
       <!-- Columna izquierda: Lista de objetivos -->
-      <aside class="col-lista">
-        <ul class="lista-tarjetas">
-          {#each objetivosFiltrados as o (o.id)}
-            {@const urgente = requiereAtencionOperador(o)}
-            {@const verificadas = o.tareas.filter((t) => t.estado === 'verificada').length}
-            <li>
-              <button
-                type="button"
-                class="tarjeta-obj"
-                class:seleccionada={seleccionado?.id === o.id}
-                class:urgente
-                onclick={() => (seleccionadoId = o.id)}
-              >
-                <div class="cab-tarjeta">
-                  <span class="mono id-corto">{o.id.slice(0, 8)}</span>
-                  <span
-                    class="badge-est"
-                    class:curso={o.estado === 'en_curso'}
-                    class:espera={urgente || o.estado === 'esperando_operador' || o.estado === 'bloqueado'}
-                    class:verif={o.estado === 'verificado'}
-                  >
-                    {etiquetaEstadoObjetivo(o.estado)}
-                  </span>
-                </div>
-
-                <strong class="titulo-obj">{o.titulo}</strong>
-
-                <div class="pie-tarjeta">
-                  <span class="progreso-txt">
-                    {verificadas}/{o.tareas.length} tareas verificadas
-                  </span>
-                  <span class="modo-txt mono">{o.politica.modo}</span>
-                </div>
-
-                {#if urgente}
-                  <div class="aviso-urgente">
-                    <Icono nombre="alerta" />
-                    <span>Requiere atención del operador</span>
-                  </div>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </aside>
-
+<ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
         <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
@@ -717,65 +608,6 @@
     opacity: 0.7;
   }
 
-  /* Herramientas y Filtros */
-  .herramientas {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .buscador {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    border-radius: var(--r-md);
-    padding: 0 12px;
-    height: 38px;
-    min-width: 280px;
-    flex: 1;
-    max-width: 480px;
-  }
-  .buscador input {
-    border: none;
-    background: transparent;
-    width: 100%;
-    outline: none;
-    font-size: 0.84375rem;
-    color: var(--txt);
-  }
-  .btn-limpiar {
-    color: var(--txt3);
-    font-size: 0.75rem;
-  }
-  .filtros {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .btn-filtro {
-    padding: 6px 12px;
-    border-radius: 9px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    color: var(--txt2);
-    font-size: 0.78125rem;
-    font-weight: 600;
-  }
-  .btn-filtro.activo {
-    background: var(--panel);
-    color: var(--txt);
-    border-color: var(--linea2);
-  }
-  .btn-filtro.urgente {
-    color: var(--atn);
-  }
-  .btn-filtro.urgente.activo {
-    background: var(--atnf);
-  }
-
   /* Maestro Detalle */
   .panel-contenido {
     display: grid;
@@ -783,89 +615,6 @@
     gap: 16px;
     align-items: start;
   }
-  .col-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .lista-tarjetas {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 10px;
-  }
-  .tarjeta-obj {
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-md);
-    padding: 14px;
-    display: grid;
-    gap: 8px;
-    text-align: left;
-    transition:none;
-  }
-  .tarjeta-obj:hover {
-    border-color: var(--linea2);
-    background: var(--panel);
-  }
-  .tarjeta-obj.seleccionada {
-    border-color: var(--pri-t);
-    box-shadow: 0 0 0 1px var(--pri);
-  }
-  .tarjeta-obj.urgente {
-    border-left: 3px solid var(--atn);
-  }
-  .cab-tarjeta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .id-corto {
-    font-size: 0.6875rem;
-    color: var(--txt3);
-  }
-  .titulo-obj {
-    font-size: 0.90625rem;
-    color: var(--txt);
-    line-height: 1.35;
-  }
-  .pie-tarjeta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--txt2);
-  }
-  .aviso-urgente {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.71875rem;
-    color: var(--atn);
-    font-weight: 600;
-  }
-
-  .badge-est {
-    padding: 3px 8px;
-    border-radius: 99px;
-    font: 600 0.6875rem var(--mono);
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .badge-est.curso {
-    background: var(--sel);
-    color: var(--pri-t);
-  }
-  .badge-est.espera {
-    background: var(--atnf);
-    color: var(--atn);
-  }
-  .badge-est.verif {
-    background: color-mix(in srgb, var(--ok) 20%, transparent);
-    color: var(--ok);
-  }
-
   .btn-pri {
     height: 36px;
     padding: 0 16px;
@@ -891,10 +640,6 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-  .btn-sm {
-    height: 32px;
-    padding: 0 10px;
   }
 
   .estado-vacio {

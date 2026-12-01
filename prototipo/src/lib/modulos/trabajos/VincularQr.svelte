@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { irVistaTrabajos } from '$lib/estado';
@@ -77,7 +78,7 @@
       </p>
 
       {#if authFde.error}
-        <p class="err" role="alert">{authFde.error}</p>
+        <p transition:suave|global class="err" role="alert">{authFde.error}</p>
       {/if}
 
       {#if authFde.recienVinculado}

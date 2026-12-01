@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+export { esperarSalida } from '$lib/shell/movimiento';
 
 /** La geometría se actualiza por cambios de la cápsula, nunca al alternar el acordeón. */
 export function seguirCapsula(ancla: HTMLElement, capa: HTMLElement) {
@@ -32,15 +32,5 @@ export function entrarFlotante(e: KeyboardEvent, abierta: boolean, id: string) {
   if (!abierta || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
   e.preventDefault();
   document.getElementById(id)?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
-}
-/** Mantiene oculta la webview hasta acabar la salida; tolera inversión y ausencia de transición. */
-export function esperarSalida(capa: HTMLElement, terminar: () => void) {
-  let vigente = true;
-  void tick().then(async () => {
-    if (!vigente) return;
-    await Promise.allSettled(capa.getAnimations().map(a => a.finished));
-    if (vigente) terminar();
-  });
-  return () => { vigente = false; };
 }
 

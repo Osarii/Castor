@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
   import { cuentasElegibles, cuentasFasesParaEnvio, cuentasParaReparto, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
@@ -132,14 +133,14 @@
   </div>
 
   {#if error}
-    <div class="fp-error" role="alert">
+    <div transition:suave|global class="fp-error" role="alert">
       <Icono nombre="alerta" />
       <span>No se pudo detallar el plan en fases: {error}</span>
     </div>
   {/if}
 
   {#if fases.length > 0}
-    {#if errorCrear}<p class="fp-error" role="alert">No se pudo crear el objetivo: {errorCrear}</p>{/if}
+    {#if errorCrear}<p transition:suave|global class="fp-error" role="alert">No se pudo crear el objetivo: {errorCrear}</p>{/if}
     <ol class="fp-lista" aria-label="Fases previstas">
       {#each fases as fase, i (fase.id || i)}
         <li class="fp-item">
@@ -174,7 +175,7 @@
       <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
       <span>{creando ? 'Creando objetivo…' : 'Crear objetivo con estas fases'}</span>
     </button>
-    {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
+    {#if errorCuentas}<p transition:suave|global class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {:else if consultado && !cargando && !error}
     <p class="fp-vacio">No se sugirieron fases adicionales para este objetivo.</p>
   {/if}

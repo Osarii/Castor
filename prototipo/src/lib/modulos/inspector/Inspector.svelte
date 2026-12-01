@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { untrack } from 'svelte';
   import Carpeta from './Carpeta.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
@@ -40,7 +41,7 @@
   function limpiar() { versionLectura++; ruta = ''; texto = ''; lineas = []; error = ''; cargando = false; }
   function cambiar(valor: typeof modo) { limpiar(); modo = valor; }
 </script>
-<section class="inspector" aria-label="Inspector de código">
+<section transition:suave|global={{ soloOpacidad:true }} class="inspector" aria-label="Inspector de código">
   <header><strong>Inspector de código · Solo lectura</strong><button class="b" onclick={() => { limpiar(); revision++; }}>Actualizar</button></header>
   <p class="nota">Solo lectura. Los archivos protegidos, enlaces simbólicos, binarios y archivos mayores de 256 KiB muestran un aviso. Los cambios comparan con HEAD, hasta 1200 líneas por versión.</p>
   {#if !repo}<p role="status">Configura una carpeta local para este proyecto.</p>{:else}
@@ -50,14 +51,14 @@
         {:else}
           <label><input type="checkbox" checked={indice} onchange={e => { indice = e.currentTarget.checked; if (ruta) void elegir(ruta, null); }} /> Ver versión del índice</label>
           {#if leyendoCambios}<p role="status">Leyendo cambios…</p>{/if}
-          {#if errorCambios}<p role="alert">{errorCambios}</p>{/if}
+          {#if errorCambios}<p transition:suave|global role="alert">{errorCambios}</p>{/if}
           {#each lista as c (c.ruta)}<button class="cambio" onclick={() => elegir(c.ruta, c.aviso)}><code>{c.estado}</code> {c.ruta}{c.aviso ? ' · Protegido' : ''}</button>{/each}
           {#if !leyendoCambios && !errorCambios && !lista.length}<p>No hay cambios.</p>{/if}
         {/if}
       </aside>
       <div class="lectura" aria-busy={cargando}>
         {#if ruta}<h2>{ruta}</h2>{:else}<p>Selecciona un archivo para ver su contenido o sus cambios.</p>{/if}
-        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p role="alert">{error}</p>
+        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p transition:suave|global role="alert">{error}</p>
         {:else if ruta && modo === 'archivos'}<textarea readonly value={texto} spellcheck="false" aria-label={`Contenido de ${ruta}`}></textarea>
         {:else if ruta}{#key `${ruta}:${indice}`}<DiffPrompt {lineas} titulo={`Cambios de ${ruta} · ${indice ? 'Índice' : 'Proyecto'}`} />{/key}{#if !lineas.some(l => l.tipo !== 'igual')}<p>No hay diferencias de contenido respecto a HEAD.</p>{/if}{/if}
       </div>

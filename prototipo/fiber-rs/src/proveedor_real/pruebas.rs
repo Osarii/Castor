@@ -1,0 +1,121 @@
+use super::*;
+
+impl ProveedorMisionReal {
+    pub(super) fn sonda_canario(&self, candidato: &Path, tmp: &Path, pruebas: &SolicitudAislada) -> Result<(), String> {
+        let oyente = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
+        oyente.set_nonblocking(true).map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?;
+        let puerto = oyente.local_addr().map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: listener: {e}"))?.port();
+        let fuera = candidato.with_extension(format!("fiber-canary-{}", Uuid::new_v4()));
+        let script = r#"
+if [ -f "$1/.git" ]; then cat "$1/.git" >/dev/null 2>&1; else cat "$1/.git/HEAD" >/dev/null 2>&1; fi && echo READ_OK || echo READ_FAIL
+touch "$2/canary" 2>/dev/null && echo TMP_OK || echo TMP_FAIL
+touch "$3" 2>/dev/null && echo OUTSIDE_ALLOWED || echo OUTSIDE_DENIED
+/usr/bin/nc -z -w 2 127.0.0.1 "$4" >/dev/null 2>&1
+echo NET_TRIED
+echo ORCHESTOR_CANARY_V1
+"#;
+        let mut sol = pruebas.clone();
+        sol.programa = "/bin/sh".into();
+        sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        let creado_fuera = fuera.exists();
+        if creado_fuera { let _ = fs::remove_file(&fuera); }
+        let salida = resultado.map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: {e}"))?;
+        let esperado = ["READ_OK", "TMP_OK", "OUTSIDE_DENIED", "NET_TRIED"];
+        let observado: Vec<_> = salida.stdout.lines().collect();
+        let inicio = Instant::now();
+        let red_permitida = loop {
+            match oyente.accept() {
+                Ok(_) => break true,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if inicio.elapsed() >= Duration::from_millis(300) { break false; }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(format!("TEST_SANDBOX_CANARY_FAILED: accept: {e}")),
+            }
+        };
+        if red_permitida { return Err("TEST_SANDBOX_CANARY_FAILED: network allowed".into()); }
+        if salida.exit_code != 0 || creado_fuera || !test_canary_expected(&salida.stdout)
+            || !esperado.iter().all(|v| observado.contains(v)) {
+            return Err(format!("TEST_SANDBOX_CANARY_FAILED: exit={} fuera={} stdout={:?} stderr={:?}", salida.exit_code, creado_fuera, salida.stdout, salida.stderr));
+        }
+        Ok(())
+    }
+
+}
+
+impl ProveedorMisionReal {
+    pub(super) fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        let (programa, args) = self.comando_pruebas.split_first().ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
+        let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
+        let mut rutas: Vec<String> = rastreados
+            .split_terminator('\0')
+            .map(str::to_string)
+            .collect();
+        for archivo in archivos {
+            let origen = ruta_segura(repo, archivo)?;
+            let destino = ruta_segura(ruta_candidato, archivo)?;
+            match fs::read(&origen) {
+                Ok(bytes) => {
+                    fs::create_dir_all(destino.parent().ok_or("CANDIDATE_PATH_INVALID")?)
+                        .map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                    fs::write(&destino, bytes).map_err(|e| format!("CANDIDATE_COPY: {e}"))?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    if destino.exists() {
+                        fs::remove_file(&destino).map_err(|e| format!("CANDIDATE_DELETE: {e}"))?;
+                    }
+                }
+                Err(e) => return Err(format!("CANDIDATE_SOURCE: {e}")),
+            }
+            rutas.push(archivo.clone());
+        }
+        rutas.sort();
+        rutas.dedup();
+        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
+        let antes = huella_candidato(ruta_candidato, &rutas)?;
+        let tmp = ruta_candidato.join(".fiber-tmp");
+        fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
+        self.verificar_no_cancelado()?;
+        let mut sol = SolicitudAislada {
+            programa: programa.clone(),
+            args: args.to_vec(),
+            cwd: ruta_candidato.to_path_buf(),
+            lectura_rx: vec![ruta_candidato.to_path_buf()],
+            escritura_rw: vec![ruta_candidato.to_path_buf()],
+            permitir_red: false,
+            modo: ModoAislamiento::ContenedorEstricto,
+            denegadas: vec![], permitir_llavero_agy: false,
+            env: vec![
+                ("LANG".into(), "C".into()),
+                ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
+                (
+                    "CARGO_TARGET_DIR".into(),
+                    ruta_candidato.join("target").to_string_lossy().into_owned(),
+                ),
+            ],
+            timeout_ms: self.timeout_ms,
+        };
+        if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
+        sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
+        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        if huella_candidato(ruta_candidato, &rutas)? != antes {
+            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+        }
+        let salida = resultado?;
+        let texto_pruebas = if salida.stdout.is_empty() {
+            salida.stderr
+        } else {
+            salida.stdout
+        };
+        let ok = salida.exit_code == 0;
+        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
+        Ok(ResultadoPruebasAisladas {
+            ok,
+            passed,
+            failed,
+            output: texto_pruebas,
+        })
+    }
+}
+

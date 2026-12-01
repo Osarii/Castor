@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
 
   // Siempre sobre HEAD: es el commit base que el motor exige al lanzar la misión.
@@ -59,10 +60,10 @@
       {#if estado.aprobado}<button class="b" disabled={ocupado} onclick={() => void cambiar(false)}>Revocar</button>
       {:else}<button class="b primario" disabled={ocupado} onclick={() => void cambiar(true)}>Aprobar</button>{/if}
     </div>
-    {#if error}<p role="alert">{error}</p>{/if}
+    {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   </section>
 {:else if error}
-  <p role="alert">No se pudo leer la preparación: {error}</p>
+  <p transition:suave|global role="alert">No se pudo leer la preparación: {error}</p>
 {/if}
 
 <style>

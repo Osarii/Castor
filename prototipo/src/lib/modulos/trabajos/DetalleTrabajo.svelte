@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import {
     aceptarTrabajoActual,
     estaEnLinea,
@@ -218,7 +219,7 @@
           </button>
         </div>
         {#if errorTitulo}
-          <p class="renombrar-err" role="alert">{errorTitulo}</p>
+          <p transition:suave|global class="renombrar-err" role="alert">{errorTitulo}</p>
         {/if}
       </form>
     {:else}
@@ -314,7 +315,7 @@
               </button>
             </div>
             {#if errorLanzar}
-              <p class="renombrar-err" role="alert">{errorLanzar}</p>
+              <p transition:suave|global class="renombrar-err" role="alert">{errorLanzar}</p>
             {/if}
           </form>
         {:else}
@@ -352,7 +353,7 @@
       {/if}
     </section>
 
-    <details class="trab-plegable">
+    <details use:plegable class="trab-plegable">
       <summary>Ver detalles (hitos, aclaraciones y empresario)</summary>
       <div class="trab-plegable-cuerpo">
         <p class="mono">Hitos</p>

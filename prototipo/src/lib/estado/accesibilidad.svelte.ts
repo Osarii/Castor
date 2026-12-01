@@ -37,6 +37,7 @@ export function iniciarAccesibilidad() {
   if (typeof window === 'undefined' || iniciado) return;
   iniciado = true;
   aplicar();
+  consultaMovimiento?.addEventListener('change', aplicar);
   window.addEventListener('storage', event => {
     if (event.key !== CLAVE_ACCESIBILIDAD && event.key !== null) return;
     Object.assign(accesibilidad, leerAccesibilidad(event.key === null ? null : event.newValue));

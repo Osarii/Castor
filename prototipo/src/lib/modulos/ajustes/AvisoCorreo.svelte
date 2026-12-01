@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import { tomarAvisoCorreo } from '$lib/estado/correo';
   let { abrir, integrado = false }: { abrir: () => void; integrado?: boolean } = $props();
@@ -14,7 +15,7 @@
 </script>
 
 {#if visible}
-  <aside class:integrado aria-label="Correo de tu cuenta">
+  <aside transition:suave|global class:integrado aria-label="Correo de tu cuenta">
     <p>Podés vincular o revisar tu correo en Cuenta.</p>
     <div>
       <button type="button" class="b" onclick={() => { visible = false; abrir(); }}>Revisar mi correo</button>

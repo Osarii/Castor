@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { aprobarSecreto, borrarSecreto, guardarSecreto, listarSecretos, nombrePermitido, revocarSecreto, valorPermitido, type Destino, type ListaSecretos, type Permiso } from '$lib/servicios/secretos';
@@ -40,7 +41,7 @@
   async function revocar(p: Permiso) { try { await revocarSecreto(p); await actualizar(); } catch (e) { error = String(e); } }
 </script>
 
-<details class="tarjeta-secretos">
+<details use:plegable class="tarjeta-secretos">
   <summary>Claves privadas para una fase</summary>
   <p>Escribe claves solo aquí, nunca en el chat ni en las notas. El código de pruebas o el agente que la reciba puede leerla. Solo en memoria: se pierden al cerrar Quimera. Máximo 20 claves; cada valor admite 8–4096 bytes. El permiso vale para el próximo intento de la fase exacta y no inicia una ejecución.</p>
   <form onsubmit={guardar}>

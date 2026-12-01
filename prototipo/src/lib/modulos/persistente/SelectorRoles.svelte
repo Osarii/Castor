@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
   import {
@@ -197,7 +198,7 @@
             oninput={(e) => cambiarModeloPersonalizado(meta.clave, e.currentTarget.value)}
           />
           {#if errMod}
-            <span class="rol-error" role="alert">{errMod}</span>
+            <span transition:suave|global class="rol-error" role="alert">{errMod}</span>
           {/if}
         </label>
       {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { getContext } from 'svelte';
   import { usarNavegacion, esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
   const { nav, irTarea } = usarNavegacion();
@@ -54,7 +55,7 @@
 
 <svelte:window onkeydown={teclas} />
 
-<section class="trabajo">
+<section transition:suave|global={{ soloOpacidad:true }} class="trabajo">
   <header class="barra-vista">
     <h1>Trabajo</h1>
     {#if tareas.length}<span class="sub">{tareas.length} {tareas.length === 1 ? 'tarea' : 'tareas'}{necesitan ? ` · ${necesitan} te ${necesitan === 1 ? 'necesita' : 'necesitan'}` : ''}</span>{/if}
@@ -79,7 +80,7 @@
     {#if !proyectos.cargado && !proyectos.lista.length}
       <div class="esqueleto" role="status" aria-label="Cargando tareas"><i></i><i></i><i></i></div>
     {:else if proyectos.error}
-      <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>Revisa la conexión con el servidor local.</span></div></div>
+      <div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>Revisa la conexión con el servidor local.</span></div></div>
     {:else if !proyectos.lista.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Todavía no hay proyectos</strong><p>Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.</p><button class="b primario" onclick={() => (modalProyecto = true)}><Icono nombre="mas" />Añadir proyecto</button></div>
     {:else if !tareas.length && todas.length}
@@ -87,13 +88,13 @@
     {:else if !tareas.length}
       <div class="vacio"><span class="circ"><Icono nombre="check" /></span><strong>No hay tareas</strong><p>Crea una tarea: Quimera propone las fases y nada se ejecuta hasta que apruebes la primera.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}
-      {#if tareasUI.error}<div class="banda aviso" role="status"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo actualizar el estado</strong><span>Se muestra lo último que se cargó.</span></div></div>{/if}
+      {#if tareasUI.error}<div transition:suave|global class="banda aviso" role="status"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo actualizar el estado</strong><span>Se muestra lo último que se cargó.</span></div></div>{/if}
       {#each grupos as g (g.id)}
         <div class="grupo" role="group" aria-label={g.titulo}>
           <div class="grupo-cab"><span class="lbl" style:color={g.color}>{g.titulo}</span><span class="cnt">{g.tareas.length}</span></div>
           {#each g.tareas as t (t.id)}
             {@const i = plana.indexOf(t)}
-            <div class="ticket">
+            <div transition:suave={{ lista:tareas.length }} class="ticket">
             <button class="fila" class:sel={i === sel} role="option" aria-selected={i === sel} onclick={() => abrir(t)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
               {#if g.id === 'sin-ver'}<span class="punto" aria-hidden="true"></span>{:else}<IconoEstado estado={t.estado} />{/if}
               <span class="t"><span class="ticket-project">{t.proyecto.nombre}</span><strong title={t.titulo}>{t.titulo}</strong><small>{resumenTarea(t.objetivo, t.estado)}</small></span>

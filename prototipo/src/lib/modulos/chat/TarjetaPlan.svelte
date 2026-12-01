@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   // Tarjeta de plan por fases editable. Solo envía al orquestador con confirmación explícita.
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
@@ -148,7 +149,7 @@
     {/each}
   </ol>
 
-  <details class="plegable-roles">
+  <details use:plegable class="plegable-roles">
     <summary>Agentes, modelos y esfuerzo por rol</summary>
     <div class="roles-cuerpo">
       <SelectorRoles bind:roles deshabilitado={enviado || enviando} compacto />
@@ -156,7 +157,7 @@
   </details>
 
   {#if errorEnvio}
-    <p class="error-plan" role="alert">
+    <p transition:suave|global class="error-plan" role="alert">
       <Icono nombre="alerta" />
       {errorEnvio}
     </p>

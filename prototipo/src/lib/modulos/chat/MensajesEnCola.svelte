@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   const formularioId = $props.id();
   import { untrack } from 'svelte';
   import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
@@ -53,7 +54,7 @@
 </script>
 
 {#if objetivoId && objetivo}
-  <details class="cola blq" aria-label="Mensajes para el siguiente turno">
+  <details use:plegable class="cola blq" aria-label="Mensajes para el siguiente turno">
     <summary>Notas para el próximo turno{pendientes.length ? ` · ${pendientes.length} en cola` : ''}</summary>
     <p>No interrumpe al agente ni gasta cuota; se entrega cuando empiece el siguiente turno que tú autorices.</p>
     <p>No pegues claves aquí.</p>
@@ -82,7 +83,7 @@
         </li>
       {/each}</ul>
     {/if}
-    {#if entregados.length}<details><summary>Entregados ({entregados.length})</summary><ul>{#each entregados as nota (nota.id)}<li>{nota.texto} · Misión {nota.entregado_en?.mision}</li>{/each}</ul></details>{/if}
+    {#if entregados.length}<details use:plegable><summary>Entregados ({entregados.length})</summary><ul>{#each entregados as nota (nota.id)}<li>{nota.texto} · Misión {nota.entregado_en?.mision}</li>{/each}</ul></details>{/if}
   </details>
 {/if}
 

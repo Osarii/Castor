@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { tick } from 'svelte';
   import { pasosRecorrido, recorrido, terminarRecorrido } from './estadoRecorrido.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
@@ -52,16 +53,16 @@
 
 {#if recorrido.activo && paso}
   <Portal>
-  <div class="capa" role="presentation">
+  <div transition:suave|global={{ soloOpacidad:true }} class="capa" role="presentation">
     {#if caja}
       <div class="foco" style:left="{caja.x}px" style:top="{caja.y}px" style:width="{caja.w}px" style:height="{caja.h}px"></div>
     {:else}
       <div class="velo"></div>
     {/if}
-    <div class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
+    <div transition:suave|global class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
       style:left="{pos.x}px" style:top="{pos.y}px" style:width="{anchoTarjeta}px">
       {#key recorrido.paso}
-        <div class="contenido">
+        <div class="contenido" transition:suave>
           <span class="lbl">Paso {recorrido.paso + 1} de {pasosRecorrido.length}</span>
           <h2 id="rec-titulo">{paso.titulo}</h2>
           <p id="rec-texto">{paso.texto}</p>
@@ -81,7 +82,7 @@
 
 <style>
   .capa { position: fixed; inset: 0; z-index: 80; }
-  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); animation: fundido .2s ease-out both; }
+  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); animation:none; }
   .foco {
     position: absolute; border-radius: 12px; pointer-events: none;
     box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
@@ -90,9 +91,9 @@
     position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;
     border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
-    animation: emerger .22s var(--e-resorte) both;
+    animation:none;
   }
-  .contenido { display: grid; gap: 6px; animation: entrar .25s var(--e-out) both; }
+  .contenido { display: grid; gap: 6px; animation:none; }
   h2 { margin: 2px 0 0; font-size: 1rem; letter-spacing: -.015em; }
   p { margin: 0; color: var(--txt2); font-size: var(--f-base); line-height: 1.55; }
   .teclas { display: flex; gap: 4px; margin-top: 2px; }

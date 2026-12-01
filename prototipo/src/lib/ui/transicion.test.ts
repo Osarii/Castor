@@ -29,3 +29,91 @@ test('el fondo de un diálogo se desvanece sin mover sus bordes', () => {
   const transicion = crear(() => ({ transform:'none', getPropertyValue: () => '200ms' }), () => false, cubicOut, true);
   expect(transicion.css(.5)).toBe('opacity:0.5');
 });
+
+test('acepta tokens en segundos y limita las filas animadas sin cambiar las propiedades', () => {
+  const crearConOpciones = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'opciones', `${codigo}; return suave({ matches: () => false }, opciones);`);
+  const estilo = () => ({ transform:'none', getPropertyValue: () => '.2s' });
+  expect(crearConOpciones(estilo, () => false, cubicOut, { lista:8 }).duration).toBe(200);
+  expect(crearConOpciones(estilo, () => false, cubicOut, { lista:9 }).duration).toBe(0);
+  expect(crearConOpciones(estilo, () => false, cubicOut, { soloOpacidad:true }).css(.5)).toBe('opacity:0.5');
+});
+
+test('cerrar el marco no encadena otra salida en sus paneles hijos', () => {
+  const crearAnidada = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', `${codigo}; return suave({ matches: () => false, closest: () => ({}) });`);
+  expect(crearAnidada(() => ({ transform:'none', getPropertyValue:() => '200ms' }), () => false, cubicOut).duration).toBe(0);
+});
+
+class Elemento {
+  inert = false;
+  opacity = '1';
+  base = '1';
+  pendientes: { finished:Promise<void>; cancelada:boolean; cancel:() => void; terminar:() => void; fotogramas:Keyframe[] }[] = [];
+  animate(fotogramas:Keyframe[]) {
+    let resolver!:() => void;
+    const finished = new Promise<void>(r => resolver = r);
+    let cancelada = false;
+    const animacion = { finished, get cancelada() { return cancelada; }, cancel:() => { cancelada = true; resolver(); }, terminar:() => resolver(), fotogramas };
+    this.pendientes.push(animacion);
+    return animacion;
+  }
+  closest(selector:string): Elemento | null { return selector === 'summary' ? this : null; }
+  focus() {}
+}
+
+function detalles(reducido = false, cantidad = 2) {
+  const resumen = new Elemento();
+  const hijos = Array.from({ length:cantidad }, () => new Elemento());
+  let clic!: (evento:unknown) => Promise<void>;
+  const nodo = Object.assign(new Elemento(), {
+    open:false, children:[resumen,...hijos], querySelector:() => resumen,
+    contains:() => false,
+    addEventListener:(_t:string, f:typeof clic) => clic = f,
+    removeEventListener:() => {},
+  });
+  const crearPlegable = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'HTMLElement', 'Element', 'document', `${codigo}; return plegable;`);
+  const accion = crearPlegable((h:Elemento) => ({ opacity:h.pendientes.at(-1)?.cancelada === false ? h.opacity : h.base, getPropertyValue:(t:string) => t === '--e-out' ? 'linear' : '150ms' }), () => reducido, cubicOut, Elemento, Elemento, { activeElement:null })(nodo);
+  const pulsar = () => clic({ target:resumen, defaultPrevented:false, preventDefault() {} });
+  return { nodo, hijos, accion, pulsar };
+}
+
+test('details abre enseguida, conserva inert previo y cierra tras la salida', async () => {
+  const { nodo, hijos, accion, pulsar } = detalles();
+  hijos[1].inert = true;
+  const entrada = pulsar();
+  expect(nodo.open).toBe(true);
+  expect(hijos.map(h => h.inert)).toEqual([false,true]);
+  hijos.forEach(h => h.pendientes.at(-1)!.terminar()); await entrada;
+  const salida = pulsar();
+  expect(nodo.open).toBe(true);
+  expect(hijos.every(h => h.inert)).toBe(true);
+  expect(hijos[0].pendientes.at(-1)!.fotogramas).toEqual([{opacity:'1'},{opacity:'0'}]);
+  hijos.forEach(h => h.pendientes.at(-1)!.terminar()); await salida;
+  expect(nodo.open).toBe(false);
+  expect(hijos.map(h => h.inert)).toEqual([false,true]); accion.destroy();
+});
+
+test('details invierte la salida desde su opacidad actual y descarta finalizadores viejos', async () => {
+  const { nodo, hijos, accion, pulsar } = detalles();
+  nodo.open = true;
+  const salida = pulsar(); hijos.forEach(h => h.opacity = '.4');
+  const entrada = pulsar();
+  expect(hijos[0].pendientes.at(-1)!.fotogramas).toEqual([{opacity:'.4'},{opacity:'1'}]);
+  await salida;
+  expect(nodo.open).toBe(true); expect(hijos[0].inert).toBe(false);
+  hijos.forEach(h => h.pendientes.at(-1)!.terminar()); await entrada; accion.destroy();
+});
+
+test('details no crea animaciones con movimiento reducido o más de ocho hijos', async () => {
+  for (const [reducido,cantidad] of [[true,2],[false,9]] as const) {
+    const { nodo, hijos, accion, pulsar } = detalles(reducido,cantidad);
+    await pulsar(); expect(nodo.open).toBe(true);
+    await pulsar(); expect(nodo.open).toBe(false);
+    expect(hijos.every(h => h.pendientes.length === 0)).toBe(true); accion.destroy();
+  }
+});
+
+test('destruir details durante la salida libera las animaciones e inert sin cerrar después', async () => {
+  const { nodo, hijos, accion, pulsar } = detalles(); nodo.open = true;
+  const salida = pulsar(); accion.destroy(); await salida;
+  expect(nodo.open).toBe(true); expect(hijos.every(h => !h.inert)).toBe(true);
+});
