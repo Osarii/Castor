@@ -113,6 +113,7 @@
 <dialog
   class="modal-aprobacion tarjeta"
   use:modalNativo
+  transition:suave|global
   aria-modal="true"
   aria-labelledby="titulo-aprobacion-l3"
   oncancel={alCancelarDialogo}
