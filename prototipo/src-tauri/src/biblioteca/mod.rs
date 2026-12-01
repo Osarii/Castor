@@ -15,6 +15,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
+mod rankings;
 mod red;
 
 #[derive(Clone)]
@@ -95,6 +96,23 @@ struct EstadoBiblioteca {
 static ESTADO: OnceLock<EstadoBiblioteca> = OnceLock::new();
 fn estado() -> &'static EstadoBiblioteca {
     ESTADO.get_or_init(EstadoBiblioteca::default)
+}
+
+pub(super) fn catalogo_en_memoria_actual() -> Option<(String, u64, Arc<CatalogoValidado>)> {
+    ESTADO
+        .get()?
+        .catalogo
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .map(|m| (m.fuente, m.actualizado_en, m.catalogo))
+}
+
+pub(super) async fn cargar_catalogo_si_disponible(data: &Path) -> Option<Arc<CatalogoValidado>> {
+    cargar_catalogo_en_memoria(data, false)
+        .await
+        .ok()
+        .map(|(m, _, _)| m.catalogo)
 }
 
 fn fecha_utc_yyyy_mm_dd(segundos_unix: u64) -> String {
@@ -570,11 +588,16 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "catalogo" | "buscar" => accion_buscar(&data, datos).await,
         "detalle" => accion_detalle(&data, datos).await,
         "archivo" => accion_archivo(&data, datos).await,
+        "ranking" => rankings::accion_ranking(&data, datos).await,
+        "rankings_resumen" => rankings::accion_rankings_resumen(&data, datos).await,
+        "empresas" => rankings::accion_empresas(&data, datos).await,
+        "empresa_detalle" => rankings::accion_empresa_detalle(&data, datos).await,
         "github_buscar" => accion_github_buscar(&data, datos).await,
         "limpiar_cache" => {
             if let Ok(mut g) = estado().catalogo.lock() {
                 *g = None;
             }
+            rankings::limpiar_memoria();
             tauri::async_runtime::spawn_blocking(move || fiber_rs::biblioteca::comando(&data, "limpiar_cache", datos))
                 .await
                 .map_err(|_| "BIBLIOTECA_FALLO: falló el módulo".to_string())?

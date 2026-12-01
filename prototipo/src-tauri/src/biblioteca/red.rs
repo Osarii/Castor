@@ -3,6 +3,8 @@ use reqwest::{header, redirect::Policy, Client, Url};
 use std::time::Duration;
 
 pub const URL_COMPONENTS_AITMPL: &str = "https://www.aitmpl.com/components.json";
+pub const URL_TRENDING_AITMPL: &str = "https://www.aitmpl.com/trending-data.json";
+pub const URL_COMPANIES_AITMPL: &str = "https://www.aitmpl.com/companies.json";
 pub const BASE_RAW_CLAUDE_TEMPLATES: &str = "https://raw.githubusercontent.com/davila7/claude-code-templates/main/";
 pub const URL_GITHUB_SEARCH: &str = "https://api.github.com/search/repositories";
 
@@ -20,6 +22,14 @@ pub const POLITICA_AITMPL: PoliticaRed = PoliticaRed {
     max_redirecciones: 3,
     max_bytes: 10 * 1024 * 1024,
     plazo: Duration::from_secs(20),
+    accept: "application/json",
+};
+
+pub const POLITICA_AITMPL_DATOS: PoliticaRed = PoliticaRed {
+    hosts_permitidos: &["www.aitmpl.com", "aitmpl.com"],
+    max_redirecciones: 3,
+    max_bytes: 4 * 1024 * 1024,
+    plazo: Duration::from_secs(15),
     accept: "application/json",
 };
 
@@ -225,9 +235,17 @@ mod tests {
 
     #[test]
     fn politica_de_dominios_y_archivos_es_estricta() {
-        for ok in ["https://www.aitmpl.com/components.json", "https://aitmpl.com/components.json"] {
+        for ok in [
+            URL_COMPONENTS_AITMPL,
+            URL_TRENDING_AITMPL,
+            URL_COMPANIES_AITMPL,
+            "https://aitmpl.com/components.json",
+            "https://aitmpl.com/trending-data.json",
+            "https://aitmpl.com/companies.json",
+        ] {
             let u = Url::parse(ok).unwrap();
             assert!(validar_url(&u, POLITICA_AITMPL.hosts_permitidos, false).is_ok());
+            assert!(validar_url(&u, POLITICA_AITMPL_DATOS.hosts_permitidos, false).is_ok());
         }
         for mal in [
             "http://www.aitmpl.com/components.json",

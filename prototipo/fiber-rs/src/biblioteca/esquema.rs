@@ -163,6 +163,8 @@ pub struct ArchivoElemento {
 #[serde(rename_all = "camelCase")]
 pub struct EntradaTendencia {
     pub id: Option<String>,
+    #[serde(default)]
+    pub tipo: Option<String>,
     pub name: String,
     pub category: String,
     pub path: String,
@@ -204,6 +206,8 @@ pub struct EmpresaCatalogo {
     pub website: Option<String>,
     pub github: Option<String>,
     pub components: Vec<String>,
+    #[serde(default)]
+    pub total_componentes: Option<u64>,
     pub official: bool,
     pub installs: u64,
     pub counts: BTreeMap<String, u64>,
@@ -228,11 +232,11 @@ pub struct RepositorioGithub {
     pub actualizado: String,
 }
 
-fn texto_recortado(valor: &str, max_chars: usize) -> String {
+pub(super) fn texto_recortado(valor: &str, max_chars: usize) -> String {
     valor.trim().chars().take(max_chars).collect()
 }
 
-fn campo_texto_opcional(obj: &serde_json::Map<String, Value>, clave: &str, max_chars: usize) -> Result<Option<String>, String> {
+pub(super) fn campo_texto_opcional(obj: &serde_json::Map<String, Value>, clave: &str, max_chars: usize) -> Result<Option<String>, String> {
     match obj.get(clave) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => {
@@ -243,7 +247,7 @@ fn campo_texto_opcional(obj: &serde_json::Map<String, Value>, clave: &str, max_c
     }
 }
 
-fn campo_u64_opcional(obj: &serde_json::Map<String, Value>, clave: &str) -> Result<u64, String> {
+pub(super) fn campo_u64_opcional(obj: &serde_json::Map<String, Value>, clave: &str) -> Result<u64, String> {
     match obj.get(clave) {
         None | Some(Value::Null) => Ok(0),
         Some(Value::Number(n)) => n
@@ -640,104 +644,10 @@ pub fn parsear_repo_github(repo: Option<&str>) -> Option<(String, String)> {
     Some((autor.to_string(), nombre.to_string()))
 }
 
-pub fn parsear_tendencias(bytes: &[u8]) -> Result<DatosTendencias, String> {
-    let raiz: Value = serde_json::from_slice(bytes)
-        .map_err(|_| "BIBLIOTECA_FORMATO: trending-data.json no es un JSON válido".to_string())?;
-    let obj = raiz.as_object().ok_or("BIBLIOTECA_FORMATO: trending-data.json debe ser un objeto")?;
-    let last_updated = campo_texto_opcional(obj, "lastUpdated", 64)?;
-    let trending_obj = obj
-        .get("trending")
-        .and_then(Value::as_object)
-        .ok_or("BIBLIOTECA_FORMATO: falta objeto 'trending'")?;
-    let mut trending = BTreeMap::new();
-    for clave in ["skills", "agents", "commands", "mcps", "settings", "hooks", "templates", "mods", "loops", "plugins", "all"] {
-        let Some(val) = trending_obj.get(clave) else { continue; };
-        if val.is_null() { continue; }
-        let arr = val.as_array().ok_or_else(|| format!("BIBLIOTECA_FORMATO: trending.{clave} debe ser lista"))?;
-        let mut entradas = Vec::with_capacity(arr.len().min(500));
-        for item in arr.iter().take(500) {
-            let m = item.as_object().ok_or("BIBLIOTECA_FORMATO: entrada de tendencia inválida")?;
-            let name = campo_texto_opcional(m, "name", 160)?.ok_or("BIBLIOTECA_FORMATO: falta name en tendencia")?;
-            let path = validar_ruta_relativa(&campo_texto_opcional(m, "path", 240)?.ok_or("BIBLIOTECA_FORMATO: falta path en tendencia")?)?;
-            entradas.push(EntradaTendencia {
-                id: campo_texto_opcional(m, "id", 160)?,
-                name,
-                category: campo_texto_opcional(m, "category", 80)?.unwrap_or_else(|| "general".into()),
-                path,
-                downloads_today: campo_u64_opcional(m, "downloadsToday")?,
-                downloads_week: campo_u64_opcional(m, "downloadsWeek")?,
-                downloads_month: campo_u64_opcional(m, "downloadsMonth")?,
-                downloads_total: campo_u64_opcional(m, "downloadsTotal")?,
-                installers_week: campo_u64_opcional(m, "installersWeek")?,
-                installers_prev_week: campo_u64_opcional(m, "installersPrevWeek")?,
-            });
-        }
-        trending.insert(clave.to_string(), entradas);
-    }
-    let mut rising = Vec::new();
-    if let Some(val) = obj.get("rising") {
-        if !val.is_null() {
-            let arr = val.as_array().ok_or("BIBLIOTECA_FORMATO: 'rising' debe ser lista")?;
-            for item in arr.iter().take(200) {
-                let m = item.as_object().ok_or("BIBLIOTECA_FORMATO: entrada de rising inválida")?;
-                let tipo = campo_texto_opcional(m, "type", 40)?.ok_or("BIBLIOTECA_FORMATO: falta type en rising")?;
-                let name = campo_texto_opcional(m, "name", 160)?.ok_or("BIBLIOTECA_FORMATO: falta name en rising")?;
-                let path = validar_ruta_relativa(&campo_texto_opcional(m, "path", 240)?.ok_or("BIBLIOTECA_FORMATO: falta path en rising")?)?;
-                rising.push(EntradaEnSubida {
-                    tipo,
-                    name,
-                    category: campo_texto_opcional(m, "category", 80)?.unwrap_or_else(|| "general".into()),
-                    path,
-                    installers_week: campo_u64_opcional(m, "installersWeek")?,
-                    installers_prev_week: campo_u64_opcional(m, "installersPrevWeek")?,
-                    downloads_total: campo_u64_opcional(m, "downloadsTotal")?,
-                });
-            }
-        }
-    }
-    Ok(DatosTendencias { version: VERSION_CATALOGO, last_updated, trending, rising })
-}
-
-pub fn parsear_empresas(bytes: &[u8]) -> Result<DatosEmpresas, String> {
-    let raiz: Value = serde_json::from_slice(bytes)
-        .map_err(|_| "BIBLIOTECA_FORMATO: companies.json no es un JSON válido".to_string())?;
-    let arr = raiz
-        .as_object()
-        .and_then(|o| o.get("companies"))
-        .and_then(Value::as_array)
-        .ok_or("BIBLIOTECA_FORMATO: falta lista 'companies'")?;
-    let mut companies = Vec::with_capacity(arr.len().min(200));
-    for item in arr.iter().take(200) {
-        let m = item.as_object().ok_or("BIBLIOTECA_FORMATO: entrada de empresa inválida")?;
-        let slug = campo_texto_opcional(m, "slug", 80)?.ok_or("BIBLIOTECA_FORMATO: falta slug de empresa")?;
-        let name = campo_texto_opcional(m, "name", 120)?.ok_or("BIBLIOTECA_FORMATO: falta name de empresa")?;
-        let official = match m.get("official") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(b)) => *b,
-            Some(_) => return Err("BIBLIOTECA_FORMATO: 'official' debe ser booleano".into()),
-        };
-        let mut counts = BTreeMap::new();
-        if let Some(c) = m.get("counts").and_then(Value::as_object) {
-            for (k, v) in c {
-                let n = v.as_u64().ok_or("BIBLIOTECA_FORMATO: conteo de empresa inválido")?;
-                counts.insert(texto_recortado(k, 40), n);
-            }
-        }
-        companies.push(EmpresaCatalogo {
-            slug,
-            name,
-            description: campo_texto_opcional(m, "description", 1_000)?.unwrap_or_default(),
-            website: campo_texto_opcional(m, "website", 240)?,
-            github: campo_texto_opcional(m, "github", 240)?,
-            components: parsear_lista_textos(m.get("components"), 200, 160, "components")?,
-            official,
-            installs: campo_u64_opcional(m, "installs")?,
-            counts,
-            last_added: campo_texto_opcional(m, "lastAdded", 64)?,
-        });
-    }
-    Ok(DatosEmpresas { version: VERSION_CATALOGO, companies })
-}
+pub use super::esquema_rankings::{
+    github_url_empresa, parsear_empresas, parsear_tendencias, validar_github_empresa,
+    validar_slug_empresa, validar_url_web_segura,
+};
 
 const TEMAS_GITHUB: &[&str] = &["claude-skills", "claude-code-plugins", "agent-skills", "codex", "mcp"];
 

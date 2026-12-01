@@ -139,6 +139,23 @@ fn puntuar_coincidencia(elemento: &ElementoCatalogo, palabras: &[String]) -> Opt
     }
 }
 
+pub(crate) fn resumen_elemento(el: &ElementoCatalogo) -> ResumenElemento {
+    ResumenElemento {
+        id: el.id.clone(),
+        tipo: el.tipo,
+        name: el.name.clone(),
+        path: el.path.clone(),
+        category: el.category.clone(),
+        description_corta: recortar_descripcion(&el.description, 220),
+        author: el.author.clone(),
+        license: el.license.clone(),
+        downloads: el.downloads,
+        skillspector: el.skillspector.clone(),
+        politica: el.tipo.politica().into(),
+        archivos_cantidad: 1 + el.references.len(),
+    }
+}
+
 pub fn consultar(
     catalogo: &CatalogoValidado,
     filtro: &FiltroCatalogo,
@@ -202,20 +219,7 @@ pub fn consultar(
         .into_iter()
         .skip(inicio)
         .take(limite)
-        .map(|(_, el)| ResumenElemento {
-            id: el.id.clone(),
-            tipo: el.tipo,
-            name: el.name.clone(),
-            path: el.path.clone(),
-            category: el.category.clone(),
-            description_corta: recortar_descripcion(&el.description, 220),
-            author: el.author.clone(),
-            license: el.license.clone(),
-            downloads: el.downloads,
-            skillspector: el.skillspector.clone(),
-            politica: el.tipo.politica().into(),
-            archivos_cantidad: 1 + el.references.len(),
-        })
+        .map(|(_, el)| resumen_elemento(el))
         .collect();
 
     RespuestaLista {

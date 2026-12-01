@@ -1,5 +1,7 @@
 //! Caché en disco de la biblioteca (versionada, atómica, acotada y sin seguir enlaces).
-use crate::biblioteca::esquema::{CatalogoValidado, RepositorioGithub, VERSION_CATALOGO};
+use crate::biblioteca::esquema::{
+    CatalogoValidado, DatosEmpresas, DatosTendencias, RepositorioGithub, VERSION_CATALOGO,
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -9,10 +11,14 @@ use std::{
 };
 
 pub const TTL_CATALOGO_SEGS: u64 = 3_600;
+pub const TTL_TENDENCIAS_SEGS: u64 = 1_800;
+pub const TTL_EMPRESAS_SEGS: u64 = 3_600;
 pub const TTL_ARCHIVO_SEGS: u64 = 21_600;
 pub const TTL_GITHUB_SEGS: u64 = 3_600;
 
 const MAX_CACHE_CATALOGO_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_CACHE_TENDENCIAS_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_CACHE_EMPRESAS_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_CACHE_ARCHIVO_BYTES: u64 = 768 * 1024;
 const MAX_CACHE_GITHUB_BYTES: u64 = 512 * 1024;
 const MAX_ARCHIVOS_CACHE: usize = 64;
@@ -25,6 +31,24 @@ pub struct CacheCatalogo {
     pub fuente: String,
     pub actualizado_en: u64,
     pub catalogo: CatalogoValidado,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheTendencias {
+    pub version: u32,
+    pub fuente: String,
+    pub actualizado_en: u64,
+    pub datos: DatosTendencias,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheEmpresas {
+    pub version: u32,
+    pub fuente: String,
+    pub actualizado_en: u64,
+    pub datos: DatosEmpresas,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +180,44 @@ pub fn guardar_catalogo(data: &Path, fuente: &str, actualizado_en: u64, catalogo
     escribir_json(&ruta_catalogo(data), &registro)
 }
 
+pub fn ruta_tendencias(data: &Path) -> PathBuf {
+    data.join("tendencias.json")
+}
+
+pub fn leer_tendencias(data: &Path) -> Option<CacheTendencias> {
+    let cache: CacheTendencias = leer_json(&ruta_tendencias(data), MAX_CACHE_TENDENCIAS_BYTES)?;
+    (cache.version == VERSION_CATALOGO && cache.datos.version == VERSION_CATALOGO).then_some(cache)
+}
+
+pub fn guardar_tendencias(data: &Path, fuente: &str, actualizado_en: u64, datos: &DatosTendencias) -> Result<(), String> {
+    let registro = CacheTendencias {
+        version: VERSION_CATALOGO,
+        fuente: fuente.to_string(),
+        actualizado_en,
+        datos: datos.clone(),
+    };
+    escribir_json(&ruta_tendencias(data), &registro)
+}
+
+pub fn ruta_empresas(data: &Path) -> PathBuf {
+    data.join("empresas.json")
+}
+
+pub fn leer_empresas(data: &Path) -> Option<CacheEmpresas> {
+    let cache: CacheEmpresas = leer_json(&ruta_empresas(data), MAX_CACHE_EMPRESAS_BYTES)?;
+    (cache.version == VERSION_CATALOGO && cache.datos.version == VERSION_CATALOGO).then_some(cache)
+}
+
+pub fn guardar_empresas(data: &Path, fuente: &str, actualizado_en: u64, datos: &DatosEmpresas) -> Result<(), String> {
+    let registro = CacheEmpresas {
+        version: VERSION_CATALOGO,
+        fuente: fuente.to_string(),
+        actualizado_en,
+        datos: datos.clone(),
+    };
+    escribir_json(&ruta_empresas(data), &registro)
+}
+
 fn ruta_archivo(data: &Path, clave: &str) -> PathBuf {
     data.join("archivos").join(format!("{}.json", sha256_hex(clave.as_bytes())))
 }
@@ -190,7 +252,13 @@ pub fn guardar_github(data: &Path, registro: &CacheGithub) -> Result<(), String>
 
 pub fn limpiar_cache(data: &Path) -> Result<(), String> {
     validar_no_enlace(data)?;
-    for sub in [ruta_catalogo(data), data.join("archivos"), data.join("github")] {
+    for sub in [
+        ruta_catalogo(data),
+        ruta_tendencias(data),
+        ruta_empresas(data),
+        data.join("archivos"),
+        data.join("github"),
+    ] {
         let Ok(meta) = fs::symlink_metadata(&sub) else { continue; };
         if meta.file_type().is_symlink() {
             return Err("BIBLIOTECA_CACHE: se rechazó un enlace simbólico al limpiar".into());
