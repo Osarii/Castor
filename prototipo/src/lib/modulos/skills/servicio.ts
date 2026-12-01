@@ -1,4 +1,5 @@
 import { consultaGithub, TTL, validarCache, nombreValido, type Consulta, type Repositorio, repositorios } from './modelo';
+import { servicioCatalogo, limpiarErrorBiblioteca } from './catalogoServicio';
 
 type Entrada = { fecha: number; repos: Repositorio[]; parcial: boolean };
 type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
@@ -100,12 +101,30 @@ export function crearServicio({ peticion = fetch, almacen, ahora = Date.now, con
   return { consultar };
 }
 
-let servicio: ReturnType<typeof crearServicio> | undefined;
+let servicio: { consultar: (consulta: Consulta, signal?: AbortSignal) => Promise<Resultado> } | undefined;
 export function servicioSkills() {
   if (!servicio) {
-    let almacen: Storage | undefined;
-    try { almacen = localStorage; } catch { /* Sigue disponible en memoria. */ }
-    servicio = crearServicio({ almacen });
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      servicio = {
+        async consultar(consulta: Consulta, signal?: AbortSignal): Promise<Resultado> {
+          signal?.throwIfAborted();
+          // Valida los parámetros en el cliente antes de invocar el backend nativo.
+          consultaGithub(consulta, Date.now());
+          try {
+            const resultado = await servicioCatalogo().consultarGithub(consulta, false);
+            signal?.throwIfAborted();
+            return resultado;
+          } catch (e) {
+            signal?.throwIfAborted();
+            throw new Error(limpiarErrorBiblioteca(e, 'No se pudo consultar GitHub.'));
+          }
+        },
+      };
+    } else {
+      let almacen: Storage | undefined;
+      try { almacen = localStorage; } catch { /* Sigue disponible en memoria. */ }
+      servicio = crearServicio({ almacen });
+    }
   }
   return servicio;
 }
