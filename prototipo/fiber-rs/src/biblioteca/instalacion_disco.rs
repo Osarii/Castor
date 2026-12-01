@@ -216,10 +216,8 @@ pub(super) fn podar_propuestas(carpeta: &Path, ahora: u64) {
         return;
     }
     archivos.sort_by_key(|(f, _)| *f);
-    for (_, ruta) in archivos
-        .into_iter()
-        .take(archivos.len() - MAX_PROPUESTAS_PENDIENTES)
-    {
+    let sobrantes = archivos.len() - MAX_PROPUESTAS_PENDIENTES;
+    for (_, ruta) in archivos.into_iter().take(sobrantes) {
         let _ = fs::remove_file(ruta);
     }
 }
