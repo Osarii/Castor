@@ -15,6 +15,7 @@ use crate::contratos::{ArchivoAportado, BloqueContexto};
 use std::{
     collections::BTreeSet,
     fs,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -235,6 +236,15 @@ pub fn ruta_mcp_config_activo(copia: &Path, agente: &str) -> Result<Option<PathB
     })?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err("BIBLIOTECA_MCP: la configuración MCP preparada no es un archivo regular.".into());
+    }
+    let esperado = entrega.archivos.iter().find(|a| a.ruta == RUTA_APORTE_MCP_CONFIG)
+        .ok_or("BIBLIOTECA_INTEGRIDAD: falta la configuración MCP aprobada.")?;
+    // Validar también la copia que leerá el CLI, no solo los originales instalados.
+    let mut bytes = Vec::new();
+    fs::File::open(&ruta).and_then(|f| f.take(esperado.contenido.len() as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|_| "BIBLIOTECA_INTEGRIDAD: no se pudo verificar la configuración MCP preparada.")?;
+    if bytes != esperado.contenido.as_bytes() {
+        return Err("BIBLIOTECA_INTEGRIDAD: cambió la configuración MCP de la copia; vuelve a preparar los aportes antes de ejecutar.".into());
     }
     Ok(Some(ruta))
 }

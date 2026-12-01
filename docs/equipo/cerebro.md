@@ -1,5 +1,71 @@
 # Cerebro · punto de conexión
 
+## Cuarta revisión de recorridos (1 de diciembre de 2026)
+
+Se continuó el intento anterior desde un árbol limpio. Se contrastaron de nuevo
+las trece filas con vistas, servicios, comando nativo, motor, llamadas del
+proveedor, integración y pruebas. Esta ronda solo toca Biblioteca del motor y
+esta nota; no cambia carpetas B, compartidos, contratos, dependencias ni arranque.
+
+| Fila | Recorrido y «Listo cuando» contrastados |
+| --- | --- |
+| A1 | `Memoria` → servicio → `cerebro` → almacén/notas → contexto y fin de tarea. Las pruebas cubren lectura de otra tarea, concurrencia, redacción, alcance y desactivación. |
+| A2 | `lecciones` está llamado por implementación, pruebas y auditoría del proveedor real. Las pruebas verifican el fallo en el siguiente prompt, sin confundir cancelación/cuota con errores del código. |
+| A3 | `Preguntas` → responder/cancelar → objetivos/cola → despertar → implementador. Cubiertas pausa, identidad, reinicio, respuesta y continuación sin consumo de reintentos por esperar. |
+| A4 | `Directorio` → calcular/desactivar → índice del commit → selección de archivos y relaciones → contexto del implementador. Se mantienen caché, límites y exclusión del auditor. |
+| A5 | `Impacto` → análisis del árbol/candidato → registro de módulos → compuerta de misión/integración. Borrados con consumidores producen `rompe`; referencias sin resolver producen `revisar`. |
+| A6 | `Seguridad` → IPC → análisis de cambios → consulta OSV explícita nativa → caché → candidato. Las pruebas cubren secretos, suplantaciones, respuesta vulnerable y comprobaciones incompletas. No se consultó OSV real. |
+| A7 | Revisión de fase → `Veredicto` diferido → analizar/integrar → peor nivel de contratos → aprobación ligada al candidato, destino y resultados. Sin otro veredicto paralelo. |
+| A8 | `Cupos` diferido → guardar/consultar/confirmar → precomprobación de misión → reserva antes de CLI → espera/escalera. Sigue pendiente un tope monetario estricto y soporte monetario para Codex/Gravity: el control disponible es una estimación de Claude, declarada como tal. |
+| L1 | `Skills` → catálogo/detalle/archivo → IPC → adaptador nativo → esquema/consulta/caché. Categorías, contenido, autor, licencia o ausencia, revisión de terceros y respaldo GitHub están conectados. |
+| L2 | Rankings/empresas → servicios → acciones nativas → consulta/caché. Fuente, fecha, alcance de cifras y oficial/comunidad se muestran sin inventar datos ni logotipos. |
+| L3 | Preparar → revisar archivos → aprobar commit/SHA-256 → instalación/actualización/borrado por proyecto. Se conservan candado, consumo único, integridad y escritura atómica. |
+| L4 | Mis instalados/Uso en agentes → estado → contexto/aportes → proveedor del implementador. Probado con aislamiento de prueba para Claude/Codex/Gravity; la interfaz declara que faltan sesiones reales. Supervisor/auditor quedan excluidos. |
+| L5 | Analizar ejecución/conexiones → guardar apagado → doble confirmación → MCP del implementador Claude. **Corregido:** además del original instalado se compara byte por byte la configuración preparada que leerá el CLI. Codex/Gravity siguen explícitamente incompatibles con MCP; falta prueba real de Claude. |
+
+### Corrección L5 y alcance
+
+`ruta_mcp_config_activo` comprobaba los SHA-256 de los originales instalados,
+pero aceptaba cualquier archivo regular en la ruta de la copia. La nueva prueba
+reprodujo el fallo antes de corregirlo: cambiar el host por otro del mismo tamaño
+seguía devolviendo la ruta para ejecutarla. Ahora la función compara la copia con
+la configuración generada desde los elementos activos y aprobados; también
+rechaza contenido vacío o con bytes añadidos. Un error no muestra ese contenido.
+
+Se reutilizan los aportes calculados en esa misma llamada, sin otro análisis,
+almacén ni descarga. La lectura tiene un límite de longitud aprobada más un byte,
+por lo que un archivo agrandado no provoca una lectura sin cota. La función se
+invoca solo al preparar un implementador; sin MCP activo no abre la copia ni
+crea archivos. La desactivación y los recorridos existentes continúan cubiertos.
+La regresión vive en un módulo de pruebas separado para no agrandar el archivo
+de pruebas de L5 que ya ronda las 900 líneas.
+
+### Verificación de esta ronda
+
+- `bun test src`: **641 correctas, 0 fallos**.
+- `bun run check`: **0 errores y 0 avisos**; 785 archivos, máximo 902 líneas.
+- `bun run build` y `bun run build:movil`: correctos; se conservan los chunks
+  diferidos de Cerebro, Cupos, Veredicto y Skills. No se cambió el frontend.
+- Biblioteca: **28 pruebas correctas**, incluida la regresión nueva. Cerebro:
+  **63 correctas**. La regresión falló antes de la corrección y pasa después.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **386 correctas,
+  13 fallos de permisos y 2 ignoradas previas**. Antes de editar: 385 correctas
+  y los mismos 13 fallos. No hay fallos nuevos. Repetir el flujo API aislado
+  vuelve a fallar en `API_BIND_FAILED: Operation not permitted`.
+- Integraciones Fiber (`--test '*'`): **71 correctas en nueve suites**.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`: **113 correctas,
+  7 fallos por listeners denegados**, iguales a la línea base de esta ronda.
+- `git diff --check`: correcto. Sin dependencias nuevas, instalaciones,
+  descargas, Node, Playwright, Chromium, Electron, servicios reales, migraciones
+  ni operaciones Git de escritura en el árbol. Se conservó `CARGO_TARGET_DIR`.
+
+No se pudo verificar renderizado/teclado en WebKit, Windows/Android físicos,
+sesiones reales L4/L5 ni métricas de arranque, memoria, binario y fluidez. No se
+certifican hardware ni facturación mediante pruebas simuladas. A8 conserva un
+riesgo explícito de sobrepasar la estimación monetaria de Claude; no se inventan
+tarifas ni soporte para otros CLIs para presentarlo como un tope estricto. Las
+sesiones reales no se ejecutaron por la prohibición de usar servicios reales.
+
 ## Tercera revisión de recorridos (1 de diciembre de 2026)
 
 Se continuó desde el árbol limpio del intento anterior. El plan sigue mandando:

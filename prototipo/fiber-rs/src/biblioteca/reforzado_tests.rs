@@ -38,6 +38,9 @@ use uuid::Uuid;
 const COMMIT_A: &str = "0123456789abcdef0123456789abcdef01234567";
 const COMMIT_B: &str = "fedcba9876543210fedcba9876543210fedcba98";
 
+#[path = "reforzado_copia_tests.rs"]
+mod copia;
+
 fn temporal(prefijo: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("quimera-l5-{prefijo}-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
