@@ -21,3 +21,9 @@ Los datos futuros van en `<datos de la app>/cerebro/`, en JSON con `version`. No
 Los hallazgos de los módulos no se envían al auditor. Se consultan antes de probar, al finalizar y antes de integrar; cualquier nivel distinto de `bien` impide continuar automáticamente. Fase 0 no agrega la pantalla A7 ni una aprobación nueva. `al_terminar` recibe también los resultados fallidos y sus propios fallos quedan como `revisar`.
 
 Los ejemplos y pruebas del contrato están en `prototipo/fiber-rs/src/contratos/`. Cambiar ese contrato requiere acuerdo de ambos.
+
+## Notas de enganches compartidos (L4)
+
+- Cambio mínimo y sin romper contratos en `contratos/motor.rs`, `proveedor_real.rs` y `agents.rs`: se añadió `ContextoModulo` por hilo (`contexto_actual` / `con_contexto` con restauración RAII) y `ProveedorMisionReal::con_contexto_modulos(proyecto_id, datos_dir)` para que los módulos (`Modulo::archivos`, `Modulo::contexto`, `Modulo::comprobar`) conozcan el `proyecto_id` y la carpeta de datos activa sin alterar `Tarea`, `Modulo` ni los JSON de `contratos/ejemplos/`.
+- `EjecutorAgentes::ejecutar` pasa ese contexto en las llamadas de preparación y comprobación, nunca al supervisor ni al auditor. Si no hay elementos instalados, no cambia ningún comportamiento ni crea `.quimera/`.
+- L4 quedó probado con el ejecutor simulado (`Aislamiento` falso) para **Claude**, **Codex** y **Gravity** (`antigravity`), verificando `.quimera/aportes/biblioteca/`, saneamiento de `tools` y `model` en agentes del catálogo y aislamiento total del auditor. **Pendiente:** prueba de extremo a extremo con los tres agentes reales (CLI instalados y con sesión activa).

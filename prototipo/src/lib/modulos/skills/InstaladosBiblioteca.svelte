@@ -3,6 +3,7 @@
   import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
+  import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
     formatearBytes,
     formatearFechaUnix,
@@ -143,6 +144,10 @@
       return palabras.every(p => bolsa.includes(p));
     });
   });
+
+  const firmaInstalados = $derived(
+    (respuesta?.elementos ?? []).map(el => `${el.id}:${el.sha256Total}`).join('|'),
+  );
 </script>
 
 <section class="instalados" aria-label="Mis instalados por proyecto">
@@ -174,6 +179,8 @@
         Actualizar lista
       </button>
     </div>
+
+    <UsoAgentesBiblioteca proyectoId={proyecto.id} {firmaInstalados} />
 
     <div class="barra-filtros">
       <nav class="tipos" aria-label="Filtrar instalados por tipo">

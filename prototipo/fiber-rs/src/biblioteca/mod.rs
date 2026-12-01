@@ -1,8 +1,9 @@
 //! Motor puro de la biblioteca de skills, agentes y plugins (sin acceso a red).
-use crate::contratos::Modulo;
+use crate::contratos::{ArchivoAportado, BloqueContexto, Hallazgo, Modulo, Tarea};
 use serde_json::{json, Value};
 use std::path::Path;
 
+pub mod aportes;
 pub mod cache;
 pub mod consulta;
 pub mod empresas;
@@ -15,6 +16,8 @@ pub mod mcp;
 pub mod rankings;
 
 #[cfg(test)]
+mod aportes_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod rankings_tests;
@@ -22,9 +25,46 @@ mod rankings_tests;
 mod instalacion_tests;
 
 pub struct Biblioteca;
-/// Activar al agregar el primer enganche de tarea (L3/L4); evita copias Git innecesarias en L1.
-pub const ACTIVO: bool = false;
-impl Modulo for Biblioteca {}
+/// Activo desde L4: aporta archivos y contexto de elementos instalados al implementador.
+pub const ACTIVO: bool = true;
+
+fn contexto_biblioteca() -> Option<(std::path::PathBuf, String)> {
+    let ctx = crate::contratos::motor::contexto_actual()?;
+    let proyecto_id = ctx.proyecto_id?;
+    let datos_dir = ctx.datos_dir?;
+    let carpeta = aportes::resolver_carpeta_biblioteca(&datos_dir)?;
+    Some((carpeta, proyecto_id))
+}
+
+impl Modulo for Biblioteca {
+    fn contexto(&self, _t: &Tarea) -> Vec<BloqueContexto> {
+        let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
+            return vec![];
+        };
+        aportes::preparar_entrega_proyecto(&carpeta, &proyecto_id)
+            .map(|e| e.bloques)
+            .unwrap_or_default()
+    }
+
+    fn archivos(&self, t: &Tarea) -> Vec<ArchivoAportado> {
+        if crate::contratos::motor::contexto_actual().is_some() {
+            aportes::limpiar_aportes_previos(&t.copia);
+        }
+        let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
+            return vec![];
+        };
+        aportes::preparar_entrega_proyecto(&carpeta, &proyecto_id)
+            .map(|e| e.archivos)
+            .unwrap_or_default()
+    }
+
+    fn comprobar(&self, _t: &Tarea) -> Vec<Hallazgo> {
+        let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
+            return vec![];
+        };
+        aportes::comprobar_integridad_proyecto(&carpeta, &proyecto_id)
+    }
+}
 
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     match accion {
@@ -206,6 +246,7 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
         | "aprobar_instalacion"
         | "descartar_propuesta"
         | "quitar_instalado" => instalacion::comando_instalacion(data, accion, datos),
+        "estado_agentes" => aportes::comando_estado_agentes(data, datos),
         _ => Err("BIBLIOTECA_ACCION: acción desconocida de biblioteca".into()),
     }
 }

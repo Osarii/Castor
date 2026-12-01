@@ -204,6 +204,7 @@ struct PlanSupervisorJson {
 
 pub struct ProveedorMisionReal {
     tarea_modulos: Option<crate::contratos::Tarea>,
+    contexto_modulos: Option<crate::contratos::motor::ContextoModulo>,
     turno: crate::turno_operador::TurnoOperador,
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
@@ -235,6 +236,7 @@ impl ProveedorMisionReal {
     ) -> Self {
         Self {
             tarea_modulos: None,
+            contexto_modulos: None,
             turno: Default::default(),
             config,
             aislamiento: Arc::new(crate::secretos::AislamientoRedactado(aislamiento)),
@@ -258,6 +260,19 @@ impl ProveedorMisionReal {
 
     pub fn con_tarea_modulos(mut self, tarea: crate::contratos::Tarea) -> Self {
         self.tarea_modulos = Some(tarea);
+        self
+    }
+
+    pub fn con_contexto_modulos(
+        mut self,
+        proyecto_id: impl Into<String>,
+        datos_dir: Option<PathBuf>,
+    ) -> Self {
+        let id = proyecto_id.into();
+        self.contexto_modulos = Some(crate::contratos::motor::ContextoModulo {
+            proyecto_id: (!id.trim().is_empty()).then_some(id),
+            datos_dir,
+        });
         self
     }
 
@@ -441,7 +456,10 @@ impl ProveedorMision for ProveedorMisionReal {
             tarea_id: asignacion.id.clone(), objetivo: objetivo.into(), archivos: vec![],
         });
         tarea.archivos = asignacion.write_scope.clone();
-        let (informacion, hallazgos) = crate::contratos::modulos().preparar(&tarea);
+        let (informacion, hallazgos) = crate::contratos::motor::con_contexto(
+            self.contexto_modulos.clone(),
+            || crate::contratos::modulos().preparar(&tarea),
+        );
         crate::contratos::exigir_bien(&hallazgos)?;
         let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno) + &informacion;
         if asignacion.agent == self.auditor {
@@ -471,7 +489,11 @@ impl ProveedorMision for ProveedorMisionReal {
             .into_iter().collect();
         crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
         let tarea = crate::contratos::Tarea { archivos: archivos.clone(), ..tarea };
-        crate::contratos::exigir_bien(&crate::contratos::modulos().comprobar(&tarea))?;
+        let hallazgos_fin = crate::contratos::motor::con_contexto(
+            self.contexto_modulos.clone(),
+            || crate::contratos::modulos().comprobar(&tarea),
+        );
+        crate::contratos::exigir_bien(&hallazgos_fin)?;
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
@@ -496,7 +518,11 @@ impl ProveedorMision for ProveedorMisionReal {
             tarea_id: self.tarea_modulos.as_ref().map(|t| t.tarea_id.clone()).unwrap_or_default(),
             objetivo: self.objetivo_auditoria.clone(), archivos: archivos_modificados(repo)?,
         };
-        crate::contratos::exigir_bien(&crate::contratos::modulos().comprobar(&tarea))?;
+        let hallazgos_pruebas = crate::contratos::motor::con_contexto(
+            self.contexto_modulos.clone(),
+            || crate::contratos::modulos().comprobar(&tarea),
+        );
+        crate::contratos::exigir_bien(&hallazgos_pruebas)?;
         // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
         crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));

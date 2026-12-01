@@ -638,4 +638,20 @@ mod tests {
         assert!(p.comprobar_y_reservar(t + 60).unwrap_err().starts_with("BIBLIOTECA_LIMITE:"));
         p.comprobar_y_reservar(t + 121).unwrap();
     }
+
+    #[test]
+    fn comando_estado_agentes_sin_instalados_es_inactivo_y_honesto() {
+        let dir = std::env::temp_dir().join(format!("quimera-tauri-l4-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let res = fiber_rs::biblioteca::comando(
+            &dir,
+            "estado_agentes",
+            serde_json::json!({ "proyectoId": "proy-vacio" }),
+        )
+        .unwrap();
+        assert_eq!(res["activo"], false);
+        assert_eq!(res["pendientePruebaReal"], true);
+        assert_eq!(res["agentesSoportados"].as_array().unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

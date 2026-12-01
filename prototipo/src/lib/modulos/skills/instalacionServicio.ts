@@ -12,6 +12,7 @@ import {
   type RespuestaInstalados,
   type SolicitudAprobacion,
 } from './instalacionModelo';
+import { validarEstadoUsoAgentes, type EstadoUsoAgentes } from './usoAgentesModelo';
 
 async function invocarTauri(accion: string, datos: Record<string, unknown>): Promise<unknown> {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
@@ -111,6 +112,12 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     );
   }
 
+  async function obtenerEstadoUsoAgentes(proyectoId: string): Promise<EstadoUsoAgentes> {
+    const proy = validarProyectoIdCliente(proyectoId);
+    const respuesta = await invocar('estado_agentes', { proyectoId: proy });
+    return validarEstadoUsoAgentes(respuesta);
+  }
+
   return {
     prepararInstalacion,
     aprobarInstalacion,
@@ -118,6 +125,7 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     listarInstalados,
     obtenerDetalleInstalado,
     quitarInstalado,
+    obtenerEstadoUsoAgentes,
   };
 }
 
